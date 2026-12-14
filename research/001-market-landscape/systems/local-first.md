@@ -490,7 +490,7 @@ Both underlying libraries are active: Radix Primitives (19.8k stars) and Base UI
 
 ### Solid
 
-- **Solid 2.0 is stable.** It was announced on 2026-11-19 and is at 2.0.5 (2026-12-06). The 1.x line still gets patches (1.9.21, 2026-12-12).
+- **Solid 2.0 is stable.** The [release announcement](https://www.solidjs.com/blog/solid-2-0-the-long-hold/) is dated 2026-11-16. Version 2.0.5 followed on 2026-12-06. The 1.x line still gets patches (1.9.21, 2026-12-12).
 - **What changed:** Async now lives inside the reactive graph, and server functions moved into core. `createResource`, `batch`, `startTransition` and `createMutable` were removed. *(Per AlternativeTo's summary of the release notes)* SolidStart was retired in favor of core primitives and framework-agnostic Vite plugins, only two months after the SolidStart v2 release reported by InfoQ in September 2026.
 
 [AlternativeTo (2026-11-19)](https://alternativeto.net/news/2026/11/solid-2-0-reaches-stable-after-five-years-rebuilding-async-into-its-reactive-core/), [solid releases](https://github.com/solidjs/solid/releases), [InfoQ: SolidStart v2](https://www.infoq.com/news/2026/09/solid-start-v2/)

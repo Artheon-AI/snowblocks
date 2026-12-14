@@ -1,11 +1,21 @@
 # Issue tracker
 
-Use Artheon’s **Issues** database in Notion. Find **Snowblocks** in the company’s **Projects** database and read **Project management for agents** before changing issues.
+Use Artheon’s **Issues** database in Notion. Read **Project management for agents** and **How we plan and build Snowblocks** before changing issues.
 
-- Find tickets by Issue ID or URL and verify the Project is Snowblocks.
-- Create each ticket with the Issue template. Set Project to Snowblocks and Owner to the named person or whoever requested the work. Use the existing Status, Parent issue and Blocked by fields.
-- Keep local drafts in `.scratch/<feature>/spec.md`. Publish shared specs as Snowblocks subpages and link them from the relevant issues.
+- Scope every lookup to **Snowblocks**. Search before creating. For an ID or URL, verify the project and read the body and comments.
+- Use the Issue template. Set Project and Owner (named person or requester). Start in Backlog unless scheduled or already underway. Unsolicited suggestions go to Triage. Leave Cycle, Due and Estimate empty unless requested.
+- Use **Parent issue** for hierarchy and **Blocked by** for prerequisites. Create issues first, then wire dependencies and verify them. Use named links under **Links** for context.
+- Keep each decision, its top-level spec and the spec’s phases in the same milestone. Follow the map’s suggested order when choosing work. Use blockers only for actual prerequisites.
 
 ## Wayfinding operations
 
-Use one parent issue for the map and one sub-issue per question. Put `wayfinder:map` or `wayfinder:<type>` in the body. Take the first open question in map order whose blockers are closed and which nobody has started. Claim it by setting Owner and moving it to In progress. Record the answer in Progress, mark it Done and link it from the map.
+- Put `wayfinder:map` on a top-level issue and `wayfinder:grilling`, `wayfinder:prototype`, `wayfinder:research` or `wayfinder:task` on each child. Put these markers in the body. Leave triage labels off both.
+- Given a child, follow its parent to the map and return to that question. Given only a map, query its children in creation order unless Notes specify another order. Take the first Backlog or Todo question whose blockers are Done or Canceled. Owner is prefilled, so **In progress** marks the claim. Set it and confirm Owner before working. Skip claimed questions.
+- Resolve one question per session, except research. Record the answer and any agent choices in **Progress**, mark Done and append a linked gist to **Decisions so far**. Re-read before editing the map to preserve concurrent work. Update affected questions and dependencies.
+
+## From decision to delivery
+
+- `/to-spec` creates a separate top-level issue named `Spec: <topic>`. Keep the spec in **What to do**, acceptance checks in **Done when** and reciprocal links to the decision in **Links**. Local drafts belong in `.scratch/<feature>/spec.md`.
+- `/to-tickets` creates phases under the spec. Each phase delivers one observable result and fits a fresh session. Use `ready-for-agent` on agent-ready specs and phases. Track dependencies between specs separately from dependencies between decisions.
+- Check the map and the project’s delivery guide for adoption requirements. Carry them through to the final phase and verify the outcome before closing the spec.
+- Start `/implement-spec` from the spec link in a fresh session. A phase unblocks its dependents once verified on the integration branch. Record that commit in **Progress** and keep the phase In progress until merge. At merge, verify acceptance, close delivered phases and leave one summary on the spec with the change link, checks, deviations and limits. Close the spec when all its checks hold.

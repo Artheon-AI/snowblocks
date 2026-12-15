@@ -1,8 +1,8 @@
 # Issue tracker
 
-Use Artheon’s **Issues** database in Notion. Read **Project management for agents** and **How we plan and build Snowblocks** before changing issues.
+Maintainers track internal planning in Artheon’s **Issues** database in Notion, using workspace links from private agent instructions rather than public URLs. Read **Project management for agents** and **How we plan and build Snowblocks** before changing issues.
 
-- Scope every lookup to **Snowblocks**. Search before creating. For an ID or URL, verify the project and read the body and comments.
+- Scope every lookup to the **Snowblocks** project. Search before creating. For an ID or URL, verify the project and read the body and comments.
 - Use the Issue template. Set Project and Owner (named person or requester). Start in Backlog unless scheduled or already underway. Unsolicited suggestions go to Triage. Leave Cycle, Due and Estimate empty unless requested.
 - Use **Parent issue** for hierarchy and **Blocked by** for prerequisites. Create issues first, then wire dependencies and verify them. Use named links under **Links** for context.
 - Keep each decision, its top-level spec and the spec’s phases in the same milestone. Follow the map’s suggested order when choosing work. Use blockers only for actual prerequisites.

@@ -10,7 +10,7 @@ import { defineConfig, loadEnv } from "vite";
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(currentDir, "../..");
 
-function readTargetEnv(mode: string): { targetEnv: ApiTargetEnv; webPort: number } {
+function readTargetEnv(mode: string): { resolvedApiUrl: string; webPort: number } {
   const fileEnv = loadEnv(mode, repoRoot, "");
   const get = (key: string): string | undefined => process.env[key] ?? fileEnv[key];
 
@@ -20,15 +20,16 @@ function readTargetEnv(mode: string): { targetEnv: ApiTargetEnv; webPort: number
     port: get("SNOWBLOCKS_PORT") ?? get("VITE_SNOWBLOCKS_PORT"),
   };
 
-  // Validate target and web port upfront so misconfiguration fails immediately.
-  resolveApiBaseUrl(targetEnv);
+  // Validate target and web port upfront so misconfiguration fails immediately,
+  // and embed only the normalized target URL (never raw env vars or secrets).
+  const resolvedApiUrl = resolveApiBaseUrl(targetEnv);
   const webPort = resolveWebPort(get("SNOWBLOCKS_WEB_PORT"));
 
-  return { targetEnv, webPort };
+  return { resolvedApiUrl, webPort };
 }
 
 export default defineConfig(({ mode }) => {
-  const { targetEnv, webPort } = readTargetEnv(mode);
+  const { resolvedApiUrl, webPort } = readTargetEnv(mode);
 
   return {
     plugins: [
@@ -47,7 +48,7 @@ export default defineConfig(({ mode }) => {
       },
     },
     define: {
-      __SNOWBLOCKS_TARGET_ENV__: JSON.stringify(targetEnv),
+      __SNOWBLOCKS_TARGET_ENV__: JSON.stringify({ apiUrl: resolvedApiUrl }),
     },
     server: {
       host: "127.0.0.1",

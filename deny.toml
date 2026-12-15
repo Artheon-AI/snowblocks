@@ -34,7 +34,11 @@ allow = [
     "Apache-2.0 WITH LLVM-exception",
     "BSD-3-Clause",
     "MIT",
+    # MPL-2.0 and Zlib are OSI/FSF-approved and AGPL-3.0-compatible; required by
+    # Tauri/wry transitive crates (cssparser, selectors, option-ext, foldhash).
+    "MPL-2.0",
     "Unicode-3.0",
+    "Zlib",
 ]
 exceptions = [
     # Keep per-crate license exceptions narrow, with a reason and review date.

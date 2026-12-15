@@ -12,7 +12,19 @@ Browser and server development do not require native desktop (Tauri) SDKs, a dat
 
 - **Rust toolchain**: [`rustup`](https://rustup.rs/) installs the pinned Rust compiler (`1.100.1`), `rustfmt`, and `clippy` declared in [rust-toolchain.toml](rust-toolchain.toml).
 - **Development tools**: [Mise](https://mise.jdx.dev/) is recommended and installs the pinned `bun`, `cargo-deny`, `cargo-nextest`, `just`, and `node` versions from [mise.toml](mise.toml). Equivalent preinstalled versions (same major and `>=` pin for `bun`, `just`, and `node`; same `0.minor` and `>=` patch for `cargo-deny` and `cargo-nextest`; same `1.100.x >= 1.100.1` for Rust) also work without Mise.
-- **Native desktop SDKs (desktop host only)**: Tauri system libraries (Xcode Command Line Tools on macOS; WebKitGTK/GTK development packages on Linux) are not needed for server, browser, or `just verify`.
+
+#### Native desktop prerequisites (Tauri only — optional)
+
+Server and browser development (`just setup`, `just verify`, `just dev`, `just server`, `just test`, `just web-build`) do **not** require native desktop SDKs. Install these only when building or running the Tauri desktop app (`just desktop` / `just desktop-check`):
+
+- **macOS**: Xcode Command Line Tools (`xcode-select --install`).
+- **Linux (Debian/Ubuntu)**:
+  ```sh
+  sudo apt-get update && sudo apt-get install -y \
+    build-essential curl wget file libxdo-dev libssl-dev \
+    libayatana-appindicator3-dev librsvg2-dev libwebkit2gtk-4.1-dev libgtk-3-dev pkg-config
+  ```
+- **Linux (Fedora / Arch)**: install the equivalent WebKitGTK 4.1, GTK 3, `librsvg`, `libappindicator-gtk3`, OpenSSL, and `pkg-config` development packages (see [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)).
 
 ### First-time setup (clean shell)
 
@@ -67,6 +79,31 @@ just check-health
 
 While the server is running, this prints `{"baseUrl":"http://127.0.0.1:3001","status":"ok"}`. If the server is stopped, hangs, returns an HTTP error, or another service answers with an invalid payload, it reports the failure and exits non-zero.
 
+### Launch the thin Tauri desktop app
+
+With the standalone Rust server running (`just dev` or `just server`), open the Tauri desktop host in another terminal:
+
+```sh
+just desktop
+```
+
+`just desktop` builds the shared production web bundle (`apps/web/dist`), embeds it in `snowblocks-desktop`, restricts webview CSP and navigation to the app origin plus the configured loopback server, and calls `GET /api/health` directly through the shared generated TypeScript client.
+
+- Closing the desktop window stops only the desktop app; the standalone Rust server and browser client keep running.
+- Run `just desktop` again to reconnect to the same running server without starting another server.
+- To target a non-default server port or host, pass the same variables used by `just dev` or `just server`:
+  ```sh
+  SNOWBLOCKS_PORT=3101 just desktop
+  ```
+
+### Run the repeatable native desktop check
+
+```sh
+just desktop-check
+```
+
+`just desktop-check` verifies native prerequisites for macOS or Linux, builds `apps/web/dist`, checks formatting, runs Clippy and `snowblocks-desktop` tests, and compiles the native `snowblocks-desktop` binary.
+
 ### Choosing alternate ports (multiple checkouts or occupied ports)
 
 If either the Rust server port or the web dev server port is already in use, `just dev` and `just server` exit with a clear error naming the occupied address and how to pick another port. Override ports per command or in your local `.env` to run a second checkout side by side:
@@ -74,6 +111,7 @@ If either the Rust server port or the web dev server port is already in use, `ju
 ```sh
 SNOWBLOCKS_PORT=3101 SNOWBLOCKS_WEB_PORT=5183 just dev
 SNOWBLOCKS_PORT=3101 just check-health
+SNOWBLOCKS_PORT=3101 just desktop
 ```
 
 Only loopback addresses (`127.0.0.1`, `::1`) are accepted by `SNOWBLOCKS_HOST`. Allowed browser and future Tauri origins default to `http://127.0.0.1:$SNOWBLOCKS_WEB_PORT`, `http://localhost:$SNOWBLOCKS_WEB_PORT`, `tauri://localhost`, and `http://tauri.localhost`, and can be overridden with `SNOWBLOCKS_ALLOWED_ORIGINS`.
@@ -110,10 +148,11 @@ Fast edit-time and targeted checks remain directly runnable:
 just lint              # fast edit-time Clippy (warnings visible) + fast Oxlint
 just fmt               # format Rust and frontend files
 just typecheck         # strict TypeScript across api-client, web, and scripts
-just test              # focused Rust (nextest + doctests), typecheck, and Vitest
+just test              # focused portable Rust (nextest + doctests), typecheck, and Vitest
 just test-browser      # Vitest Browser Mode in headless Chromium (after `bun run --cwd apps/web playwright install chromium --only-shell`)
 just check-api         # check OpenAPI and generated TypeScript types without editing files
 just deny-rust         # cargo-deny advisories, licenses, bans, and sources
+just desktop-check     # native Tauri desktop build, Clippy, and tests (requires desktop SDK)
 
 # Direct ecosystem commands:
 cargo clippy --all-targets
@@ -138,8 +177,8 @@ Snowblocks uses a virtual Cargo workspace ([Cargo.toml](Cargo.toml), Rust 2024, 
 
 - `apps/server` — standalone Rust HTTP server (`snowblocks-server`) and OpenAPI exporter (`export-openapi`).
 - `apps/web` — shared React 19 + Vite browser SPA (TanStack Router file routes, TanStack Query, Tailwind CSS v4, shadcn/ui with Base UI, Lucide).
+- `apps/desktop` — thin Tauri desktop host (`snowblocks-desktop`) bundling `apps/web/dist`. Excluded from Cargo `default-members` and portable checks so server and browser workflows need no desktop SDK.
 - `packages/api-client` — OpenAPI contract and shared typed TypeScript client (`@snowblocks/api-client`).
-- `apps/desktop` *(planned)* — thin Tauri desktop host bundling the shared web client.
 - `crates/<name>` *(added when needed)* — shared Rust infrastructure independent of individual blocks.
 - `blocks/<name>/core` and `blocks/<name>/web` *(added with each official block)* — each future official block keeps its Rust crate (`core`) and React/TypeScript package (`web`) together as sibling packages, independent of sibling block implementations. Add Cargo and Bun workspace members when the first matching package is created.
 

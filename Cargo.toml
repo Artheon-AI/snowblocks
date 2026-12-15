@@ -1,8 +1,8 @@
 [workspace]
 resolver = "3"
-members = ["apps/server"]
+members = ["apps/server", "apps/desktop"]
 # Keep portable workspace commands (clippy, nextest, doctests, build) scoped to
-# platform-independent members so non-default native targets (such as a Tauri
+# platform-independent members so non-default native targets (such as the Tauri
 # desktop host) do not require desktop SDKs during `just verify`.
 default-members = ["apps/server"]
 
@@ -19,6 +19,8 @@ axum = { version = "0.8.9", default-features = false, features = ["http1", "json
 http = "1.4.0"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
+tauri = { version = "2.13.0", features = ["custom-protocol"] }
+tauri-build = "2.8.0"
 thiserror = "2.0.21"
 tokio = { version = "1.54.2", features = ["macros", "net", "rt-multi-thread", "signal"] }
 tower = { version = "0.5.3", default-features = false }

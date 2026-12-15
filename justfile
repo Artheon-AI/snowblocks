@@ -8,6 +8,23 @@ default:
 setup:
     ./scripts/setup.sh
 
+# Run the complete portable verification suite (no Tauri SDK, private services, or credentials).
+verify:
+    ./scripts/verify.sh
+
+# Verify pinned or equivalent prerequisite tool versions.
+check-tools:
+    ./scripts/check-tools.sh
+
+# Verify locked Bun and Cargo dependencies and workspace lint inheritance across all manifests.
+check-locked:
+    bun install --frozen-lockfile
+    bun run scripts/check-workspace-manifests.ts
+
+# Verify committed OpenAPI schema and generated TypeScript types match the Rust server.
+check-api:
+    ./scripts/check-api-contract.sh
+
 # Start the standalone Rust server and shared Vite web client on loopback (Ctrl-C to stop).
 dev:
     exec bun run scripts/dev.ts
@@ -29,10 +46,76 @@ generate-api:
     cargo run --quiet --package snowblocks-server --bin export-openapi -- packages/api-client/openapi.json
     bun run --cwd packages/api-client generate
 
-# Run Rust tests, strict TypeScript typechecking, and focused Vitest suites.
+# Format Rust and frontend workspace files.
+fmt:
+    cargo fmt --all
+    bun run fmt
+
+# Check Rust and frontend formatting without modifying files.
+fmt-check:
+    cargo fmt --all -- --check
+    bun run fmt:check
+
+# Check stable rustfmt across all workspace crates.
+fmt-rust-check:
+    cargo fmt --all -- --check
+
+# Check frontend formatting with Oxfmt.
+fmt-web-check:
+    bun run fmt:check
+
+# Fast edit-time lints (shows Rust Clippy warnings without failing; runs fast Oxlint).
+lint:
+    cargo clippy --all-targets
+    bun run lint
+
+# Strict Rust Clippy and Cargo lints on portable default workspace members.
+lint-rust:
+    CARGO_BUILD_WARNINGS=deny cargo clippy --locked --all-targets -- -D warnings
+
+# Fast edit-time frontend lint (Oxlint without type-aware pass).
+lint-web-fast:
+    bun run lint
+
+# Full type-aware frontend lint (Oxlint with React Hooks, promise rules, and scripts).
+lint-web:
+    bun run lint:type-aware
+
+# Check Rust dependency advisories, licenses, bans, and sources with cargo-deny.
+deny-rust:
+    cargo deny --locked check
+
+# Build portable Rust binaries (default workspace members).
+build-rust:
+    CARGO_BUILD_WARNINGS=deny cargo build --locked
+
+# Run strict TypeScript typechecking across API client, web app, and scripts.
+typecheck:
+    bun run typecheck
+
+# Run portable Rust unit/integration tests with cargo-nextest.
+test-rust-nextest:
+    CARGO_BUILD_WARNINGS=deny cargo nextest run --locked --no-pager --no-tests=fail --status-level=pass --show-progress=none
+
+# Run Rust doctests on portable default workspace members.
+test-rust-doc:
+    CARGO_BUILD_WARNINGS=deny cargo test --locked --doc
+
+# Run portable Rust tests (nextest and doctests).
+test-rust:
+    just test-rust-nextest
+    just test-rust-doc
+
+# Run portable Vitest suites (API client and web client).
+test-web:
+    bun run test
+
+# Run Vitest Browser Mode checks in headless Chromium (requires `bunx playwright install chromium --only-shell`).
+test-browser:
+    bun run test:browser
+
+# Run focused Rust, strict TypeScript, and Vitest checks.
 test:
-    cargo test --workspace
-    bun run --cwd packages/api-client typecheck
-    bun run --cwd packages/api-client test
-    bun run --cwd apps/web typecheck
-    bun run --cwd apps/web test
+    just test-rust
+    just typecheck
+    just test-web

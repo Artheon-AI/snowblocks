@@ -11,16 +11,31 @@ Browser and server development do not require native desktop (Tauri) SDKs, a dat
 ### Prerequisites
 
 - **Rust toolchain**: [`rustup`](https://rustup.rs/) installs the pinned Rust compiler (`1.100.1`), `rustfmt`, and `clippy` declared in [rust-toolchain.toml](rust-toolchain.toml).
-- **Development tools**: [Mise](https://mise.jdx.dev/) is recommended and installs the pinned `bun`, `just`, and `node` versions from [mise.toml](mise.toml). Equivalent installed versions of `bun`, `just`, and `node` also work without Mise.
-- **Native desktop SDKs (later phases only)**: Tauri system libraries (Xcode Command Line Tools on macOS; WebKitGTK/GTK development packages on Linux) are not needed for server or browser development.
+- **Development tools**: [Mise](https://mise.jdx.dev/) is recommended and installs the pinned `bun`, `cargo-deny`, `cargo-nextest`, `just`, and `node` versions from [mise.toml](mise.toml). Equivalent preinstalled versions (same major and `>=` pin for `bun`, `just`, and `node`; same `0.minor` and `>=` patch for `cargo-deny` and `cargo-nextest`; same `1.100.x >= 1.100.1` for Rust) also work without Mise.
+- **Native desktop SDKs (desktop host only)**: Tauri system libraries (Xcode Command Line Tools on macOS; WebKitGTK/GTK development packages on Linux) are not needed for server, browser, or `just verify`.
 
-### First-time setup
+### First-time setup (clean shell)
+
+If `just` is not installed yet on a clean machine, bootstrap directly with `./scripts/setup.sh` (or install Mise first):
 
 ```sh
-just setup
+./scripts/setup.sh
 ```
 
-`just setup` prints your platform, verifies prerequisites (with actionable instructions if anything is missing), copies [.env.example](.env.example) to `.env` if `.env` does not already exist (repeating `just setup` preserves local `.env` edits), and installs locked Cargo and Bun dependencies.
+Setup makes no global shell edits. On a clean shell without Mise shell hooks enabled, activate the repository's pinned tools for the current shell (or prefix individual commands with `mise exec --`):
+
+```sh
+eval "$(mise env -s bash)"   # or: eval "$(mise env -s zsh)"
+just verify
+```
+
+Once `just` and the pinned (or equivalent) tools are on `PATH`, you can rerun `just setup` safely at any time. To test or run with equivalent preinstalled tools instead of Mise, set `SNOWBLOCKS_SKIP_MISE=1`:
+
+```sh
+SNOWBLOCKS_SKIP_MISE=1 ./scripts/setup.sh
+```
+
+`just setup` prints your platform, verifies all prerequisite tools and versions (failing with clear next actions if any tool is missing or incompatible), copies [.env.example](.env.example) to `.env` if `.env` does not already exist (repeating setup preserves local `.env` edits), and installs locked Cargo and Bun dependencies.
 
 ### Run the server and browser client together
 
@@ -79,22 +94,43 @@ just generate-api
 
 This exports [packages/api-client/openapi.json](packages/api-client/openapi.json) from the Rust API definitions and derives [packages/api-client/src/generated/openapi.d.ts](packages/api-client/src/generated/openapi.d.ts). Running `just generate-api` a second time leaves a clean checkout unchanged.
 
-### Run tests
+### Verification and focused checks
+
+Run the complete portable verification suite (the same command used by developers, agents, and CI; requires no Tauri SDK, private services, or model credentials):
 
 ```sh
-just test
+just verify
 ```
 
-Focused ecosystem commands also work directly:
+`just verify` validates prerequisites, locked Bun and Cargo dependencies, workspace lint inheritance across all Cargo manifests, API contract freshness (without modifying tracked files), `rustfmt`, strict Clippy and Cargo lints (`missing_lints_inheritance`, `unused_dependencies`, tuned `clippy::pedantic`, `unsafe_code = "forbid"`, production panic/unwrap/debug/async checks), `cargo-deny`, Rust builds, `cargo nextest`, Rust doctests, Oxfmt, strict TypeScript (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, including `scripts/`), type-aware Oxlint (including React Hook and promise checks), Vitest, and the production Vite web build. On any failure, it prints the failing step, nonzero exit status, and local reproduction command.
+
+Fast edit-time and targeted checks remain directly runnable:
 
 ```sh
-cargo test --workspace
-bun run --cwd packages/api-client typecheck
+just lint              # fast edit-time Clippy (warnings visible) + fast Oxlint
+just fmt               # format Rust and frontend files
+just typecheck         # strict TypeScript across api-client, web, and scripts
+just test              # focused Rust (nextest + doctests), typecheck, and Vitest
+just test-browser      # Vitest Browser Mode in headless Chromium (after `bun run --cwd apps/web playwright install chromium --only-shell`)
+just check-api         # check OpenAPI and generated TypeScript types without editing files
+just deny-rust         # cargo-deny advisories, licenses, bans, and sources
+
+# Direct ecosystem commands:
+cargo clippy --all-targets
+cargo nextest run --no-pager
+cargo test --doc
+bun run lint
+bun run lint:type-aware
 bun run --cwd packages/api-client test
-bun run --cwd apps/web typecheck
 bun run --cwd apps/web test
 bun run --cwd apps/web build
 ```
+
+#### Engineering and dependency policy
+
+- **Rust lints**: Shared defaults live in `[workspace.lints]` in [Cargo.toml](Cargo.toml) (`unsafe_code = "forbid"`, `clippy::all` + tuned `clippy::pedantic`, targeted restriction/async lints, and Cargo `missing_lints_inheritance` + `unused_dependencies`). Every workspace member inherits them with `[lints] workspace = true`. Test targets allow `unwrap`/`expect`/`panic`/`dbg`/`print` via [clippy.toml](clippy.toml); narrow production or helper exceptions use `#[expect(..., reason = "...")]`.
+- **Dependencies**: [.cargo/config.toml](.cargo/config.toml) sets `registry.global-min-publish-age = "3 days"` for ordinary new Cargo resolutions, and [deny.toml](deny.toml) rejects known advisories, yanked crates, wildcard versions, and unapproved licenses or sources. Document any narrow exception (including urgent security fixes) with a reason and review date (`YYYY-MM-DD`).
+- **Frontend**: [tsconfig.base.json](tsconfig.base.json) enables `strict`, `noUncheckedIndexedAccess`, and `exactOptionalPropertyTypes` using the pinned workspace TypeScript. [.oxfmtrc.json](.oxfmtrc.json) and [.oxlintrc.json](.oxlintrc.json) enforce formatting, React Hook rules, and type-aware promise safety across `apps/web`, `packages/*`, and `scripts/`.
 
 ## Repository layout
 

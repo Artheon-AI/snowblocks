@@ -18,8 +18,8 @@ check-tools:
 
 # Verify locked Bun and Cargo dependencies and workspace lint inheritance across all manifests.
 check-locked:
-    bun install --frozen-lockfile
     bun run scripts/check-workspace-manifests.ts
+    bun install --frozen-lockfile
 
 # Verify committed OpenAPI schema and generated TypeScript types match the Rust server.
 check-api:
@@ -35,7 +35,7 @@ dev:
 
 # Start the standalone Rust server on loopback (press Ctrl-C to stop).
 server:
-    cargo run --package snowblocks-server --bin snowblocks-server
+    cargo run --locked --package snowblocks-server --bin snowblocks-server
 
 # Launch the thin Tauri desktop host against the running standalone Rust server.
 desktop:
@@ -55,7 +55,7 @@ web-build:
 
 # Regenerate the OpenAPI schema from Rust and the derived TypeScript client types.
 generate-api:
-    cargo run --quiet --package snowblocks-server --bin export-openapi -- packages/api-client/openapi.json
+    cargo run --locked --quiet --package snowblocks-server --bin export-openapi -- packages/api-client/openapi.json
     bun run --cwd packages/api-client generate
 
 # Format Rust and frontend workspace files.

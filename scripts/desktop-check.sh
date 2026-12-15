@@ -10,6 +10,7 @@ source "$repo_root/scripts/desktop-prereqs.sh"
 echo "Snowblocks desktop check"
 echo "Platform: $(detect_desktop_platform)"
 check_desktop_prereqs
+export CARGO_BUILD_WARNINGS=deny
 
 echo "1/5 Building shared web client (apps/web/dist)..."
 bun run --cwd apps/web build

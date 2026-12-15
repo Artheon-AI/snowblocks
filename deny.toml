@@ -19,7 +19,7 @@ feature-depth = 1
 [advisories]
 version = 2
 yanked = "deny"
-unmaintained = "workspace"
+unmaintained = "all"
 ignore = [
     # Document every narrow exception with a reason and review date, for example:
     # { id = "RUSTSEC-0000-0000", reason = "Why unavoidable; review by YYYY-MM-DD" },

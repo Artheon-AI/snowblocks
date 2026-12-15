@@ -1,9 +1,10 @@
+import { readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { resolveApiBaseUrl, resolveWebPort, type ApiTargetEnv } from "@snowblocks/api-client";
 import tailwindcss from "@tailwindcss/vite";
-import { tanstackRouter } from "@tanstack/router-plugin/vite";
+import { tanstackRouterGenerator } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv } from "vite";
 
@@ -28,20 +29,34 @@ function readTargetEnv(mode: string): { resolvedApiUrl: string; webPort: number 
   return { resolvedApiUrl, webPort };
 }
 
-export default defineConfig(({ mode }) => {
+// Build against the checked-in tree. Generate alongside it so relative imports match.
+function routes(build: boolean) {
+  const tree = path.resolve(currentDir, "src/routeTree.gen.ts");
+  const fresh = `${tree}.${String(process.pid)}.ts`;
+  return [
+    tanstackRouterGenerator({ generatedRouteTree: build ? fresh : tree }, undefined, () => ({
+      writeRouteFiles: !build,
+    })),
+    build && {
+      name: "check-route-tree",
+      buildStart() {
+        try {
+          if (readFileSync(fresh, "utf8") !== readFileSync(tree, "utf8")) {
+            throw new Error("Stale routeTree.gen.ts. Run just dev to regenerate it.");
+          }
+        } finally {
+          rmSync(fresh, { force: true });
+        }
+      },
+    },
+  ];
+}
+
+export default defineConfig(({ mode, command }) => {
   const { resolvedApiUrl, webPort } = readTargetEnv(mode);
 
   return {
-    plugins: [
-      tanstackRouter({
-        target: "react",
-        autoCodeSplitting: false,
-        routesDirectory: path.resolve(currentDir, "src/routes"),
-        generatedRouteTree: path.resolve(currentDir, "src/routeTree.gen.ts"),
-      }),
-      react(),
-      tailwindcss(),
-    ],
+    plugins: [routes(command === "build"), react(), tailwindcss()],
     resolve: {
       alias: {
         "@": path.resolve(currentDir, "src"),

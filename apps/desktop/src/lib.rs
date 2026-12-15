@@ -5,10 +5,7 @@ use tauri::utils::config::Csp;
 use tauri::{WebviewUrl, WebviewWindowBuilder};
 use tracing::warn;
 
-pub use crate::config::{
-    DEFAULT_API_HOST, DEFAULT_API_PORT, DesktopConfig, DesktopConfigError,
-    is_allowed_webview_navigation,
-};
+pub use crate::config::{DesktopConfig, DesktopConfigError, is_allowed_webview_navigation};
 
 /// Launches the thin Snowblocks Tauri desktop host against the configured loopback server.
 ///
@@ -41,7 +38,7 @@ pub fn run(config: &DesktopConfig) -> anyhow::Result<()> {
                     .on_navigation(|url| {
                         let allowed = is_allowed_webview_navigation(url);
                         if !allowed {
-                            warn!(%url, "Blocked disallowed webview navigation");
+                            warn!("Blocked disallowed webview navigation");
                         }
                         allowed
                     });

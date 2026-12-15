@@ -15,9 +15,9 @@ function readTargetEnv(mode: string): { resolvedApiUrl: string; webPort: number 
   const get = (key: string): string | undefined => process.env[key] ?? fileEnv[key];
 
   const targetEnv: ApiTargetEnv = {
-    apiUrl: get("SNOWBLOCKS_API_URL") ?? get("VITE_SNOWBLOCKS_API_URL"),
-    host: get("SNOWBLOCKS_HOST") ?? get("VITE_SNOWBLOCKS_HOST"),
-    port: get("SNOWBLOCKS_PORT") ?? get("VITE_SNOWBLOCKS_PORT"),
+    apiUrl: get("SNOWBLOCKS_API_URL"),
+    host: get("SNOWBLOCKS_HOST"),
+    port: get("SNOWBLOCKS_PORT"),
   };
 
   // Validate target and web port upfront so misconfiguration fails immediately,

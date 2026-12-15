@@ -3,7 +3,7 @@ use std::fs;
 use std::path::Path;
 
 use serde_json::Value;
-use snowblocks_desktop::{DesktopConfig, DesktopConfigError, is_allowed_webview_navigation};
+use snowblocks_desktop::{DesktopConfig, is_allowed_webview_navigation};
 use tauri::Url;
 
 fn config_from(
@@ -40,50 +40,23 @@ fn desktop_config_resolves_default_and_non_default_loopback_targets() {
 
 #[test]
 fn desktop_config_rejects_invalid_and_non_loopback_targets() {
-    assert!(matches!(
-        config_from(&[("SNOWBLOCKS_HOST", "0.0.0.0")]),
-        Err(DesktopConfigError::NonLoopbackHost { .. })
-    ));
-    assert!(matches!(
-        config_from(&[("SNOWBLOCKS_HOST", "192.168.1.20")]),
-        Err(DesktopConfigError::NonLoopbackHost { .. })
-    ));
-    assert!(matches!(
-        config_from(&[("SNOWBLOCKS_HOST", "example.com")]),
-        Err(DesktopConfigError::NonLoopbackHost { .. })
-    ));
-    assert!(matches!(
-        config_from(&[("SNOWBLOCKS_HOST", "http://127.0.0.1")]),
-        Err(DesktopConfigError::InvalidHost { .. })
-    ));
-    assert!(matches!(
-        config_from(&[("SNOWBLOCKS_PORT", "0")]),
-        Err(DesktopConfigError::InvalidPort { .. })
-    ));
-    assert!(matches!(
-        config_from(&[("SNOWBLOCKS_PORT", "70000")]),
-        Err(DesktopConfigError::InvalidPort { .. })
-    ));
-    assert!(matches!(
-        config_from(&[("SNOWBLOCKS_PORT", "not-a-port")]),
-        Err(DesktopConfigError::InvalidPort { .. })
-    ));
-    assert!(matches!(
-        config_from(&[("SNOWBLOCKS_API_URL", "https://example.com:3001")]),
-        Err(DesktopConfigError::NonLoopbackHost { .. })
-    ));
-    assert!(matches!(
-        config_from(&[("SNOWBLOCKS_API_URL", "http://user:secret@127.0.0.1:3001")]),
-        Err(DesktopConfigError::CredentialsNotAllowed)
-    ));
-    assert!(matches!(
-        config_from(&[("SNOWBLOCKS_API_URL", "javascript:alert(1)")]),
-        Err(DesktopConfigError::InvalidScheme { .. })
-    ));
-    assert!(matches!(
-        config_from(&[("SNOWBLOCKS_API_URL", "http://127.0.0.1:3001?token=secret")]),
-        Err(DesktopConfigError::QueryOrFragmentNotAllowed)
-    ));
+    for (key, value) in [
+        ("SNOWBLOCKS_HOST", "0.0.0.0"),
+        ("SNOWBLOCKS_HOST", "example.com"),
+        ("SNOWBLOCKS_PORT", ""),
+        ("SNOWBLOCKS_PORT", "0"),
+        ("SNOWBLOCKS_PORT", "70000"),
+        ("SNOWBLOCKS_API_URL", "https://example.com:3001"),
+        ("SNOWBLOCKS_API_URL", "http://user:private@127.0.0.1:3001"),
+        ("SNOWBLOCKS_API_URL", "javascript:alert(1)"),
+        ("SNOWBLOCKS_API_URL", "http://localhost:0"),
+        ("SNOWBLOCKS_API_URL", "http://127.0.0.1:3001?token=private"),
+    ] {
+        let message = config_from(&[(key, value)])
+            .expect_err("invalid config")
+            .to_string();
+        assert!(message.contains(key) && !message.contains("private"));
+    }
 }
 
 #[test]

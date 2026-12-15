@@ -1,10 +1,10 @@
 [workspace]
 resolver = "3"
-members = ["apps/server", "apps/desktop"]
+members = ["crates/local", "apps/server", "apps/desktop"]
 # Keep portable workspace commands (clippy, nextest, doctests, build) scoped to
 # platform-independent members so non-default native targets (such as the Tauri
 # desktop host) do not require desktop SDKs during `just verify`.
-default-members = ["apps/server"]
+default-members = ["crates/local", "apps/server"]
 
 [workspace.package]
 edition = "2024"
@@ -14,6 +14,7 @@ rust-version = "1.100.1"
 version = "0.1.0"
 
 [workspace.dependencies]
+snowblocks-local = { path = "crates/local", version = "0.1.0" }
 anyhow = "1.0.105"
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
 http = "1.4.0"
@@ -40,7 +41,7 @@ unused_dependencies = "warn"
 all = { level = "warn", priority = -1 }
 pedantic = { level = "warn", priority = -1 }
 
-# Curated pedantic tuning (ART-131): avoid annotation and doc-section churn while
+# Avoid annotation and doc-section churn while
 # keeping semantic, conversion, and API clarity checks active.
 missing_panics_doc = "allow"
 must_use_candidate = "allow"

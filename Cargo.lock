@@ -2906,10 +2906,17 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "serde_json",
+ "snowblocks-local",
  "tauri",
  "tauri-build",
- "thiserror 2.0.21",
  "tracing",
+]
+
+[[package]]
+name = "snowblocks-local"
+version = "0.1.0"
+dependencies = [
+ "thiserror 2.0.21",
  "tracing-subscriber",
 ]
 
@@ -2922,12 +2929,12 @@ dependencies = [
  "http",
  "serde",
  "serde_json",
+ "snowblocks-local",
  "thiserror 2.0.21",
  "tokio",
  "tower",
  "tower-http 0.7.1",
  "tracing",
- "tracing-subscriber",
  "utoipa",
 ]
 

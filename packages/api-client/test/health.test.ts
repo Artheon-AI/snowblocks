@@ -34,14 +34,13 @@ function resolveTargetDir(): string {
   return metadata.target_directory;
 }
 
-async function startServer(port: number): Promise<StartedServer> {
-  const child: ChildProcess = spawn(serverBinaryPath, [], {
+async function startServer(): Promise<StartedServer> {
+  const child: ChildProcess = spawn(serverBinaryPath, ["--ephemeral"], {
     cwd: repoRoot,
     env: {
       ...process.env,
       RUST_LOG: "info",
       SNOWBLOCKS_HOST: "127.0.0.1",
-      SNOWBLOCKS_PORT: String(port),
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -124,7 +123,15 @@ describe("generated TypeScript client against standalone Rust server", () => {
   beforeAll(() => {
     execFileSync(
       "cargo",
-      ["build", "--quiet", "--package", "snowblocks-server", "--bin", "snowblocks-server"],
+      [
+        "build",
+        "--locked",
+        "--quiet",
+        "--package",
+        "snowblocks-server",
+        "--bin",
+        "snowblocks-server",
+      ],
       {
         cwd: repoRoot,
         stdio: "inherit",
@@ -135,7 +142,7 @@ describe("generated TypeScript client against standalone Rust server", () => {
   }, 60_000);
 
   it("returns ok status while running on loopback and fails after stopping the server", async () => {
-    const server = await startServer(0);
+    const server = await startServer();
 
     try {
       const client = createSnowblocksClient(server.baseUrl);
@@ -321,6 +328,20 @@ describe("shared API target and port config", () => {
     expect(() => resolveApiBaseUrl({ apiUrl: "ftp://127.0.0.1:3001" })).toThrow(
       /SNOWBLOCKS_API_URL/,
     );
+    for (const apiUrl of [
+      "",
+      "http://example.org",
+      "http://localhost:0",
+      "http://127.1",
+      "http://localhost:",
+      "http://user:private@localhost",
+      "http://localhost?private",
+      "http://localhost/#private",
+    ]) {
+      expect(() => resolveApiBaseUrl({ apiUrl })).toThrow(/SNOWBLOCKS_API_URL/);
+    }
+    expect(() => resolveApiBaseUrl({ host: "0.0.0.0" })).toThrow(/SNOWBLOCKS_HOST/);
+    expect(() => resolveApiBaseUrl({ port: "" })).toThrow(/SNOWBLOCKS_PORT/);
     expect(() => resolveWebPort("0")).toThrow(/SNOWBLOCKS_WEB_PORT/);
     expect(() => resolveWebPort("abc")).toThrow(/SNOWBLOCKS_WEB_PORT/);
   });

@@ -52,7 +52,9 @@ fn split_http_response(raw: &str) -> (&str, &str) {
 
 #[tokio::test]
 async fn health_endpoint_returns_ok_status_on_loopback() {
-    let config = config_from(&[("SNOWBLOCKS_PORT", "0")]).expect("ephemeral loopback config");
+    let config = config_from(&[])
+        .expect("loopback config")
+        .with_ephemeral_port();
     let bound = bind(&config).await.expect("bind loopback server");
     let addr = bound.local_addr();
     assert!(addr.ip().is_loopback());
@@ -112,14 +114,29 @@ fn openapi_document_declares_get_health_with_required_status() {
 
 #[test]
 fn config_validates_loopback_target_and_rejects_invalid_inputs() {
+    for (key, value) in [
+        ("SNOWBLOCKS_PORT", "0"),
+        ("SNOWBLOCKS_WEB_PORT", "0"),
+        ("SNOWBLOCKS_ALLOWED_ORIGINS", "http://*"),
+        ("SNOWBLOCKS_ALLOWED_ORIGINS", "http://localhost:dummy"),
+        ("SNOWBLOCKS_ALLOWED_ORIGINS", "http://private@localhost"),
+        ("SNOWBLOCKS_ALLOWED_ORIGINS", "http://localhost?private"),
+        ("SNOWBLOCKS_HOST", "private"),
+    ] {
+        let message = config_from(&[(key, value)])
+            .expect_err("invalid config")
+            .to_string();
+        assert!(message.contains(key) && !message.contains("private"));
+    }
+
     let defaults = config_from(&[]).expect("default config should succeed");
-    assert_eq!(defaults.host, DEFAULT_HOST);
-    assert_eq!(defaults.port, DEFAULT_PORT);
+    assert_eq!(defaults.socket_addr().ip(), DEFAULT_HOST);
+    assert_eq!(defaults.socket_addr().port(), DEFAULT_PORT);
 
     let ipv6 = config_from(&[("SNOWBLOCKS_HOST", "::1"), ("SNOWBLOCKS_PORT", "4123")])
         .expect("IPv6 loopback should succeed");
-    assert_eq!(ipv6.host, IpAddr::V6(Ipv6Addr::LOCALHOST));
-    assert_eq!(ipv6.port, 4123);
+    assert_eq!(ipv6.socket_addr().ip(), IpAddr::V6(Ipv6Addr::LOCALHOST));
+    assert_eq!(ipv6.socket_addr().port(), 4123);
 
     assert!(
         config_from(&[("SNOWBLOCKS_HOST", "0.0.0.0")]).is_err(),
@@ -141,8 +158,9 @@ fn config_validates_loopback_target_and_rejects_invalid_inputs() {
 
 #[tokio::test]
 async fn cors_allows_loopback_and_tauri_origins_and_rejects_untrusted_origin() {
-    let config = config_from(&[("SNOWBLOCKS_PORT", "0"), ("SNOWBLOCKS_WEB_PORT", "5179")])
-        .expect("config with custom web port");
+    let config = config_from(&[("SNOWBLOCKS_WEB_PORT", "5179")])
+        .expect("config with custom web port")
+        .with_ephemeral_port();
     let bound = bind(&config).await.expect("bind loopback server");
     let addr = bound.local_addr();
 
@@ -209,7 +227,9 @@ async fn bind_reports_occupied_port_clearly_and_alternate_port_succeeds() {
         "error should name occupied port and SNOWBLOCKS_PORT: {message}"
     );
 
-    let alternate_config = config_from(&[("SNOWBLOCKS_PORT", "0")]).expect("alternate port config");
+    let alternate_config = config_from(&[])
+        .expect("alternate port config")
+        .with_ephemeral_port();
     let alternate = bind(&alternate_config)
         .await
         .expect("alternate port should bind cleanly");

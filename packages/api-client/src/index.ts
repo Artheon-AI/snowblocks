@@ -47,36 +47,12 @@ export type ApiTargetEnv = {
   port?: string | number | undefined;
 };
 
-export function parseTcpPort(
-  envName: string,
-  raw: string | number | undefined,
-  fallback: number,
-): number {
-  if (raw === undefined) {
-    return fallback;
+function parseTcpPort(key: string, raw: string | number | undefined, fallback: number): number {
+  if (raw === undefined) return fallback;
+  const port = Number(raw);
+  if (!/^\d+$/.test(String(raw)) || port < 1 || port > 65_535) {
+    throw new Error(key + " must be a decimal TCP port from 1 to 65535");
   }
-
-  if (typeof raw === "number") {
-    if (!Number.isInteger(raw) || raw < 1 || raw > 65_535) {
-      throw new Error(`${envName} must be a TCP port between 1 and 65535, got "${String(raw)}"`);
-    }
-    return raw;
-  }
-
-  const trimmed = raw.trim();
-  if (trimmed === "") {
-    return fallback;
-  }
-
-  if (!/^\d+$/.test(trimmed)) {
-    throw new Error(`${envName} must be a numeric TCP port (1..=65535), got "${raw}"`);
-  }
-
-  const port = Number(trimmed);
-  if (!Number.isInteger(port) || port < 1 || port > 65_535) {
-    throw new Error(`${envName} must be a TCP port between 1 and 65535, got "${raw}"`);
-  }
-
   return port;
 }
 
@@ -84,53 +60,37 @@ export function resolveWebPort(rawPort?: string | number): number {
   return parseTcpPort("SNOWBLOCKS_WEB_PORT", rawPort, DEFAULT_WEB_PORT);
 }
 
-export function resolveApiBaseUrl(env: ApiTargetEnv = {}): string {
-  const explicitUrl = env.apiUrl?.trim();
-  if (explicitUrl) {
-    let parsed: URL;
-    try {
-      parsed = new URL(explicitUrl);
-    } catch {
-      throw new Error(
-        `SNOWBLOCKS_API_URL must be a valid http:// or https:// URL, got "${explicitUrl}"`,
-      );
-    }
-
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-      throw new Error(`SNOWBLOCKS_API_URL must use http:// or https://, got "${explicitUrl}"`);
-    }
-
-    const normalizedPath = parsed.pathname.replace(/\/+$/, "");
-    return `${parsed.origin}${normalizedPath}`;
+export function resolveServerAddress(env: ApiTargetEnv) {
+  const host = env.host ?? DEFAULT_API_HOST;
+  if (host !== "127.0.0.1" && host !== "::1") {
+    throw new Error("SNOWBLOCKS_HOST must be 127.0.0.1 or ::1");
   }
-
-  const rawHost = env.host?.trim();
-  const host = rawHost && rawHost.length > 0 ? rawHost : DEFAULT_API_HOST;
-  if (/[\s/?#]/.test(host) || host.includes("://")) {
-    throw new Error(
-      `SNOWBLOCKS_HOST must be a bare host or loopback IP (for example 127.0.0.1 or ::1), got "${host}"`,
-    );
-  }
-
   const port = parseTcpPort("SNOWBLOCKS_PORT", env.port, DEFAULT_API_PORT);
-  const formattedHost = host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
-  const candidate = `http://${formattedHost}:${String(port)}`;
+  const url = new URL(`http://${host === "::1" ? "[::1]" : host}:${String(port)}`).origin;
+  return { host, port, url };
+}
 
-  try {
-    const parsed = new URL(candidate);
-    return parsed.origin;
-  } catch {
+export function resolveApiBaseUrl(env: ApiTargetEnv = {}): string {
+  const server = resolveServerAddress(env);
+  if (env.apiUrl === undefined) return server.url;
+
+  // Check literal authorities first. URL alone accepts abbreviated IPs and empty ports.
+  const raw = env.apiUrl;
+  const local = /^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?(?:\/[^?#\\\s]*)?$/;
+  const url = local.test(raw) && !/\p{Cc}/u.test(raw) ? URL.parse(raw) : null;
+  if (!url || url.port === "0") {
     throw new Error(
-      `SNOWBLOCKS_HOST must be a valid host or loopback IP (for example 127.0.0.1 or ::1), got "${host}"`,
+      "SNOWBLOCKS_API_URL must be a loopback HTTP(S) URL without credentials, query or fragment",
     );
   }
+  return url.origin + url.pathname.replace(/\/+$/, "");
 }
 
 export function createSnowblocksClient(
   baseUrl: string,
   options?: Omit<SnowblocksClientOptions, "baseUrl">,
 ): SnowblocksApiClient {
-  return createClient<paths>({ ...options, baseUrl });
+  return createClient<paths>({ ...options, baseUrl: resolveApiBaseUrl({ apiUrl: baseUrl }) });
 }
 
 export type GetHealthOptions = {
@@ -155,8 +115,7 @@ function validateHealthPayload(data: HealthResponse | undefined): HealthResponse
     );
   }
 
-  const status: HealthStatus = data.status;
-  const rawStatus: unknown = status;
+  const rawStatus: unknown = data.status;
   if (rawStatus !== EXPECTED_HEALTH_STATUS) {
     throw new HealthCheckError(
       "invalid_response",

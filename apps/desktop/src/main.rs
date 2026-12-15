@@ -2,11 +2,11 @@
 
 use anyhow::{Context, Result};
 use snowblocks_desktop::{DesktopConfig, run};
+use snowblocks_local::init_tracing;
 use tracing::info;
-use tracing_subscriber::EnvFilter;
 
 fn main() -> Result<()> {
-    init_tracing();
+    init_tracing("info,snowblocks_desktop=debug")?;
 
     let config =
         DesktopConfig::from_env().context("failed to load Snowblocks desktop configuration")?;
@@ -17,14 +17,4 @@ fn main() -> Result<()> {
     );
 
     run(&config).context("Snowblocks desktop host terminated with an error")
-}
-
-fn init_tracing() {
-    let filter = EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| EnvFilter::new("info,snowblocks_desktop=debug"));
-
-    tracing_subscriber::fmt()
-        .with_env_filter(filter)
-        .with_target(true)
-        .init();
 }

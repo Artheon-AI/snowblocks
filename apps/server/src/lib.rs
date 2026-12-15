@@ -15,7 +15,8 @@ use tower_http::cors::{AllowOrigin, CorsLayer};
 use tower_http::trace::TraceLayer;
 
 pub use crate::api::{HealthResponse, HealthStatus, openapi_document, openapi_json};
-pub use crate::config::{ConfigError, DEFAULT_HOST, DEFAULT_PORT, DEFAULT_WEB_PORT, ServerConfig};
+pub use crate::config::{DEFAULT_WEB_PORT, ServerConfig};
+pub use snowblocks_local::{ConfigError, DEFAULT_HOST, DEFAULT_PORT};
 
 /// Errors returned when binding the server's TCP listener fails.
 #[derive(Debug, Error)]
@@ -78,7 +79,9 @@ pub fn router(config: &ServerConfig) -> Router {
         .allow_headers([header::ACCEPT, header::CONTENT_TYPE]);
 
     let middleware = ServiceBuilder::new()
-        .layer(TraceLayer::new_for_http())
+        .layer(TraceLayer::new_for_http().make_span_with(|request: &http::Request<axum::body::Body>| {
+            tracing::debug_span!("request", method = %request.method())
+        }))
         .layer(cors);
 
     Router::new()

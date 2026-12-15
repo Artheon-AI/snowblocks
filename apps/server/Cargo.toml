@@ -25,7 +25,7 @@ tokio.workspace = true
 tower.workspace = true
 tower-http.workspace = true
 tracing.workspace = true
-tracing-subscriber.workspace = true
+snowblocks-local.workspace = true
 utoipa.workspace = true
 
 [dev-dependencies]

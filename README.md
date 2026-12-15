@@ -8,46 +8,37 @@ The goal is a free, open-source workspace you can run on your computer or self-h
 
 Browser and server development do not require native desktop (Tauri) SDKs, a database, release credentials, or an agent account.
 
-### Prerequisites
+### First-time setup
 
-- **Rust toolchain**: [`rustup`](https://rustup.rs/) installs the pinned Rust compiler (`1.100.1`), `rustfmt`, and `clippy` declared in [rust-toolchain.toml](rust-toolchain.toml).
-- **Development tools**: [Mise](https://mise.jdx.dev/) is recommended and installs the pinned `bun`, `cargo-deny`, `cargo-nextest`, `just`, and `node` versions from [mise.toml](mise.toml). Equivalent preinstalled versions (same major and `>=` pin for `bun`, `just`, and `node`; same `0.minor` and `>=` patch for `cargo-deny` and `cargo-nextest`; same `1.100.x >= 1.100.1` for Rust) also work without Mise.
+Install Git, Bash, `curl`, and a C compiler and linker (`cc`). On macOS, use `xcode-select --install` for the Command Line Tools. On Debian or Ubuntu, install `build-essential git curl ca-certificates`. Install [rustup](https://rustup.rs/) to get the compiler, rustfmt and Clippy specified in [rust-toolchain.toml](rust-toolchain.toml).
 
-#### Native desktop prerequisites (Tauri only — optional)
-
-Server and browser development (`just setup`, `just verify`, `just dev`, `just server`, `just test`, `just web-build`) do **not** require native desktop SDKs. Install these only when building or running the Tauri desktop app (`just desktop` / `just desktop-check`):
-
-- **macOS**: Xcode Command Line Tools (`xcode-select --install`).
-- **Linux (Debian/Ubuntu)**:
-  ```sh
-  sudo apt-get update && sudo apt-get install -y \
-    build-essential curl wget file libxdo-dev libssl-dev \
-    libayatana-appindicator3-dev librsvg2-dev libwebkit2gtk-4.1-dev libgtk-3-dev pkg-config
-  ```
-- **Linux (Fedora / Arch)**: install the equivalent WebKitGTK 4.1, GTK 3, `librsvg`, `libappindicator-gtk3`, OpenSSL, and `pkg-config` development packages (see [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)).
-
-### First-time setup (clean shell)
-
-If `just` is not installed yet on a clean machine, bootstrap directly with `./scripts/setup.sh` (or install Mise first):
+For a clean shell, install [Mise](https://mise.jdx.dev/). Review [mise.toml](mise.toml) before trusting this checkout. From the repository root, install the pinned tools, including Just, and activate them in the current shell.
 
 ```sh
-./scripts/setup.sh
-```
-
-Setup makes no global shell edits. On a clean shell without Mise shell hooks enabled, activate the repository's pinned tools for the current shell (or prefix individual commands with `mise exec --`):
-
-```sh
-eval "$(mise env -s bash)"   # or: eval "$(mise env -s zsh)"
+mise trust mise.toml
+mise install
+eval "$(mise env -s bash)"    # use -s zsh for Zsh
+just setup
 just verify
 ```
 
-Once `just` and the pinned (or equivalent) tools are on `PATH`, you can rerun `just setup` safely at any time. To test or run with equivalent preinstalled tools instead of Mise, set `SNOWBLOCKS_SKIP_MISE=1`:
+You can also put compatible tools on `PATH` and run `SNOWBLOCKS_SKIP_MISE=1 just setup`. Use the pinned versions or newer patches in the same Rust and Cargo utility minor versions, and the same major version for Bun, Just and Node.
+
+`just setup` checks prerequisites, resolves the full Cargo workspace with the committed lockfile, installs frozen Bun dependencies and creates `.env` from [.env.example](.env.example). It preserves existing settings on repeat runs and leaves Mise trust and shell configuration to you.
+
+Use the workspace TypeScript from `node_modules/typescript/lib` in your editor. In VS Code, open a TypeScript file, run **TypeScript: Select TypeScript Version** and choose **Use Workspace Version**.
+
+#### Additional desktop prerequisites
+
+On macOS the Command Line Tools above suffice. For Tauri on Debian or Ubuntu, also install the native libraries.
 
 ```sh
-SNOWBLOCKS_SKIP_MISE=1 ./scripts/setup.sh
+sudo apt-get update && sudo apt-get install -y \
+  wget file libxdo-dev libssl-dev libayatana-appindicator3-dev \
+  librsvg2-dev libwebkit2gtk-4.1-dev libgtk-3-dev pkg-config
 ```
 
-`just setup` prints your platform, verifies all prerequisite tools and versions (failing with clear next actions if any tool is missing or incompatible), copies [.env.example](.env.example) to `.env` if `.env` does not already exist (repeating setup preserves local `.env` edits), and installs locked Cargo and Bun dependencies.
+For other Linux distributions, see [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).
 
 ### Run the server and browser client together
 
@@ -57,7 +48,7 @@ Start both the standalone Rust server and the shared Vite web client on loopback
 just dev
 ```
 
-By default, `just dev` serves the browser client at `http://127.0.0.1:5173` and the Rust server at `http://127.0.0.1:3001`, prints both addresses and process IDs, and stops both cleanly on **Ctrl-C** (or `SIGTERM`).
+By default, `just dev` serves the browser client at `http://127.0.0.1:5173` and the Rust server at `http://127.0.0.1:3001`, prints both addresses and process IDs, and stops both cleanly on **Ctrl-C**. The supervisor also handles `SIGTERM` and `SIGHUP`.
 
 To test a server-only outage and recovery while the browser stays open, stop only the printed Rust server PID (`kill <server_pid>`). `just dev` keeps Vite running so you can click **Retry** in the browser to confirm the unavailable state, restart the server with `just server` in another terminal, and click **Retry** again to recover.
 
@@ -106,7 +97,7 @@ just desktop-check
 
 ### Choosing alternate ports (multiple checkouts or occupied ports)
 
-If either the Rust server port or the web dev server port is already in use, `just dev` and `just server` exit with a clear error naming the occupied address and how to pick another port. Override ports per command or in your local `.env` to run a second checkout side by side:
+`just dev` checks both ports. `just server` binds only the Rust port and uses the web port to set allowed browser origins. Neither command silently switches to another port. Use decimal ports from 1 to 65535, set per command or in `.env`. For a second checkout, run each command in its own terminal.
 
 ```sh
 SNOWBLOCKS_PORT=3101 SNOWBLOCKS_WEB_PORT=5183 just dev
@@ -114,7 +105,9 @@ SNOWBLOCKS_PORT=3101 just check-health
 SNOWBLOCKS_PORT=3101 just desktop
 ```
 
-Only loopback addresses (`127.0.0.1`, `::1`) are accepted by `SNOWBLOCKS_HOST`. Allowed browser and future Tauri origins default to `http://127.0.0.1:$SNOWBLOCKS_WEB_PORT`, `http://localhost:$SNOWBLOCKS_WEB_PORT`, `tauri://localhost`, and `http://tauri.localhost`, and can be overridden with `SNOWBLOCKS_ALLOWED_ORIGINS`.
+`SNOWBLOCKS_HOST` accepts `127.0.0.1` or `::1`. Clients can override the address with `SNOWBLOCKS_API_URL`, an HTTP(S) URL on either loopback address or `localhost` without credentials, query or fragment. For `just dev` this URL must match the server it starts. A health check requires a direct response from the selected instance, even when the browser reports no internet connection.
+
+Allowed browser and Tauri origins default to `http://127.0.0.1:$SNOWBLOCKS_WEB_PORT`, `http://localhost:$SNOWBLOCKS_WEB_PORT`, `tauri://localhost`, and `http://tauri.localhost`, and can be overridden with `SNOWBLOCKS_ALLOWED_ORIGINS`.
 
 ### Build the production web client
 
@@ -122,7 +115,7 @@ Only loopback addresses (`127.0.0.1`, `::1`) are accepted by `SNOWBLOCKS_HOST`. 
 just web-build
 ```
 
-This builds `apps/web/dist`, which is the shared SPA bundle reused by the desktop host.
+This builds `apps/web/dist`, the shared SPA bundle used by the desktop host. The build compares the generated route tree with the committed copy. Run `just dev` to regenerate the tree after a route change.
 
 ### Regenerate the OpenAPI schema and TypeScript client
 
@@ -151,7 +144,7 @@ just typecheck         # strict TypeScript across api-client, web, and scripts
 just test              # focused portable Rust (nextest + doctests), typecheck, and Vitest
 just test-browser      # Vitest Browser Mode in headless Chromium (after `bun run --cwd apps/web playwright install --only-shell chromium`)
 just check-api         # check OpenAPI and generated TypeScript types without editing files
-just check-ci          # validate GitHub Actions workflows, action pinning, and desktop path relevance
+just check-ci          # check workflow triggers, permissions, action pins and cache writes
 just deny-rust         # cargo-deny advisories, licenses, bans, and sources
 just desktop-check     # native Tauri desktop build, Clippy, and tests (requires desktop SDK)
 
@@ -180,17 +173,21 @@ Snowblocks runs verification on standard GitHub-hosted runners with read-only pe
   - Skips ordinary branch pushes and draft PR updates (draft runs consume zero hosted runner time, and a skipped draft run never satisfies verification).
   - Triggers on `opened`, `reopened`, `ready_for_review`, and `synchronize` for non-draft PRs, canceling superseded runs for the same PR (`cancel-in-progress: true`).
   - **`verify-linux`** (`ubuntu-latest`): runs `just verify` on a clean runner without desktop SDKs, then installs headless Chromium (`bun run --cwd apps/web playwright install --with-deps --only-shell chromium`) and runs explicit Vitest Browser Mode (`just test-browser`).
-  - **`desktop-macos`** (`macos-latest`, conditional): runs `bun install --frozen-lockfile` and `just desktop-check` whenever a PR touches desktop, web, API client, workspace, toolchain, or CI files ([scripts/ci-desktop-relevant.sh](scripts/ci-desktop-relevant.sh)).
+  - **`desktop-macos`** (`macos-latest`, conditional): runs `just check-locked` and `just desktop-check` after Linux passes if the PR affects desktop, web, shared packages, workspace settings, tools, or CI. The Linux job checks both sides of moves and selects macOS if the diff is unavailable ([scripts/ci-desktop-relevant.sh](scripts/ci-desktop-relevant.sh)).
 - **Trusted dependency cache refresh** ([.github/workflows/cache-refresh.yml](.github/workflows/cache-refresh.yml)):
   - Runs only on pushes to `main` when Rust/Cargo, toolchain, or Mise inputs change, avoiding full CI reruns on every merge.
   - Warms Cargo registry/git dependencies (`cargo fetch --locked` via `Swatinem/rust-cache` with `cache-targets: "false"` and `cache-bin: "false"` — never `target/` build trees) and Mise tools on `ubuntu-latest` and `macos-latest`. PR jobs restore from this trusted `main` cache read-only (`save-if: "false"`, `cache_save: false`).
-- **Reproduce CI locally**:
-  ```sh
-  just verify
-  bun run --cwd apps/web playwright install --only-shell chromium && just test-browser
-  just desktop-check
-  ```
-- Release builds, code signing, installer packaging, and deployment are intentionally outside PR verification workflows.
+- Release builds, code signing, packaging and deployment are separate from PR checks.
+
+To reproduce both Linux checks locally, run the portable suite and then the browser suite. Chromium is only required for the second check. On Linux, add `--with-deps` to the install command if the browser system libraries are missing.
+
+```sh
+just verify
+bun run --cwd apps/web playwright install --only-shell chromium
+just test-browser
+```
+
+For desktop changes, also run `just desktop-check` with the native prerequisites installed.
 
 ## Repository layout
 
@@ -198,9 +195,9 @@ Snowblocks uses a virtual Cargo workspace ([Cargo.toml](Cargo.toml), Rust 2024, 
 
 - `apps/server` — standalone Rust HTTP server (`snowblocks-server`) and OpenAPI exporter (`export-openapi`).
 - `apps/web` — shared React 19 + Vite browser SPA (TanStack Router file routes, TanStack Query, Tailwind CSS v4, shadcn/ui with Base UI, Lucide).
-- `apps/desktop` — thin Tauri desktop host (`snowblocks-desktop`) bundling `apps/web/dist`. Excluded from Cargo `default-members` and portable checks so server and browser workflows need no desktop SDK.
+- `apps/desktop` — thin Tauri desktop host (`snowblocks-desktop`) bundling `apps/web/dist`. Portable checks verify its manifest and lockfile without compiling the native target.
 - `packages/api-client` — OpenAPI contract and shared typed TypeScript client (`@snowblocks/api-client`).
-- `crates/<name>` *(added when needed)* — shared Rust infrastructure independent of individual blocks.
+- `crates/local` — shared Rust listener settings, loopback validation and tracing configuration.
 - `blocks/<name>/core` and `blocks/<name>/web` *(added with each official block)* — each future official block keeps its Rust crate (`core`) and React/TypeScript package (`web`) together as sibling packages, independent of sibling block implementations. Add Cargo and Bun workspace members when the first matching package is created.
 
 ## Research

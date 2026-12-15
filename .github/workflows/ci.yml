@@ -16,34 +16,25 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  changes:
-    name: Detect affected targets
-    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      desktop: ${{ steps.detect.outputs.desktop }}
-    steps:
-      - name: Checkout PR merge commit
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 2
-          persist-credentials: false
-
-      - name: Check desktop relevance
-        id: detect
-        run: ./scripts/ci-desktop-relevant.sh --from-git-merge-head --github-output "$GITHUB_OUTPUT"
-
   verify-linux:
     name: Portable verify and browser checks (Linux)
     if: github.event_name == 'pull_request' && !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      desktop: ${{ steps.detect.outputs.desktop }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
+
+      - name: Check desktop relevance
+        id: detect
+        run: |
+          desktop="$(./scripts/ci-desktop-relevant.sh)"
+          echo "desktop=$desktop" >> "$GITHUB_OUTPUT"
 
       - name: Activate pinned Rust toolchain
         run: |
@@ -80,8 +71,8 @@ jobs:
 
   desktop-macos:
     name: Native desktop check (macOS)
-    needs: changes
-    if: github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.changes.outputs.desktop == 'true'
+    needs: verify-linux
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.verify-linux.outputs.desktop != 'false'
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
@@ -114,8 +105,8 @@ jobs:
           cache-bin: "false"
           save-if: "false"
 
-      - name: Install locked Bun workspace dependencies
-        run: bun install --frozen-lockfile
+      - name: Install locked workspace dependencies
+        run: just check-locked
 
       - name: Run native Tauri desktop check
         run: just desktop-check

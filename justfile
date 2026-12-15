@@ -25,7 +25,7 @@ check-locked:
 check-api:
     ./scripts/check-api-contract.sh
 
-# Verify GitHub Actions workflows, SHA-pinned actions, safety policy, and desktop path detection.
+# Check CI triggers, read-only permissions, action pins and cache writes.
 check-ci:
     bun run scripts/check-ci-workflows.ts
 

@@ -59,6 +59,23 @@ impl ServerConfig {
 
     /// Reads server configuration from a custom variable lookup function.
     ///
+    /// # Examples
+    ///
+    /// ```
+    /// use snowblocks_server::{DEFAULT_HOST, DEFAULT_PORT, ServerConfig};
+    ///
+    /// let defaults = ServerConfig::from_vars(|_| None)?;
+    /// assert_eq!(defaults.host, DEFAULT_HOST);
+    /// assert_eq!(defaults.port, DEFAULT_PORT);
+    ///
+    /// let rejected = ServerConfig::from_vars(|key| match key {
+    ///     "SNOWBLOCKS_HOST" => Some("0.0.0.0".to_owned()),
+    ///     _ => None,
+    /// });
+    /// assert!(rejected.is_err());
+    /// # Ok::<(), snowblocks_server::ConfigError>(())
+    /// ```
+    ///
     /// # Errors
     ///
     /// Returns [`ConfigError`] if any configured variable is malformed, non-loopback,

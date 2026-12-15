@@ -1,0 +1,67 @@
+# Snowblocks Rust dependency policy enforced by `cargo deny --locked check`.
+#
+# Policy:
+# - Reject known vulnerabilities, yanked crate versions, wildcard requirements,
+#   and unapproved licenses or sources.
+# - Review duplicate crate versions and maintenance notices individually.
+# - Ordinary new Cargo resolutions also honor `.cargo/config.toml`
+#   (`registry.global-min-publish-age = "3 days"`).
+# - Every exception added below (including urgent security fixes) must include
+#   an explicit `reason` and a review date (YYYY-MM-DD).
+
+[graph]
+all-features = false
+no-default-features = false
+
+[output]
+feature-depth = 1
+
+[advisories]
+version = 2
+yanked = "deny"
+unmaintained = "workspace"
+ignore = [
+    # Document every narrow exception with a reason and review date, for example:
+    # { id = "RUSTSEC-0000-0000", reason = "Why unavoidable; review by YYYY-MM-DD" },
+]
+
+[licenses]
+version = 2
+confidence-threshold = 0.8
+allow = [
+    "AGPL-3.0-only",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-3-Clause",
+    "MIT",
+    "Unicode-3.0",
+]
+exceptions = [
+    # Keep per-crate license exceptions narrow, with a reason and review date.
+]
+
+[licenses.private]
+ignore = false
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+highlight = "all"
+workspace-default-features = "allow"
+external-default-features = "allow"
+allow = []
+allow-workspace = false
+deny = []
+skip = []
+skip-tree = []
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []
+
+[sources.allow-org]
+github = []
+gitlab = []
+bitbucket = []

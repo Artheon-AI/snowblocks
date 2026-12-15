@@ -16,7 +16,7 @@ pub enum HealthStatus {
 /// JSON payload returned by `GET /api/health`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct HealthResponse {
-    pub status: HealthStatus,
+    pub service_status: HealthStatus,
 }
 
 #[utoipa::path(
@@ -32,7 +32,7 @@ pub async fn get_health() -> impl IntoResponse {
     (
         [(header::CACHE_CONTROL, "no-store")],
         Json(HealthResponse {
-            status: HealthStatus::Ok,
+            service_status: HealthStatus::Ok,
         }),
     )
 }

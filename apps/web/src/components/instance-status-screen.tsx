@@ -98,22 +98,25 @@ export function InstanceStatusScreen({
     queryKey: ["instance-health", apiBaseUrl],
     queryFn: async ({ signal }) => {
       const startedAt = performance.now();
-      const currentAttempt = attemptCounterRef.current + 1;
-      attemptCounterRef.current = currentAttempt;
-      setAttemptCount(currentAttempt);
 
       try {
         const health = await getHealth({ client: apiClient, signal });
+        const completedAttempt = attemptCounterRef.current + 1;
+        attemptCounterRef.current = completedAttempt;
+        setAttemptCount(completedAttempt);
         setLastAttempt({
-          attemptNumber: currentAttempt,
+          attemptNumber: completedAttempt,
           checkedAt: new Date(),
           durationMs: Math.max(1, Math.round(performance.now() - startedAt)),
         });
         return health;
       } catch (error) {
         if (!(error instanceof HealthCheckError && error.kind === "aborted")) {
+          const completedAttempt = attemptCounterRef.current + 1;
+          attemptCounterRef.current = completedAttempt;
+          setAttemptCount(completedAttempt);
           setLastAttempt({
-            attemptNumber: currentAttempt,
+            attemptNumber: completedAttempt,
             checkedAt: new Date(),
             durationMs: Math.max(1, Math.round(performance.now() - startedAt)),
           });
@@ -234,11 +237,11 @@ export function InstanceStatusScreen({
                 {viewState === "connected" ? (
                   <p className="text-sm leading-relaxed text-ink-muted">
                     This running server answered{" "}
-                    <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-ink">
+                    <code className="whitespace-nowrap rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-ink">
                       GET /api/health
                     </code>{" "}
                     with{" "}
-                    <code className="rounded bg-emerald-50 px-1.5 py-0.5 font-mono text-xs text-emerald-800">
+                    <code className="whitespace-nowrap rounded bg-emerald-50 px-1.5 py-0.5 font-mono text-xs text-emerald-800">
                       status: &quot;{healthQuery.data?.status}&quot;
                     </code>
                     .

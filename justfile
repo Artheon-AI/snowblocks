@@ -16,6 +16,14 @@ dev:
 server:
     cargo run --package snowblocks-server --bin snowblocks-server
 
+# Launch the thin Tauri desktop host against the running standalone Rust server.
+desktop:
+    exec ./scripts/desktop.sh
+
+# Run the repeatable native check for the Tauri desktop host (macOS and Linux).
+desktop-check:
+    ./scripts/desktop-check.sh
+
 # Call GET /api/health on the running server through the generated TypeScript client.
 check-health:
     bun run --cwd packages/api-client check-health
@@ -29,9 +37,9 @@ generate-api:
     cargo run --quiet --package snowblocks-server --bin export-openapi -- packages/api-client/openapi.json
     bun run --cwd packages/api-client generate
 
-# Run Rust tests, strict TypeScript typechecking, and focused Vitest suites.
+# Run portable Rust tests (excluding desktop SDK), strict TypeScript typechecking, and focused Vitest suites.
 test:
-    cargo test --workspace
+    cargo test --workspace --exclude snowblocks-desktop
     bun run --cwd packages/api-client typecheck
     bun run --cwd packages/api-client test
     bun run --cwd apps/web typecheck

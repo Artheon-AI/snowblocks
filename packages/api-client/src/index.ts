@@ -160,7 +160,7 @@ function validateHealthPayload(data: HealthResponse | undefined): HealthResponse
   if (rawStatus !== EXPECTED_HEALTH_STATUS) {
     throw new HealthCheckError(
       "invalid_response",
-      `Invalid health response: expected status "${EXPECTED_HEALTH_STATUS}", got ${JSON.stringify(rawStatus)}.`,
+      `Invalid health response: expected status "${EXPECTED_HEALTH_STATUS}".`,
     );
   }
 
@@ -197,6 +197,7 @@ export async function getHealth(options: GetHealthOptions): Promise<HealthRespon
   try {
     const { data, response } = await options.client.GET("/api/health", {
       cache: "no-store",
+      redirect: "error",
       signal: controller.signal,
     });
 
@@ -212,7 +213,7 @@ export async function getHealth(options: GetHealthOptions): Promise<HealthRespon
     if (!isJsonContentType(contentType)) {
       throw new HealthCheckError(
         "invalid_response",
-        `Invalid health response content-type: expected JSON, got "${contentType ?? "none"}".`,
+        "Invalid health response content-type: expected JSON.",
       );
     }
 
@@ -244,8 +245,7 @@ export async function getHealth(options: GetHealthOptions): Promise<HealthRespon
       );
     }
 
-    const message = error instanceof Error ? error.message : String(error);
-    throw new HealthCheckError("network_error", `Unable to reach Snowblocks server: ${message}`, {
+    throw new HealthCheckError("network_error", "Unable to reach the Snowblocks server directly.", {
       cause: error,
     });
   } finally {

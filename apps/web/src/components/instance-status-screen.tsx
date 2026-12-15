@@ -1,12 +1,6 @@
-import {
-  getHealth,
-  HealthCheckError,
-  type HealthResponse,
-  type SnowblocksApiClient,
-} from "@snowblocks/api-client";
+import { getHealth, HealthCheckError, type SnowblocksApiClient } from "@snowblocks/api-client";
 import { useQuery } from "@tanstack/react-query";
 import { AlertCircle, CheckCircle2, Loader2, RefreshCw, Server, WifiOff } from "lucide-react";
-import { useRef, useState } from "react";
 
 import { SnowblocksMark } from "@/components/snowblocks-mark";
 import { Badge } from "@/components/ui/badge";
@@ -19,121 +13,31 @@ export type InstanceStatusScreenProps = {
   apiClient: SnowblocksApiClient;
 };
 
-type AttemptMeta = {
-  attemptNumber: number;
-  checkedAt: Date;
-  durationMs: number;
-};
-
-type ViewState = "checking" | "connected" | "unavailable";
-
-function describeFailure(error: unknown): { summary: string; detail: string } {
-  if (error instanceof HealthCheckError) {
-    switch (error.kind) {
-      case "network_error":
-        return {
-          summary: "Unreachable",
-          detail:
-            "Could not reach the local server. Confirm the Rust server is running on the target address, then retry.",
-        };
-      case "invalid_response":
-        return {
-          summary: "Invalid payload",
-          detail:
-            'The target answered, but its response did not match the Snowblocks health contract (status: "ok"). Check that another service is not listening on this port.',
-        };
-      case "http_error":
-        return {
-          summary:
-            error.statusCode !== undefined ? `HTTP ${String(error.statusCode)}` : "HTTP error",
-          detail: `The local server answered with HTTP ${String(error.statusCode ?? "error")} instead of a healthy status.`,
-        };
-      case "timeout":
-        return {
-          summary: "Timed out",
-          detail:
-            "The local server did not respond before the health check timed out. Confirm it is healthy and retry.",
-        };
-      case "aborted":
-        return {
-          summary: "Cancelled",
-          detail:
-            "The health check was interrupted before completing. Retry to send a fresh request.",
-        };
-    }
+function describeFailure(error: unknown): string {
+  if (!(error instanceof HealthCheckError)) return "The health check failed unexpectedly.";
+  switch (error.kind) {
+    case "network_error":
+      return "Could not reach the local server. Confirm it is running at this address, then retry.";
+    case "invalid_response":
+      return "The response did not match the Snowblocks health contract. Check which service is listening on this port.";
+    case "http_error":
+      return `The local server answered with HTTP ${String(error.statusCode)}.`;
+    case "timeout":
+      return "The health check timed out. Check the server and retry.";
+    case "aborted":
+      return "The health check was interrupted. Retry to send a fresh request.";
   }
-
-  return {
-    summary: "Failed",
-    detail: error instanceof Error ? error.message : "The health check failed unexpectedly.",
-  };
-}
-
-function formatClockTime(date: Date): string {
-  return date.toLocaleTimeString([], {
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false,
-  });
 }
 
 export function InstanceStatusScreen({ apiBaseUrl, apiClient }: InstanceStatusScreenProps) {
-  const attemptCounterRef = useRef(0);
-  const [attemptCount, setAttemptCount] = useState(0);
-  const [lastAttempt, setLastAttempt] = useState<AttemptMeta | null>(null);
-
-  const healthQuery = useQuery<HealthResponse, Error>({
+  const healthQuery = useQuery({
     queryKey: ["instance-health", apiBaseUrl],
-    queryFn: async ({ signal }) => {
-      const startedAt = performance.now();
-
-      try {
-        const health = await getHealth({ client: apiClient, signal });
-        const completedAttempt = attemptCounterRef.current + 1;
-        attemptCounterRef.current = completedAttempt;
-        setAttemptCount(completedAttempt);
-        setLastAttempt({
-          attemptNumber: completedAttempt,
-          checkedAt: new Date(),
-          durationMs: Math.max(1, Math.round(performance.now() - startedAt)),
-        });
-        return health;
-      } catch (error) {
-        if (!(error instanceof HealthCheckError && error.kind === "aborted")) {
-          const completedAttempt = attemptCounterRef.current + 1;
-          attemptCounterRef.current = completedAttempt;
-          setAttemptCount(completedAttempt);
-          setLastAttempt({
-            attemptNumber: completedAttempt,
-            checkedAt: new Date(),
-            durationMs: Math.max(1, Math.round(performance.now() - startedAt)),
-          });
-        }
-        throw error;
-      }
-    },
-    retry: false,
-    staleTime: 0,
-    gcTime: 0,
-    refetchOnWindowFocus: false,
+    queryFn: ({ signal }) => getHealth({ client: apiClient, signal }),
+    networkMode: "always",
   });
-
-  const viewState: ViewState =
-    healthQuery.isFetching || healthQuery.isPending
-      ? "checking"
-      : healthQuery.isError
-        ? "unavailable"
-        : healthQuery.data.status === "ok"
-          ? "connected"
-          : "unavailable";
-
-  const failure = viewState === "unavailable" ? describeFailure(healthQuery.error) : null;
-  const isChecking = viewState === "checking";
-
-  function handleRetry(): void {
-    void healthQuery.refetch({ cancelRefetch: true });
-  }
+  const isChecking = healthQuery.isFetching || healthQuery.isPending;
+  const viewState = isChecking ? "checking" : healthQuery.isError ? "unavailable" : "connected";
+  const checkedAt = healthQuery.isError ? healthQuery.errorUpdatedAt : healthQuery.dataUpdatedAt;
 
   const accentBarClass =
     viewState === "connected"
@@ -233,7 +137,7 @@ export function InstanceStatusScreen({ apiBaseUrl, apiClient }: InstanceStatusSc
                   </p>
                 ) : viewState === "unavailable" ? (
                   <p role="alert" className="text-sm leading-relaxed text-rose-800">
-                    {failure?.detail}
+                    {describeFailure(healthQuery.error)}
                   </p>
                 ) : (
                   <p className="text-sm leading-relaxed text-ink-muted">
@@ -260,34 +164,20 @@ export function InstanceStatusScreen({ apiBaseUrl, apiClient }: InstanceStatusSc
               </div>
 
               <div className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-                <dt className="text-xs font-medium text-ink-subtle">Latest result</dt>
+                <dt className="text-xs font-medium text-ink-subtle">Last checked</dt>
                 <dd className="font-mono text-xs tabular-nums text-ink-muted sm:text-right">
-                  {viewState === "checking" ? (
-                    "Waiting for response…"
-                  ) : viewState === "connected" && lastAttempt ? (
-                    <span className="text-emerald-800">
-                      ok · {lastAttempt.durationMs} ms · {formatClockTime(lastAttempt.checkedAt)}
-                    </span>
-                  ) : failure && lastAttempt ? (
-                    <span className="text-rose-700">
-                      {failure.summary} · {formatClockTime(lastAttempt.checkedAt)}
-                    </span>
-                  ) : (
-                    (failure?.summary ?? "Pending")
-                  )}
+                  {isChecking ? "Waiting for response…" : new Date(checkedAt).toLocaleTimeString()}
                 </dd>
               </div>
             </dl>
           </CardContent>
 
           <CardFooter>
-            <p className="font-mono text-xs tabular-nums text-ink-subtle">
-              {attemptCount > 0 ? `Check #${String(attemptCount)}` : "Ready"} · No cache
-            </p>
+            <p className="font-mono text-xs tabular-nums text-ink-subtle">No cache</p>
 
             <Button
               type="button"
-              onClick={handleRetry}
+              onClick={() => void healthQuery.refetch()}
               disabled={isChecking}
               variant={viewState === "unavailable" ? "default" : "outline"}
               className="w-full sm:w-auto"

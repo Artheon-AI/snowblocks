@@ -1,4 +1,5 @@
 import { createSnowblocksClient } from "@snowblocks/api-client";
+import { onlineManager } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
@@ -8,6 +9,7 @@ import { resolveClientApiBaseUrl } from "@/lib/config";
 
 afterEach(() => {
   cleanup();
+  onlineManager.setOnline(true);
 });
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -18,7 +20,8 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 describe("Snowblocks local instance status screen", () => {
-  it("shows explicit target, reports unavailable after a prior success when the server stops, and recovers on retry", async () => {
+  it("checks loopback and retries after a server outage even without internet", async () => {
+    onlineManager.setOnline(false);
     const user = userEvent.setup();
     const targetUrl = "http://127.0.0.1:4123";
     let mode: "ok" | "down" = "ok";

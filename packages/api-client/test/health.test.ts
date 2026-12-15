@@ -230,6 +230,23 @@ describe("shared typed health call validation and resilience", () => {
     );
   });
 
+  it("does not accept a healthy response via a redirect", async () => {
+    await withStubHttpServer(
+      (req, res) => {
+        if (req.url === "/api/health") {
+          res.writeHead(302, { location: "/other" }).end();
+        } else {
+          res.writeHead(200, { "content-type": "application/json" }).end('{"status":"ok"}');
+        }
+      },
+      async (baseUrl) => {
+        await expect(getHealth({ client: createSnowblocksClient(baseUrl) })).rejects.toBeInstanceOf(
+          HealthCheckError,
+        );
+      },
+    );
+  });
+
   it("rejects HTTP error responses with status code", async () => {
     await withStubHttpServer(
       (_req, res) => {

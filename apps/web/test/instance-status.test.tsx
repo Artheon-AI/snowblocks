@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { SnowblocksApp } from "@/app";
+import { resolveClientApiBaseUrl } from "@/lib/config";
 
 afterEach(() => {
   cleanup();
@@ -88,5 +89,27 @@ describe("Snowblocks local instance status screen", () => {
       expect(screen.getByText(/local instance unavailable/i)).toBeTruthy();
     });
     expect(screen.getByRole("alert").textContent).toMatch(/503/);
+  });
+
+  it("uses runtime target injected by the desktop host for non-default ports", () => {
+    const runtimeHolder = globalThis as {
+      __SNOWBLOCKS_RUNTIME_TARGET__?: { apiUrl?: string };
+    };
+    const previous = runtimeHolder.__SNOWBLOCKS_RUNTIME_TARGET__;
+
+    try {
+      runtimeHolder.__SNOWBLOCKS_RUNTIME_TARGET__ = { apiUrl: "http://127.0.0.1:4199" };
+      expect(resolveClientApiBaseUrl()).toBe("http://127.0.0.1:4199");
+
+      expect(resolveClientApiBaseUrl({ host: "127.0.0.1", port: 4200 })).toBe(
+        "http://127.0.0.1:4200",
+      );
+    } finally {
+      if (previous === undefined) {
+        delete runtimeHolder.__SNOWBLOCKS_RUNTIME_TARGET__;
+      } else {
+        runtimeHolder.__SNOWBLOCKS_RUNTIME_TARGET__ = previous;
+      }
+    }
   });
 });

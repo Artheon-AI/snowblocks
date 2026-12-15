@@ -68,6 +68,12 @@ async fn health_endpoint_returns_ok_status_on_loopback() {
         headers.starts_with("HTTP/1.1 200 OK\r\n"),
         "expected 200 OK, got headers:\n{headers}"
     );
+    assert!(
+        headers
+            .to_ascii_lowercase()
+            .contains("cache-control: no-store"),
+        "health response must disable HTTP caching, got headers:\n{headers}"
+    );
     let parsed: Value = serde_json::from_str(body).expect("valid JSON health payload");
     assert_eq!(parsed, serde_json::json!({ "status": "ok" }));
 

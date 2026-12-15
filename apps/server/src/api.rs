@@ -1,4 +1,6 @@
 use axum::Json;
+use axum::response::IntoResponse;
+use http::header;
 use serde::{Deserialize, Serialize};
 use utoipa::{OpenApi, ToSchema};
 
@@ -26,10 +28,13 @@ pub struct HealthResponse {
         (status = 200, description = "The running Snowblocks server answered.", body = HealthResponse)
     )
 )]
-pub async fn get_health() -> Json<HealthResponse> {
-    Json(HealthResponse {
-        status: HealthStatus::Ok,
-    })
+pub async fn get_health() -> impl IntoResponse {
+    (
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(HealthResponse {
+            status: HealthStatus::Ok,
+        }),
+    )
 }
 
 #[derive(OpenApi)]

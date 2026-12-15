@@ -1,6 +1,6 @@
 import createClient, { type Client, type ClientOptions } from "openapi-fetch";
 
-import type { components, operations, paths } from "./generated/openapi";
+import type { components, paths } from "./generated/openapi";
 
 export type { components, operations, paths } from "./generated/openapi";
 export type SnowblocksApiClient = Client<paths>;
@@ -97,9 +97,7 @@ export function resolveApiBaseUrl(env: ApiTargetEnv = {}): string {
     }
 
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-      throw new Error(
-        `SNOWBLOCKS_API_URL must use http:// or https://, got "${explicitUrl}"`,
-      );
+      throw new Error(`SNOWBLOCKS_API_URL must use http:// or https://, got "${explicitUrl}"`);
     }
 
     const normalizedPath = parsed.pathname.replace(/\/+$/, "");
@@ -153,19 +151,20 @@ function validateHealthPayload(data: HealthResponse | undefined): HealthResponse
   if (typeof data !== "object" || data === null || Array.isArray(data)) {
     throw new HealthCheckError(
       "invalid_response",
-      "Invalid health response: expected a JSON object with status \"ok\".",
+      'Invalid health response: expected a JSON object with status "ok".',
     );
   }
 
   const status: HealthStatus = data.status;
-  if (status !== EXPECTED_HEALTH_STATUS) {
+  const rawStatus: unknown = status;
+  if (rawStatus !== EXPECTED_HEALTH_STATUS) {
     throw new HealthCheckError(
       "invalid_response",
-      `Invalid health response: expected status "${EXPECTED_HEALTH_STATUS}", got ${JSON.stringify(status)}.`,
+      `Invalid health response: expected status "${EXPECTED_HEALTH_STATUS}", got ${JSON.stringify(rawStatus)}.`,
     );
   }
 
-  return { status };
+  return { status: EXPECTED_HEALTH_STATUS };
 }
 
 export async function getHealth(options: GetHealthOptions): Promise<HealthResponse> {

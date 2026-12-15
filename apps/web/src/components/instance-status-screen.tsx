@@ -5,14 +5,7 @@ import {
   type SnowblocksApiClient,
 } from "@snowblocks/api-client";
 import { useQuery } from "@tanstack/react-query";
-import {
-  AlertCircle,
-  CheckCircle2,
-  Loader2,
-  RefreshCw,
-  Server,
-  WifiOff,
-} from "lucide-react";
+import { AlertCircle, CheckCircle2, Loader2, RefreshCw, Server, WifiOff } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { SnowblocksMark } from "@/components/snowblocks-mark";
@@ -47,14 +40,12 @@ function describeFailure(error: unknown): { summary: string; detail: string } {
         return {
           summary: "Invalid payload",
           detail:
-            "The target answered, but its response did not match the Snowblocks health contract (status: \"ok\"). Check that another service is not listening on this port.",
+            'The target answered, but its response did not match the Snowblocks health contract (status: "ok"). Check that another service is not listening on this port.',
         };
       case "http_error":
         return {
           summary:
-            error.statusCode !== undefined
-              ? `HTTP ${String(error.statusCode)}`
-              : "HTTP error",
+            error.statusCode !== undefined ? `HTTP ${String(error.statusCode)}` : "HTTP error",
           detail: `The local server answered with HTTP ${String(error.statusCode ?? "error")} instead of a healthy status.`,
         };
       case "timeout":
@@ -66,7 +57,8 @@ function describeFailure(error: unknown): { summary: string; detail: string } {
       case "aborted":
         return {
           summary: "Cancelled",
-          detail: "The health check was interrupted before completing. Retry to send a fresh request.",
+          detail:
+            "The health check was interrupted before completing. Retry to send a fresh request.",
         };
     }
   }
@@ -86,10 +78,7 @@ function formatClockTime(date: Date): string {
   });
 }
 
-export function InstanceStatusScreen({
-  apiBaseUrl,
-  apiClient,
-}: InstanceStatusScreenProps) {
+export function InstanceStatusScreen({ apiBaseUrl, apiClient }: InstanceStatusScreenProps) {
   const attemptCounterRef = useRef(0);
   const [attemptCount, setAttemptCount] = useState(0);
   const [lastAttempt, setLastAttempt] = useState<AttemptMeta | null>(null);
@@ -198,11 +187,7 @@ export function InstanceStatusScreen({
           </div>
 
           <CardContent className="space-y-5">
-            <section
-              aria-live="polite"
-              role="status"
-              className="flex items-start gap-3.5"
-            >
+            <section aria-live="polite" role="status" className="flex items-start gap-3.5">
               {viewState === "connected" ? (
                 <div className="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-xl border border-emerald-200/80 bg-emerald-50 text-emerald-700">
                   <CheckCircle2 className="size-5" aria-hidden="true" />
@@ -271,9 +256,7 @@ export function InstanceStatusScreen({
 
               <div className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
                 <dt className="text-xs font-medium text-ink-subtle">Endpoint</dt>
-                <dd className="font-mono text-xs text-ink-muted sm:text-right">
-                  GET /api/health
-                </dd>
+                <dd className="font-mono text-xs text-ink-muted sm:text-right">GET /api/health</dd>
               </div>
 
               <div className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
@@ -290,7 +273,7 @@ export function InstanceStatusScreen({
                       {failure.summary} · {formatClockTime(lastAttempt.checkedAt)}
                     </span>
                   ) : (
-                    failure?.summary ?? "Pending"
+                    (failure?.summary ?? "Pending")
                   )}
                 </dd>
               </div>

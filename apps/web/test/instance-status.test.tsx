@@ -42,9 +42,7 @@ describe("Snowblocks local instance status screen", () => {
 
     expect(await screen.findByText(targetUrl)).toBeTruthy();
     expect(await screen.findByText(/connected to local instance/i)).toBeTruthy();
-    expect(observedRequests).toEqual([
-      { url: `${targetUrl}/api/health`, cache: "no-store" },
-    ]);
+    expect(observedRequests).toEqual([{ url: `${targetUrl}/api/health`, cache: "no-store" }]);
 
     // Simulate stopping only the Rust server while the client stays open.
     mode = "down";

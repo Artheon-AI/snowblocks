@@ -7,13 +7,13 @@
   "exports": {
     ".": "./src/index.ts"
   },
-  "dependencies": {
-    "openapi-fetch": "0.17.0"
-  },
   "scripts": {
     "generate": "openapi-typescript ./openapi.json -o ./src/generated/openapi.d.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "check-health": "bun run src/check-health.ts"
+  },
+  "dependencies": {
+    "openapi-fetch": "0.17.0"
   }
 }

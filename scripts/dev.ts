@@ -99,19 +99,19 @@ function resolveTargetDir(): string {
 
 function buildServerBinary(): string {
   console.log("[dev] Building snowblocks-server...");
-  execFileSync(
-    "cargo",
-    ["build", "--package", "snowblocks-server", "--bin", "snowblocks-server"],
-    {
-      cwd: repoRoot,
-      stdio: "inherit",
-    },
-  );
+  execFileSync("cargo", ["build", "--package", "snowblocks-server", "--bin", "snowblocks-server"], {
+    cwd: repoRoot,
+    stdio: "inherit",
+  });
   const binaryName = process.platform === "win32" ? "snowblocks-server.exe" : "snowblocks-server";
   return path.join(resolveTargetDir(), "debug", binaryName);
 }
 
-function pipeWithPrefix(stream: NodeJS.ReadableStream | null, prefix: string, target: NodeJS.WriteStream): void {
+function pipeWithPrefix(
+  stream: NodeJS.ReadableStream | null,
+  prefix: string,
+  target: NodeJS.WriteStream,
+): void {
   if (!stream) {
     return;
   }
@@ -239,22 +239,24 @@ async function waitForReady(options: {
 async function main(): Promise<void> {
   let serverProc: ManagedProcess | null = null;
   let webProc: ManagedProcess | null = null;
-  let shuttingDown = false;
-  let shutdownPromise: Promise<void> | null = null;
+  const lifecycle: { shuttingDown: boolean; shutdownPromise: Promise<void> | null } = {
+    shuttingDown: false,
+    shutdownPromise: null,
+  };
 
   const shutdown = (exitCode: number): Promise<void> => {
-    if (shutdownPromise) {
-      return shutdownPromise;
+    if (lifecycle.shutdownPromise) {
+      return lifecycle.shutdownPromise;
     }
-    shuttingDown = true;
-    shutdownPromise = (async () => {
+    lifecycle.shuttingDown = true;
+    lifecycle.shutdownPromise = (async () => {
       if (webProc || serverProc) {
         console.log("\n[dev] Stopping Snowblocks dev processes...");
         await Promise.all([stopManaged(webProc), stopManaged(serverProc)]);
       }
       process.exitCode = exitCode;
     })();
-    return shutdownPromise;
+    return lifecycle.shutdownPromise;
   };
 
   const onSignal = (signal: NodeJS.Signals) => {
@@ -267,7 +269,11 @@ async function main(): Promise<void> {
 
   try {
     const host = process.env.SNOWBLOCKS_HOST?.trim() || DEFAULT_API_HOST;
-    const serverPort = parseTcpPort("SNOWBLOCKS_PORT", process.env.SNOWBLOCKS_PORT, DEFAULT_API_PORT);
+    const serverPort = parseTcpPort(
+      "SNOWBLOCKS_PORT",
+      process.env.SNOWBLOCKS_PORT,
+      DEFAULT_API_PORT,
+    );
     const webPort = resolveWebPort(process.env.SNOWBLOCKS_WEB_PORT);
     const apiBaseUrl = resolveApiBaseUrl({
       apiUrl: process.env.SNOWBLOCKS_API_URL,
@@ -371,7 +377,7 @@ async function main(): Promise<void> {
     // After startup succeeds, keep Vite running if only the Rust server is stopped
     // so developers can verify server-only outage and recovery in the open browser.
     void serverProc.exitPromise.then(({ code, signal }) => {
-      if (shuttingDown) {
+      if (lifecycle.shuttingDown) {
         return;
       }
       const reason = signal ? `signal ${signal}` : `exit code ${String(code)}`;
@@ -386,14 +392,14 @@ async function main(): Promise<void> {
     });
 
     const webExit = await webProc.exitPromise;
-    if (!shuttingDown) {
+    if (!lifecycle.shuttingDown) {
       const reason = webExit.signal
         ? `signal ${webExit.signal}`
         : `exit code ${String(webExit.code)}`;
       console.error(`[dev] Web dev server exited unexpectedly (${reason}). Stopping Rust server.`);
       await shutdown(webExit.code && webExit.code !== 0 ? webExit.code : 1);
-    } else if (shutdownPromise) {
-      await shutdownPromise;
+    } else if (lifecycle.shutdownPromise) {
+      await lifecycle.shutdownPromise;
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

@@ -26,14 +26,10 @@ type StartedServer = {
 };
 
 function resolveTargetDir(): string {
-  const metadataRaw = execFileSync(
-    "cargo",
-    ["metadata", "--no-deps", "--format-version", "1"],
-    {
-      cwd: repoRoot,
-      encoding: "utf8",
-    },
-  );
+  const metadataRaw = execFileSync("cargo", ["metadata", "--no-deps", "--format-version", "1"], {
+    cwd: repoRoot,
+    encoding: "utf8",
+  });
   const metadata = JSON.parse(metadataRaw) as { target_directory: string };
   return metadata.target_directory;
 }
@@ -134,8 +130,7 @@ describe("generated TypeScript client against standalone Rust server", () => {
         stdio: "inherit",
       },
     );
-    const binaryName =
-      process.platform === "win32" ? "snowblocks-server.exe" : "snowblocks-server";
+    const binaryName = process.platform === "win32" ? "snowblocks-server.exe" : "snowblocks-server";
     serverBinaryPath = path.join(resolveTargetDir(), "debug", binaryName);
   }, 60_000);
 
@@ -296,9 +291,7 @@ describe("shared API target and port config", () => {
   it("resolves default, IPv6, custom port, and explicit API URL consistently", () => {
     expect(resolveApiBaseUrl({})).toBe("http://127.0.0.1:3001");
     expect(resolveApiBaseUrl({ host: "::1", port: "3101" })).toBe("http://[::1]:3101");
-    expect(resolveApiBaseUrl({ apiUrl: "http://127.0.0.1:4100/" })).toBe(
-      "http://127.0.0.1:4100",
-    );
+    expect(resolveApiBaseUrl({ apiUrl: "http://127.0.0.1:4100/" })).toBe("http://127.0.0.1:4100");
     expect(resolveWebPort(undefined)).toBe(5173);
     expect(resolveWebPort("5183")).toBe(5183);
   });

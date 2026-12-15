@@ -35,8 +35,7 @@ const buttonVariants = cva(
   },
 );
 
-export type ButtonProps = ComponentProps<typeof BaseButton> &
-  VariantProps<typeof buttonVariants>;
+export type ButtonProps = ComponentProps<typeof BaseButton> & VariantProps<typeof buttonVariants>;
 
 export function Button({ className, variant, size, ...props }: ButtonProps) {
   return (

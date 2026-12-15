@@ -63,6 +63,7 @@ dist-ssr/
 /build/
 /out/
 .vite/
+.vitest/
 .tanstack/
 .turbo/
 .cache/

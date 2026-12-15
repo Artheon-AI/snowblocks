@@ -6,9 +6,21 @@
     "apps/web",
     "packages/*"
   ],
+  "scripts": {
+    "fmt": "oxfmt",
+    "fmt:check": "oxfmt --check",
+    "lint": "oxlint --deny-warnings",
+    "lint:type-aware": "oxlint --type-aware --deny-warnings",
+    "typecheck": "bun run --cwd packages/api-client typecheck && bun run --cwd apps/web typecheck && tsc -p tsconfig.scripts.json --noEmit",
+    "test": "bun run --cwd packages/api-client test && bun run --cwd apps/web test",
+    "test:browser": "bun run --cwd apps/web test:browser"
+  },
   "devDependencies": {
     "@types/node": "26.6.12",
     "openapi-typescript": "7.13.0",
+    "oxfmt": "0.83.0",
+    "oxlint": "1.98.0",
+    "oxlint-tsgolint": "7.0.2009",
     "typescript": "6.0.3",
     "vitest": "5.1.2"
   }

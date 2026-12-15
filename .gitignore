@@ -63,6 +63,7 @@ dist-ssr/
 /build/
 /out/
 .vite/
+.tanstack/
 .turbo/
 .cache/
 .parcel-cache/

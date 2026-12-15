@@ -2,7 +2,25 @@
 
 See [README.md](README.md) for the product idea. Keep internal planning in Notion.
 
+## Commands
+
+- `just setup` — check prerequisites, install pinned dependencies and prepare safe local defaults.
+- `just dev` — start the standalone Rust server and browser client.
+- `just desktop` — launch the Tauri desktop app against the server.
+- `just verify` — run the portable verification suite locally and in CI (requires no T3 credentials or provider subscriptions).
+- Run focused `cargo` and `bun` commands directly for fast feedback while editing.
+
+## Delivery and review workflow
+
+- Open implementation PRs as drafts and iterate locally.
+- During `/implement-spec`, invoke [`snowblocks-review`](.agents/skills/snowblocks-review/SKILL.md) once on the integrated draft in place of the built-in `code-review` and fix step. It runs the parallel review, single-implementer fixes, and sequential `/retro` then `/correct` subagents (with private session references).
+- Run `just verify` and affected checks locally, push, mark the PR ready as the final local step and wait for actual green CI on the latest revision (a skipped draft run never counts).
+- **Merge authority**: Leave a green PR open by default. Merge only when explicitly requested; if requested during implementation or later, verify the final revision and merge once green without asking again. An unchanged PR needs no second retrospective. Keep the spec open until merge.
+
 ## Agent skills
+
+- **Repository-owned**: [`snowblocks-review`](.agents/skills/snowblocks-review/SKILL.md) (also exposed at `.claude/skills`).
+- **External workflow skills** (installed in your harness): `implement-spec`, `tdd`, `retro`, `correct`, `writing-for-agents`. Confirm the active harness can reach the required skills before starting.
 
 ### Issue tracker
 
@@ -14,10 +32,10 @@ Before designing an official block, study real user journeys in one to three rel
 
 ### Engineering
 
-- Start with a failing example of what a user or caller can observe. Use synthetic data and expected results independent of the implementation. Keep private records, credentials and agent transcripts out of Git.
-- Verify the affected behavior during development. Before handing off a spec, review the integrated change and report what you ran and what remains unverified.
+- Start with a failing example of what a user or caller can observe. Use synthetic data and expected results independent of the implementation. Keep exact model versions, personal account choices, private plans and records, credentials and agent transcripts out of Git.
+- Verify the affected behavior during development and report what you ran and what remains unverified.
 - When a correction repeats, prevent it through the design, types or an automated check. Show that the check catches the original mistake. Reserve written rules for judgment calls.
-- For delegated work, verify the repo, base commit and required skills before starting. Confirm the commits are preserved on the integration branch before removing a worktree.
+- Before delegating, verify the repository, base commit, worktree state and required skills. Confirm integrated commits are preserved on the integration branch before removing a worktree.
 
 ### UI checks
 

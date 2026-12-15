@@ -22,9 +22,21 @@ just setup
 
 `just setup` prints your platform, verifies prerequisites (with actionable instructions if anything is missing), copies [.env.example](.env.example) to `.env` if `.env` does not already exist (repeating `just setup` preserves local `.env` edits), and installs locked Cargo and Bun dependencies.
 
-### Run the standalone server and call it from TypeScript
+### Run the server and browser client together
 
-Start the Rust server on loopback:
+Start both the standalone Rust server and the shared Vite web client on loopback:
+
+```sh
+just dev
+```
+
+By default, `just dev` serves the browser client at `http://127.0.0.1:5173` and the Rust server at `http://127.0.0.1:3001`, prints both addresses and process IDs, and stops both cleanly on **Ctrl-C** (or `SIGTERM`).
+
+To test a server-only outage and recovery while the browser stays open, stop only the printed Rust server PID (`kill <server_pid>`). `just dev` keeps Vite running so you can click **Retry** in the browser to confirm the unavailable state, restart the server with `just server` in another terminal, and click **Retry** again to recover.
+
+### Run the standalone server and CLI health check
+
+Start only the Rust server on loopback:
 
 ```sh
 just server
@@ -32,24 +44,32 @@ just server
 
 By default it listens on `http://127.0.0.1:3001` and logs the bound address (`base_url=http://127.0.0.1:3001`). Press **Ctrl-C** (or send `SIGTERM`) to stop it.
 
-In another terminal, call `GET /api/health` through the generated TypeScript client:
+In another terminal, call `GET /api/health` through the shared generated TypeScript client:
 
 ```sh
 just check-health
 ```
 
-While the server is running, this prints `{"baseUrl":"http://127.0.0.1:3001","status":"ok"}`. After stopping the server, running the same command reports the connection failure and exits non-zero.
+While the server is running, this prints `{"baseUrl":"http://127.0.0.1:3001","status":"ok"}`. If the server is stopped, hangs, returns an HTTP error, or another service answers with an invalid payload, it reports the failure and exits non-zero.
 
 ### Choosing alternate ports (multiple checkouts or occupied ports)
 
-If the configured port is already in use, the server exits with a clear error naming the occupied address and how to pick another port. Override the port per command or in your local `.env`:
+If either the Rust server port or the web dev server port is already in use, `just dev` and `just server` exit with a clear error naming the occupied address and how to pick another port. Override ports per command or in your local `.env` to run a second checkout side by side:
 
 ```sh
-SNOWBLOCKS_PORT=3101 just server
+SNOWBLOCKS_PORT=3101 SNOWBLOCKS_WEB_PORT=5183 just dev
 SNOWBLOCKS_PORT=3101 just check-health
 ```
 
 Only loopback addresses (`127.0.0.1`, `::1`) are accepted by `SNOWBLOCKS_HOST`. Allowed browser and future Tauri origins default to `http://127.0.0.1:$SNOWBLOCKS_WEB_PORT`, `http://localhost:$SNOWBLOCKS_WEB_PORT`, `tauri://localhost`, and `http://tauri.localhost`, and can be overridden with `SNOWBLOCKS_ALLOWED_ORIGINS`.
+
+### Build the production web client
+
+```sh
+just web-build
+```
+
+This builds `apps/web/dist`, which is the shared SPA bundle reused by the desktop host.
 
 ### Regenerate the OpenAPI schema and TypeScript client
 
@@ -71,6 +91,9 @@ Focused ecosystem commands also work directly:
 cargo test --workspace
 bun run --cwd packages/api-client typecheck
 bun run --cwd packages/api-client test
+bun run --cwd apps/web typecheck
+bun run --cwd apps/web test
+bun run --cwd apps/web build
 ```
 
 ## Repository layout
@@ -78,8 +101,8 @@ bun run --cwd packages/api-client test
 Snowblocks uses a virtual Cargo workspace ([Cargo.toml](Cargo.toml), Rust 2024, resolver 3) and a Bun workspace ([package.json](package.json)) in one repository:
 
 - `apps/server` — standalone Rust HTTP server (`snowblocks-server`) and OpenAPI exporter (`export-openapi`).
+- `apps/web` — shared React 19 + Vite browser SPA (TanStack Router file routes, TanStack Query, Tailwind CSS v4, shadcn/ui with Base UI, Lucide).
 - `packages/api-client` — OpenAPI contract and shared typed TypeScript client (`@snowblocks/api-client`).
-- `apps/web` *(planned)* — shared React browser SPA.
 - `apps/desktop` *(planned)* — thin Tauri desktop host bundling the shared web client.
 - `crates/<name>` *(added when needed)* — shared Rust infrastructure independent of individual blocks.
 - `blocks/<name>/core` and `blocks/<name>/web` *(added with each official block)* — each future official block keeps its Rust crate (`core`) and React/TypeScript package (`web`) together as sibling packages, independent of sibling block implementations. Add Cargo and Bun workspace members when the first matching package is created.

@@ -179,8 +179,9 @@ export function InstanceStatusScreen({ apiBaseUrl, apiClient }: InstanceStatusSc
               type="button"
               onClick={() => void healthQuery.refetch()}
               disabled={isChecking}
+              focusableWhenDisabled
               variant={viewState === "unavailable" ? "default" : "outline"}
-              className="w-full sm:w-auto"
+              className="w-full aria-disabled:cursor-wait aria-disabled:opacity-55 sm:w-auto"
             >
               <RefreshCw
                 className={`size-4 ${isChecking ? "animate-spin motion-reduce:animate-none" : ""}`}

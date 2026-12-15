@@ -1,6 +1,6 @@
 import { createSnowblocksClient } from "@snowblocks/api-client";
 import { describe, expect, it } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 
 import { SnowblocksApp } from "@/app";
@@ -14,12 +14,17 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 describe("Snowblocks status screen in a real browser", () => {
-  it("renders without horizontal overflow at desktop and phone sizes and recovers on real Retry clicks", async () => {
+  it("fits desktop and phone screens and keeps Retry usable from the keyboard after an outage", async () => {
     const targetUrl = "http://127.0.0.1:4199";
-    let mode: "ok" | "down" = "ok";
+    let finishCheck!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      finishCheck = resolve;
+    });
+    let down = false;
 
     const syntheticFetch: typeof fetch = async () => {
-      if (mode === "down") {
+      if (down) {
+        await pending;
         throw new TypeError("Failed to fetch");
       }
       return jsonResponse({ status: "ok" });
@@ -41,16 +46,18 @@ describe("Snowblocks status screen in a real browser", () => {
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
 
     // Stop server and click Retry in real Chromium.
-    mode = "down";
+    down = true;
     await retryButton.click();
+    await expect.element(page.getByText("Checking local instance")).toBeVisible();
+    finishCheck();
     await expect.element(page.getByText(/local instance unavailable/i)).toBeVisible();
     const alert = page.getByRole("alert");
     await expect.element(alert).toBeVisible();
     expect(alert.element().textContent).toMatch(/could not reach/i);
 
-    // Restart server and click Retry to confirm recovery.
-    mode = "ok";
-    await retryButton.click();
+    // Retry should retain keyboard focus through the pending and failed states.
+    down = false;
+    await userEvent.keyboard("{Enter}");
     await expect.element(page.getByText(/connected to local instance/i)).toBeVisible();
   });
 });

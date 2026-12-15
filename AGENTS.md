@@ -14,7 +14,7 @@ See [README.md](README.md) for the product idea. Keep internal planning in Notio
 
 - Open implementation PRs as drafts and iterate locally.
 - During `/implement-spec`, invoke [`snowblocks-review`](.agents/skills/snowblocks-review/SKILL.md) once on the integrated draft in place of the built-in `code-review` and fix step. It runs the parallel review, single-implementer fixes, and sequential `/retro` then `/correct` subagents (with private session references).
-- Run `just verify` and affected checks locally, push, mark the PR ready as the final local step and wait for actual green CI on the latest revision (a skipped draft run never counts).
+- Run `just verify` and affected checks locally, push, mark the PR ready as the final local step and wait for actual green CI on the latest revision (a skipped draft run never counts). See [handoff.md](docs/agents/handoff.md) for the full handoff checklist.
 - **Merge authority**: Leave a green PR open by default. Merge only when explicitly requested; if requested during implementation or later, verify the final revision and merge once green without asking again. An unchanged PR needs no second retrospective. Keep the spec open until merge.
 
 ## Agent skills

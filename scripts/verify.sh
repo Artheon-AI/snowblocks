@@ -4,7 +4,7 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo_root"
 
-total_steps=14
+total_steps=15
 step_index=0
 overall_start="$SECONDS"
 
@@ -43,6 +43,9 @@ run_step "Prerequisites and pinned tool versions" "just check-tools" \
 
 run_step "Locked dependencies and Cargo manifests" "just check-locked" \
   bash -c 'bun install --frozen-lockfile && bun run scripts/check-workspace-manifests.ts'
+
+run_step "GitHub Actions workflows and safety policy" "just check-ci" \
+  bun run scripts/check-ci-workflows.ts
 
 run_step "API contract freshness (OpenAPI and TypeScript types)" "just check-api" \
   "$repo_root/scripts/check-api-contract.sh"

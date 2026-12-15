@@ -25,6 +25,10 @@ check-locked:
 check-api:
     ./scripts/check-api-contract.sh
 
+# Verify GitHub Actions workflows, SHA-pinned actions, safety policy, and desktop path detection.
+check-ci:
+    bun run scripts/check-ci-workflows.ts
+
 # Start the standalone Rust server and shared Vite web client on loopback (Ctrl-C to stop).
 dev:
     exec bun run scripts/dev.ts
@@ -118,7 +122,7 @@ test-rust:
 test-web:
     bun run test
 
-# Run Vitest Browser Mode checks in headless Chromium (requires `bunx playwright install chromium --only-shell`).
+# Run Vitest Browser Mode checks in headless Chromium (requires `bun run --cwd apps/web playwright install --only-shell chromium`).
 test-browser:
     bun run test:browser
 

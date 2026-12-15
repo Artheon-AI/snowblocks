@@ -140,7 +140,7 @@ Run the complete portable verification suite (the same command used by developer
 just verify
 ```
 
-`just verify` validates prerequisites, locked Bun and Cargo dependencies, workspace lint inheritance across all Cargo manifests, API contract freshness (without modifying tracked files), `rustfmt`, strict Clippy and Cargo lints (`missing_lints_inheritance`, `unused_dependencies`, tuned `clippy::pedantic`, `unsafe_code = "forbid"`, production panic/unwrap/debug/async checks), `cargo-deny`, Rust builds, `cargo nextest`, Rust doctests, Oxfmt, strict TypeScript (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, including `scripts/`), type-aware Oxlint (including React Hook and promise checks), Vitest, and the production Vite web build. On any failure, it prints the failing step, nonzero exit status, and local reproduction command.
+`just verify` validates prerequisites, locked Bun and Cargo dependencies, workspace lint inheritance across all Cargo manifests, GitHub Actions workflow safety and action pinning, API contract freshness (without modifying tracked files), `rustfmt`, strict Clippy and Cargo lints (`missing_lints_inheritance`, `unused_dependencies`, tuned `clippy::pedantic`, `unsafe_code = "forbid"`, production panic/unwrap/debug/async checks), `cargo-deny`, Rust builds, `cargo nextest`, Rust doctests, Oxfmt, strict TypeScript (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, including `scripts/`), type-aware Oxlint (including React Hook and promise checks), Vitest, and the production Vite web build. On any failure, it prints the failing step, nonzero exit status, and local reproduction command.
 
 Fast edit-time and targeted checks remain directly runnable:
 
@@ -149,8 +149,9 @@ just lint              # fast edit-time Clippy (warnings visible) + fast Oxlint
 just fmt               # format Rust and frontend files
 just typecheck         # strict TypeScript across api-client, web, and scripts
 just test              # focused portable Rust (nextest + doctests), typecheck, and Vitest
-just test-browser      # Vitest Browser Mode in headless Chromium (after `bun run --cwd apps/web playwright install chromium --only-shell`)
+just test-browser      # Vitest Browser Mode in headless Chromium (after `bun run --cwd apps/web playwright install --only-shell chromium`)
 just check-api         # check OpenAPI and generated TypeScript types without editing files
+just check-ci          # validate GitHub Actions workflows, action pinning, and desktop path relevance
 just deny-rust         # cargo-deny advisories, licenses, bans, and sources
 just desktop-check     # native Tauri desktop build, Clippy, and tests (requires desktop SDK)
 
@@ -170,6 +171,26 @@ bun run --cwd apps/web build
 - **Rust lints**: Shared defaults live in `[workspace.lints]` in [Cargo.toml](Cargo.toml) (`unsafe_code = "forbid"`, `clippy::all` + tuned `clippy::pedantic`, targeted restriction/async lints, and Cargo `missing_lints_inheritance` + `unused_dependencies`). Every workspace member inherits them with `[lints] workspace = true`. Test targets allow `unwrap`/`expect`/`panic`/`dbg`/`print` via [clippy.toml](clippy.toml); narrow production or helper exceptions use `#[expect(..., reason = "...")]`.
 - **Dependencies**: [.cargo/config.toml](.cargo/config.toml) sets `registry.global-min-publish-age = "3 days"` for ordinary new Cargo resolutions, and [deny.toml](deny.toml) rejects known advisories, yanked crates, wildcard versions, and unapproved licenses or sources. Document any narrow exception (including urgent security fixes) with a reason and review date (`YYYY-MM-DD`).
 - **Frontend**: [tsconfig.base.json](tsconfig.base.json) enables `strict`, `noUncheckedIndexedAccess`, and `exactOptionalPropertyTypes` using the pinned workspace TypeScript. [.oxfmtrc.json](.oxfmtrc.json) and [.oxlintrc.json](.oxlintrc.json) enforce formatting, React Hook rules, and type-aware promise safety across `apps/web`, `packages/*`, and `scripts/`.
+
+### Continuous integration (GitHub Actions)
+
+Snowblocks runs verification on standard GitHub-hosted runners with read-only permissions (`contents: read`), no repository secrets, no deployment environments, and third-party actions pinned to full commit SHAs:
+
+- **PR verification** ([.github/workflows/ci.yml](.github/workflows/ci.yml)):
+  - Skips ordinary branch pushes and draft PR updates (draft runs consume zero hosted runner time, and a skipped draft run never satisfies verification).
+  - Triggers on `opened`, `reopened`, `ready_for_review`, and `synchronize` for non-draft PRs, canceling superseded runs for the same PR (`cancel-in-progress: true`).
+  - **`verify-linux`** (`ubuntu-latest`): runs `just verify` on a clean runner without desktop SDKs, then installs headless Chromium (`bun run --cwd apps/web playwright install --with-deps --only-shell chromium`) and runs explicit Vitest Browser Mode (`just test-browser`).
+  - **`desktop-macos`** (`macos-latest`, conditional): runs `bun install --frozen-lockfile` and `just desktop-check` whenever a PR touches desktop, web, API client, workspace, toolchain, or CI files ([scripts/ci-desktop-relevant.sh](scripts/ci-desktop-relevant.sh)).
+- **Trusted dependency cache refresh** ([.github/workflows/cache-refresh.yml](.github/workflows/cache-refresh.yml)):
+  - Runs only on pushes to `main` when Rust/Cargo, toolchain, or Mise inputs change, avoiding full CI reruns on every merge.
+  - Warms Cargo registry/git dependencies (`cargo fetch --locked` via `Swatinem/rust-cache` with `cache-targets: "false"` and `cache-bin: "false"` — never `target/` build trees) and Mise tools on `ubuntu-latest` and `macos-latest`. PR jobs restore from this trusted `main` cache read-only (`save-if: "false"`, `cache_save: false`).
+- **Reproduce CI locally**:
+  ```sh
+  just verify
+  bun run --cwd apps/web playwright install --only-shell chromium && just test-browser
+  just desktop-check
+  ```
+- Release builds, code signing, installer packaging, and deployment are intentionally outside PR verification workflows.
 
 ## Repository layout
 

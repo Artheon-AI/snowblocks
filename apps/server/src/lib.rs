@@ -1,0 +1,124 @@
+mod api;
+mod config;
+
+use std::future::Future;
+use std::io::ErrorKind;
+use std::net::SocketAddr;
+
+use axum::Router;
+use axum::routing::get;
+use http::{Method, header};
+use thiserror::Error;
+use tokio::net::TcpListener;
+use tower::ServiceBuilder;
+use tower_http::cors::{AllowOrigin, CorsLayer};
+use tower_http::trace::TraceLayer;
+
+pub use crate::api::{HealthResponse, HealthStatus, openapi_document, openapi_json};
+pub use crate::config::{DEFAULT_WEB_PORT, ServerConfig};
+pub use snowblocks_local::{ConfigError, DEFAULT_HOST, DEFAULT_PORT};
+
+/// Errors returned when binding the server's TCP listener fails.
+#[derive(Debug, Error)]
+pub enum BindError {
+    #[error(
+        "address {addr} is already in use; stop the existing process or set SNOWBLOCKS_PORT to an alternate port"
+    )]
+    PortInUse {
+        addr: SocketAddr,
+        #[source]
+        source: std::io::Error,
+    },
+
+    #[error("failed to bind loopback listener on {addr}: {source}")]
+    Io {
+        addr: SocketAddr,
+        #[source]
+        source: std::io::Error,
+    },
+}
+
+/// A Snowblocks HTTP server bound to a concrete local socket address.
+pub struct BoundServer {
+    listener: TcpListener,
+    local_addr: SocketAddr,
+    router: Router,
+}
+
+impl BoundServer {
+    #[must_use]
+    pub const fn local_addr(&self) -> SocketAddr {
+        self.local_addr
+    }
+
+    #[must_use]
+    pub fn base_url(&self) -> String {
+        format!("http://{}", self.local_addr)
+    }
+
+    /// Serves incoming HTTP requests until `shutdown` resolves.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`std::io::Error`] if the underlying listener fails while serving.
+    pub async fn serve<F>(self, shutdown: F) -> Result<(), std::io::Error>
+    where
+        F: Future<Output = ()> + Send + 'static,
+    {
+        axum::serve(self.listener, self.router)
+            .with_graceful_shutdown(shutdown)
+            .await
+    }
+}
+
+/// Builds the Axum router with structured request tracing and explicit origin policy.
+pub fn router(config: &ServerConfig) -> Router {
+    let cors = CorsLayer::new()
+        .allow_origin(AllowOrigin::list(config.allowed_origins.clone()))
+        .allow_methods([Method::GET, Method::OPTIONS])
+        .allow_headers([header::ACCEPT, header::CONTENT_TYPE]);
+
+    let middleware = ServiceBuilder::new()
+        .layer(TraceLayer::new_for_http().make_span_with(|request: &http::Request<axum::body::Body>| {
+            tracing::debug_span!("request", method = %request.method())
+        }))
+        .layer(cors);
+
+    Router::new()
+        .route("/api/health", get(api::get_health))
+        .layer(middleware)
+}
+
+/// Binds the standalone Snowblocks server to the configured loopback address.
+///
+/// # Errors
+///
+/// Returns [`BindError::PortInUse`] when the configured address is occupied, or
+/// [`BindError::Io`] for other listener bind failures.
+pub async fn bind(config: &ServerConfig) -> Result<BoundServer, BindError> {
+    let requested_addr = config.socket_addr();
+    let listener =
+        TcpListener::bind(requested_addr)
+            .await
+            .map_err(|source| match source.kind() {
+                ErrorKind::AddrInUse => BindError::PortInUse {
+                    addr: requested_addr,
+                    source,
+                },
+                _ => BindError::Io {
+                    addr: requested_addr,
+                    source,
+                },
+            })?;
+
+    let local_addr = listener.local_addr().map_err(|source| BindError::Io {
+        addr: requested_addr,
+        source,
+    })?;
+
+    Ok(BoundServer {
+        listener,
+        local_addr,
+        router: router(config),
+    })
+}

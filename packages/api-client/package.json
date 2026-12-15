@@ -1,0 +1,19 @@
+{
+  "name": "@snowblocks/api-client",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "generate": "openapi-typescript ./openapi.json -o ./src/generated/openapi.d.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check-health": "bun run src/check-health.ts"
+  },
+  "dependencies": {
+    "openapi-fetch": "0.17.0"
+  }
+}

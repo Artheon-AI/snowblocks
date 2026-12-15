@@ -1,0 +1,28 @@
+{
+  "name": "snowblocks",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "workspaces": [
+    "apps/web",
+    "packages/*"
+  ],
+  "scripts": {
+    "fmt": "oxfmt",
+    "fmt:check": "oxfmt --check",
+    "lint": "oxlint --deny-warnings",
+    "lint:type-aware": "oxlint --type-aware --deny-warnings",
+    "typecheck": "bun run --cwd packages/api-client typecheck && bun run --cwd apps/web typecheck && tsc -p tsconfig.scripts.json --noEmit",
+    "test": "bun run --cwd packages/api-client test && bun run --cwd apps/web test",
+    "test:browser": "bun run --cwd apps/web test:browser"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5",
+    "@types/node": "26.6.12",
+    "openapi-typescript": "7.13.0",
+    "oxfmt": "0.83.0",
+    "oxlint": "1.98.0",
+    "oxlint-tsgolint": "7.0.2009",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
+  }
+}

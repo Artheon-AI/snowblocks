@@ -56,6 +56,7 @@ pnpm-debug.log*
 
 # Build outputs and caches
 target/
+apps/desktop/gen/
 *.rs.bk
 node_modules/
 dist/
@@ -63,6 +64,8 @@ dist-ssr/
 /build/
 /out/
 .vite/
+.vitest/
+.tanstack/
 .turbo/
 .cache/
 .parcel-cache/

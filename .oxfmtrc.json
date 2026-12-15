@@ -1,0 +1,19 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 100,
+  "semi": true,
+  "singleQuote": false,
+  "trailingComma": "all",
+  "ignorePatterns": [
+    "**/*.md",
+    "**/*.toml",
+    "apps/desktop/**",
+    "apps/web/dist/**",
+    "apps/web/src/routeTree.gen.ts",
+    "packages/api-client/openapi.json",
+    "packages/api-client/src/generated/**",
+    "target/**",
+    "bun.lock",
+    "Cargo.lock"
+  ]
+}

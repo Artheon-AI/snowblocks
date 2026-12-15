@@ -4,6 +4,204 @@ Snowblocks is a planned AI workspace for solo founders and small teams to run th
 
 The goal is a free, open-source workspace you can run on your computer or self-host on a server.
 
+## Getting started (macOS and Linux)
+
+Browser and server development do not require native desktop (Tauri) SDKs, a database, release credentials, or an agent account.
+
+### First-time setup
+
+Install Git, Bash, `curl`, and a C compiler and linker (`cc`). On macOS, use `xcode-select --install` for the Command Line Tools. On Debian or Ubuntu, install `build-essential git curl ca-certificates`. Install [rustup](https://rustup.rs/) to get the compiler, rustfmt and Clippy specified in [rust-toolchain.toml](rust-toolchain.toml).
+
+For a clean shell, install [Mise](https://mise.jdx.dev/). Review [mise.toml](mise.toml) before trusting this checkout. From the repository root, install the pinned tools, including Just, and activate them in the current shell.
+
+```sh
+mise trust mise.toml
+mise install
+eval "$(mise env -s bash)"    # use -s zsh for Zsh
+just setup
+just verify
+```
+
+You can also put compatible tools on `PATH` and run `SNOWBLOCKS_SKIP_MISE=1 just setup`. Use the pinned versions or newer patches in the same Rust and Cargo utility minor versions, and the same major version for Bun, Just and Node.
+
+`just setup` checks prerequisites, resolves the full Cargo workspace with the committed lockfile, installs frozen Bun dependencies and creates `.env` from [.env.example](.env.example). It preserves existing settings on repeat runs and leaves Mise trust and shell configuration to you.
+
+Use the workspace TypeScript from `node_modules/typescript/lib` in your editor. In VS Code, open a TypeScript file, run **TypeScript: Select TypeScript Version** and choose **Use Workspace Version**.
+
+#### Additional desktop prerequisites
+
+On macOS the Command Line Tools above suffice. For Tauri on Debian or Ubuntu, also install the native libraries.
+
+```sh
+sudo apt-get update && sudo apt-get install -y \
+  wget file libxdo-dev libssl-dev libayatana-appindicator3-dev \
+  librsvg2-dev libwebkit2gtk-4.1-dev libgtk-3-dev pkg-config
+```
+
+For other Linux distributions, see [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).
+
+### Run the server and browser client together
+
+Start both the standalone Rust server and the shared Vite web client on loopback:
+
+```sh
+just dev
+```
+
+By default, `just dev` serves the browser client at `http://127.0.0.1:5173` and the Rust server at `http://127.0.0.1:3001`, prints both addresses and process IDs, and stops both cleanly on **Ctrl-C**. The supervisor also handles `SIGTERM` and `SIGHUP`.
+
+To test a server-only outage and recovery while the browser stays open, stop only the printed Rust server PID (`kill <server_pid>`). `just dev` keeps Vite running so you can click **Retry** in the browser to confirm the unavailable state, restart the server with `just server` in another terminal, and click **Retry** again to recover.
+
+### Run the standalone server and CLI health check
+
+Start only the Rust server on loopback:
+
+```sh
+just server
+```
+
+By default it listens on `http://127.0.0.1:3001` and logs the bound address (`base_url=http://127.0.0.1:3001`). Press **Ctrl-C** (or send `SIGTERM`) to stop it.
+
+In another terminal, call `GET /api/health` through the shared generated TypeScript client:
+
+```sh
+just check-health
+```
+
+While the server is running, this prints `{"baseUrl":"http://127.0.0.1:3001","status":"ok"}`. If the server is stopped, hangs, returns an HTTP error, or another service answers with an invalid payload, it reports the failure and exits non-zero.
+
+### Launch the thin Tauri desktop app
+
+With the standalone Rust server running (`just dev` or `just server`), open the Tauri desktop host in another terminal:
+
+```sh
+just desktop
+```
+
+`just desktop` builds the shared production web bundle (`apps/web/dist`), embeds it in `snowblocks-desktop`, restricts webview CSP and navigation to the app origin plus the configured loopback server, and calls `GET /api/health` directly through the shared generated TypeScript client.
+
+- Closing the desktop window stops only the desktop app; the standalone Rust server and browser client keep running.
+- Run `just desktop` again to reconnect to the same running server without starting another server.
+- To target a non-default server port or host, pass the same variables used by `just dev` or `just server`:
+  ```sh
+  SNOWBLOCKS_PORT=3101 just desktop
+  ```
+
+### Run the repeatable native desktop check
+
+```sh
+just desktop-check
+```
+
+`just desktop-check` verifies native prerequisites for macOS or Linux, builds `apps/web/dist`, checks formatting, runs Clippy and `snowblocks-desktop` tests, and compiles the native `snowblocks-desktop` binary.
+
+### Choosing alternate ports (multiple checkouts or occupied ports)
+
+`just dev` checks both ports. `just server` binds only the Rust port and uses the web port to set allowed browser origins. Neither command silently switches to another port. Use decimal ports from 1 to 65535, set per command or in `.env`. For a second checkout, run each command in its own terminal.
+
+```sh
+SNOWBLOCKS_PORT=3101 SNOWBLOCKS_WEB_PORT=5183 just dev
+SNOWBLOCKS_PORT=3101 just check-health
+SNOWBLOCKS_PORT=3101 just desktop
+```
+
+Use `SNOWBLOCKS_HOST=127.0.0.1` for the server and both clients. The server, browser and command-line check also support `::1`. The desktop host rejects IPv6 literals because WebKit cannot allow them in its connection policy.
+
+Clients can override the address with `SNOWBLOCKS_API_URL`, an HTTP(S) URL on a supported loopback address or `localhost` without credentials, query or fragment. For `just dev` this URL must match the server it starts. A health check requires a direct response from the selected instance, even when the browser reports no internet connection.
+
+Allowed browser and Tauri origins default to `http://127.0.0.1:$SNOWBLOCKS_WEB_PORT`, `http://localhost:$SNOWBLOCKS_WEB_PORT`, `tauri://localhost`, and `http://tauri.localhost`, and can be overridden with `SNOWBLOCKS_ALLOWED_ORIGINS`.
+
+### Build the production web client
+
+```sh
+just web-build
+```
+
+This builds `apps/web/dist`, the shared SPA bundle used by the desktop host. The build compares the generated route tree with the committed copy. Run `just dev` to regenerate the tree after a route change.
+
+### Regenerate the OpenAPI schema and TypeScript client
+
+```sh
+just generate-api
+```
+
+This exports [packages/api-client/openapi.json](packages/api-client/openapi.json) from the Rust API definitions and derives [packages/api-client/src/generated/openapi.d.ts](packages/api-client/src/generated/openapi.d.ts). Running `just generate-api` a second time leaves a clean checkout unchanged.
+
+### Verification and focused checks
+
+Run the complete portable verification suite (the same command used by developers, agents, and CI; requires no Tauri SDK, private services, or model credentials):
+
+```sh
+just verify
+```
+
+`just verify` validates prerequisites, locked Bun and Cargo dependencies, workspace lint inheritance across all Cargo manifests, GitHub Actions workflow safety and action pinning, API contract freshness (without modifying tracked files), `rustfmt`, strict Clippy and Cargo lints (`missing_lints_inheritance`, `unused_dependencies`, tuned `clippy::pedantic`, `unsafe_code = "forbid"`, production panic/unwrap/debug/async checks), `cargo-deny`, Rust builds, `cargo nextest`, Rust doctests, Oxfmt, strict TypeScript (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, including `scripts/`), type-aware Oxlint (including React Hook and promise checks), Vitest, and the production Vite web build. On any failure, it prints the failing step, nonzero exit status, and local reproduction command.
+
+Fast edit-time and targeted checks remain directly runnable:
+
+```sh
+just lint              # fast edit-time Clippy (warnings visible) + fast Oxlint
+just fmt               # format Rust and frontend files
+just typecheck         # strict TypeScript across api-client, web, and scripts
+just test              # focused portable Rust (nextest + doctests), typecheck, and Vitest
+just test-browser      # Vitest Browser Mode in headless Chromium (after `bun run --cwd apps/web playwright install --only-shell chromium`)
+just check-api         # check OpenAPI and generated TypeScript types without editing files
+just check-ci          # check workflow triggers, permissions, action pins and cache writes
+just deny-rust         # cargo-deny advisories, licenses, bans, and sources
+just desktop-check     # native Tauri desktop build, Clippy, and tests (requires desktop SDK)
+
+# Direct ecosystem commands:
+cargo clippy --all-targets
+cargo nextest run --no-pager
+cargo test --doc
+bun run lint
+bun run lint:type-aware
+bun run --cwd packages/api-client test
+bun run --cwd apps/web test
+bun run --cwd apps/web build
+```
+
+#### Engineering and dependency policy
+
+- **Rust lints**: Shared defaults live in `[workspace.lints]` in [Cargo.toml](Cargo.toml) (`unsafe_code = "forbid"`, `clippy::all` + tuned `clippy::pedantic`, targeted restriction/async lints, and Cargo `missing_lints_inheritance` + `unused_dependencies`). Every workspace member inherits them with `[lints] workspace = true`. Test targets allow `unwrap`/`expect`/`panic`/`dbg`/`print` via [clippy.toml](clippy.toml); narrow production or helper exceptions use `#[expect(..., reason = "...")]`.
+- **Dependencies**: [.cargo/config.toml](.cargo/config.toml) sets `registry.global-min-publish-age = "3 days"` for ordinary new Cargo resolutions, and [deny.toml](deny.toml) rejects known advisories, yanked crates, wildcard versions, and unapproved licenses or sources. Document any narrow exception (including urgent security fixes) with a reason and review date (`YYYY-MM-DD`).
+- **Frontend**: [tsconfig.base.json](tsconfig.base.json) enables `strict`, `noUncheckedIndexedAccess`, and `exactOptionalPropertyTypes` using the pinned workspace TypeScript. [.oxfmtrc.json](.oxfmtrc.json) and [.oxlintrc.json](.oxlintrc.json) enforce formatting, React Hook rules, and type-aware promise safety across `apps/web`, `packages/*`, and `scripts/`.
+
+### Continuous integration (GitHub Actions)
+
+Snowblocks runs verification on standard GitHub-hosted runners with read-only permissions (`contents: read`), no repository secrets, no deployment environments, and third-party actions pinned to full commit SHAs:
+
+- **PR verification** ([.github/workflows/ci.yml](.github/workflows/ci.yml)):
+  - Skips ordinary branch pushes and draft PR updates (draft runs consume zero hosted runner time, and a skipped draft run never satisfies verification).
+  - Triggers on `opened`, `reopened`, `ready_for_review`, and `synchronize` for non-draft PRs, canceling superseded runs for the same PR (`cancel-in-progress: true`).
+  - **`verify-linux`** (`ubuntu-latest`): runs `just verify` on a clean runner without desktop SDKs, then installs headless Chromium (`bun run --cwd apps/web playwright install --with-deps --only-shell chromium`) and runs explicit Vitest Browser Mode (`just test-browser`).
+  - **`desktop-macos`** (`macos-latest`, conditional): runs `just check-locked` and `just desktop-check` after Linux passes if the PR affects desktop, web, shared packages, workspace settings, tools, or CI. The Linux job checks both sides of moves and selects macOS if the diff is unavailable ([scripts/ci-desktop-relevant.sh](scripts/ci-desktop-relevant.sh)).
+- **Trusted dependency cache refresh** ([.github/workflows/cache-refresh.yml](.github/workflows/cache-refresh.yml)):
+  - Runs only on pushes to `main` when Rust/Cargo, toolchain, or Mise inputs change, avoiding full CI reruns on every merge.
+  - Warms Cargo registry/git dependencies (`cargo fetch --locked` via `Swatinem/rust-cache` with `cache-targets: "false"` and `cache-bin: "false"` — never `target/` build trees) and Mise tools on `ubuntu-latest` and `macos-latest`. PR jobs restore from this trusted `main` cache read-only (`save-if: "false"`, `cache_save: false`).
+- Release builds, code signing, packaging and deployment are separate from PR checks.
+
+To reproduce both Linux checks locally, run the portable suite and then the browser suite. Chromium is only required for the second check. On Linux, add `--with-deps` to the install command if the browser system libraries are missing.
+
+```sh
+just verify
+bun run --cwd apps/web playwright install --only-shell chromium
+just test-browser
+```
+
+For desktop changes, also run `just desktop-check` with the native prerequisites installed.
+
+## Repository layout
+
+Snowblocks uses a virtual Cargo workspace ([Cargo.toml](Cargo.toml), Rust 2024, resolver 3) and a Bun workspace ([package.json](package.json)) in one repository:
+
+- `apps/server` — standalone Rust HTTP server (`snowblocks-server`) and OpenAPI exporter (`export-openapi`).
+- `apps/web` — shared React 19 + Vite browser SPA (TanStack Router file routes, TanStack Query, Tailwind CSS v4, shadcn/ui with Base UI, Lucide).
+- `apps/desktop` — thin Tauri desktop host (`snowblocks-desktop`) bundling `apps/web/dist`. Portable checks verify its manifest and lockfile without compiling the native target.
+- `packages/api-client` — OpenAPI contract and shared typed TypeScript client (`@snowblocks/api-client`).
+- `crates/local` — shared Rust listener settings, loopback validation and tracing configuration.
+- `blocks/<name>/core` and `blocks/<name>/web` *(added with each official block)* — each future official block keeps its Rust crate (`core`) and React/TypeScript package (`web`) together as sibling packages, independent of sibling block implementations. Add Cargo and Bun workspace members when the first matching package is created.
+
 ## Research
 
 [Market landscape](research/001-market-landscape/README.md) compares how existing products handle work across apps, agents and machines. [All studies](research/README.md)

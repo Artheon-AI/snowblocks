@@ -41,6 +41,10 @@ impl DesktopConfig {
             return Err(DesktopConfigError::InvalidApiUrl);
         }
         let parsed = Url::parse(&raw).map_err(|_| DesktopConfigError::InvalidApiUrl)?;
+        // WebKit rejects bracketed IP literals in connect-src.
+        if parsed.host_str() == Some("[::1]") {
+            return Err(DesktopConfigError::DesktopIpv6);
+        }
         let connect_origin = parsed.origin().ascii_serialization();
         let trimmed_path = parsed.path().trim_end_matches('/');
         let api_base_url = format!("{connect_origin}{trimmed_path}");

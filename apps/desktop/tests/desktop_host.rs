@@ -27,15 +27,21 @@ fn desktop_config_resolves_default_and_non_default_loopback_targets() {
     assert_eq!(custom_port.api_base_url(), "http://127.0.0.1:3101");
     assert_eq!(custom_port.connect_origin(), "http://127.0.0.1:3101");
 
-    let ipv6 = config_from(&[("SNOWBLOCKS_HOST", "::1"), ("SNOWBLOCKS_PORT", "4123")])
-        .expect("IPv6 loopback target should succeed");
-    assert_eq!(ipv6.api_base_url(), "http://[::1]:4123");
-    assert_eq!(ipv6.connect_origin(), "http://[::1]:4123");
-
     let explicit_url = config_from(&[("SNOWBLOCKS_API_URL", "http://localhost:4242/custom/")])
         .expect("explicit localhost API URL should succeed");
     assert_eq!(explicit_url.api_base_url(), "http://localhost:4242/custom");
     assert_eq!(explicit_url.connect_origin(), "http://localhost:4242");
+}
+
+#[test]
+fn desktop_reports_a_usable_target_for_unsupported_ipv6_literals() {
+    for pair in [
+        ("SNOWBLOCKS_HOST", "::1"),
+        ("SNOWBLOCKS_API_URL", "http://[::1]:4123"),
+    ] {
+        let error = config_from(&[pair]).expect_err("WebKit cannot allow an IPv6 CSP source");
+        assert!(error.to_string().contains("127.0.0.1"));
+    }
 }
 
 #[test]

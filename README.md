@@ -105,7 +105,9 @@ SNOWBLOCKS_PORT=3101 just check-health
 SNOWBLOCKS_PORT=3101 just desktop
 ```
 
-`SNOWBLOCKS_HOST` accepts `127.0.0.1` or `::1`. Clients can override the address with `SNOWBLOCKS_API_URL`, an HTTP(S) URL on either loopback address or `localhost` without credentials, query or fragment. For `just dev` this URL must match the server it starts. A health check requires a direct response from the selected instance, even when the browser reports no internet connection.
+Use `SNOWBLOCKS_HOST=127.0.0.1` for the server and both clients. The server, browser and command-line check also support `::1`. The desktop host rejects IPv6 literals because WebKit cannot allow them in its connection policy.
+
+Clients can override the address with `SNOWBLOCKS_API_URL`, an HTTP(S) URL on a supported loopback address or `localhost` without credentials, query or fragment. For `just dev` this URL must match the server it starts. A health check requires a direct response from the selected instance, even when the browser reports no internet connection.
 
 Allowed browser and Tauri origins default to `http://127.0.0.1:$SNOWBLOCKS_WEB_PORT`, `http://localhost:$SNOWBLOCKS_WEB_PORT`, `tauri://localhost`, and `http://tauri.localhost`, and can be overridden with `SNOWBLOCKS_ALLOWED_ORIGINS`.
 

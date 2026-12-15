@@ -18,6 +18,10 @@ pub enum ConfigError {
     )]
     InvalidApiUrl,
     #[error(
+        "The desktop webview cannot use IPv6 literals. Set SNOWBLOCKS_HOST=127.0.0.1 for the server and desktop and unset SNOWBLOCKS_API_URL."
+    )]
+    DesktopIpv6,
+    #[error(
         "SNOWBLOCKS_ALLOWED_ORIGINS must list explicit loopback HTTP(S) or Tauri origins separated by commas"
     )]
     InvalidOrigin,

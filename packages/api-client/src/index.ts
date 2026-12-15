@@ -77,12 +77,16 @@ export function resolveApiBaseUrl(env: ApiTargetEnv = {}): string {
   // Check literal authorities first. URL alone accepts abbreviated IPs and empty ports.
   const raw = env.apiUrl;
   const local = /^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?(?:\/[^?#\\\s]*)?$/;
-  const url = local.test(raw) && !/\p{Cc}/u.test(raw) ? URL.parse(raw) : null;
-  if (!url || url.port === "0") {
-    throw new Error(
-      "SNOWBLOCKS_API_URL must be a loopback HTTP(S) URL without credentials, query or fragment",
-    );
+  const invalid =
+    "SNOWBLOCKS_API_URL must be a loopback HTTP(S) URL without credentials, query or fragment";
+  if (!local.test(raw) || /\p{Cc}/u.test(raw)) throw new Error(invalid);
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new Error(invalid);
   }
+  if (url.port === "0") throw new Error(invalid);
   return url.origin + url.pathname.replace(/\/+$/, "");
 }
 

@@ -33,6 +33,11 @@ check-ci:
 dev:
     exec bun run scripts/dev.ts
 
+# PROTOTYPE: start only the web client and print the shell prototype's address.
+prototype:
+    @echo "Shell prototype: http://127.0.0.1:${SNOWBLOCKS_WEB_PORT:-5173}/prototype"
+    bun run --cwd apps/web dev
+
 # Start the standalone Rust server on loopback (press Ctrl-C to stop).
 server:
     cargo run --locked --package snowblocks-server --bin snowblocks-server

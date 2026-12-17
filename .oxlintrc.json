@@ -14,6 +14,8 @@
   "ignorePatterns": [
     "apps/web/dist/**",
     "apps/web/src/routeTree.gen.ts",
+    "apps/web/src/prototype/ui/**",
+    "apps/web/src/prototype/hooks/**",
     "packages/api-client/src/generated/**",
     ".agents/skills/**",
     ".claude/skills/**",

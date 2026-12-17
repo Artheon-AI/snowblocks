@@ -6,14 +6,15 @@
   "tailwind": {
     "config": "",
     "css": "src/styles/globals.css",
-    "baseColor": "slate",
+    "baseColor": "neutral",
     "cssVariables": true
   },
   "iconLibrary": "lucide",
   "aliases": {
-    "components": "@/components",
+    "components": "@/prototype",
     "utils": "@/lib/utils",
-    "ui": "@/components/ui",
-    "lib": "@/lib"
+    "ui": "@/prototype/ui",
+    "lib": "@/lib",
+    "hooks": "@/prototype/hooks"
   }
 }

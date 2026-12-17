@@ -1,4 +1,7 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+/* PROTOTYPE: plain shadcn tokens for /prototype. Lives only on the prototype/shell branch. */
+@import "../prototype/theme.css";
 
 @theme inline {
   --font-sans:

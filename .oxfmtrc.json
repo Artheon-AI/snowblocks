@@ -12,6 +12,8 @@
     "apps/web/src/routeTree.gen.ts",
     "packages/api-client/openapi.json",
     "packages/api-client/src/generated/**",
+    ".agents/skills/**",
+    ".claude/skills/**",
     "target/**",
     "bun.lock",
     "Cargo.lock"

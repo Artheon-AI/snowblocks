@@ -20,6 +20,7 @@ See [README.md](README.md) for the product idea. Keep internal planning in Notio
 ## Agent skills
 
 - **Repository-owned**: [`snowblocks-review`](.agents/skills/snowblocks-review/SKILL.md) (also exposed at `.claude/skills`).
+- **Design skills** (third-party, pinned in `skills-lock.json`): `shadcn`, `impeccable`, `frontend-design`. Use them for interface work. See [skills.md](docs/agents/skills.md).
 - **External workflow skills** (installed in your harness): `implement-spec`, `tdd`, `retro`, `correct`, `writing-for-agents`. Confirm the active harness can reach the required skills before starting.
 
 ### Issue tracker
@@ -28,7 +29,7 @@ Track work in Artheon’s Snowblocks project in Notion. See [issue-tracker.md](d
 
 ### Product research
 
-Before designing an official block, study real user journeys in one to three relevant products. Follow [product-research.md](docs/agents/product-research.md).
+Before designing a native block, study real user journeys in one to three relevant products. Follow [product-research.md](docs/agents/product-research.md).
 
 ### Engineering
 

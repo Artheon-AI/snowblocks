@@ -17,7 +17,21 @@ An independent environment for a business or team within an **instance**. It has
 The app a person uses to open their **workspaces**. One client can connect to several **instances**.
 
 **Block**:
-An independently useful app in a **workspace**. Each app is a block in its own right, whether it comes from Snowblocks, a third-party service or the community.
+An independently useful app in a **workspace**. Each app is a block in its own right, whether it is a **native block**, an **external block** or a **custom block**.
+
+**Native block**:
+A **block** that Snowblocks builds and maintains, such as **Leads** or **CRM**.
+_Avoid_: Official block, built-in block
+
+**External block**:
+A **block** that stands for a third-party app the team already uses. The app and its data stay with that service.
+_Avoid_: Third-party block
+
+**Custom block**:
+A **block** that someone other than Snowblocks builds for Snowblocks, for their own **workspace** or for others.
+
+**Community block**:
+A **custom block** that its author has published as a **plugin** for other people to install.
 
 **Group**:
 A collection of **blocks** arranged together in the workspace navigation. Grouping blocks changes their presentation only.

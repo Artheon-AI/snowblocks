@@ -159,7 +159,7 @@ function PrototypeBar() {
   const theme = useTweak("theme");
   const meta = SHELLS.find((entry) => entry.id === shell);
   return (
-    <div className="flex h-11 shrink-0 items-center gap-3 border-t border-neutral-800 bg-neutral-900 px-2">
+    <div className="flex h-11 shrink-0 items-center gap-1 overflow-hidden border-t border-neutral-800 bg-neutral-900 px-2 sm:gap-3">
       <div className="flex items-center gap-0.5">
         <BarButton label="Previous shell ( [ )" onClick={() => cycle(-1)} className="px-1.5">
           <ChevronLeft className="size-4" />
@@ -172,7 +172,9 @@ function PrototypeBar() {
               onClick={() => store.set({ shell: entry.id })}
             >
               <span className="text-[11px] tabular-nums opacity-60">{index + 1}</span>
-              <span className={cn(entry.id !== shell && "hidden xl:inline")}>{entry.name}</span>
+              <span className={cn("hidden", entry.id === shell ? "sm:inline" : "xl:inline")}>
+                {entry.name}
+              </span>
             </BarButton>
           ))}
         </div>
@@ -208,8 +210,10 @@ function PrototypeBar() {
         </BarButton>
         <BarButton active={panel} onClick={() => store.set((s) => ({ panel: !s.panel }))}>
           <SlidersHorizontal className="size-4" />
-          Tweaks
-          <kbd className="rounded border border-current/30 px-1 text-[10px] opacity-70">\</kbd>
+          <span className="hidden sm:inline">Tweaks</span>
+          <kbd className="hidden rounded border border-current/30 px-1 text-[10px] opacity-70 sm:inline">
+            \
+          </kbd>
         </BarButton>
       </div>
     </div>

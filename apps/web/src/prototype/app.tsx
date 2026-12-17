@@ -4,7 +4,7 @@
 // The page has two layers. The outer page (Stage) is prototype chrome: the bar at the bottom
 // and the tweaks panel. The app itself (Surface) is drawn in an iframe so it has a real viewport
 // of its own, which makes the phone and tablet sizes honest. Both share one store.
-import { lazy, useEffect, type ComponentType, type LazyExoticComponent } from "react";
+import { lazy, useEffect, useRef, type ComponentType, type LazyExoticComponent } from "react";
 import { toast } from "sonner";
 
 import { EXTERNAL_APPS, WORKSPACES } from "./data";
@@ -16,6 +16,7 @@ import {
   closePeek,
   closeSettings,
   go,
+  observeSurface,
   openOverlay,
   openSettings,
   switchWorkspace,
@@ -170,6 +171,9 @@ function Surface({ fill = false }: { fill?: boolean }) {
     root.style.setProperty("--ws-hue", String(workspace.hue));
   }, [theme, cue, workspace.hue]);
 
+  const surface = useRef<HTMLDivElement>(null);
+  useEffect(() => (surface.current ? observeSurface(surface.current) : undefined), []);
+
   const Shell = SHELL_COMPONENTS[shell];
   const takeover = settings !== null && settingsLayout === "mode";
   const phone = device === "phone";
@@ -177,6 +181,7 @@ function Surface({ fill = false }: { fill?: boolean }) {
   return (
     <TooltipProvider delay={350}>
       <div
+        ref={surface}
         className={cn(
           "flex flex-col overflow-hidden bg-background text-sm text-foreground antialiased",
           fill ? "h-full" : "h-dvh",

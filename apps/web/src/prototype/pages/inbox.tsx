@@ -13,7 +13,7 @@ import {
   Server,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -199,7 +199,7 @@ export default function InboxPage() {
   return (
     <>
       {header()}
-      <SplitLayout {...shared} filters={filters("compact")} />
+      <SplitOrStack {...shared} compact={filters("compact")} wide={filters("wide")} />
     </>
   );
 }
@@ -591,6 +591,32 @@ function useListKeys(ids: string[], currentId: string | undefined, move: (id: st
 
 // ---------------------------------------------------------------- split: list and detail
 
+/** Two columns need room. In a narrow pane the split becomes the list-then-item form. */
+function SplitOrStack({
+  compact,
+  wide,
+  ...props
+}: LayoutProps & { compact: ReactNode; wide: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    const element = box.current;
+    if (!element) return;
+    const observer = new ResizeObserver(() => setNarrow(element.clientWidth < 620));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <div ref={box} className="flex min-h-0 flex-1 flex-col">
+      {narrow ? (
+        <PhoneLayout {...props} filters={wide} />
+      ) : (
+        <SplitLayout {...props} filters={compact} />
+      )}
+    </div>
+  );
+}
+
 function SplitLayout({ filters, ...props }: LayoutProps & { filters: ReactNode }) {
   const { list, selectedId, select, keep } = props;
   // Nothing chosen yet: show the first thing that needs the person, and keep showing it after
@@ -616,7 +642,7 @@ function SplitLayout({ filters, ...props }: LayoutProps & { filters: ReactNode }
         <div className="flex h-10 shrink-0 items-center border-b px-2">{filters}</div>
         <ItemList {...props} selectedId={shownId} />
       </section>
-      <section aria-label="Selected item" className="min-w-[21rem] flex-1 overflow-y-auto">
+      <section aria-label="Selected item" className="min-w-0 flex-1 overflow-y-auto">
         {shownId ? (
           <InboxDetail itemId={shownId} />
         ) : (

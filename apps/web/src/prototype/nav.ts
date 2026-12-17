@@ -1,6 +1,6 @@
 // PROTOTYPE ONLY. Where the person is, what the workspace contains, and the moves every shell
 // shares. Shells call these and never write to the store themselves.
-import { useMemo } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 
 import {
   ACTIVITY,
@@ -503,10 +503,40 @@ export function simulateArrival(): void {
   store.set((s) => ({ simulatedArrivals: s.simulatedArrivals + 1 }));
 }
 
+type Device = "desktop" | "tablet" | "phone";
+
+// The width the app really has. A narrow window gets the phone form even when the device tweak
+// says desktop, and the tablet form in between, so shrinking a window never clips a page.
+const fitFor = (width: number): Device =>
+  width < 700 ? "phone" : width < 900 ? "tablet" : "desktop";
+let fit: Device = fitFor(window.innerWidth);
+const fitListeners = new Set<() => void>();
+const subscribeFit = (listener: () => void) => {
+  fitListeners.add(listener);
+  return () => fitListeners.delete(listener);
+};
+
+/** Called by the app's outermost element so `useDevice` follows the room it has. */
+export function observeSurface(element: HTMLElement): () => void {
+  const measure = () => {
+    const next = fitFor(element.clientWidth);
+    if (next === fit) return;
+    fit = next;
+    for (const listener of fitListeners) listener();
+  };
+  measure();
+  const observer = new ResizeObserver(measure);
+  observer.observe(element);
+  return () => observer.disconnect();
+}
+
 /** "desktop" | "tablet" | "phone". Shells draw their phone form when this is "phone". */
-export function useDevice(): "desktop" | "tablet" | "phone" {
+export function useDevice(): Device {
   const device = useTweak("device");
-  return device === "phone" || device === "tablet" ? device : "desktop";
+  const room = useSyncExternalStore(subscribeFit, () => fit);
+  if (device === "phone") return "phone";
+  if (device === "tablet") return room === "phone" ? "phone" : "tablet";
+  return room;
 }
 
 export function useOnline(): boolean {

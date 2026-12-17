@@ -107,6 +107,7 @@ export const TWEAKS: TweakDef[] = [
   {
     id: "rail-shows",
     label: "The rail holds",
+    hint: "Blocks like Slack, or workspaces like Discord.",
     group: "shell",
     shells: ["rail"],
     options: [
@@ -137,6 +138,7 @@ export const TWEAKS: TweakDef[] = [
   {
     id: "tab-unit",
     label: "A tab is",
+    hint: "Any page, or one tab for each block.",
     group: "shell",
     shells: ["tabbed"],
     options: [
@@ -157,6 +159,7 @@ export const TWEAKS: TweakDef[] = [
   {
     id: "tab-split",
     label: "Split view",
+    hint: "One record stays open on the right.",
     group: "shell",
     shells: ["tabbed"],
     options: [
@@ -173,6 +176,17 @@ export const TWEAKS: TweakDef[] = [
       { value: "row", label: "Second row" },
       { value: "menu", label: "Dropdown menus" },
       { value: "side", label: "Column in the page" },
+    ],
+  },
+  {
+    id: "top-blocks",
+    label: "Blocks in the bar",
+    hint: "A workspace can hold more blocks than the bar can.",
+    group: "shell",
+    shells: ["topbar"],
+    options: [
+      { value: "fit", label: "As many as fit, then More" },
+      { value: "groups", label: "Groups as menus" },
     ],
   },
   {

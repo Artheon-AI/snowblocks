@@ -1,5 +1,5 @@
 // PROTOTYPE ONLY. Pieces the three Home variants share. The day is static: it is always this
-// Thursday morning in the synthetic data.
+// Wednesday morning in the synthetic data.
 import type { ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
@@ -10,7 +10,7 @@ import { WorkspaceAvatar } from "../shared/identity";
 import { useProto } from "../state";
 
 export const NOW = "10:26";
-export const DATE = "Thursday 17 December";
+export const DATE = "Wednesday 16 December";
 
 /** Minutes since midnight for "09:02", "12 min ago" and "1 hour ago". Null when not today. */
 export function minutesOf(when: string): number | null {

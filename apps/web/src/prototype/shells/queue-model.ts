@@ -91,7 +91,8 @@ function dayOf(age: number): string {
 // Clearing a row is this shell's own idea, so it lives here and not in the shared store.
 const cleared = new Set<string>();
 const listeners = new Set<() => void>();
-let clearedVersion = 0;
+/** What React reads: a new set after every change, so a memo can depend on it. */
+let clearedNow: ReadonlySet<string> = new Set();
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
@@ -99,7 +100,7 @@ function subscribe(listener: () => void): () => void {
 }
 
 function changed(): void {
-  clearedVersion += 1;
+  clearedNow = new Set(cleared);
   for (const listener of listeners) listener();
 }
 
@@ -153,10 +154,9 @@ export function useQueue(): Queue {
   const blocks = useBlocks();
   const { needsYou, rest } = useInbox();
   const resume = useResume();
-  const version = useSyncExternalStore(subscribe, () => clearedVersion);
+  const gone = useSyncExternalStore(subscribe, () => clearedNow);
 
   return useMemo(() => {
-    void version;
     const blockOf = (id: string) => blocks.find((block) => block.id === id);
     const inboxRow = (item: InboxView): QueueRow => ({
       key: `inbox:${item.id}`,
@@ -216,7 +216,7 @@ export function useQueue(): Queue {
       ...updates.filter(isUnread),
       ...updates.filter((row) => !isUnread(row)),
     ];
-    const all = everything.filter((row) => !cleared.has(`${ws}|${row.key}`));
+    const all = everything.filter((row) => !gone.has(`${ws}|${row.key}`));
 
     let groups: QueueGroup[];
     if (order === "block") {
@@ -255,5 +255,5 @@ export function useQueue(): Queue {
       unread: all.filter(isUnread).length,
       cleared: everything.length - all.length,
     };
-  }, [ws, order, blocks, needsYou, rest, resume, version]);
+  }, [ws, order, blocks, needsYou, rest, resume, gone]);
 }

@@ -168,16 +168,11 @@ function seedTabs(s: ProtoState): { tabs: Tab[]; active: string } {
 
 /** Workspace-wide tabs for the current workspace. Empty unless tabs are on. */
 export function useTabs(): { tabs: Tab[]; active: string } {
-  const key = useProto(
-    (s) =>
-      `${s.ws}|${s.at}|${s.shell}|${JSON.stringify(s.tabs[s.ws] ?? null)}|${s.activeTab[s.ws] ?? ""}`,
+  // Read as text so the list is the same object until its content changes.
+  const json = useProto((s) =>
+    JSON.stringify(tabsMode(s) === "workspace" ? seedTabs(s) : { tabs: [], active: "" }),
   );
-  return useMemo(() => {
-    void key;
-    const s = store.get();
-    if (tabsMode(s) !== "workspace") return { tabs: [], active: "" };
-    return seedTabs(s);
-  }, [key]);
+  return useMemo(() => JSON.parse(json) as { tabs: Tab[]; active: string }, [json]);
 }
 
 function withTabs(s: ProtoState, at: string, newTab: boolean): Partial<ProtoState> {

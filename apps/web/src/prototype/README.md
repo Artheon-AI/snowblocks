@@ -20,6 +20,14 @@ Screenshot from the command line (the dev server must be running):
 SNOWBLOCKS_WEB_PORT=5199 bun apps/web/prototype-shot.ts "shell=rail&at=b/crm/companies&device=phone" /tmp/out.png
 ```
 
+Check that every shell still draws in every tweak, and that six clicked journeys work in each shell (the dev server must be running):
+
+```sh
+SNOWBLOCKS_WEB_PORT=5199 bun apps/web/prototype-smoke.ts
+```
+
+In the desktop app, `just desktop` opens the start screen; "Open the shell prototype" in its corner leads here. The desktop host's content security policy forbids frames, so there the app is drawn in place inside the prototype chrome (`?inline=1` does the same in a browser). Phone and tablet sizes are then only a narrow box: dialogs and sheets still use the whole window.
+
 ## How it is put together
 
 ```

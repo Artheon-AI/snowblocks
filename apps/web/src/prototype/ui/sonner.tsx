@@ -1,6 +1,9 @@
 "use client";
 
 import { Toaster as Sonner, type ToasterProps } from "sonner";
+// The desktop host's content security policy blocks the styles sonner injects at run time, so
+// the same rules are loaded as a stylesheet.
+import "sonner/dist/styles.css";
 import {
   CircleCheckIcon,
   InfoIcon,

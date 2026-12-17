@@ -34,21 +34,30 @@ const DEVICES = {
   phone: { width: 390, height: 844, label: "Phone", icon: Smartphone },
 } as const;
 
-export function Stage() {
+export function Stage({ inline }: { inline?: ReactNode }) {
   const panel = useProto((s) => s.panel);
   return (
-    <div className="dark flex h-dvh flex-col bg-neutral-950 text-[13px] text-neutral-200">
+    <div className="flex h-dvh flex-col bg-neutral-950 text-[13px] text-neutral-200">
       <div className="flex min-h-0 flex-1">
-        <DeviceStage />
-        {panel && <TweaksPanel />}
+        <DeviceStage inline={inline} />
+        {panel && (
+          <div className="dark flex">
+            <TweaksPanel />
+          </div>
+        )}
       </div>
-      <PrototypeBar />
+      <div className="dark">
+        <PrototypeBar />
+      </div>
     </div>
   );
 }
 
-/** The app in an iframe, full size on desktop and inside a device outline otherwise. */
-function DeviceStage() {
+/**
+ * The app in an iframe, full size on desktop and inside a device outline otherwise. Where frames
+ * are not allowed (the desktop host forbids them) the app is drawn in place instead.
+ */
+function DeviceStage({ inline }: { inline?: ReactNode }) {
   const device = useTweak("device") as keyof typeof DEVICES;
   const size = DEVICES[device] ?? DEVICES.desktop;
   const box = useRef<HTMLDivElement>(null);
@@ -96,11 +105,15 @@ function DeviceStage() {
             : undefined
         }
       >
-        <iframe
-          title="Snowblocks shell prototype"
-          src="/prototype?embed=1"
-          className="size-full border-0"
-        />
+        {inline ? (
+          <div className="size-full [contain:layout]">{inline}</div>
+        ) : (
+          <iframe
+            title="Snowblocks shell prototype"
+            src="/prototype?embed=1"
+            className="size-full border-0"
+          />
+        )}
       </div>
     </div>
   );

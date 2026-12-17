@@ -8,6 +8,8 @@ import { lazy, useEffect, type ComponentType, type LazyExoticComponent } from "r
 import { toast } from "sonner";
 
 import { EXTERNAL_APPS, WORKSPACES } from "./data";
+import { cn } from "@/lib/utils";
+
 import { Stage } from "./controls";
 import {
   closeOverlay,
@@ -43,7 +45,10 @@ const Settings = lazy(() => import("./pages/settings"));
 const Setup = lazy(() => import("./pages/setup"));
 const Overlays = lazy(() => import("./pages/overlays"));
 
-const bare = isEmbedded || new URLSearchParams(window.location.search).has("bare");
+const query = new URLSearchParams(window.location.search);
+const bare = isEmbedded || query.has("bare");
+/** The desktop host forbids frames, so there the app is drawn inside the prototype chrome. */
+const inline = globalThis.__SNOWBLOCKS_RUNTIME_TARGET__ !== undefined || query.has("inline");
 
 export default function PrototypeApp() {
   useEffect(() => {
@@ -51,7 +56,7 @@ export default function PrototypeApp() {
     return () => document.documentElement.classList.remove("proto-doc");
   }, []);
   usePrototypeKeys();
-  return bare ? <Surface /> : <Stage />;
+  return bare ? <Surface /> : <Stage inline={inline ? <Surface fill /> : undefined} />;
 }
 
 function isTyping(target: EventTarget | null): boolean {
@@ -146,7 +151,7 @@ function useAnnouncements() {
 }
 
 /** The app as the person sees it. */
-function Surface() {
+function Surface({ fill = false }: { fill?: boolean }) {
   const shell = useProto((s) => s.shell);
   const settings = useProto((s) => s.settings);
   const overlay = useProto((s) => s.overlay);
@@ -171,7 +176,12 @@ function Surface() {
 
   return (
     <TooltipProvider delay={350}>
-      <div className="flex h-dvh flex-col overflow-hidden bg-background text-sm text-foreground antialiased">
+      <div
+        className={cn(
+          "flex flex-col overflow-hidden bg-background text-sm text-foreground antialiased",
+          fill ? "h-full" : "h-dvh",
+        )}
+      >
         <ConnectionBanner />
         {switcher === "strip" && !phone && <WorkspaceStrip />}
         <div className="flex min-h-0 flex-1">

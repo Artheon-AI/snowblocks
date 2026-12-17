@@ -53,8 +53,8 @@ export function BlockIcon({
   const style: CSSProperties = external
     ? { background: tone(block.hue, 0.14), color: "var(--background)" }
     : {
-        background: `color-mix(in oklch, ${tone(block.hue, 0.16)} 14%, var(--background))`,
-        color: `color-mix(in oklch, ${tone(block.hue, 0.16)} 72%, var(--foreground))`,
+        background: `color-mix(in oklab, ${tone(block.hue, 0.16)} 14%, var(--background))`,
+        color: `color-mix(in oklab, ${tone(block.hue, 0.16)} 72%, var(--foreground))`,
       };
   return (
     <span

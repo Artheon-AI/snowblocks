@@ -440,7 +440,7 @@ export function ContextPane({ row, className }: { row: QueueRow | undefined; cla
     >
       {record ? (
         <Guard name={`queue-context-${record.ref}`}>
-          <RecordView recordRef={record.ref} mode="peek" />
+          <RecordView recordRef={record.ref} mode="peek" pinned={peek === null} />
         </Guard>
       ) : (
         <BlockContext row={row} />

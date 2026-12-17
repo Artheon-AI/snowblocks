@@ -516,12 +516,18 @@ const WORKSPACE_BLOCKS: Record<string, Block[]> = {
   ],
   advisory: [
     { ...(NATIVE_BLOCKS.crm as Block), sections: advisoryCrmSections() },
-    ...pick(NATIVE_BLOCKS, ["booking", "projects", "knowledge"]),
+    ...pick(NATIVE_BLOCKS, ["booking", "projects", "knowledge", "automations"]).map(quiet),
     ...pick(EXTERNAL_APPS, ["xero", "gcal"]),
   ],
-  sandbox: pick(NATIVE_BLOCKS, ["knowledge", "projects"]),
+  sandbox: pick(NATIVE_BLOCKS, ["knowledge", "projects"]).map(quiet),
   glasswing: [],
 };
+
+/** The smaller workspaces have little in them, so their sections carry no counts. */
+function quiet(block: Block): Block {
+  const { unread: _unread, ...rest } = block;
+  return { ...rest, sections: block.sections.map(({ id, name }) => ({ id, name })) };
+}
 
 function advisoryCrmSections(): Section[] {
   return [

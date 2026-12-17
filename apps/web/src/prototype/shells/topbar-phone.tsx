@@ -8,7 +8,6 @@ import { cn } from "@/lib/utils";
 
 import { ME, type Block } from "../data";
 import {
-  describeAt,
   go,
   groupBlocks,
   openBlock,
@@ -25,7 +24,6 @@ import { Content } from "../shared/content";
 import { BlockIcon, OpensOutside, WorkspaceAvatar } from "../shared/identity";
 import { SearchButton, UserMenu } from "../shared/menus";
 import { WorkspaceButton, WorkspaceMenu } from "../shared/workspace-menu";
-import { useProto } from "../state";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "../ui/sheet";
 
 const ICON_BUTTON =
@@ -36,12 +34,7 @@ const ROW =
 const ROW_ACTIVE = "bg-sidebar-accent font-medium text-sidebar-accent-foreground";
 
 export default function TopbarPhone() {
-  const { workspace } = useWorkspace();
-  const blocks = useBlocks();
-  const at = useProto((s) => s.at);
-  const place = usePlace();
-  const about = describeAt(workspace.id, at, blocks);
-  const title = place.kind === "block" ? (about.block?.name ?? about.title) : about.title;
+  const { workspace, instance } = useWorkspace();
   const [open, setOpen] = useState(false);
 
   return (
@@ -73,8 +66,8 @@ export default function TopbarPhone() {
           }
         />
         <div className="flex min-w-0 flex-col pl-0.5 leading-tight">
-          <span className="truncate text-sm font-semibold">{title}</span>
-          <span className="truncate text-[11px] text-muted-foreground">{workspace.name}</span>
+          <span className="truncate text-sm font-semibold">{workspace.name}</span>
+          <span className="truncate text-[11px] text-muted-foreground">{instance.host}</span>
         </div>
         <button
           type="button"

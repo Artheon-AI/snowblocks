@@ -408,7 +408,11 @@ function Peek() {
   if (device === "phone") {
     return (
       <Sheet open onOpenChange={(open) => !open && closePeek()}>
-        <SheetContent side="bottom" showCloseButton={false} className="h-[88dvh] gap-0 p-0">
+        <SheetContent
+          side="bottom"
+          showCloseButton={false}
+          className="gap-0 p-0 data-[side=bottom]:h-[88dvh]"
+        >
           <SheetTitle className="sr-only">{record?.title ?? "Record"}</SheetTitle>
           {view("peek")}
         </SheetContent>

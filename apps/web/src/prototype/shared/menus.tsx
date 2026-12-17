@@ -37,6 +37,7 @@ import { store, useProto } from "../state";
 import { setTweak, SHELLS, useTweak } from "../tweaks";
 import { Button } from "../ui/button";
 import {
+  Command,
   CommandDialog,
   CommandEmpty,
   CommandGroup,
@@ -207,134 +208,136 @@ export function CommandPalette() {
       description="Go to a block, find a record, switch workspace or run a command."
       className="sm:max-w-xl"
     >
-      <CommandInput placeholder={`Search ${workspace.name} or type a command`} />
-      <CommandList className="max-h-[min(60vh,28rem)]">
-        <CommandEmpty>Nothing matches. Try a company, a person or a block.</CommandEmpty>
-        <CommandGroup heading="Go to">
-          <CommandItem onSelect={run(() => go("home"))}>
-            <Home />
-            Home
-            <CommandShortcut>G H</CommandShortcut>
-          </CommandItem>
-          <CommandItem onSelect={run(() => go("inbox"))}>
-            <Inbox />
-            Inbox
-            <CommandShortcut>G I</CommandShortcut>
-          </CommandItem>
-          {blocks.map((block) => (
-            <CommandItem
-              key={block.id}
-              value={`block ${block.name}`}
-              onSelect={run(() => openBlock(block))}
-            >
-              <BlockIcon block={block} />
-              {block.name}
-              {block.kind === "external" && <OpensOutside />}
+      <Command>
+        <CommandInput placeholder={`Search ${workspace.name} or type a command`} />
+        <CommandList className="max-h-[min(60vh,28rem)]">
+          <CommandEmpty>Nothing matches. Try a company, a person or a block.</CommandEmpty>
+          <CommandGroup heading="Go to">
+            <CommandItem onSelect={run(() => go("home"))}>
+              <Home />
+              Home
+              <CommandShortcut>G H</CommandShortcut>
             </CommandItem>
-          ))}
-          {blocks.flatMap((block) =>
-            block.sections.map((section) => (
+            <CommandItem onSelect={run(() => go("inbox"))}>
+              <Inbox />
+              Inbox
+              <CommandShortcut>G I</CommandShortcut>
+            </CommandItem>
+            {blocks.map((block) => (
               <CommandItem
-                key={`${block.id}/${section.id}`}
-                value={`${block.name} ${section.name}`}
-                onSelect={run(() => go(`b/${block.id}/${section.id}`))}
+                key={block.id}
+                value={`block ${block.name}`}
+                onSelect={run(() => openBlock(block))}
               >
                 <BlockIcon block={block} />
-                <span className="text-muted-foreground">{block.name}</span>
-                {section.name}
+                {block.name}
+                {block.kind === "external" && <OpensOutside />}
               </CommandItem>
-            )),
-          )}
-        </CommandGroup>
-        <CommandGroup heading={`Records in ${workspace.name}`}>
-          {records.map((record) => {
-            const block = blocks.find((entry) => entry.id === record.block);
-            if (!block) return null;
-            return (
+            ))}
+            {blocks.flatMap((block) =>
+              block.sections.map((section) => (
+                <CommandItem
+                  key={`${block.id}/${section.id}`}
+                  value={`${block.name} ${section.name}`}
+                  onSelect={run(() => go(`b/${block.id}/${section.id}`))}
+                >
+                  <BlockIcon block={block} />
+                  <span className="text-muted-foreground">{block.name}</span>
+                  {section.name}
+                </CommandItem>
+              )),
+            )}
+          </CommandGroup>
+          <CommandGroup heading={`Records in ${workspace.name}`}>
+            {records.map((record) => {
+              const block = blocks.find((entry) => entry.id === record.block);
+              if (!block) return null;
+              return (
+                <CommandItem
+                  key={record.ref}
+                  value={`${record.title} ${record.subtitle} ${record.type}`}
+                  onSelect={run(() => openRecord(record.ref))}
+                >
+                  <BlockIcon block={block} />
+                  <span className="truncate">{record.title}</span>
+                  <span className="truncate text-muted-foreground">{record.subtitle}</span>
+                  <CommandShortcut>{block.name}</CommandShortcut>
+                </CommandItem>
+              );
+            })}
+          </CommandGroup>
+          <CommandGroup heading="In your other workspaces">
+            {elsewhere.map((record) => {
+              const other = WORKSPACES.find((entry) => entry.id === record.ws);
+              if (!other) return null;
+              return (
+                <CommandItem
+                  key={`${record.ws}/${record.ref}`}
+                  value={`${record.title} ${other.name}`}
+                  onSelect={run(() => {
+                    switchWorkspace(other.id);
+                    if (store.get().ws === other.id) openRecord(record.ref, { force: "go" });
+                  })}
+                >
+                  <WorkspaceAvatar workspace={other} size="xs" />
+                  <span className="truncate">{record.title}</span>
+                  <span className="truncate text-muted-foreground">{record.subtitle}</span>
+                  <CommandShortcut>{other.name}</CommandShortcut>
+                </CommandItem>
+              );
+            })}
+          </CommandGroup>
+          <CommandGroup heading="Switch workspace">
+            {WORKSPACES.map((entry, index) => (
               <CommandItem
-                key={record.ref}
-                value={`${record.title} ${record.subtitle} ${record.type}`}
-                onSelect={run(() => openRecord(record.ref))}
+                key={entry.id}
+                value={`workspace ${entry.name}`}
+                onSelect={run(() => switchWorkspace(entry.id))}
               >
-                <BlockIcon block={block} />
-                <span className="truncate">{record.title}</span>
-                <span className="truncate text-muted-foreground">{record.subtitle}</span>
-                <CommandShortcut>{block.name}</CommandShortcut>
+                <WorkspaceAvatar workspace={entry} size="xs" />
+                {entry.name}
+                <CommandShortcut>⌃{index + 1}</CommandShortcut>
               </CommandItem>
-            );
-          })}
-        </CommandGroup>
-        <CommandGroup heading="In your other workspaces">
-          {elsewhere.map((record) => {
-            const other = WORKSPACES.find((entry) => entry.id === record.ws);
-            if (!other) return null;
-            return (
+            ))}
+          </CommandGroup>
+          <CommandGroup heading="Do">
+            <CommandItem onSelect={run(() => openOverlay("catalogue"))}>
+              <LayoutGrid />
+              Add a block
+            </CommandItem>
+            <CommandItem onSelect={run(() => openOverlay("invite"))}>
+              <UserPlus />
+              Invite people
+            </CommandItem>
+            <CommandItem onSelect={run(() => openOverlay("new-workspace"))}>
+              <Plus />
+              New workspace
+            </CommandItem>
+            <CommandItem onSelect={run(() => openSettings("you/profile"))}>
+              <Settings />
+              Open settings
+              <CommandShortcut>⌘,</CommandShortcut>
+            </CommandItem>
+            <CommandItem onSelect={run(() => openSettings("you/agents"))}>
+              <Bot />
+              Connect a personal agent
+            </CommandItem>
+          </CommandGroup>
+          <CommandGroup heading="Prototype">
+            {SHELLS.map((shell) => (
               <CommandItem
-                key={`${record.ws}/${record.ref}`}
-                value={`${record.title} ${other.name}`}
-                onSelect={run(() => {
-                  switchWorkspace(other.id);
-                  if (store.get().ws === other.id) openRecord(record.ref, { force: "go" });
-                })}
+                key={shell.id}
+                value={`shell ${shell.name} ${shell.like}`}
+                onSelect={run(() => store.set({ shell: shell.id }))}
               >
-                <WorkspaceAvatar workspace={other} size="xs" />
-                <span className="truncate">{record.title}</span>
-                <span className="truncate text-muted-foreground">{record.subtitle}</span>
-                <CommandShortcut>{other.name}</CommandShortcut>
+                <Sparkles />
+                Shell: {shell.name}
+                <span className="text-muted-foreground">{shell.like}</span>
               </CommandItem>
-            );
-          })}
-        </CommandGroup>
-        <CommandGroup heading="Switch workspace">
-          {WORKSPACES.map((entry, index) => (
-            <CommandItem
-              key={entry.id}
-              value={`workspace ${entry.name}`}
-              onSelect={run(() => switchWorkspace(entry.id))}
-            >
-              <WorkspaceAvatar workspace={entry} size="xs" />
-              {entry.name}
-              <CommandShortcut>⌃{index + 1}</CommandShortcut>
-            </CommandItem>
-          ))}
-        </CommandGroup>
-        <CommandGroup heading="Do">
-          <CommandItem onSelect={run(() => openOverlay("catalogue"))}>
-            <LayoutGrid />
-            Add a block
-          </CommandItem>
-          <CommandItem onSelect={run(() => openOverlay("invite"))}>
-            <UserPlus />
-            Invite people
-          </CommandItem>
-          <CommandItem onSelect={run(() => openOverlay("new-workspace"))}>
-            <Plus />
-            New workspace
-          </CommandItem>
-          <CommandItem onSelect={run(() => openSettings("you/profile"))}>
-            <Settings />
-            Open settings
-            <CommandShortcut>⌘,</CommandShortcut>
-          </CommandItem>
-          <CommandItem onSelect={run(() => openSettings("you/agents"))}>
-            <Bot />
-            Connect a personal agent
-          </CommandItem>
-        </CommandGroup>
-        <CommandGroup heading="Prototype">
-          {SHELLS.map((shell) => (
-            <CommandItem
-              key={shell.id}
-              value={`shell ${shell.name} ${shell.like}`}
-              onSelect={run(() => store.set({ shell: shell.id }))}
-            >
-              <Sparkles />
-              Shell: {shell.name}
-              <span className="text-muted-foreground">{shell.like}</span>
-            </CommandItem>
-          ))}
-        </CommandGroup>
-      </CommandList>
+            ))}
+          </CommandGroup>
+        </CommandList>
+      </Command>
     </CommandDialog>
   );
 }

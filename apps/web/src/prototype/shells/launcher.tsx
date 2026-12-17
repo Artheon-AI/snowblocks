@@ -68,7 +68,7 @@ export default function LauncherShell() {
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
       {phone ? (
-        <PhoneBar here={here} />
+        <PhoneBar />
       ) : (
         <BlockBar here={here} block={settingsPage ? undefined : current} recent={recent} />
       )}
@@ -392,7 +392,7 @@ function BlockGrid({ current }: { current: Block | undefined }) {
 
 // ---------------------------------------------------------------- phone
 
-function PhoneBar({ here }: { here: Here }) {
+function PhoneBar() {
   const { workspace } = useWorkspace();
   return (
     <header className="flex h-12 shrink-0 items-center gap-0.5 border-b bg-sidebar px-1.5">
@@ -400,17 +400,14 @@ function PhoneBar({ here }: { here: Here }) {
         type="button"
         aria-label="All blocks"
         onClick={() => go("home")}
-        className={cn(ICON_BUTTON, "size-9")}
+        className={cn(
+          "flex h-9 shrink-0 items-center gap-0.5 rounded-md pr-2.5 pl-1 text-sm font-medium hover:bg-sidebar-accent",
+          FOCUS,
+        )}
       >
         <ChevronLeft className="size-5" />
+        Blocks
       </button>
-      <div className="flex min-w-0 items-center gap-2 pl-0.5">
-        {here.icon}
-        <span className="flex min-w-0 flex-col leading-tight">
-          <span className="truncate text-sm font-semibold">{here.name}</span>
-          <span className="truncate text-[11px] text-muted-foreground">{workspace.name}</span>
-        </span>
-      </div>
       <div className="ml-auto flex shrink-0 items-center gap-0.5">
         <InboxButton compact />
         <button

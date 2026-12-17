@@ -310,7 +310,7 @@ function RailScroller({ children }: { children: ReactNode }) {
   const nudge = (direction: 1 | -1) =>
     ref.current?.scrollBy({ top: direction * 176, behavior: "smooth" });
   const edge =
-    "absolute inset-x-0 z-10 flex h-5 items-center justify-center bg-sidebar text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [&>svg]:size-3.5";
+    "absolute inset-x-0 z-10 flex h-9 justify-center from-sidebar from-55% to-transparent text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [&>svg]:size-3.5";
   return (
     <div className="relative flex min-h-0 w-full shrink flex-col">
       {more.up && (
@@ -318,7 +318,7 @@ function RailScroller({ children }: { children: ReactNode }) {
           type="button"
           aria-label="Show blocks above"
           onClick={() => nudge(-1)}
-          className={cn(edge, "top-0 border-b border-sidebar-border")}
+          className={cn(edge, "top-0 items-start bg-linear-to-b pt-0.5")}
         >
           <ChevronUp />
         </button>
@@ -334,7 +334,7 @@ function RailScroller({ children }: { children: ReactNode }) {
           type="button"
           aria-label="Show more blocks"
           onClick={() => nudge(1)}
-          className={cn(edge, "bottom-0 border-t border-sidebar-border")}
+          className={cn(edge, "bottom-0 items-end bg-linear-to-t pb-0.5")}
         >
           <ChevronDown />
         </button>

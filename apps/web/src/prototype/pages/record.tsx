@@ -59,7 +59,16 @@ import {
 
 type Mode = "peek" | "page" | "modal";
 
-export default function RecordView({ recordRef, mode }: { recordRef: string; mode: Mode }) {
+export default function RecordView({
+  recordRef,
+  mode,
+  pinned = false,
+}: {
+  recordRef: string;
+  mode: Mode;
+  /** The surrounding pane always shows a record, so there is nothing to close. */
+  pinned?: boolean;
+}) {
   const ws = useProto((s) => s.ws);
   const { workspace } = useWorkspace();
   const record = findRecord(ws, recordRef);
@@ -82,7 +91,7 @@ export default function RecordView({ recordRef, mode }: { recordRef: string; mod
       </Empty>
     );
   }
-  return <RecordBody key={`${ws}/${record.ref}`} record={record} mode={mode} />;
+  return <RecordBody key={`${ws}/${record.ref}`} record={record} mode={mode} pinned={pinned} />;
 }
 
 // ---------------------------------------------------------------- what a record knows
@@ -157,7 +166,7 @@ type Context = ReturnType<typeof useRecord>;
 
 // ---------------------------------------------------------------- layouts
 
-function RecordBody({ record, mode }: { record: RecordItem; mode: Mode }) {
+function RecordBody({ record, mode, pinned }: { record: RecordItem; mode: Mode; pinned: boolean }) {
   const context = useRecord(record);
   const phone = useDevice() === "phone";
   if (mode === "page") return <PageLayout record={record} context={context} />;
@@ -171,9 +180,11 @@ function RecordBody({ record, mode }: { record: RecordItem; mode: Mode }) {
       </p>
       <div className="ml-auto flex shrink-0 items-center gap-1">
         <OpenButton record={record} context={context} />
-        <Button variant="ghost" size="icon-sm" aria-label="Close" onClick={closePeek}>
-          <X />
-        </Button>
+        {!pinned && (
+          <Button variant="ghost" size="icon-sm" aria-label="Close" onClick={closePeek}>
+            <X />
+          </Button>
+        )}
       </div>
     </div>
   );

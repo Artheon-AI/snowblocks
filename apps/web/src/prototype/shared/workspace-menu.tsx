@@ -15,7 +15,7 @@ import type { ReactElement } from "react";
 
 import { cn } from "@/lib/utils";
 
-import { INSTANCES, WORKSPACES, type Workspace } from "../data";
+import { INSTANCES, WORKSPACES } from "../data";
 import { openOverlay, openSettings, switchWorkspace, useWorkspace } from "../nav";
 import {
   DropdownMenu,
@@ -27,7 +27,6 @@ import {
   DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
-import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import { WorkspaceAvatar } from "./identity";
 
 /** Wrap any trigger element to open the workspace menu from it. */

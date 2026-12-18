@@ -145,8 +145,6 @@
   --info: oklch(0.72 0.13 250);
 }
 
-
-
 @theme inline {
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);

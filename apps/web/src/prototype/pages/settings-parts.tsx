@@ -1,14 +1,39 @@
 // PROTOTYPE ONLY. Small pieces shared by the settings pages, the setup flows and the dialogs:
-// titled sections, hairline lists, a select and a segmented control with their own state, and
+// titled sections, groups of rows, a select and a segmented control with their own state, and
 // the Snowblocks MCP settings with a copy button.
+//
+// The "Settings page layout" tweak lives here, so a settings page is written once:
+// - "rows": label and description left, control right, in bordered groups (Linear, Notion).
+// - "cards": one card per topic with stacked fields and its own Save in the footer (Vercel).
+// - "split": section title and description in a left column, stacked fields in a right column
+//   (Stripe and many dashboards).
+// A page is `Section`s. A section holds `Rows` of `SettingRow`, a `List` of `ListRow`, or `Facts`.
 import { Check, Copy } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
 
 import type { Instance } from "../data";
+import { useTweak } from "../tweaks";
 import { Button } from "../ui/button";
-import { Field, FieldContent, FieldDescription, FieldLabel, FieldTitle } from "../ui/field";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "../ui/card";
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+  FieldTitle,
+} from "../ui/field";
 import {
   Select,
   SelectContent,
@@ -21,41 +46,188 @@ import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
 
 // ---------------------------------------------------------------- layout
 
-/** A titled group of settings. Sections are separated by space, not by boxes. */
+export type FormLayout = "rows" | "cards" | "split";
+
+export function useFormLayout(): FormLayout {
+  const value = useTweak("settings-form");
+  return value === "cards" || value === "split" ? value : "rows";
+}
+
+/** How wide a settings page may grow. Two columns need more room than one. */
+export function useFormWidth(): string {
+  return useFormLayout() === "split" ? "max-w-[58rem]" : "max-w-[42rem]";
+}
+
+/** The sections of one settings page, spaced the way the layout asks. */
+export function Sections({ children }: { children: ReactNode }) {
+  const layout = useFormLayout();
+  return (
+    <div
+      className={cn(
+        "flex flex-col",
+        layout === "rows" && "gap-9",
+        layout === "cards" && "gap-5",
+        layout === "split" && "gap-8",
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
+const ToneContext = createContext<"default" | "danger">("default");
+
+/** A titled group of settings: a heading and a box, a card, or two columns. */
 export function Section({
   title,
   description,
   action,
+  save,
+  tone = "default",
   children,
   className,
 }: {
   title?: ReactNode;
   description?: ReactNode;
   action?: ReactNode;
+  /**
+   * The section holds fields a person edits. In the "cards" layout it gets a footer with this
+   * line and a Save button. In the other layouts changes are kept as they are made.
+   */
+  save?: string;
+  /** "danger" for things that cannot be undone. */
+  tone?: "default" | "danger";
   children: ReactNode;
   className?: string;
 }) {
-  return (
-    <section className={cn("flex flex-col gap-3", className)}>
-      {(title !== undefined || action !== undefined) && (
-        <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2.5">
-          <div className="flex min-w-[min(100%,16rem)] flex-1 flex-col gap-0.5">
+  const layout = useFormLayout();
+  const hasHead = title !== undefined || action !== undefined;
+
+  if (layout === "cards") {
+    return (
+      <ToneContext.Provider value={tone}>
+        <Card className={cn(tone === "danger" && "ring-destructive/30", className)}>
+          {hasHead && (
+            <CardHeader>
+              {title !== undefined && (
+                <CardTitle role="heading" aria-level={3}>
+                  {title}
+                </CardTitle>
+              )}
+              {description !== undefined && (
+                <CardDescription className="text-pretty">{description}</CardDescription>
+              )}
+              {action !== undefined && (
+                <CardAction className="flex items-center gap-2">{action}</CardAction>
+              )}
+            </CardHeader>
+          )}
+          <CardContent className="@container/settings flex flex-col gap-4">{children}</CardContent>
+          {save !== undefined && (
+            <CardFooter className="flex-wrap justify-between gap-3">
+              <p className="text-[13px] text-pretty text-muted-foreground">{save}</p>
+              <Button size="sm" className="shrink-0" onClick={() => toast("Saved")}>
+                Save
+              </Button>
+            </CardFooter>
+          )}
+        </Card>
+      </ToneContext.Provider>
+    );
+  }
+
+  if (layout === "split") {
+    return (
+      <ToneContext.Provider value={tone}>
+        <section
+          className={cn(
+            "grid gap-x-10 gap-y-4 border-t pt-8 @2xl/settings:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]",
+            className,
+          )}
+        >
+          <div className="flex flex-col items-start gap-1">
             {title !== undefined && <h3 className="text-sm font-semibold">{title}</h3>}
             {description !== undefined && (
-              <p className="text-sm text-pretty text-muted-foreground">{description}</p>
+              <p className="text-[13px] leading-normal text-pretty text-muted-foreground">
+                {description}
+              </p>
+            )}
+            {action !== undefined && <div className="mt-2 flex items-center gap-2">{action}</div>}
+          </div>
+          <div className="@container/settings flex min-w-0 flex-col gap-4">{children}</div>
+        </section>
+      </ToneContext.Provider>
+    );
+  }
+
+  return (
+    <ToneContext.Provider value={tone}>
+      <section className={cn("flex flex-col gap-3", className)}>
+        {hasHead && (
+          <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2.5">
+            <div className="flex min-w-[min(100%,16rem)] flex-1 flex-col gap-0.5">
+              {title !== undefined && <h3 className="text-sm font-semibold">{title}</h3>}
+              {description !== undefined && (
+                <p className="text-sm text-pretty text-muted-foreground">{description}</p>
+              )}
+            </div>
+            {action !== undefined && (
+              <div className="flex shrink-0 items-center gap-2">{action}</div>
             )}
           </div>
-          {action !== undefined && <div className="flex shrink-0 items-center gap-2">{action}</div>}
-        </div>
-      )}
-      {children}
-    </section>
+        )}
+        {children}
+      </section>
+    </ToneContext.Provider>
   );
 }
 
-/** A list with hairlines between rows and above and below it. */
+/**
+ * What holds a group of rows together. A box in "rows". In "cards" and "split" the card or the
+ * column already frames the group, so only the hairlines between rows remain.
+ */
+function useGroupClass(): string {
+  const layout = useFormLayout();
+  const tone = useContext(ToneContext);
+  if (layout === "rows") {
+    return cn("divide-y rounded-lg border *:px-4", tone === "danger" && "border-destructive/30");
+  }
+  return "divide-y *:first:pt-0 *:last:pb-0";
+}
+
+/** Rows that each show something: a person, a block, a state. */
 export function List({ children, className }: { children: ReactNode; className?: string }) {
-  return <ul className={cn("flex flex-col divide-y border-y", className)}>{children}</ul>;
+  const group = useGroupClass();
+  return <ul className={cn("flex flex-col", group, className)}>{children}</ul>;
+}
+
+/** Rows that each hold one setting. */
+export function Rows({ children, className }: { children: ReactNode; className?: string }) {
+  const layout = useFormLayout();
+  const group = useGroupClass();
+  return (
+    <FieldGroup className={cn(layout === "rows" ? cn("gap-0", group) : "gap-5", className)}>
+      {children}
+    </FieldGroup>
+  );
+}
+
+/** Things that are true and cannot be changed here, as label and value. */
+export function Facts({ rows }: { rows: [label: string, value: ReactNode][] }) {
+  const group = useGroupClass();
+  return (
+    <dl className={cn("flex flex-col", group)}>
+      {rows.map(([label, value]) => (
+        <div
+          key={label}
+          className="flex min-h-10 flex-wrap items-center justify-between gap-x-6 gap-y-1 py-2"
+        >
+          <dt className="shrink-0 text-muted-foreground">{label}</dt>
+          <dd className="min-w-0 text-right">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
 }
 
 export function ListRow({
@@ -105,7 +277,7 @@ export function ListRow({
       {hasEnd && (
         <div
           className={cn(
-            "flex items-center gap-2",
+            "flex flex-wrap items-center gap-2",
             inline ? "justify-self-end" : "@md/settings:justify-self-end",
             !inline && hasMedia && "col-start-2 @md/settings:col-start-3",
           )}
@@ -118,8 +290,10 @@ export function ListRow({
 }
 
 /**
- * One setting: what it is, then its control. Side by side when there is room. In a narrow column
- * the control moves under the text, unless it is `inline` (a switch stays at the end of the line).
+ * One setting: what it is, then its control.
+ * In "rows" they sit side by side when there is room. In "cards" and "split" the control goes
+ * under the text, as in a form. A row that is `inline` (a switch, a button, a state) keeps its
+ * control at the end of the line in every layout.
  */
 export function SettingRow({
   id,
@@ -127,6 +301,7 @@ export function SettingRow({
   description,
   children,
   inline = false,
+  wide = false,
   className,
 }: {
   /** Id of the control, so the label points at it. Omit for groups such as a segmented control. */
@@ -135,23 +310,44 @@ export function SettingRow({
   description?: ReactNode;
   children: ReactNode;
   inline?: boolean;
+  /** The control is a text field and wants room. */
+  wide?: boolean;
   className?: string;
 }) {
+  const layout = useFormLayout();
+  const text = (
+    <FieldContent>
+      {id ? <FieldLabel htmlFor={id}>{label}</FieldLabel> : <FieldTitle>{label}</FieldTitle>}
+      {description !== undefined && <FieldDescription>{description}</FieldDescription>}
+    </FieldContent>
+  );
+
+  if (layout !== "rows" && !inline) {
+    return (
+      <Field className={cn("gap-2", className)}>
+        {text}
+        <div className={cn("flex flex-wrap items-center gap-2", wide && "max-w-md")}>
+          {children}
+        </div>
+      </Field>
+    );
+  }
+
   return (
     <Field
       orientation={inline ? "horizontal" : "responsive"}
       className={cn(
-        "gap-x-4 gap-y-2.5 py-3",
+        "gap-x-6 gap-y-2.5",
+        layout === "rows" && "py-3",
         // A label alone sits level with its control. With a description it aligns to the top.
         description === undefined && (inline ? "items-center!" : "@md/field-group:items-center!"),
         className,
       )}
     >
-      <FieldContent>
-        {id ? <FieldLabel htmlFor={id}>{label}</FieldLabel> : <FieldTitle>{label}</FieldTitle>}
-        {description !== undefined && <FieldDescription>{description}</FieldDescription>}
-      </FieldContent>
-      <div className="flex shrink-0 items-center gap-2">{children}</div>
+      {text}
+      <div className={cn("flex flex-wrap items-center gap-2", wide && "@md/field-group:w-72!")}>
+        {children}
+      </div>
     </Field>
   );
 }

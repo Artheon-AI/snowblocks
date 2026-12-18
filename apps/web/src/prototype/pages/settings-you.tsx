@@ -9,7 +9,7 @@ import { ActorAvatar, BlockIcon, WorkspaceAvatar } from "../shared/identity";
 import { setTweak, useTweak } from "../tweaks";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "../ui/field";
+import { Field, FieldLabel } from "../ui/field";
 import { Input } from "../ui/input";
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from "../ui/input-group";
 import { Kbd, KbdGroup } from "../ui/kbd";
@@ -19,6 +19,7 @@ import {
   ListRow,
   McpSettings,
   Pick,
+  Rows,
   Section,
   Segmented,
   SettingRow,
@@ -32,69 +33,70 @@ export function ProfilePage() {
   const local = instance.kind === "local";
   return (
     <>
-      <FieldGroup className="max-w-md">
-        <Field orientation="horizontal" className="items-center gap-4">
-          <span
-            aria-hidden
-            className="grid size-14 shrink-0 place-items-center rounded-full bg-muted text-lg font-medium"
+      <Section
+        title="Your details"
+        save="Shown next to your name in every workspace on this instance."
+      >
+        <Rows>
+          <SettingRow label="Photo" description="Square, at least 256 pixels.">
+            <span
+              aria-hidden
+              className="grid size-10 shrink-0 place-items-center rounded-full bg-muted text-sm font-medium"
+            >
+              {instance.account.initials}
+            </span>
+            <Button variant="outline" size="sm">
+              Upload a photo
+            </Button>
+            <Button variant="ghost" size="sm">
+              Remove
+            </Button>
+          </SettingRow>
+          <SettingRow wide id="profile-name" label="Name">
+            <Input id="profile-name" defaultValue={instance.account.name} autoComplete="off" />
+          </SettingRow>
+          <SettingRow
+            wide
+            id="profile-title"
+            label="Title"
+            description="Shown next to your name in every workspace on this instance."
           >
-            {instance.account.initials}
-          </span>
-          <div className="flex flex-col gap-1.5">
-            <div className="flex gap-2">
-              <Button variant="outline" size="sm">
-                Upload a photo
-              </Button>
-              <Button variant="ghost" size="sm">
-                Remove
-              </Button>
-            </div>
-            <FieldDescription>Square, at least 256 pixels.</FieldDescription>
-          </div>
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="profile-name">Name</FieldLabel>
-          <Input id="profile-name" defaultValue={instance.account.name} autoComplete="off" />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="profile-title">Title</FieldLabel>
-          <Input id="profile-title" defaultValue={ME.role} autoComplete="off" />
-          <FieldDescription>
-            Shown next to your name in every workspace on this instance.
-          </FieldDescription>
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="profile-email">Email</FieldLabel>
-          <Input
+            <Input id="profile-title" defaultValue={ME.role} autoComplete="off" />
+          </SettingRow>
+          <SettingRow
+            wide
             id="profile-email"
-            readOnly
-            value={local ? "No email, this account lives on this computer" : instance.account.email}
-          />
-          <FieldDescription>
-            {local
-              ? "A local account needs no sign-in."
-              : `You sign in to ${instance.host} with this address. Other instances have their own account.`}
-          </FieldDescription>
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="profile-zone">Time zone</FieldLabel>
-          <Pick
-            id="profile-zone"
-            className="w-full"
-            defaultValue="ams"
-            options={[
-              { value: "lis", label: "Lisbon, 09:42" },
-              { value: "ams", label: "Amsterdam, 10:42" },
-              { value: "hel", label: "Helsinki, 11:42" },
-            ]}
-          />
-        </Field>
-      </FieldGroup>
+            label="Email"
+            description={
+              local
+                ? "A local account needs no sign-in."
+                : `You sign in to ${instance.host} with this address. Other instances have their own account.`
+            }
+          >
+            <Input
+              id="profile-email"
+              readOnly
+              value={local ? "No email, this account lives here" : instance.account.email}
+            />
+          </SettingRow>
+          <SettingRow id="profile-zone" label="Time zone">
+            <Pick
+              id="profile-zone"
+              defaultValue="ams"
+              options={[
+                { value: "lis", label: "Lisbon, 09:42" },
+                { value: "ams", label: "Amsterdam, 10:42" },
+                { value: "hel", label: "Helsinki, 11:42" },
+              ]}
+            />
+          </SettingRow>
+        </Rows>
+      </Section>
 
       {!local && (
         <Section title="Sign-in">
-          <FieldGroup className="gap-0 divide-y border-y">
-            <SettingRow label="Password" description="Last changed 4 months ago.">
+          <Rows>
+            <SettingRow inline label="Password" description="Last changed 4 months ago.">
               <Button variant="outline" size="sm">
                 Change password
               </Button>
@@ -108,6 +110,7 @@ export function ProfilePage() {
               <Switch id="profile-2fa" defaultChecked />
             </SettingRow>
             <SettingRow
+              inline
               label="Signed in on 2 devices"
               description="This computer, and a phone last used yesterday."
             >
@@ -115,7 +118,7 @@ export function ProfilePage() {
                 Sign out the others
               </Button>
             </SettingRow>
-          </FieldGroup>
+          </Rows>
         </Section>
       )}
     </>
@@ -129,7 +132,7 @@ export function PreferencesPage() {
   return (
     <>
       <Section title="Appearance">
-        <FieldGroup className="gap-0 divide-y border-y">
+        <Rows>
           <SettingRow label="Theme" description="Applies to this client.">
             <Segmented
               label="Theme"
@@ -159,11 +162,11 @@ export function PreferencesPage() {
           >
             <Switch id="pref-motion" />
           </SettingRow>
-        </FieldGroup>
+        </Rows>
       </Section>
 
       <Section title="Starting and opening">
-        <FieldGroup className="gap-0 divide-y border-y">
+        <Rows>
           <SettingRow
             id="pref-start"
             label="Start page"
@@ -187,11 +190,11 @@ export function PreferencesPage() {
           >
             <Switch id="pref-external" defaultChecked />
           </SettingRow>
-        </FieldGroup>
+        </Rows>
       </Section>
 
       <Section title="Language and dates">
-        <FieldGroup className="gap-0 divide-y border-y">
+        <Rows>
           <SettingRow id="pref-language" label="Language">
             <Pick
               id="pref-language"
@@ -221,7 +224,7 @@ export function PreferencesPage() {
               ]}
             />
           </SettingRow>
-        </FieldGroup>
+        </Rows>
       </Section>
     </>
   );
@@ -280,9 +283,11 @@ export function NotificationsPage() {
         description={`What else each block in ${workspace.name} may put in your Inbox.`}
       >
         {senders.length === 0 ? (
-          <p className="border-y py-3 text-muted-foreground">
-            This workspace has no blocks that send anything yet.
-          </p>
+          <List>
+            <li className="py-3 text-muted-foreground">
+              This workspace has no blocks that send anything yet.
+            </li>
+          </List>
         ) : (
           <List>
             {senders.map((block) => (
@@ -320,7 +325,7 @@ export function NotificationsPage() {
       </Section>
 
       <Section title="Outside Snowblocks">
-        <FieldGroup className="gap-0 divide-y border-y">
+        <Rows>
           <SettingRow
             inline
             id="notify-desktop"
@@ -344,7 +349,7 @@ export function NotificationsPage() {
               ]}
             />
           </SettingRow>
-        </FieldGroup>
+        </Rows>
       </Section>
     </>
   );
@@ -542,7 +547,7 @@ export function InstancesPage() {
         description="Use the address your admin gave you, or the address of an instance you host yourself."
       >
         <form
-          className="flex max-w-md items-end gap-2"
+          className="flex max-w-md flex-wrap items-end gap-2"
           onSubmit={(event) => {
             event.preventDefault();
             if (address.trim() === "") return;
@@ -625,7 +630,10 @@ export function ShortcutsPage() {
         <Section key={group} title={group}>
           <List>
             {rows.map((row) => (
-              <li key={row.label} className="flex min-h-10 items-center justify-between gap-4 py-2">
+              <li
+                key={row.label}
+                className="flex min-h-10 flex-wrap items-center justify-between gap-x-4 gap-y-1.5 py-2"
+              >
                 <span>{row.label}</span>
                 <span className="flex items-center gap-2">
                   {row.keys.map((combo, index) => (

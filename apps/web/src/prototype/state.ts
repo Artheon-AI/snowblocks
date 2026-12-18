@@ -2,8 +2,10 @@
 // combination of shell, tweaks and place is shareable and survives a reload.
 import { useSyncExternalStore } from "react";
 
-export const SHELL_IDS = ["sidebar", "rail", "tabbed", "grid", "shelf", "tiles", "header"] as const;
+export const SHELL_IDS = ["rail", "grid", "shelf", "tiles"] as const;
 export type ShellId = (typeof SHELL_IDS)[number];
+
+export type OpenIn = "peek" | "modal" | "page";
 
 export type Tab = { id: string; at: string };
 
@@ -13,6 +15,10 @@ export type StartState = {
   named: string | null;
   /** Ids of the steps the person has completed. */
   done: string[];
+  /** Ids of the steps the person chose to leave out. */
+  skipped: string[];
+  /** Which guided step is on screen ("Guided steps first"), or null outside the guide. */
+  guide: number | null;
   /** How the person put the checklist away, or null while it is still showing. */
   closed: "finished" | "skipped" | null;
   /** Brought back from Settings after it was put away. */
@@ -27,6 +33,8 @@ export type ProtoState = {
   at: string;
   /** Record shown over the current place (side peek or centre peek), as "type:id". */
   peek: string | null;
+  peekMode: "peek" | "modal";
+  viewDefaults: Record<string, OpenIn>;
   /** Open settings page as "scope/page", or null when settings is closed. */
   settings: string | null;
   /** Shell-level overlay: "palette" | "catalogue" | "setup" | "invite" | "new-workspace". */
@@ -45,7 +53,7 @@ export type ProtoState = {
   /** Where the person stands in this tab's history, for the Back and Forward buttons. */
   histIndex: number;
   histLength: number;
-  /** First-run onboarding, by workspace id. */
+  /** First-run onboarding, by workspace id ("<id>:first" in the first-visit scenario). */
   start: Record<string, StartState>;
   /** Workspace-wide tabs, by workspace id. */
   tabs: Record<string, Tab[]>;
@@ -63,18 +71,18 @@ export type ProtoState = {
   addedBlocks: Record<string, string[]>;
   /** Tweaks panel open. */
   panel: boolean;
-  /** Tabs shell: second pane. */
-  splitAt: string | null;
 };
 
-const URL_KEYS = ["shell", "ws", "at", "peek", "set", "o"] as const;
+const URL_KEYS = ["shell", "ws", "at", "peek", "pm", "record", "set", "o"] as const;
 
 function initialState(): ProtoState {
   return {
-    shell: "sidebar",
+    shell: "rail",
     ws: "labs",
     at: "home",
     peek: null,
+    peekMode: "peek",
+    viewDefaults: {},
     settings: null,
     overlay: null,
     tweaks: {},
@@ -94,8 +102,11 @@ function initialState(): ProtoState {
     handoff: null,
     addedBlocks: {},
     panel: false,
-    splitAt: null,
   };
+}
+
+export function viewKey(s: Pick<ProtoState, "ws" | "at">): string {
+  return `${s.ws}:${s.at.split("/").slice(0, 3).join("/")}`;
 }
 
 function readUrl(base: ProtoState): ProtoState {
@@ -105,11 +116,19 @@ function readUrl(base: ProtoState): ProtoState {
     if (!(URL_KEYS as readonly string[]).includes(key) && key !== "embed") tweaks[key] = value;
   });
   const shell = q.get("shell");
+  const ws = q.get("ws") ?? base.ws;
+  const at = q.get("at") ?? base.at;
+  const record = q.get("record");
   return {
     ...base,
     shell: (SHELL_IDS as readonly string[]).includes(shell ?? "") ? (shell as ShellId) : base.shell,
-    ws: q.get("ws") ?? base.ws,
-    at: q.get("at") ?? base.at,
+    ws,
+    at,
+    viewDefaults:
+      record === "page" || record === "modal"
+        ? { ...base.viewDefaults, [viewKey({ ws, at })]: record }
+        : base.viewDefaults,
+    peekMode: q.get("pm") === "c" || (!q.has("pm") && record === "modal") ? "modal" : "peek",
     peek: q.get("peek"),
     settings: q.get("set"),
     overlay: q.get("o"),
@@ -122,7 +141,12 @@ function toSearch(s: ProtoState): string {
   q.set("shell", s.shell);
   q.set("ws", s.ws);
   q.set("at", s.at);
-  if (s.peek) q.set("peek", s.peek);
+  const mode = s.viewDefaults[viewKey(s)];
+  if (mode && mode !== "peek") q.set("record", mode);
+  if (s.peek) {
+    q.set("peek", s.peek);
+    q.set("pm", s.peekMode === "modal" ? "c" : "s");
+  }
   if (s.settings) q.set("set", s.settings);
   if (s.overlay && s.overlay !== "palette") q.set("o", s.overlay);
   for (const [key, value] of Object.entries(s.tweaks)) q.set(key, value);
@@ -187,13 +211,15 @@ function createStore(): ProtoStore {
       const patch = typeof update === "function" ? update(state) : update;
       const previous = state;
       state = { ...state, ...patch };
+      if (!state.peek) state.peekMode = "peek";
       const search = toSearch(state);
       if (search !== window.location.search) {
         const moved =
           previous.ws !== state.ws ||
           previous.at !== state.at ||
           previous.settings !== state.settings ||
-          previous.peek !== state.peek;
+          previous.peek !== state.peek ||
+          previous.peekMode !== state.peekMode;
         (moved ? push : replace)(`${window.location.pathname}${search}`);
         state = { ...state, histIndex: index, histLength: length };
       }

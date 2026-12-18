@@ -4,7 +4,6 @@
 // The record names its workspace, groups its links by block, and shows when the person's own
 // agent changed it. There is no chat: handing a record to the agent means copying a reference.
 import {
-  AppWindow,
   ArrowLeft,
   ArrowRight,
   Bot,
@@ -12,11 +11,9 @@ import {
   Copy,
   FlaskConical,
   Maximize2,
-  PanelRight,
   RefreshCw,
   TriangleAlert,
   X,
-  type LucideIcon,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -30,31 +27,19 @@ import {
   openRecord,
   openSettings,
   peekStep,
-  setOpenIn,
   simulateAgentEdit,
   useAgentTouched,
   useBlocks,
   useDevice,
   useInbox,
-  useOpenIn,
   usePlace,
   useWorkspace,
-  type OpenIn,
 } from "../nav";
 import { ActorAvatar, BlockIcon, OpensOutside, WorkspaceAvatar } from "../shared/identity";
 import { useProto } from "../state";
 import { useTweak } from "../tweaks";
 import { Button } from "../ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "../ui/dropdown-menu";
+import { PeekModeMenu } from "../shared/open-mode";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "../ui/empty";
 import {
   Popover,
@@ -78,16 +63,7 @@ import {
 
 type Mode = "peek" | "page" | "modal";
 
-export default function RecordView({
-  recordRef,
-  mode,
-  pinned = false,
-}: {
-  recordRef: string;
-  mode: Mode;
-  /** The surrounding pane always shows a record, so there is nothing to close. */
-  pinned?: boolean;
-}) {
+export default function RecordView({ recordRef, mode }: { recordRef: string; mode: Mode }) {
   const ws = useProto((s) => s.ws);
   const { workspace } = useWorkspace();
   const record = findRecord(ws, recordRef);
@@ -110,7 +86,7 @@ export default function RecordView({
       </Empty>
     );
   }
-  return <RecordBody key={`${ws}/${record.ref}`} record={record} mode={mode} pinned={pinned} />;
+  return <RecordBody key={`${ws}/${record.ref}`} record={record} mode={mode} />;
 }
 
 // ---------------------------------------------------------------- what a record knows
@@ -185,14 +161,14 @@ type Context = ReturnType<typeof useRecord>;
 
 // ---------------------------------------------------------------- layouts
 
-function RecordBody({ record, mode, pinned }: { record: RecordItem; mode: Mode; pinned: boolean }) {
+function RecordBody({ record, mode }: { record: RecordItem; mode: Mode }) {
   const context = useRecord(record);
   const phone = useDevice() === "phone";
   if (mode === "page") return <PageLayout record={record} context={context} />;
 
   const bar = (
     <div className="flex h-12 shrink-0 items-center gap-2 border-b pr-2 pl-3">
-      {!pinned && <PeekHistory />}
+      <PeekHistory />
       {context.shownBlock && <BlockIcon block={context.shownBlock} variant="tile" size="sm" />}
       <p className="min-w-0 truncate text-[13px]">
         <span className="font-medium">{context.shownBlock?.name ?? record.block}</span>
@@ -200,12 +176,10 @@ function RecordBody({ record, mode, pinned }: { record: RecordItem; mode: Mode; 
       </p>
       <div className="ml-auto flex shrink-0 items-center gap-1">
         <OpenButton record={record} context={context} />
-        {!pinned && !phone && context.block && context.block.kind !== "external" && <OpenInMenu />}
-        {!pinned && (
-          <Button variant="ghost" size="icon-sm" aria-label="Close" onClick={closePeek}>
-            <X />
-          </Button>
-        )}
+        {!phone && context.block && context.block.kind !== "external" && <PeekModeMenu />}
+        <Button variant="ghost" size="icon-sm" aria-label="Close" onClick={closePeek}>
+          <X />
+        </Button>
       </div>
     </div>
   );
@@ -395,57 +369,6 @@ function PeekHistory() {
         <ArrowRight />
       </Button>
     </div>
-  );
-}
-
-export const OPEN_IN: { value: OpenIn; label: string; hint: string; icon: LucideIcon }[] = [
-  { value: "peek", label: "Side peek", hint: "Beside the list you came from", icon: PanelRight },
-  { value: "modal", label: "Centre peek", hint: "In a window over the page", icon: AppWindow },
-  { value: "page", label: "Full page", hint: "In place of the list", icon: Maximize2 },
-];
-
-/** The person's own choice of how records open. It sticks until they change it. */
-function OpenInMenu() {
-  const mode = useOpenIn();
-  const Current = OPEN_IN.find((entry) => entry.value === mode)?.icon ?? PanelRight;
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Open records in"
-            title="Open records in"
-          />
-        }
-      >
-        <Current />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-64">
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>Open records in</DropdownMenuLabel>
-          <DropdownMenuRadioGroup
-            value={mode}
-            onValueChange={(next) => setOpenIn(String(next) as OpenIn)}
-          >
-            {OPEN_IN.map(({ value, label, hint, icon: Icon }) => (
-              <DropdownMenuRadioItem key={value} value={value} className="gap-2.5">
-                <Icon />
-                <span className="flex flex-col">
-                  <span>{label}</span>
-                  <span className="text-xs text-muted-foreground">{hint}</span>
-                </span>
-              </DropdownMenuRadioItem>
-            ))}
-          </DropdownMenuRadioGroup>
-        </DropdownMenuGroup>
-        <DropdownMenuSeparator />
-        <p className="px-2 py-1.5 text-xs leading-snug text-muted-foreground">
-          Records open this way from now on. You can also change it in Settings, under Preferences.
-        </p>
-      </DropdownMenuContent>
-    </DropdownMenu>
   );
 }
 

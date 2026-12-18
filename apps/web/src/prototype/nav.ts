@@ -20,7 +20,7 @@ import {
   type ResumeItem,
   type Workspace,
 } from "./data";
-import { store, useProto, type ProtoState, type Tab } from "./state";
+import { store, useProto, viewKey, type OpenIn, type ProtoState, type Tab } from "./state";
 import { useTweak } from "./tweaks";
 
 // ---------------------------------------------------------------- places
@@ -135,13 +135,7 @@ export function describeAt(
 
 /** "workspace" (a tab can hold anything) or "off". */
 export function tabsMode(s: ProtoState = store.get()): "off" | "workspace" {
-  if (s.shell === "tabbed") return "workspace";
   return (s.tweaks.tabs ?? "workspace") === "off" ? "off" : "workspace";
-}
-
-/** In the tabbed shell a tab can stand for a whole block instead of a page. */
-function tabUnit(s: ProtoState): "page" | "block" {
-  return s.shell === "tabbed" && s.tweaks["tab-unit"] === "block" ? "block" : "page";
 }
 
 function tabKey(at: string): string {
@@ -183,11 +177,7 @@ function withTabs(s: ProtoState, at: string, newTab: boolean): Partial<ProtoStat
   const seeded = seedTabs(s);
   let tabs = seeded.tabs;
   let active = seeded.active;
-  const sameKey = tabUnit(s) === "block" ? tabs.find((tab) => tabKey(tab.at) === tabKey(at)) : null;
-  if (sameKey) {
-    tabs = tabs.map((tab) => (tab.id === sameKey.id ? { ...tab, at } : tab));
-    active = sameKey.id;
-  } else if (newTab || tabUnit(s) === "block") {
+  if (newTab) {
     const tab = { id: newTabId(), at };
     tabs = [...tabs, tab];
     active = tab.id;
@@ -256,6 +246,7 @@ export function go(at: string, options: GoOptions = {}): void {
     return {
       at,
       peek: options.peek ?? null,
+      peekMode: "peek",
       peekBack: [],
       peekAhead: [],
       settings: null,
@@ -280,34 +271,21 @@ export function openSection(block: Block, section: string): void {
   go(`b/${block.id}/${section}`);
 }
 
-/** How the person has chosen to open records: "peek" (side), "modal" (centre) or "page". */
-export type OpenIn = "peek" | "modal" | "page";
-
-export function openIn(s: ProtoState = store.get()): OpenIn {
-  const value = s.tweaks.record;
-  return value === "modal" || value === "page" ? value : "peek";
+/** The default belongs to the source view. Switching one peek leaves it alone. */
+export function useViewDefault(): OpenIn {
+  return useProto((s) => s.viewDefaults[viewKey(s)] ?? "peek");
 }
 
-export function useOpenIn(): OpenIn {
-  return useTweak("record") as OpenIn;
+export function setViewDefault(mode: OpenIn): void {
+  store.set((s) => ({ viewDefaults: { ...s.viewDefaults, [viewKey(s)]: mode } }));
 }
 
-/** The person's own choice, kept from then on. Made on a peek or in Settings. */
-export function setOpenIn(mode: OpenIn): void {
-  const s = store.get();
-  const ref = s.peek;
-  const place = parseAt(s.at);
-  const tweaks = { ...s.tweaks };
-  if (mode === "peek") delete tweaks.record;
-  else tweaks.record = mode;
-  store.set({ tweaks });
-  // Whatever is open moves into the new form straight away.
-  if (mode === "page" && ref) openRecord(ref);
-  else if (mode !== "page" && place.kind === "block" && place.record) {
-    go(place.section ? `b/${place.block}/${place.section}` : `b/${place.block}`, {
-      peek: place.record,
-    });
-  }
+export function switchPeek(mode: OpenIn | "tab"): void {
+  const { ws, peek } = store.get();
+  const record = peek && findRecord(ws, peek);
+  if (!record) return;
+  if (mode === "page" || mode === "tab") go(recordAt(record), { newTab: mode === "tab" });
+  else store.set({ peekMode: mode });
 }
 
 function recordAt(record: RecordItem): string {
@@ -332,8 +310,8 @@ export function openRecord(
   const block = currentBlocks(s).find((entry) => entry.id === record.block);
   // Records that only exist in an external app, or in a block this workspace lacks, can only peek.
   const peekOnly = !block || block.kind === "external";
-  const asPage =
-    !peekOnly && options.force !== "peek" && (options.force === "page" || openIn(s) === "page");
+  const mode = options.force ?? (s.peek ? s.peekMode : (s.viewDefaults[viewKey(s)] ?? "peek"));
+  const asPage = !peekOnly && mode === "page";
   if (asPage) {
     go(recordAt(record));
     return;
@@ -345,6 +323,7 @@ export function openRecord(
   if (s.peek === ref) return;
   store.set({
     peek: ref,
+    peekMode: mode === "modal" ? "modal" : "peek",
     peekBack: s.peek ? [...s.peekBack, s.peek] : [],
     peekAhead: [],
   });

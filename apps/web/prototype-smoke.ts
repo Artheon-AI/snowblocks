@@ -28,9 +28,7 @@ const { shells, tweaks } = await probe.evaluate(async () => {
 await probe.close();
 const tweaksFor = (shell: string) =>
   tweaks.filter(
-    (tweak) =>
-      (tweak.shells === undefined || (tweak.shells as string[]).includes(shell)) &&
-      !((tweak.notIn ?? []) as string[]).includes(shell),
+    (tweak) => tweak.shells === undefined || (tweak.shells as string[]).includes(shell),
   );
 
 const cases: string[] = [];
@@ -40,25 +38,37 @@ for (const shell of shells) {
     cases.push(`shell=${shell}&at=${at}&device=phone`);
   }
   for (const tweak of tweaksFor(shell)) {
-    for (const option of tweak.options.slice(1)) {
-      const at = tweak.id === "inbox" ? "inbox" : tweak.id === "external" ? "b/linear" : "home";
-      cases.push(`shell=${shell}&at=${at}&${tweak.id}=${option.value}`);
+    for (const option of tweak.options) {
+      const at =
+        tweak.group === "shell" || tweak.group === "navigation" ? "b/crm/companies" : "home";
+      const extra = tweak.id.startsWith("settings-")
+        ? "&set=workspace/general"
+        : tweak.id === "onboarding"
+          ? "&scenario=first"
+          : "";
+      cases.push(`shell=${shell}&at=${at}&${tweak.id}=${option.value}${extra}`);
       if (tweak.group !== "frame")
-        cases.push(`shell=${shell}&at=${at}&${tweak.id}=${option.value}&device=phone`);
+        cases.push(`shell=${shell}&at=${at}&${tweak.id}=${option.value}${extra}&device=phone`);
     }
   }
   for (const set of ["you/profile", "workspace/blocks", "instance/overview"]) {
-    for (const layout of ["mode", "page", "dialog"])
-      cases.push(`shell=${shell}&set=${set}&settings=${layout}`);
+    for (const layout of ["grouped", "scopes", "index", "split"])
+      cases.push(`shell=${shell}&set=${set}&settings-nav=${layout}`);
   }
   for (const overlay of ["catalogue", "invite", "new-workspace", "palette", "sign-in:glasswing"])
     cases.push(`shell=${shell}&o=${overlay}`);
   for (const ws of ["advisory", "sandbox"]) cases.push(`shell=${shell}&ws=${ws}`);
 }
-for (const flow of tweaks.find((tweak) => tweak.id === "setup")?.options ?? []) {
-  cases.push(`o=setup&setup=${flow.value}`, `o=setup&setup=${flow.value}&device=phone`);
+for (const cols of [1, 2, 3, 4]) {
+  for (const labels of ["icons", "labels"]) {
+    cases.push(
+      `shell=rail&rail-cols=${cols}&rail-groups=sections&rail-labels=${labels}&at=b/crm/people&device=tablet`,
+    );
+  }
 }
-
+for (const side of ["top", "bottom"]) {
+  cases.push(`shell=shelf&shelf-side=${side}&shelf-fit=all&shelf-cols=3&at=b/crm/people`);
+}
 const failures: string[] = [];
 let done = 0;
 
@@ -67,7 +77,13 @@ async function check(page: Page, query: string) {
   const onError = (error: Error) => errors.push(error.message);
   page.on("pageerror", onError);
   const phone = query.includes("device=phone");
-  await page.setViewportSize(phone ? { width: 390, height: 844 } : { width: 1280, height: 800 });
+  await page.setViewportSize(
+    phone
+      ? { width: 390, height: 844 }
+      : query.includes("device=tablet")
+        ? { width: 820, height: 1000 }
+        : { width: 1280, height: 800 },
+  );
   await page.goto(`http://127.0.0.1:${port}/prototype?${query}&bare=1`, {
     waitUntil: "networkidle",
   });
@@ -76,6 +92,37 @@ async function check(page: Page, query: string) {
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );
+  const railCols = Number(new URLSearchParams(query).get("rail-cols"));
+  if (railCols > 1 && !phone) {
+    const ok = await page.evaluate((columns) => {
+      const rail = document.querySelector('nav[aria-label="Workspace and blocks"]');
+      const grid = rail?.querySelector('[aria-label="CRM"]')?.parentElement;
+      const home = Array.from(rail?.querySelectorAll("button") ?? []).find(
+        (button) => button.textContent === "Home",
+      );
+      return (
+        rail &&
+        grid &&
+        home &&
+        getComputedStyle(grid).gridTemplateColumns.split(" ").length === columns &&
+        home.clientWidth >= rail.clientWidth - 24 &&
+        (document.querySelector('[aria-label="Panel"]')?.clientWidth ?? 0) > 0
+      );
+    }, railCols);
+    if (!ok) failures.push(`${query}: incorrect rail columns, Home width or page panel`);
+  }
+  if (query.includes("shelf-fit=all") && query.includes("shelf-cols=3") && !phone) {
+    const ok = await page.evaluate(() => {
+      const blocks = document.querySelector<HTMLElement>('nav[aria-label="Blocks"]')?.parentElement;
+      const pages = document.querySelector<HTMLElement>('[aria-label="Pages and shortcuts"]');
+      if (!blocks || !pages || Math.abs(blocks.clientHeight - pages.clientHeight) > 2) return false;
+      blocks.scrollTop = 32;
+      if (blocks.scrollTop !== 32 || pages.scrollTop !== 0) return false;
+      pages.scrollTop = 48;
+      return blocks.scrollTop === 32 && pages.scrollTop === 48;
+    });
+    if (!ok) failures.push(`${query}: shelf regions did not split and scroll independently`);
+  }
   page.off("pageerror", onError);
   const failed = FAILED.find((phrase) => text.includes(phrase));
   if (failed) failures.push(`${query}\n    drew "${failed}"`);
@@ -120,6 +167,66 @@ const expectUrl =
     await page.waitForFunction((value) => location.search.includes(value), part, { timeout: 4000 });
   };
 const JOURNEYS: { name: string; query: string; steps: Step[] }[] = [
+  {
+    name: "name the workspace, add CRM, skip, reopen and finish onboarding",
+    query: "scenario=first",
+    steps: [
+      click("input"),
+      type("Atlas Works"),
+      press("Enter"),
+      expectText("Get Atlas Works ready"),
+      click("main button:has-text('CRM')"),
+      click("button:has-text('Skip onboarding')"),
+      click("button:has-text('Open settings')"),
+      click("button:has-text('Show Get started again')"),
+      expectText("1 of 5 steps"),
+      ...Array.from({ length: 4 }, () => click("button:has-text('Skip this step')")),
+      click("button:has-text('Finish')"),
+      click("button:has-text('Got it')"),
+      expectUrl("at=home"),
+    ],
+  },
+  {
+    name: "switch one peek, then change the default for Companies alone",
+    query: "at=b/crm/companies",
+    steps: [
+      click("text=Northgate Freight"),
+      click('[aria-label="Switch peek mode"]'),
+      click('[role=menuitemradio]:has-text("Center peek")'),
+      expectUrl("pm=c"),
+      press("Escape"),
+      click("text=Northgate Freight"),
+      expectUrl("pm=s"),
+      press("Escape"),
+      click('[aria-label="View settings"]'),
+      click('[role=menuitemradio]:has-text("Center peek")'),
+      click("text=Northgate Freight"),
+      expectUrl("pm=c"),
+      press("Escape"),
+      click("button:has-text('People')"),
+      click('[aria-label="View settings"]'),
+      async (page) =>
+        page
+          .getByRole("menuitemradio", { name: "Side peek", checked: true })
+          .waitFor({ timeout: 4000 }),
+    ],
+  },
+  ...["on", "off"].map((icons) => ({
+    name: `switch CRM pages with icons ${icons}`,
+    query: `at=b/crm/companies&page-icons=${icons}`,
+    steps: [
+      click("button:has-text('People')"),
+      expectUrl("at=b/crm/people"),
+      async (page: Page) => {
+        const active = page.locator('button[aria-current="page"]').filter({ hasText: "People" });
+        if (
+          !(await active.isVisible()) ||
+          (await active.locator("svg").count()) !== (icons === "on" ? 1 : 0)
+        )
+          throw new Error("Missing active page or incorrect icon");
+      },
+    ],
+  })),
   {
     name: "open a record from a table, then close it",
     query: "at=b/crm/companies",
@@ -187,7 +294,7 @@ await Promise.all(
         if (failed) failures.push(`${label}\n    drew "${failed}"`);
         else if (errors.length > 0) failures.push(`${label}\n    ${errors[0]}`);
       } catch (error) {
-        failures.push(`${label}\n    ${String(error).split("\n")[0]}`);
+        failures.push(`${label}\n    ${String(error).split("\n").slice(0, 3).join(" ")}`);
       }
       journeys += 1;
     }

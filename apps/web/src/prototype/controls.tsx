@@ -17,7 +17,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
-import { go, openOverlay, simulateAgentEdit, simulateArrival, switchWorkspace } from "./nav";
+import { go, simulateAgentEdit, simulateArrival, switchWorkspace } from "./nav";
+import { restartFirstRun } from "./pages/start-model";
 import { SHELL_IDS, store, useProto, type ShellId } from "./state";
 import { setTweak, SHELLS, tweaksFor, useTweak, type TweakDef } from "./tweaks";
 
@@ -41,7 +42,7 @@ export function Stage({ inline }: { inline?: ReactNode }) {
       <div className="flex min-h-0 flex-1">
         <DeviceStage inline={inline} />
         {panel && (
-          <div className="dark flex">
+          <div className="dark flex max-sm:absolute max-sm:inset-y-0 max-sm:right-0 max-sm:bottom-11 max-sm:z-50">
             <TweaksPanel />
           </div>
         )}
@@ -73,7 +74,7 @@ function DeviceStage({ inline }: { inline?: ReactNode }) {
         Math.min(
           1,
           (element.clientHeight - pad) / size.height,
-          (element.clientWidth - pad) / size.width,
+          Math.max(0, element.clientWidth - pad) / size.width,
         ),
       );
     };
@@ -87,14 +88,14 @@ function DeviceStage({ inline }: { inline?: ReactNode }) {
     <div
       ref={box}
       className={cn(
-        "relative grid min-w-0 flex-1 place-items-center overflow-hidden",
+        "relative grid min-h-0 min-w-0 flex-1 grid-cols-1 grid-rows-1 place-items-center overflow-hidden",
         framed &&
           "bg-[radial-gradient(circle_at_50%_40%,theme(colors.neutral.800),theme(colors.neutral.950))]",
       )}
     >
       <div
         className={cn(
-          "overflow-hidden bg-white",
+          "min-h-0 min-w-0 overflow-hidden bg-white",
           framed
             ? "rounded-[2.6rem] shadow-2xl ring-[10px] ring-neutral-800 outline outline-1 outline-neutral-700"
             : "size-full",
@@ -165,13 +166,14 @@ function PrototypeBar() {
           <ChevronLeft className="size-4" />
         </BarButton>
         <div className="flex items-center gap-0.5 rounded-lg bg-neutral-950/60 p-0.5">
-          {SHELLS.map((entry, index) => (
+          {SHELLS.map((entry) => (
             <BarButton
               key={entry.id}
+              label={`${String(entry.number)} ${entry.name}`}
               active={entry.id === shell}
               onClick={() => store.set({ shell: entry.id })}
             >
-              <span className="text-[11px] tabular-nums opacity-60">{index + 1}</span>
+              <span className="text-[11px] tabular-nums opacity-80">{entry.number}</span>
               <span className={cn("hidden", entry.id === shell ? "sm:inline" : "xl:inline")}>
                 {entry.name}
               </span>
@@ -208,7 +210,11 @@ function PrototypeBar() {
         >
           {theme === "dark" ? <Sun className="size-4" /> : <MoonStar className="size-4" />}
         </BarButton>
-        <BarButton active={panel} onClick={() => store.set((s) => ({ panel: !s.panel }))}>
+        <BarButton
+          label="Tweaks"
+          active={panel}
+          onClick={() => store.set((s) => ({ panel: !s.panel }))}
+        >
           <SlidersHorizontal className="size-4" />
           <span className="hidden sm:inline">Tweaks</span>
           <kbd className="hidden rounded border border-current/30 px-1 text-[10px] opacity-70 sm:inline">
@@ -236,7 +242,11 @@ function Segmented({ tweak }: { tweak: TweakDef }) {
             key={option.value}
             type="button"
             aria-pressed={value === option.value}
-            onClick={() => setTweak(tweak.id, option.value)}
+            onClick={() =>
+              tweak.id === "scenario" && option.value === "first"
+                ? restartFirstRun()
+                : setTweak(tweak.id, option.value)
+            }
             className={cn(
               "min-h-6 flex-1 rounded-md px-2 py-0.5 text-xs whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-neutral-400",
               value === option.value
@@ -378,7 +388,7 @@ function TweaksPanel() {
           {group("pages").map((tweak) => (
             <Segmented key={tweak.id} tweak={tweak} />
           ))}
-          <ActionButton onClick={() => openOverlay("setup")}>
+          <ActionButton onClick={restartFirstRun}>
             <Play className="size-3.5" />
             Start first-run setup
           </ActionButton>

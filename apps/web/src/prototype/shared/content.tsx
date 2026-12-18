@@ -1,8 +1,19 @@
 // PROTOTYPE ONLY. Everything a shell does NOT own: the page for the current place, the record
 // peek, Back and Forward, and (optionally) the tab strip. A shell renders <Content /> once and
 // draws only its navigation around it.
+import { ViewDefaultMenu } from "./open-mode";
+import { PageIcon } from "./page-icon";
 import { ArrowLeft, ArrowRight, Flag, Home, Inbox, Plus, X } from "lucide-react";
-import { Component, createContext, lazy, Suspense, useContext, type ReactNode } from "react";
+import {
+  Component,
+  createContext,
+  lazy,
+  Suspense,
+  useContext,
+  useEffect,
+  useRef,
+  type ReactNode,
+} from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -20,7 +31,6 @@ import {
   useBlocks,
   useDevice,
   useHistory,
-  useOpenIn,
   usePlace,
   useTabs,
   type Place,
@@ -161,9 +171,16 @@ export function TabStrip({ className }: { className?: string }) {
   const { tabs, active } = useTabs();
   const ws = useProto((s) => s.ws);
   const blocks = useBlocks();
+  const strip = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    strip.current
+      ?.querySelector('[aria-selected="true"]')
+      ?.scrollIntoView({ inline: "nearest", block: "nearest" });
+  }, [active, tabs]);
   if (tabs.length === 0) return null;
   return (
     <div
+      ref={strip}
       role="tablist"
       aria-label="Open tabs"
       className={cn(
@@ -185,7 +202,7 @@ export function TabStrip({ className }: { className?: string }) {
               if (event.key === "Enter" || event.key === " ") activateTab(tab.id);
             }}
             className={cn(
-              "group/tab relative flex h-8 max-w-48 min-w-24 cursor-pointer items-center gap-1.5 rounded-t-lg border border-b-0 px-2.5 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "group/tab relative flex h-8 max-w-48 min-w-24 shrink-0 cursor-pointer items-center gap-1.5 rounded-t-lg border border-b-0 px-2.5 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring",
               selected
                 ? "border-border bg-background font-medium text-foreground"
                 : "border-transparent text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
@@ -236,10 +253,11 @@ function BlockSubnav({ block, place }: { block: Block; place: Extract<Place, { k
       className="flex items-center overflow-x-auto px-2 no-scrollbar"
     >
       {block.sections.map((section) => {
-        const selected = place.section === section.id && !place.record;
+        const selected = (place.section ?? block.sections[0]?.id) === section.id && !place.record;
         return (
           <button
             key={section.id}
+            aria-current={selected ? "page" : undefined}
             type="button"
             onClick={() => go(`b/${block.id}/${section.id}`)}
             className={cn(
@@ -249,6 +267,7 @@ function BlockSubnav({ block, place }: { block: Block; place: Extract<Place, { k
                 : "text-muted-foreground hover:text-foreground",
             )}
           >
+            <PageIcon id={section.id} />
             {section.name}
             {section.count !== undefined && (
               <span className="text-xs text-muted-foreground tabular-nums">{section.count}</span>
@@ -352,7 +371,9 @@ function BlockPage({ place }: { place: Extract<Place, { kind: "block" }> }) {
         }
         title={record ? record.title : (section?.name ?? block.name)}
         below={<BlockSubnav block={block} place={place} />}
-      />
+      >
+        {!record && <ViewDefaultMenu />}
+      </PageHeader>
       <div className="flex min-h-0 flex-1 flex-col overflow-auto">
         <Guard name={`${block.id}-${place.record ?? section?.id ?? ""}`}>
           {place.record ? (
@@ -405,7 +426,7 @@ function Page() {
 function Peek() {
   const ref = useProto((s) => s.peek);
   const ws = useProto((s) => s.ws);
-  const recordMode = useOpenIn();
+  const recordMode = useProto((s) => s.peekMode);
   const device = useDevice();
   if (!ref) return null;
   const record = findRecord(ws, ref);
@@ -444,7 +465,7 @@ function Peek() {
   return (
     <aside
       aria-label="Record peek"
-      className="flex w-[26rem] max-w-[46%] shrink-0 flex-col border-l bg-background"
+      className="flex w-[26rem] max-w-[46%] shrink-0 flex-col border-l bg-background @max-[46rem]/body:absolute @max-[46rem]/body:inset-y-0 @max-[46rem]/body:right-0 @max-[46rem]/body:z-20 @max-[46rem]/body:max-w-full @max-[46rem]/body:shadow-xl"
     >
       {view("peek")}
     </aside>
@@ -476,7 +497,7 @@ export function Content({
     <SlotsContext.Provider value={{ sections, history, leading, trailing }}>
       <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col bg-background", className)}>
         {showTabs && <TabStrip />}
-        <div className="flex min-h-0 flex-1">
+        <div className="@container/body relative flex min-h-0 flex-1">
           <main className="flex min-w-0 flex-1 flex-col">
             <Page />
           </main>

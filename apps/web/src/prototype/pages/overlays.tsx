@@ -5,7 +5,15 @@ import { useId, useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { CATALOGUE, INSTANCES, KIND_LABEL, type Block, type Instance } from "../data";
-import { addBlock, closeOverlay, openOverlay, useBlocks, useDevice, useWorkspace } from "../nav";
+import {
+  addBlock,
+  closeOverlay,
+  go,
+  openSettings,
+  useBlocks,
+  useDevice,
+  useWorkspace,
+} from "../nav";
 import { BlockIcon, OpensOutside } from "../shared/identity";
 import { useProto } from "../state";
 import { Badge } from "../ui/badge";
@@ -35,10 +43,12 @@ import { RadioGroup, RadioGroupItem } from "../ui/radio-group";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "../ui/sheet";
 import { Switch } from "../ui/switch";
 import { Segmented } from "./settings-parts";
+import { nameWorkspace, restartFirstRun, useStart } from "./start-model";
 import { InviteFields } from "./setup-parts";
 
 export default function Overlays() {
   const overlay = useProto((s) => s.overlay);
+  if (overlay === "start-result") return <StartResult />;
   if (overlay === "catalogue") return <Catalogue />;
   if (overlay === "invite") return <Invite />;
   if (overlay === "new-workspace") return <NewWorkspace />;
@@ -407,6 +417,32 @@ function InstanceMark({ instance }: { instance: Instance }) {
   );
 }
 
+function StartResult() {
+  const { closed } = useStart();
+  const { workspace } = useWorkspace();
+  return (
+    <Dialog open onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle>
+            {closed === "finished" ? "You’re all set" : "Onboarding skipped"}
+          </DialogTitle>
+          <DialogDescription>
+            Your progress is saved. To reopen Get started, go to Settings → {workspace.name} →
+            General.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => openSettings("workspace/general")}>
+            Open settings
+          </Button>
+          <Button onClick={closeOverlay}>Got it</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function NewWorkspace() {
   const { instance: current } = useWorkspace();
   const id = useId();
@@ -424,7 +460,9 @@ function NewWorkspace() {
             event.preventDefault();
             if (!named) return;
             if (start === "setup") {
-              openOverlay("setup");
+              restartFirstRun();
+              nameWorkspace(name);
+              go("start");
               return;
             }
             closeOverlay();

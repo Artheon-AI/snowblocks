@@ -1,7 +1,7 @@
 // PROTOTYPE ONLY. The one Inbox. "Needs you" sits on top (approvals, questions, sign-ins and
 // broken connections), everything else is listed by day with one row per automation.
-// Tweak "inbox": split (list and detail), drawer (list with a panel), focus (one at a time).
-// Phone form: the list fills the screen, an item opens full screen with a back control.
+// List and detail side by side, like Linear. In a narrow pane and on a phone the list fills the
+// screen and an item opens full screen with a back control.
 import {
   ArrowLeft,
   CheckCheck,
@@ -11,7 +11,6 @@ import {
   Inbox,
   ListFilter,
   Server,
-  X,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
@@ -32,7 +31,6 @@ import {
 import { PageHeader } from "../shared/content";
 import { BlockIcon } from "../shared/identity";
 import { useProto } from "../state";
-import { useTweak } from "../tweaks";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import {
@@ -53,7 +51,6 @@ import {
   EmptyTitle,
 } from "../ui/empty";
 import { Kbd } from "../ui/kbd";
-import { Progress } from "../ui/progress";
 import { Separator } from "../ui/separator";
 import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
@@ -73,10 +70,8 @@ export { InboxDetail } from "./inbox-detail";
 type Source = { id: string; name: string; block: Block | undefined; count: number };
 
 export default function InboxPage() {
-  const layout = useTweak("inbox");
   const phone = useDevice() === "phone";
   const place = usePlace();
-  const ws = useProto((s) => s.ws);
   const blocks = useBlocks();
   const inbox = useInbox();
   const [chosenFilter, setChosenFilter] = useState<InboxFilter>("all");
@@ -132,12 +127,8 @@ export default function InboxPage() {
       sources={sources}
     />
   );
-  const header = (below?: ReactNode) => (
-    <PageHeader
-      title="Inbox"
-      icon={<Inbox className="size-4 shrink-0 text-muted-foreground" />}
-      below={below}
-    >
+  const header = () => (
+    <PageHeader title="Inbox" icon={<Inbox className="size-4 shrink-0 text-muted-foreground" />}>
       {inbox.unread > 0 && (
         <Tooltip>
           <TooltipTrigger
@@ -172,27 +163,11 @@ export default function InboxPage() {
 
   const shared = { list, selectedId, select, keep, filter, setFilter };
 
-  if (layout === "focus") {
-    return (
-      <>
-        {header(<FilterRow>{filters("wide")}</FilterRow>)}
-        <FocusLayout key={`${ws}:${filter}`} {...shared} phone={phone} />
-      </>
-    );
-  }
   if (phone) {
     return (
       <>
         {header()}
         <PhoneLayout {...shared} filters={filters("wide")} />
-      </>
-    );
-  }
-  if (layout === "drawer") {
-    return (
-      <>
-        {header(<FilterRow>{filters("wide")}</FilterRow>)}
-        <DrawerLayout {...shared} />
       </>
     );
   }
@@ -215,14 +190,6 @@ type LayoutProps = {
 };
 
 // ---------------------------------------------------------------- filters
-
-function FilterRow({ children }: { children: ReactNode }) {
-  return (
-    <div className="flex h-10 items-center overflow-x-auto border-t px-3 no-scrollbar">
-      {children}
-    </div>
-  );
-}
 
 function Count({ children }: { children: ReactNode }) {
   return <span className="text-xs font-normal text-muted-foreground tabular-nums">{children}</span>;
@@ -338,22 +305,9 @@ function Filters({
 
 // ---------------------------------------------------------------- the list
 
-function SectionTitle({
-  children,
-  count,
-  wide,
-}: {
-  children: ReactNode;
-  count?: number;
-  wide: boolean;
-}) {
+function SectionTitle({ children, count }: { children: ReactNode; count?: number }) {
   return (
-    <h2
-      className={cn(
-        "flex items-center gap-2 pt-3 pb-1 text-xs font-medium text-muted-foreground",
-        wide ? "px-5" : "px-4",
-      )}
-    >
+    <h2 className="flex items-center gap-2 px-4 pt-3 pb-1 text-xs font-medium text-muted-foreground">
       {children}
       {count !== undefined && <span className="tabular-nums">{count}</span>}
     </h2>
@@ -363,14 +317,10 @@ function SectionTitle({
 function Row({
   item,
   selected,
-  wide,
-  sourceLabel,
   onSelect,
 }: {
   item: InboxView;
   selected: boolean;
-  wide: boolean;
-  sourceLabel: ReactNode;
   onSelect: () => void;
 }) {
   const open = isOpen(item);
@@ -411,46 +361,10 @@ function Row({
     <span
       role="img"
       aria-label="Unread"
-      className={cn(
-        "absolute size-1.5 rounded-full bg-info",
-        wide ? "top-5 left-2" : "top-4 left-1.5",
-      )}
+      className="absolute top-4 left-1.5 size-1.5 rounded-full bg-info"
     />
   );
-  const base =
-    "relative w-full text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset";
 
-  if (wide) {
-    return (
-      <button
-        type="button"
-        data-inbox-row={item.id}
-        aria-current={selected ? "true" : undefined}
-        onClick={onSelect}
-        className={cn(
-          base,
-          "grid grid-cols-[1rem_minmax(0,1fr)_9.5rem_4.5rem] items-start gap-x-3 border-b px-5 py-3",
-          selected ? "bg-foreground/6" : "hover:bg-muted/50",
-        )}
-      >
-        {dot}
-        {icon}
-        <span className="flex min-w-0 flex-col gap-0.5">
-          <span className="flex min-w-0 items-center gap-2">
-            {title}
-            {updates}
-          </span>
-          <span className="flex min-w-0 text-[13px] text-muted-foreground">{second}</span>
-        </span>
-        <span className="flex min-w-0 items-center gap-1.5 pt-px text-xs text-muted-foreground">
-          {sourceLabel}
-        </span>
-        <time className="pt-px text-right text-xs text-muted-foreground tabular-nums">
-          {item.when}
-        </time>
-      </button>
-    );
-  }
   return (
     <button
       type="button"
@@ -458,8 +372,7 @@ function Row({
       aria-current={selected ? "true" : undefined}
       onClick={onSelect}
       className={cn(
-        base,
-        "grid grid-cols-[1rem_minmax(0,1fr)_auto] gap-x-2.5 gap-y-0.5 rounded-lg py-2 pr-3 pl-4",
+        "relative grid w-full grid-cols-[1rem_minmax(0,1fr)_auto] gap-x-2.5 gap-y-0.5 rounded-lg py-2 pr-3 pl-4 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
         selected ? "bg-foreground/6" : "hover:bg-muted/60",
       )}
     >
@@ -475,39 +388,12 @@ function Row({
   );
 }
 
-function ItemList({
-  list,
-  selectedId,
-  select,
-  filter,
-  setFilter,
-  wide = false,
-}: LayoutProps & { wide?: boolean }) {
-  const blocks = useBlocks();
-  const sourceLabel = (item: InboxView) => {
-    const block = item.block === "shell" ? undefined : knownBlock(blocks, item.block);
-    return (
-      <>
-        {block ? (
-          <BlockIcon block={block} className="size-3.5" />
-        ) : (
-          <Server className="size-3.5 shrink-0" aria-hidden />
-        )}
-        <span className="truncate">{sourceName(blocks, item.block)}</span>
-      </>
-    );
-  };
+function ItemList({ list, selectedId, select, filter, setFilter }: LayoutProps) {
   const rows = (items: InboxView[]) => (
-    <ul className={cn("flex flex-col", !wide && "gap-px px-1.5")}>
+    <ul className="flex flex-col gap-px px-1.5">
       {items.map((item) => (
         <li key={item.id}>
-          <Row
-            item={item}
-            selected={item.id === selectedId}
-            wide={wide}
-            sourceLabel={wide ? sourceLabel(item) : null}
-            onSelect={() => select(item.id)}
-          />
+          <Row item={item} selected={item.id === selectedId} onSelect={() => select(item.id)} />
         </li>
       ))}
     </ul>
@@ -533,18 +419,16 @@ function ItemList({
   return (
     <div data-inbox-nav className="min-h-0 flex-1 overflow-y-auto pb-3">
       {list.needsYou.length > 0 && (
-        <section aria-label="Needs you" className={cn(wide && "border-b-0")}>
-          <SectionTitle count={list.needsYou.length} wide={wide}>
+        <section aria-label="Needs you">
+          <SectionTitle count={list.needsYou.length}>
             <span className="text-foreground">Needs you</span>
           </SectionTitle>
-          {wide && <Separator />}
           {rows(list.needsYou)}
         </section>
       )}
       {list.days.map((group) => (
         <section key={group.day} aria-label={group.day}>
-          <SectionTitle wide={wide}>{group.day}</SectionTitle>
-          {wide && <Separator />}
+          <SectionTitle>{group.day}</SectionTitle>
           {rows(group.items)}
         </section>
       ))}
@@ -666,7 +550,7 @@ function SplitLayout({ filters, ...props }: LayoutProps & { filters: ReactNode }
   );
 }
 
-// ---------------------------------------------------------------- drawer: list with a panel
+// ---------------------------------------------------------------- phone: list, then the item
 
 function Stepper({
   list,
@@ -709,61 +593,6 @@ function Stepper({
   );
 }
 
-function DrawerLayout(props: LayoutProps) {
-  const { list, selectedId, select } = props;
-  const busy = useProto((s) => s.overlay !== null || s.settings !== null || s.peek !== null);
-  const ids = list.flat.map((item) => item.id);
-  useListKeys(ids, selectedId, select);
-  useEffect(() => {
-    if (!selectedId || busy) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.defaultPrevented) go("inbox");
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [selectedId, busy]);
-
-  // The panel lies over the list without blocking it: another row can be picked straight away.
-  return (
-    <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
-      <ItemList {...props} wide />
-      {selectedId && (
-        <aside
-          aria-label="Selected item"
-          className="absolute inset-y-0 right-0 flex w-[min(36rem,calc(100%-2.5rem))] animate-in flex-col border-l bg-background shadow-lg duration-200 fade-in-0 slide-in-from-right-8"
-        >
-          <div className="flex h-11 shrink-0 items-center gap-1 border-b pr-2 pl-3">
-            <Stepper list={list} currentId={selectedId} select={select} />
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    className="ml-auto"
-                    aria-label="Close"
-                    onClick={() => go("inbox")}
-                  />
-                }
-              >
-                <X />
-              </TooltipTrigger>
-              <TooltipContent>
-                Close <Kbd>Esc</Kbd>
-              </TooltipContent>
-            </Tooltip>
-          </div>
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            <InboxDetail itemId={selectedId} />
-          </div>
-        </aside>
-      )}
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------- phone: list, then the item
-
 function PhoneLayout({ filters, ...props }: LayoutProps & { filters: ReactNode }) {
   const { list, selectedId, select } = props;
   if (!selectedId) {
@@ -791,165 +620,6 @@ function PhoneLayout({ filters, ...props }: LayoutProps & { filters: ReactNode }
         <InboxDetail itemId={selectedId} className="px-4" />
       </div>
     </>
-  );
-}
-
-// ---------------------------------------------------------------- focus: one at a time
-
-function FocusLayout({ list, selectedId, phone }: LayoutProps & { phone: boolean }) {
-  const { items } = useInbox();
-  // The order is fixed when the session starts, so answering an item does not reshuffle it.
-  const [queue, setQueue] = useState(() => list.flat.map((item) => item.id));
-  const [done, setDone] = useState(false);
-  if (selectedId && !queue.includes(selectedId) && items.some((item) => item.id === selectedId)) {
-    setQueue([selectedId, ...queue]);
-  }
-  const currentId = selectedId && queue.includes(selectedId) ? selectedId : queue[0];
-  const index = currentId ? queue.indexOf(currentId) : -1;
-  const current = items.find((item) => item.id === currentId);
-  const waiting = queue.filter((id) => {
-    const item = items.find((entry) => entry.id === id);
-    return item ? isOpen(item) : false;
-  });
-  const finished = done || !current;
-
-  const show = (id: string) => {
-    setDone(false);
-    markRead(id);
-    go(`inbox/${id}`);
-  };
-  const forward = () => {
-    const next = queue[index + 1];
-    if (next) show(next);
-    else setDone(true);
-  };
-  const back = () => {
-    if (done) setDone(false);
-    else {
-      const previous = queue[index - 1];
-      if (previous) show(previous);
-    }
-  };
-
-  useEffect(() => {
-    if (currentId && !done) markRead(currentId);
-  }, [currentId, done]);
-
-  const busy = useProto((s) => s.overlay !== null || s.settings !== null);
-  useEffect(() => {
-    if (busy) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) return;
-      const target = event.target instanceof HTMLElement ? event.target : null;
-      if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)))
-        return;
-      const key = event.key.toLowerCase();
-      if (key === "j" && !finished) forward();
-      else if (key === "k") back();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  });
-
-  if (finished) {
-    const first = waiting[0];
-    return (
-      <Empty className="flex-1">
-        <EmptyHeader>
-          <EmptyMedia variant="icon">
-            <CheckCheck />
-          </EmptyMedia>
-          <EmptyTitle>
-            {waiting.length === 0 ? "All caught up" : "That was the last one"}
-          </EmptyTitle>
-          <EmptyDescription>
-            {queue.length === 0
-              ? "Nothing matches this filter."
-              : waiting.length === 0
-                ? `You went through ${String(queue.length)} ${queue.length === 1 ? "item" : "items"} and nothing is waiting for you.`
-                : `You went through ${String(queue.length)} items. ${String(waiting.length)} you skipped still ${waiting.length === 1 ? "needs" : "need"} you.`}
-          </EmptyDescription>
-        </EmptyHeader>
-        <EmptyContent className="flex-row justify-center">
-          {first && <Button onClick={() => show(first)}>Go back to what needs you</Button>}
-          <Button variant="outline" onClick={() => go("home")}>
-            Go to Home
-          </Button>
-          {queue.length > 0 && (
-            <Button variant="ghost" onClick={back}>
-              Previous
-            </Button>
-          )}
-        </EmptyContent>
-      </Empty>
-    );
-  }
-
-  const open = isOpen(current);
-  return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className={cn("mx-auto w-full max-w-2xl", phone ? "pt-4" : "pt-8")}>
-          <div className={cn("flex items-center gap-3", phone ? "px-4" : "px-6")}>
-            <span className="text-[13px] font-medium tabular-nums">
-              {index + 1} of {queue.length}
-            </span>
-            <Progress
-              value={((index + 1) / queue.length) * 100}
-              aria-label="Progress through the Inbox"
-              className="w-28"
-            />
-            {open ? (
-              <Badge variant="outline" className="ml-auto gap-1.5">
-                <span className="size-1.5 rounded-full bg-warning" aria-hidden />
-                Needs you
-              </Badge>
-            ) : (
-              <span className="ml-auto text-xs text-muted-foreground">
-                {waiting.length === 0
-                  ? "Nothing else needs you"
-                  : `${String(waiting.length)} still ${waiting.length === 1 ? "needs" : "need"} you`}
-              </span>
-            )}
-          </div>
-          <InboxDetail itemId={current.id} size="lg" className={cn("pt-5!", phone && "px-4")} />
-        </div>
-      </div>
-      <footer className="shrink-0 border-t">
-        <div
-          className={cn(
-            "mx-auto flex w-full max-w-2xl items-center gap-2 py-3",
-            phone ? "px-4" : "px-6",
-          )}
-        >
-          <Button variant="outline" size="lg" disabled={index <= 0} onClick={back}>
-            <ArrowLeft data-icon="inline-start" />
-            Previous
-            {!phone && <Kbd className="ml-1">K</Kbd>}
-          </Button>
-          {!phone && (
-            <span className="mx-auto hidden text-xs text-muted-foreground md:block">
-              Answer in place, or move on and come back later
-            </span>
-          )}
-          <Button
-            variant={open ? "outline" : "default"}
-            size="lg"
-            className="ml-auto"
-            onClick={forward}
-          >
-            {open ? "Skip" : index === queue.length - 1 ? "Finish" : "Next"}
-            {!phone && (
-              <Kbd
-                className={cn("ml-1", !open && "bg-primary-foreground/15 text-primary-foreground")}
-              >
-                J
-              </Kbd>
-            )}
-          </Button>
-        </div>
-      </footer>
-    </div>
   );
 }
 

@@ -1,16 +1,43 @@
-// PROTOTYPE ONLY. Pieces the three Home variants share. The day is static: it is always this
-// Wednesday morning in the synthetic data.
+// PROTOTYPE ONLY. Pieces shared by the five Home variations. The day is static: it is always
+// this Wednesday morning in the synthetic data.
+import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
-import { TODAY, type Block } from "../data";
-import { go, useBlocks, useInbox, useWorkspace } from "../nav";
-import { WorkspaceAvatar } from "../shared/identity";
+import type { Block } from "../data";
+import {
+  go,
+  openBlock,
+  openOverlay,
+  openRecord,
+  openSettings,
+  useBlocks,
+  useInbox,
+  useWorkspace,
+} from "../nav";
+import { BlockIcon, OpensOutside, WorkspaceAvatar } from "../shared/identity";
+import { StartHomeCard } from "../shared/start";
 import { useProto } from "../state";
+import { Button } from "../ui/button";
+import { MEETINGS, TODAY_INDEX, type Jump, type Meeting } from "./home-data";
+import { isOpen, KIND, sourceName } from "./inbox-data";
 
 export const NOW = "10:26";
 export const DATE = "Wednesday 16 December";
+
+/** Follow any Home link. */
+export function jump(target: Jump): void {
+  if (target.to === "place") {
+    go(target.at, target.peek ? { peek: target.peek } : {});
+  } else if (target.to === "record") {
+    openRecord(target.ref);
+  } else if (target.to === "settings") {
+    openSettings(target.path);
+  } else {
+    go("inbox");
+  }
+}
 
 /** Minutes since midnight for "09:02", "12 min ago" and "1 hour ago". Null when not today. */
 export function minutesOf(when: string): number | null {
@@ -23,81 +50,100 @@ export function minutesOf(when: string): number | null {
   return null;
 }
 
-export function clock(minutes: number): string {
-  const hours = Math.floor(minutes / 60);
-  return `${String(hours).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
-}
-
-export type AgendaItem = {
-  time: string;
-  title: string;
-  where: string;
-  record: string | undefined;
-  block: Block;
-  upcoming: boolean;
-};
-
-/** Today's agenda, only where the workspace has the block an entry lives in. */
-export function useAgenda(): AgendaItem[] {
-  const ws = useProto((s) => s.ws);
-  const blocks = useBlocks();
-  if (ws !== "labs") return [];
-  const now = minutesOf(NOW) ?? 0;
-  return TODAY.flatMap((entry) => {
-    const block = blocks.find((candidate) => candidate.name === entry.where);
-    if (!block) return [];
-    return [
-      {
-        time: entry.time,
-        title: entry.title,
-        where: entry.where,
-        record: entry.record,
-        block,
-        upcoming: (minutesOf(entry.time) ?? 0) > now,
-      },
-    ];
-  });
-}
-
 /** "in 34 min", "in 4 h". */
 export function untilLabel(time: string): string {
   const minutes = (minutesOf(time) ?? 0) - (minutesOf(NOW) ?? 0);
+  if (minutes <= 0) return "now";
   if (minutes < 60) return `in ${String(minutes)} min`;
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
   return rest === 0 ? `in ${String(hours)} h` : `in ${String(hours)} h ${String(rest)} min`;
 }
 
-/** The one line of orientation at the top of Home: the day, the workspace, what is waiting. */
-export function Lead({ className }: { className?: string }) {
+/** The next upcoming meeting today, when Booking is installed. */
+export function useNextMeeting(): Meeting | undefined {
+  const ws = useProto((s) => s.ws);
+  const blocks = useBlocks();
+  if (!blocks.some((block) => block.id === "booking")) return undefined;
+  const now = minutesOf(NOW) ?? 0;
+  return (MEETINGS[ws] ?? []).find(
+    (meeting) => meeting.day === TODAY_INDEX && (minutesOf(meeting.start) ?? 0) > now,
+  );
+}
+
+/** Scrollable Home body that always places StartHomeCard above everything else. */
+export function HomeCanvas({
+  maxWidth = "max-w-[74rem]",
+  className,
+  children,
+}: {
+  maxWidth?: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="@container min-h-0 flex-1 overflow-y-auto">
+      <div
+        className={cn(
+          "mx-auto flex w-full flex-col gap-7 px-5 py-6 @2xl:px-8 @2xl:py-8",
+          maxWidth,
+          className,
+        )}
+      >
+        <StartHomeCard />
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** One line of orientation at the top of Home: the day, the workspace, what is waiting. */
+export function Lead({
+  action,
+  note,
+  className,
+}: {
+  action?: ReactNode;
+  note?: ReactNode;
+  className?: string;
+}) {
   const { workspace } = useWorkspace();
   const { needsYou } = useInbox();
-  const next = useAgenda().find((entry) => entry.upcoming);
+  const next = useNextMeeting();
   return (
-    <header className={cn("flex flex-col gap-1.5", className)}>
-      <h2 className="text-xl font-semibold tracking-tight">{DATE}</h2>
-      <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-muted-foreground">
-        <WorkspaceAvatar workspace={workspace} size="xs" />
-        <span className="font-medium text-foreground">{workspace.name}.</span>
-        {needsYou.length > 0 ? (
-          <button
-            type="button"
-            onClick={() => go("inbox")}
-            className="rounded-sm underline-offset-3 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {needsYou.length === 1
-              ? "1 thing needs you."
-              : `${String(needsYou.length)} things need you.`}
-          </button>
-        ) : (
-          <span>Nothing needs you.</span>
-        )}
-        {next && (
-          <span>
-            Next is {next.title} at <span className="tabular-nums">{next.time}</span>.
-          </span>
-        )}
-      </p>
+    <header
+      className={cn(
+        "flex flex-col gap-3 @xl:flex-row @xl:items-end @xl:justify-between",
+        className,
+      )}
+    >
+      <div className="flex min-w-0 flex-col gap-1.5">
+        <h2 className="text-xl font-semibold tracking-tight">{DATE}</h2>
+        <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-muted-foreground">
+          <WorkspaceAvatar workspace={workspace} size="xs" />
+          <span className="font-medium text-foreground">{workspace.name}.</span>
+          {needsYou.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => go("inbox")}
+              className="rounded-sm font-medium text-foreground underline-offset-3 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {needsYou.length === 1
+                ? "1 thing needs you."
+                : `${String(needsYou.length)} things need you.`}
+            </button>
+          ) : (
+            <span>Nothing needs you.</span>
+          )}
+          {next && (
+            <span>
+              Next is {next.title} at <span className="tabular-nums">{next.start}</span>.
+            </span>
+          )}
+          {note}
+        </p>
+      </div>
+      {action && <div className="flex shrink-0 items-center gap-2">{action}</div>}
     </header>
   );
 }
@@ -106,18 +152,20 @@ export function SectionHead({
   title,
   count,
   action,
+  className,
 }: {
   title: string;
   count?: number;
   action?: ReactNode;
+  className?: string;
 }) {
   return (
-    <div className="flex h-7 items-center gap-2 border-b pb-2">
-      <h3 className="text-[13px] font-semibold">{title}</h3>
+    <div className={cn("flex min-h-7 items-center gap-2 border-b pb-2", className)}>
+      <h3 className="text-[13px] font-semibold tracking-tight">{title}</h3>
       {count !== undefined && (
         <span className="text-xs text-muted-foreground tabular-nums">{count}</span>
       )}
-      {action && <div className="ml-auto">{action}</div>}
+      {action && <div className="ml-auto flex items-center gap-2">{action}</div>}
     </div>
   );
 }
@@ -160,5 +208,125 @@ export function RowButton({
     >
       {children}
     </button>
+  );
+}
+
+/** Compact "Needs you" strip reused by Today and Recents so urgent items stay visible. */
+export function NeedsYouStrip({ limit = 3 }: { limit?: number }) {
+  const blocks = useBlocks();
+  const { needsYou } = useInbox();
+  if (needsYou.length === 0) return null;
+  const shown = needsYou.slice(0, limit);
+  const more = needsYou.length - shown.length;
+  return (
+    <section className="flex flex-col gap-1.5">
+      <SectionHead
+        title="Needs you"
+        count={needsYou.length}
+        action={
+          <TextLink onClick={() => go("inbox")}>
+            {more > 0 ? `${String(more)} more in Inbox` : "Open Inbox"}
+          </TextLink>
+        }
+      />
+      <ul className="flex flex-col">
+        {shown.map((item) => {
+          const Icon = KIND[item.kind].icon;
+          return (
+            <li key={item.id}>
+              <RowButton onClick={() => go(`inbox/${item.id}`)}>
+                <Icon
+                  aria-label={KIND[item.kind].label}
+                  className={cn(
+                    "mt-0.5 size-4 shrink-0",
+                    isOpen(item) && item.severity === "critical"
+                      ? "text-destructive"
+                      : "text-warning",
+                  )}
+                />
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="truncate text-[13px] font-medium">{item.title}</span>
+                  <span className="truncate text-xs text-muted-foreground">{item.summary}</span>
+                </span>
+                <span className="flex shrink-0 flex-col items-end gap-0.5 text-xs text-muted-foreground">
+                  <time className="tabular-nums">{item.when}</time>
+                  <span>{sourceName(blocks, item.block)}</span>
+                </span>
+              </RowButton>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+export const CONNECTION_STATUS: Record<string, { label: string; dot: string }> = {
+  connected: { label: "Connected", dot: "bg-success" },
+  expired: { label: "Connection expired", dot: "bg-warning" },
+  "not-connected": { label: "Not connected", dot: "bg-muted-foreground/40" },
+};
+
+/**
+ * Fallback shown when a view has no native data to display (for example an external-only
+ * workspace or a quiet scratch workspace). Explains why and keeps every installed block one
+ * click away.
+ */
+export function QuietWorkspaceFallback({ blocks, reason }: { blocks: Block[]; reason: string }) {
+  const onlyApps = blocks.length > 0 && blocks.every((block) => block.kind === "external");
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col items-start justify-between gap-3 rounded-xl border bg-muted/30 px-4 py-3.5 @xl:flex-row @xl:items-center">
+        <p className="max-w-prose text-[13px] leading-relaxed text-muted-foreground">{reason}</p>
+        <Button
+          variant="outline"
+          size="sm"
+          className="shrink-0"
+          onClick={() => openOverlay("catalogue")}
+        >
+          Add a block
+        </Button>
+      </div>
+      <BlockDirectory blocks={blocks} title={onlyApps ? "Your apps" : "Your blocks"} />
+    </div>
+  );
+}
+
+/** Clean list of installed blocks/apps with connection state or open action. */
+export function BlockDirectory({ blocks, title }: { blocks: Block[]; title: string }) {
+  if (blocks.length === 0) return null;
+  return (
+    <section className="flex flex-col gap-1.5">
+      <SectionHead title={title} count={blocks.length} />
+      <ul className="grid grid-cols-1 gap-x-6 @2xl:grid-cols-2">
+        {blocks.map((block) => {
+          const status = block.external ? CONNECTION_STATUS[block.external.status] : undefined;
+          return (
+            <li key={block.id}>
+              <RowButton onClick={() => openBlock(block)} className="items-center">
+                <BlockIcon block={block} variant="tile" size="sm" />
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="truncate text-[13px] font-medium">{block.name}</span>
+                  <span className="truncate text-xs text-muted-foreground">
+                    {block.external ? block.external.host : block.about}
+                  </span>
+                </span>
+                {block.external ? (
+                  <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+                    <span className="flex items-center gap-1.5">
+                      <span aria-hidden className={cn("size-1.5 rounded-full", status?.dot)} />
+                      <span className="hidden @md:inline">{status?.label}</span>
+                    </span>
+                    <OpensOutside />
+                  </span>
+                ) : (
+                  <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                )}
+              </RowButton>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }

@@ -1,4 +1,4 @@
-// PROTOTYPE ONLY. Every choice the prototype lets you flip live. The first option is the default.
+// PROTOTYPE ONLY. Every choice the prototype lets you flip live. The first option is the default unless defaultValue is set.
 import { store, useProto, type ShellId } from "./state";
 
 export type TweakOption = { value: string; label: string; hint?: string };
@@ -8,17 +8,15 @@ export type TweakDef = {
   /** One line on what this decides, shown under the label. */
   hint?: string;
   options: TweakOption[];
+  defaultValue?: string;
   group: "shell" | "navigation" | "pages" | "scenario" | "frame";
   /** Only meaningful in these shells. Omitted means every shell. */
   shells?: ShellId[];
-  /** Hidden in these shells because the shell already decides it. */
-  notIn?: ShellId[];
-  /** Kept out of the tweaks panel: the app itself offers this choice to the person. */
-  hidden?: boolean;
 };
 
 export type ShellMeta = {
   id: ShellId;
+  number: number;
   name: string;
   /** Products that work this way. */
   like: string;
@@ -28,73 +26,60 @@ export type ShellMeta = {
 
 export const SHELLS: ShellMeta[] = [
   {
-    id: "sidebar",
-    name: "Sidebar",
-    like: "Linear, Attio",
-    idea: "One sidebar holds the workspace, its blocks and their sections. Content sits beside it.",
-  },
-  {
     id: "rail",
+    number: 2,
     name: "Rail and panel",
     like: "Discord, Slack",
-    idea: "A thin rail picks the block. A panel next to it lists what is inside.",
-  },
-  {
-    id: "tabbed",
-    name: "Tabbed",
-    like: "Wavebox, Yoji, a browser",
-    idea: "Everything you open is a tab. Tabs stay put while you move between blocks.",
+    idea: "Pick a block on the left. Its pages stay in the panel beside it.",
   },
   {
     id: "grid",
+    number: 4,
     name: "Block grid",
-    like: "the Sidebar shell, with a home-screen grid",
+    like: "a home-screen grid",
     idea: "The sidebar keeps its ordinary rows. Blocks sit under them as a grid of square tiles.",
   },
   {
     id: "shelf",
+    number: 5,
     name: "Shelf",
     like: "Arc favourites, a phone dock",
     idea: "A shelf of block tiles switches block. The rest of the sidebar belongs to the open block.",
   },
   {
     id: "tiles",
+    number: 6,
     name: "Live tiles",
     like: "phone widgets, a bento grid",
     idea: "Each block tile carries one number that matters, so the sidebar doubles as a status board.",
   },
-  {
-    id: "header",
-    name: "Header and grid",
-    like: "Slack and Notion on desktop",
-    idea: "A header across the top holds workspace, history, search and tabs. The sidebar is only blocks.",
-  },
 ];
 
-const TILE_SHELLS: ShellId[] = ["grid", "shelf", "tiles", "header"];
+const TILE_SHELLS: ShellId[] = ["grid", "shelf", "tiles"];
 
 export const TWEAKS: TweakDef[] = [
   // ---- This shell ----
   {
-    id: "sb-sections",
-    label: "Block pages",
-    hint: "Where Companies, People, Deals live.",
+    id: "rail-cols",
+    label: "Columns",
     group: "shell",
-    shells: ["sidebar"],
+    shells: ["rail"],
+    defaultValue: "3",
     options: [
-      { value: "nested", label: "In the sidebar" },
-      { value: "tabs", label: "Tabs above content" },
-      { value: "panel", label: "Second column" },
+      { value: "1", label: "One" },
+      { value: "2", label: "Two" },
+      { value: "3", label: "Three" },
+      { value: "4", label: "Four" },
     ],
   },
   {
-    id: "sb-groups",
-    label: "Blocks",
+    id: "rail-groups",
+    label: "Grouping",
     group: "shell",
-    shells: ["sidebar"],
+    shells: ["rail"],
     options: [
-      { value: "grouped", label: "In groups" },
-      { value: "flat", label: "One list" },
+      { value: "none", label: "One grid" },
+      { value: "sections", label: "Sections" },
     ],
   },
   {
@@ -117,40 +102,8 @@ export const TWEAKS: TweakDef[] = [
       { value: "labels", label: "Icons and labels" },
     ],
   },
-  {
-    id: "tab-unit",
-    label: "A tab is",
-    hint: "Any page, or one tab for each block.",
-    group: "shell",
-    shells: ["tabbed"],
-    options: [
-      { value: "page", label: "Any page" },
-      { value: "block", label: "A block" },
-    ],
-  },
-  {
-    id: "tab-nav",
-    label: "Navigation",
-    group: "shell",
-    shells: ["tabbed"],
-    options: [
-      { value: "sidebar", label: "Sidebar and tabs" },
-      { value: "tabs", label: "Tabs only" },
-    ],
-  },
-  {
-    id: "tab-split",
-    label: "Split view",
-    hint: "One record stays open on the right.",
-    group: "shell",
-    shells: ["tabbed"],
-    options: [
-      { value: "off", label: "Off" },
-      { value: "on", label: "Two panes" },
-    ],
-  },
 
-  // ---- The four shells that show blocks as tiles ----
+  // ---- The three shells that show blocks as tiles ----
   {
     id: "tile-labels",
     label: "Tile labels",
@@ -165,7 +118,7 @@ export const TWEAKS: TweakDef[] = [
     id: "tile-look",
     label: "Tile look",
     group: "shell",
-    shells: ["grid", "shelf", "header"],
+    shells: ["grid", "shelf"],
     options: [
       { value: "soft", label: "Tinted icon" },
       { value: "card", label: "Outlined card" },
@@ -175,7 +128,7 @@ export const TWEAKS: TweakDef[] = [
     id: "grid-cols",
     label: "Columns",
     group: "shell",
-    shells: ["grid", "header"],
+    shells: ["grid"],
     options: [
       { value: "2", label: "Two" },
       { value: "3", label: "Three" },
@@ -186,7 +139,7 @@ export const TWEAKS: TweakDef[] = [
     label: "Grouping",
     hint: "How a dozen blocks stay findable.",
     group: "shell",
-    shells: ["grid", "header"],
+    shells: ["grid"],
     options: [
       { value: "sections", label: "Sections" },
       { value: "none", label: "One grid" },
@@ -200,13 +153,36 @@ export const TWEAKS: TweakDef[] = [
     label: "Block pages",
     hint: "Where Companies, People, Deals live once a tile is open.",
     group: "shell",
-    shells: ["grid", "tiles", "header"],
+    shells: ["grid", "tiles"],
     options: [
       { value: "below", label: "Under the grid" },
+      { value: "inline", label: "Under the tile" },
       { value: "panel", label: "Second column" },
       { value: "tabs", label: "Tabs above content" },
       { value: "drill", label: "Sidebar drills in" },
       { value: "flyout", label: "Menu from the tile" },
+    ],
+  },
+  {
+    id: "live-shape",
+    label: "Tile shape",
+    hint: "Bento: a block that needs you gets a wide tile and a whole sentence.",
+    group: "shell",
+    shells: ["tiles"],
+    options: [
+      { value: "uniform", label: "Uniform squares" },
+      { value: "bento", label: "Bento" },
+    ],
+  },
+  {
+    id: "live-says",
+    label: "A tile says",
+    group: "shell",
+    shells: ["tiles"],
+    options: [
+      { value: "words", label: "Number and words" },
+      { value: "number", label: "Number only" },
+      { value: "trend", label: "With a trend" },
     ],
   },
   {
@@ -219,13 +195,47 @@ export const TWEAKS: TweakDef[] = [
       { value: "bottom", label: "Bottom" },
     ],
   },
+  {
+    id: "shelf-fit",
+    defaultValue: "all",
+    label: "A full shelf",
+    hint: "Every block splits the space evenly. Scroll blocks and pages separately.",
+    group: "shell",
+    shells: ["shelf"],
+    options: [
+      { value: "more", label: "Two rows, then More" },
+      { value: "few", label: "One row, then More" },
+      { value: "scroll", label: "One row that scrolls" },
+      { value: "all", label: "Every block" },
+    ],
+  },
+  {
+    id: "shelf-cols",
+    label: "Tiles in a row",
+    group: "shell",
+    shells: ["shelf"],
+    options: [
+      { value: "4", label: "Four" },
+      { value: "5", label: "Five" },
+      { value: "3", label: "Three" },
+    ],
+  },
 
   // ---- Navigation, shared by every shell ----
+  {
+    id: "page-icons",
+    label: "Block page icons",
+    hint: "Show an icon beside Companies, People, Deals and other pages.",
+    group: "navigation",
+    options: [
+      { value: "on", label: "Show" },
+      { value: "off", label: "Hide" },
+    ],
+  },
   {
     id: "tabs",
     label: "Tabs for open work",
     group: "navigation",
-    notIn: ["tabbed"],
     options: [
       { value: "workspace", label: "Anything" },
       { value: "off", label: "None" },
@@ -242,19 +252,6 @@ export const TWEAKS: TweakDef[] = [
       { value: "off", label: "None" },
     ],
   },
-  {
-    // Not a prototype choice: the person sets this themselves, on a peek or in Settings.
-    id: "record",
-    label: "A record opens in",
-    group: "navigation",
-    hidden: true,
-    options: [
-      { value: "peek", label: "Side peek" },
-      { value: "modal", label: "Centre peek" },
-      { value: "page", label: "Full page" },
-    ],
-  },
-
   // ---- Pages the shell owns ----
   {
     id: "home",
@@ -270,6 +267,7 @@ export const TWEAKS: TweakDef[] = [
   },
   {
     id: "settings-nav",
+    defaultValue: "scopes",
     label: "Settings navigation",
     hint: "You, this workspace and the instance: how they share one place.",
     group: "pages",
@@ -351,7 +349,8 @@ export const TWEAKS: TweakDef[] = [
 const BY_ID = new Map(TWEAKS.map((tweak) => [tweak.id, tweak]));
 
 export function tweakDefault(id: string): string {
-  return BY_ID.get(id)?.options[0]?.value ?? "";
+  const tweak = BY_ID.get(id);
+  return tweak?.defaultValue ?? tweak?.options[0]?.value ?? "";
 }
 
 /** Current value of a tweak. */
@@ -374,10 +373,5 @@ export function setTweak(id: string, value: string): void {
 
 /** Tweaks that apply to a shell, in panel order. */
 export function tweaksFor(shell: ShellId): TweakDef[] {
-  return TWEAKS.filter(
-    (tweak) =>
-      tweak.hidden !== true &&
-      (tweak.shells === undefined || tweak.shells.includes(shell)) &&
-      !(tweak.notIn ?? []).includes(shell),
-  );
+  return TWEAKS.filter((tweak) => tweak.shells === undefined || tweak.shells.includes(shell));
 }

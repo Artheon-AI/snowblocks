@@ -4,16 +4,17 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { KIND_LABEL, ME, PEOPLE, type Block, type Person } from "../data";
-import { groupBlocks, openOverlay, openSettings, useBlocks, useWorkspace } from "../nav";
+import { go, groupBlocks, openOverlay, openSettings, useBlocks, useWorkspace } from "../nav";
 import { ActorAvatar, BlockIcon, OpensOutside, WorkspaceAvatar } from "../shared/identity";
+import { useTweak } from "../tweaks";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "../ui/empty";
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "../ui/field";
 import { Input } from "../ui/input";
 import { Switch } from "../ui/switch";
 import { Textarea } from "../ui/textarea";
-import { List, ListRow, Pick, Section, SettingRow, Status } from "./settings-parts";
+import { List, ListRow, Pick, Rows, Section, SettingRow, Status } from "./settings-parts";
+import { reopenStart, useStart } from "./start-model";
 
 // ---------------------------------------------------------------- general
 
@@ -22,39 +23,40 @@ export function GeneralPage() {
   const soleOwner = workspace.role === "Owner";
   return (
     <>
-      <FieldGroup className="max-w-md">
-        <Field orientation="horizontal" className="items-center gap-4">
-          <WorkspaceAvatar
-            workspace={workspace}
-            size="lg"
-            className="size-14 rounded-2xl text-lg"
-          />
-          <div className="flex flex-col gap-1.5">
-            <div className="flex gap-2">
-              <Button variant="outline" size="sm">
-                Upload an image
-              </Button>
-              <Button variant="ghost" size="sm">
-                Change colour
-              </Button>
-            </div>
-            <FieldDescription>
-              The avatar tells this workspace apart from your others.
-            </FieldDescription>
-          </div>
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="ws-name">Name</FieldLabel>
-          <Input id="ws-name" key={workspace.id} defaultValue={workspace.name} autoComplete="off" />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="ws-about">About</FieldLabel>
-          <Textarea id="ws-about" key={workspace.id} defaultValue={workspace.about} rows={3} />
-          <FieldDescription>
-            One or two lines. Shown in the workspace switcher and given to agents as context.
-          </FieldDescription>
-        </Field>
-      </FieldGroup>
+      <Section
+        title="Name and avatar"
+        save="Shown in the workspace switcher and given to agents as context."
+      >
+        <Rows>
+          <SettingRow label="Avatar" description="Tells this workspace apart from your others.">
+            <WorkspaceAvatar workspace={workspace} size="lg" className="size-10 text-sm" />
+            <Button variant="outline" size="sm">
+              Upload an image
+            </Button>
+            <Button variant="ghost" size="sm">
+              Change colour
+            </Button>
+          </SettingRow>
+          <SettingRow wide id="ws-name" label="Name">
+            <Input
+              id="ws-name"
+              key={workspace.id}
+              defaultValue={workspace.name}
+              autoComplete="off"
+            />
+          </SettingRow>
+          <SettingRow
+            wide
+            id="ws-about"
+            label="About"
+            description="One or two lines. Shown in the workspace switcher and given to agents as context."
+          >
+            <Textarea id="ws-about" key={workspace.id} defaultValue={workspace.about} rows={3} />
+          </SettingRow>
+        </Rows>
+      </Section>
+
+      <GetStarted />
 
       <Section title="Where it lives">
         <List>
@@ -76,10 +78,9 @@ export function GeneralPage() {
         </List>
       </Section>
 
-      <Section title="Danger zone">
-        <ul className="flex flex-col divide-y rounded-lg border border-destructive/30">
+      <Section title="Danger zone" tone="danger">
+        <List>
           <ListRow
-            className="px-3"
             title="Leave this workspace"
             description={
               soleOwner
@@ -92,7 +93,6 @@ export function GeneralPage() {
             </Button>
           </ListRow>
           <ListRow
-            className="px-3"
             title="Delete this workspace"
             description="Removes its blocks, records and automations for every member. External apps keep their own data."
           >
@@ -108,9 +108,52 @@ export function GeneralPage() {
               Delete workspace
             </Button>
           </ListRow>
-        </ul>
+        </List>
       </Section>
     </>
+  );
+}
+
+/** First-run onboarding can be brought back once it has been finished or skipped. */
+function GetStarted() {
+  const start = useStart();
+  const onboarding = useTweak("onboarding");
+  if (start.closed === null) return null;
+  const target = onboarding === "home" ? "home" : "start";
+  const reopenAndOpen = () => {
+    reopenStart();
+    go(target);
+  };
+  return (
+    <Section title="Get started">
+      <List>
+        <ListRow
+          title="First-run checklist"
+          description={
+            start.reopened
+              ? onboarding === "home"
+                ? "It is back on Home. What you had done is still ticked."
+                : "It is back in your workspace. What you had done is still ticked."
+              : start.closed === "skipped"
+                ? "You skipped it. Bring it back to carry on where you stopped."
+                : "You finished it. Bring it back to go through the steps again."
+          }
+        >
+          {start.reopened ? (
+            <>
+              <Status tone="success">Showing</Status>
+              <Button variant="ghost" size="sm" onClick={() => go(target)}>
+                Open
+              </Button>
+            </>
+          ) : (
+            <Button variant="outline" size="sm" onClick={reopenAndOpen}>
+              Show Get started again
+            </Button>
+          )}
+        </ListRow>
+      </List>
+    </Section>
   );
 }
 
@@ -195,7 +238,7 @@ export function MembersPage() {
       )}
 
       <Section title="Joining">
-        <FieldGroup className="gap-0 divide-y border-y">
+        <Rows>
           <SettingRow
             id="members-default"
             label="New members join as"
@@ -211,7 +254,7 @@ export function MembersPage() {
           >
             <Switch id="members-invite" />
           </SettingRow>
-        </FieldGroup>
+        </Rows>
       </Section>
     </>
   );
@@ -318,15 +361,15 @@ function BlockRow({ block }: { block: Block }) {
       </button>
       <BlockIcon block={block} variant="tile" size="sm" />
       <div className="flex min-w-0 flex-1 items-baseline gap-2">
-        <span className="flex shrink-0 items-center gap-1 font-medium">
-          {block.name}
-          {block.kind === "external" && <OpensOutside className="size-3" />}
+        <span className="flex min-w-0 items-center gap-1 font-medium">
+          <span className="truncate">{block.name}</span>
+          {block.kind === "external" && <OpensOutside className="size-3 shrink-0" />}
         </span>
         <span className="hidden truncate text-[13px] text-muted-foreground @lg/settings:inline">
           {block.author ?? block.about}
         </span>
       </div>
-      <Badge variant={block.kind === "native" ? "secondary" : "outline"}>
+      <Badge variant={block.kind === "native" ? "secondary" : "outline"} className="shrink-0">
         {KIND_LABEL[block.kind]}
       </Badge>
       <Button
@@ -455,7 +498,7 @@ export function ConnectionsPage() {
       </Section>
 
       <Section title="Who connects">
-        <FieldGroup className="gap-0 divide-y border-y">
+        <Rows>
           <SettingRow
             id="connections-who"
             label="Connections are made by"
@@ -477,7 +520,7 @@ export function ConnectionsPage() {
           >
             <Switch id="connections-agents" defaultChecked />
           </SettingRow>
-        </FieldGroup>
+        </Rows>
       </Section>
     </>
   );
@@ -519,9 +562,11 @@ export function PluginsPage() {
         }
       >
         {none ? (
-          <p className="border-y py-3 text-muted-foreground">
-            No plugins are installed in {workspace.name}.
-          </p>
+          <List>
+            <li className="py-3 text-muted-foreground">
+              No plugins are installed in {workspace.name}.
+            </li>
+          </List>
         ) : (
           <List>
             {community.map((block) => (
@@ -567,7 +612,7 @@ export function PluginsPage() {
       </Section>
 
       <Section title="Installing">
-        <FieldGroup className="gap-0 divide-y border-y">
+        <Rows>
           <SettingRow
             id="plugins-who"
             label="Plugins are installed by"
@@ -589,7 +634,7 @@ export function PluginsPage() {
           >
             <Switch id="plugins-update" />
           </SettingRow>
-        </FieldGroup>
+        </Rows>
       </Section>
     </>
   );
@@ -610,7 +655,7 @@ export function AutomationsPage() {
         title="Approvals"
         description="An automation that asks for a decision puts it under Needs you in the Inbox of whoever may approve."
       >
-        <FieldGroup className="gap-0 divide-y border-y">
+        <Rows>
           <SettingRow id="auto-approve" label="Who may approve">
             <Pick
               id="auto-approve"
@@ -644,14 +689,14 @@ export function AutomationsPage() {
           >
             <Switch id="auto-outside" defaultChecked />
           </SettingRow>
-        </FieldGroup>
+        </Rows>
       </Section>
 
       <Section
         title="Quiet hours"
         description="During quiet hours automations keep preparing work but send nothing and ask nothing. Questions are waiting in the Inbox when the hours end."
       >
-        <FieldGroup className="gap-0 divide-y border-y">
+        <Rows>
           <SettingRow inline id="auto-quiet" label="Use quiet hours">
             <Switch id="auto-quiet" checked={quiet} onCheckedChange={setQuiet} />
           </SettingRow>
@@ -677,11 +722,11 @@ export function AutomationsPage() {
           <SettingRow inline id="auto-weekend" label="All of Saturday and Sunday">
             <Switch id="auto-weekend" defaultChecked disabled={!quiet} />
           </SettingRow>
-        </FieldGroup>
+        </Rows>
       </Section>
 
       <Section title="Stop everything">
-        <FieldGroup className="gap-0 divide-y border-y">
+        <Rows>
           <SettingRow
             inline
             id="auto-pause"
@@ -694,7 +739,7 @@ export function AutomationsPage() {
           >
             <Switch id="auto-pause" checked={paused} onCheckedChange={setPaused} />
           </SettingRow>
-        </FieldGroup>
+        </Rows>
       </Section>
     </>
   );

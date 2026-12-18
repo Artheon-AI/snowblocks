@@ -8,23 +8,9 @@ import { ME, PEOPLE, WORKSPACES } from "../data";
 import { openOverlay, switchWorkspace, useWorkspace } from "../nav";
 import { ActorAvatar, WorkspaceAvatar } from "../shared/identity";
 import { Button } from "../ui/button";
-import { FieldGroup } from "../ui/field";
 import { Progress, ProgressLabel, ProgressValue } from "../ui/progress";
 import { Switch } from "../ui/switch";
-import { List, ListRow, Pick, Section, SettingRow, Status } from "./settings-parts";
-
-function Facts({ rows }: { rows: [label: string, value: React.ReactNode][] }) {
-  return (
-    <dl className="flex flex-col divide-y border-y">
-      {rows.map(([label, value]) => (
-        <div key={label} className="flex min-h-10 items-center justify-between gap-6 py-2">
-          <dt className="shrink-0 text-muted-foreground">{label}</dt>
-          <dd className="min-w-0 text-right">{value}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
+import { Facts, List, ListRow, Pick, Rows, Section, SettingRow, Status } from "./settings-parts";
 
 // ---------------------------------------------------------------- overview
 
@@ -170,7 +156,7 @@ export function AccountsPage() {
       </Section>
 
       <Section title="Getting an account">
-        <FieldGroup className="gap-0 divide-y border-y">
+        <Rows>
           <SettingRow
             id="accounts-how"
             label="New accounts"
@@ -200,7 +186,7 @@ export function AccountsPage() {
           >
             <Switch id="accounts-agents" defaultChecked />
           </SettingRow>
-        </FieldGroup>
+        </Rows>
       </Section>
     </>
   );
@@ -257,7 +243,7 @@ export function WorkspacesPage() {
       </Section>
 
       <Section title="Creating workspaces">
-        <FieldGroup className="gap-0 divide-y border-y">
+        <Rows>
           <SettingRow
             id="workspaces-who"
             label="Workspaces are created by"
@@ -271,7 +257,7 @@ export function WorkspacesPage() {
               ]}
             />
           </SettingRow>
-        </FieldGroup>
+        </Rows>
       </Section>
     </>
   );
@@ -287,8 +273,9 @@ export function UpdatesPage() {
   return (
     <>
       <Section title="Updates">
-        <FieldGroup className="gap-0 divide-y border-y">
+        <Rows>
           <SettingRow
+            inline
             label={`Snowblocks ${instance.version}`}
             description="Up to date. Updated from 1.0.2 on Monday at 03:00."
           >
@@ -331,7 +318,7 @@ export function UpdatesPage() {
               ]}
             />
           </SettingRow>
-        </FieldGroup>
+        </Rows>
       </Section>
 
       <Section
@@ -351,8 +338,9 @@ export function UpdatesPage() {
           </Button>
         }
       >
-        <FieldGroup className="gap-0 divide-y border-y">
+        <Rows>
           <SettingRow
+            inline
             label="Last backup"
             description={
               local
@@ -384,6 +372,7 @@ export function UpdatesPage() {
             />
           </SettingRow>
           <SettingRow
+            inline
             label="Second copy"
             description={
               local
@@ -395,7 +384,7 @@ export function UpdatesPage() {
               {local ? "Add a destination" : "Change"}
             </Button>
           </SettingRow>
-        </FieldGroup>
+        </Rows>
       </Section>
     </>
   );

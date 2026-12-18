@@ -1,5 +1,5 @@
 // PROTOTYPE ONLY. "What should the Snowblocks shell be?"
-// Seven shells over the same synthetic day, switchable live, with a panel of tweaks.
+// Four shells over the same synthetic day, switchable live, with a panel of tweaks.
 //
 // The page has two layers. The outer page (Stage) is prototype chrome: the bar at the bottom
 // and the tweaks panel. The app itself (Surface) is drawn in an iframe so it has a real viewport
@@ -23,6 +23,7 @@ import {
   switchWorkspace,
   useDevice,
 } from "./nav";
+import { useSetupOpen } from "./pages/start-model";
 import { Guard } from "./shared/content";
 import { CommandPalette, ConnectionBanner } from "./shared/menus";
 import { isEmbedded, SHELL_IDS, store, useProto, type ShellId } from "./state";
@@ -31,13 +32,10 @@ import { Toaster } from "./ui/sonner";
 import { TooltipProvider } from "./ui/tooltip";
 
 const SHELL_COMPONENTS: Record<ShellId, LazyExoticComponent<ComponentType>> = {
-  sidebar: lazy(() => import("./shells/sidebar")),
   rail: lazy(() => import("./shells/rail")),
-  tabbed: lazy(() => import("./shells/tabbed")),
   grid: lazy(() => import("./shells/grid")),
   shelf: lazy(() => import("./shells/shelf")),
   tiles: lazy(() => import("./shells/tiles")),
-  header: lazy(() => import("./shells/header")),
 };
 
 const Setup = lazy(() => import("./pages/setup"));
@@ -157,7 +155,7 @@ function useAnnouncements() {
 /** The app as the person sees it. */
 function Surface({ fill = false }: { fill?: boolean }) {
   const shell = useProto((s) => s.shell);
-  const overlay = useProto((s) => s.overlay);
+  const setupOpen = useSetupOpen();
   const theme = useTweak("theme");
   useAnnouncements();
 
@@ -181,7 +179,7 @@ function Surface({ fill = false }: { fill?: boolean }) {
       >
         <ConnectionBanner />
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-          {overlay === "setup" ? (
+          {setupOpen ? (
             <Guard name="setup">
               <Setup />
             </Guard>

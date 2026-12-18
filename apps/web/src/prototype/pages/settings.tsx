@@ -1,31 +1,20 @@
-// PROTOTYPE ONLY. Settings in three frames over one navigation model and one set of page bodies.
-// - "mode": settings takes over the app, with its own sidebar (Linear).
-// - "page": settings is a page inside the shell, so the shell's navigation stays.
-// - "dialog": settings opens over the app.
-// Three scopes: You (follows the person on this instance), the current workspace, and the
-// instance it runs on. Every page says which scope it belongs to.
-// Phone form, in all three frames: the navigation list as a full screen, then the chosen page
-// as a full screen with a way back. A link straight to a page (for example "Personal agent" in
-// the account menu) opens the page; plain "Settings" opens the list.
-import {
-  ArrowLeft,
-  ChevronLeft,
-  ChevronRight,
-  Laptop,
-  Server,
-  Settings as SettingsIcon,
-} from "lucide-react";
+// PROTOTYPE ONLY. Settings always lives inside the shell (no separate modal or mode, no Done
+// button). One navigation model and one set of page bodies, shaped by two live tweaks:
+// - "settings-nav": how You, this workspace and the instance share settings
+//   ("grouped" | "scopes" | "index" | "split").
+// - "settings-form": how each page arranges its fields ("rows" | "cards" | "split"), handled in
+//   settings-parts.tsx.
+import { ChevronLeft, ChevronRight, Laptop, Server, Settings as SettingsIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
-import { closeSettings, openSettings, useDevice, useWorkspace } from "../nav";
+import { openSettings, useDevice, useWorkspace } from "../nav";
 import { PageHeader } from "../shared/content";
 import { WorkspaceAvatar } from "../shared/identity";
-import { store, useProto } from "../state";
+import { useProto } from "../state";
+import { useTweak } from "../tweaks";
 import { Badge } from "../ui/badge";
-import { Button } from "../ui/button";
-import { Kbd } from "../ui/kbd";
 import {
   Select,
   SelectContent,
@@ -35,7 +24,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "../ui/select";
+import { Separator } from "../ui/separator";
 import { AccountsPage, OverviewPage, UpdatesPage, WorkspacesPage } from "./settings-instance";
+import { Sections, useFormWidth } from "./settings-parts";
 import {
   AutomationsPage,
   BlocksPage,
@@ -56,6 +47,7 @@ import {
 // ---------------------------------------------------------------- navigation model
 
 type ScopeId = "you" | "workspace" | "instance";
+type SettingsNavMode = "grouped" | "scopes" | "index" | "split";
 
 type PageDef = {
   /** "scope/page", the value of `settings` in the store. */
@@ -174,33 +166,49 @@ const PAGES: Record<ScopeId, PageDef[]> = {
 
 type ScopeView = {
   id: ScopeId;
-  /** The scope's name: "You", the workspace's name, the instance's host. */
+  /** Short name used in tabs and group headers: "You", the workspace's name, the instance's host. */
   label: string;
-  /** What kind of thing it is, under the name in navigation. */
+  /** Standalone heading when this scope is its own entry ("Separate entries"). */
+  entryTitle: string;
+  /** One quiet line explaining the scope. */
   caption: string;
-  /** Short form for the badge next to a page title. */
+  /** Concise scope label for the inline badge on a page. */
   badge: string;
   mark: ReactNode;
   pages: PageDef[];
 };
 
-type Nav = { scopes: ScopeView[]; scope: ScopeView; page: PageDef; deepLinked: boolean };
+type Nav = {
+  scopes: ScopeView[];
+  scope: ScopeView;
+  page: PageDef;
+  deepLinked: boolean;
+  selectScope: (id: ScopeId) => void;
+};
+
+function useSettingsNavMode(): SettingsNavMode {
+  const value = useTweak("settings-nav");
+  return value === "scopes" || value === "index" || value === "split" ? value : "grouped";
+}
 
 function useSettingsNav(): Nav {
   const path = useProto((s) => s.settings);
   const { workspace, instance } = useWorkspace();
-  return useMemo(() => {
+  const lastByScope = useRef<Partial<Record<ScopeId, string>>>({});
+
+  const nav = useMemo(() => {
     const InstanceIcon = instance.kind === "local" ? Laptop : Server;
     const scopes: ScopeView[] = [
       {
         id: "you",
         label: "You",
+        entryTitle: "Your settings",
         caption: "Follows you on this instance",
         badge: "Only you",
         mark: (
           <span
             aria-hidden
-            className="grid size-5 shrink-0 place-items-center rounded-full bg-foreground/10 text-[9px] font-semibold"
+            className="grid size-4 shrink-0 place-items-center rounded-full bg-foreground/10 text-[9px] font-semibold text-foreground"
           >
             {instance.account.initials}
           </span>
@@ -210,22 +218,24 @@ function useSettingsNav(): Nav {
       {
         id: "workspace",
         label: workspace.name,
+        entryTitle: `${workspace.name} settings`,
         caption: "This workspace",
         badge: workspace.name,
-        mark: <WorkspaceAvatar workspace={workspace} size="sm" />,
+        mark: <WorkspaceAvatar workspace={workspace} size="xs" />,
         pages: PAGES.workspace,
       },
       {
         id: "instance",
         label: instance.host,
-        caption: "Instance, for its admins",
-        badge: `${instance.host}, admins only`,
+        entryTitle: `${instance.host} settings`,
+        caption: "Instance, for admins",
+        badge: `${instance.host}, admins`,
         mark: (
           <span
             aria-hidden
-            className="grid size-5 shrink-0 place-items-center rounded-md border text-muted-foreground"
+            className="grid size-4 shrink-0 place-items-center rounded border text-muted-foreground"
           >
-            <InstanceIcon className="size-3" />
+            <InstanceIcon className="size-2.5" />
           </span>
         ),
         pages: PAGES.instance,
@@ -234,67 +244,188 @@ function useSettingsNav(): Nav {
     const first = scopes[0] as ScopeView;
     const scope = scopes.find((entry) => entry.pages.some((page) => page.path === path)) ?? first;
     const page = scope.pages.find((entry) => entry.path === path) ?? (first.pages[0] as PageDef);
-    return { scopes, scope, page, deepLinked: page.path === path && path !== DEFAULT_PATH };
+    const selectScope = (id: ScopeId) => {
+      const target = scopes.find((entry) => entry.id === id);
+      if (!target) return;
+      const remembered = lastByScope.current[id];
+      const next =
+        remembered && target.pages.some((candidate) => candidate.path === remembered)
+          ? remembered
+          : (target.pages[0]?.path ?? DEFAULT_PATH);
+      openSettings(next);
+    };
+    return {
+      scopes,
+      scope,
+      page,
+      deepLinked: page.path === path && path !== DEFAULT_PATH,
+      selectScope,
+    };
   }, [path, workspace, instance]);
+
+  useEffect(() => {
+    lastByScope.current[nav.scope.id] = nav.page.path;
+  }, [nav.scope.id, nav.page.path]);
+
+  return nav;
 }
 
 // ---------------------------------------------------------------- shared pieces
 
-function ScopeHeading({ scope, className }: { scope: ScopeView; className?: string }) {
+function NavItem({
+  label,
+  active,
+  onClick,
+  indented = false,
+}: {
+  label: string;
+  active: boolean;
+  onClick: () => void;
+  indented?: boolean;
+}) {
   return (
-    <div className={cn("flex items-center gap-2", className)}>
+    <button
+      type="button"
+      aria-current={active ? "page" : undefined}
+      onClick={onClick}
+      className={cn(
+        "flex h-8 w-full items-center rounded-md pr-2.5 text-left text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        indented ? "pl-8" : "pl-2.5",
+        active
+          ? "bg-accent font-medium text-accent-foreground"
+          : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
+      )}
+    >
+      <span className="truncate">{label}</span>
+    </button>
+  );
+}
+
+/** Quiet single-line scope label for grouped lists. */
+function ScopeLabel({
+  scope,
+  withCaption = false,
+  className,
+}: {
+  scope: ScopeView;
+  withCaption?: boolean;
+  className?: string;
+}) {
+  return (
+    <div className={cn("flex min-w-0 items-center gap-2", className)}>
       {scope.mark}
-      <div className="flex min-w-0 flex-col">
-        <span className="truncate text-[13px] leading-tight font-semibold">{scope.label}</span>
-        <span className="truncate text-[11px] leading-tight text-muted-foreground">
+      <span className="truncate text-xs font-medium text-foreground">{scope.label}</span>
+      {withCaption && (
+        <span className="hidden truncate text-xs text-muted-foreground @lg/frame:inline">
           {scope.caption}
         </span>
-      </div>
+      )}
     </div>
   );
 }
 
-/** The three scopes as labelled groups. "sidebar" sits on bg-sidebar, "quiet" on the page. */
-function NavGroups({ nav, tone }: { nav: Nav; tone: "sidebar" | "quiet" }) {
+/** All three scopes as quiet labelled groups in the left column. */
+function GroupedNav({ nav }: { nav: Nav }) {
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-5">
       {nav.scopes.map((scope) => (
-        <div key={scope.id} className="flex flex-col gap-px">
-          <ScopeHeading scope={scope} className="px-2 pb-1.5" />
-          {scope.pages.map((page) => {
-            const active = page.path === nav.page.path;
-            return (
-              <button
-                key={page.path}
-                type="button"
-                aria-current={active ? "page" : undefined}
-                onClick={() => openSettings(page.path)}
-                className={cn(
-                  "flex h-7 items-center rounded-md pr-2 pl-9 text-left text-[13px] outline-none focus-visible:ring-2",
-                  tone === "sidebar"
-                    ? "focus-visible:ring-sidebar-ring"
-                    : "focus-visible:ring-ring",
-                  active
-                    ? tone === "sidebar"
-                      ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground"
-                      : "bg-accent font-medium text-accent-foreground"
-                    : tone === "sidebar"
-                      ? "text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
-                      : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
-                )}
-              >
-                <span className="truncate">{page.label}</span>
-              </button>
-            );
-          })}
+        <div key={scope.id} className="flex flex-col gap-0.5">
+          <ScopeLabel scope={scope} className="px-2 pb-1" />
+          {scope.pages.map((page) => (
+            <NavItem
+              key={page.path}
+              label={page.label}
+              active={page.path === nav.page.path}
+              indented
+              onClick={() => openSettings(page.path)}
+            />
+          ))}
         </div>
       ))}
     </div>
   );
 }
 
-/** The same navigation as one select, for a narrow page. */
-function NavSelect({ nav }: { nav: Nav }) {
+/** Only the active scope's pages in the left column. */
+function ScopePageNav({ scope, current }: { scope: ScopeView; current: string }) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <p className="px-2.5 pb-2 text-xs text-muted-foreground">{scope.caption}</p>
+      {scope.pages.map((page) => (
+        <NavItem
+          key={page.path}
+          label={page.label}
+          active={page.path === current}
+          onClick={() => openSettings(page.path)}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** Horizontal scope tabs in PageHeader's `below` slot, matching BlockSubnav. */
+function ScopeTabs({ nav, onSelect }: { nav: Nav; onSelect: (id: ScopeId) => void }) {
+  return (
+    <nav
+      aria-label="Settings scope"
+      className="flex items-center overflow-x-auto px-2 no-scrollbar"
+    >
+      {nav.scopes.map((scope) => {
+        const selected = scope.id === nav.scope.id;
+        return (
+          <button
+            key={scope.id}
+            type="button"
+            aria-current={selected ? "true" : undefined}
+            onClick={() => onSelect(scope.id)}
+            className={cn(
+              "relative flex h-9 shrink-0 items-center gap-1.5 px-2.5 text-[13px] outline-none after:absolute after:inset-x-2.5 after:bottom-0 after:h-0.5 after:rounded-full focus-visible:ring-2 focus-visible:ring-ring",
+              selected
+                ? "font-medium text-foreground after:bg-foreground"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {scope.mark}
+            <span className="max-w-44 truncate">{scope.label}</span>
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
+
+/** Horizontal scrollable page strip for narrow panels when a single scope is active. */
+function NarrowPageStrip({ scope, current }: { scope: ScopeView; current: string }) {
+  return (
+    <nav
+      aria-label={`${scope.label} pages`}
+      className="flex shrink-0 items-center gap-1 overflow-x-auto border-b px-3 py-1.5 no-scrollbar @2xl/frame:hidden"
+    >
+      {scope.pages.map((page) => {
+        const active = page.path === current;
+        return (
+          <button
+            key={page.path}
+            type="button"
+            aria-current={active ? "page" : undefined}
+            onClick={() => openSettings(page.path)}
+            className={cn(
+              "flex h-7 shrink-0 items-center rounded-md px-2.5 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              active
+                ? "bg-accent font-medium text-accent-foreground"
+                : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
+            )}
+          >
+            {page.label}
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
+
+/** Grouped select across all scopes, for narrow panels in "grouped" mode. */
+function AllPagesSelect({ nav }: { nav: Nav }) {
   const items = nav.scopes.flatMap((scope) =>
     scope.pages.map((page) => ({ value: page.path, label: `${scope.label}: ${page.label}` })),
   );
@@ -312,9 +443,7 @@ function NavSelect({ nav }: { nav: Nav }) {
       <SelectContent alignItemWithTrigger={false}>
         {nav.scopes.map((scope) => (
           <SelectGroup key={scope.id}>
-            <SelectLabel>
-              {scope.label}, {scope.caption.toLowerCase()}
-            </SelectLabel>
+            <SelectLabel>{scope.label}</SelectLabel>
             {scope.pages.map((page) => (
               <SelectItem key={page.path} value={page.path}>
                 {page.label}
@@ -327,152 +456,55 @@ function NavSelect({ nav }: { nav: Nav }) {
   );
 }
 
-/** One settings page: its title, the scope it belongs to, one line about it, then the body. */
-function PageView({ nav, className }: { nav: Nav; className?: string }) {
-  const { page, scope } = nav;
+/** Page select for one scope, paired with a compact scope switcher in narrow "split" panels. */
+function SplitNarrowBar({ nav }: { nav: Nav }) {
+  const pageItems = nav.scope.pages.map((page) => ({ value: page.path, label: page.label }));
+  const scopeItems = nav.scopes.map((scope) => ({ value: scope.id, label: scope.entryTitle }));
   return (
-    <article className={cn("@container/settings flex flex-col gap-9", className)}>
-      <header className="flex flex-col gap-1.5">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-          <h2 className="text-xl font-semibold tracking-tight">{page.label}</h2>
-          <Badge variant="outline" className="h-6 gap-1.5 pl-1 font-normal text-muted-foreground">
-            <span className="grid scale-[0.8] place-items-center">{scope.mark}</span>
-            {scope.badge}
-          </Badge>
-        </div>
-        <p className="text-pretty text-muted-foreground">{page.description}</p>
-      </header>
-      <page.Body />
-    </article>
-  );
-}
-
-// ---------------------------------------------------------------- frames
-
-export default function Settings({ layout = "page" }: { layout?: "mode" | "page" | "dialog" }) {
-  const nav = useSettingsNav();
-  const phone = useDevice() === "phone";
-  if (phone) return <PhoneFrame layout={layout} nav={nav} />;
-  if (layout === "mode") return <ModeFrame nav={nav} />;
-  if (layout === "page") return <PageFrame nav={nav} />;
-  return <DialogFrame nav={nav} />;
-}
-
-/** Esc leaves settings when settings is the whole app, unless something is open on top. */
-function useEscToLeave() {
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
-      if (store.get().overlay !== null) return;
-      if (document.querySelector("[role='dialog'], [role='listbox'], [role='menu']")) return;
-      closeSettings();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
-}
-
-function ModeFrame({ nav }: { nav: Nav }) {
-  const { workspace } = useWorkspace();
-  useEscToLeave();
-  return (
-    <div className="flex min-h-0 flex-1">
-      <aside className="flex w-60 shrink-0 flex-col border-r bg-sidebar text-sidebar-foreground">
-        <div className="p-2">
-          <button
-            type="button"
-            onClick={closeSettings}
-            className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-[13px] font-medium outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring"
-          >
-            <ArrowLeft className="size-4 shrink-0 text-muted-foreground" />
-            <span className="truncate">Back to {workspace.name}</span>
-            <Kbd className="ml-auto">Esc</Kbd>
-          </button>
-        </div>
-        <nav aria-label="Settings" className="min-h-0 flex-1 overflow-y-auto px-2 pt-2 pb-6">
-          <NavGroups nav={nav} tone="sidebar" />
-        </nav>
-      </aside>
-      <main key={nav.page.path} className="min-w-0 flex-1 overflow-y-auto bg-background">
-        <h1 className="sr-only">Settings</h1>
-        <PageView nav={nav} className="mx-auto w-full max-w-[42rem] px-8 pt-12 pb-20" />
-      </main>
-    </div>
-  );
-}
-
-function PageFrame({ nav }: { nav: Nav }) {
-  return (
-    <>
-      <PageHeader
-        title="Settings"
-        icon={<SettingsIcon className="size-4 shrink-0 text-muted-foreground" />}
+    <div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-4 py-2 @2xl/frame:hidden">
+      <Select
+        items={pageItems}
+        value={nav.page.path}
+        onValueChange={(next) => {
+          if (typeof next === "string") openSettings(next);
+        }}
       >
-        <Button variant="ghost" size="sm" onClick={closeSettings}>
-          Done
-        </Button>
-      </PageHeader>
-      <div className="@container/frame flex min-h-0 flex-1 flex-col">
-        <div className="flex min-h-0 flex-1 flex-col @3xl/frame:flex-row">
-          <nav
-            aria-label="Settings"
-            className="hidden w-56 shrink-0 overflow-y-auto border-r px-2 pt-5 pb-6 @3xl/frame:block"
-          >
-            <NavGroups nav={nav} tone="quiet" />
-          </nav>
-          <div className="shrink-0 border-b px-4 py-2 @3xl/frame:hidden">
-            <NavSelect nav={nav} />
-          </div>
-          <div key={nav.page.path} className="min-h-0 min-w-0 flex-1 overflow-y-auto">
-            <PageView nav={nav} className="mx-auto w-full max-w-[42rem] px-6 pt-8 pb-16" />
-          </div>
-        </div>
-      </div>
-    </>
-  );
-}
-
-/** Drawn inside a dialog that already has a close button in its top right corner. */
-function DialogFrame({ nav }: { nav: Nav }) {
-  return (
-    <div className="flex min-h-0 flex-1">
-      <aside className="flex w-56 shrink-0 flex-col border-r bg-sidebar text-sidebar-foreground">
-        <div className="flex h-12 shrink-0 items-center px-4 text-sm font-semibold">Settings</div>
-        <nav aria-label="Settings" className="min-h-0 flex-1 overflow-y-auto px-2 pb-5">
-          <NavGroups nav={nav} tone="sidebar" />
-        </nav>
-      </aside>
-      <div key={nav.page.path} className="min-w-0 flex-1 overflow-y-auto">
-        <PageView nav={nav} className="mx-auto w-full max-w-[42rem] px-8 pt-11 pb-12" />
-      </div>
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------- phone
-
-function PhoneList({ nav, onPick }: { nav: Nav; onPick: (path: string) => void }) {
-  return (
-    <div className="flex flex-col gap-6 px-4 pt-2 pb-10">
-      {nav.scopes.map((scope) => (
-        <section key={scope.id} className="flex flex-col">
-          <ScopeHeading scope={scope} className="pb-2" />
-          <ul className="flex flex-col divide-y border-y">
-            {scope.pages.map((page) => (
-              <li key={page.path}>
-                <button
-                  type="button"
-                  onClick={() => onPick(page.path)}
-                  className="flex h-11 w-full items-center justify-between gap-3 text-left text-[15px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <span className="truncate">{page.label}</span>
-                  <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-                </button>
-              </li>
+        <SelectTrigger aria-label={`${nav.scope.entryTitle} page`} className="min-w-40 flex-1">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent alignItemWithTrigger={false}>
+          <SelectGroup>
+            {nav.scope.pages.map((page) => (
+              <SelectItem key={page.path} value={page.path}>
+                {page.label}
+              </SelectItem>
             ))}
-          </ul>
-        </section>
-      ))}
+          </SelectGroup>
+        </SelectContent>
+      </Select>
+      <Select
+        items={scopeItems}
+        value={nav.scope.id}
+        onValueChange={(next) => {
+          if (next === "you" || next === "workspace" || next === "instance") {
+            nav.selectScope(next);
+          }
+        }}
+      >
+        <SelectTrigger aria-label="Switch settings area" className="w-auto max-w-full">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent align="end" alignItemWithTrigger={false}>
+          <SelectGroup>
+            <SelectLabel>Settings areas</SelectLabel>
+            {nav.scopes.map((scope) => (
+              <SelectItem key={scope.id} value={scope.id}>
+                {scope.entryTitle}
+              </SelectItem>
+            ))}
+          </SelectGroup>
+        </SelectContent>
+      </Select>
     </div>
   );
 }
@@ -490,10 +522,101 @@ function BackRow({ label, onClick }: { label: string; onClick: () => void }) {
   );
 }
 
-function PhoneFrame({ layout, nav }: { layout: "mode" | "page" | "dialog"; nav: Nav }) {
-  const { workspace } = useWorkspace();
-  const [view, setView] = useState<"list" | "page">(nav.deepLinked ? "page" : "list");
-  // A link to another settings page that arrives while settings is open shows that page.
+/** One settings page: its title, optional quiet scope badge, one line about it, then the body. */
+function PageView({
+  nav,
+  showScope = false,
+  className,
+}: {
+  nav: Nav;
+  showScope?: boolean;
+  className?: string;
+}) {
+  const { page, scope } = nav;
+  const maxWidth = useFormWidth();
+  return (
+    <article
+      className={cn("@container/settings mx-auto flex w-full flex-col gap-7", maxWidth, className)}
+    >
+      <header className="flex flex-col gap-1.5">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+          <h2 className="text-xl font-semibold tracking-tight">{page.label}</h2>
+          {showScope && (
+            <Badge
+              variant="secondary"
+              className="h-5 gap-1.5 px-2 font-normal text-muted-foreground"
+            >
+              {scope.mark}
+              <span>{scope.badge}</span>
+            </Badge>
+          )}
+        </div>
+        <p className="text-pretty text-muted-foreground">{page.description}</p>
+      </header>
+      <Sections>
+        <page.Body />
+      </Sections>
+    </article>
+  );
+}
+
+// ---------------------------------------------------------------- desktop & tablet views
+
+function GroupedView({ nav }: { nav: Nav }) {
+  return (
+    <>
+      <PageHeader
+        title="Settings"
+        icon={<SettingsIcon className="size-4 shrink-0 text-muted-foreground" />}
+      />
+      <div className="@container/frame flex min-h-0 flex-1 flex-col">
+        <div className="flex min-h-0 flex-1 flex-col @2xl/frame:flex-row">
+          <nav
+            aria-label="Settings"
+            className="hidden w-56 shrink-0 overflow-y-auto border-r px-2.5 pt-4 pb-6 @2xl/frame:block"
+          >
+            <GroupedNav nav={nav} />
+          </nav>
+          <div className="shrink-0 border-b px-4 py-2 @2xl/frame:hidden">
+            <AllPagesSelect nav={nav} />
+          </div>
+          <div key={nav.page.path} className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+            <PageView nav={nav} showScope className="px-6 pt-7 pb-16" />
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function ScopesView({ nav }: { nav: Nav }) {
+  return (
+    <>
+      <PageHeader
+        title="Settings"
+        icon={<SettingsIcon className="size-4 shrink-0 text-muted-foreground" />}
+        below={<ScopeTabs nav={nav} onSelect={nav.selectScope} />}
+      />
+      <div className="@container/frame flex min-h-0 flex-1 flex-col">
+        <div className="flex min-h-0 flex-1 flex-col @2xl/frame:flex-row">
+          <nav
+            aria-label={`${nav.scope.label} settings`}
+            className="hidden w-52 shrink-0 overflow-y-auto border-r px-2.5 pt-4 pb-6 @2xl/frame:block"
+          >
+            <ScopePageNav scope={nav.scope} current={nav.page.path} />
+          </nav>
+          <NarrowPageStrip scope={nav.scope} current={nav.page.path} />
+          <div key={nav.page.path} className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+            <PageView nav={nav} className="px-6 pt-7 pb-16" />
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function IndexView({ nav, phone }: { nav: Nav; phone: boolean }) {
+  const [view, setView] = useState<"index" | "page">(nav.deepLinked ? "page" : "index");
   const seen = useRef(nav.page.path);
   useEffect(() => {
     if (seen.current === nav.page.path) return;
@@ -506,62 +629,268 @@ function PhoneFrame({ layout, nav }: { layout: "mode" | "page" | "dialog"; nav: 
     openSettings(path);
     setView("page");
   };
-  const body =
-    view === "list" ? (
-      <PhoneList nav={nav} onPick={pick} />
-    ) : (
-      <PageView nav={nav} className="px-4 pt-3 pb-14" />
-    );
-  const toList = <BackRow label="All settings" onClick={() => setView("list")} />;
-  const scroller = (
-    <div key={`${view}:${nav.page.path}`} className="min-h-0 flex-1 overflow-y-auto">
-      {body}
-    </div>
-  );
 
-  if (layout === "page") {
+  if (view === "page") {
+    return (
+      <>
+        <PageHeader
+          title={nav.page.label}
+          crumbs={phone ? [nav.scope.label] : ["Settings", nav.scope.label]}
+          icon={<SettingsIcon className="size-4 shrink-0 text-muted-foreground" />}
+          below={
+            <div className="flex px-3 pb-1.5">
+              <BackRow label="All settings" onClick={() => setView("index")} />
+            </div>
+          }
+        />
+        <div key={nav.page.path} className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+          <PageView nav={nav} className={phone ? "px-4 pt-4 pb-14" : "px-6 pt-7 pb-16"} />
+        </div>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <PageHeader
+        title="Settings"
+        icon={<SettingsIcon className="size-4 shrink-0 text-muted-foreground" />}
+      />
+      <div className="@container/frame min-h-0 flex-1 overflow-y-auto">
+        <div
+          className={cn(
+            "mx-auto flex w-full max-w-[56rem] flex-col gap-8",
+            phone ? "px-4 pt-5 pb-14" : "px-6 pt-7 pb-16",
+          )}
+        >
+          {nav.scopes.map((scope) => (
+            <section key={scope.id} className="flex flex-col gap-3">
+              <ScopeLabel scope={scope} withCaption />
+              <div className="grid grid-cols-1 gap-2.5 @lg/frame:grid-cols-2 @3xl/frame:grid-cols-3">
+                {scope.pages.map((page) => (
+                  <button
+                    key={page.path}
+                    type="button"
+                    onClick={() => pick(page.path)}
+                    className="group flex flex-col gap-1 rounded-xl bg-card p-3.5 text-left ring-1 ring-foreground/10 outline-none transition-colors hover:bg-accent/40 hover:ring-foreground/20 focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <span className="flex items-center justify-between gap-2">
+                      <span className="truncate text-sm font-medium text-card-foreground">
+                        {page.label}
+                      </span>
+                      <ChevronRight className="size-4 shrink-0 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5 group-hover:text-foreground" />
+                    </span>
+                    <span className="line-clamp-2 text-[13px] leading-snug text-pretty text-muted-foreground">
+                      {page.description}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
+      </div>
+    </>
+  );
+}
+
+function SplitView({ nav }: { nav: Nav }) {
+  const others = nav.scopes.filter((scope) => scope.id !== nav.scope.id);
+  return (
+    <>
+      <PageHeader title={nav.scope.entryTitle} icon={nav.scope.mark} />
+      <div className="@container/frame flex min-h-0 flex-1 flex-col">
+        <div className="flex min-h-0 flex-1 flex-col @2xl/frame:flex-row">
+          <nav
+            aria-label={nav.scope.entryTitle}
+            className="hidden w-56 shrink-0 flex-col overflow-y-auto border-r px-2.5 pt-4 pb-6 @2xl/frame:flex"
+          >
+            <ScopePageNav scope={nav.scope} current={nav.page.path} />
+            <div className="mt-auto flex flex-col gap-1 pt-6">
+              <Separator className="mb-2" />
+              <span className="px-2.5 pb-1 text-xs text-muted-foreground">Other settings</span>
+              {others.map((scope) => (
+                <button
+                  key={scope.id}
+                  type="button"
+                  onClick={() => nav.selectScope(scope.id)}
+                  className="flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-[13px] text-muted-foreground outline-none hover:bg-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {scope.mark}
+                  <span className="truncate">{scope.entryTitle}</span>
+                </button>
+              ))}
+            </div>
+          </nav>
+          <SplitNarrowBar nav={nav} />
+          <div key={nav.page.path} className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+            <PageView nav={nav} className="px-6 pt-7 pb-16" />
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- phone views
+
+function PhonePageRows({ pages, onPick }: { pages: PageDef[]; onPick: (path: string) => void }) {
+  return (
+    <ul className="flex flex-col divide-y border-y">
+      {pages.map((page) => (
+        <li key={page.path}>
+          <button
+            type="button"
+            onClick={() => onPick(page.path)}
+            className="flex h-11 w-full items-center justify-between gap-3 text-left text-[15px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <span className="truncate">{page.label}</span>
+            <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function PhoneView({ nav, mode }: { nav: Nav; mode: Exclude<SettingsNavMode, "index"> }) {
+  const [view, setView] = useState<"list" | "page">(nav.deepLinked ? "page" : "list");
+  const seen = useRef(nav.page.path);
+  useEffect(() => {
+    if (seen.current === nav.page.path) return;
+    seen.current = nav.page.path;
+    setView("page");
+  }, [nav.page.path]);
+
+  const pick = (path: string) => {
+    seen.current = path;
+    openSettings(path);
+    setView("page");
+  };
+
+  const switchScopeInList = (id: ScopeId) => {
+    const target = nav.scopes.find((entry) => entry.id === id);
+    if (!target) return;
+    const next = target.pages[0]?.path ?? DEFAULT_PATH;
+    seen.current = next;
+    openSettings(next);
+    setView("list");
+  };
+
+  if (view === "page") {
+    const backLabel =
+      mode === "grouped"
+        ? "All settings"
+        : mode === "scopes"
+          ? nav.scope.label
+          : nav.scope.entryTitle;
+    return (
+      <>
+        <PageHeader
+          title={mode === "split" ? nav.page.label : "Settings"}
+          icon={
+            mode === "split" ? (
+              nav.scope.mark
+            ) : (
+              <SettingsIcon className="size-4 shrink-0 text-muted-foreground" />
+            )
+          }
+          below={
+            <div className="flex px-3 pb-1.5">
+              <BackRow label={backLabel} onClick={() => setView("list")} />
+            </div>
+          }
+        />
+        <div key={nav.page.path} className="min-h-0 flex-1 overflow-y-auto">
+          <PageView nav={nav} showScope={mode === "grouped"} className="px-4 pt-3 pb-14" />
+        </div>
+      </>
+    );
+  }
+
+  if (mode === "scopes") {
     return (
       <>
         <PageHeader
           title="Settings"
           icon={<SettingsIcon className="size-4 shrink-0 text-muted-foreground" />}
-          below={view === "page" ? <div className="flex px-3 pb-1.5">{toList}</div> : undefined}
-        >
-          <Button variant="ghost" size="sm" onClick={closeSettings}>
-            Done
-          </Button>
-        </PageHeader>
-        {view === "list" && <div className="h-3 shrink-0" />}
-        {scroller}
+          below={<ScopeTabs nav={nav} onSelect={switchScopeInList} />}
+        />
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="flex flex-col gap-3 px-4 pt-4 pb-10">
+            <p className="text-xs text-muted-foreground">{nav.scope.caption}</p>
+            <PhonePageRows pages={nav.scope.pages} onPick={pick} />
+          </div>
+        </div>
       </>
     );
   }
 
-  if (layout === "dialog") {
-    // The dialog's own close button sits in the top right corner of this row.
+  if (mode === "split") {
+    const others = nav.scopes.filter((scope) => scope.id !== nav.scope.id);
     return (
-      <div className="flex min-h-0 flex-1 flex-col">
-        <div className="flex h-12 shrink-0 items-center px-4 pr-12">
-          {view === "list" ? <span className="text-base font-semibold">Settings</span> : toList}
+      <>
+        <PageHeader title={nav.scope.entryTitle} icon={nav.scope.mark} />
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="flex flex-col gap-6 px-4 pt-4 pb-10">
+            <div className="flex flex-col gap-2">
+              <p className="text-xs text-muted-foreground">{nav.scope.caption}</p>
+              <PhonePageRows pages={nav.scope.pages} onPick={pick} />
+            </div>
+            <section className="flex flex-col gap-2">
+              <span className="text-xs font-medium text-muted-foreground">Other settings</span>
+              <ul className="flex flex-col divide-y border-y">
+                {others.map((scope) => (
+                  <li key={scope.id}>
+                    <button
+                      type="button"
+                      onClick={() => switchScopeInList(scope.id)}
+                      className="flex h-11 w-full items-center gap-2.5 text-left text-[15px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      {scope.mark}
+                      <span className="truncate">{scope.entryTitle}</span>
+                      <ChevronRight className="ml-auto size-4 shrink-0 text-muted-foreground" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          </div>
         </div>
-        {scroller}
-      </div>
+      </>
     );
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-background">
-      <div className="flex h-12 shrink-0 items-center px-4">
-        {view === "list" ? (
-          <BackRow label={`Back to ${workspace.name}`} onClick={closeSettings} />
-        ) : (
-          toList
-        )}
+    <>
+      <PageHeader
+        title="Settings"
+        icon={<SettingsIcon className="size-4 shrink-0 text-muted-foreground" />}
+      />
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="flex flex-col gap-6 px-4 pt-5 pb-10">
+          {nav.scopes.map((scope) => (
+            <section key={scope.id} className="flex flex-col gap-2">
+              <ScopeLabel scope={scope} />
+              <PhonePageRows pages={scope.pages} onPick={pick} />
+            </section>
+          ))}
+        </div>
       </div>
-      {view === "list" && (
-        <h1 className="px-4 pt-1 pb-3 text-2xl font-semibold tracking-tight">Settings</h1>
-      )}
-      {scroller}
-    </div>
+    </>
   );
+}
+
+// ---------------------------------------------------------------- root
+
+export default function Settings() {
+  const nav = useSettingsNav();
+  const mode = useSettingsNavMode();
+  const phone = useDevice() === "phone";
+
+  if (mode === "index") return <IndexView nav={nav} phone={phone} />;
+  if (phone) return <PhoneView nav={nav} mode={mode} />;
+  if (mode === "scopes") return <ScopesView nav={nav} />;
+  if (mode === "split") return <SplitView nav={nav} />;
+  return <GroupedView nav={nav} />;
 }

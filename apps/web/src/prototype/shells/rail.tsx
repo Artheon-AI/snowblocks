@@ -1,7 +1,8 @@
 // PROTOTYPE ONLY. Shell 2, "Rail and panel" (Discord, Slack).
-// A thin rail on the far left picks the block (or the workspace); a panel next to it lists what
-// is inside; content takes the rest.
-// Tweaks: what the rail holds, whether the panel stays open or floats in on hover, icon labels.
+// A rail on the far left picks the block (one column, or a 2–4 column grid with full-width rows
+// for workspace, places and account); a panel next to it lists what is inside; content takes the
+// rest. Workspaces are switched from the top of the rail.
+// Tweaks: rail columns (1–4), block grouping, icon labels, pinned or hover panel.
 // Phone form: a bottom tab bar, with every block one tap away in a sheet.
 import {
   ChevronDown,
@@ -10,12 +11,14 @@ import {
   Home,
   Inbox,
   LayoutGrid,
+  ListChecks,
   Plus,
   Search,
   Settings,
 } from "lucide-react";
 import {
   createContext,
+  Fragment,
   useCallback,
   useContext,
   useEffect,
@@ -28,21 +31,20 @@ import {
 
 import { cn } from "@/lib/utils";
 
-import { WORKSPACES, type Block } from "../data";
+import type { Block } from "../data";
 import {
   go,
   groupBlocks,
-  instanceOf,
   openBlock,
   openOverlay,
   openSettings,
-  switchWorkspace,
   useBlocks,
   useDevice,
   useInbox,
   usePlace,
   useWorkspace,
 } from "../nav";
+import { START_NAME, useStart } from "../pages/start-model";
 import { Content } from "../shared/content";
 import { BlockIcon, OpensOutside, WorkspaceAvatar } from "../shared/identity";
 import { UserMenu } from "../shared/menus";
@@ -52,14 +54,8 @@ import { useTweak } from "../tweaks";
 import { Separator } from "../ui/separator";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "../ui/sheet";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
-import {
-  AddFirstBlock,
-  BlockPanel,
-  HomePanel,
-  InboxPanel,
-  WorkspacePanel,
-  WorkspaceSummary,
-} from "./rail-panel";
+import { GridRail } from "./rail-grid";
+import { AddFirstBlock, BlockPanel, HomePanel, InboxPanel } from "./rail-panel";
 
 export default function RailShell() {
   return useDevice() === "phone" ? <PhoneShell /> : <DesktopShell />;
@@ -67,20 +63,50 @@ export default function RailShell() {
 
 // ---------------------------------------------------------------- desktop
 
-/** What a rail item stands for: "home", "inbox", "b:<block>" or "w:<workspace>". */
-type Target = string;
+/** What a rail item stands for: "home", "inbox" or "b:<block>". */
+export type Target = string;
+
+type RailCols = 1 | 2 | 3 | 4;
+
+function useRailCols(): RailCols {
+  const raw = useTweak("rail-cols");
+  if (raw === "1") return 1;
+  if (raw === "2") return 2;
+  if (raw === "4") return 4;
+  return 3;
+}
 
 type RailState = {
   labels: boolean;
   /** Set when the panel floats: called with the rail item under the pointer. */
   peek: ((target: Target | null) => void) | null;
+  /** Currently open floating panel target, if any. */
+  peeked: Target | null;
 };
-const RailContext = createContext<RailState>({ labels: false, peek: null });
+const RailContext = createContext<RailState>({ labels: false, peek: null, peeked: null });
+
+export function useRailContext(): RailState {
+  return useContext(RailContext);
+}
+
+function railWidth(cols: RailCols, labels: boolean, tablet: boolean): string {
+  if (cols === 1) return labels ? "w-[4.75rem]" : "w-14";
+  if (tablet) {
+    if (cols === 2) return "w-[11rem]";
+    if (cols === 4) return labels ? "w-[13.25rem]" : "w-[12.5rem]";
+    return labels ? "w-[12.25rem]" : "w-[11.5rem]";
+  }
+  if (cols === 2) return "w-[12.5rem]";
+  if (cols === 4) return labels ? "w-[15.5rem]" : "w-[14.25rem]";
+  return labels ? "w-[14rem]" : "w-[13rem]";
+}
 
 function DesktopShell() {
-  const workspaces = useTweak("rail-shows") === "workspaces";
+  const cols = useRailCols();
+  const grouped = useTweak("rail-groups") === "sections";
   const floating = useTweak("rail-panel") === "hover";
   const labels = useTweak("rail-labels") === "labels";
+  const tablet = useDevice() === "tablet";
   const { workspace } = useWorkspace();
   const place = usePlace();
   const at = useProto((s) => s.at);
@@ -100,14 +126,11 @@ function DesktopShell() {
   }, []);
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
-  const current: Target = workspaces
-    ? `w:${workspace.id}`
-    : place.kind === "block"
-      ? `b:${place.block}`
-      : place.kind;
+  const settings = useProto((s) => s.settings);
+  const current: Target = place.kind === "block" ? `b:${place.block}` : place.kind;
 
   return (
-    <RailContext.Provider value={{ labels, peek: floating ? peek : null }}>
+    <RailContext.Provider value={{ labels, peek: floating ? peek : null, peeked }}>
       <div
         className="flex h-full min-h-0 bg-sidebar"
         onKeyDown={(event) => {
@@ -115,31 +138,47 @@ function DesktopShell() {
         }}
       >
         <nav
-          aria-label={workspaces ? "Workspaces" : "Workspace and blocks"}
+          aria-label="Workspace and blocks"
           onPointerLeave={floating ? () => peek(null, 260) : undefined}
           className={cn(
-            "flex shrink-0 flex-col items-center gap-2 py-2",
-            labels ? "w-[4.75rem]" : "w-14",
+            "flex shrink-0 flex-col gap-2 py-2",
+            cols === 1 ? "items-center" : "items-stretch",
+            railWidth(cols, labels, tablet),
             !floating && "border-r border-sidebar-border",
           )}
         >
-          {workspaces ? <WorkspaceRailItems /> : <BlockRailItems />}
+          {cols === 1 ? (
+            <BlockRailItems grouped={grouped} />
+          ) : (
+            <GridRail cols={cols} grouped={grouped} />
+          )}
         </nav>
-        {!floating && (
-          <aside aria-label="Panel" className="flex shrink-0 flex-col pt-2">
+        {!floating && !settings && current !== "start" && (
+          <aside
+            aria-label="Panel"
+            className={cn("flex shrink-0 flex-col pt-2", tablet && "w-48 [&>div]:w-full")}
+          >
             <Panel target={current} />
           </aside>
         )}
-        <div className="relative flex min-w-0 flex-1 p-2 pl-0">
+        <div
+          className={cn(
+            "relative flex min-w-0 flex-1 p-2",
+            !settings && current !== "start" && "pl-0",
+          )}
+        >
           <div className="flex min-w-0 flex-1 overflow-hidden rounded-xl bg-background ring-1 ring-border">
-            <Content sections="shell" leading={floating ? <WorkspaceCrumb /> : undefined} />
+            <Content
+              sections="shell"
+              leading={floating && cols === 1 ? <WorkspaceCrumb /> : undefined}
+            />
           </div>
           {floating && peeked && (
             <aside
               aria-label="Panel"
               onPointerEnter={() => peek(peeked, 0)}
               onPointerLeave={() => peek(null, 260)}
-              className="absolute inset-y-2 left-0 z-30 flex animate-in overflow-hidden rounded-xl bg-sidebar shadow-lg ring-1 ring-border duration-150 fade-in-0 slide-in-from-left-1"
+              className="absolute inset-y-2 left-0 z-30 flex max-w-[calc(100%-0.5rem)] animate-in overflow-hidden rounded-xl bg-sidebar shadow-lg ring-1 ring-border duration-150 fade-in-0 slide-in-from-left-1"
             >
               <Panel target={peeked} />
             </aside>
@@ -166,16 +205,7 @@ function WorkspaceCrumb() {
 
 function Panel({ target }: { target: Target }) {
   const blocks = useBlocks();
-  const { workspace } = useWorkspace();
   if (target === "inbox") return <InboxPanel />;
-  if (target.startsWith("w:")) {
-    const other = WORKSPACES.find((entry) => `w:${entry.id}` === target);
-    return other && other.id !== workspace.id ? (
-      <WorkspaceSummary workspace={other} />
-    ) : (
-      <WorkspacePanel />
-    );
-  }
   const block = blocks.find((entry) => `b:${entry.id}` === target);
   return block ? <BlockPanel block={block} /> : <HomePanel />;
 }
@@ -256,7 +286,7 @@ function RailItem({
   );
 }
 
-function CornerMark({ children, className }: { children?: ReactNode; className?: string }) {
+export function CornerMark({ children, className }: { children?: ReactNode; className?: string }) {
   return (
     <span
       className={cn(
@@ -285,8 +315,12 @@ function AccountItem() {
 }
 
 /** The list of blocks. It scrolls when it must, and says so with a chevron at the cut edge. */
-function RailScroller({ children }: { children: ReactNode }) {
+export function RailScroller({ children, className }: { children: ReactNode; className?: string }) {
   const ref = useRef<HTMLDivElement>(null);
+  const at = useProto((s) => s.at);
+  useEffect(() => {
+    ref.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest" });
+  }, [at]);
   const [more, setMore] = useState({ up: false, down: false });
   useEffect(() => {
     const element = ref.current;
@@ -312,7 +346,12 @@ function RailScroller({ children }: { children: ReactNode }) {
   const edge =
     "absolute inset-x-0 z-10 flex h-9 justify-center from-sidebar from-55% to-transparent text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [&>svg]:size-3.5";
   return (
-    <div className="relative flex min-h-0 w-full shrink flex-col">
+    <div
+      className={cn(
+        "relative flex min-h-0 w-full shrink flex-col",
+        className?.includes("flex-1") && "flex-1",
+      )}
+    >
       {more.up && (
         <button
           type="button"
@@ -325,7 +364,10 @@ function RailScroller({ children }: { children: ReactNode }) {
       )}
       <div
         ref={ref}
-        className="flex min-h-0 w-full flex-col items-center gap-1 overflow-y-auto py-0.5 no-scrollbar"
+        className={cn(
+          "flex min-h-0 w-full flex-col items-center gap-1 overflow-y-auto py-0.5 no-scrollbar",
+          className,
+        )}
       >
         {children}
       </div>
@@ -348,13 +390,15 @@ function RailRule() {
 }
 
 /** The rail holds blocks: workspace on top, the shell's own places, then every block. */
-function BlockRailItems() {
+function BlockRailItems({ grouped }: { grouped: boolean }) {
   const { workspace } = useWorkspace();
   const place = usePlace();
   const blocks = useBlocks();
   const settingsOpen = useProto((s) => s.settings !== null);
   const justOpened = useProto((s) => s.handoff?.block);
   const { unread, needsYou } = useInbox();
+  const start = useStart();
+  const groups = grouped ? groupBlocks(blocks) : [{ group: "all", blocks }];
 
   return (
     <>
@@ -370,6 +414,21 @@ function BlockRailItems() {
         <RailItem label="Search" hint="Search and commands" onClick={() => openOverlay("palette")}>
           <Search />
         </RailItem>
+        {start.showing && (
+          <RailItem
+            label={START_NAME}
+            hint={`${START_NAME}, ${String(start.resolved)} of ${String(start.total)}`}
+            active={place.kind === "start" && !settingsOpen}
+            onClick={() => go("start")}
+            mark={
+              <CornerMark className="bg-sidebar-accent text-foreground">
+                {start.resolved}/{start.total}
+              </CornerMark>
+            }
+          >
+            <ListChecks />
+          </RailItem>
+        )}
         <RailItem
           label="Home"
           target="home"
@@ -403,30 +462,35 @@ function BlockRailItems() {
       </div>
       <RailRule />
       <RailScroller>
-        {blocks.map((block) => {
-          const external = block.kind === "external";
-          return (
-            <RailItem
-              key={block.id}
-              label={block.name}
-              hint={external ? `${block.name}, opens outside Snowblocks` : block.name}
-              target={`b:${block.id}`}
-              active={place.kind === "block" && place.block === block.id && !settingsOpen}
-              onClick={() => openBlock(block)}
-              mark={
-                external ? (
-                  <CornerMark className="top-0 right-0 bg-sidebar px-0">
-                    <OpensOutside
-                      className={cn("size-3", justOpened === block.id && "text-foreground")}
-                    />
-                  </CornerMark>
-                ) : undefined
-              }
-            >
-              <BlockIcon block={block} variant="tile" />
-            </RailItem>
-          );
-        })}
+        {groups.map(({ group, blocks: members }, index) => (
+          <Fragment key={group}>
+            {index > 0 && <RailRule />}
+            {members.map((block) => {
+              const external = block.kind === "external";
+              return (
+                <RailItem
+                  key={block.id}
+                  label={block.name}
+                  hint={external ? `${block.name}, opens outside Snowblocks` : block.name}
+                  target={`b:${block.id}`}
+                  active={place.kind === "block" && place.block === block.id && !settingsOpen}
+                  onClick={() => openBlock(block)}
+                  mark={
+                    external ? (
+                      <CornerMark className="top-0 right-0 bg-sidebar px-0">
+                        <OpensOutside
+                          className={cn("size-3", justOpened === block.id && "text-foreground")}
+                        />
+                      </CornerMark>
+                    ) : undefined
+                  }
+                >
+                  <BlockIcon block={block} variant="tile" />
+                </RailItem>
+              );
+            })}
+          </Fragment>
+        ))}
       </RailScroller>
       <RailItem
         label={blocks.length === 0 ? "Add a block" : "Add"}
@@ -450,64 +514,6 @@ function BlockRailItems() {
         </RailItem>
         <AccountItem />
       </div>
-    </>
-  );
-}
-
-/** The rail holds workspaces: every workspace on every connected instance. */
-function WorkspaceRailItems() {
-  const { workspace: current } = useWorkspace();
-  const { peek } = useContext(RailContext);
-  const settingsOpen = useProto((s) => s.settings !== null);
-  return (
-    <>
-      <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-1 overflow-y-auto pt-1 no-scrollbar">
-        {WORKSPACES.map((workspace) => {
-          const instance = instanceOf(workspace.instance);
-          const signedOut = instance.status === "signed-out";
-          return (
-            <RailItem
-              key={workspace.id}
-              label={workspace.name}
-              hint={`${workspace.name}, ${signedOut ? "signed out" : instance.host}`}
-              target={`w:${workspace.id}`}
-              active={workspace.id === current.id}
-              onClick={() => switchWorkspace(workspace.id)}
-              wrap
-            >
-              <WorkspaceAvatar
-                workspace={workspace}
-                size="lg"
-                className={cn("size-8 rounded-lg text-xs", signedOut && "opacity-40")}
-              />
-            </RailItem>
-          );
-        })}
-        <RailItem label="New" hint="New workspace" onClick={() => openOverlay("new-workspace")}>
-          <span className="grid size-8 place-items-center rounded-lg border border-dashed">
-            <Plus className="size-4" />
-          </span>
-        </RailItem>
-      </div>
-      {/* With the panel tucked away, the things it always offers move onto the rail. */}
-      {peek && (
-        <>
-          <RailRule />
-          <div className="flex w-full flex-col items-center gap-1">
-            <RailItem
-              label="Search"
-              hint="Search and commands"
-              onClick={() => openOverlay("palette")}
-            >
-              <Search />
-            </RailItem>
-            <RailItem label="Settings" active={settingsOpen} onClick={() => openSettings()}>
-              <Settings />
-            </RailItem>
-            <AccountItem />
-          </div>
-        </>
-      )}
     </>
   );
 }

@@ -32,19 +32,8 @@ import { RadioGroup, RadioGroupItem } from "../ui/radio-group";
 import { APPROVALS, fullWhen, knownBlock, senderKind, SIGN_INS, sourceName } from "./inbox-data";
 import { typeLabel } from "./record-data";
 
-type Size = "default" | "lg";
-
 /** The detail pane alone, without a page header. */
-export function InboxDetail({
-  itemId,
-  size = "default",
-  className,
-}: {
-  itemId: string;
-  /** "lg" draws the title and the actions larger, for one-at-a-time triage. */
-  size?: Size;
-  className?: string;
-}) {
+export function InboxDetail({ itemId, className }: { itemId: string; className?: string }) {
   const { items } = useInbox();
   const item = items.find((entry) => entry.id === itemId);
   if (!item) {
@@ -59,31 +48,21 @@ export function InboxDetail({
       </Empty>
     );
   }
-  return <Detail key={item.id} item={item} size={size} className={className} />;
+  return <Detail key={item.id} item={item} className={className} />;
 }
 
-function Detail({
-  item,
-  size,
-  className,
-}: {
-  item: InboxView;
-  size: Size;
-  className: string | undefined;
-}) {
+function Detail({ item, className }: { item: InboxView; className: string | undefined }) {
   const ws = useProto((s) => s.ws);
   const blocks = useBlocks();
   const record = item.record ? findRecord(ws, item.record) : undefined;
   const recordBlock = record ? blocks.find((block) => block.id === record.block) : undefined;
   const source = item.block === "shell" ? undefined : knownBlock(blocks, item.block);
   const quoted = item.kind === "reply" || item.kind === "mention";
-  const lg = size === "lg";
 
   return (
     <article
       className={cn(
         "@container mx-auto flex w-full max-w-[44rem] flex-col gap-5 px-6 py-5",
-        lg && "gap-6 py-8",
         className,
       )}
     >
@@ -120,12 +99,7 @@ function Detail({
             </Button>
           )}
         </div>
-        <h2
-          className={cn(
-            "leading-snug font-semibold text-balance",
-            lg ? "text-xl tracking-tight" : "text-lg",
-          )}
-        >
+        <h2 className="text-lg leading-snug font-semibold text-balance">
           {item.updates ? item.summary : item.title}
         </h2>
       </header>
@@ -143,7 +117,7 @@ function Detail({
         </div>
       )}
 
-      <Needs item={item} source={source} lg={lg} />
+      <Needs item={item} source={source} />
 
       {item.updates && <Updates item={item} />}
 
@@ -203,9 +177,7 @@ function Resolved({ how }: { how: string }) {
   );
 }
 
-function Needs({ item, source, lg }: { item: InboxView; source: Block | undefined; lg: boolean }) {
-  const button = lg ? "lg" : "default";
-
+function Needs({ item, source }: { item: InboxView; source: Block | undefined }) {
   if (item.kind === "approval") {
     const plan = APPROVALS[item.id];
     return (
@@ -223,14 +195,8 @@ function Needs({ item, source, lg }: { item: InboxView; source: Block | undefine
           <Resolved how={item.resolved} />
         ) : (
           <div className="flex flex-wrap items-center gap-2">
-            <Button size={button} onClick={() => resolveInbox(item.id, "Approved by you")}>
-              Approve
-            </Button>
-            <Button
-              size={button}
-              variant="outline"
-              onClick={() => resolveInbox(item.id, "Declined by you")}
-            >
+            <Button onClick={() => resolveInbox(item.id, "Approved by you")}>Approve</Button>
+            <Button variant="outline" onClick={() => resolveInbox(item.id, "Declined by you")}>
               Decline
             </Button>
             <span className="text-xs text-muted-foreground">
@@ -243,7 +209,7 @@ function Needs({ item, source, lg }: { item: InboxView; source: Block | undefine
   }
 
   if (item.kind === "question" && item.options) {
-    return <Question item={item} options={item.options} lg={lg} />;
+    return <Question item={item} options={item.options} />;
   }
 
   if (item.kind === "credentials") {
@@ -255,7 +221,7 @@ function Needs({ item, source, lg }: { item: InboxView; source: Block | undefine
         ) : (
           <>
             <div>
-              <Button size={button} onClick={() => resolveInbox(item.id, "Signed in")}>
+              <Button onClick={() => resolveInbox(item.id, "Signed in")}>
                 {signIn?.label ?? "Sign in"}
                 <ExternalLink data-icon="inline-end" />
               </Button>
@@ -278,15 +244,11 @@ function Needs({ item, source, lg }: { item: InboxView; source: Block | undefine
         ) : (
           <>
             <div className="flex flex-wrap items-center gap-2">
-              <Button size={button} onClick={() => resolveInbox(item.id, "Reconnected")}>
+              <Button onClick={() => resolveInbox(item.id, "Reconnected")}>
                 Reconnect {name}
                 <ExternalLink data-icon="inline-end" />
               </Button>
-              <Button
-                size={button}
-                variant="outline"
-                onClick={() => openSettings("workspace/connections")}
-              >
+              <Button variant="outline" onClick={() => openSettings("workspace/connections")}>
                 <Settings2 data-icon="inline-start" />
                 Connection settings
               </Button>
@@ -308,7 +270,7 @@ function Needs({ item, source, lg }: { item: InboxView; source: Block | undefine
   ) : null;
 }
 
-function Question({ item, options, lg }: { item: InboxView; options: string[]; lg: boolean }) {
+function Question({ item, options }: { item: InboxView; options: string[] }) {
   const [choice, setChoice] = useState<string | null>(null);
   if (item.resolved) {
     return (
@@ -330,7 +292,7 @@ function Question({ item, options, lg }: { item: InboxView; options: string[]; l
         >
           {options.map((option) => (
             <FieldLabel key={option} className="font-normal">
-              <Field orientation="horizontal" className={cn(lg && "py-3!")}>
+              <Field orientation="horizontal">
                 <RadioGroupItem value={option} />
                 <span className="text-[13px]">{option}</span>
               </Field>
@@ -340,7 +302,6 @@ function Question({ item, options, lg }: { item: InboxView; options: string[]; l
       </FieldSet>
       <div className="flex flex-wrap items-center gap-2">
         <Button
-          size={lg ? "lg" : "default"}
           disabled={choice === null}
           onClick={() => choice !== null && resolveInbox(item.id, `You answered: ${choice}`)}
         >

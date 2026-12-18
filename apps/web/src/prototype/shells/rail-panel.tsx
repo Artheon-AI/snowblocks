@@ -1,31 +1,17 @@
-// PROTOTYPE ONLY. What the panel of the "Rail and panel" shell lists: one block, Home, the Inbox,
-// or (when the rail holds workspaces) the whole navigation of a workspace.
-import {
-  ChevronRight,
-  ChevronsUpDown,
-  Home,
-  Inbox,
-  LogIn,
-  Pin,
-  Plus,
-  Search,
-  Settings,
-} from "lucide-react";
-import { useState, type ReactNode } from "react";
+// PROTOTYPE ONLY. What the panel of the "Rail and panel" shell lists: one block, Home or the Inbox.
+import { PageIcon } from "../shared/page-icon";
+import { Home, Inbox, Pin, Plus } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
-import { blocksFor, type Block, type ResumeItem, type Workspace } from "../data";
+import type { Block, ResumeItem } from "../data";
 import {
   go,
-  groupBlocks,
-  instanceOf,
   openBlock,
   openOverlay,
   openSection,
-  openSettings,
   parseAt,
-  switchWorkspace,
   useBlocks,
   useInbox,
   usePinned,
@@ -34,13 +20,9 @@ import {
   useWorkspace,
   type InboxView,
 } from "../nav";
-import { BlockIcon, OpensOutside, WorkspaceAvatar } from "../shared/identity";
-import { UserMenu } from "../shared/menus";
-import { WorkspaceMenu } from "../shared/workspace-menu";
+import { BlockIcon, OpensOutside } from "../shared/identity";
 import { useProto } from "../state";
-import { useTweak } from "../tweaks";
 import { Button } from "../ui/button";
-import { Kbd } from "../ui/kbd";
 
 // ---------------------------------------------------------------- rows
 
@@ -226,8 +208,9 @@ export function BlockPanel({ block }: { block: Block }) {
             {block.sections.map((section) => (
               <Row
                 key={section.id}
+                icon={<PageIcon id={section.id} />}
                 label={section.name}
-                active={here && place.section === section.id}
+                active={here && (place.section ?? block.sections[0]?.id) === section.id}
                 onClick={() => openSection(block, section.id)}
                 end={
                   section.count !== undefined ? (
@@ -431,298 +414,5 @@ export function InboxPanel() {
         <Note>You are all caught up. New approvals, questions and replies arrive here.</Note>
       )}
     </Frame>
-  );
-}
-
-// ---------------------------------------------------------------- a whole workspace
-
-/** The rail holds workspaces: the panel is the workspace's entire navigation. */
-export function WorkspacePanel() {
-  const { workspace, instance } = useWorkspace();
-  const place = usePlace();
-  const blocks = useBlocks();
-  const pins = usePinned();
-  const at = useProto((s) => s.at);
-  const peek = useProto((s) => s.peek);
-  const settingsOpen = useProto((s) => s.settings !== null);
-  const { unread, needsYou } = useInbox();
-  const groups = groupBlocks(blocks);
-
-  return (
-    <Frame
-      header={
-        <div className="flex h-12 shrink-0 items-center px-2">
-          <WorkspaceMenu
-            trigger={
-              <button
-                type="button"
-                className="flex h-9 w-full min-w-0 items-center gap-2 rounded-lg px-2 text-left outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring aria-expanded:bg-sidebar-accent"
-              >
-                <span className="flex min-w-0 flex-col leading-tight">
-                  <span className="truncate text-sm font-semibold">{workspace.name}</span>
-                  <span className="truncate text-[11px] text-muted-foreground">
-                    {instance.host}
-                  </span>
-                </span>
-                <ChevronsUpDown className="ml-auto size-3.5 shrink-0 text-muted-foreground" />
-              </button>
-            }
-          />
-        </div>
-      }
-      footer={
-        <div className="flex shrink-0 flex-col border-t border-sidebar-border p-2">
-          <Row
-            icon={<Settings />}
-            label="Settings"
-            active={settingsOpen}
-            onClick={() => openSettings()}
-          />
-          <UserMenu
-            side="top"
-            trigger={
-              <button type="button" className={cn(ROW, "h-12 aria-expanded:bg-sidebar-accent")}>
-                <span className="grid size-8 shrink-0 place-items-center rounded-full bg-sidebar-accent text-xs font-medium">
-                  {instance.account.initials}
-                </span>
-                <span className="flex min-w-0 flex-col leading-tight">
-                  <span className="truncate font-medium">{instance.account.name}</span>
-                  <span className="truncate text-xs text-muted-foreground">
-                    {instance.account.email}
-                  </span>
-                </span>
-              </button>
-            }
-          />
-        </div>
-      }
-    >
-      <Group>
-        <Row
-          quiet
-          icon={<Search />}
-          label="Search"
-          onClick={() => openOverlay("palette")}
-          end={<Kbd className="ml-auto">⌘K</Kbd>}
-        />
-        <Row
-          icon={<Home />}
-          label="Home"
-          active={place.kind === "home" && !settingsOpen}
-          onClick={() => go("home")}
-        />
-        <Row
-          icon={<Inbox />}
-          label="Inbox"
-          active={place.kind === "inbox" && !settingsOpen}
-          onClick={() => go("inbox")}
-          end={
-            unread > 0 || needsYou.length > 0 ? (
-              <span className="ml-auto flex shrink-0 items-center gap-1.5 text-xs font-medium tabular-nums">
-                {needsYou.length > 0 && (
-                  <span
-                    className="size-1.5 rounded-full bg-warning"
-                    aria-label={`${String(needsYou.length)} need you`}
-                  />
-                )}
-                {unread > 0 ? unread : null}
-              </span>
-            ) : undefined
-          }
-        />
-      </Group>
-      {pins.length > 0 && (
-        <Group label="Pinned">
-          {pins.map((pin) => {
-            const block = blocks.find((entry) => entry.id === pin.block);
-            return (
-              <Row
-                key={pin.label}
-                icon={block ? <BlockIcon block={block} /> : <Pin />}
-                label={pin.label}
-                active={at === pin.at && pin.peek !== undefined && pin.peek === peek}
-                onClick={() => go(pin.at, { peek: pin.peek ?? null })}
-              />
-            );
-          })}
-        </Group>
-      )}
-      {blocks.length === 0 ? (
-        <Group label="Blocks">
-          <AddFirstBlock />
-        </Group>
-      ) : (
-        groups.map(({ group, blocks: members }, index) => (
-          <Category key={group} label={group} addBlock={index === 0}>
-            {members.map((block) => (
-              <BlockTree key={block.id} block={block} />
-            ))}
-          </Category>
-        ))
-      )}
-    </Frame>
-  );
-}
-
-/** A navigation group that folds, like a category of channels. */
-function Category({
-  label,
-  addBlock,
-  children,
-}: {
-  label: string;
-  addBlock: boolean;
-  children: ReactNode;
-}) {
-  const [open, setOpen] = useState(true);
-  return (
-    <section className="flex flex-col px-2">
-      <div className="flex h-8 items-center">
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-          className="flex h-6 min-w-0 items-center gap-1 rounded-md pr-2 pl-1 text-xs font-medium text-sidebar-foreground/70 ring-sidebar-ring outline-none hover:text-sidebar-foreground focus-visible:ring-2"
-        >
-          <ChevronRight
-            className={cn("size-3 shrink-0 transition-transform", open && "rotate-90")}
-          />
-          <span className="truncate">{label}</span>
-        </button>
-        {addBlock && (
-          <button
-            type="button"
-            aria-label="Add a block"
-            title="Add a block"
-            onClick={() => openOverlay("catalogue")}
-            className="mr-1 ml-auto grid size-5 shrink-0 place-items-center rounded-md text-sidebar-foreground ring-sidebar-ring outline-none hover:bg-sidebar-accent focus-visible:ring-2"
-          >
-            <Plus className="size-4" />
-          </button>
-        )}
-      </div>
-      {open && children}
-    </section>
-  );
-}
-
-function BlockTree({ block }: { block: Block }) {
-  const place = usePlace();
-  const settingsOpen = useProto((s) => s.settings !== null);
-  const [toggled, setToggled] = useState<boolean | null>(null);
-  const active = place.kind === "block" && place.block === block.id && !settingsOpen;
-  const hasSections = block.sections.length > 0;
-  const expanded = hasSections && (toggled ?? active);
-  const external = block.kind === "external";
-  return (
-    <div className="relative flex flex-col">
-      <button
-        type="button"
-        aria-current={active && !expanded ? "page" : undefined}
-        onClick={() => openBlock(block)}
-        className={cn(
-          ROW,
-          "pr-8",
-          active && !expanded && ROW_ACTIVE,
-          active && expanded && "font-medium",
-        )}
-      >
-        <BlockIcon block={block} />
-        <span className="truncate">{block.name}</span>
-      </button>
-      {external ? (
-        <span className="pointer-events-none absolute top-1.5 right-1 grid size-5 place-items-center">
-          <OpensOutside />
-        </span>
-      ) : hasSections ? (
-        <button
-          type="button"
-          aria-label={expanded ? `Collapse ${block.name}` : `Expand ${block.name}`}
-          onClick={() => setToggled(!expanded)}
-          className="absolute top-1.5 right-1 grid size-5 place-items-center rounded-md text-sidebar-foreground ring-sidebar-ring outline-none hover:bg-sidebar-accent focus-visible:ring-2"
-        >
-          <ChevronRight className={cn("size-4 transition-transform", expanded && "rotate-90")} />
-        </button>
-      ) : block.unread ? (
-        <span className="pointer-events-none absolute top-1.5 right-1 grid h-5 min-w-5 place-items-center px-1 text-xs font-medium tabular-nums">
-          {block.unread}
-        </span>
-      ) : null}
-      {expanded && (
-        <ul className="mx-3.5 flex min-w-0 translate-x-px flex-col gap-1 border-l border-sidebar-border px-2.5 py-0.5">
-          {block.sections.map((section) => {
-            const here = active && place.kind === "block" && place.section === section.id;
-            return (
-              <li key={section.id}>
-                <button
-                  type="button"
-                  aria-current={here ? "page" : undefined}
-                  onClick={() => openSection(block, section.id)}
-                  className={cn(ROW, "h-7 -translate-x-px", here && "bg-sidebar-accent")}
-                >
-                  <span className="truncate">{section.name}</span>
-                  {section.count !== undefined && <span className={COUNT}>{section.count}</span>}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </div>
-  );
-}
-
-/** What hovering another workspace in the rail shows before you switch to it. */
-export function WorkspaceSummary({ workspace }: { workspace: Workspace }) {
-  const scenario = useTweak("scenario");
-  const added = useProto((s) => s.addedBlocks[workspace.id]);
-  const instance = instanceOf(workspace.instance);
-  const signedOut = instance.status === "signed-out";
-  const blocks = blocksFor(workspace.id, scenario, added);
-  return (
-    <div className="flex h-full w-60 flex-col text-sidebar-foreground">
-      <div className="flex h-12 shrink-0 items-center gap-2.5 px-4">
-        <WorkspaceAvatar
-          workspace={workspace}
-          size="lg"
-          className={cn("size-8 rounded-lg text-xs", signedOut && "opacity-40")}
-        />
-        <div className="flex min-w-0 flex-col leading-tight">
-          <span className="truncate text-sm font-semibold">{workspace.name}</span>
-          <span className="truncate text-[11px] text-muted-foreground">{instance.host}</span>
-        </div>
-      </div>
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pt-1 pb-3">
-        <Note>{workspace.about}</Note>
-        <Note>
-          {signedOut
-            ? "You are signed out of this instance."
-            : `${workspace.role}, ${String(workspace.members)} ${workspace.members === 1 ? "person" : "people"}. Signed in as ${instance.account.email}.`}
-        </Note>
-        {!signedOut && blocks.length > 0 && (
-          <Group label="Blocks">
-            <ul className="flex flex-col">
-              {blocks.map((block) => (
-                <li key={block.id} className="flex h-7 items-center gap-2 px-2 text-[13px]">
-                  <BlockIcon block={block} />
-                  <span className="truncate">{block.name}</span>
-                </li>
-              ))}
-            </ul>
-          </Group>
-        )}
-        <div className="px-3">
-          <Button
-            variant="outline"
-            size="sm"
-            className="w-full"
-            onClick={() => switchWorkspace(workspace.id)}
-          >
-            {signedOut && <LogIn data-icon="inline-start" />}
-            {signedOut ? `Sign in to ${instance.host}` : `Open ${workspace.name}`}
-          </Button>
-        </div>
-      </div>
-    </div>
   );
 }

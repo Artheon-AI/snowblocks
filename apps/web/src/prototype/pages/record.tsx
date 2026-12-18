@@ -4,14 +4,19 @@
 // The record names its workspace, groups its links by block, and shows when the person's own
 // agent changed it. There is no chat: handing a record to the agent means copying a reference.
 import {
+  AppWindow,
+  ArrowLeft,
+  ArrowRight,
   Bot,
   ChevronRight,
   Copy,
   FlaskConical,
   Maximize2,
+  PanelRight,
   RefreshCw,
   TriangleAlert,
   X,
+  type LucideIcon,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -21,21 +26,35 @@ import { cn } from "@/lib/utils";
 import { AGENT, CATALOGUE, findRecord, type Block, type RecordItem } from "../data";
 import {
   closePeek,
-  go,
   openBlock,
   openRecord,
   openSettings,
+  peekStep,
+  setOpenIn,
   simulateAgentEdit,
   useAgentTouched,
   useBlocks,
   useDevice,
   useInbox,
+  useOpenIn,
   usePlace,
   useWorkspace,
+  type OpenIn,
 } from "../nav";
 import { ActorAvatar, BlockIcon, OpensOutside, WorkspaceAvatar } from "../shared/identity";
 import { useProto } from "../state";
+import { useTweak } from "../tweaks";
 import { Button } from "../ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "../ui/dropdown-menu";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "../ui/empty";
 import {
   Popover,
@@ -172,7 +191,8 @@ function RecordBody({ record, mode, pinned }: { record: RecordItem; mode: Mode; 
   if (mode === "page") return <PageLayout record={record} context={context} />;
 
   const bar = (
-    <div className="flex h-12 shrink-0 items-center gap-2 border-b pr-2 pl-4">
+    <div className="flex h-12 shrink-0 items-center gap-2 border-b pr-2 pl-3">
+      {!pinned && <PeekHistory />}
       {context.shownBlock && <BlockIcon block={context.shownBlock} variant="tile" size="sm" />}
       <p className="min-w-0 truncate text-[13px]">
         <span className="font-medium">{context.shownBlock?.name ?? record.block}</span>
@@ -180,6 +200,7 @@ function RecordBody({ record, mode, pinned }: { record: RecordItem; mode: Mode; 
       </p>
       <div className="ml-auto flex shrink-0 items-center gap-1">
         <OpenButton record={record} context={context} />
+        {!pinned && !phone && context.block && context.block.kind !== "external" && <OpenInMenu />}
         {!pinned && (
           <Button variant="ghost" size="icon-sm" aria-label="Close" onClick={closePeek}>
             <X />
@@ -345,6 +366,89 @@ function Heading({
   );
 }
 
+/** Back and Forward through the records seen in this peek. Shown once there is somewhere to go. */
+function PeekHistory() {
+  const back = useProto((s) => s.peekBack.length > 0);
+  const ahead = useProto((s) => s.peekAhead.length > 0);
+  const off = useTweak("history") === "off";
+  if (off || (!back && !ahead)) return null;
+  return (
+    <div className="-ml-1 flex shrink-0 items-center">
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label="Back to the previous record"
+        disabled={!back}
+        onClick={() => peekStep(-1)}
+        className="text-muted-foreground"
+      >
+        <ArrowLeft />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label="Forward"
+        disabled={!ahead}
+        onClick={() => peekStep(1)}
+        className="text-muted-foreground"
+      >
+        <ArrowRight />
+      </Button>
+    </div>
+  );
+}
+
+export const OPEN_IN: { value: OpenIn; label: string; hint: string; icon: LucideIcon }[] = [
+  { value: "peek", label: "Side peek", hint: "Beside the list you came from", icon: PanelRight },
+  { value: "modal", label: "Centre peek", hint: "In a window over the page", icon: AppWindow },
+  { value: "page", label: "Full page", hint: "In place of the list", icon: Maximize2 },
+];
+
+/** The person's own choice of how records open. It sticks until they change it. */
+function OpenInMenu() {
+  const mode = useOpenIn();
+  const Current = OPEN_IN.find((entry) => entry.value === mode)?.icon ?? PanelRight;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Open records in"
+            title="Open records in"
+          />
+        }
+      >
+        <Current />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-64">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Open records in</DropdownMenuLabel>
+          <DropdownMenuRadioGroup
+            value={mode}
+            onValueChange={(next) => setOpenIn(String(next) as OpenIn)}
+          >
+            {OPEN_IN.map(({ value, label, hint, icon: Icon }) => (
+              <DropdownMenuRadioItem key={value} value={value} className="gap-2.5">
+                <Icon />
+                <span className="flex flex-col">
+                  <span>{label}</span>
+                  <span className="text-xs text-muted-foreground">{hint}</span>
+                </span>
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <p className="px-2 py-1.5 text-xs leading-snug text-muted-foreground">
+          Records open this way from now on. You can also change it in Settings, under Preferences.
+        </p>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 /** "Open in CRM", "Open in Stripe" (outside), or the full page when already in the block. */
 function OpenButton({
   record,
@@ -367,20 +471,15 @@ function OpenButton({
   }
   if (page) return null;
   if (context.sameBlock) {
-    const base = record.section ? `b/${record.block}/${record.section}` : `b/${record.block}`;
     return (
-      <Button
-        variant="outline"
-        size="sm"
-        onClick={() => go(`${base}/${record.ref}`, { keepTrail: true })}
-      >
+      <Button variant="outline" size="sm" onClick={() => openRecord(record.ref, { force: "page" })}>
         <Maximize2 data-icon="inline-start" />
         Open as a page
       </Button>
     );
   }
   return (
-    <Button variant="outline" size="sm" onClick={() => openRecord(record.ref, { force: "go" })}>
+    <Button variant="outline" size="sm" onClick={() => openRecord(record.ref, { force: "page" })}>
       Open in {block.name}
     </Button>
   );

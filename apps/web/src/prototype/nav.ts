@@ -21,24 +21,27 @@ import {
   type Workspace,
 } from "./data";
 import { store, useProto, type ProtoState, type Tab } from "./state";
-import { getTweak, useTweak } from "./tweaks";
+import { useTweak } from "./tweaks";
 
 // ---------------------------------------------------------------- places
 
 export type Place =
   | { kind: "home" }
+  | { kind: "start" }
   | { kind: "inbox"; item?: string }
   | { kind: "block"; block: string; section?: string; record?: string };
 
 /**
  * `at` grammar:
  *   home
+ *   start            the "Get started" page of first-run onboarding
  *   inbox            inbox/<itemId>
  *   b/<block>        b/<block>/<section>        b/<block>/<section>/<type:id>  (record as a page)
  */
 export function parseAt(at: string): Place {
   const [head, a, b, c] = at.split("/");
   if (head === "inbox") return a ? { kind: "inbox", item: a } : { kind: "inbox" };
+  if (head === "start") return { kind: "start" };
   if (head === "b" && a) {
     return {
       kind: "block",
@@ -102,7 +105,7 @@ export function useCurrentBlock(): Block | undefined {
   return place.kind === "block" ? blocks.find((block) => block.id === place.block) : undefined;
 }
 
-/** Title and context of a place, for tabs, breadcrumbs, the trail and the palette. */
+/** Title and context of a place, for tabs, breadcrumbs and the palette. */
 export function describeAt(
   ws: string,
   at: string,
@@ -111,6 +114,7 @@ export function describeAt(
   const place = parseAt(at);
   if (place.kind === "home") return { title: "Home", context: workspaceOf(ws).name };
   if (place.kind === "inbox") return { title: "Inbox", context: workspaceOf(ws).name };
+  if (place.kind === "start") return { title: "Get started", context: workspaceOf(ws).name };
   const block = blocks.find((entry) => entry.id === place.block);
   if (!block) return { title: place.block, context: workspaceOf(ws).name };
   const section = block.sections.find((entry) => entry.id === place.section);
@@ -129,11 +133,10 @@ export function describeAt(
 
 // ---------------------------------------------------------------- tabs
 
-/** "off", "block" (records inside a block) or "workspace" (anything). */
-export function tabsMode(s: ProtoState = store.get()): "off" | "block" | "workspace" {
+/** "workspace" (a tab can hold anything) or "off". */
+export function tabsMode(s: ProtoState = store.get()): "off" | "workspace" {
   if (s.shell === "tabbed") return "workspace";
-  const value = s.tweaks.tabs ?? "off";
-  return value === "block" || value === "workspace" ? value : "off";
+  return (s.tweaks.tabs ?? "workspace") === "off" ? "off" : "workspace";
 }
 
 /** In the tabbed shell a tab can stand for a whole block instead of a page. */
@@ -204,6 +207,8 @@ export function activateTab(id: string): void {
       activeTab: { ...s.activeTab, [s.ws]: id },
       at: tab.at,
       peek: null,
+      peekBack: [],
+      peekAhead: [],
       settings: null,
     };
   });
@@ -230,19 +235,6 @@ export function openTab(at = "home"): void {
   go(at, { newTab: true });
 }
 
-export function closeBlockTab(block: string, ref: string): void {
-  store.set((s) => {
-    const key = `${s.ws}:${block}`;
-    const refs = (s.blockTabs[key] ?? []).filter((entry) => entry !== ref);
-    const place = parseAt(s.at);
-    const leaving = place.kind === "block" && place.record === ref;
-    return {
-      blockTabs: { ...s.blockTabs, [key]: refs },
-      ...(leaving ? { at: `b/${block}/${place.section ?? ""}`.replace(/\/$/, "") } : {}),
-    };
-  });
-}
-
 // ---------------------------------------------------------------- moves
 
 function defaultAt(s: ProtoState, block: Block): string {
@@ -251,7 +243,7 @@ function defaultAt(s: ProtoState, block: Block): string {
   return section ? `b/${block.id}/${section}` : `b/${block.id}`;
 }
 
-type GoOptions = { newTab?: boolean; peek?: string | null; keepTrail?: boolean };
+type GoOptions = { newTab?: boolean; peek?: string | null };
 
 /** Go to a place in the current workspace. */
 export function go(at: string, options: GoOptions = {}): void {
@@ -264,11 +256,12 @@ export function go(at: string, options: GoOptions = {}): void {
     return {
       at,
       peek: options.peek ?? null,
+      peekBack: [],
+      peekAhead: [],
       settings: null,
       overlay: null,
       lastSection,
       lastAt: { ...s.lastAt, [s.ws]: at },
-      trail: options.keepTrail ? s.trail : [],
       ...withTabs(s, at, options.newTab ?? false),
     };
   });
@@ -276,7 +269,7 @@ export function go(at: string, options: GoOptions = {}): void {
 
 /** Open a block where the person last was in it. An external block is handed to the browser. */
 export function openBlock(block: Block, options: GoOptions = {}): void {
-  if (block.kind === "external" && getTweak("external") === "outside") {
+  if (block.kind === "external") {
     store.set((s) => ({ handoff: { block: block.id, n: (s.handoff?.n ?? 0) + 1 }, overlay: null }));
     return;
   }
@@ -287,79 +280,108 @@ export function openSection(block: Block, section: string): void {
   go(`b/${block.id}/${section}`);
 }
 
-/**
- * Open a record. Inside its own block the "record" tweak decides how. From anywhere else the
- * "xlink" tweak decides between a peek in place and going to the record's block.
- * `force: "go"` is for explicit "Open in CRM" buttons.
- */
-export function openRecord(ref: string, options: { force?: "go" | "peek" } = {}): void {
+/** How the person has chosen to open records: "peek" (side), "modal" (centre) or "page". */
+export type OpenIn = "peek" | "modal" | "page";
+
+export function openIn(s: ProtoState = store.get()): OpenIn {
+  const value = s.tweaks.record;
+  return value === "modal" || value === "page" ? value : "peek";
+}
+
+export function useOpenIn(): OpenIn {
+  return useTweak("record") as OpenIn;
+}
+
+/** The person's own choice, kept from then on. Made on a peek or in Settings. */
+export function setOpenIn(mode: OpenIn): void {
   const s = store.get();
-  const record = findRecord(s.ws, ref);
-  if (!record) return;
+  const ref = s.peek;
   const place = parseAt(s.at);
-  const blocks = currentBlocks(s);
-  const block = blocks.find((entry) => entry.id === record.block);
-  const sameBlock = place.kind === "block" && place.block === record.block;
-  const recordMode = getTweak("record");
-  const base = record.section ? `b/${record.block}/${record.section}` : `b/${record.block}`;
-
-  // Records that only exist in an external app, or in a block this workspace lacks, can only peek.
-  if (!block || block.kind === "external" || options.force === "peek") {
-    store.set({ peek: ref });
-    return;
-  }
-
-  if (!sameBlock) {
-    if (options.force !== "go" && getTweak("xlink") === "peek") {
-      store.set({ peek: ref });
-      return;
-    }
-    const from = describeAt(s.ws, s.at, blocks);
-    store.set((current) => ({
-      trail: [...current.trail, { ws: current.ws, at: current.at, label: from.title }].slice(-4),
-    }));
-    if (recordMode === "page" || tabsMode(s) === "block") {
-      rememberBlockTab(record);
-      go(`${base}/${ref}`, { keepTrail: true });
-    } else {
-      go(base, { keepTrail: true, peek: ref });
-    }
-    return;
-  }
-
-  if (tabsMode(s) === "block") {
-    rememberBlockTab(record);
-    go(`${base}/${ref}`, { keepTrail: true });
-  } else if (recordMode === "page") {
-    go(`${base}/${ref}`, { keepTrail: true });
-  } else {
-    store.set({ peek: ref });
+  const tweaks = { ...s.tweaks };
+  if (mode === "peek") delete tweaks.record;
+  else tweaks.record = mode;
+  store.set({ tweaks });
+  // Whatever is open moves into the new form straight away.
+  if (mode === "page" && ref) openRecord(ref);
+  else if (mode !== "page" && place.kind === "block" && place.record) {
+    go(place.section ? `b/${place.block}/${place.section}` : `b/${place.block}`, {
+      peek: place.record,
+    });
   }
 }
 
-function rememberBlockTab(record: RecordItem): void {
-  store.set((s) => {
-    const key = `${s.ws}:${record.block}`;
-    const refs = s.blockTabs[key] ?? [];
-    return refs.includes(record.ref)
-      ? {}
-      : { blockTabs: { ...s.blockTabs, [key]: [...refs, record.ref] } };
+function recordAt(record: RecordItem): string {
+  const base = record.section ? `b/${record.block}/${record.section}` : `b/${record.block}`;
+  return `${base}/${record.ref}`;
+}
+
+/**
+ * Open a record the way the person has chosen: side peek, centre peek or full page.
+ * A link followed from an open record stays in the same form: a peek shows the linked record
+ * and remembers where it came from, a page goes to the linked record's page.
+ * `force: "page"` is for explicit "Open as a page" and "Open in CRM" buttons.
+ * `reveal` is for search: a peek opens over the record's own list, not over wherever you were.
+ */
+export function openRecord(
+  ref: string,
+  options: { force?: "page" | "peek"; reveal?: boolean } = {},
+): void {
+  const s = store.get();
+  const record = findRecord(s.ws, ref);
+  if (!record) return;
+  const block = currentBlocks(s).find((entry) => entry.id === record.block);
+  // Records that only exist in an external app, or in a block this workspace lacks, can only peek.
+  const peekOnly = !block || block.kind === "external";
+  const asPage =
+    !peekOnly && options.force !== "peek" && (options.force === "page" || openIn(s) === "page");
+  if (asPage) {
+    go(recordAt(record));
+    return;
+  }
+  if (options.reveal && !peekOnly) {
+    go(record.section ? `b/${record.block}/${record.section}` : `b/${record.block}`, { peek: ref });
+    return;
+  }
+  if (s.peek === ref) return;
+  store.set({
+    peek: ref,
+    peekBack: s.peek ? [...s.peekBack, s.peek] : [],
+    peekAhead: [],
   });
 }
 
 export function closePeek(): void {
-  store.set({ peek: null });
+  store.set({ peek: null, peekBack: [], peekAhead: [] });
 }
 
-/** Return to where a cross-block link was followed from. */
-export function goBack(): void {
-  const s = store.get();
-  const entry = s.trail.at(-1);
-  if (!entry) return;
-  const trail = s.trail.slice(0, -1);
-  if (entry.ws !== s.ws) switchWorkspace(entry.ws);
-  go(entry.at, { keepTrail: true });
-  store.set({ trail });
+/** Step through the records seen in the open peek. */
+export function peekStep(step: -1 | 1): void {
+  store.set((s) => {
+    if (!s.peek) return {};
+    if (step === -1) {
+      const previous = s.peekBack.at(-1);
+      if (!previous) return {};
+      return {
+        peek: previous,
+        peekBack: s.peekBack.slice(0, -1),
+        peekAhead: [s.peek, ...s.peekAhead],
+      };
+    }
+    const next = s.peekAhead[0];
+    if (!next) return {};
+    return { peek: next, peekBack: [...s.peekBack, s.peek], peekAhead: s.peekAhead.slice(1) };
+  });
+}
+
+/** Back and Forward through this tab's history, as a browser does it. */
+export function historyStep(step: -1 | 1): void {
+  store.step(step);
+}
+
+export function useHistory(): { canBack: boolean; canForward: boolean } {
+  const index = useProto((s) => s.histIndex);
+  const length = useProto((s) => s.histLength);
+  return { canBack: index > 0, canForward: index < length - 1 };
 }
 
 /** Switch workspace and resume where the person left off there. */
@@ -379,9 +401,10 @@ export function switchWorkspace(id: string): void {
     ws: id,
     at,
     peek: null,
+    peekBack: [],
+    peekAhead: [],
     settings: null,
     overlay: null,
-    trail: [],
     lastAt: { ...s.lastAt, [s.ws]: s.at },
   });
   store.set((next) => withTabs(next, at, false));

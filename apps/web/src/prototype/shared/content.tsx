@@ -1,7 +1,7 @@
 // PROTOTYPE ONLY. Everything a shell does NOT own: the page for the current place, the record
-// peek, the activity dock and (optionally) the tab strip. A shell renders <Content /> once and
+// peek, Back and Forward, and (optionally) the tab strip. A shell renders <Content /> once and
 // draws only its navigation around it.
-import { ArrowLeft, Home, Inbox, Plus, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Flag, Home, Inbox, Plus, X } from "lucide-react";
 import { Component, createContext, lazy, Suspense, useContext, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
@@ -9,17 +9,18 @@ import { cn } from "@/lib/utils";
 import { findRecord, type Block } from "../data";
 import {
   activateTab,
-  closeBlockTab,
   closePeek,
   closeTab,
   describeAt,
   go,
-  goBack,
+  historyStep,
   openTab,
   parseAt,
   tabsMode,
   useBlocks,
   useDevice,
+  useHistory,
+  useOpenIn,
   usePlace,
   useTabs,
   type Place,
@@ -36,9 +37,9 @@ import { BlockIcon } from "./identity";
 const HomePage = lazy(() => import("../pages/home"));
 const InboxPage = lazy(() => import("../pages/inbox"));
 const RecordView = lazy(() => import("../pages/record"));
-const ActivityDock = lazy(() => import("../pages/activity-dock"));
 const Settings = lazy(() => import("../pages/settings"));
-const ExternalFrame = lazy(() => import("../pages/external-frame"));
+const StartPage = lazy(() => import("../pages/start"));
+const ExternalPage = lazy(() => import("../pages/external"));
 const BlockScreen = lazy(() => import("../blocks"));
 
 // ---------------------------------------------------------------- shell slots
@@ -50,9 +51,47 @@ type Slots = {
   trailing?: ReactNode;
   /** "shell" when the shell already lists the block's sections, so pages should not. */
   sections: "page" | "shell";
+  /** False when the shell draws Back and Forward in its own chrome. */
+  history: boolean;
 };
-const SlotsContext = createContext<Slots>({ sections: "page" });
+const SlotsContext = createContext<Slots>({ sections: "page", history: true });
 export const useShellSlots = () => useContext(SlotsContext);
+
+// ---------------------------------------------------------------- back and forward
+
+/**
+ * Back and Forward through everything the person has opened: pages, peeks, settings, workspaces.
+ * Page headers draw it unless the shell does (`<Content history={false} />`).
+ */
+export function HistoryButtons({ className }: { className?: string }) {
+  const { canBack, canForward } = useHistory();
+  return (
+    <div className={cn("flex shrink-0 items-center", className)}>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label="Back"
+        title="Back  ⌘["
+        disabled={!canBack}
+        onClick={() => historyStep(-1)}
+        className="text-muted-foreground"
+      >
+        <ArrowLeft />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label="Forward"
+        title="Forward  ⌘]"
+        disabled={!canForward}
+        onClick={() => historyStep(1)}
+        className="text-muted-foreground"
+      >
+        <ArrowRight />
+      </Button>
+    </div>
+  );
+}
 
 // ---------------------------------------------------------------- page header
 
@@ -78,18 +117,13 @@ export function PageHeader({
   className?: string;
 }) {
   const slots = useShellSlots();
-  const trail = useProto((s) => s.trail);
-  const back = trail.at(-1);
+  const history = useTweak("history") === "header" && slots.history;
+  const phone = useDevice() === "phone";
   return (
     <header className={cn("shrink-0 border-b bg-background", className)}>
       <div className="flex h-12 items-center gap-2 px-3">
         {slots.leading}
-        {back && (
-          <Button variant="outline" size="xs" onClick={goBack} className="shrink-0">
-            <ArrowLeft data-icon="inline-start" />
-            <span className="max-w-32 truncate">{back.label}</span>
-          </Button>
-        )}
+        {history && !phone && <HistoryButtons className="-ml-1" />}
         <div className="flex min-w-0 items-center gap-2 text-sm">
           {icon}
           {crumbs?.map((crumb, index) => (
@@ -117,6 +151,7 @@ export function PageHeader({
 
 function PlaceIcon({ place, block }: { place: Place; block: Block | undefined }) {
   if (place.kind === "home") return <Home className="size-3.5 shrink-0" />;
+  if (place.kind === "start") return <Flag className="size-3.5 shrink-0" />;
   if (place.kind === "inbox") return <Inbox className="size-3.5 shrink-0" />;
   return block ? <BlockIcon block={block} className="size-3.5" /> : null;
 }
@@ -191,66 +226,36 @@ export function TabStrip({ className }: { className?: string }) {
   );
 }
 
-/** Row of sections and, when tabs are per block, the records open in this block. */
+/** Row of the block's pages, for shells that do not list them in their own navigation. */
 function BlockSubnav({ block, place }: { block: Block; place: Extract<Place, { kind: "block" }> }) {
   const slots = useShellSlots();
-  const ws = useProto((s) => s.ws);
-  const perBlockTabs = useProto((s) => tabsMode(s) === "block");
-  const openRefs = useProto((s) => s.blockTabs[`${s.ws}:${block.id}`]) ?? [];
-  const showSections = slots.sections === "page" && block.sections.length > 0;
-  const showRecords = perBlockTabs && openRefs.length > 0;
-  if (!showSections && !showRecords) return null;
-  const tab = (selected: boolean) =>
-    cn(
-      "relative flex h-9 shrink-0 items-center gap-1.5 px-2 text-[13px] outline-none after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full focus-visible:ring-2 focus-visible:ring-ring",
-      selected
-        ? "font-medium text-foreground after:bg-foreground"
-        : "text-muted-foreground hover:text-foreground",
-    );
+  if (slots.sections !== "page" || block.sections.length === 0) return null;
   return (
     <nav
-      aria-label={`${block.name} sections`}
+      aria-label={`${block.name} pages`}
       className="flex items-center overflow-x-auto px-2 no-scrollbar"
     >
-      {showSections &&
-        block.sections.map((section) => (
+      {block.sections.map((section) => {
+        const selected = place.section === section.id && !place.record;
+        return (
           <button
             key={section.id}
             type="button"
             onClick={() => go(`b/${block.id}/${section.id}`)}
-            className={tab(place.section === section.id && !place.record)}
+            className={cn(
+              "relative flex h-9 shrink-0 items-center gap-1.5 px-2 text-[13px] outline-none after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full focus-visible:ring-2 focus-visible:ring-ring",
+              selected
+                ? "font-medium text-foreground after:bg-foreground"
+                : "text-muted-foreground hover:text-foreground",
+            )}
           >
             {section.name}
             {section.count !== undefined && (
               <span className="text-xs text-muted-foreground tabular-nums">{section.count}</span>
             )}
           </button>
-        ))}
-      {showRecords && showSections && <span className="mx-2 h-4 w-px shrink-0 bg-border" />}
-      {showRecords &&
-        openRefs.map((ref) => {
-          const record = findRecord(ws, ref);
-          if (!record) return null;
-          return (
-            <span key={ref} className={cn(tab(place.record === ref), "group/rt pr-1")}>
-              <button
-                type="button"
-                className="max-w-40 truncate outline-none"
-                onClick={() => go(`b/${block.id}/${record.section}/${ref}`, { keepTrail: true })}
-              >
-                {record.title}
-              </button>
-              <button
-                type="button"
-                aria-label={`Close ${record.title}`}
-                onClick={() => closeBlockTab(block.id, ref)}
-                className="grid size-4 place-items-center rounded opacity-50 hover:bg-muted hover:opacity-100"
-              >
-                <X className="size-3" />
-              </button>
-            </span>
-          );
-        })}
+        );
+      })}
     </nav>
   );
 }
@@ -332,7 +337,7 @@ function BlockPage({ place }: { place: Extract<Place, { kind: "block" }> }) {
   if (block.kind === "external") {
     return (
       <Guard name={`external-${block.id}`}>
-        <ExternalFrame block={block} />
+        <ExternalPage block={block} />
       </Guard>
     );
   }
@@ -364,11 +369,17 @@ function BlockPage({ place }: { place: Extract<Place, { kind: "block" }> }) {
 function Page() {
   const place = usePlace();
   const settingsOpen = useProto((s) => s.settings !== null);
-  const settingsLayout = useTweak("settings");
-  if (settingsOpen && settingsLayout === "page") {
+  if (settingsOpen) {
     return (
       <Guard name="settings">
-        <Settings layout="page" />
+        <Settings />
+      </Guard>
+    );
+  }
+  if (place.kind === "start") {
+    return (
+      <Guard name="start">
+        <StartPage />
       </Guard>
     );
   }
@@ -389,17 +400,15 @@ function Page() {
   return <BlockPage place={place} />;
 }
 
-// ---------------------------------------------------------------- peek and dock
+// ---------------------------------------------------------------- peek
 
 function Peek() {
   const ref = useProto((s) => s.peek);
   const ws = useProto((s) => s.ws);
-  const place = usePlace();
-  const recordMode = useTweak("record");
+  const recordMode = useOpenIn();
   const device = useDevice();
   if (!ref) return null;
   const record = findRecord(ws, ref);
-  const sameBlock = place.kind === "block" && record?.block === place.block;
   const view = (mode: "peek" | "modal") => (
     <Guard name={`peek-${ref}`}>
       <RecordView recordRef={ref} mode={mode} />
@@ -419,7 +428,7 @@ function Peek() {
       </Sheet>
     );
   }
-  if (recordMode === "modal" && sameBlock) {
+  if (recordMode === "modal") {
     return (
       <Dialog open onOpenChange={(open) => !open && closePeek()}>
         <DialogContent
@@ -442,25 +451,12 @@ function Peek() {
   );
 }
 
-function Dock() {
-  const aside = useTweak("aside");
-  const device = useDevice();
-  const peeking = useProto((s) => s.peek !== null);
-  if (aside !== "activity" || device !== "desktop" || peeking) return null;
-  return (
-    <aside aria-label="Activity" className="flex w-72 shrink-0 flex-col border-l bg-background">
-      <Guard name="activity-dock">
-        <ActivityDock />
-      </Guard>
-    </aside>
-  );
-}
-
 // ---------------------------------------------------------------- content
 
 export function Content({
   sections = "page",
   tabs = true,
+  history = true,
   leading,
   trailing,
   className,
@@ -469,13 +465,15 @@ export function Content({
   sections?: "page" | "shell";
   /** Pass false when your shell draws the workspace-wide tab strip in its own chrome. */
   tabs?: boolean;
+  /** Pass false when your shell draws Back and Forward (`HistoryButtons`) in its own chrome. */
+  history?: boolean;
   leading?: ReactNode;
   trailing?: ReactNode;
   className?: string;
 }) {
   const showTabs = useProto((s) => tabsMode(s) === "workspace") && tabs;
   return (
-    <SlotsContext.Provider value={{ sections, leading, trailing }}>
+    <SlotsContext.Provider value={{ sections, history, leading, trailing }}>
       <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col bg-background", className)}>
         {showTabs && <TabStrip />}
         <div className="flex min-h-0 flex-1">
@@ -483,7 +481,6 @@ export function Content({
             <Page />
           </main>
           <Peek />
-          <Dock />
         </div>
       </div>
     </SlotsContext.Provider>

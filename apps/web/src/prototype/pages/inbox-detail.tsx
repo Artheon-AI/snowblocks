@@ -113,7 +113,7 @@ function Detail({
               variant="outline"
               size="sm"
               className="shrink-0"
-              onClick={() => openRecord(record.ref, { force: "go" })}
+              onClick={() => openRecord(record.ref, { force: "page" })}
             >
               Open in {recordBlock.name}
               <ArrowRight data-icon="inline-end" />

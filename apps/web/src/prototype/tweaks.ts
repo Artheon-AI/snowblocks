@@ -13,6 +13,8 @@ export type TweakDef = {
   shells?: ShellId[];
   /** Hidden in these shells because the shell already decides it. */
   notIn?: ShellId[];
+  /** Kept out of the tweaks panel: the app itself offers this choice to the person. */
+  hidden?: boolean;
 };
 
 export type ShellMeta = {
@@ -35,7 +37,7 @@ export const SHELLS: ShellMeta[] = [
     id: "rail",
     name: "Rail and panel",
     like: "Discord, Slack",
-    idea: "A thin rail picks the workspace or block. A panel next to it lists what is inside.",
+    idea: "A thin rail picks the block. A panel next to it lists what is inside.",
   },
   {
     id: "tabbed",
@@ -44,36 +46,38 @@ export const SHELLS: ShellMeta[] = [
     idea: "Everything you open is a tab. Tabs stay put while you move between blocks.",
   },
   {
-    id: "topbar",
-    name: "Top bar",
-    like: "HubSpot, HighLevel",
-    idea: "Blocks run across the top. The whole width below belongs to the block.",
+    id: "grid",
+    name: "Block grid",
+    like: "the Sidebar shell, with a home-screen grid",
+    idea: "The sidebar keeps its ordinary rows. Blocks sit under them as a grid of square tiles.",
   },
   {
-    id: "launcher",
-    name: "Launcher",
-    like: "Odoo, iPad home screen",
-    idea: "Home is a grid of blocks. Inside a block the shell almost disappears.",
+    id: "shelf",
+    name: "Shelf",
+    like: "Arc favourites, a phone dock",
+    idea: "A shelf of block tiles switches block. The rest of the sidebar belongs to the open block.",
   },
   {
-    id: "queue",
-    name: "Queue first",
-    like: "Superhuman, Linear Inbox",
-    idea: "The day is one queue of things that need you. Blocks are where the queue takes you.",
+    id: "tiles",
+    name: "Live tiles",
+    like: "phone widgets, a bento grid",
+    idea: "Each block tile carries one number that matters, so the sidebar doubles as a status board.",
   },
   {
-    id: "dock",
-    name: "Dock",
-    like: "macOS Dock, Arc, Raycast",
-    idea: "Content fills the window. A small floating dock and the keyboard do the navigating.",
+    id: "header",
+    name: "Header and grid",
+    like: "Slack and Notion on desktop",
+    idea: "A header across the top holds workspace, history, search and tabs. The sidebar is only blocks.",
   },
 ];
+
+const TILE_SHELLS: ShellId[] = ["grid", "shelf", "tiles", "header"];
 
 export const TWEAKS: TweakDef[] = [
   // ---- This shell ----
   {
     id: "sb-sections",
-    label: "Block sections",
+    label: "Block pages",
     hint: "Where Companies, People, Deals live.",
     group: "shell",
     shells: ["sidebar"],
@@ -84,17 +88,6 @@ export const TWEAKS: TweakDef[] = [
     ],
   },
   {
-    id: "sb-frame",
-    label: "Content frame",
-    group: "shell",
-    shells: ["sidebar"],
-    options: [
-      { value: "inset", label: "Inset panel" },
-      { value: "flush", label: "Flush" },
-      { value: "floating", label: "Floating sidebar" },
-    ],
-  },
-  {
     id: "sb-groups",
     label: "Blocks",
     group: "shell",
@@ -102,17 +95,6 @@ export const TWEAKS: TweakDef[] = [
     options: [
       { value: "grouped", label: "In groups" },
       { value: "flat", label: "One list" },
-    ],
-  },
-  {
-    id: "rail-shows",
-    label: "The rail holds",
-    hint: "Blocks like Slack, or workspaces like Discord.",
-    group: "shell",
-    shells: ["rail"],
-    options: [
-      { value: "blocks", label: "Blocks" },
-      { value: "workspaces", label: "Workspaces" },
     ],
   },
   {
@@ -167,160 +149,109 @@ export const TWEAKS: TweakDef[] = [
       { value: "on", label: "Two panes" },
     ],
   },
+
+  // ---- The four shells that show blocks as tiles ----
   {
-    id: "top-sections",
-    label: "Block sections",
+    id: "tile-labels",
+    label: "Tile labels",
     group: "shell",
-    shells: ["topbar"],
+    shells: TILE_SHELLS,
     options: [
-      { value: "row", label: "Second row" },
-      { value: "menu", label: "Dropdown menus" },
-      { value: "side", label: "Column in the page" },
+      { value: "on", label: "Icon and name" },
+      { value: "off", label: "Icon only" },
     ],
   },
   {
-    id: "top-blocks",
-    label: "Blocks in the bar",
-    hint: "A workspace can hold more blocks than the bar can.",
+    id: "tile-look",
+    label: "Tile look",
     group: "shell",
-    shells: ["topbar"],
+    shells: ["grid", "shelf", "header"],
     options: [
-      { value: "fit", label: "As many as fit, then More" },
-      { value: "groups", label: "Groups as menus" },
+      { value: "soft", label: "Tinted icon" },
+      { value: "card", label: "Outlined card" },
     ],
   },
   {
-    id: "top-width",
-    label: "Content width",
+    id: "grid-cols",
+    label: "Columns",
     group: "shell",
-    shells: ["topbar"],
+    shells: ["grid", "header"],
     options: [
-      { value: "full", label: "Full width" },
-      { value: "center", label: "Centred" },
+      { value: "2", label: "Two" },
+      { value: "3", label: "Three" },
     ],
   },
   {
-    id: "launch-home",
-    label: "Launcher",
+    id: "grid-groups",
+    label: "Grouping",
+    hint: "How a dozen blocks stay findable.",
     group: "shell",
-    shells: ["launcher"],
+    shells: ["grid", "header"],
     options: [
-      { value: "icons", label: "Icon grid" },
-      { value: "cards", label: "Live cards" },
+      { value: "sections", label: "Sections" },
+      { value: "none", label: "One grid" },
+      { value: "dividers", label: "Dividers" },
+      { value: "folders", label: "Folders" },
+      { value: "pinned", label: "Favourites, then all" },
     ],
   },
   {
-    id: "launch-switch",
-    label: "Moving between blocks",
+    id: "tile-pages",
+    label: "Block pages",
+    hint: "Where Companies, People, Deals live once a tile is open.",
     group: "shell",
-    shells: ["launcher"],
+    shells: ["grid", "tiles", "header"],
     options: [
-      { value: "grid", label: "Grid button" },
-      { value: "strip", label: "Strip of recent blocks" },
+      { value: "below", label: "Under the grid" },
+      { value: "panel", label: "Second column" },
+      { value: "tabs", label: "Tabs above content" },
+      { value: "drill", label: "Sidebar drills in" },
+      { value: "flyout", label: "Menu from the tile" },
     ],
   },
   {
-    id: "queue-panes",
-    label: "Panes",
+    id: "shelf-side",
+    label: "Shelf position",
     group: "shell",
-    shells: ["queue"],
+    shells: ["shelf"],
     options: [
-      { value: "three", label: "Queue, item, context" },
-      { value: "two", label: "Queue and item" },
-    ],
-  },
-  {
-    id: "queue-order",
-    label: "Queue order",
-    group: "shell",
-    shells: ["queue"],
-    options: [
-      { value: "priority", label: "What needs you first" },
-      { value: "block", label: "Grouped by block" },
-      { value: "time", label: "Newest first" },
-    ],
-  },
-  {
-    id: "dock-side",
-    label: "Dock position",
-    group: "shell",
-    shells: ["dock"],
-    options: [
+      { value: "top", label: "Top" },
       { value: "bottom", label: "Bottom" },
-      { value: "left", label: "Left" },
-    ],
-  },
-  {
-    id: "dock-style",
-    label: "Dock items",
-    group: "shell",
-    shells: ["dock"],
-    options: [
-      { value: "icons", label: "Icons" },
-      { value: "labels", label: "Icons and labels" },
     ],
   },
 
   // ---- Navigation, shared by every shell ----
-  {
-    id: "ws-switch",
-    label: "Workspace switcher",
-    group: "navigation",
-    options: [
-      { value: "menu", label: "Menu" },
-      { value: "rail", label: "Rail" },
-      { value: "strip", label: "Strip on top" },
-    ],
-  },
-  {
-    id: "ws-cue",
-    label: "Which workspace am I in",
-    hint: "Two workspaces here both have a block called CRM.",
-    group: "navigation",
-    options: [
-      { value: "avatar", label: "Avatar and name" },
-      { value: "tint", label: "Tinted chrome" },
-    ],
-  },
   {
     id: "tabs",
     label: "Tabs for open work",
     group: "navigation",
     notIn: ["tabbed"],
     options: [
-      { value: "off", label: "None" },
-      { value: "block", label: "Records in a block" },
       { value: "workspace", label: "Anything" },
+      { value: "off", label: "None" },
     ],
   },
   {
-    id: "record",
-    label: "A record opens as",
+    id: "history",
+    label: "Back and forward",
+    hint: "Like a browser or Notion: step through where you have been.",
     group: "navigation",
+    options: [
+      { value: "header", label: "Everywhere" },
+      { value: "peek", label: "Only in the peek" },
+      { value: "off", label: "None" },
+    ],
+  },
+  {
+    // Not a prototype choice: the person sets this themselves, on a peek or in Settings.
+    id: "record",
+    label: "A record opens in",
+    group: "navigation",
+    hidden: true,
     options: [
       { value: "peek", label: "Side peek" },
+      { value: "modal", label: "Centre peek" },
       { value: "page", label: "Full page" },
-      { value: "modal", label: "Dialog" },
-    ],
-  },
-  {
-    id: "xlink",
-    label: "A link into another block",
-    hint: "For example a company in CRM opened from Leads.",
-    group: "navigation",
-    options: [
-      { value: "peek", label: "Peek in place" },
-      { value: "go", label: "Go to that block" },
-    ],
-  },
-  {
-    id: "aside",
-    label: "Right dock",
-    hint: "What people, the agent and automations did.",
-    group: "navigation",
-    options: [
-      { value: "off", label: "Off" },
-      { value: "activity", label: "Activity" },
     ],
   },
 
@@ -330,51 +261,45 @@ export const TWEAKS: TweakDef[] = [
     label: "Home",
     group: "pages",
     options: [
-      { value: "brief", label: "Briefing" },
-      { value: "widgets", label: "Block cards" },
-      { value: "timeline", label: "Timeline" },
+      { value: "cards", label: "Block cards" },
+      { value: "dashboard", label: "Numbers" },
+      { value: "today", label: "Today" },
+      { value: "recent", label: "Recents" },
+      { value: "feed", label: "What changed" },
     ],
   },
   {
-    id: "inbox",
-    label: "Inbox",
+    id: "settings-nav",
+    label: "Settings navigation",
+    hint: "You, this workspace and the instance: how they share one place.",
     group: "pages",
     options: [
-      { value: "split", label: "List and detail" },
-      { value: "drawer", label: "List with drawer" },
-      { value: "focus", label: "One at a time" },
+      { value: "grouped", label: "One list, grouped" },
+      { value: "scopes", label: "Scope switch" },
+      { value: "index", label: "Index of cards" },
+      { value: "split", label: "Separate entries" },
     ],
   },
   {
-    id: "settings",
-    label: "Settings",
+    id: "settings-form",
+    label: "Settings page layout",
     group: "pages",
     options: [
-      { value: "mode", label: "Takes over" },
-      { value: "page", label: "Page in the shell" },
-      { value: "dialog", label: "Dialog" },
+      { value: "rows", label: "Rows" },
+      { value: "cards", label: "Cards" },
+      { value: "split", label: "Label and field columns" },
     ],
   },
   {
-    id: "external",
-    label: "An external block opens",
-    hint: "Decided: outside. Inside is simulated for comparison.",
+    id: "onboarding",
+    label: "Get started",
+    hint: "Where the first-run checklist lives after the workspace is named.",
     group: "pages",
     options: [
-      { value: "outside", label: "Outside" },
-      { value: "inside", label: "Inside (simulated)" },
-    ],
-  },
-  {
-    id: "setup",
-    label: "First-run setup",
-    group: "pages",
-    options: [
-      { value: "wizard", label: "Wizard" },
-      { value: "checklist", label: "Checklist" },
-      { value: "onepage", label: "One page" },
-      { value: "agent", label: "Agent first" },
-      { value: "templates", label: "Templates" },
+      { value: "page", label: "Page above Home" },
+      { value: "home", label: "Card on Home" },
+      { value: "widget", label: "Card in the sidebar" },
+      { value: "steps", label: "Guided steps first" },
     ],
   },
 
@@ -451,6 +376,7 @@ export function setTweak(id: string, value: string): void {
 export function tweaksFor(shell: ShellId): TweakDef[] {
   return TWEAKS.filter(
     (tweak) =>
+      tweak.hidden !== true &&
       (tweak.shells === undefined || tweak.shells.includes(shell)) &&
       !(tweak.notIn ?? []).includes(shell),
   );

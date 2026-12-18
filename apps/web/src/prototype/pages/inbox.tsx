@@ -116,7 +116,7 @@ export default function InboxPage() {
   const select = (id: string) => {
     keep(id);
     markRead(id);
-    go(`inbox/${id}`, { keepTrail: true });
+    go(`inbox/${id}`);
   };
   const setFilter = (next: InboxFilter) => {
     setKept(selectedId ? [selectedId] : []);
@@ -717,7 +717,7 @@ function DrawerLayout(props: LayoutProps) {
   useEffect(() => {
     if (!selectedId || busy) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.defaultPrevented) go("inbox", { keepTrail: true });
+      if (event.key === "Escape" && !event.defaultPrevented) go("inbox");
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -742,7 +742,7 @@ function DrawerLayout(props: LayoutProps) {
                     size="icon-sm"
                     className="ml-auto"
                     aria-label="Close"
-                    onClick={() => go("inbox", { keepTrail: true })}
+                    onClick={() => go("inbox")}
                   />
                 }
               >
@@ -779,7 +779,7 @@ function PhoneLayout({ filters, ...props }: LayoutProps & { filters: ReactNode }
   return (
     <>
       <div className="flex h-11 shrink-0 items-center gap-2 border-b px-2">
-        <Button variant="ghost" size="sm" onClick={() => go("inbox", { keepTrail: true })}>
+        <Button variant="ghost" size="sm" onClick={() => go("inbox")}>
           <ArrowLeft data-icon="inline-start" />
           Inbox
         </Button>
@@ -816,7 +816,7 @@ function FocusLayout({ list, selectedId, phone }: LayoutProps & { phone: boolean
   const show = (id: string) => {
     setDone(false);
     markRead(id);
-    go(`inbox/${id}`, { keepTrail: true });
+    go(`inbox/${id}`);
   };
   const forward = () => {
     const next = queue[index + 1];

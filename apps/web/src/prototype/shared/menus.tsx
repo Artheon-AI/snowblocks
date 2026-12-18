@@ -256,7 +256,7 @@ export function CommandPalette() {
                 <CommandItem
                   key={record.ref}
                   value={`${record.title} ${record.subtitle} ${record.type}`}
-                  onSelect={run(() => openRecord(record.ref))}
+                  onSelect={run(() => openRecord(record.ref, { reveal: true }))}
                 >
                   <BlockIcon block={block} />
                   <span className="truncate">{record.title}</span>
@@ -276,7 +276,7 @@ export function CommandPalette() {
                   value={`${record.title} ${other.name}`}
                   onSelect={run(() => {
                     switchWorkspace(other.id);
-                    if (store.get().ws === other.id) openRecord(record.ref, { force: "go" });
+                    if (store.get().ws === other.id) openRecord(record.ref, { reveal: true });
                   })}
                 >
                   <WorkspaceAvatar workspace={other} size="xs" />

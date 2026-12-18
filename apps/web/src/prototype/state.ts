@@ -2,19 +2,22 @@
 // combination of shell, tweaks and place is shareable and survives a reload.
 import { useSyncExternalStore } from "react";
 
-export const SHELL_IDS = [
-  "sidebar",
-  "rail",
-  "tabbed",
-  "topbar",
-  "launcher",
-  "queue",
-  "dock",
-] as const;
+export const SHELL_IDS = ["sidebar", "rail", "tabbed", "grid", "shelf", "tiles", "header"] as const;
 export type ShellId = (typeof SHELL_IDS)[number];
 
 export type Tab = { id: string; at: string };
-export type TrailEntry = { ws: string; at: string; label: string };
+
+/** First-run onboarding ("Get started"). See pages/start-model.ts. */
+export type StartState = {
+  /** Workspace name typed on the first screen, or null while that screen is still showing. */
+  named: string | null;
+  /** Ids of the steps the person has completed. */
+  done: string[];
+  /** How the person put the checklist away, or null while it is still showing. */
+  closed: "finished" | "skipped" | null;
+  /** Brought back from Settings after it was put away. */
+  reopened: boolean;
+};
 
 export type ProtoState = {
   shell: ShellId;
@@ -22,7 +25,7 @@ export type ProtoState = {
   ws: string;
   /** Current place inside the workspace, see `parseAt` in nav.ts. */
   at: string;
-  /** Record shown over the current place (side peek or dialog), as "type:id". */
+  /** Record shown over the current place (side peek or centre peek), as "type:id". */
   peek: string | null;
   /** Open settings page as "scope/page", or null when settings is closed. */
   settings: string | null;
@@ -36,13 +39,17 @@ export type ProtoState = {
   lastAt: Record<string, string>;
   /** Last section visited in each block, keyed "ws:block". */
   lastSection: Record<string, string>;
-  /** Places to go back to after following a link into another block. */
-  trail: TrailEntry[];
+  /** Records seen earlier in the open peek, and those Back has stepped away from. */
+  peekBack: string[];
+  peekAhead: string[];
+  /** Where the person stands in this tab's history, for the Back and Forward buttons. */
+  histIndex: number;
+  histLength: number;
+  /** First-run onboarding, by workspace id. */
+  start: Record<string, StartState>;
   /** Workspace-wide tabs, by workspace id. */
   tabs: Record<string, Tab[]>;
   activeTab: Record<string, string>;
-  /** Records open as tabs inside a block, keyed "ws:block". */
-  blockTabs: Record<string, string[]>;
   /** Inbox items read or resolved in this session. */
   inboxRead: string[];
   inboxResolved: Record<string, string>;
@@ -73,10 +80,13 @@ function initialState(): ProtoState {
     tweaks: {},
     lastAt: { advisory: "b/crm/companies" },
     lastSection: {},
-    trail: [],
+    peekBack: [],
+    peekAhead: [],
+    histIndex: 0,
+    histLength: 1,
+    start: {},
     tabs: {},
     activeTab: {},
-    blockTabs: {},
     inboxRead: [],
     inboxResolved: {},
     simulatedArrivals: 0,
@@ -124,15 +134,29 @@ export type ProtoStore = {
   get: () => ProtoState;
   set: (update: Partial<ProtoState> | ((s: ProtoState) => Partial<ProtoState>)) => void;
   subscribe: (listener: Listener) => () => void;
+  /** Move through the history of the window that owns the store. */
+  step: (by: number) => void;
 };
 
 function createStore(): ProtoStore {
   let state = readUrl(initialState());
   const listeners = new Set<Listener>();
+  // Each history entry carries its position, so Back and Forward know whether they can move.
+  const positionOf = (value: unknown): number => {
+    const i = (value as { i?: unknown } | null)?.i;
+    return typeof i === "number" ? i : 0;
+  };
+  let index = positionOf(window.history.state);
+  let length = index + 1;
+  state = { ...state, histIndex: index, histLength: length };
   // The router patches the history instance; go through the prototype so it stays out of this.
-  const push = (url: string) => History.prototype.pushState.call(window.history, null, "", url);
+  const push = (url: string) => {
+    index += 1;
+    length = index + 1;
+    History.prototype.pushState.call(window.history, { i: index }, "", url);
+  };
   const replace = (url: string) =>
-    History.prototype.replaceState.call(window.history, null, "", url);
+    History.prototype.replaceState.call(window.history, { i: index }, "", url);
 
   const notify = () => {
     for (const listener of listeners) {
@@ -144,8 +168,16 @@ function createStore(): ProtoStore {
     }
   };
 
-  window.addEventListener("popstate", () => {
-    state = readUrl(state);
+  window.addEventListener("popstate", (event) => {
+    index = positionOf(event.state);
+    length = Math.max(length, index + 1);
+    state = {
+      ...readUrl(state),
+      histIndex: index,
+      histLength: length,
+      peekBack: [],
+      peekAhead: [],
+    };
     notify();
   });
 
@@ -160,8 +192,10 @@ function createStore(): ProtoStore {
         const moved =
           previous.ws !== state.ws ||
           previous.at !== state.at ||
-          previous.settings !== state.settings;
+          previous.settings !== state.settings ||
+          previous.peek !== state.peek;
         (moved ? push : replace)(`${window.location.pathname}${search}`);
+        state = { ...state, histIndex: index, histLength: length };
       }
       notify();
     },
@@ -169,6 +203,7 @@ function createStore(): ProtoStore {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
+    step: (by) => window.history.go(by),
   };
 }
 

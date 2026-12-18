@@ -1,6 +1,6 @@
 // PROTOTYPE ONLY. Shell 1, "Sidebar" (Linear, Attio).
 // One sidebar holds the workspace, the shell's own places (Home, Inbox), pins and every block.
-// Tweaks: where a block's sections sit, how the content is framed, grouped or flat blocks.
+// Tweaks: where a block's pages sit, grouped or flat blocks. The content is an inset panel.
 // Phone form: the sidebar becomes a drawer opened from the page header.
 import { ChevronRight, Home, Inbox, Pin, Plus, Search, Settings } from "lucide-react";
 import { useState, type CSSProperties } from "react";
@@ -26,6 +26,7 @@ import {
 import { Content } from "../shared/content";
 import { BlockIcon, OpensOutside } from "../shared/identity";
 import { UserMenu } from "../shared/menus";
+import { StartCard, StartItem } from "../shared/start";
 import { WorkspaceButton } from "../shared/workspace-menu";
 import { useProto } from "../state";
 import { useTweak } from "../tweaks";
@@ -57,15 +58,13 @@ import {
 const ROW = "text-[13px]";
 
 export default function SidebarShell() {
-  const frame = useTweak("sb-frame");
   const sections = useTweak("sb-sections");
   const phone = useDevice() === "phone";
-  const variant = frame === "floating" ? "floating" : frame === "inset" ? "inset" : "sidebar";
   const sectionsInShell = !phone && sections !== "tabs";
 
   return (
     <SidebarProvider style={{ "--sidebar-width": "15.25rem" } as CSSProperties}>
-      <Sidebar variant={variant} collapsible="icon">
+      <Sidebar variant="inset" collapsible="icon">
         <SidebarHeader>
           <WorkspaceSlot />
         </SidebarHeader>
@@ -75,16 +74,12 @@ export default function SidebarShell() {
           <Blocks nested={sections === "nested" || phone} />
         </SidebarContent>
         <SidebarFooter>
+          <StartCard />
           <Footer />
         </SidebarFooter>
         <SidebarRail />
       </Sidebar>
-      <SidebarInset
-        className={cn(
-          "min-h-0 min-w-0 overflow-hidden",
-          frame === "inset" && "md:shadow-none md:ring-1 md:ring-border",
-        )}
-      >
+      <SidebarInset className="min-h-0 min-w-0 overflow-hidden md:shadow-none md:ring-1 md:ring-border">
         <div className="flex min-h-0 flex-1">
           {sections === "panel" && !phone && <SectionPanel />}
           <Content
@@ -121,6 +116,7 @@ function ShellPlaces() {
               <Kbd className="ml-auto group-data-[collapsible=icon]:hidden">⌘K</Kbd>
             </SidebarMenuButton>
           </SidebarMenuItem>
+          <StartItem />
           <SidebarMenuItem>
             <SidebarMenuButton
               tooltip="Home"

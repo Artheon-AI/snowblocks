@@ -16,19 +16,17 @@ import {
   closePeek,
   closeSettings,
   go,
+  historyStep,
   observeSurface,
   openOverlay,
   openSettings,
   switchWorkspace,
   useDevice,
-  useWorkspace,
 } from "./nav";
 import { Guard } from "./shared/content";
 import { CommandPalette, ConnectionBanner } from "./shared/menus";
-import { WorkspaceRail, WorkspaceStrip } from "./shared/workspace-menu";
 import { isEmbedded, SHELL_IDS, store, useProto, type ShellId } from "./state";
 import { useTweak } from "./tweaks";
-import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 import { Toaster } from "./ui/sonner";
 import { TooltipProvider } from "./ui/tooltip";
 
@@ -36,13 +34,12 @@ const SHELL_COMPONENTS: Record<ShellId, LazyExoticComponent<ComponentType>> = {
   sidebar: lazy(() => import("./shells/sidebar")),
   rail: lazy(() => import("./shells/rail")),
   tabbed: lazy(() => import("./shells/tabbed")),
-  topbar: lazy(() => import("./shells/topbar")),
-  launcher: lazy(() => import("./shells/launcher")),
-  queue: lazy(() => import("./shells/queue")),
-  dock: lazy(() => import("./shells/dock")),
+  grid: lazy(() => import("./shells/grid")),
+  shelf: lazy(() => import("./shells/shelf")),
+  tiles: lazy(() => import("./shells/tiles")),
+  header: lazy(() => import("./shells/header")),
 };
 
-const Settings = lazy(() => import("./pages/settings"));
 const Setup = lazy(() => import("./pages/setup"));
 const Overlays = lazy(() => import("./pages/overlays"));
 
@@ -84,6 +81,12 @@ function usePrototypeKeys() {
         event.preventDefault();
         if (store.get().overlay === "palette") closeOverlay();
         else openOverlay("palette");
+        return;
+      }
+      // ⌘[ and ⌘] step through history, as in a browser or Notion.
+      if (command && (event.key === "[" || event.key === "]")) {
+        event.preventDefault();
+        if (store.get().tweaks.history !== "off") historyStep(event.key === "[" ? -1 : 1);
         return;
       }
       if (command && event.key === ",") {
@@ -154,29 +157,18 @@ function useAnnouncements() {
 /** The app as the person sees it. */
 function Surface({ fill = false }: { fill?: boolean }) {
   const shell = useProto((s) => s.shell);
-  const settings = useProto((s) => s.settings);
   const overlay = useProto((s) => s.overlay);
   const theme = useTweak("theme");
-  const cue = useTweak("ws-cue");
-  const switcher = useTweak("ws-switch");
-  const settingsLayout = useTweak("settings");
-  const device = useDevice();
-  const { workspace } = useWorkspace();
   useAnnouncements();
 
   useEffect(() => {
-    const root = document.documentElement;
-    root.classList.toggle("dark", theme === "dark");
-    root.dataset.wsCue = cue;
-    root.style.setProperty("--ws-hue", String(workspace.hue));
-  }, [theme, cue, workspace.hue]);
+    document.documentElement.classList.toggle("dark", theme === "dark");
+  }, [theme]);
 
   const surface = useRef<HTMLDivElement>(null);
   useEffect(() => (surface.current ? observeSurface(surface.current) : undefined), []);
 
   const Shell = SHELL_COMPONENTS[shell];
-  const takeover = settings !== null && settingsLayout === "mode";
-  const phone = device === "phone";
 
   return (
     <TooltipProvider delay={350}>
@@ -188,38 +180,19 @@ function Surface({ fill = false }: { fill?: boolean }) {
         )}
       >
         <ConnectionBanner />
-        {switcher === "strip" && !phone && <WorkspaceStrip />}
-        <div className="flex min-h-0 flex-1">
-          {switcher === "rail" && !phone && shell !== "rail" && <WorkspaceRail />}
-          <div className="relative flex min-w-0 flex-1 flex-col">
-            {overlay === "setup" ? (
-              <Guard name="setup">
-                <Setup />
-              </Guard>
-            ) : takeover ? (
-              <Guard name="settings-mode">
-                <Settings layout="mode" />
-              </Guard>
-            ) : (
-              <Guard name={shell}>
-                <Shell />
-              </Guard>
-            )}
-          </div>
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+          {overlay === "setup" ? (
+            <Guard name="setup">
+              <Setup />
+            </Guard>
+          ) : (
+            <Guard name={shell}>
+              <Shell />
+            </Guard>
+          )}
         </div>
       </div>
       <CommandPalette />
-      <Dialog
-        open={settings !== null && settingsLayout === "dialog"}
-        onOpenChange={(open) => !open && closeSettings()}
-      >
-        <DialogContent className="flex h-[min(86dvh,46rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-5xl">
-          <DialogTitle className="sr-only">Settings</DialogTitle>
-          <Guard name="settings-dialog">
-            <Settings layout="dialog" />
-          </Guard>
-        </DialogContent>
-      </Dialog>
       <Guard name="overlays" quiet>
         <Overlays />
       </Guard>

@@ -145,18 +145,7 @@
   --info: oklch(0.72 0.13 250);
 }
 
-/* "Tinted chrome" tweak: the navigation surface takes a little of the workspace hue. */
-[data-ws-cue="tint"] {
-  --sidebar: oklch(0.965 0.018 var(--ws-hue));
-  --sidebar-accent: oklch(0.925 0.028 var(--ws-hue));
-  --sidebar-border: oklch(0.9 0.02 var(--ws-hue));
-}
-.dark[data-ws-cue="tint"],
-.dark [data-ws-cue="tint"] {
-  --sidebar: oklch(0.2 0.025 var(--ws-hue));
-  --sidebar-accent: oklch(0.28 0.035 var(--ws-hue));
-  --sidebar-border: oklch(0.3 0.03 var(--ws-hue));
-}
+
 
 @theme inline {
   --radius-sm: calc(var(--radius) - 4px);

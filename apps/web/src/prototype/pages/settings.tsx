@@ -349,7 +349,7 @@ function PageView({ nav, className }: { nav: Nav; className?: string }) {
 
 // ---------------------------------------------------------------- frames
 
-export default function Settings({ layout }: { layout: "mode" | "page" | "dialog" }) {
+export default function Settings({ layout = "page" }: { layout?: "mode" | "page" | "dialog" }) {
   const nav = useSettingsNav();
   const phone = useDevice() === "phone";
   if (phone) return <PhoneFrame layout={layout} nav={nav} />;

@@ -200,7 +200,7 @@ Snowblocks uses a virtual Cargo workspace ([Cargo.toml](Cargo.toml), Rust 2024, 
 - `apps/desktop` — thin Tauri desktop host (`snowblocks-desktop`) bundling `apps/web/dist`. Portable checks verify its manifest and lockfile without compiling the native target.
 - `packages/api-client` — OpenAPI contract and shared typed TypeScript client (`@snowblocks/api-client`).
 - `crates/local` — shared Rust listener settings, loopback validation and tracing configuration.
-- `blocks/<name>/core` and `blocks/<name>/web` *(added with each official block)* — each future official block keeps its Rust crate (`core`) and React/TypeScript package (`web`) together as sibling packages, independent of sibling block implementations. Add Cargo and Bun workspace members when the first matching package is created.
+- `blocks/<name>/core` and `blocks/<name>/web` *(added with each native block)* — each future native block keeps its Rust crate (`core`) and React/TypeScript package (`web`) together as sibling packages, independent of sibling block implementations. Add Cargo and Bun workspace members when the first matching package is created.
 
 ## Research
 

@@ -4,8 +4,16 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { ACTIVITY, AGENT, findRecord, INSTANCES, ME, WORKSPACES, type Instance } from "../data";
-import { openOverlay, openSettings, useBlocks, useWorkspace, workspaceOf } from "../nav";
+import {
+  openOverlay,
+  openSettings,
+  setExternalDirect,
+  useBlocks,
+  useWorkspace,
+  workspaceOf,
+} from "../nav";
 import { ActorAvatar, BlockIcon, WorkspaceAvatar } from "../shared/identity";
+import { useProto } from "../state";
 import { setTweak, useTweak } from "../tweaks";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -129,6 +137,7 @@ export function ProfilePage() {
 
 export function PreferencesPage() {
   const theme = useTweak("theme");
+  const externalDirect = useProto((s) => s.externalDirect);
   return (
     <>
       <Section title="Appearance">
@@ -180,6 +189,18 @@ export function PreferencesPage() {
                 { value: "inbox", label: "Inbox" },
                 { value: "resume", label: "Where I left off" },
               ]}
+            />
+          </SettingRow>
+          <SettingRow
+            inline
+            id="pref-external-direct"
+            label="Open external blocks straight away"
+            description="A click on Stripe or Notion in the rail opens the app at once. When this is off, the click selects the block and you open the app from its page."
+          >
+            <Switch
+              id="pref-external-direct"
+              checked={externalDirect}
+              onCheckedChange={(next) => setExternalDirect(next)}
             />
           </SettingRow>
           <SettingRow

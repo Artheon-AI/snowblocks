@@ -1,101 +1,133 @@
-// PROTOTYPE ONLY. Home: the place Discord gives to direct messages. It keeps the frame and
-// changes what is in it. Five views of the workspace (block cards, numbers, today, recents,
-// what changed) sit as tabs beside the title, the way Online, All and Pending do on Discord's
-// Friends page, or one of them is the whole page ("home-shape"). A panel on the right shows what
-// is happening now, in place of Discord's Active Now. Empty workspaces show HomeFirst.
-import { Home } from "lucide-react";
+// PROTOTYPE ONLY. Home: a place of its own, the way direct messages are in Discord. It has no
+// page list. Its header is the workspace's name and opens the workspace switcher, and the page
+// stays quiet because an agent is going to live here later. "home" picks one of eight ways to
+// fill it (home-views.tsx). The numbers and the activity feed of earlier rounds are either gone
+// or one tab away ("home-tabs"). An empty workspace shows HomeFirst.
+import { ChevronDown, Home } from "lucide-react";
 import { useState } from "react";
 
 import { cn } from "@/lib/utils";
 
-import { AGENT } from "../data";
-import { openRecord, useActivity, useBlocks, useDevice, useOnline } from "../nav";
+import { useBlocks, useWorkspace } from "../nav";
 import { PageHeader } from "../shared/content";
-import { ActorAvatar } from "../shared/identity";
+import { WorkspaceAvatar } from "../shared/identity";
+import { StartHomeCard } from "../shared/start";
+import { WorkspaceMenu } from "../shared/workspace-menu";
 import { useTweak } from "../tweaks";
-import HomeCards from "./home-cards";
 import HomeDashboard from "./home-dashboard";
 import HomeFeed from "./home-feed";
 import HomeFirst from "./home-first";
-import HomeRecent from "./home-recent";
-import HomeToday from "./home-today";
+import {
+  HomeActive,
+  HomeAsk,
+  HomeBlank,
+  HomeBlocks,
+  HomeLine,
+  HomeRecents,
+  HomeSearch,
+  HomeWork,
+} from "./home-views";
+import { useStart } from "./start-model";
 
-const VIEWS = [
-  { id: "cards", label: "Blocks" },
-  { id: "dashboard", label: "Numbers" },
-  { id: "today", label: "Today" },
-  { id: "recent", label: "Recents" },
-  { id: "feed", label: "What changed" },
+const TABS = [
+  { id: "home", label: "Home" },
+  { id: "numbers", label: "Numbers" },
+  { id: "activity", label: "Activity" },
 ] as const;
-
-type ViewId = (typeof VIEWS)[number]["id"];
+type TabId = (typeof TABS)[number]["id"];
 
 export default function HomePage() {
-  const opensOn = useTweak("home");
-  const tabbed = useTweak("home-shape") !== "one";
-  const aside = useTweak("home-aside") !== "off";
+  const view = useTweak("home");
+  const tabbed = useTweak("home-tabs") === "on";
+  // With sessions listed, the workspace switcher heads that list, as it would a block's pages.
+  const listed = useTweak("home-list") === "sessions";
+  const onboarding = useTweak("onboarding");
   const blocks = useBlocks();
-  const phone = useDevice() === "phone";
-  // A tab picked by hand holds until the "Home opens on" tweak names another.
-  const [picked, setPicked] = useState<{ view: ViewId; under: string } | null>(null);
-  const start = VIEWS.some((entry) => entry.id === opensOn) ? (opensOn as ViewId) : "cards";
-  const view = tabbed && picked?.under === opensOn ? picked.view : start;
+  const start = useStart();
+  const [picked, setPicked] = useState<TabId>("home");
   const empty = blocks.length === 0;
+  const tab = tabbed && !empty ? picked : "home";
+  // "On Home": the checklist is Home until it is finished or skipped.
+  const checklist = start.showing && onboarding === "home";
 
   return (
     <>
       <PageHeader
-        title="Home"
-        icon={<Home className="size-4 shrink-0 text-muted-foreground" />}
+        title={listed ? "Home" : <span className="sr-only">Home</span>}
+        icon={listed ? <Home className="size-4 shrink-0 text-muted-foreground" /> : undefined}
         inline={
-          tabbed && !empty && !phone ? (
-            <ViewTabs view={view} onPick={(next) => setPicked({ view: next, under: opensOn })} />
-          ) : undefined
-        }
-        below={
-          tabbed && !empty && phone ? (
-            <div className="overflow-x-auto px-3 pb-2 no-scrollbar">
-              <ViewTabs view={view} onPick={(next) => setPicked({ view: next, under: opensOn })} />
-            </div>
-          ) : undefined
+          <>
+            {!listed && <WorkspaceTitle />}
+            {tabbed && !empty && <Tabs tab={tab} onPick={setPicked} />}
+          </>
         }
       />
-      <div className="@container/home flex min-h-0 flex-1">
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          {empty ? (
-            <HomeFirst />
-          ) : view === "dashboard" ? (
-            <HomeDashboard />
-          ) : view === "today" ? (
-            <HomeToday />
-          ) : view === "recent" ? (
-            <HomeRecent />
-          ) : view === "feed" ? (
-            <HomeFeed />
-          ) : (
-            <HomeCards />
-          )}
-        </div>
-        {aside && !empty && <HappeningNow />}
+      <div className="flex min-h-0 flex-1 flex-col">
+        {checklist ? (
+          <Checklist />
+        ) : empty ? (
+          <HomeFirst />
+        ) : tab === "numbers" ? (
+          <HomeDashboard />
+        ) : tab === "activity" ? (
+          <HomeFeed />
+        ) : view === "search" ? (
+          <HomeSearch />
+        ) : view === "blank" ? (
+          <HomeBlank />
+        ) : view === "ask" ? (
+          <HomeAsk />
+        ) : view === "recents" ? (
+          <HomeRecents />
+        ) : view === "work" ? (
+          <HomeWork />
+        ) : view === "active" ? (
+          <HomeActive />
+        ) : view === "blocks" ? (
+          <HomeBlocks />
+        ) : (
+          <HomeLine />
+        )}
       </div>
     </>
   );
 }
 
-function ViewTabs({ view, onPick }: { view: ViewId; onPick: (view: ViewId) => void }) {
+/** Discord's server header, on Home's own page: the workspace's name opens the switcher. */
+function WorkspaceTitle() {
+  const { workspace } = useWorkspace();
   return (
-    <div role="tablist" aria-label="Home views" className="ml-2 flex shrink-0 items-center gap-0.5">
-      <span aria-hidden className="mr-2 h-4 w-px bg-border" />
-      {VIEWS.map((entry) => (
+    <WorkspaceMenu
+      alignOffset={-4}
+      trigger={
+        <button
+          type="button"
+          aria-label={`${workspace.name}, switch workspace`}
+          className="-ml-1.5 flex h-8 min-w-0 items-center gap-2 rounded-md px-1.5 text-[15px] font-semibold outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-muted"
+        >
+          <WorkspaceAvatar workspace={workspace} size="sm" />
+          <span className="truncate">{workspace.name}</span>
+          <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
+        </button>
+      }
+    />
+  );
+}
+
+function Tabs({ tab, onPick }: { tab: TabId; onPick: (tab: TabId) => void }) {
+  return (
+    <div role="tablist" aria-label="Home views" className="flex shrink-0 items-center gap-0.5">
+      <span aria-hidden className="mx-2 h-4 w-px bg-border" />
+      {TABS.map((entry) => (
         <button
           key={entry.id}
           type="button"
           role="tab"
-          aria-selected={view === entry.id}
+          aria-selected={tab === entry.id}
           onClick={() => onPick(entry.id)}
           className={cn(
             "h-7 shrink-0 rounded-md px-2 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring",
-            view === entry.id
+            tab === entry.id
               ? "bg-muted font-medium text-foreground"
               : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
           )}
@@ -107,63 +139,15 @@ function ViewTabs({ view, onPick }: { view: ViewId; onPick: (view: ViewId) => vo
   );
 }
 
-/** Discord's Active Now, pointed at work: the agent, the automations and the team, live. */
-function HappeningNow() {
-  const activity = useActivity().slice(0, 7);
-  const online = useOnline();
+function Checklist() {
   return (
-    <aside
-      aria-label="Happening now"
-      className="hidden w-72 shrink-0 flex-col gap-4 overflow-y-auto border-l px-4 py-5 @5xl/home:flex"
-    >
-      <h2 className="text-sm font-semibold">Happening now</h2>
-      <div className="flex items-start gap-2.5 rounded-lg border p-3">
-        <ActorAvatar who={{ type: "agent", name: AGENT.name }} />
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <span className="flex items-center gap-1.5 text-[13px] font-medium">
-            {AGENT.name}
-            <span
-              aria-hidden
-              className={cn("size-1.5 rounded-full", online ? "bg-success" : "bg-muted-foreground")}
-            />
-          </span>
-          <span className="text-xs text-muted-foreground">
-            Your agent, connected through Snowblocks MCP. Active {AGENT.lastSeen}.
-          </span>
-        </div>
+    <div className="min-h-0 flex-1 overflow-y-auto">
+      <div
+        className="mx-auto flex w-full max-w-[44rem] flex-col px-5 pt-8 sm:px-8"
+        style={{ paddingBottom: "calc(var(--corner, 0px) + 2.5rem)" }}
+      >
+        <StartHomeCard />
       </div>
-      {activity.length === 0 ? (
-        <div className="flex flex-col gap-1 rounded-lg border border-dashed p-3 text-center">
-          <span className="text-[13px] font-medium">It is quiet for now</span>
-          <span className="text-xs text-muted-foreground">
-            When your agent, an automation or a teammate changes something, it shows here.
-          </span>
-        </div>
-      ) : (
-        <ul className="flex flex-col gap-3">
-          {activity.map((item) => (
-            <li key={item.id} className="flex items-start gap-2.5">
-              <ActorAvatar who={item.who} size="sm" className="mt-0.5" />
-              <div className="flex min-w-0 flex-col gap-0.5 text-[13px]">
-                {item.record ? (
-                  <button
-                    type="button"
-                    onClick={() => openRecord(item.record ?? "")}
-                    className="text-left leading-snug outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    <span className="font-medium">{item.who.name}</span> {item.text}
-                  </button>
-                ) : (
-                  <span className="leading-snug">
-                    <span className="font-medium">{item.who.name}</span> {item.text}
-                  </span>
-                )}
-                <span className="text-xs text-muted-foreground">{item.when}</span>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-    </aside>
+    </div>
   );
 }

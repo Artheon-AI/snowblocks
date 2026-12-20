@@ -37,7 +37,6 @@ import {
 } from "../nav";
 import { ActorAvatar, BlockIcon, OpensOutside, WorkspaceAvatar } from "../shared/identity";
 import { useProto } from "../state";
-import { useTweak } from "../tweaks";
 import { Button } from "../ui/button";
 import { PeekModeMenu } from "../shared/open-mode";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "../ui/empty";
@@ -344,8 +343,7 @@ function Heading({
 function PeekHistory() {
   const back = useProto((s) => s.peekBack.length > 0);
   const ahead = useProto((s) => s.peekAhead.length > 0);
-  const off = useTweak("history") === "off";
-  if (off || (!back && !ahead)) return null;
+  if (!back && !ahead) return null;
   return (
     <div className="-ml-1 flex shrink-0 items-center">
       <Button

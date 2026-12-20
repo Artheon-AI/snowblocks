@@ -127,11 +127,6 @@ export function describeAt(
 
 // ---------------------------------------------------------------- tabs
 
-/** "workspace" (a tab can hold anything) or "off". */
-export function tabsMode(s: ProtoState = store.get()): "off" | "workspace" {
-  return (s.tweaks.tabs ?? "workspace") === "off" ? "off" : "workspace";
-}
-
 function tabKey(at: string): string {
   const place = parseAt(at);
   return place.kind === "block" ? `b/${place.block}` : place.kind;
@@ -157,17 +152,14 @@ function seedTabs(s: ProtoState): { tabs: Tab[]; active: string } {
   return { tabs, active: active.id };
 }
 
-/** Workspace-wide tabs for the current workspace. Empty unless tabs are on. */
+/** Workspace-wide tabs for the current workspace. */
 export function useTabs(): { tabs: Tab[]; active: string } {
   // Read as text so the list is the same object until its content changes.
-  const json = useProto((s) =>
-    JSON.stringify(tabsMode(s) === "workspace" ? seedTabs(s) : { tabs: [], active: "" }),
-  );
+  const json = useProto((s) => JSON.stringify(seedTabs(s)));
   return useMemo(() => JSON.parse(json) as { tabs: Tab[]; active: string }, [json]);
 }
 
 function withTabs(s: ProtoState, at: string, newTab: boolean): Partial<ProtoState> {
-  if (tabsMode(s) !== "workspace") return {};
   const seeded = seedTabs(s);
   let tabs = seeded.tabs;
   let active = seeded.active;
@@ -257,12 +249,14 @@ export function handOff(block: Block): void {
   store.set((s) => ({ handoff: { block: block.id, n: (s.handoff?.n ?? 0) + 1 }, overlay: null }));
 }
 
-/** Open a block where the person last was in it. An external block is handed to the browser. */
+/**
+ * Open a block where the person last was in it. An external block is selected like any other and
+ * shows its Open button, unless the person has set external blocks to open at once.
+ */
 export function openBlock(block: Block, options: GoOptions = {}): void {
   if (block.kind === "external") {
-    // "ext-click": the tile either launches the app at once or selects the block like any other.
-    if (store.get().tweaks["ext-click"] === "select") go(`b/${block.id}`, options);
-    else handOff(block);
+    if (store.get().externalDirect) handOff(block);
+    else go(`b/${block.id}`, options);
     return;
   }
   go(defaultAt(store.get(), block), options);
@@ -395,18 +389,16 @@ export function closeSettings(): void {
   store.set({ settings: null });
 }
 
-/**
- * Settings open over the app, as a window or a full-screen layer, or take over the page
- * ("settings-open").
- * A phone has no room for a window, so there they are always a page.
- */
-export function useSettingsForm(): "closed" | "window" | "layer" | "page" {
+/** Settings open in a window over the app. A phone has no room for one, so there they are a page. */
+export function useSettingsForm(): "closed" | "window" | "page" {
   const open = useProto((s) => s.settings !== null);
-  const mode = useTweak("settings-open");
   const phone = useDevice() === "phone";
   if (!open) return "closed";
-  if (mode === "page" || phone) return "page";
-  return mode === "layer" ? "layer" : "window";
+  return phone ? "page" : "window";
+}
+
+export function setExternalDirect(on: boolean): void {
+  store.set({ externalDirect: on });
 }
 
 /**

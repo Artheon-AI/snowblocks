@@ -77,7 +77,7 @@ function usePrototypeKeys() {
       // ⌘[ and ⌘] step through history, as in a browser or Notion.
       if (command && (event.key === "[" || event.key === "]")) {
         event.preventDefault();
-        if (store.get().tweaks.history !== "off") historyStep(event.key === "[" ? -1 : 1);
+        historyStep(event.key === "[" ? -1 : 1);
         return;
       }
       // Discord's keys for the rail and the page list.

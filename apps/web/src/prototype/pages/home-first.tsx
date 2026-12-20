@@ -1,10 +1,7 @@
 // PROTOTYPE ONLY. Home when the workspace has no blocks yet (first visit or an empty workspace).
-// When the onboarding tweak puts the checklist on Home, StartHomeCard is the entire view so we
-// never draw a duplicate checklist underneath it.
-import { Blocks, Flag } from "lucide-react";
+import { Blocks } from "lucide-react";
 
-import { go, openOverlay, openSettings, useWorkspace } from "../nav";
-import { useTweak } from "../tweaks";
+import { openOverlay, openSettings, useWorkspace } from "../nav";
 import { Button } from "../ui/button";
 import {
   Empty,
@@ -15,17 +12,9 @@ import {
   EmptyTitle,
 } from "../ui/empty";
 import { HomeCanvas } from "./home-parts";
-import { START_NAME, useStart } from "./start-model";
 
 export default function HomeFirst() {
   const { workspace } = useWorkspace();
-  const start = useStart();
-  const onboarding = useTweak("onboarding");
-
-  // StartHomeCard already renders the full interactive checklist in "home" onboarding mode.
-  if (start.showing && onboarding === "home") {
-    return <HomeCanvas maxWidth="max-w-[44rem]">{null}</HomeCanvas>;
-  }
 
   // Member of an empty workspace cannot install blocks themselves.
   if (workspace.role !== "Owner") {
@@ -38,8 +27,7 @@ export default function HomeFirst() {
             </EmptyMedia>
             <EmptyTitle>{workspace.name} has no blocks yet</EmptyTitle>
             <EmptyDescription>
-              Ask a workspace owner to add blocks. Once they do, your overview and recent work will
-              show up here.
+              Ask a workspace owner to add blocks. Each one gets a tile in the rail on the left.
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
@@ -62,17 +50,11 @@ export default function HomeFirst() {
           <EmptyTitle>{workspace.name} has no blocks yet</EmptyTitle>
           <EmptyDescription>
             Add a native block such as CRM, Leads or Knowledge, or connect a tool you already use.
-            Once a block is added, Home brings together its numbers, tasks and activity.
+            Each one gets a tile in the rail on the left.
           </EmptyDescription>
         </EmptyHeader>
-        <EmptyContent className="flex-row flex-wrap justify-center">
+        <EmptyContent>
           <Button onClick={() => openOverlay("catalogue")}>Add your first block</Button>
-          {start.showing && (
-            <Button variant="outline" onClick={() => go("start")}>
-              <Flag data-icon="inline-start" />
-              {START_NAME}
-            </Button>
-          )}
         </EmptyContent>
       </Empty>
     </HomeCanvas>

@@ -17,7 +17,6 @@ import {
   useWorkspace,
 } from "../nav";
 import { BlockIcon, OpensOutside, WorkspaceAvatar } from "../shared/identity";
-import { StartHomeCard } from "../shared/start";
 import { useProto } from "../state";
 import { Button } from "../ui/button";
 import { MEETINGS, TODAY_INDEX, type Jump, type Meeting } from "./home-data";
@@ -71,7 +70,7 @@ export function useNextMeeting(): Meeting | undefined {
   );
 }
 
-/** Scrollable Home body that always places StartHomeCard above everything else. */
+/** Scrollable Home body for the wider views: numbers, activity and the empty workspace. */
 export function HomeCanvas({
   maxWidth = "max-w-[74rem]",
   className,
@@ -85,12 +84,13 @@ export function HomeCanvas({
     <div className="@container min-h-0 flex-1 overflow-y-auto">
       <div
         className={cn(
-          "mx-auto flex w-full flex-col gap-7 px-5 py-6 @2xl:px-8 @2xl:py-8",
+          "mx-auto flex w-full flex-col gap-7 px-5 pt-6 @2xl:px-8 @2xl:pt-8",
           maxWidth,
           className,
         )}
+        // Room to scroll the last row clear of the account card in the corner.
+        style={{ paddingBottom: "calc(var(--corner, 0px) + 2rem)" }}
       >
-        <StartHomeCard />
         {children}
       </div>
     </div>

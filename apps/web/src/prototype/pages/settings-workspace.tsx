@@ -557,7 +557,7 @@ export function PluginsPage() {
         description="A plugin is a package from the community. It adds a community block or extends a block you have."
         action={
           <Button variant="outline" size="sm" onClick={() => openOverlay("catalogue")}>
-            Browse the catalogue
+            Add a block
           </Button>
         }
       >

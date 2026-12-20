@@ -17,7 +17,8 @@ import {
 
 export type BlockKind = "native" | "external" | "custom" | "community";
 
-export type Section = { id: string; name: string; count?: number };
+/** A page of a block. `under` is an optional plain heading the block files the page under. */
+export type Section = { id: string; name: string; count?: number; under?: string };
 
 export type Block = {
   id: string;
@@ -276,8 +277,8 @@ export const NATIVE_BLOCKS: Record<string, Block> = {
     sections: [
       { id: "prospects", name: "Prospects", count: 148 },
       { id: "lists", name: "Lists", count: 6 },
-      { id: "research", name: "Research" },
-      { id: "imports", name: "Imports" },
+      { id: "research", name: "Research", under: "Sources" },
+      { id: "imports", name: "Imports", under: "Sources" },
     ],
     unread: 12,
   },
@@ -322,8 +323,8 @@ export const NATIVE_BLOCKS: Record<string, Block> = {
     about: "Share availability and schedule meetings.",
     sections: [
       { id: "calendar", name: "Calendar" },
-      { id: "types", name: "Meeting types", count: 3 },
-      { id: "availability", name: "Availability" },
+      { id: "types", name: "Meeting types", count: 3, under: "Setup" },
+      { id: "availability", name: "Availability", under: "Setup" },
     ],
   },
   content: {

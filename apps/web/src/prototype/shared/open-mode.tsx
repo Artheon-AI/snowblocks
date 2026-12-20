@@ -1,6 +1,6 @@
 // PROTOTYPE ONLY. A one-time choice in a peek, and a separate default on the source view.
 import { AppWindow, Maximize2, PanelRight, PlusSquare, SlidersHorizontal } from "lucide-react";
-import { setViewDefault, switchPeek, tabsMode, useViewDefault } from "../nav";
+import { setViewDefault, switchPeek, useViewDefault } from "../nav";
 import { useProto, type OpenIn } from "../state";
 import { Button } from "../ui/button";
 import {
@@ -66,7 +66,6 @@ export function ViewDefaultMenu() {
 
 export function PeekModeMenu() {
   const mode = useProto((s) => s.peekMode);
-  const tabs = useProto((s) => tabsMode(s) === "workspace");
   const Current = mode === "modal" ? AppWindow : PanelRight;
   return (
     <DropdownMenu>
@@ -86,12 +85,10 @@ export function PeekModeMenu() {
         <DropdownMenuGroup>
           <DropdownMenuLabel>Switch peek mode</DropdownMenuLabel>
           <ModeChoices value={mode} change={switchPeek} />
-          {tabs && (
-            <DropdownMenuItem onClick={() => switchPeek("tab")}>
-              <PlusSquare />
-              New tab
-            </DropdownMenuItem>
-          )}
+          <DropdownMenuItem onClick={() => switchPeek("tab")}>
+            <PlusSquare />
+            New tab
+          </DropdownMenuItem>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuSub>

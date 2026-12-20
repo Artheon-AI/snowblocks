@@ -36,7 +36,6 @@ import {
   Workflow,
   type LucideIcon,
 } from "lucide-react";
-import { useTweak } from "../tweaks";
 
 const icons: Record<string, LucideIcon> = {
   prospects: ContactRound,
@@ -76,7 +75,5 @@ const icons: Record<string, LucideIcon> = {
 
 export function PageIcon({ id }: { id: string }) {
   const Icon = icons[id] ?? FileText;
-  return useTweak("page-icons") === "off" ? null : (
-    <Icon aria-hidden="true" className="size-4 shrink-0" />
-  );
+  return <Icon aria-hidden="true" className="size-4 shrink-0" />;
 }

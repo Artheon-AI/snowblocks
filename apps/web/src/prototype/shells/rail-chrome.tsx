@@ -1,11 +1,9 @@
 // PROTOTYPE ONLY. The chrome around the rail and the page list: the title bar (Back and Forward,
-// search, tabs, the inbox tray and help) and the account panel at the bottom left with its menu.
+// tabs, then search and help at the right) and the account row at the bottom left with its menu.
 import {
   Bot,
   CircleHelp,
   Flag,
-  Home,
-  Inbox,
   Keyboard,
   LogOut,
   MoonStar,
@@ -16,7 +14,7 @@ import {
   Sun,
   X,
 } from "lucide-react";
-import { useEffect, useRef, useState, type MouseEvent, type ReactElement } from "react";
+import { useEffect, useRef, type MouseEvent, type ReactElement } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -30,15 +28,10 @@ import {
   openSettings,
   openTab,
   parseAt,
-  tabsMode,
   useBlocks,
-  useInbox,
   useOnline,
-  usePlace,
-  useSettingsForm,
   useTabs,
   useWorkspace,
-  type InboxView,
 } from "../nav";
 import { reopenStart, useStart } from "../pages/start-model";
 import { HistoryButtons, PlaceIcon } from "../shared/content";
@@ -60,7 +53,6 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
-import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 
 const BAR_BUTTON = "text-muted-foreground hover:bg-foreground/[0.07] hover:text-foreground";
@@ -90,9 +82,8 @@ function Avatar({ className }: { className?: string }) {
 }
 
 /**
- * The menu behind the account panel. With the workspace switcher set to "Bottom panel" it is the
- * one menu for everything (Notion); otherwise workspaces sit one level down, the way Discord
- * tucks Switch Accounts into its profile card.
+ * The menu behind the account row. Workspaces sit one level down, the way Discord tucks Switch
+ * Accounts into its profile card; the switcher proper is Home's header.
  */
 export function MainMenu({
   trigger,
@@ -105,7 +96,6 @@ export function MainMenu({
 }) {
   const { instance, workspace } = useWorkspace();
   const theme = useTweak("theme");
-  const everything = useTweak("ws-menu") === "panel";
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={trigger} />
@@ -136,21 +126,17 @@ export function MainMenu({
           </DropdownMenuItem>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
-        {everything ? (
-          <WorkspaceMenuItems />
-        ) : (
-          <DropdownMenuGroup>
-            <DropdownMenuSub>
-              <DropdownMenuSubTrigger>
-                <WorkspaceAvatar workspace={workspace} size="xs" />
-                Switch workspace
-              </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent className="w-80">
-                <WorkspaceMenuItems />
-              </DropdownMenuSubContent>
-            </DropdownMenuSub>
-          </DropdownMenuGroup>
-        )}
+        <DropdownMenuGroup>
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>
+              <WorkspaceAvatar workspace={workspace} size="xs" />
+              Switch workspace
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent className="w-80">
+              <WorkspaceMenuItems />
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+        </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
           <DropdownMenuItem onClick={() => openSettings("you/profile")}>
@@ -179,29 +165,17 @@ export function MainMenu({
   );
 }
 
-// ---------------------------------------------------------------- the account panel
-
-function InboxDot() {
-  const { unread, needsYou } = useInbox();
-  if (unread === 0 && needsYou.length === 0) return null;
-  return (
-    <span
-      aria-hidden
-      className="absolute top-1 right-1 size-2 rounded-full bg-primary ring-2 ring-(--panel,var(--frame))"
-    />
-  );
-}
+// ---------------------------------------------------------------- the account row
 
 /**
- * The row Discord keeps at the bottom left: who you are, and the settings cog.
- * `compact` is the form for a column as narrow as the rail: the avatar alone.
+ * The row Discord keeps at the bottom left: who you are, and the settings cog. It sits under a
+ * block's pages. `compact` is the form for the foot of the rail: the avatar alone.
  */
 export function AccountRow({ compact = false }: { compact?: boolean }) {
-  const { instance, workspace } = useWorkspace();
+  const { instance } = useWorkspace();
   const online = useOnline();
-  const showsWorkspace = useTweak("ws-menu") === "panel";
-  const inboxHere = useTweak("inbox-at") === "panel";
-  const status = online ? `Agent active ${AGENT.lastSeen}` : "Offline";
+  const status = online ? `Agent · ${AGENT.lastSeen}` : "Offline";
+  const detail = online ? `${AGENT.name} was active ${AGENT.lastSeen}` : "You are offline";
 
   if (compact) {
     return (
@@ -224,7 +198,7 @@ export function AccountRow({ compact = false }: { compact?: boolean }) {
   }
 
   return (
-    <div className="flex h-14 items-center gap-0.5 px-2">
+    <div className="flex h-14 items-center gap-0.5 pr-2 pl-1.5">
       <MainMenu
         trigger={
           <button
@@ -232,44 +206,20 @@ export function AccountRow({ compact = false }: { compact?: boolean }) {
             aria-label={`${instance.account.name}, account menu`}
             className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-md px-1 text-left outline-none hover:bg-foreground/[0.06] focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-foreground/[0.06]"
           >
-            {showsWorkspace ? (
-              <WorkspaceAvatar
-                workspace={workspace}
-                size="lg"
-                className="size-8 rounded-lg text-xs"
-              />
-            ) : (
-              <Avatar />
-            )}
+            <Avatar />
             <span className="flex min-w-0 flex-col leading-tight">
-              <span className="truncate text-[13px] font-semibold">
-                {showsWorkspace ? workspace.name : instance.account.name}
-              </span>
-              <span className="truncate text-[11px] text-muted-foreground">
-                {showsWorkspace ? instance.account.name : status}
+              <span className="truncate text-[13px] font-semibold">{instance.account.name}</span>
+              <span className="truncate text-[11px] text-muted-foreground" title={detail}>
+                {status}
               </span>
             </span>
           </button>
         }
       />
-      {inboxHere && (
-        <Tip label="Inbox">
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Inbox"
-            onClick={() => go("inbox")}
-            className={cn("relative", BAR_BUTTON)}
-          >
-            <Inbox />
-            <InboxDot />
-          </Button>
-        </Tip>
-      )}
       <Tip label="Your settings">
         <Button
           variant="ghost"
-          size="icon"
+          size="icon-sm"
           aria-label="Your settings"
           onClick={() => openSettings("you/profile")}
           className={BAR_BUTTON}
@@ -291,96 +241,6 @@ function Tip({ label, children }: { label: string; children: ReactElement }) {
 }
 
 // ---------------------------------------------------------------- the title bar
-
-function InboxRow({ item, onPick }: { item: InboxView; onPick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={() => {
-        onPick();
-        go(`inbox/${item.id}`);
-      }}
-      className="flex w-full items-start gap-2.5 rounded-md px-2 py-2 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      <span
-        aria-hidden
-        className={cn(
-          "mt-1.5 size-1.5 shrink-0 rounded-full",
-          item.needsYou ? "bg-warning" : item.unread ? "bg-info" : "bg-transparent",
-        )}
-      />
-      <span className="flex min-w-0 flex-col gap-0.5">
-        <span className="truncate text-[13px] font-medium">{item.title}</span>
-        <span className="truncate text-xs text-muted-foreground">
-          {item.from.name}, {item.when}
-        </span>
-      </span>
-    </button>
-  );
-}
-
-/** Discord's Inbox: a button at the top right that opens a short list over the page. */
-function InboxTray() {
-  const { needsYou, rest, unread } = useInbox();
-  const [open, setOpen] = useState(false);
-  const fresh = rest.filter((item) => item.unread);
-  const close = () => setOpen(false);
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={`Inbox, ${String(needsYou.length)} need you, ${String(unread)} unread`}
-            className={cn("relative", BAR_BUTTON)}
-          >
-            <Inbox />
-            <InboxDot />
-          </Button>
-        }
-      />
-      <PopoverContent align="end" sideOffset={8} className="w-96 gap-0 p-0">
-        <div className="flex h-11 items-center justify-between border-b px-3">
-          <span className="text-sm font-semibold">Inbox</span>
-          <Button
-            variant="ghost"
-            size="xs"
-            onClick={() => {
-              close();
-              go("inbox");
-            }}
-          >
-            Open Inbox
-          </Button>
-        </div>
-        <div className="flex max-h-[26rem] flex-col gap-3 overflow-y-auto p-2">
-          {needsYou.length > 0 && (
-            <section className="flex flex-col">
-              <h3 className="px-2 pb-1 text-xs font-medium text-muted-foreground">Needs you</h3>
-              {needsYou.map((item) => (
-                <InboxRow key={item.id} item={item} onPick={close} />
-              ))}
-            </section>
-          )}
-          {fresh.length > 0 && (
-            <section className="flex flex-col">
-              <h3 className="px-2 pb-1 text-xs font-medium text-muted-foreground">Unread</h3>
-              {fresh.slice(0, 6).map((item) => (
-                <InboxRow key={item.id} item={item} onPick={close} />
-              ))}
-            </section>
-          )}
-          {needsYou.length === 0 && fresh.length === 0 && (
-            <p className="px-2 py-6 text-center text-[13px] text-muted-foreground">
-              You are all caught up.
-            </p>
-          )}
-        </div>
-      </PopoverContent>
-    </Popover>
-  );
-}
 
 function HelpMenu() {
   const start = useStart();
@@ -421,11 +281,10 @@ function HelpMenu() {
 }
 
 /** Tabs in the title bar, beside Back and Forward. They follow a browser's: the open one filled. */
-function Tabs({ homePinned }: { homePinned: boolean }) {
+function Tabs() {
   const { tabs, active } = useTabs();
   const ws = useProto((s) => s.ws);
   const blocks = useBlocks();
-  const place = usePlace();
   const strip = useRef<HTMLDivElement>(null);
   useEffect(() => {
     strip.current
@@ -439,22 +298,6 @@ function Tabs({ homePinned }: { homePinned: boolean }) {
       aria-label="Open tabs"
       className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto pl-1 no-scrollbar"
     >
-      {homePinned && (
-        <Tip label="Home">
-          <button
-            type="button"
-            aria-label="Home"
-            aria-current={place.kind === "home" ? "page" : undefined}
-            onClick={() => go("home")}
-            className={cn(
-              "grid size-7 shrink-0 place-items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              BAR_BUTTON,
-            )}
-          >
-            <Home className="size-4" />
-          </button>
-        </Tip>
-      )}
       {tabs.map((tab, index) => {
         const about = describeAt(ws, tab.at, blocks);
         const selected = tab.id === active;
@@ -524,61 +367,15 @@ function Tabs({ homePinned }: { homePinned: boolean }) {
   );
 }
 
-/** Without tabs the bar names the place you are in, as Discord's does. */
-function PlaceName() {
-  const ws = useProto((s) => s.ws);
-  const at = useProto((s) => s.at);
-  const blocks = useBlocks();
-  const settings = useSettingsForm();
-  const place = parseAt(at);
-  const about = describeAt(ws, at, blocks);
-  const name =
-    settings === "page"
-      ? "Settings"
-      : place.kind === "block"
-        ? (about.block?.name ?? about.title)
-        : about.title;
-  return (
-    <div className="pointer-events-none absolute inset-x-0 flex items-center justify-center gap-2 text-[13px] font-medium text-foreground">
-      {settings === "page" ? (
-        <Settings className="size-3.5" />
-      ) : (
-        <PlaceIcon place={place} block={about.block} />
-      )}
-      <span className="max-w-64 truncate">{name}</span>
-    </div>
-  );
-}
-
 export function TitleBar() {
-  const tabs = useProto((s) => tabsMode(s) === "workspace");
-  const searchHere = useTweak("search-at") === "titlebar";
-  const trayHere = useTweak("inbox-tray") !== "off";
-  const accountHere = useTweak("panel") === "none";
-  const noHomeTile = useTweak("rail-top") === "none";
-  const cornerSwitcher = useTweak("ws-menu") === "corner";
-  const homeless = noHomeTile && !cornerSwitcher;
-  const { instance } = useWorkspace();
   return (
-    <header className={cn("relative flex shrink-0 items-center pr-2", tabs ? "h-10" : "h-8")}>
+    <header className="relative flex h-10 shrink-0 items-center pr-2">
       {/* As wide as the rail, so the arrows sit centred above it. */}
       <div className="flex w-[4.5rem] shrink-0 items-center justify-center">
         <HistoryButtons />
       </div>
-      {homeless && !tabs && (
-        <Tip label="Home">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Home"
-            onClick={() => go("home")}
-            className={BAR_BUTTON}
-          >
-            <Home />
-          </Button>
-        </Tip>
-      )}
-      {searchHere && (
+      <Tabs />
+      <div className="ml-auto flex shrink-0 items-center gap-0.5 pl-3">
         <Tip label="Search  ⌘K">
           <Button
             variant="ghost"
@@ -590,26 +387,7 @@ export function TitleBar() {
             <Search />
           </Button>
         </Tip>
-      )}
-      {tabs ? <Tabs homePinned={homeless} /> : <PlaceName />}
-      <div className="relative ml-auto flex shrink-0 items-center gap-0.5 pl-3">
-        {trayHere && <InboxTray />}
         <HelpMenu />
-        {accountHere && (
-          <MainMenu
-            side="bottom"
-            align="end"
-            trigger={
-              <button
-                type="button"
-                aria-label={`${instance.account.name}, account menu`}
-                className="ml-1 grid size-7 place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <Avatar className="size-7 text-[10px] [--panel:var(--frame)]" />
-              </button>
-            }
-          />
-        )}
       </div>
     </header>
   );

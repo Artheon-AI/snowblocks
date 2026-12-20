@@ -12,8 +12,6 @@ import type { TweakDef } from "./src/prototype/tweaks";
 const port = process.env.SNOWBLOCKS_WEB_PORT ?? "5173";
 const PLACES = ["home", "inbox", "b/crm/companies", "b/outreach", "b/linear"];
 const FAILED = ["This part of the prototype failed to draw", "Something went wrong"];
-/** Tweaks that change the chrome around a page, so they are checked on a block page. */
-const CHROME_GROUPS = ["rail", "panel", "titlebar", "list"];
 
 const browser = await chromium.launch();
 
@@ -35,28 +33,31 @@ for (const at of PLACES) {
 }
 for (const tweak of tweaks) {
   for (const option of tweak.options) {
-    const at = CHROME_GROUPS.includes(tweak.group) ? "b/crm/companies" : "home";
     const extra = tweak.id.startsWith("settings-")
       ? "&set=workspace/general"
       : tweak.id === "onboarding"
         ? "&scenario=first"
         : "";
-    cases.push(`at=${at}&${tweak.id}=${option.value}${extra}`);
-    if (tweak.group !== "frame")
-      cases.push(`at=${at}&${tweak.id}=${option.value}${extra}&device=phone`);
+    // Every tweak is checked on Home and on a block page, because the frame differs between them.
+    for (const at of ["home", "b/crm/companies"]) {
+      cases.push(`at=${at}&${tweak.id}=${option.value}${extra}`);
+      if (tweak.group !== "frame")
+        cases.push(`at=${at}&${tweak.id}=${option.value}${extra}&device=phone`);
+    }
   }
 }
-// The bottom-left panel meets every way of anchoring the workspace menu and the Inbox.
-for (const panel of ["float", "glass", "docked", "list", "rail", "none"]) {
-  for (const menu of ["header", "corner", "panel"])
-    cases.push(`at=b/crm/companies&panel=${panel}&ws-menu=${menu}&inbox-at=panel&inbox-tray=off`);
-  for (const top of ["workspace", "home", "none"])
-    cases.push(`at=home&panel=${panel}&rail-top=${top}&tabs=off`);
+// Home's views meet its optional tabs, the agent's session list and where the account sits.
+const homeViews = tweaks.find((tweak) => tweak.id === "home")?.options ?? [];
+for (const view of homeViews) {
+  cases.push(`at=home&home=${view.value}&home-tabs=on&home-list=sessions`);
+  cases.push(`at=home&home=${view.value}&account-bare=rail&device=tablet`);
+  cases.push(`at=home&home=${view.value}&theme=dark`);
 }
-for (const set of ["you/profile", "workspace/blocks", "instance/overview"]) {
-  for (const open of ["window", "layer", "page"]) {
-    for (const layout of ["grouped", "scopes", "index", "split"])
-      cases.push(`set=${set}&settings-open=${open}&settings-nav=${layout}`);
+const settingsNav = tweaks.find((tweak) => tweak.id === "settings-nav")?.options ?? [];
+for (const set of ["you/profile", "you/preferences", "workspace/blocks", "instance/overview"]) {
+  for (const layout of settingsNav) {
+    cases.push(`set=${set}&settings-nav=${layout.value}`);
+    cases.push(`set=${set}&settings-nav=${layout.value}&device=phone`);
   }
 }
 for (const overlay of ["catalogue", "invite", "new-workspace", "palette", "sign-in:glasswing"])
@@ -105,7 +106,7 @@ await Promise.all(
 );
 
 // A few journeys by hand: open a record, search, answer in the Inbox, switch workspace and come
-// back, then what the rail, the page list and the title bar each promise.
+// back, then what the rail, the page list, the title bar and the phone drawer each promise.
 type Step = (page: Page) => Promise<unknown>;
 const click =
   (selector: string): Step =>
@@ -160,7 +161,21 @@ const drag =
     await page.mouse.move(end.x + 20, end.y + offset, { steps: 4 });
     await page.mouse.up();
   };
-const JOURNEYS: { name: string; query: string; steps: Step[] }[] = [
+/** Which folder a block's tile sits in, or null when it stands alone in the rail. */
+const folderOf = (page: Page, id: string) =>
+  page.evaluate(
+    (block) =>
+      document
+        .querySelector(`[data-block="${block}"]`)
+        ?.closest("[data-folder]")
+        ?.getAttribute("data-folder") ?? null,
+    id,
+  );
+const listWidth = (page: Page) =>
+  page.evaluate(
+    () => document.querySelector('nav[aria-label="CRM pages"]')?.getBoundingClientRect().width ?? 0,
+  );
+const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[] = [
   {
     name: "name the workspace, add CRM, skip, reopen and finish onboarding",
     query: "scenario=first",
@@ -205,22 +220,28 @@ const JOURNEYS: { name: string; query: string; steps: Step[] }[] = [
           .waitFor({ timeout: 4000 }),
     ],
   },
-  ...["on", "off"].map((icons) => ({
-    name: `switch CRM pages with icons ${icons}`,
-    query: `at=b/crm/companies&page-icons=${icons}`,
+  {
+    name: "switch CRM pages, each with its icon",
+    query: "at=b/crm/companies",
     steps: [
       click("button:has-text('People')"),
       expectUrl("at=b/crm/people"),
       async (page: Page) => {
         const active = page.locator('button[aria-current="page"]').filter({ hasText: "People" });
-        if (
-          !(await active.isVisible()) ||
-          (await active.locator("svg").count()) !== (icons === "on" ? 1 : 0)
-        )
-          throw new Error("Missing active page or incorrect icon");
+        if (!(await active.isVisible()) || (await active.locator("svg").count()) !== 1)
+          throw new Error("Missing active page or its icon");
       },
     ],
-  })),
+  },
+  {
+    name: "a block may file pages under a plain heading",
+    query: "at=b/leads/prospects",
+    steps: [
+      expectVisible('nav[aria-label="Leads pages"] :text("Sources")'),
+      click("button:has-text('Research')"),
+      expectUrl("at=b/leads/research"),
+    ],
+  },
   {
     name: "open a record from a table, then close it",
     query: "at=b/crm/companies",
@@ -257,18 +278,6 @@ const JOURNEYS: { name: string; query: string; steps: Step[] }[] = [
     steps: [press("Meta+,"), expectText("Profile"), expectVisible("[role=dialog]")],
   },
   {
-    name: "open settings as a page",
-    query: "at=home&settings-open=page",
-    steps: [
-      click('[aria-label="Your settings"]'),
-      expectText("Profile"),
-      async (page) => {
-        if ((await page.locator("[role=dialog]").count()) > 0)
-          throw new Error("Settings drew a window");
-      },
-    ],
-  },
-  {
     name: "drag a block above another, then onto one to make a folder",
     query: "at=b/crm/companies",
     steps: [
@@ -284,43 +293,51 @@ const JOURNEYS: { name: string; query: string; steps: Step[] }[] = [
   },
   {
     name: "open and close a folder of blocks",
-    query: "at=home&rail-groups=folders",
+    query: "at=home",
     steps: [
+      drag("content", "crm", 20),
       click('[aria-label$="close folder"]'),
       click('[aria-label*="folder of"]'),
       expectVisible('[aria-label$="close folder"]'),
     ],
   },
   {
-    name: "the last tile scrolls clear of the floating panel",
-    query: "at=home&rail-labels=on",
+    name: "the page list resizes between its limits and never hides",
+    query: "at=b/crm/companies",
     steps: [
       async (page) => {
-        await page.setViewportSize({ width: 1280, height: 520 });
-        const gap = await page.evaluate(() => {
-          const last = document.querySelector('[aria-label="Browse blocks"]');
-          const menu = document.querySelector('[aria-label$="account menu"]');
-          if (!last || !menu) return null;
-          last.scrollIntoView({ block: "end" });
-          for (let node = last.parentElement; node; node = node.parentElement) {
-            if (node.scrollHeight > node.clientHeight + 1) node.scrollTop = node.scrollHeight;
-          }
-          return menu.getBoundingClientRect().top - last.getBoundingClientRect().bottom;
-        });
-        await page.setViewportSize({ width: 1280, height: 800 });
-        if (gap === null || gap < 0)
-          throw new Error(`The last tile ends ${String(gap)}px behind the panel`);
+        if ((await page.locator('[aria-label="Hide the page list"]').count()) > 0)
+          throw new Error("The page list still has a hide control");
+        const handle = page.locator('[aria-label="Resize the page list"]');
+        await handle.focus();
+        await page.keyboard.press("Home");
+        await page.waitForTimeout(150);
+        const narrow = await listWidth(page);
+        await page.keyboard.press("End");
+        await page.waitForTimeout(150);
+        const wide = await listWidth(page);
+        await page.keyboard.press("Meta+b");
+        await page.waitForTimeout(150);
+        const after = await listWidth(page);
+        if (narrow < 160 || wide <= narrow || after !== wide)
+          throw new Error(`List widths were ${narrow}, ${wide} and ${after}`);
       },
     ],
   },
   {
-    name: "hide the page list and bring it back",
-    query: "at=b/crm/companies",
+    name: "Home and Inbox keep the account card and have no page list",
+    query: "at=home",
     steps: [
-      click('[aria-label="Hide the page list"]'),
-      expectGone('nav[aria-label="CRM pages"]'),
-      press("Meta+b"),
-      expectVisible('nav[aria-label="CRM pages"]'),
+      expectVisible('[aria-label$="account menu"]'),
+      click('[data-rail="inbox"]'),
+      expectUrl("at=inbox"),
+      expectVisible('[aria-label$="account menu"]'),
+      async (page) => {
+        if ((await page.locator('nav[aria-label$=" pages"]').count()) > 0)
+          throw new Error("Inbox drew a page list");
+      },
+      click('[data-rail="home"]'),
+      expectUrl("at=home"),
     ],
   },
   {
@@ -337,22 +354,56 @@ const JOURNEYS: { name: string; query: string; steps: Step[] }[] = [
     ],
   },
   {
-    name: "an external block hands off by default",
-    query: "at=home",
-    steps: [click('[data-block="linear"]'), expectUrl("at=home")],
-  },
-  {
-    name: "an external block can be selected first",
-    query: "at=home&ext-click=select",
-    steps: [click('[data-block="linear"]'), expectUrl("at=b/linear")],
-  },
-  {
-    name: "switch workspace from the Home header",
+    name: "an external block is selected first, then opened from its page",
     query: "at=home",
     steps: [
-      click('button[aria-haspopup="menu"]:has-text("Tidewater Labs")'),
+      click('[data-block="linear"]'),
+      expectUrl("at=b/linear"),
+      expectVisible("main button:has-text('Open Linear')"),
+    ],
+  },
+  {
+    name: "a preference opens external blocks straight away",
+    query: "at=home",
+    steps: [
+      press("Meta+,"),
+      click("[role=dialog] button:has-text('Preferences')"),
+      async (page) =>
+        page
+          .getByRole("switch", { name: "Open external blocks straight away" })
+          .click({ timeout: 4000 }),
+      press("Escape"),
+      expectGone("[role=dialog]"),
+      click('[data-block="linear"]'),
+      expectUrl("at=home"),
+    ],
+  },
+  {
+    name: "switch workspace from Home's header",
+    query: "at=home",
+    steps: [
+      click('[aria-label$="switch workspace"]'),
       click('[role=menu] :text("Tidewater Advisory")'),
       expectUrl("ws=advisory"),
+    ],
+  },
+  {
+    name: "search from the title bar",
+    query: "at=b/crm/companies",
+    steps: [click('[aria-label="Search"]'), expectText("Where you were")],
+  },
+  {
+    name: "on a phone, pick a block and then a page from one drawer",
+    query: "at=home&device=phone",
+    phone: true,
+    steps: [
+      click('[aria-label="Open navigation"]'),
+      expectVisible('[role=dialog] nav[aria-label="Workspace"]'),
+      click('[role=dialog] [data-block="crm"]'),
+      expectVisible('[role=dialog] nav[aria-label="CRM pages"]'),
+      click("[role=dialog] button:has-text('Deals')"),
+      expectUrl("at=b/crm/deals"),
+      expectGone("[role=dialog]"),
     ],
   },
   {
@@ -368,33 +419,27 @@ const JOURNEYS: { name: string; query: string; steps: Step[] }[] = [
     ],
   },
   {
-    name: "move a block into a folder and back out from its menu",
-    query: "at=home&rail-groups=folders",
+    name: "move a block out of a folder from its menu",
+    query: "at=home",
     steps: [
+      drag("content", "crm", 20),
       async (page) => {
-        const folderOf = (id: string) =>
-          page.evaluate(
-            (block) =>
-              document
-                .querySelector(`[data-block="${block}"]`)
-                ?.closest("[data-folder]")
-                ?.getAttribute("data-folder") ?? null,
-            id,
-          );
-        const before = await folderOf("leads");
-        if (before === null) throw new Error("Leads did not start in a folder");
-        await page.locator('[data-block="leads"]').click({ button: "right" });
+        if ((await folderOf(page, "content")) === null)
+          throw new Error("Content did not land in a folder");
+        await page.locator('[data-block="content"]').click({ button: "right" });
         await page.locator('[role=menuitem]:has-text("Move to")').hover();
         await page.locator('[role=menuitem]:has-text("No folder")').click();
         await page.waitForTimeout(200);
-        if ((await folderOf("leads")) !== null) throw new Error("Leads stayed in its folder");
+        if ((await folderOf(page, "content")) !== null)
+          throw new Error("Content stayed in its folder");
       },
     ],
   },
   {
     name: "name and colour a folder",
-    query: "at=home&rail-groups=folders",
+    query: "at=home",
     steps: [
+      drag("content", "crm", 20),
       async (page) => {
         await page.locator('[aria-label$="close folder"]').first().click({ button: "right" });
       },
@@ -405,16 +450,6 @@ const JOURNEYS: { name: string; query: string; steps: Step[] }[] = [
       click('[role=radio][aria-label="Colour 200"]'),
       click('[role=dialog] button:has-text("Done")'),
       expectVisible('[aria-label="Pipeline, close folder"]'),
-    ],
-  },
-  {
-    name: "open settings as a layer and leave with Esc",
-    query: "at=home&settings-open=layer",
-    steps: [
-      press("Meta+,"),
-      expectVisible('[role=dialog] button:has-text("Esc")'),
-      press("Escape"),
-      expectGone("[role=dialog]"),
     ],
   },
   {
@@ -431,7 +466,7 @@ const JOURNEYS: { name: string; query: string; steps: Step[] }[] = [
   },
   {
     name: "a short rail counts what needs you out of view",
-    query: "at=home&rail-labels=on",
+    query: "at=home",
     steps: [
       async (page) => {
         await page.setViewportSize({ width: 1280, height: 420 });
@@ -439,11 +474,6 @@ const JOURNEYS: { name: string; query: string; steps: Step[] }[] = [
         await page.setViewportSize({ width: 1280, height: 800 });
       },
     ],
-  },
-  {
-    name: "Home's header searches when the workspace name lives elsewhere",
-    query: "at=home&ws-menu=corner",
-    steps: [click("button:has-text('Find or jump to')"), expectText("Where you were")],
   },
 ];
 let journeys = 0;
@@ -458,6 +488,9 @@ await Promise.all(
       errors.length = 0;
       const label = journey.name;
       try {
+        await page.setViewportSize(
+          journey.phone ? { width: 390, height: 844 } : { width: 1280, height: 800 },
+        );
         await page.goto(`http://127.0.0.1:${port}/prototype?${journey.query}&bare=1`, {
           waitUntil: "networkidle",
         });

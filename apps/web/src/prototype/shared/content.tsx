@@ -1,8 +1,7 @@
-// PROTOTYPE ONLY. Everything a shell does NOT own: the page for the current place, the record
-// peek, Back and Forward and the settings window. A shell renders <Content /> once and draws only
-// its navigation around it.
+// PROTOTYPE ONLY. Everything the shell does NOT own: the page for the current place, the record
+// peek and the settings window. The shell renders <Content /> once and draws only its navigation
+// around it.
 import { ViewDefaultMenu } from "./open-mode";
-import { PageIcon } from "./page-icon";
 import { ArrowLeft, ArrowRight, Flag, Home, Inbox, X } from "lucide-react";
 import { Component, createContext, lazy, Suspense, useContext, type ReactNode } from "react";
 
@@ -22,7 +21,6 @@ import {
   type Place,
 } from "../nav";
 import { useProto } from "../state";
-import { useTweak } from "../tweaks";
 import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogTitle } from "../ui/dialog";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "../ui/empty";
@@ -41,24 +39,16 @@ const BlockScreen = lazy(() => import("../blocks"));
 // ---------------------------------------------------------------- shell slots
 
 type Slots = {
-  /** Drawn at the start of every page header, e.g. a sidebar toggle or a back button. */
+  /** Drawn at the start of every page header, e.g. the phone's menu button. */
   leading?: ReactNode;
-  /** Drawn at the end of every page header, e.g. search and the account avatar. */
+  /** Drawn at the end of every page header, e.g. the phone's search button. */
   trailing?: ReactNode;
-  /** "shell" when the shell already lists the block's sections, so pages should not. */
-  sections: "page" | "shell";
-  /** False when the shell draws Back and Forward in its own chrome. */
-  history: boolean;
 };
-const SlotsContext = createContext<Slots>({ sections: "page", history: true });
-export const useShellSlots = () => useContext(SlotsContext);
+const SlotsContext = createContext<Slots>({});
 
 // ---------------------------------------------------------------- back and forward
 
-/**
- * Back and Forward through everything the person has opened: pages, peeks, settings, workspaces.
- * Page headers draw it unless the shell does (`<Content history={false} />`).
- */
+/** Back and Forward through everything the person has opened: pages, peeks, workspaces. */
 export function HistoryButtons({ className }: { className?: string }) {
   const { canBack, canForward } = useHistory();
   return (
@@ -115,14 +105,11 @@ export function PageHeader({
   below?: ReactNode;
   className?: string;
 }) {
-  const slots = useShellSlots();
-  const history = useTweak("history") === "header" && slots.history;
-  const phone = useDevice() === "phone";
+  const slots = useContext(SlotsContext);
   return (
     <header className={cn("shrink-0 border-b bg-background", className)}>
       <div className="flex h-12 items-center gap-2 px-3">
         {slots.leading}
-        {history && !phone && <HistoryButtons className="-ml-1" />}
         <div className="flex min-w-0 items-center gap-2 text-sm">
           {icon}
           {crumbs?.map((crumb, index) => (
@@ -155,42 +142,6 @@ export function PlaceIcon({ place, block }: { place: Place; block: Block | undef
   if (place.kind === "start") return <Flag className="size-3.5 shrink-0" />;
   if (place.kind === "inbox") return <Inbox className="size-3.5 shrink-0" />;
   return block ? <BlockIcon block={block} className="size-3.5" /> : null;
-}
-
-/** Row of the block's pages, for shells that do not list them in their own navigation. */
-function BlockSubnav({ block, place }: { block: Block; place: Extract<Place, { kind: "block" }> }) {
-  const slots = useShellSlots();
-  if (slots.sections !== "page" || block.sections.length === 0) return null;
-  return (
-    <nav
-      aria-label={`${block.name} pages`}
-      className="flex items-center overflow-x-auto px-2 no-scrollbar"
-    >
-      {block.sections.map((section) => {
-        const selected = (place.section ?? block.sections[0]?.id) === section.id && !place.record;
-        return (
-          <button
-            key={section.id}
-            aria-current={selected ? "page" : undefined}
-            type="button"
-            onClick={() => go(`b/${block.id}/${section.id}`)}
-            className={cn(
-              "relative flex h-9 shrink-0 items-center gap-1.5 px-2 text-[13px] outline-none after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full focus-visible:ring-2 focus-visible:ring-ring",
-              selected
-                ? "font-medium text-foreground after:bg-foreground"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            <PageIcon id={section.id} />
-            {section.name}
-            {section.count !== undefined && (
-              <span className="text-xs text-muted-foreground tabular-nums">{section.count}</span>
-            )}
-          </button>
-        );
-      })}
-    </nav>
-  );
 }
 
 // ---------------------------------------------------------------- pages
@@ -284,7 +235,6 @@ function BlockPage({ place }: { place: Extract<Place, { kind: "block" }> }) {
           record ? [block.name, ...(section ? [section.name] : [])] : section ? [block.name] : []
         }
         title={record ? record.title : (section?.name ?? block.name)}
-        below={<BlockSubnav block={block} place={place} />}
       >
         {!record && <ViewDefaultMenu />}
       </PageHeader>
@@ -389,42 +339,21 @@ function Peek() {
 // ---------------------------------------------------------------- settings as a window
 
 /**
- * Settings over the app. Discord frames its own two ways: User Settings is a window with the app
- * dimmed around it, Server Settings a layer over the whole window with a round Esc button. In
- * both the page underneath stays where it was, and closing is the way back.
+ * Settings in a window over the dimmed app, as Discord's User Settings and Notion's are. The
+ * page underneath stays where it was, and closing is the way back.
  */
 function SettingsWindow() {
-  const form = useSettingsForm();
-  if (form !== "window" && form !== "layer") return null;
-  const layer = form === "layer";
+  if (useSettingsForm() !== "window") return null;
   return (
     <Dialog open onOpenChange={(next) => !next && closeSettings()}>
       <DialogContent
         showCloseButton={false}
-        className={cn(
-          "flex flex-col gap-0 overflow-hidden p-0",
-          layer
-            ? "h-full max-w-none rounded-none ring-0 sm:max-w-none"
-            : "h-[min(88dvh,52rem)] sm:max-w-[min(72rem,calc(100vw-5rem))]",
-        )}
+        className="flex h-[min(88dvh,52rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(72rem,calc(100vw-5rem))]"
       >
         <DialogTitle className="sr-only">Settings</DialogTitle>
         <SlotsContext.Provider
           value={{
-            sections: "page",
-            history: false,
-            trailing: layer ? (
-              <Button
-                variant="outline"
-                size="sm"
-                aria-label="Close settings"
-                onClick={closeSettings}
-                className="rounded-full text-muted-foreground"
-              >
-                <X />
-                Esc
-              </Button>
-            ) : (
+            trailing: (
               <Button
                 variant="ghost"
                 size="icon-sm"
@@ -450,24 +379,16 @@ function SettingsWindow() {
 // ---------------------------------------------------------------- content
 
 export function Content({
-  sections = "page",
-  history = true,
   leading,
   trailing,
   className,
 }: {
-  /** Pass "shell" when your shell lists the block's sections itself. */
-  sections?: "page" | "shell";
-  /** Kept for shells that once drew tabs here. The title bar draws them now. */
-  tabs?: boolean;
-  /** Pass false when your shell draws Back and Forward (`HistoryButtons`) in its own chrome. */
-  history?: boolean;
   leading?: ReactNode;
   trailing?: ReactNode;
   className?: string;
 }) {
   return (
-    <SlotsContext.Provider value={{ sections, history, leading, trailing }}>
+    <SlotsContext.Provider value={{ leading, trailing }}>
       <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col bg-background", className)}>
         <div className="@container/body relative flex min-h-0 flex-1">
           <main className="flex min-w-0 flex-1 flex-col">

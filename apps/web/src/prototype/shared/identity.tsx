@@ -50,12 +50,11 @@ export function BlockIcon({
     lg: "size-11 rounded-xl [&_svg]:size-5 text-base",
     xl: "size-14 rounded-2xl [&_svg]:size-6 text-xl",
   }[size];
-  const style: CSSProperties = external
-    ? { background: tone(block.hue, 0.14), color: "var(--background)" }
-    : {
-        background: `color-mix(in oklab, ${tone(block.hue, 0.16)} 14%, var(--background))`,
-        color: `color-mix(in oklab, ${tone(block.hue, 0.16)} 72%, var(--foreground))`,
-      };
+  // Solid, like the tile in the rail, so a block looks the same wherever it is drawn.
+  const style: CSSProperties =
+    block.hue === 0
+      ? { background: "var(--foreground)", color: "var(--background)" }
+      : { background: `oklch(0.58 0.16 ${String(block.hue)})`, color: "white" };
   return (
     <span
       aria-hidden

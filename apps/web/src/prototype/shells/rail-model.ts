@@ -1,33 +1,14 @@
 // PROTOTYPE ONLY. What the rail and the page list show, apart from how they are drawn:
-// the order of blocks and folders (and what a drop does to it), the categories a block's pages
-// fall into, and the saved views that hang under a page.
+// the order of blocks and folders (and what a drop does to it), the plain headings a block may
+// file its pages under, and what "New" offers.
 import { useMemo } from "react";
 
 import type { Block, Section } from "../data";
-import { groupBlocks, useBlocks } from "../nav";
+import { useBlocks } from "../nav";
 import { store, useProto, type RailEntry } from "../state";
 import { useTweak } from "../tweaks";
 
 // ---------------------------------------------------------------- the rail
-
-export type Grouping = "flat" | "dividers" | "folders";
-
-function seed(blocks: Block[], grouping: Grouping): RailEntry[] {
-  if (grouping !== "folders") return blocks.map((block) => ({ kind: "block", id: block.id }));
-  return groupBlocks(blocks).flatMap(({ group, blocks: members }, index): RailEntry[] =>
-    members.length < 2
-      ? members.map((block) => ({ kind: "block", id: block.id }))
-      : [
-          {
-            kind: "folder",
-            id: `f:${group}`,
-            name: group,
-            open: index === 0,
-            blocks: members.map((block) => block.id),
-          },
-        ],
-  );
-}
 
 /** Fit a stored arrangement to the blocks the workspace has now. */
 function reconcile(entries: RailEntry[], blocks: Block[]): RailEntry[] {
@@ -52,19 +33,22 @@ function reconcile(entries: RailEntry[], blocks: Block[]): RailEntry[] {
   return out;
 }
 
-export function useRail(): { key: string; entries: RailEntry[]; grouping: Grouping } {
+export function useRail(): { key: string; entries: RailEntry[] } {
   const blocks = useBlocks();
-  const raw = useTweak("rail-groups");
-  const grouping: Grouping = raw === "dividers" || raw === "folders" ? raw : "flat";
   const ws = useProto((s) => s.ws);
   const scenario = useTweak("scenario");
-  const key = `${ws}|${grouping}|${scenario}`;
+  const key = `${ws}|${scenario}`;
   const stored = useProto((s) => s.railOrder[key]);
+  // One list to start with. Folders are the person's own doing.
   const entries = useMemo(
-    () => reconcile(stored ?? seed(blocks, grouping), blocks),
-    [stored, blocks, grouping],
+    () =>
+      reconcile(
+        stored ?? blocks.map((block): RailEntry => ({ kind: "block", id: block.id })),
+        blocks,
+      ),
+    [stored, blocks],
   );
-  return { key, entries, grouping };
+  return { key, entries };
 }
 
 export function saveRail(key: string, entries: RailEntry[]): void {
@@ -219,83 +203,21 @@ export function moveTo(entries: RailEntry[], id: string, move: Move): RailEntry[
 
 // ---------------------------------------------------------------- pages of a block
 
-/** Discord groups channels into categories. These are the same idea for a block's pages. */
-const CATEGORIES: Record<string, { name: string; pages: string[] }[]> = {
-  leads: [
-    { name: "Find", pages: ["prospects", "lists"] },
-    { name: "Sources", pages: ["research", "imports"] },
-  ],
-  outreach: [
-    { name: "Conversations", pages: ["sequences", "replies", "calls"] },
-    { name: "Library", pages: ["templates"] },
-  ],
-  crm: [
-    { name: "Records", pages: ["companies", "people", "deals"] },
-    { name: "Work", pages: ["tasks"] },
-  ],
-  booking: [
-    { name: "Schedule", pages: ["calendar"] },
-    { name: "Setup", pages: ["types", "availability"] },
-  ],
-  content: [
-    { name: "Plan", pages: ["calendar", "drafts"] },
-    { name: "Out", pages: ["published", "results"] },
-  ],
-  advertising: [
-    { name: "Run", pages: ["campaigns", "budgets"] },
-    { name: "Learn", pages: ["results"] },
-  ],
-  knowledge: [
-    { name: "Library", pages: ["guides", "sources"] },
-    { name: "Team", pages: ["decisions"] },
-  ],
-  projects: [
-    { name: "Work", pages: ["active", "mine"] },
-    { name: "Plan", pages: ["roadmap"] },
-  ],
-  automations: [
-    { name: "Build", pages: ["all"] },
-    { name: "Watch", pages: ["runs", "approvals"] },
-  ],
-};
-
 export type PageGroup = { name: string | null; pages: Section[] };
 
-export function pageGroups(block: Block, categories: boolean): PageGroup[] {
-  const plan = categories ? CATEGORIES[block.id] : undefined;
-  if (!plan) return [{ name: null, pages: block.sections }];
-  const placed = new Set<string>();
-  const groups: PageGroup[] = plan
-    .map((category) => {
-      const pages = category.pages.flatMap((id) => {
-        const section = block.sections.find((entry) => entry.id === id);
-        if (section) placed.add(id);
-        return section ? [section] : [];
-      });
-      return { name: category.name, pages };
-    })
-    .filter((group) => group.pages.length > 0);
-  const loose = block.sections.filter((section) => !placed.has(section.id));
-  return loose.length > 0 ? [...groups, { name: "More", pages: loose }] : groups;
-}
-
-/** Saved views of a page, keyed "block/page". Attio calls them lists, HighLevel smart lists. */
-const VIEWS: Record<string, string[]> = {
-  "leads/prospects": ["To review", "Warehouse operators, Nordics", "Replied, not qualified"],
-  "outreach/sequences": ["Running", "Paused by me"],
-  "outreach/replies": ["Interested"],
-  "crm/companies": ["Customers", "Pilots this quarter", "No contact in 30 days"],
-  "crm/people": ["Champions"],
-  "crm/deals": ["Closing this month", "Stuck in negotiation"],
-  "crm/tasks": ["Due this week"],
-  "content/drafts": ["Mine"],
-  "knowledge/decisions": ["Waiting on me"],
-  "projects/active": ["At risk"],
-  "automations/runs": ["Failed this week"],
-};
-
-export function viewsOf(block: string, page: string): string[] {
-  return VIEWS[`${block}/${page}`] ?? [];
+/**
+ * A block's pages in the order it declares them, one under another. A block may file some under
+ * a plain heading (`under`); pages without one come first, with no heading.
+ */
+export function pageGroups(block: Block): PageGroup[] {
+  const groups: PageGroup[] = [];
+  for (const section of block.sections) {
+    const name = section.under ?? null;
+    const group = groups.find((entry) => entry.name === name);
+    if (group) group.pages.push(section);
+    else groups.push({ name, pages: [section] });
+  }
+  return groups;
 }
 
 /** What "New" in a block's header offers. */

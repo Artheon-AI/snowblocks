@@ -342,37 +342,27 @@ function TweaksPanel() {
         </button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <Group title="The rail" note="Blocks stand where Discord puts servers.">
-          {group("rail").map((tweak) => (
-            <Segmented key={tweak.id} tweak={tweak} />
-          ))}
-        </Group>
-        <Group title="Bottom-left panel">
-          {group("panel").map((tweak) => (
-            <Segmented key={tweak.id} tweak={tweak} />
-          ))}
-        </Group>
-        <Group title="Title bar">
-          {group("titlebar").map((tweak) => (
-            <Segmented key={tweak.id} tweak={tweak} />
-          ))}
-        </Group>
         <Group
-          title="Page list and frame"
-          note="A block's pages stand where Discord puts channels."
+          title="Home"
+          note="A place of its own, like Discord's direct messages. Not a block's page."
         >
-          {group("list").map((tweak) => (
-            <Segmented key={tweak.id} tweak={tweak} />
-          ))}
-        </Group>
-        <Group title="Pages the shell owns">
-          {group("pages").map((tweak) => (
+          {group("home").map((tweak) => (
             <Segmented key={tweak.id} tweak={tweak} />
           ))}
           <ActionButton onClick={restartFirstRun}>
             <Play className="size-3.5" />
             Start first-run setup
           </ActionButton>
+        </Group>
+        <Group title="The frame">
+          {group("shell").map((tweak) => (
+            <Segmented key={tweak.id} tweak={tweak} />
+          ))}
+        </Group>
+        <Group title="Settings">
+          {group("settings").map((tweak) => (
+            <Segmented key={tweak.id} tweak={tweak} />
+          ))}
         </Group>
         <Group title="Scenario">
           {group("scenario").map((tweak) => (

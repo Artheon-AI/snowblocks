@@ -84,13 +84,12 @@ export type ProtoState = {
   addedBlocks: Record<string, string[]>;
   /** Tweaks panel open. */
   panel: boolean;
-  /** The rail as the person arranged it, keyed "ws|grouping|scenario". Unset means the default. */
+  /** The rail as the person arranged it, keyed "ws|scenario". Unset means the default. */
   railOrder: Record<string, RailEntry[]>;
-  /** Width of the page list in px, and whether the person has put it away. */
+  /** Width of the page list in px. */
   listWidth: number;
-  listHidden: boolean;
-  /** Page-list categories the person has collapsed, as "block/category". */
-  collapsed: string[];
+  /** The person's setting: a click on an external block opens the app at once. */
+  externalDirect: boolean;
 };
 
 const URL_KEYS = ["shell", "ws", "at", "peek", "pm", "record", "set", "o"] as const;
@@ -124,8 +123,7 @@ function initialState(): ProtoState {
     panel: false,
     railOrder: {},
     listWidth: 240,
-    listHidden: false,
-    collapsed: [],
+    externalDirect: false,
   };
 }
 

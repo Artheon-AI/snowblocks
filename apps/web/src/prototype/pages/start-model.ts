@@ -75,8 +75,7 @@ export const QUICK_NATIVE = ["crm", "leads", "outreach", "knowledge"];
 export const QUICK_EXTERNAL = ["stripe", "notion", "linear", "attio"];
 
 /** What the person hands to their agent once it is connected. */
-export const DATA_PROMPT =
-  "Set up my Snowblocks workspace. Add the blocks a small B2B team needs, then import my contacts and deals from Attio into CRM.";
+export const DATA_PROMPT = "How can I import my CRM data into Snowblocks?";
 
 export const AGENT_KINDS = [
   { value: "claude", label: "Claude Code" },

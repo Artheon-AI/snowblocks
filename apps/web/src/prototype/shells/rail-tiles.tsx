@@ -1,17 +1,8 @@
 // PROTOTYPE ONLY. The rail of blocks: where Discord keeps its servers.
-// Square tiles with a pill on the left edge that grows from unread (short) through hover to
-// selected (full height), a count where something needs you, folders, and drag to reorder.
-import {
-  ArrowDown,
-  ArrowUp,
-  Check,
-  ChevronsUpDown,
-  Compass,
-  Folder,
-  Home,
-  Inbox,
-  Plus,
-} from "lucide-react";
+// Home and Inbox come first and scroll with the rest, as Discord's Home tile does. Then square
+// tiles with a pill on the left edge that grows from unread (short) through hover to selected
+// (full height), a count where something needs you, folders, and drag to reorder.
+import { ArrowDown, ArrowUp, Check, Flag, Folder, Home, Inbox, Plus } from "lucide-react";
 import {
   createContext,
   useContext,
@@ -35,15 +26,14 @@ import {
   openOverlay,
   openSettings,
   openTab,
-  tabsMode,
   useBlocks,
   useInbox,
   usePlace,
   useSettingsForm,
   useWorkspace,
 } from "../nav";
+import { START_NAME, useStart, useSteps } from "../pages/start-model";
 import { OpensOutside } from "../shared/identity";
-import { WorkspaceMenu } from "../shared/workspace-menu";
 import { useProto, type RailEntry } from "../state";
 import { useTweak } from "../tweaks";
 import {
@@ -78,35 +68,19 @@ import {
   ungroup,
   useRail,
   type Drop,
-  type Grouping,
   type Move,
 } from "./rail-model";
 
 // ---------------------------------------------------------------- colour
 
-type Fill = "tint" | "solid" | "plain";
-
 const tone = (hue: number) => (hue === 0 ? "var(--foreground)" : `oklch(0.58 0.16 ${String(hue)})`);
 
-function fillOf(hue: number, fill: Fill, active: boolean): CSSProperties {
-  if (fill === "solid" || (fill === "plain" && active)) {
-    return { background: tone(hue), color: hue === 0 ? "var(--background)" : "white" };
-  }
-  if (fill === "plain") {
-    return {
-      background: "color-mix(in oklab, var(--foreground) 7%, transparent)",
-      color: "var(--muted-foreground)",
-    };
-  }
-  return {
-    background: `color-mix(in oklab, ${tone(hue)} ${active ? "22%" : "14%"}, var(--background))`,
-    color: `color-mix(in oklab, ${tone(hue)} 74%, var(--foreground))`,
-  };
-}
-
-function useFill(): Fill {
-  const raw = useTweak("tile-fill");
-  return raw === "solid" || raw === "plain" ? raw : "tint";
+/**
+ * A solid tile in the block's colour. A stand-in: each block is meant to get artwork of its own,
+ * the way a Discord server has an icon.
+ */
+function fillOf(hue: number): CSSProperties {
+  return { background: tone(hue), color: hue === 0 ? "var(--background)" : "white" };
 }
 
 /** A block's glyph, or the first letter of an external app. */
@@ -245,22 +219,20 @@ function Row({
   active = false,
   unread = false,
   over = null,
-  showLabel = true,
   menu,
   children,
 }: {
+  /** The name, shown beside the tile on hover. */
   label: string;
   /** Tooltip text when it should say more than the label. */
   hint?: string;
   active?: boolean;
   unread?: boolean;
   over?: Drop["zone"] | null;
-  showLabel?: boolean;
   /** Items of the right-click menu. */
   menu?: ReactNode;
   children: ReactElement;
 }) {
-  const labels = useTweak("rail-labels") === "on" && showLabel;
   const dragging = useContext(DndContext).dragging !== null;
   const row = (
     <div className="group/row relative flex w-full flex-col items-center">
@@ -280,7 +252,7 @@ function Row({
         />
       </span>
       {over === "before" && <DropLine className="-top-[5px]" />}
-      {labels || dragging ? (
+      {dragging ? (
         children
       ) : (
         <Tooltip>
@@ -289,16 +261,6 @@ function Row({
             {hint ?? label}
           </TooltipContent>
         </Tooltip>
-      )}
-      {labels && (
-        <span
-          className={cn(
-            "mt-1 w-full truncate px-1 text-center text-[10px] leading-none",
-            active ? "font-medium text-foreground" : "text-muted-foreground",
-          )}
-        >
-          {label}
-        </span>
       )}
       {over === "after" && <DropLine className="-bottom-[5px]" />}
     </div>
@@ -342,9 +304,7 @@ function Rule() {
 function BlockTile({ block, nested = false }: { block: Block; nested?: boolean }) {
   const place = usePlace();
   const settings = useSettingsForm();
-  const fill = useFill();
   const { workspace } = useWorkspace();
-  const tabs = useProto((s) => tabsMode(s) === "workspace");
   const needsYou = useInbox().needsYou.filter((item) => item.block === block.id).length;
   const justOpened = useProto((s) => s.handoff?.block === block.id);
   const drag = useDrag(block.id, { into: !nested });
@@ -368,14 +328,10 @@ function BlockTile({ block, nested = false }: { block: Block; nested?: boolean }
       menu={
         <>
           <ContextMenuGroup>
-            <ContextMenuItem onClick={() => openBlock(block)}>
-              {external ? `Open ${block.name}` : "Open"}
+            <ContextMenuItem onClick={() => openBlock(block)}>Open</ContextMenuItem>
+            <ContextMenuItem onClick={() => go(`b/${block.id}`, { newTab: true })}>
+              Open in a new tab
             </ContextMenuItem>
-            {tabs && !external && (
-              <ContextMenuItem onClick={() => openBlock(block, { newTab: true })}>
-                Open in a new tab
-              </ContextMenuItem>
-            )}
           </ContextMenuGroup>
           <ContextMenuSeparator />
           <ContextMenuGroup>
@@ -413,11 +369,13 @@ function BlockTile({ block, nested = false }: { block: Block; nested?: boolean }
         {...drag.handlers}
         className={cn(
           TILE,
+          // Every tile is solid, so the open one also gets a ring; the pill alone is easy to miss.
+          active && "ring-2 ring-foreground/80 ring-offset-2 ring-offset-(--rail)",
           drag.lifted && "opacity-40",
           drag.over === "into" &&
             "scale-110 ring-2 ring-success ring-offset-2 ring-offset-(--rail)",
         )}
-        style={fillOf(block.hue, fill, active)}
+        style={fillOf(block.hue)}
       >
         <Glyph block={block} />
         {external && (
@@ -517,7 +475,6 @@ function FolderRows({
   blocks: Block[];
 }) {
   const place = usePlace();
-  const fill = useFill();
   const inbox = useInbox();
   const { entries, save } = useContext(RailContext);
   const [editing, setEditing] = useState(false);
@@ -594,7 +551,7 @@ function FolderRows({
                 key={block.id}
                 aria-hidden
                 className="grid size-full place-items-center rounded-[4px]"
-                style={fillOf(block.hue, fill === "plain" ? "tint" : fill, false)}
+                style={fillOf(block.hue)}
               >
                 <Glyph block={block} small />
               </span>
@@ -618,7 +575,6 @@ function FolderRows({
         label={entry.name}
         hint={`${entry.name}, close folder`}
         over={drag.over === "into" ? null : drag.over}
-        showLabel={false}
         menu={menu}
       >
         <button
@@ -648,129 +604,96 @@ function FolderRows({
 
 // ---------------------------------------------------------------- the tiles above the blocks
 
-function WorkspaceMark({ className }: { className?: string }) {
-  const { workspace } = useWorkspace();
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        "grid size-full place-items-center rounded-[inherit] text-[13px] font-semibold tracking-tight text-white",
-        className,
-      )}
-      style={{ background: `oklch(0.52 0.14 ${String(workspace.hue)})` }}
-    >
-      {workspace.short}
-    </span>
-  );
-}
-
+/**
+ * Home and Inbox: the two places that belong to the workspace, not to a block. They head the
+ * list and scroll away with it, the way Discord's Home tile does.
+ */
 function TopTiles() {
-  const top = useTweak("rail-top");
-  const corner = useTweak("ws-menu") === "corner";
-  const inboxTile = useTweak("inbox-at") === "rail";
-  const { workspace } = useWorkspace();
   const place = usePlace();
   const settings = useSettingsForm();
+  const start = useStart();
+  const steps = useSteps();
+  const onboarding = useTweak("onboarding");
   const { unread, needsYou } = useInbox();
   const inShell = settings !== "page";
+  const atHome = place.kind === "home" && inShell;
   const atInbox = place.kind === "inbox" && inShell;
-  const atHome =
-    (place.kind === "home" || place.kind === "start" || (place.kind === "inbox" && !inboxTile)) &&
-    inShell;
-  const homeAsMark = top === "workspace" && !corner;
-  const showHome = top !== "none";
-  const openHome = (event: MouseEvent) => {
-    if (event.metaKey || event.ctrlKey) openTab("home");
-    else go("home");
+  const atStart = place.kind === "start" && inShell;
+  const startTile =
+    atStart ||
+    (start.showing && (onboarding === "page" || (onboarding === "steps" && start.guide === null)));
+  const open = (at: string) => (event: MouseEvent) => {
+    if (event.metaKey || event.ctrlKey) openTab(at);
+    else go(at);
   };
-  if (!corner && !showHome && !inboxTile) return <span className="h-1 shrink-0" />;
 
   return (
-    <div className="flex shrink-0 flex-col items-center gap-2 pt-1 pb-2">
-      {corner && (
-        <Row label={workspace.name} hint={`${workspace.name}, switch workspace`}>
-          <WorkspaceMenu
-            side="right"
-            trigger={
-              <button
-                type="button"
-                aria-label={`${workspace.name}, switch workspace`}
-                className={cn(TILE, "aria-expanded:brightness-95")}
-              >
-                <WorkspaceMark />
-                <span className="absolute -right-1 -bottom-1 grid size-4 place-items-center rounded-full bg-(--rail) text-muted-foreground">
-                  <ChevronsUpDown className="size-2.5" />
-                </span>
-              </button>
-            }
-          />
-        </Row>
-      )}
-      {showHome && (
+    <>
+      <Row label="Home" active={atHome}>
+        <button
+          type="button"
+          aria-label="Home"
+          aria-current={atHome ? "page" : undefined}
+          data-rail="home"
+          onClick={open("home")}
+          className={cn(TILE, atHome ? "bg-primary text-primary-foreground" : NEUTRAL)}
+        >
+          <Home className="size-5" />
+        </button>
+      </Row>
+      <Row
+        label="Inbox"
+        hint={needsYou.length > 0 ? `Inbox, ${String(needsYou.length)} need you` : "Inbox"}
+        active={atInbox}
+        unread={unread > 0 || needsYou.length > 0}
+      >
+        <button
+          type="button"
+          aria-label="Inbox"
+          aria-current={atInbox ? "page" : undefined}
+          data-rail="inbox"
+          onClick={open("inbox")}
+          className={cn(TILE, atInbox ? "bg-primary text-primary-foreground" : NEUTRAL)}
+        >
+          <Inbox className="size-5" />
+          {needsYou.length > 0 && <Count>{needsYou.length}</Count>}
+        </button>
+      </Row>
+      {startTile && (
         <Row
-          label="Home"
-          hint={homeAsMark ? `Home, ${workspace.name}` : "Home"}
-          active={atHome}
-          unread={!inboxTile && (unread > 0 || needsYou.length > 0) && !atHome}
+          label={START_NAME}
+          hint={`${START_NAME}, ${String(steps.resolved)} of ${String(steps.total)} steps`}
+          active={atStart}
         >
           <button
             type="button"
-            aria-label={homeAsMark ? `Home, ${workspace.name}` : "Home"}
-            aria-current={atHome ? "page" : undefined}
-            data-rail="home"
-            onClick={openHome}
-            className={cn(
-              TILE,
-              !homeAsMark && (atHome ? "bg-primary text-primary-foreground" : NEUTRAL),
-            )}
+            aria-label={START_NAME}
+            aria-current={atStart ? "page" : undefined}
+            data-rail="start"
+            onClick={open("start")}
+            className={cn(TILE, atStart ? "bg-primary text-primary-foreground" : NEUTRAL)}
           >
-            {homeAsMark ? <WorkspaceMark /> : <Home className="size-5" />}
-            {!inboxTile && needsYou.length > 0 && <Count>{needsYou.length}</Count>}
-          </button>
-        </Row>
-      )}
-      {inboxTile && (
-        <Row
-          label="Inbox"
-          hint={needsYou.length > 0 ? `Inbox, ${String(needsYou.length)} need you` : "Inbox"}
-          active={atInbox}
-          unread={unread > 0 || needsYou.length > 0}
-        >
-          <button
-            type="button"
-            aria-label="Inbox"
-            aria-current={atInbox ? "page" : undefined}
-            onClick={() => go("inbox")}
-            className={cn(TILE, atInbox ? "bg-primary text-primary-foreground" : NEUTRAL)}
-          >
-            <Inbox className="size-5" />
-            {needsYou.length > 0 && <Count>{needsYou.length}</Count>}
+            <Flag className="size-5" />
           </button>
         </Row>
       )}
       <Rule />
-    </div>
+    </>
   );
 }
 
 // ---------------------------------------------------------------- the rail
 
 export function Rail({
-  clear = 0,
-  fade = false,
   foot,
   className,
 }: {
-  /** Room to leave under the last tile so it can scroll clear of a floating panel. */
-  clear?: number;
-  /** Fade the list out at its lower edge, where it passes behind a floating panel. */
-  fade?: boolean;
   /** Drawn under the list, fixed. */
   foot?: ReactNode;
   className?: string;
 }) {
   const blocks = useBlocks();
-  const { key, entries, grouping } = useRail();
+  const { key, entries } = useRail();
   const at = useProto((s) => s.at);
   const [dragging, setDragging] = useState<string | null>(null);
   const [over, setOver] = useState<Drop | null>(null);
@@ -813,7 +736,7 @@ export function Rail({
         const rect = tile.getBoundingClientRect();
         const count = Number(tile.dataset.needs);
         if (rect.bottom < view.top + 8) above += count;
-        else if (rect.top > view.bottom - clear - 12) below += count;
+        else if (rect.top > view.bottom - 12) below += count;
       }
       setHidden((was) => (was.above === above && was.below === below ? was : { above, below }));
     };
@@ -825,7 +748,7 @@ export function Rail({
       box.removeEventListener("scroll", measure);
       watch.disconnect();
     };
-  }, [clear, entries, needs]);
+  }, [entries, needs]);
   const reveal = (edge: "above" | "below") => {
     const tiles = [...(scroller.current?.querySelectorAll<HTMLElement>("[data-needs]") ?? [])];
     const view = scroller.current?.getBoundingClientRect();
@@ -833,7 +756,7 @@ export function Rail({
     const target =
       edge === "above"
         ? tiles.findLast((tile) => tile.getBoundingClientRect().bottom < view.top + 8)
-        : tiles.find((tile) => tile.getBoundingClientRect().top > view.bottom - clear - 12);
+        : tiles.find((tile) => tile.getBoundingClientRect().top > view.bottom - 12);
     target?.scrollIntoView({ block: "center", behavior: "smooth" });
   };
 
@@ -848,24 +771,16 @@ export function Rail({
             if (dragging) event.preventDefault();
           }}
         >
-          <TopTiles />
           <div className="relative flex min-h-0 flex-1 flex-col">
             <div
               ref={scroller}
-              className={cn(
-                "hover-scrollbar min-h-0 flex-1 overflow-x-hidden overflow-y-auto",
-                fade &&
-                  "[mask-image:linear-gradient(to_bottom,black_calc(100%-var(--clear)-1rem),transparent_calc(100%-var(--clear)))]",
-              )}
-              style={{ "--clear": `${String(clear)}px` } as CSSProperties}
+              className="hover-scrollbar min-h-0 flex-1 overflow-x-hidden overflow-y-auto"
             >
-              <div
-                className="flex w-[4.5rem] flex-col items-center gap-2 pt-0.5"
-                style={{ paddingBottom: clear + 8 }}
-              >
-                <RailEntries entries={entries} blocks={blocks} grouping={grouping} />
+              <div className="flex w-[4.5rem] flex-col items-center gap-2 pt-1 pb-3">
+                <TopTiles />
+                <RailEntries entries={entries} blocks={blocks} />
                 {blocks.length > 0 && <Rule />}
-                <Row label="Add a block" showLabel={false}>
+                <Row label="Add a block">
                   <button
                     type="button"
                     aria-label="Add a block"
@@ -881,35 +796,13 @@ export function Rail({
                     <Plus className="size-5" />
                   </button>
                 </Row>
-                <Row
-                  label="Browse blocks"
-                  hint="Browse native and community blocks"
-                  showLabel={false}
-                >
-                  <button
-                    type="button"
-                    aria-label="Browse blocks"
-                    onClick={() => openOverlay("catalogue")}
-                    className={cn(
-                      TILE,
-                      "rounded-full bg-foreground/[0.07] text-muted-foreground hover:bg-primary hover:text-primary-foreground hover:brightness-100",
-                    )}
-                  >
-                    <Compass className="size-5" />
-                  </button>
-                </Row>
               </div>
             </div>
             {hidden.above > 0 && (
               <Waiting edge="above" count={hidden.above} onClick={() => reveal("above")} />
             )}
             {hidden.below > 0 && (
-              <Waiting
-                edge="below"
-                count={hidden.below}
-                offset={clear}
-                onClick={() => reveal("below")}
-              />
+              <Waiting edge="below" count={hidden.below} onClick={() => reveal("below")} />
             )}
           </div>
           {foot}
@@ -923,12 +816,10 @@ export function Rail({
 function Waiting({
   edge,
   count,
-  offset = 0,
   onClick,
 }: {
   edge: "above" | "below";
   count: number;
-  offset?: number;
   onClick: () => void;
 }) {
   const Arrow = edge === "above" ? ArrowUp : ArrowDown;
@@ -939,9 +830,8 @@ function Waiting({
       onClick={onClick}
       className={cn(
         "absolute left-1/2 z-10 flex h-5 -translate-x-1/2 items-center gap-0.5 rounded-full bg-primary pr-2 pl-1.5 text-[10px] leading-none font-semibold text-primary-foreground tabular-nums shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",
-        edge === "above" && "top-1",
+        edge === "above" ? "top-1" : "bottom-1.5",
       )}
-      style={edge === "below" ? { bottom: offset + 6 } : undefined}
     >
       <Arrow className="size-3" />
       {count}
@@ -949,32 +839,13 @@ function Waiting({
   );
 }
 
-function RailEntries({
-  entries,
-  blocks,
-  grouping,
-}: {
-  entries: RailEntry[];
-  blocks: Block[];
-  grouping: Grouping;
-}) {
+function RailEntries({ entries, blocks }: { entries: RailEntry[]; blocks: Block[] }) {
   const byId = new Map(blocks.map((block) => [block.id, block]));
-  let previousGroup: string | null = null;
   return entries.map((entry) => {
     if (entry.kind === "folder") {
-      previousGroup = null;
       return <FolderRows key={entry.id} entry={entry} blocks={blocks} />;
     }
     const block = byId.get(entry.id);
-    if (!block) return null;
-    const divide =
-      grouping === "dividers" && previousGroup !== null && previousGroup !== block.group;
-    previousGroup = block.group;
-    return (
-      <div key={block.id} className="contents">
-        {divide && <Rule />}
-        <BlockTile block={block} />
-      </div>
-    );
+    return block ? <BlockTile key={block.id} block={block} /> : null;
   });
 }

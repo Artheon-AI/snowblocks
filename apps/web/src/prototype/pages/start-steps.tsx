@@ -160,7 +160,7 @@ function QuickBlocksStep({ kind }: { kind: "native" | "external" }) {
       <div className="flex items-center justify-between gap-2">
         <Button type="button" variant="outline" size="sm" onClick={() => openOverlay("catalogue")}>
           <LayoutGrid data-icon="inline-start" />
-          {kind === "native" ? "Browse all blocks" : "Browse all tools"}
+          {kind === "native" ? "All blocks" : "All tools"}
         </Button>
       </div>
     </div>

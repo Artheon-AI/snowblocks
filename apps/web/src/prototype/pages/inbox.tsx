@@ -417,7 +417,11 @@ function ItemList({ list, selectedId, select, filter, setFilter }: LayoutProps) 
     );
   }
   return (
-    <div data-inbox-nav className="min-h-0 flex-1 overflow-y-auto pb-3">
+    <div
+      data-inbox-nav
+      className="min-h-0 flex-1 overflow-y-auto group-data-[corner]/page:[mask-image:linear-gradient(to_bottom,black_calc(100%-var(--corner)-1.25rem),transparent_calc(100%-var(--corner)+0.25rem))]"
+      style={{ paddingBottom: "calc(var(--corner, 0px) + 0.75rem)" }}
+    >
       {list.needsYou.length > 0 && (
         <section aria-label="Needs you">
           <SectionTitle count={list.needsYou.length}>

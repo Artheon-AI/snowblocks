@@ -82,22 +82,13 @@ function Heading({ children }: { children: ReactNode }) {
 
 // ---------------------------------------------------------------- frame
 
-function Frame({
-  header,
-  children,
-  foot,
-}: {
-  header: ReactNode;
-  children: ReactNode;
-  foot?: ReactNode;
-}) {
+function Frame({ header, children }: { header: ReactNode; children: ReactNode }) {
   return (
     <div className="flex h-full min-h-0 w-full flex-col text-sidebar-foreground">
       {header}
       <div className="hover-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pt-2 pb-3">
         {children}
       </div>
-      {foot}
     </div>
   );
 }
@@ -210,7 +201,7 @@ function NewMenu({ block }: { block: Block }) {
   );
 }
 
-function BlockList({ block, foot }: ListProps & { block: Block }) {
+function BlockList({ block }: { block: Block }) {
   const place = usePlace();
   const here = place.kind === "block" && place.block === block.id;
   const current = here ? (place.section ?? block.sections[0]?.id) : undefined;
@@ -218,7 +209,6 @@ function BlockList({ block, foot }: ListProps & { block: Block }) {
 
   return (
     <Frame
-      foot={foot}
       header={
         <Header
           title={block.name}
@@ -266,11 +256,6 @@ function BlockList({ block, foot }: ListProps & { block: Block }) {
 
 // ---------------------------------------------------------------- the column
 
-type ListProps = {
-  /** Drawn under the list, fixed: the account row. */
-  foot?: ReactNode;
-};
-
 /** The block whose pages the list shows, when the current place has a list at all. */
 function useListBlock(): Block | undefined {
   const place = usePlace();
@@ -286,7 +271,7 @@ export function useHasList(): boolean {
 }
 
 /** The list for the current place, or nothing on Home and Inbox. */
-export function PageList(props: ListProps) {
+export function PageList() {
   const block = useListBlock();
-  return block ? <BlockList key={block.id} block={block} {...props} /> : null;
+  return block ? <BlockList key={block.id} block={block} /> : null;
 }

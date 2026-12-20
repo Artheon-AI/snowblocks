@@ -339,7 +339,7 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
     ],
   },
   {
-    name: "Home and Inbox have no page list and keep the account at the foot of the rail",
+    name: "The account sits at the foot of the rail in every view, and its menu has no settings",
     query: "at=home",
     steps: [
       expectVisible('nav[aria-label="Blocks"] [aria-label$="account menu"]'),
@@ -352,8 +352,16 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
           throw new Error("Inbox drew a page list");
       },
       click('[data-block="crm"]'),
-      expectGone('nav[aria-label="Blocks"] [aria-label="Your settings"]'),
-      expectVisible('[aria-label="Your settings"]'),
+      expectVisible('nav[aria-label="Blocks"] [aria-label="Your settings"]'),
+      expectVisible('nav[aria-label="Blocks"] [aria-label$="account menu"]'),
+      async (page) => {
+        if ((await page.locator('[aria-label="Your settings"]').count()) !== 1)
+          throw new Error("A block's view drew the settings cog somewhere besides the rail");
+      },
+      click('nav[aria-label="Blocks"] [aria-label$="account menu"]'),
+      expectVisible('[role="menu"] >> text=Switch workspace'),
+      expectGone('[role="menu"] >> text=Your settings'),
+      press("Escape"),
       click('[data-rail="home"]'),
       expectUrl("at=home"),
     ],

@@ -1,5 +1,5 @@
 // PROTOTYPE ONLY. The chrome around the rail and the page list: the title bar (Back and Forward,
-// tabs, then search and help at the right) and the account row at the bottom left with its menu.
+// tabs, then search and help at the right) and the account at the foot of the rail with its menu.
 import {
   Bot,
   CircleHelp,
@@ -47,7 +47,6 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
-  DropdownMenuShortcut,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
@@ -82,17 +81,18 @@ function Avatar({ className }: { className?: string }) {
 }
 
 /**
- * The menu behind the account row. Workspaces sit one level down, the way Discord tucks Switch
- * Accounts into its profile card; the switcher proper is Home's header.
+ * The menu behind your avatar. Workspaces sit one level down, the way Discord tucks Switch
+ * Accounts into its profile card; the switcher proper is Home's header. Settings are not in it:
+ * the cog above the avatar opens them.
  */
 function MainMenu({
   trigger,
-  side = "top",
-  align = "start",
+  side,
+  align,
 }: {
   trigger: ReactElement;
-  side?: "top" | "bottom" | "right";
-  align?: "start" | "center" | "end";
+  side: "top" | "bottom" | "right";
+  align: "start" | "center" | "end";
 }) {
   const { instance, workspace } = useWorkspace();
   const theme = useTweak("theme");
@@ -139,11 +139,6 @@ function MainMenu({
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
-          <DropdownMenuItem onClick={() => openSettings("you/profile")}>
-            <Settings />
-            Your settings
-            <DropdownMenuShortcut>⌘,</DropdownMenuShortcut>
-          </DropdownMenuItem>
           <DropdownMenuItem onClick={() => openSettings("you/shortcuts")}>
             <Keyboard />
             Keyboard shortcuts
@@ -165,80 +160,41 @@ function MainMenu({
   );
 }
 
-// ---------------------------------------------------------------- the account row
+// ---------------------------------------------------------------- the account
 
 /**
- * The row Discord keeps at the bottom left: who you are, and the settings cog. It sits under a
- * block's pages. `compact` is the form for the foot of the rail, where there is no list: the same
- * two controls stacked, the cog above the avatar.
+ * Who you are, at the foot of the rail in every view: the settings cog above your avatar. The
+ * avatar opens the account menu. Settings are reached from the cog, so the menu does not repeat
+ * them.
  */
-export function AccountRow({ compact = false }: { compact?: boolean }) {
+export function AccountRow() {
   const { instance } = useWorkspace();
-  const online = useOnline();
-  const status = online ? `Agent · ${AGENT.lastSeen}` : "Offline";
-  const detail = online ? `${AGENT.name} was active ${AGENT.lastSeen}` : "You are offline";
-
-  if (compact) {
-    return (
-      <div className="flex flex-col items-center gap-1 pt-2 pb-2">
-        <Tip label="Your settings" side="right">
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Your settings"
-            onClick={() => openSettings("you/profile")}
-            className={cn(BAR_BUTTON, "size-10 rounded-lg")}
-          >
-            <Settings className="size-[1.125rem]" />
-          </Button>
-        </Tip>
-        <MainMenu
-          side="right"
-          align="end"
-          trigger={
-            <button
-              type="button"
-              aria-label={`${instance.account.name}, account menu`}
-              className="grid size-10 place-items-center rounded-lg outline-none hover:bg-foreground/[0.07] focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-foreground/[0.07]"
-            >
-              <Avatar />
-            </button>
-          }
-        />
-      </div>
-    );
-  }
-
   return (
-    <div className="flex h-14 items-center gap-0.5 pr-2 pl-1.5">
+    <div className="flex flex-col items-center gap-1 pt-2 pb-2">
+      <Tip label="Your settings" side="right">
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Your settings"
+          onClick={() => openSettings("you/profile")}
+          className={cn(BAR_BUTTON, "size-10 rounded-lg")}
+        >
+          <Settings className="size-[1.125rem]" />
+        </Button>
+      </Tip>
       <MainMenu
+        side="right"
+        align="end"
         trigger={
           <button
             type="button"
             aria-label={`${instance.account.name}, account menu`}
-            className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-md px-1 text-left outline-none hover:bg-foreground/[0.06] focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-foreground/[0.06]"
+            className="grid size-10 place-items-center rounded-lg outline-none hover:bg-foreground/[0.07] focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-foreground/[0.07]"
           >
             <Avatar />
-            <span className="flex min-w-0 flex-col leading-tight">
-              <span className="truncate text-[13px] font-semibold">{instance.account.name}</span>
-              <span className="truncate text-[11px] text-muted-foreground" title={detail}>
-                {status}
-              </span>
-            </span>
           </button>
         }
       />
-      <Tip label="Your settings">
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Your settings"
-          onClick={() => openSettings("you/profile")}
-          className={BAR_BUTTON}
-        >
-          <Settings />
-        </Button>
-      </Tip>
     </div>
   );
 }

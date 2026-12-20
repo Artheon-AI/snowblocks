@@ -3,11 +3,11 @@
 //   title bar   Back and Forward, tabs ........................... search, help
 //   rail        Home, Inbox, then every block as a square tile; all of it scrolls. "Get started"
 //               is a tile above Home until first-run onboarding is finished or skipped
-//   page list   the open block's pages, with your account in a bar under them
+//   page list   the open block's pages
 //   page        whatever the place draws, with the record peek on its right
 //
-// Home and Inbox are places of their own: no page list, the page runs to the rail, and your
-// account moves to the foot of the rail as the settings cog over your avatar.
+// Home and Inbox are places of their own: no page list, and the page runs to the rail. Your
+// account is the same in every view: the settings cog over your avatar at the foot of the rail.
 // A phone keeps all of it in one drawer; see the end of this file.
 import { Menu, Search } from "lucide-react";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
@@ -32,24 +32,12 @@ const LIST_MIN = 192;
 const LIST_MAX = 360;
 const LIST_DEFAULT = 240;
 
-/**
- * Your account under the page list, as Discord had it before the floating card: a bar that is
- * part of the list's column, not a card over it.
- */
-function ListFoot() {
-  return (
-    <div className="shrink-0 border-t bg-foreground/[0.025] [--panel:var(--frame)]">
-      <AccountRow />
-    </div>
-  );
-}
-
-/** Where there is no list to sit under, the same two controls close the rail. */
+/** Your account closes the rail in every view: the settings cog above your avatar. */
 function RailFoot() {
   return (
     <div className="flex shrink-0 flex-col items-center [--panel:var(--frame)]">
       <span aria-hidden className="h-px w-8 rounded-full bg-foreground/10" />
-      <AccountRow compact />
+      <AccountRow />
     </div>
   );
 }
@@ -66,14 +54,14 @@ function DesktopShell() {
     <div className="flex h-full min-h-0 flex-col bg-frame [--rail:var(--frame)]">
       <TitleBar />
       <div className="flex min-h-0 flex-1">
-        <Rail foot={hasList ? undefined : <RailFoot />} />
+        <Rail foot={<RailFoot />} />
         {hasList && (
           // Discord: the list sits on the rail's own surface, marked off by a hairline.
           <div
             style={{ width }}
             className="flex min-h-0 shrink-0 flex-col overflow-hidden rounded-tl-xl border-t border-l"
           >
-            <PageList foot={<ListFoot />} />
+            <PageList />
           </div>
         )}
         {hasList && !tablet && <ResizeHandle width={width} />}
@@ -150,7 +138,8 @@ const SearchButton = (
 
 /**
  * The phone: the page fills the screen and one drawer holds the navigation, as in Slack's and
- * Linear's phone apps. In a block the drawer is the rail, the block's pages and your account.
+ * Linear's phone apps. In a block the drawer is the rail, with your account at its foot, and the
+ * block's pages.
  * On Home and Inbox, which have no pages, it is the rail alone, and the page stays in view
  * beside it, dimmed and blurred.
  */
@@ -218,11 +207,11 @@ function PhoneDrawer() {
               }, 0);
             }}
           >
-            <Rail foot={hasList ? undefined : <RailFoot />} />
+            <Rail foot={<RailFoot />} />
           </div>
           {hasList && (
             <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-tl-xl border-t border-l">
-              <PageList foot={<ListFoot />} />
+              <PageList />
             </div>
           )}
         </SheetContent>

@@ -9,14 +9,14 @@ The shell borrows its layout from Discord. Blocks stand in a rail where Discord 
 - The rail is one list of solid tiles. A block's name shows on hover. Drag a block onto another to make a folder.
 - A block lists its pages one under another. A block may file some under a plain heading, as Leads does with Sources. The list holds pages only. Nothing in it links to the Inbox.
 - The page list is always there. Drag its edge to resize it between a minimum and a maximum.
-- Your account is a flat bar at the foot of the page list. It is part of the sidebar and has no card around it. On Home and Inbox, which have no page list, a settings cog and your avatar sit at the foot of the rail. The workspace switcher is Home's header.
+- Your account sits at the foot of the rail in every view: a settings cog above your avatar. The avatar opens the account menu, which has no settings entry because the cog opens them. Nothing sits under a block's page list. The workspace switcher is Home's header.
 - Home is one view in the middle of the page: "Welcome back" and your first name, a search box, and six small cards for what you opened last. The greeting is the same on every visit. Home has no blocks, numbers or activity of its own. The rail beside it lists the blocks.
 - Search is one window with a preview beside the results. It opens in the same place from `⌘K`, the title bar and Home's box. It finds places and records, and it holds the commands that create a record. It does not hand a question to your agent.
 - Get started is its own tile at the top of the rail, above Home, until the workspace is ready.
 - Settings open in a window. A switch at the top moves between You, Workspace and Snowblocks instance, and each page is a stack of cards. The server is the backend as a whole. An instance is one deployment of it on some machine.
 - A click on an external block selects it. A preference under Settings opens it straight away instead.
 - Inbox is a list with a reading pane, with no tray in the title bar. Its filters are All, Unread and one Source menu. On a phone the list fills the screen, and an open item gets one header with Back and a stepper.
-- On a phone, the page fills the screen and one drawer holds the navigation. In a block the drawer is the rail, the block's pages and your account. On Home and Inbox it is the rail alone, and the page stays in view beside it, blurred.
+- On a phone, the page fills the screen and one drawer holds the navigation. In a block the drawer is the rail, with your account at its foot, and the block's pages. On Home and Inbox it is the rail alone, and the page stays in view beside it, blurred.
 
 ## Look at other states
 
@@ -53,6 +53,6 @@ The browser renders the app in its own frame so device sizes affect dialogs and 
 
 ## Change the shell
 
-The shell lives in `shells/`: `rail.tsx` lays out the frame and the phone's drawer, `rail-tiles.tsx` draws the rail, `rail-list.tsx` the page list, `rail-chrome.tsx` the title bar and the account row, and `rail-model.ts` holds rail order, folders and page headings. Home lives in `pages/home-views.tsx`, the Inbox in `pages/inbox.tsx` and search in `shared/palette.tsx`. The shell renders `Content` from `shared/content.tsx` once. Use the actions in `nav.ts` for navigation. Keep sample data synthetic and use the local shadcn components and semantic theme tokens.
+The shell lives in `shells/`: `rail.tsx` lays out the frame and the phone's drawer, `rail-tiles.tsx` draws the rail, `rail-list.tsx` the page list, `rail-chrome.tsx` the title bar and the account, and `rail-model.ts` holds rail order, folders and page headings. Home lives in `pages/home-views.tsx`, the Inbox in `pages/inbox.tsx` and search in `shared/palette.tsx`. The shell renders `Content` from `shared/content.tsx` once. Use the actions in `nav.ts` for navigation. Keep sample data synthetic and use the local shadcn components and semantic theme tokens.
 
 `tweaks.ts` now holds only the states above. It still mirrors each one to the URL, so a later round can register a new option there, give it a `hint` that says where it comes from, and read it with `useTweak`. When an option is decided, delete the others and the option with them.

@@ -24,7 +24,7 @@ import {
   closeTab,
   describeAt,
   go,
-  openOverlay,
+  openSearch,
   openSettings,
   openTab,
   parseAt,
@@ -36,6 +36,7 @@ import {
 import { reopenStart, useStart } from "../pages/start-model";
 import { HistoryButtons, PlaceIcon } from "../shared/content";
 import { WorkspaceAvatar } from "../shared/identity";
+import { QuickCreate } from "../shared/palette";
 import { WorkspaceMenuItems } from "../shared/workspace-menu";
 import { useProto } from "../state";
 import { setTweak, useTweak } from "../tweaks";
@@ -368,6 +369,8 @@ function Tabs() {
 }
 
 export function TitleBar() {
+  const quickCreate = useTweak("quick-create") === "button";
+  const commandsOnly = useTweak("palette") === "context";
   return (
     <header className="relative flex h-10 shrink-0 items-center pr-2">
       {/* As wide as the rail, so the arrows sit centred above it. */}
@@ -376,12 +379,13 @@ export function TitleBar() {
       </div>
       <Tabs />
       <div className="ml-auto flex shrink-0 items-center gap-0.5 pl-3">
-        <Tip label="Search  ⌘K">
+        {quickCreate && <QuickCreate className={BAR_BUTTON} />}
+        <Tip label={commandsOnly ? "Search  /" : "Search  ⌘K"}>
           <Button
             variant="ghost"
             size="icon-sm"
             aria-label="Search"
-            onClick={() => openOverlay("palette")}
+            onClick={() => openSearch()}
             className={BAR_BUTTON}
           >
             <Search />

@@ -21,13 +21,15 @@ import {
   stepPage,
   observeSurface,
   openOverlay,
+  openSearch,
   openSettings,
   switchWorkspace,
   useDevice,
 } from "./nav";
 import { useSetupOpen } from "./pages/start-model";
 import { Guard } from "./shared/content";
-import { CommandPalette, ConnectionBanner } from "./shared/menus";
+import { ConnectionBanner } from "./shared/menus";
+import { CommandPalette } from "./shared/palette";
 import { isEmbedded, store, useProto, type ShellId } from "./state";
 import { useTweak } from "./tweaks";
 import { Toaster } from "./ui/sonner";
@@ -70,6 +72,7 @@ function usePrototypeKeys() {
       const command = event.metaKey || event.ctrlKey;
       if (command && event.key.toLowerCase() === "k") {
         event.preventDefault();
+        // ⌘K again closes it. From the search window it goes back to the commands.
         if (store.get().overlay === "palette") closeOverlay();
         else openOverlay("palette");
         return;
@@ -105,7 +108,10 @@ function usePrototypeKeys() {
       }
       if (command || event.altKey || isTyping(event.target)) return;
       if (event.key === "\\") store.set((s) => ({ panel: !s.panel }));
-      else if (event.key === "Escape") {
+      else if (event.key === "/" && store.get().overlay === null) {
+        event.preventDefault();
+        openSearch();
+      } else if (event.key === "Escape") {
         const s = store.get();
         if (s.overlay === null && s.peek !== null) closePeek();
       } else if (event.key === "g") pendingG = Date.now();

@@ -7,7 +7,7 @@ export type TweakOption = {
   /** Where the option comes from or why it is here. Shown while it is selected. */
   hint?: string;
 };
-export type TweakGroup = "home" | "shell" | "settings" | "scenario" | "frame";
+export type TweakGroup = "home" | "search" | "shell" | "settings" | "scenario" | "frame";
 export type TweakDef = {
   id: string;
   label: string;
@@ -147,6 +147,77 @@ export const TWEAKS: TweakDef[] = [
         value: "steps",
         label: "Guided steps first",
         hint: "One step at a time straight after naming the workspace, then the tile.",
+      },
+    ],
+  },
+
+  // ---- Search and commands ----
+  {
+    id: "palette",
+    label: "⌘K is",
+    hint: "What opens on ⌘K and the search button. Each form follows one mapped product.",
+    group: "search",
+    options: [
+      {
+        value: "mixed",
+        label: "One list of everything",
+        hint: "Attio: one palette holds places, records and actions together. It lists everything before you type.",
+      },
+      {
+        value: "switcher",
+        label: "Quick switcher",
+        hint: "Discord: for going places only. It opens on where you were and what needs you, ranks one flat list, and a first character narrows it: * blocks, # pages, @ records, ! workspaces.",
+      },
+      {
+        value: "tabs",
+        label: "Tabs by kind",
+        hint: "n8n's command bar and HighLevel's global search: a tab for each kind under the field, with counts, and Tab moves between them.",
+      },
+      {
+        value: "preview",
+        label: "Search with a preview",
+        hint: "Notion: a wide window with filter chips, two-line results and the highlighted one previewed beside the list. It finds things and runs no commands.",
+      },
+      {
+        value: "context",
+        label: "Commands for what is open",
+        hint: "Linear: ⌘K acts on the record or page in front of you, and a command can ask a second question. Search becomes its own window on / and the search button.",
+      },
+    ],
+  },
+  {
+    id: "palette-ask",
+    label: "Asking your agent from search",
+    hint: "V1 has no agent inside Snowblocks, so asking copies the question for your own agent.",
+    group: "search",
+    options: [
+      {
+        value: "off",
+        label: "Not from here",
+        hint: "HubSpot, HighLevel and Linear keep the assistant apart from search.",
+      },
+      {
+        value: "row",
+        label: "Tab hands the query over",
+        hint: 'Attio: Tab sends what you typed to Ask Attio. Notion\'s field reads "Search or ask". With tabs by kind it becomes an Ask tab, as in n8n.',
+      },
+    ],
+  },
+  {
+    id: "quick-create",
+    label: "Creating a record",
+    hint: 'Where "new company" or "new deal" starts when you are not in that block.',
+    group: "search",
+    options: [
+      {
+        value: "palette",
+        label: "A command in ⌘K",
+        hint: "Attio and Linear: creating is a command like any other.",
+      },
+      {
+        value: "button",
+        label: "A button beside search",
+        hint: "HighLevel's lightning button and HubSpot's + sit beside search and create a record without opening its block. Desktop only.",
       },
     ],
   },

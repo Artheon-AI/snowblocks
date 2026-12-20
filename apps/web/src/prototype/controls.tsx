@@ -15,7 +15,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
-import { go, simulateAgentEdit, simulateArrival, switchWorkspace } from "./nav";
+import { go, openOverlay, simulateAgentEdit, simulateArrival, switchWorkspace } from "./nav";
 import { restartFirstRun } from "./pages/start-model";
 import { store, useProto } from "./state";
 import { setTweak, SHELLS, tweaksFor, useTweak, type TweakDef } from "./tweaks";
@@ -352,6 +352,18 @@ function TweaksPanel() {
           <ActionButton onClick={restartFirstRun}>
             <Play className="size-3.5" />
             Start first-run setup
+          </ActionButton>
+        </Group>
+        <Group
+          title="Search and commands"
+          note="Press ⌘K in the prototype to see each one. Every form follows a mapped product."
+        >
+          {group("search").map((tweak) => (
+            <Segmented key={tweak.id} tweak={tweak} />
+          ))}
+          <ActionButton onClick={() => openOverlay("palette")}>
+            <Play className="size-3.5" />
+            Open ⌘K
           </ActionButton>
         </Group>
         <Group title="The frame">

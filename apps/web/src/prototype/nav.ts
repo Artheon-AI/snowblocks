@@ -21,7 +21,7 @@ import {
   type Workspace,
 } from "./data";
 import { store, useProto, viewKey, type OpenIn, type ProtoState, type Tab } from "./state";
-import { useTweak } from "./tweaks";
+import { getTweak, useTweak } from "./tweaks";
 
 // ---------------------------------------------------------------- places
 
@@ -435,6 +435,21 @@ export function stepPage(by: -1 | 1): void {
 /** "palette" | "catalogue" | "setup" | "invite" | "new-workspace" | "sign-in:<instance>" */
 export function openOverlay(name: string): void {
   store.set({ overlay: name });
+}
+
+let searchSeed = "";
+
+/**
+ * Open search: ⌘K's palette, or the separate search window when ⌘K is kept for commands, as
+ * Linear does it. `query` carries what was typed in the palette across.
+ */
+export function openSearch(query = ""): void {
+  searchSeed = query;
+  openOverlay(getTweak("palette") === "context" ? "search" : "palette");
+}
+
+export function takeSearchSeed(): string {
+  return searchSeed;
 }
 
 export function closeOverlay(): void {

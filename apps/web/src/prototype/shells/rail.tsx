@@ -12,7 +12,7 @@ import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } fr
 
 import { cn } from "@/lib/utils";
 
-import { openOverlay, parseAt, useDevice } from "../nav";
+import { openSearch, parseAt, useDevice } from "../nav";
 import { Content } from "../shared/content";
 import { StartCard } from "../shared/start";
 import { store, useProto } from "../state";
@@ -203,7 +203,7 @@ function PhoneShell() {
             variant="ghost"
             size="icon-sm"
             aria-label="Search"
-            onClick={() => openOverlay("palette")}
+            onClick={() => openSearch()}
             className="-mr-1 text-muted-foreground"
           >
             <Search />

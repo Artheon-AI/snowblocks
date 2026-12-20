@@ -53,6 +53,16 @@ for (const view of homeViews) {
   cases.push(`at=home&home=${view.value}&account-bare=rail&device=tablet`);
   cases.push(`at=home&home=${view.value}&theme=dark`);
 }
+// ⌘K in each form, open, with and without the agent row, and the separate search window.
+const paletteForms = tweaks.find((tweak) => tweak.id === "palette")?.options ?? [];
+for (const form of paletteForms) {
+  for (const ask of ["off", "row"]) {
+    cases.push(`at=b/crm/companies&o=palette&palette=${form.value}&palette-ask=${ask}`);
+    cases.push(`at=home&o=palette&palette=${form.value}&palette-ask=${ask}&device=phone`);
+  }
+  cases.push(`at=b/crm/companies&peek=company:halden&o=palette&palette=${form.value}&theme=dark`);
+}
+cases.push("at=inbox&o=search&palette=context");
 const settingsNav = tweaks.find((tweak) => tweak.id === "settings-nav")?.options ?? [];
 for (const set of ["you/profile", "you/preferences", "workspace/blocks", "instance/overview"]) {
   for (const layout of settingsNav) {
@@ -391,6 +401,86 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
     name: "search from the title bar",
     query: "at=b/crm/companies",
     steps: [click('[aria-label="Search"]'), expectText("Where you were")],
+  },
+  {
+    name: "the quick switcher narrows to pages with a prefix",
+    query: "at=home&palette=switcher",
+    steps: [
+      press("Meta+k"),
+      type("#deals"),
+      expectText("Searching pages"),
+      press("Enter"),
+      expectUrl("at=b/crm/deals"),
+    ],
+  },
+  {
+    name: "Tab moves between kinds of result",
+    query: "at=home&palette=tabs",
+    steps: [
+      press("Meta+k"),
+      type("hal"),
+      press("Tab"),
+      press("Tab"),
+      press("Tab"),
+      expectVisible('[role=tab][aria-selected=true]:has-text("Records")'),
+      press("Enter"),
+      expectUrl("halden"),
+    ],
+  },
+  {
+    name: "search previews the highlighted result and filters by kind",
+    query: "at=home&palette=preview",
+    steps: [
+      press("Meta+k"),
+      type("hal"),
+      expectText("Results (7)"),
+      expectVisible('aside :text("Warehouse automation, Rotterdam")'),
+      click('button[aria-pressed]:has-text("Pages")'),
+      expectText("Nothing matches"),
+    ],
+  },
+  {
+    name: "a command for the open record asks a second question",
+    query: "at=b/crm/companies&peek=company:halden&palette=context",
+    steps: [
+      press("Meta+k"),
+      expectText("This record"),
+      press("Enter"),
+      type("nego"),
+      press("Enter"),
+      expectText("Halden Robotics moved to Negotiation"),
+    ],
+  },
+  {
+    name: "commands hand a query to the search window",
+    query: "at=home&palette=context",
+    steps: [
+      press("Meta+k"),
+      type("kestrel"),
+      press("Enter"),
+      expectText("Results (3)"),
+      press("Enter"),
+      expectUrl("kestrel"),
+    ],
+  },
+  {
+    name: "Tab hands the query to the agent",
+    query: "at=home&palette-ask=row",
+    steps: [
+      press("Meta+k"),
+      type("what changed"),
+      press("Tab"),
+      expectText("Copied for Claude Code"),
+    ],
+  },
+  {
+    name: "create a record from the button beside search",
+    query: "at=home&quick-create=button",
+    steps: [
+      click('[aria-label="Quick create"]'),
+      click('[role=menuitem]:has-text("Deal")'),
+      expectText("New deal"),
+    ],
   },
   {
     name: "on a phone, pick a block and then a page from one drawer",

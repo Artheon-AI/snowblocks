@@ -527,12 +527,12 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
     ],
   },
   {
-    name: "settings switch between You, Workspace and Server",
+    name: "settings switch between You, Workspace and Snowblocks instance",
     query: "at=home",
     steps: [
       press("Meta+,"),
-      click('nav[aria-label="Settings scope"] button:has-text("Server")'),
-      expectVisible('nav[aria-label="Server settings"]'),
+      click('nav[aria-label="Settings scope"] button:has-text("Snowblocks instance")'),
+      expectVisible('nav[aria-label="Snowblocks instance settings"]'),
       click('nav[aria-label="Settings scope"] button:has-text("Workspace")'),
       expectVisible('nav[aria-label="Workspace settings"]'),
     ],

@@ -13,7 +13,7 @@ The shell borrows its layout from Discord. Blocks stand in a rail where Discord 
 - Home is one view in the middle of the page: "Welcome back" and your first name, a search box, and six small cards for what you opened last. The greeting is the same on every visit. Home has no blocks, numbers or activity of its own. The rail beside it lists the blocks.
 - Search is one window with a preview beside the results. It opens in the same place from `⌘K`, the title bar and Home's box. It finds places and records, and it holds the commands that create a record. It does not hand a question to your agent.
 - Get started is its own tile at the top of the rail, above Home, until the workspace is ready.
-- Settings open in a window. A switch at the top moves between You, Workspace and Server, and each page is a stack of cards.
+- Settings open in a window. A switch at the top moves between You, Workspace and Snowblocks instance, and each page is a stack of cards. The server is the backend as a whole. An instance is one deployment of it on some machine.
 - A click on an external block selects it. A preference under Settings opens it straight away instead.
 - Inbox is a list with a reading pane, with no tray in the title bar. Its filters are All, Unread and one Source menu. On a phone the list fills the screen, and an open item gets one header with Back and a stepper.
 - On a phone, the page fills the screen and one drawer holds the navigation. In a block the drawer is the rail, the block's pages and your account. On Home and Inbox it is the rail alone, and the page stays in view beside it, blurred.

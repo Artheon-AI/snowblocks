@@ -1,4 +1,4 @@
-// PROTOTYPE ONLY. Settings: a scope switch (You, Workspace, Server) above the pages of the scope
+// PROTOTYPE ONLY. Settings: a scope switch (You, Workspace, Snowblocks instance) above the pages of the scope
 // you are in. The page bodies are in settings-you.tsx, settings-workspace.tsx and
 // settings-instance.tsx, built from the pieces in settings-parts.tsx.
 import { ChevronLeft, ChevronRight, Laptop, Server, Settings as SettingsIcon } from "lucide-react";
@@ -149,7 +149,10 @@ const PAGES: Record<ScopeId, PageDef[]> = {
 
 type ScopeView = {
   id: ScopeId;
-  /** The name on the scope switch. "Server" is what people call the instance. */
+  /**
+   * The name on the scope switch. The server is the backend as a whole; an instance is one
+   * deployment of it on some machine, and that is what these settings belong to.
+   */
   label: string;
   mark: ReactNode;
   pages: PageDef[];
@@ -192,7 +195,7 @@ function useSettingsNav(): Nav {
       },
       {
         id: "instance",
-        label: "Server",
+        label: "Snowblocks instance",
         mark: (
           <span
             aria-hidden

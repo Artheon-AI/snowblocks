@@ -1,70 +1,23 @@
 // PROTOTYPE ONLY. Home: a place of its own, the way direct messages are in Discord. It has no
 // page list. Its header is the workspace's name and opens the workspace switcher, and the page
-// stays quiet because an agent is going to live here later. It has one view, a greeting with
-// what you opened last and your blocks (home-views.tsx), and every part of it is a tweak. The
-// numbers and the activity feed of earlier rounds are either gone or one tab away ("home-tabs").
-// An empty workspace shows HomeFirst.
-import { ChevronDown, Home } from "lucide-react";
-import { useState } from "react";
-
-import { cn } from "@/lib/utils";
+// stays quiet because an agent is going to live here later. It has one view: a greeting, search,
+// what you opened last and your blocks (home-views.tsx). An empty workspace shows HomeFirst.
+import { ChevronDown } from "lucide-react";
 
 import { useBlocks, useWorkspace } from "../nav";
 import { PageHeader } from "../shared/content";
 import { WorkspaceAvatar } from "../shared/identity";
-import { StartHomeCard } from "../shared/start";
 import { WorkspaceMenu } from "../shared/workspace-menu";
-import { useTweak } from "../tweaks";
-import HomeDashboard from "./home-dashboard";
-import HomeFeed from "./home-feed";
 import HomeFirst from "./home-first";
 import { HomeView } from "./home-views";
-import { useStart } from "./start-model";
-
-const TABS = [
-  { id: "home", label: "Home" },
-  { id: "numbers", label: "Numbers" },
-  { id: "activity", label: "Activity" },
-] as const;
-type TabId = (typeof TABS)[number]["id"];
 
 export default function HomePage() {
-  const tabbed = useTweak("home-tabs") === "on";
-  // With sessions listed, the workspace switcher heads that list, as it would a block's pages.
-  const listed = useTweak("home-list") === "sessions";
-  const onboarding = useTweak("onboarding");
   const blocks = useBlocks();
-  const start = useStart();
-  const [picked, setPicked] = useState<TabId>("home");
-  const empty = blocks.length === 0;
-  const tab = tabbed && !empty ? picked : "home";
-  // "On Home": the checklist is Home until it is finished or skipped.
-  const checklist = start.showing && onboarding === "home";
-
   return (
     <>
-      <PageHeader
-        title={listed ? "Home" : <span className="sr-only">Home</span>}
-        icon={listed ? <Home className="size-4 shrink-0 text-muted-foreground" /> : undefined}
-        inline={
-          <>
-            {!listed && <WorkspaceTitle />}
-            {tabbed && !empty && <Tabs tab={tab} onPick={setPicked} />}
-          </>
-        }
-      />
+      <PageHeader title={<span className="sr-only">Home</span>} inline={<WorkspaceTitle />} />
       <div className="flex min-h-0 flex-1 flex-col">
-        {checklist ? (
-          <Checklist />
-        ) : empty ? (
-          <HomeFirst />
-        ) : tab === "numbers" ? (
-          <HomeDashboard />
-        ) : tab === "activity" ? (
-          <HomeFeed />
-        ) : (
-          <HomeView />
-        )}
+        {blocks.length === 0 ? <HomeFirst /> : <HomeView />}
       </div>
     </>
   );
@@ -88,40 +41,5 @@ function WorkspaceTitle() {
         </button>
       }
     />
-  );
-}
-
-function Tabs({ tab, onPick }: { tab: TabId; onPick: (tab: TabId) => void }) {
-  return (
-    <div role="tablist" aria-label="Home views" className="flex shrink-0 items-center gap-0.5">
-      <span aria-hidden className="mx-2 h-4 w-px bg-border" />
-      {TABS.map((entry) => (
-        <button
-          key={entry.id}
-          type="button"
-          role="tab"
-          aria-selected={tab === entry.id}
-          onClick={() => onPick(entry.id)}
-          className={cn(
-            "h-7 shrink-0 rounded-md px-2 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring",
-            tab === entry.id
-              ? "bg-muted font-medium text-foreground"
-              : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
-          )}
-        >
-          {entry.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function Checklist() {
-  return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-[44rem] flex-col px-5 pt-8 pb-10 sm:px-8">
-        <StartHomeCard />
-      </div>
-    </div>
   );
 }

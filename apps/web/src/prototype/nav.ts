@@ -21,7 +21,8 @@ import {
   type Workspace,
 } from "./data";
 import { store, useProto, viewKey, type OpenIn, type ProtoState, type Tab } from "./state";
-import { getTweak, useTweak } from "./tweaks";
+import { getTweak } from "./tweaks";
+import { useTweak } from "./tweaks";
 
 // ---------------------------------------------------------------- places
 
@@ -435,18 +436,46 @@ export function stepPage(by: -1 | 1): void {
 /** "palette" | "catalogue" | "setup" | "invite" | "new-workspace" | "sign-in:<instance>" */
 let searchSeed = "";
 
+/** Home's search field on screen, when search is to open over it ("search-from-home"). */
+export type SearchOrigin = {
+  top: number;
+  left: number;
+  width: number;
+  height: number;
+  pill: boolean;
+};
+let searchOrigin: SearchOrigin | null = null;
+
+function homeField(): SearchOrigin | null {
+  if (getTweak("search-from-home") !== "unfold") return null;
+  const field = document.querySelector<HTMLElement>("[data-home-search]");
+  if (!field || window.innerWidth < 640) return null;
+  const rect = field.getBoundingClientRect();
+  if (rect.top < 0 || rect.bottom > window.innerHeight) return null;
+  return {
+    top: rect.top,
+    left: rect.left,
+    width: rect.width,
+    height: rect.height,
+    pill: field.dataset.homeSearch === "pill",
+  };
+}
+
 /** `seed` is what the palette's field starts with. */
 export function openOverlay(name: string, seed = ""): void {
   searchSeed = seed;
+  searchOrigin = name === "palette" ? homeField() : null;
   store.set({ overlay: name });
 }
 
-/**
- * Open search: ⌘K's palette, or the separate search window when ⌘K is kept for commands, as
- * Linear does it. `query` carries across what was typed in the palette or in Home's field.
- */
+/** Where the open search window grew from, or null when it opened as the usual window. */
+export function getSearchOrigin(): SearchOrigin | null {
+  return searchOrigin;
+}
+
+/** Open ⌘K's window. `query` carries across what was typed elsewhere, as in Home's field. */
 export function openSearch(query = ""): void {
-  openOverlay(getTweak("palette") === "context" ? "search" : "palette", query);
+  openOverlay("palette", query);
 }
 
 export function takeSearchSeed(): string {

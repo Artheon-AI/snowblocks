@@ -30,8 +30,6 @@ export type StartState = {
   done: string[];
   /** Ids of the steps the person chose to leave out. */
   skipped: string[];
-  /** Which guided step is on screen ("Guided steps first"), or null outside the guide. */
-  guide: number | null;
   /** How the person put the checklist away, or null while it is still showing. */
   closed: "finished" | "skipped" | null;
   /** Brought back from Settings after it was put away. */

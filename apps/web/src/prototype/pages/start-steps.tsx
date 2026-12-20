@@ -47,16 +47,16 @@ import {
 // ---------------------------------------------------------------- finish / skip
 
 /** Finish onboarding once every step is resolved, with a concise Settings confirmation. */
-export function finishOnboarding(options?: { stay?: boolean }): void {
+export function finishOnboarding(): void {
   finishStart();
-  if (!options?.stay && store.get().at === "start") go("home");
+  if (store.get().at === "start") go("home");
   openOverlay("start-result");
 }
 
 /** Skip onboarding at any point, keeping progress and telling the person how to reopen it. */
-export function skipOnboarding(options?: { stay?: boolean }): void {
+export function skipOnboarding(): void {
   skipStart();
-  if (!options?.stay && store.get().at === "start") go("home");
+  if (store.get().at === "start") go("home");
   openOverlay("start-result");
 }
 
@@ -86,7 +86,7 @@ export function StepStatusIcon({ status, className }: { status: StepStatus; clas
 
 // ---------------------------------------------------------------- step bodies
 
-export function StepBody({ stepId }: { stepId: StartStepId }) {
+function StepBody({ stepId }: { stepId: StartStepId }) {
   switch (stepId) {
     case "block":
       return <QuickBlocksStep kind="native" />;
@@ -408,14 +408,8 @@ function InviteStep() {
 
 // ---------------------------------------------------------------- checklist
 
-/** Expandable 5-step checklist used by StartPage and StartHomeCard. */
-export function StartChecklist({
-  variant = "page",
-  className,
-}: {
-  variant?: "page" | "card";
-  className?: string;
-}) {
+/** Expandable 5-step checklist of the "Get started" page. */
+export function StartChecklist({ className }: { className?: string }) {
   const { steps, next, resolved, total, complete } = useSteps();
   const [openId, setOpenId] = useState<StartStepId | null>(() => next?.id ?? null);
 
@@ -429,23 +423,16 @@ export function StartChecklist({
   const progressValue = total === 0 ? 0 : Math.round((resolved / total) * 100);
 
   return (
-    <div className={cn("flex flex-col", variant === "page" ? "gap-5" : "gap-4", className)}>
-      {variant === "page" && (
-        <div className="flex flex-col gap-2">
-          <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-            <span>{complete ? "All set" : `${String(resolved)} of ${String(total)} steps`}</span>
-            <span className="tabular-nums">{progressValue}%</span>
-          </div>
-          <Progress value={progressValue} aria-label="Onboarding progress" />
+    <div className={cn("flex flex-col gap-5", className)}>
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+          <span>{complete ? "All set" : `${String(resolved)} of ${String(total)} steps`}</span>
+          <span className="tabular-nums">{progressValue}%</span>
         </div>
-      )}
+        <Progress value={progressValue} aria-label="Onboarding progress" />
+      </div>
 
-      <ol
-        className={cn(
-          "flex flex-col divide-y",
-          variant === "page" ? "rounded-xl border bg-card" : "border-t",
-        )}
-      >
+      <ol className="flex flex-col divide-y rounded-xl border bg-card">
         {steps.map((step) => {
           const expanded = openId === step.id;
           return (
@@ -455,9 +442,8 @@ export function StartChecklist({
                 aria-expanded={expanded}
                 onClick={() => setOpenId(expanded ? null : step.id)}
                 className={cn(
-                  "flex w-full items-center gap-3 text-left transition-colors",
+                  "flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors",
                   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-                  variant === "page" ? "px-4 py-3.5" : "py-3",
                   !expanded && "hover:bg-muted/35",
                 )}
               >
@@ -483,12 +469,7 @@ export function StartChecklist({
               </button>
 
               {expanded && (
-                <div
-                  className={cn(
-                    "flex flex-col gap-3.5 pb-4",
-                    variant === "page" ? "px-4 sm:pl-11" : "pl-0 sm:pl-7",
-                  )}
-                >
+                <div className="flex flex-col gap-3.5 px-4 pb-4 sm:pl-11">
                   <p className="max-w-[60ch] text-[13px] leading-relaxed text-pretty text-muted-foreground">
                     {step.about}
                   </p>
@@ -513,29 +494,27 @@ export function StartChecklist({
         })}
       </ol>
 
-      {variant === "page" && (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          {complete ? (
-            <>
-              <p className="text-[13px] text-muted-foreground">
-                You can reopen {START_NAME} any time in Settings.
-              </p>
-              <Button type="button" onClick={() => finishOnboarding()}>
-                Finish
-              </Button>
-            </>
-          ) : (
-            <>
-              <p className="text-[13px] text-muted-foreground">
-                You can come back to this checklist later.
-              </p>
-              <Button type="button" variant="ghost" onClick={() => skipOnboarding()}>
-                Skip onboarding
-              </Button>
-            </>
-          )}
-        </div>
-      )}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {complete ? (
+          <>
+            <p className="text-[13px] text-muted-foreground">
+              You can reopen {START_NAME} any time in Settings.
+            </p>
+            <Button type="button" onClick={finishOnboarding}>
+              Finish
+            </Button>
+          </>
+        ) : (
+          <>
+            <p className="text-[13px] text-muted-foreground">
+              You can come back to this checklist later.
+            </p>
+            <Button type="button" variant="ghost" onClick={skipOnboarding}>
+              Skip onboarding
+            </Button>
+          </>
+        )}
+      </div>
     </div>
   );
 }

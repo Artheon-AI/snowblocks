@@ -1,10 +1,8 @@
 // PROTOTYPE ONLY. The page list beside the rail: where Discord keeps a server's channels.
 // A block gets a header with its own menu, then its pages one under another. A block may file
-// pages under a plain heading. Home and Inbox are places of their own and have no list here;
-// the two exceptions are a look ahead at agent sessions on Home, and the phone drawer, which
-// lists the workspace by name because a phone has no hover to name a tile.
-import { Bell, ChevronDown, Flag, Home, Inbox, Plus, SquarePen } from "lucide-react";
-import { useState, type MouseEvent, type ReactElement, type ReactNode } from "react";
+// pages under a plain heading. Home and Inbox are places of their own and have no list.
+import { Bell, ChevronDown, Plus } from "lucide-react";
+import type { MouseEvent, ReactElement, ReactNode } from "react";
 import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
@@ -13,7 +11,6 @@ import type { Block } from "../data";
 import {
   go,
   handOff,
-  openBlock,
   openSettings,
   useBlocks,
   useInbox,
@@ -21,11 +18,8 @@ import {
   useSettingsForm,
   useWorkspace,
 } from "../nav";
-import { START_NAME, useStart } from "../pages/start-model";
-import { BlockIcon, OpensOutside, WorkspaceAvatar } from "../shared/identity";
+import { BlockIcon, OpensOutside } from "../shared/identity";
 import { PageIcon } from "../shared/page-icon";
-import { WorkspaceMenu } from "../shared/workspace-menu";
-import { useTweak } from "../tweaks";
 import { Button } from "../ui/button";
 import {
   DropdownMenu,
@@ -84,14 +78,6 @@ function Heading({ children }: { children: ReactNode }) {
     <h3 className="truncate px-2 pt-4 pb-1 text-xs font-medium text-muted-foreground">
       {children}
     </h3>
-  );
-}
-
-function Badge({ children }: { children: ReactNode }) {
-  return (
-    <span className="ml-auto grid h-4 min-w-4 shrink-0 place-items-center rounded-full bg-primary px-1 text-[10px] leading-none font-semibold text-primary-foreground tabular-nums">
-      {children}
-    </span>
   );
 }
 
@@ -290,138 +276,6 @@ function BlockList({ block, foot }: ListProps & { block: Block }) {
   );
 }
 
-// ---------------------------------------------------------------- home, looking ahead
-
-const SESSIONS: { heading: string; rows: string[] }[] = [
-  {
-    heading: "Today",
-    rows: ["Import contacts from Attio", "Draft a reply to Tomás Ferreira"],
-  },
-  {
-    heading: "Earlier",
-    rows: [
-      "Why did two enrichments fail?",
-      "Prepare Thursday's Kestrel demo",
-      "Merge duplicate companies",
-      "Summarise last week's replies",
-    ],
-  },
-];
-
-function WorkspaceHeader({ end }: { end?: ReactNode }) {
-  const { workspace } = useWorkspace();
-  return (
-    <Header
-      icon={<WorkspaceAvatar workspace={workspace} size="sm" />}
-      title={workspace.name}
-      menu={(trigger) => <WorkspaceMenu trigger={trigger} alignOffset={8} />}
-      end={end}
-    />
-  );
-}
-
-/**
- * What Home's list would hold once an agent lives there: its sessions, where Discord lists
- * conversations. Nothing here works; it is drawn to judge the layout.
- */
-function SessionList({ foot }: ListProps) {
-  const [open, setOpen] = useState<string | null>(null);
-  const later = () =>
-    toast("Sessions come with the agent", {
-      description: "V1 has no agent inside Snowblocks. This list is a look ahead.",
-      id: "sessions",
-    });
-  return (
-    <Frame
-      foot={foot}
-      header={
-        <WorkspaceHeader
-          end={
-            <Button variant="ghost" size="icon-sm" aria-label="New session" onClick={later}>
-              <SquarePen />
-            </Button>
-          }
-        />
-      }
-    >
-      <nav aria-label="Agent sessions" className="flex flex-col">
-        <Line icon={<Home />} label="Home" active={open === null} onClick={() => setOpen(null)} />
-        {SESSIONS.map((group) => (
-          <div key={group.heading} className="flex flex-col">
-            <Heading>{group.heading}</Heading>
-            {group.rows.map((row) => (
-              <Line
-                key={row}
-                label={row}
-                active={open === row}
-                onClick={() => {
-                  setOpen(row);
-                  later();
-                }}
-              />
-            ))}
-          </div>
-        ))}
-      </nav>
-    </Frame>
-  );
-}
-
-// ---------------------------------------------------------------- the phone drawer's index
-
-/**
- * The phone drawer when you are on Home or Inbox: the workspace by name. A phone has no hover,
- * so the tiles alone would never say what they are.
- */
-function IndexList({ foot }: ListProps) {
-  const place = usePlace();
-  const blocks = useBlocks();
-  const start = useStart();
-  const { unread, needsYou } = useInbox();
-  const waiting = needsYou.length > 0 ? needsYou.length : unread;
-  return (
-    <Frame foot={foot} header={<WorkspaceHeader />}>
-      <nav aria-label="Workspace" className="flex flex-col">
-        <Line icon={<Home />} label="Home" active={place.kind === "home"} onClick={visit("home")} />
-        <Line
-          icon={<Inbox />}
-          label="Inbox"
-          active={place.kind === "inbox"}
-          onClick={visit("inbox")}
-          end={waiting > 0 ? <Badge>{waiting}</Badge> : undefined}
-        />
-        {start.showing && (
-          <Line
-            icon={<Flag />}
-            label={START_NAME}
-            active={place.kind === "start"}
-            onClick={visit("start")}
-          />
-        )}
-        {blocks.length > 0 && <Heading>Blocks</Heading>}
-        {blocks.map((block) => {
-          const count = needsYou.filter((item) => item.block === block.id).length;
-          return (
-            <Line
-              key={block.id}
-              icon={<BlockIcon block={block} />}
-              label={block.name}
-              onClick={() => openBlock(block)}
-              end={
-                count > 0 ? (
-                  <Badge>{count}</Badge>
-                ) : block.kind === "external" ? (
-                  <OpensOutside className="ml-auto" />
-                ) : undefined
-              }
-            />
-          );
-        })}
-      </nav>
-    </Frame>
-  );
-}
-
 // ---------------------------------------------------------------- the column
 
 type ListProps = {
@@ -438,24 +292,13 @@ function useListBlock(): Block | undefined {
   return blocks.find((entry) => entry.id === place.block);
 }
 
-/** True when the current place has a page list: a block, or Home with sessions switched on. */
+/** True when the current place has a page list: only a block has one. */
 export function useHasList(): boolean {
-  const place = usePlace();
-  const block = useListBlock();
-  const sessions = useTweak("home-list") === "sessions";
-  return block !== undefined || (place.kind === "home" && sessions);
+  return useListBlock() !== undefined;
 }
 
-/**
- * The list for the current place. `index` is the phone drawer: it always has a second column,
- * so places without a list of their own get the workspace index.
- */
-export function PageList({ index = false, ...props }: ListProps & { index?: boolean }) {
-  const place = usePlace();
+/** The list for the current place, or nothing on Home and Inbox. */
+export function PageList(props: ListProps) {
   const block = useListBlock();
-  const sessions = useTweak("home-list") === "sessions";
-  if (block) return <BlockList key={block.id} block={block} {...props} />;
-  if (index) return <IndexList {...props} />;
-  if (place.kind === "home" && sessions) return <SessionList {...props} />;
-  return null;
+  return block ? <BlockList key={block.id} block={block} {...props} /> : null;
 }

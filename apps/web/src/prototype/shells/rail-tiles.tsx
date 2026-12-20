@@ -1,5 +1,6 @@
 // PROTOTYPE ONLY. The rail of blocks: where Discord keeps its servers.
-// Home and Inbox come first and scroll with the rest, as Discord's Home tile does. Then square
+// Home and Inbox come first and scroll with the rest, as Discord's Home tile does. While first-run
+// onboarding is within reach, "Get started" is a tile of its own above them. Then square
 // tiles with a pill on the left edge that grows from unread (short) through hover to selected
 // (full height), a count where something needs you, folders, and drag to reorder.
 import { ArrowDown, ArrowUp, Check, Flag, Folder, Home, Inbox, Plus } from "lucide-react";
@@ -35,7 +36,6 @@ import {
 import { START_NAME, useStart, useSteps } from "../pages/start-model";
 import { OpensOutside } from "../shared/identity";
 import { useProto, type RailEntry } from "../state";
-import { useTweak } from "../tweaks";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -606,22 +606,20 @@ function FolderRows({
 
 /**
  * Home and Inbox: the two places that belong to the workspace, not to a block. They head the
- * list and scroll away with it, the way Discord's Home tile does.
+ * list and scroll away with it, the way Discord's Home tile does. "Get started" sits above them
+ * at the very top of the rail until first-run onboarding is finished or skipped.
  */
-function TopTiles() {
+function TopTiles({ inbox }: { inbox: boolean }) {
   const place = usePlace();
   const settings = useSettingsForm();
   const start = useStart();
   const steps = useSteps();
-  const onboarding = useTweak("onboarding");
   const { unread, needsYou } = useInbox();
   const inShell = settings !== "page";
   const atHome = place.kind === "home" && inShell;
   const atInbox = place.kind === "inbox" && inShell;
   const atStart = place.kind === "start" && inShell;
-  const startTile =
-    atStart ||
-    (start.showing && (onboarding === "page" || (onboarding === "steps" && start.guide === null)));
+  const startTile = atStart || start.showing;
   const open = (at: string) => (event: MouseEvent) => {
     if (event.metaKey || event.ctrlKey) openTab(at);
     else go(at);
@@ -629,36 +627,6 @@ function TopTiles() {
 
   return (
     <>
-      <Row label="Home" active={atHome}>
-        <button
-          type="button"
-          aria-label="Home"
-          aria-current={atHome ? "page" : undefined}
-          data-rail="home"
-          onClick={open("home")}
-          className={cn(TILE, atHome ? "bg-primary text-primary-foreground" : NEUTRAL)}
-        >
-          <Home className="size-5" />
-        </button>
-      </Row>
-      <Row
-        label="Inbox"
-        hint={needsYou.length > 0 ? `Inbox, ${String(needsYou.length)} need you` : "Inbox"}
-        active={atInbox}
-        unread={unread > 0 || needsYou.length > 0}
-      >
-        <button
-          type="button"
-          aria-label="Inbox"
-          aria-current={atInbox ? "page" : undefined}
-          data-rail="inbox"
-          onClick={open("inbox")}
-          className={cn(TILE, atInbox ? "bg-primary text-primary-foreground" : NEUTRAL)}
-        >
-          <Inbox className="size-5" />
-          {needsYou.length > 0 && <Count>{needsYou.length}</Count>}
-        </button>
-      </Row>
       {startTile && (
         <Row
           label={START_NAME}
@@ -677,6 +645,38 @@ function TopTiles() {
           </button>
         </Row>
       )}
+      <Row label="Home" active={atHome}>
+        <button
+          type="button"
+          aria-label="Home"
+          aria-current={atHome ? "page" : undefined}
+          data-rail="home"
+          onClick={open("home")}
+          className={cn(TILE, atHome ? "bg-primary text-primary-foreground" : NEUTRAL)}
+        >
+          <Home className="size-5" />
+        </button>
+      </Row>
+      {inbox && (
+        <Row
+          label="Inbox"
+          hint={needsYou.length > 0 ? `Inbox, ${String(needsYou.length)} need you` : "Inbox"}
+          active={atInbox}
+          unread={unread > 0 || needsYou.length > 0}
+        >
+          <button
+            type="button"
+            aria-label="Inbox"
+            aria-current={atInbox ? "page" : undefined}
+            data-rail="inbox"
+            onClick={open("inbox")}
+            className={cn(TILE, atInbox ? "bg-primary text-primary-foreground" : NEUTRAL)}
+          >
+            <Inbox className="size-5" />
+            {needsYou.length > 0 && <Count>{needsYou.length}</Count>}
+          </button>
+        </Row>
+      )}
       <Rule />
     </>
   );
@@ -686,10 +686,13 @@ function TopTiles() {
 
 export function Rail({
   foot,
+  inbox = true,
   className,
 }: {
   /** Drawn under the list, fixed. */
   foot?: ReactNode;
+  /** False where the Inbox has a place of its own outside the rail: a phone's bottom bar. */
+  inbox?: boolean;
   className?: string;
 }) {
   const blocks = useBlocks();
@@ -777,7 +780,7 @@ export function Rail({
               className="hover-scrollbar min-h-0 flex-1 overflow-x-hidden overflow-y-auto"
             >
               <div className="flex w-[4.5rem] flex-col items-center gap-2 pt-1 pb-3">
-                <TopTiles />
+                <TopTiles inbox={inbox} />
                 <RailEntries entries={entries} blocks={blocks} />
                 {blocks.length > 0 && <Rule />}
                 <Row label="Add a block">

@@ -72,7 +72,7 @@ function usePrototypeKeys() {
       const command = event.metaKey || event.ctrlKey;
       if (command && event.key.toLowerCase() === "k") {
         event.preventDefault();
-        // ⌘K again closes it. From the search window it goes back to the commands.
+        // ⌘K again closes it.
         if (store.get().overlay === "palette") closeOverlay();
         else openOverlay("palette");
         return;

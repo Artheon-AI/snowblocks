@@ -1,10 +1,10 @@
 // PROTOTYPE ONLY. First-run onboarding ("Get started"): what has been done, and whether the
 // checklist is still showing. Kept in the store by workspace, in memory only.
 //
-// The flow: a brand-new workspace asks only for its name. After that the person is in the app
-// and a checklist called "Get started" stays within reach until they finish or skip it. Either
-// way they are told it can be brought back from Settings, and bringing it back keeps what was
-// done.
+// The flow: a brand-new workspace asks only for its name. After that the person is in the app,
+// on a page called "Get started" whose tile stays at the top of the rail until they finish or
+// skip its checklist. Either way they are told it can be brought back from Settings, and
+// bringing it back keeps what was done.
 import { ArrowUpRight, Blocks, Bot, Import, UserPlus, type LucideIcon } from "lucide-react";
 import { useMemo } from "react";
 
@@ -114,7 +114,6 @@ const FRESH: StartState = {
   named: null,
   done: [],
   skipped: [],
-  guide: null,
   closed: null,
   reopened: false,
 };
@@ -206,24 +205,15 @@ export function useSteps(): {
   }, [done, skipped]);
 }
 
-/** True while the first-run screens take the place of the shell. */
+/** True while the first-run screen takes the place of the shell. */
 export function useSetupOpen(): boolean {
-  return useProto((s) => {
-    if (s.overlay === "setup") return true;
-    const stored = storedOf(s);
-    return stored.named === null || stored.guide !== null;
-  });
+  return useProto((s) => s.overlay === "setup" || storedOf(s).named === null);
 }
 
 // ---------------------------------------------------------------- actions
 
 export function nameWorkspace(name: string): void {
   update(() => ({ named: name.trim() || "My workspace" }));
-}
-
-/** "Guided steps first": which step is on screen, or null once the guide is over. */
-export function setGuide(step: number | null): void {
-  update(() => ({ guide: step }));
 }
 
 export function completeStep(id: string): void {
@@ -245,12 +235,12 @@ export function skipStep(id: string): void {
 
 /** "Finish" once every step is done. */
 export function finishStart(): void {
-  update(() => ({ closed: "finished", reopened: false, guide: null }));
+  update(() => ({ closed: "finished", reopened: false }));
 }
 
 /** "Skip onboarding" at any point. */
 export function skipStart(): void {
-  update(() => ({ closed: "skipped", reopened: false, guide: null }));
+  update(() => ({ closed: "skipped", reopened: false }));
 }
 
 /** From Settings: put "Get started" back where it was, keeping what was done. */

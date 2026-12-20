@@ -15,7 +15,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
-import { go, openOverlay, simulateAgentEdit, simulateArrival, switchWorkspace } from "./nav";
+import { go, simulateAgentEdit, simulateArrival, switchWorkspace } from "./nav";
 import { restartFirstRun } from "./pages/start-model";
 import { store, useProto } from "./state";
 import { setTweak, SHELLS, tweaksFor, useTweak, type TweakDef } from "./tweaks";
@@ -269,32 +269,39 @@ function ActionButton({ children, onClick }: { children: ReactNode; onClick: () 
 
 /** Whole Home pages to start from. Each sets the tweaks that shape Home and leaves the rest. */
 const HOME_STARTS: { label: string; set: Record<string, string> }[] = [
-  { label: "Greeting and recents", set: {} },
-  { label: "With a search field", set: { "home-search": "on" } },
+  { label: "Centred and calm", set: {} },
   {
-    label: "Search page",
+    label: "Last round, for comparison",
     set: {
-      "home-hello": "mark",
-      "home-search": "on",
-      "home-recents": "off",
-      "home-place": "middle",
+      "home-greeting": "time",
+      "home-type": "plain",
+      "home-recents": "grid",
+      "home-blocks-place": "under",
+      "home-place": "top",
+      "search-from-home": "window",
     },
   },
   {
-    label: "Greeting and blocks",
-    set: { "home-line": "agent", "home-recents": "off", "home-place": "middle" },
+    label: "Rows and a dock",
+    set: { "home-recents": "rows", "home-blocks": "icons", "home-blocks-place": "foot" },
   },
   {
-    label: "Rows and a dock",
-    set: { "home-line": "date", "home-recents": "rows", "home-blocks": "icons" },
+    label: "Serif and a box",
+    set: { "home-type": "serif", "home-field": "box", "home-blocks-place": "foot" },
+  },
+  {
+    label: "Centred, six cards",
+    set: { "home-recents": "grid", "home-type": "plain", "home-greeting": "time" },
   },
 ];
 const HOME_PARTS = [
-  "home-hello",
-  "home-line",
-  "home-search",
+  "home-greeting",
+  "home-type",
+  "home-field",
+  "search-from-home",
   "home-recents",
   "home-blocks",
+  "home-blocks-place",
   "home-place",
 ];
 
@@ -384,7 +391,7 @@ function TweaksPanel() {
       <div className="min-h-0 flex-1 overflow-y-auto">
         <Group
           title="Home"
-          note="One view: a greeting, what you opened last and your blocks. Each part is a tweak, so start from a whole page and change one thing."
+          note="One view: a greeting, search, what you opened last and your blocks. Start from a whole page and change one thing."
         >
           <div className="flex flex-wrap gap-1">
             {HOME_STARTS.map((start) => (
@@ -396,32 +403,29 @@ function TweaksPanel() {
           {group("home").map((tweak) => (
             <Segmented key={tweak.id} tweak={tweak} />
           ))}
-          <ActionButton onClick={restartFirstRun}>
-            <Play className="size-3.5" />
-            Start first-run setup
-          </ActionButton>
         </Group>
-        <Group
-          title="Search and commands"
-          note="Press ⌘K in the prototype to see each one. Every form follows a mapped product."
-        >
-          {group("search").map((tweak) => (
+        <Group title="Phone" note="Switch the device to Phone in the bar below to see these.">
+          {group("phone").map((tweak) => (
             <Segmented key={tweak.id} tweak={tweak} />
           ))}
-          <ActionButton onClick={() => openOverlay("palette")}>
+          <ActionButton
+            onClick={() => {
+              setTweak("device", "phone");
+              go("home");
+            }}
+          >
             <Play className="size-3.5" />
-            Open ⌘K
+            Show Home on a phone
           </ActionButton>
-        </Group>
-        <Group title="Settings">
-          {group("settings").map((tweak) => (
-            <Segmented key={tweak.id} tweak={tweak} />
-          ))}
         </Group>
         <Group title="Scenario">
           {group("scenario").map((tweak) => (
             <Segmented key={tweak.id} tweak={tweak} />
           ))}
+          <ActionButton onClick={restartFirstRun}>
+            <Play className="size-3.5" />
+            Start first-run setup
+          </ActionButton>
         </Group>
         <Group title="Try a journey" note="Each one puts you at the start of a moment to compare.">
           {JOURNEYS.map((journey) => (

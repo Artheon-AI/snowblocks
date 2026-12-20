@@ -36,7 +36,6 @@ import {
 import { reopenStart, useStart } from "../pages/start-model";
 import { HistoryButtons, PlaceIcon } from "../shared/content";
 import { WorkspaceAvatar } from "../shared/identity";
-import { QuickCreate } from "../shared/palette";
 import { WorkspaceMenuItems } from "../shared/workspace-menu";
 import { useProto } from "../state";
 import { setTweak, useTweak } from "../tweaks";
@@ -170,7 +169,8 @@ export function MainMenu({
 
 /**
  * The row Discord keeps at the bottom left: who you are, and the settings cog. It sits under a
- * block's pages. `compact` is the form for the foot of the rail: the avatar alone.
+ * block's pages. `compact` is the form for the foot of the rail, where there is no list: the same
+ * two controls stacked, the cog above the avatar.
  */
 export function AccountRow({ compact = false }: { compact?: boolean }) {
   const { instance } = useWorkspace();
@@ -180,7 +180,18 @@ export function AccountRow({ compact = false }: { compact?: boolean }) {
 
   if (compact) {
     return (
-      <div className="flex h-14 items-center justify-center">
+      <div className="flex flex-col items-center gap-1 pt-2 pb-2">
+        <Tip label="Your settings" side="right">
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Your settings"
+            onClick={() => openSettings("you/profile")}
+            className={cn(BAR_BUTTON, "size-10 rounded-lg")}
+          >
+            <Settings className="size-[1.125rem]" />
+          </Button>
+        </Tip>
         <MainMenu
           side="right"
           align="end"
@@ -232,11 +243,11 @@ export function AccountRow({ compact = false }: { compact?: boolean }) {
   );
 }
 
-function Tip({ label, children }: { label: string; children: ReactElement }) {
+function Tip({ label, side, children }: { label: string; side?: "right"; children: ReactElement }) {
   return (
     <Tooltip>
       <TooltipTrigger render={children} />
-      <TooltipContent>{label}</TooltipContent>
+      <TooltipContent {...(side ? { side } : {})}>{label}</TooltipContent>
     </Tooltip>
   );
 }
@@ -369,8 +380,6 @@ function Tabs() {
 }
 
 export function TitleBar() {
-  const quickCreate = useTweak("quick-create") === "button";
-  const commandsOnly = useTweak("palette") === "context";
   return (
     <header className="relative flex h-10 shrink-0 items-center pr-2">
       {/* As wide as the rail, so the arrows sit centred above it. */}
@@ -379,8 +388,7 @@ export function TitleBar() {
       </div>
       <Tabs />
       <div className="ml-auto flex shrink-0 items-center gap-0.5 pl-3">
-        {quickCreate && <QuickCreate className={BAR_BUTTON} />}
-        <Tip label={commandsOnly ? "Search  /" : "Search  ⌘K"}>
+        <Tip label="Search  ⌘K">
           <Button
             variant="ghost"
             size="icon-sm"

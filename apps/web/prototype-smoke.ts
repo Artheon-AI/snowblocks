@@ -33,54 +33,46 @@ for (const at of PLACES) {
 }
 for (const tweak of tweaks) {
   for (const option of tweak.options) {
-    const extra = tweak.id.startsWith("settings-")
-      ? "&set=workspace/general"
-      : tweak.id === "onboarding"
-        ? "&scenario=first"
-        : "";
     // Every tweak is checked on Home and on a block page, because the frame differs between them.
     for (const at of ["home", "b/crm/companies"]) {
-      cases.push(`at=${at}&${tweak.id}=${option.value}${extra}`);
-      if (tweak.group !== "frame")
-        cases.push(`at=${at}&${tweak.id}=${option.value}${extra}&device=phone`);
+      cases.push(`at=${at}&${tweak.id}=${option.value}`);
+      if (tweak.group !== "frame") cases.push(`at=${at}&${tweak.id}=${option.value}&device=phone`);
     }
   }
 }
-// Home's parts in the combinations the panel starts from, against its optional tabs, the agent's
-// session list, a sparse workspace and the dark theme.
+// Home's parts in the combinations the panel starts from, against a sparse workspace, each form
+// of phone navigation and the dark theme.
 const HOME_PAGES = [
-  "home-search=on",
-  "home-hello=mark&home-search=on&home-recents=off&home-place=middle",
-  "home-line=agent&home-recents=off&home-place=middle",
-  "home-line=date&home-recents=rows&home-blocks=icons",
-  "home-hello=none&home-line=keys&home-blocks=chips&home-search=on&palette-ask=row",
-  "home-hello=none&home-recents=off&home-blocks=off&home-search=on&home-place=middle",
+  "home-greeting=time&home-type=plain&home-recents=grid&home-blocks-place=under&home-place=top&search-from-home=window",
+  "home-recents=rows&home-blocks=icons&home-blocks-place=foot",
+  "home-type=serif&home-field=box&home-blocks-place=foot&time=evening",
+  "home-recents=grid&home-type=plain&home-greeting=same&time=night",
 ];
+const PHONE_NAVS = tweaks.find((tweak) => tweak.id === "phone-nav")?.options ?? [];
 for (const page of HOME_PAGES) {
   cases.push(`at=home&${page}`);
-  cases.push(`at=home&${page}&device=phone`);
-  cases.push(`at=home&${page}&home-tabs=on&home-list=sessions`);
   cases.push(`at=home&${page}&device=tablet&theme=dark`);
+  for (const nav of PHONE_NAVS) cases.push(`at=home&${page}&device=phone&phone-nav=${nav.value}`);
   for (const scenario of ["external", "one", "native"])
     cases.push(`at=home&${page}&scenario=${scenario}`);
 }
-// ⌘K in each form, open, with and without the agent row, and the separate search window.
-const paletteForms = tweaks.find((tweak) => tweak.id === "palette")?.options ?? [];
-for (const form of paletteForms) {
-  for (const ask of ["off", "row"]) {
-    cases.push(`at=b/crm/companies&o=palette&palette=${form.value}&palette-ask=${ask}`);
-    cases.push(`at=home&o=palette&palette=${form.value}&palette-ask=${ask}&device=phone`);
-  }
-  cases.push(`at=b/crm/companies&peek=company:halden&o=palette&palette=${form.value}&theme=dark`);
+// Every place in every form of phone navigation, and first run on a phone.
+for (const nav of PHONE_NAVS) {
+  for (const at of [...PLACES, "inbox/n-approve-followups", "b/crm/companies/company:halden"])
+    cases.push(`at=${at}&device=phone&phone-nav=${nav.value}`);
+  cases.push(`set=you/preferences&device=phone&phone-nav=${nav.value}`);
+  cases.push(`scenario=first&device=phone&phone-nav=${nav.value}`);
 }
-cases.push("at=inbox&o=search&palette=context");
-const settingsNav = tweaks.find((tweak) => tweak.id === "settings-nav")?.options ?? [];
+// The search window, open: over a block, over a record in the dark, and on a phone.
+cases.push("at=b/crm/companies&o=palette");
+cases.push("at=b/crm/companies&peek=company:halden&o=palette&theme=dark");
+cases.push("at=home&o=palette&device=phone");
 for (const set of ["you/profile", "you/preferences", "workspace/blocks", "instance/overview"]) {
-  for (const layout of settingsNav) {
-    cases.push(`set=${set}&settings-nav=${layout.value}`);
-    cases.push(`set=${set}&settings-nav=${layout.value}&device=phone`);
-  }
+  cases.push(`set=${set}`);
+  cases.push(`set=${set}&device=tablet&theme=dark`);
+  cases.push(`set=${set}&device=phone`);
 }
+cases.push("scenario=first");
 for (const overlay of ["catalogue", "invite", "new-workspace", "palette", "sign-in:glasswing"])
   cases.push(`o=${overlay}`);
 for (const ws of ["advisory", "sandbox"]) cases.push(`ws=${ws}`);
@@ -205,6 +197,13 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
       type("Atlas Works"),
       press("Enter"),
       expectText("Get Atlas Works ready"),
+      async (page) => {
+        const first = await page
+          .locator('nav[aria-label="Blocks"] [data-rail]')
+          .first()
+          .getAttribute("data-rail");
+        if (first !== "start") throw new Error(`The rail starts with ${String(first)}`);
+      },
       click("main button:has-text('CRM')"),
       click("button:has-text('Skip onboarding')"),
       click("button:has-text('Open settings')"),
@@ -346,31 +345,32 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
     ],
   },
   {
-    name: "Home and Inbox have no page list and keep the account as an avatar in the rail",
+    name: "Home and Inbox have no page list and keep the account at the foot of the rail",
     query: "at=home",
     steps: [
-      expectVisible('[aria-label$="account menu"]'),
-      expectGone('[aria-label="Your settings"]'),
+      expectVisible('nav[aria-label="Blocks"] [aria-label$="account menu"]'),
+      expectVisible('nav[aria-label="Blocks"] [aria-label="Your settings"]'),
       click('[data-rail="inbox"]'),
       expectUrl("at=inbox"),
-      expectVisible('[aria-label$="account menu"]'),
+      expectVisible('nav[aria-label="Blocks"] [aria-label="Your settings"]'),
       async (page) => {
         if ((await page.locator('nav[aria-label$=" pages"]').count()) > 0)
           throw new Error("Inbox drew a page list");
-        if ((await page.locator('[aria-label="Your settings"]').count()) > 0)
-          throw new Error("Inbox drew the account card");
       },
       click('[data-block="crm"]'),
+      expectGone('nav[aria-label="Blocks"] [aria-label="Your settings"]'),
       expectVisible('[aria-label="Your settings"]'),
       click('[data-rail="home"]'),
       expectUrl("at=home"),
     ],
   },
   {
-    name: "Home opens a recent and a block",
+    name: "Home greets with a new line each visit, and opens a recent and a block",
     query: "at=home",
     steps: [
-      expectText("Good morning, Mara"),
+      expectText("Back at it, Mara"),
+      click("h2 button"),
+      expectText("Morning, Mara. How are things?"),
       click('[data-home-block="knowledge"]'),
       expectUrl("at=b/knowledge"),
       click('[data-rail="home"]'),
@@ -384,15 +384,40 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
     ],
   },
   {
-    name: "typing in Home's search field opens ⌘K with what was typed",
-    query: "at=home&home-search=on",
+    name: "search unfolds exactly over Home's field",
+    query: "at=home",
     steps: [
-      click('input[placeholder^="Search Tidewater Labs"]'),
-      type("deal"),
-      expectText("New deal"),
       async (page) => {
-        const value = await page.locator('[role="dialog"] input').first().inputValue();
-        if (value !== "deal") throw new Error(`⌘K opened with "${value}"`);
+        const field = await page.locator("[data-home-search]").boundingBox();
+        await page.locator("[data-home-search]").click();
+        const popup = page.locator('[data-slot="dialog-content"]');
+        await popup.waitFor({ state: "visible", timeout: 4000 });
+        await page.waitForTimeout(350);
+        const box = await popup.boundingBox();
+        if (!field || !box) throw new Error("No field or no window");
+        if (Math.abs(box.x - field.x) > 1 || Math.abs(box.y - field.y) > 1)
+          throw new Error(
+            `The window opened at ${box.x},${box.y}, the field is at ${field.x},${field.y}`,
+          );
+      },
+      type("kestrel"),
+      press("Enter"),
+      expectText("Kestrel Payments"),
+    ],
+  },
+  {
+    name: "search opens as the usual window from Home when asked to",
+    query: "at=home&search-from-home=window",
+    steps: [
+      async (page) => {
+        const field = await page.locator("[data-home-search]").boundingBox();
+        await page.locator("[data-home-search]").click();
+        const popup = page.locator('[data-slot="dialog-content"]');
+        await popup.waitFor({ state: "visible", timeout: 4000 });
+        await page.waitForTimeout(250);
+        const box = await popup.boundingBox();
+        if (!field || !box) throw new Error("No field or no window");
+        if (Math.abs(box.y - field.y) < 40) throw new Error("The window opened over the field");
       },
     ],
   },
@@ -446,95 +471,95 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
   {
     name: "search from the title bar",
     query: "at=b/crm/companies",
-    steps: [click('[aria-label="Search"]'), expectText("Where you were")],
-  },
-  {
-    name: "the quick switcher narrows to pages with a prefix",
-    query: "at=home&palette=switcher",
     steps: [
-      press("Meta+k"),
-      type("#deals"),
-      expectText("Searching pages"),
-      press("Enter"),
-      expectUrl("at=b/crm/deals"),
-    ],
-  },
-  {
-    name: "Tab moves between kinds of result",
-    query: "at=home&palette=tabs",
-    steps: [
-      press("Meta+k"),
-      type("hal"),
-      press("Tab"),
-      press("Tab"),
-      press("Tab"),
-      expectVisible('[role=tab][aria-selected=true]:has-text("Records")'),
-      press("Enter"),
-      expectUrl("halden"),
+      click('[aria-label="Search"]'),
+      expectVisible('[cmdk-group-heading]:has-text("Recent")'),
     ],
   },
   {
     name: "search previews the highlighted result and filters by kind",
-    query: "at=home&palette=preview",
+    query: "at=b/crm/companies",
     steps: [
       press("Meta+k"),
       type("hal"),
-      expectText("Results (7)"),
       expectVisible('aside :text("Warehouse automation, Rotterdam")'),
       click('button[aria-pressed]:has-text("Pages")'),
       expectText("Nothing matches"),
     ],
   },
   {
-    name: "a command for the open record asks a second question",
-    query: "at=b/crm/companies&peek=company:halden&palette=context",
+    name: "create a record with a command in search",
+    query: "at=inbox",
     steps: [
       press("Meta+k"),
-      expectText("This record"),
+      type("new deal"),
+      expectVisible('[cmdk-group-heading]:has-text("Commands")'),
       press("Enter"),
-      type("nego"),
-      press("Enter"),
-      expectText("Halden Robotics moved to Negotiation"),
+      expectText("The prototype stops here"),
     ],
   },
   {
-    name: "commands hand a query to the search window",
-    query: "at=home&palette=context",
+    name: "settings switch between You, Workspace and Server",
+    query: "at=home",
     steps: [
-      press("Meta+k"),
-      type("kestrel"),
-      press("Enter"),
-      expectText("Results (3)"),
-      press("Enter"),
-      expectUrl("kestrel"),
+      press("Meta+,"),
+      click('nav[aria-label="Settings scope"] button:has-text("Server")'),
+      expectVisible('nav[aria-label="Server settings"]'),
+      click('nav[aria-label="Settings scope"] button:has-text("Workspace")'),
+      expectVisible('nav[aria-label="Workspace settings"]'),
     ],
   },
   {
-    name: "Tab hands the query to the agent",
-    query: "at=home&palette-ask=row",
-    steps: [
-      press("Meta+k"),
-      type("what changed"),
-      press("Tab"),
-      expectText("Copied for Claude Code"),
-    ],
-  },
-  {
-    name: "create a record from the button beside search",
-    query: "at=home&quick-create=button",
-    steps: [
-      click('[aria-label="Quick create"]'),
-      click('[role=menuitem]:has-text("Deal")'),
-      expectText("New deal"),
-    ],
-  },
-  {
-    name: "on a phone, pick a block and then a page from one drawer",
+    name: "on a phone, the rail stays beside Home and a block's pages, and a page slides over",
     query: "at=home&device=phone",
     phone: true,
     steps: [
+      expectVisible('nav[aria-label="Blocks"]'),
+      click('[data-block="crm"]'),
+      expectVisible('nav[aria-label="CRM pages"]'),
+      expectVisible('nav[aria-label="Blocks"]'),
+      click("nav[aria-label='CRM pages'] button:has-text('Deals')"),
+      expectUrl("at=b/crm/deals"),
+      expectGone('nav[aria-label="Blocks"]'),
+      click('[aria-label="Back to the pages"]'),
+      expectVisible('nav[aria-label="CRM pages"]'),
+      click("nav[aria-label='CRM pages'] button:has-text('Deals')"),
+      expectGone('nav[aria-label="Blocks"]'),
+      click('[aria-label="Back to the pages"]'),
+      click('[data-rail="home"]'),
+      expectUrl("at=home"),
+      expectVisible("[data-home-search]"),
+    ],
+  },
+  {
+    name: "on a phone with a bottom bar, Inbox and Home are tabs",
+    query: "at=home&device=phone&phone-nav=bar",
+    phone: true,
+    steps: [
+      expectVisible('nav[aria-label="Places"]'),
+      expectGone('[data-rail="inbox"]'),
+      click('nav[aria-label="Places"] button:has-text("Inbox")'),
+      expectUrl("at=inbox"),
+      expectGone('nav[aria-label="Blocks"]'),
+      click('nav[aria-label="Places"] button:has-text("Home")'),
+      expectUrl("at=home"),
+      click('[data-block="crm"]'),
+      click("nav[aria-label='CRM pages'] button:has-text('People')"),
+      expectUrl("at=b/crm/people"),
+      expectGone('nav[aria-label="Places"]'),
+    ],
+  },
+  {
+    name: "on a phone with a drawer, Home's drawer is the rail alone",
+    query: "at=home&device=phone&phone-nav=drawer",
+    phone: true,
+    steps: [
       click('[aria-label="Open navigation"]'),
-      expectVisible('[role=dialog] nav[aria-label="Workspace"]'),
+      expectVisible('[role=dialog] nav[aria-label="Blocks"]'),
+      async (page) => {
+        if ((await page.locator('[role=dialog] nav[aria-label$=" pages"]').count()) > 0)
+          throw new Error("Home's drawer drew a list");
+      },
       click('[role=dialog] [data-block="crm"]'),
       expectVisible('[role=dialog] nav[aria-label="CRM pages"]'),
       click("[role=dialog] button:has-text('Deals')"),

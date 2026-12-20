@@ -1,9 +1,8 @@
 // PROTOTYPE ONLY. The "Get started" page for first-run onboarding.
-import { ArrowRight, Flag, RotateCcw } from "lucide-react";
+import { Flag, RotateCcw } from "lucide-react";
 
 import { go, useWorkspace } from "../nav";
 import { PageHeader } from "../shared/content";
-import { useTweak } from "../tweaks";
 import { Button } from "../ui/button";
 import {
   Empty,
@@ -13,29 +12,20 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "../ui/empty";
-import { reopenStart, setGuide, START_NAME, useStart, useSteps } from "./start-model";
+import { reopenStart, START_NAME, useStart, useSteps } from "./start-model";
 import { StartChecklist } from "./start-steps";
 
 export default function StartPage() {
   const { workspace } = useWorkspace();
   const start = useStart();
   const steps = useSteps();
-  const onboarding = useTweak("onboarding");
-  const nextIndex = steps.steps.findIndex((step) => step.status === "open");
 
   return (
     <>
       <PageHeader
         title={START_NAME}
         icon={<Flag className="size-4 shrink-0 text-muted-foreground" />}
-      >
-        {start.showing && onboarding === "steps" && nextIndex !== -1 && (
-          <Button type="button" variant="outline" size="sm" onClick={() => setGuide(nextIndex)}>
-            Guided walkthrough
-            <ArrowRight data-icon="inline-end" />
-          </Button>
-        )}
-      </PageHeader>
+      />
       <div className="min-h-0 flex-1 overflow-y-auto">
         {!start.showing ? (
           <div className="mx-auto flex w-full max-w-[36rem] flex-col px-4 py-12 sm:px-6">
@@ -76,7 +66,7 @@ export default function StartPage() {
                 checklist here until you finish or skip it.
               </p>
             </header>
-            <StartChecklist variant="page" />
+            <StartChecklist />
           </div>
         )}
       </div>

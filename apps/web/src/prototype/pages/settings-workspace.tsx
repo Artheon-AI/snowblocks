@@ -6,7 +6,6 @@ import { toast } from "sonner";
 import { KIND_LABEL, ME, PEOPLE, type Block, type Person } from "../data";
 import { go, groupBlocks, openOverlay, openSettings, useBlocks, useWorkspace } from "../nav";
 import { ActorAvatar, BlockIcon, OpensOutside, WorkspaceAvatar } from "../shared/identity";
-import { useTweak } from "../tweaks";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "../ui/empty";
@@ -117,12 +116,10 @@ export function GeneralPage() {
 /** First-run onboarding can be brought back once it has been finished or skipped. */
 function GetStarted() {
   const start = useStart();
-  const onboarding = useTweak("onboarding");
   if (start.closed === null) return null;
-  const target = onboarding === "home" ? "home" : "start";
   const reopenAndOpen = () => {
     reopenStart();
-    go(target);
+    go("start");
   };
   return (
     <Section title="Get started">
@@ -131,9 +128,7 @@ function GetStarted() {
           title="First-run checklist"
           description={
             start.reopened
-              ? onboarding === "home"
-                ? "It is back on Home. What you had done is still ticked."
-                : "It is back in your workspace. What you had done is still ticked."
+              ? "It is back in your workspace. What you had done is still ticked."
               : start.closed === "skipped"
                 ? "You skipped it. Bring it back to carry on where you stopped."
                 : "You finished it. Bring it back to go through the steps again."
@@ -142,7 +137,7 @@ function GetStarted() {
           {start.reopened ? (
             <>
               <Status tone="success">Showing</Status>
-              <Button variant="ghost" size="sm" onClick={() => go(target)}>
+              <Button variant="ghost" size="sm" onClick={() => go("start")}>
                 Open
               </Button>
             </>

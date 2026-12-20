@@ -1,7 +1,7 @@
 // PROTOTYPE ONLY. Screenshot the shell prototype from the command line.
 //
-//   bun apps/web/prototype-shot.ts "shell=rail&at=b/crm/companies" /tmp/out.png
-//   bun apps/web/prototype-shot.ts "shell=grid&device=phone" out.png --click "text=Inbox"
+//   bun apps/web/prototype-shot.ts "at=b/crm/companies&panel=glass" /tmp/out.png
+//   bun apps/web/prototype-shot.ts "at=home&device=phone" out.png --click "text=Inbox"
 //
 // Options (repeatable, run in order after the page has loaded):
 //   --size 1440x900       window size (default 1440x900)
@@ -53,6 +53,8 @@ await frame.waitForLoadState("networkidle");
 await page.waitForTimeout(500);
 for (const [flag, value] of steps) {
   if (flag === "--click") await frame.locator(value).first().click({ timeout: 5000 });
+  else if (flag === "--rclick")
+    await frame.locator(value).first().click({ button: "right", timeout: 5000 });
   else if (flag === "--hover") await frame.locator(value).first().hover({ timeout: 5000 });
   else if (flag === "--press") {
     await frame.locator("body").focus();

@@ -99,12 +99,6 @@ export function groupBlocks(blocks: Block[]): { group: string; blocks: Block[] }
   return groups;
 }
 
-export function useCurrentBlock(): Block | undefined {
-  const blocks = useBlocks();
-  const place = usePlace();
-  return place.kind === "block" ? blocks.find((block) => block.id === place.block) : undefined;
-}
-
 /** Title and context of a place, for tabs, breadcrumbs and the palette. */
 export function describeAt(
   ws: string,
@@ -258,17 +252,20 @@ export function go(at: string, options: GoOptions = {}): void {
   });
 }
 
+/** Hand an external block to the browser (or its phone app). */
+export function handOff(block: Block): void {
+  store.set((s) => ({ handoff: { block: block.id, n: (s.handoff?.n ?? 0) + 1 }, overlay: null }));
+}
+
 /** Open a block where the person last was in it. An external block is handed to the browser. */
 export function openBlock(block: Block, options: GoOptions = {}): void {
   if (block.kind === "external") {
-    store.set((s) => ({ handoff: { block: block.id, n: (s.handoff?.n ?? 0) + 1 }, overlay: null }));
+    // "ext-click": the tile either launches the app at once or selects the block like any other.
+    if (store.get().tweaks["ext-click"] === "select") go(`b/${block.id}`, options);
+    else handOff(block);
     return;
   }
   go(defaultAt(store.get(), block), options);
-}
-
-export function openSection(block: Block, section: string): void {
-  go(`b/${block.id}/${section}`);
 }
 
 /** The default belongs to the source view. Switching one peek leaves it alone. */
@@ -396,6 +393,51 @@ export function openSettings(path = "you/profile"): void {
 
 export function closeSettings(): void {
   store.set({ settings: null });
+}
+
+/**
+ * Settings open over the app, as a window or a full-screen layer, or take over the page
+ * ("settings-open").
+ * A phone has no room for a window, so there they are always a page.
+ */
+export function useSettingsForm(): "closed" | "window" | "layer" | "page" {
+  const open = useProto((s) => s.settings !== null);
+  const mode = useTweak("settings-open");
+  const phone = useDevice() === "phone";
+  if (!open) return "closed";
+  if (mode === "page" || phone) return "page";
+  return mode === "layer" ? "layer" : "window";
+}
+
+/**
+ * Discord's ⌘⌥↑/↓ (the next block in the rail) and ⌥↑/↓ (the next page in the block).
+ * Blocks follow the workspace's own order here, not the person's arrangement of the rail.
+ */
+export function stepBlock(by: -1 | 1): void {
+  const s = store.get();
+  const blocks = currentBlocks(s).filter((block) => block.kind !== "external");
+  if (blocks.length === 0) return;
+  const place = parseAt(s.at);
+  const index = place.kind === "block" ? blocks.findIndex((b) => b.id === place.block) : -1;
+  const next =
+    index === -1
+      ? blocks[by === 1 ? 0 : blocks.length - 1]
+      : blocks[(index + by + blocks.length) % blocks.length];
+  if (next) openBlock(next);
+}
+
+export function stepPage(by: -1 | 1): void {
+  const s = store.get();
+  const place = parseAt(s.at);
+  if (place.kind !== "block") return;
+  const block = currentBlocks(s).find((entry) => entry.id === place.block);
+  if (!block || block.sections.length === 0) return;
+  const index = Math.max(
+    0,
+    block.sections.findIndex((section) => section.id === place.section),
+  );
+  const next = block.sections[(index + by + block.sections.length) % block.sections.length];
+  if (next) go(`b/${block.id}/${next.id}`);
 }
 
 /** "palette" | "catalogue" | "setup" | "invite" | "new-workspace" | "sign-in:<instance>" */

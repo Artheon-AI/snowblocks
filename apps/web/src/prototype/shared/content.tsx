@@ -1,38 +1,24 @@
 // PROTOTYPE ONLY. Everything a shell does NOT own: the page for the current place, the record
-// peek, Back and Forward, and (optionally) the tab strip. A shell renders <Content /> once and
-// draws only its navigation around it.
+// peek, Back and Forward and the settings window. A shell renders <Content /> once and draws only
+// its navigation around it.
 import { ViewDefaultMenu } from "./open-mode";
 import { PageIcon } from "./page-icon";
-import { ArrowLeft, ArrowRight, Flag, Home, Inbox, Plus, X } from "lucide-react";
-import {
-  Component,
-  createContext,
-  lazy,
-  Suspense,
-  useContext,
-  useEffect,
-  useRef,
-  type ReactNode,
-} from "react";
+import { ArrowLeft, ArrowRight, Flag, Home, Inbox, X } from "lucide-react";
+import { Component, createContext, lazy, Suspense, useContext, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
 import { findRecord, type Block } from "../data";
 import {
-  activateTab,
   closePeek,
-  closeTab,
-  describeAt,
+  closeSettings,
   go,
   historyStep,
-  openTab,
-  parseAt,
-  tabsMode,
   useBlocks,
   useDevice,
   useHistory,
   usePlace,
-  useTabs,
+  useSettingsForm,
   type Place,
 } from "../nav";
 import { useProto } from "../state";
@@ -113,12 +99,15 @@ export function PageHeader({
   title,
   icon,
   crumbs,
+  inline,
   children,
   below,
   className,
 }: {
   title: ReactNode;
   icon?: ReactNode;
+  /** Drawn straight after the title, e.g. the views of Home. */
+  inline?: ReactNode;
   /** Quieter text before the title, e.g. the block name. */
   crumbs?: ReactNode[];
   /** Actions on the right. */
@@ -146,6 +135,7 @@ export function PageHeader({
             </span>
           ))}
           <h1 className="truncate font-medium">{title}</h1>
+          {inline}
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
           {children}
@@ -157,90 +147,14 @@ export function PageHeader({
   );
 }
 
-// ---------------------------------------------------------------- tabs
+// ---------------------------------------------------------------- marks
 
-function PlaceIcon({ place, block }: { place: Place; block: Block | undefined }) {
+/** The mark of a place, for tabs and the title bar. */
+export function PlaceIcon({ place, block }: { place: Place; block: Block | undefined }) {
   if (place.kind === "home") return <Home className="size-3.5 shrink-0" />;
   if (place.kind === "start") return <Flag className="size-3.5 shrink-0" />;
   if (place.kind === "inbox") return <Inbox className="size-3.5 shrink-0" />;
   return block ? <BlockIcon block={block} className="size-3.5" /> : null;
-}
-
-/** Workspace-wide tabs. Shells that put tabs in their own chrome pass `tabs={false}` to Content. */
-export function TabStrip({ className }: { className?: string }) {
-  const { tabs, active } = useTabs();
-  const ws = useProto((s) => s.ws);
-  const blocks = useBlocks();
-  const strip = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    strip.current
-      ?.querySelector('[aria-selected="true"]')
-      ?.scrollIntoView({ inline: "nearest", block: "nearest" });
-  }, [active, tabs]);
-  if (tabs.length === 0) return null;
-  return (
-    <div
-      ref={strip}
-      role="tablist"
-      aria-label="Open tabs"
-      className={cn(
-        "flex h-9 shrink-0 items-end gap-0.5 overflow-x-auto border-b bg-sidebar px-2 no-scrollbar",
-        className,
-      )}
-    >
-      {tabs.map((tab) => {
-        const about = describeAt(ws, tab.at, blocks);
-        const selected = tab.id === active;
-        return (
-          <div
-            key={tab.id}
-            role="tab"
-            tabIndex={0}
-            aria-selected={selected}
-            onClick={() => activateTab(tab.id)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" || event.key === " ") activateTab(tab.id);
-            }}
-            className={cn(
-              "group/tab relative flex h-8 max-w-48 min-w-24 shrink-0 cursor-pointer items-center gap-1.5 rounded-t-lg border border-b-0 px-2.5 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              selected
-                ? "border-border bg-background font-medium text-foreground"
-                : "border-transparent text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
-            )}
-          >
-            <PlaceIcon place={parseAt(tab.at)} block={about.block} />
-            <span className="truncate">{about.title}</span>
-            {tabs.length > 1 && (
-              <button
-                type="button"
-                aria-label={`Close ${about.title}`}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  closeTab(tab.id);
-                }}
-                className={cn(
-                  "ml-auto grid size-4 shrink-0 place-items-center rounded hover:bg-muted",
-                  selected
-                    ? "opacity-60 hover:opacity-100"
-                    : "opacity-0 group-hover/tab:opacity-60",
-                )}
-              >
-                <X className="size-3" />
-              </button>
-            )}
-          </div>
-        );
-      })}
-      <button
-        type="button"
-        aria-label="New tab"
-        onClick={() => openTab("home")}
-        className="mb-1 ml-0.5 grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
-      >
-        <Plus className="size-3.5" />
-      </button>
-    </div>
-  );
 }
 
 /** Row of the block's pages, for shells that do not list them in their own navigation. */
@@ -389,7 +303,7 @@ function BlockPage({ place }: { place: Extract<Place, { kind: "block" }> }) {
 
 function Page() {
   const place = usePlace();
-  const settingsOpen = useProto((s) => s.settings !== null);
+  const settingsOpen = useSettingsForm() === "page";
   if (settingsOpen) {
     return (
       <Guard name="settings">
@@ -472,11 +386,71 @@ function Peek() {
   );
 }
 
+// ---------------------------------------------------------------- settings as a window
+
+/**
+ * Settings over the app. Discord frames its own two ways: User Settings is a window with the app
+ * dimmed around it, Server Settings a layer over the whole window with a round Esc button. In
+ * both the page underneath stays where it was, and closing is the way back.
+ */
+function SettingsWindow() {
+  const form = useSettingsForm();
+  if (form !== "window" && form !== "layer") return null;
+  const layer = form === "layer";
+  return (
+    <Dialog open onOpenChange={(next) => !next && closeSettings()}>
+      <DialogContent
+        showCloseButton={false}
+        className={cn(
+          "flex flex-col gap-0 overflow-hidden p-0",
+          layer
+            ? "h-full max-w-none rounded-none ring-0 sm:max-w-none"
+            : "h-[min(88dvh,52rem)] sm:max-w-[min(72rem,calc(100vw-5rem))]",
+        )}
+      >
+        <DialogTitle className="sr-only">Settings</DialogTitle>
+        <SlotsContext.Provider
+          value={{
+            sections: "page",
+            history: false,
+            trailing: layer ? (
+              <Button
+                variant="outline"
+                size="sm"
+                aria-label="Close settings"
+                onClick={closeSettings}
+                className="rounded-full text-muted-foreground"
+              >
+                <X />
+                Esc
+              </Button>
+            ) : (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Close settings"
+                title="Close  Esc"
+                onClick={closeSettings}
+                className="-mr-1 text-muted-foreground"
+              >
+                <X />
+              </Button>
+            ),
+          }}
+        >
+          <Guard name="settings">
+            <Settings />
+          </Guard>
+        </SlotsContext.Provider>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 // ---------------------------------------------------------------- content
 
 export function Content({
   sections = "page",
-  tabs = true,
   history = true,
   leading,
   trailing,
@@ -484,7 +458,7 @@ export function Content({
 }: {
   /** Pass "shell" when your shell lists the block's sections itself. */
   sections?: "page" | "shell";
-  /** Pass false when your shell draws the workspace-wide tab strip in its own chrome. */
+  /** Kept for shells that once drew tabs here. The title bar draws them now. */
   tabs?: boolean;
   /** Pass false when your shell draws Back and Forward (`HistoryButtons`) in its own chrome. */
   history?: boolean;
@@ -492,11 +466,9 @@ export function Content({
   trailing?: ReactNode;
   className?: string;
 }) {
-  const showTabs = useProto((s) => tabsMode(s) === "workspace") && tabs;
   return (
     <SlotsContext.Provider value={{ sections, history, leading, trailing }}>
       <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col bg-background", className)}>
-        {showTabs && <TabStrip />}
         <div className="@container/body relative flex min-h-0 flex-1">
           <main className="flex min-w-0 flex-1 flex-col">
             <Page />
@@ -504,6 +476,7 @@ export function Content({
           <Peek />
         </div>
       </div>
+      <SettingsWindow />
     </SlotsContext.Provider>
   );
 }

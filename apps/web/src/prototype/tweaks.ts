@@ -1,7 +1,13 @@
 // PROTOTYPE ONLY. Every choice the prototype lets you flip live. The first option is the default unless defaultValue is set.
 import { store, useProto, type ShellId } from "./state";
 
-export type TweakOption = { value: string; label: string; hint?: string };
+export type TweakOption = {
+  value: string;
+  label: string;
+  /** Where the option comes from or why it is here. Shown while it is selected. */
+  hint?: string;
+};
+export type TweakGroup = "rail" | "panel" | "titlebar" | "list" | "pages" | "scenario" | "frame";
 export type TweakDef = {
   id: string;
   label: string;
@@ -9,7 +15,7 @@ export type TweakDef = {
   hint?: string;
   options: TweakOption[];
   defaultValue?: string;
-  group: "shell" | "navigation" | "pages" | "scenario" | "frame";
+  group: TweakGroup;
   /** Only meaningful in these shells. Omitted means every shell. */
   shells?: ShellId[];
 };
@@ -27,235 +33,325 @@ export type ShellMeta = {
 export const SHELLS: ShellMeta[] = [
   {
     id: "rail",
-    number: 2,
-    name: "Rail and panel",
-    like: "Discord, Slack",
-    idea: "Pick a block on the left. Its pages stay in the panel beside it.",
-  },
-  {
-    id: "grid",
-    number: 4,
-    name: "Block grid",
-    like: "a home-screen grid",
-    idea: "The sidebar keeps its ordinary rows. Blocks sit under them as a grid of square tiles.",
-  },
-  {
-    id: "shelf",
-    number: 5,
-    name: "Shelf",
-    like: "Arc favourites, a phone dock",
-    idea: "A shelf of block tiles switches block. The rest of the sidebar belongs to the open block.",
-  },
-  {
-    id: "tiles",
-    number: 6,
-    name: "Live tiles",
-    like: "phone widgets, a bento grid",
-    idea: "Each block tile carries one number that matters, so the sidebar doubles as a status board.",
+    number: 1,
+    name: "Rail, pages and a floating panel",
+    like: "Discord",
+    idea: "Blocks stand where Discord puts servers, a block's pages where it puts channels, and Home where it puts direct messages.",
   },
 ];
 
-const TILE_SHELLS: ShellId[] = ["grid", "shelf", "tiles"];
-
 export const TWEAKS: TweakDef[] = [
-  // ---- This shell ----
+  // ---- The rail of blocks ----
   {
-    id: "rail-cols",
-    label: "Columns",
-    group: "shell",
-    shells: ["rail"],
-    defaultValue: "3",
+    id: "rail-top",
+    label: "Top of the rail",
+    hint: "What sits in the top-left corner, above the blocks.",
+    group: "rail",
     options: [
-      { value: "1", label: "One" },
-      { value: "2", label: "Two" },
-      { value: "3", label: "Three" },
-      { value: "4", label: "Four" },
+      {
+        value: "workspace",
+        label: "Workspace mark",
+        hint: "Discord's logo tile: it takes you Home and carries the count of what is waiting. Here the mark is the workspace, so the corner also says which business you are in.",
+      },
+      {
+        value: "home",
+        label: "Home icon",
+        hint: "A plain Home tile. The workspace then needs another place to show itself.",
+      },
+      {
+        value: "none",
+        label: "Nothing",
+        hint: "Blocks start at the top. Home becomes a pinned first tab (or a button beside Back and Forward when tabs are off).",
+      },
+    ],
+  },
+  {
+    id: "ws-menu",
+    label: "Workspace switcher opens from",
+    hint: "Discord has no level above servers. Every GTM tool we mapped has one.",
+    group: "rail",
+    options: [
+      {
+        value: "header",
+        label: "Home's header",
+        hint: "Discord's server header: the name with a chevron at the top of the page list. Blocks get the same header with their own menu.",
+      },
+      {
+        value: "corner",
+        label: "Top-left corner",
+        hint: 'Linear, Attio, HighLevel, Notion: the corner is the switcher. Home moves to the tile below it, and its header becomes Discord\'s "Find or start a conversation" button.',
+      },
+      {
+        value: "panel",
+        label: "Bottom panel",
+        hint: "One menu for everything, opened from the bottom left. Discord keeps Switch Accounts in the same place.",
+      },
     ],
   },
   {
     id: "rail-groups",
-    label: "Grouping",
-    group: "shell",
-    shells: ["rail"],
+    label: "Blocks in the rail",
+    hint: "Drag a block to reorder it, or drop it onto another to make a folder. Right-click has Move to for the same without dragging.",
+    group: "rail",
     options: [
-      { value: "none", label: "One grid" },
-      { value: "sections", label: "Sections" },
-    ],
-  },
-  {
-    id: "rail-panel",
-    label: "Panel",
-    group: "shell",
-    shells: ["rail"],
-    options: [
-      { value: "pinned", label: "Always open" },
-      { value: "hover", label: "Opens on hover" },
+      { value: "flat", label: "One list" },
+      {
+        value: "dividers",
+        label: "Dividers",
+        hint: "A short rule wherever the kind of block changes, like the rule under Discord's Home button.",
+      },
+      {
+        value: "folders",
+        label: "Folders",
+        hint: "Discord's server folders: a tile of four small icons that opens in place into a tinted column. Right-click one to name and colour it.",
+      },
     ],
   },
   {
     id: "rail-labels",
-    label: "Rail items",
-    group: "shell",
-    shells: ["rail"],
+    label: "Names under the tiles",
+    hint: "Discord servers have artwork. Blocks have simple glyphs, which are harder to tell apart.",
+    group: "rail",
     options: [
-      { value: "icons", label: "Icons" },
-      { value: "labels", label: "Icons and labels" },
+      { value: "off", label: "Hover only" },
+      { value: "on", label: "Always", hint: "Slack and Teams label their rail." },
+    ],
+  },
+  {
+    id: "tile-fill",
+    label: "Tile colour",
+    group: "rail",
+    options: [
+      { value: "tint", label: "Tinted" },
+      { value: "solid", label: "Solid", hint: "Closest to a Discord server without artwork." },
+      { value: "plain", label: "Neutral", hint: "Colour only marks the block you are in." },
+    ],
+  },
+  {
+    id: "ext-click",
+    label: "Clicking an external block",
+    hint: "Stripe, Linear and Notion open outside Snowblocks. Discord has nothing like them.",
+    group: "rail",
+    options: [
+      {
+        value: "open",
+        label: "Opens it outside",
+        hint: "The tile is a launcher. You stay where you were.",
+      },
+      {
+        value: "select",
+        label: "Selects it first",
+        hint: "Every tile behaves the same: it shows the connection and an Open button.",
+      },
     ],
   },
 
-  // ---- The three shells that show blocks as tiles ----
+  // ---- The bottom-left panel ----
   {
-    id: "tile-labels",
-    label: "Tile labels",
-    group: "shell",
-    shells: TILE_SHELLS,
+    id: "panel",
+    label: "Bottom panel",
+    hint: "How your account sits against the two lists above it.",
+    group: "panel",
     options: [
-      { value: "on", label: "Icon and name" },
-      { value: "off", label: "Icon only" },
-    ],
-  },
-  {
-    id: "tile-look",
-    label: "Tile look",
-    group: "shell",
-    shells: ["grid", "shelf"],
-    options: [
-      { value: "soft", label: "Tinted icon" },
-      { value: "card", label: "Outlined card" },
-    ],
-  },
-  {
-    id: "grid-cols",
-    label: "Columns",
-    group: "shell",
-    shells: ["grid"],
-    options: [
-      { value: "2", label: "Two" },
-      { value: "3", label: "Three" },
-    ],
-  },
-  {
-    id: "grid-groups",
-    label: "Grouping",
-    hint: "How a dozen blocks stay findable.",
-    group: "shell",
-    shells: ["grid"],
-    options: [
-      { value: "sections", label: "Sections" },
-      { value: "none", label: "One grid" },
-      { value: "dividers", label: "Dividers" },
-      { value: "folders", label: "Folders" },
-      { value: "pinned", label: "Favourites, then all" },
-    ],
-  },
-  {
-    id: "tile-pages",
-    label: "Block pages",
-    hint: "Where Companies, People, Deals live once a tile is open.",
-    group: "shell",
-    shells: ["grid", "tiles"],
-    options: [
-      { value: "below", label: "Under the grid" },
-      { value: "inline", label: "Under the tile" },
-      { value: "panel", label: "Second column" },
-      { value: "tabs", label: "Tabs above content" },
-      { value: "drill", label: "Sidebar drills in" },
-      { value: "flyout", label: "Menu from the tile" },
-    ],
-  },
-  {
-    id: "live-shape",
-    label: "Tile shape",
-    hint: "Bento: a block that needs you gets a wide tile and a whole sentence.",
-    group: "shell",
-    shells: ["tiles"],
-    options: [
-      { value: "uniform", label: "Uniform squares" },
-      { value: "bento", label: "Bento" },
-    ],
-  },
-  {
-    id: "live-says",
-    label: "A tile says",
-    group: "shell",
-    shells: ["tiles"],
-    options: [
-      { value: "words", label: "Number and words" },
-      { value: "number", label: "Number only" },
-      { value: "trend", label: "With a trend" },
-    ],
-  },
-  {
-    id: "shelf-side",
-    label: "Shelf position",
-    group: "shell",
-    shells: ["shelf"],
-    options: [
-      { value: "top", label: "Top" },
-      { value: "bottom", label: "Bottom" },
-    ],
-  },
-  {
-    id: "shelf-fit",
-    defaultValue: "all",
-    label: "A full shelf",
-    hint: "Every block splits the space evenly. Scroll blocks and pages separately.",
-    group: "shell",
-    shells: ["shelf"],
-    options: [
-      { value: "more", label: "Two rows, then More" },
-      { value: "few", label: "One row, then More" },
-      { value: "scroll", label: "One row that scrolls" },
-      { value: "all", label: "Every block" },
-    ],
-  },
-  {
-    id: "shelf-cols",
-    label: "Tiles in a row",
-    group: "shell",
-    shells: ["shelf"],
-    options: [
-      { value: "4", label: "Four" },
-      { value: "5", label: "Five" },
-      { value: "3", label: "Three" },
+      {
+        value: "float",
+        label: "Floating card",
+        hint: "Discord today: one card, 8px in from the edges, across the rail and the page list. Both lists fade out as they reach it and end with room for the last item to clear it.",
+      },
+      {
+        value: "glass",
+        label: "Glass card",
+        hint: "The same card, see-through, so the last blocks show faintly behind it.",
+      },
+      {
+        value: "docked",
+        label: "Fixed bar",
+        hint: "A bar across both columns. The lists and their scrollbars end above it.",
+      },
+      {
+        value: "list",
+        label: "Under the pages",
+        hint: "Discord before its 2025 refresh, Slack: the rail runs the full height and the account sits under the page list.",
+      },
+      {
+        value: "rail",
+        label: "Foot of the rail",
+        hint: "Linear, Slack: only an avatar, at the bottom of the rail. The page list keeps the full height.",
+      },
+      {
+        value: "none",
+        label: "In the title bar",
+        hint: "HighLevel, Attio: the account is top-right and the left side is all navigation.",
+      },
     ],
   },
 
-  // ---- Navigation, shared by every shell ----
+  // ---- The title bar ----
+  {
+    id: "tabs",
+    label: "Tabs",
+    group: "titlebar",
+    options: [
+      {
+        value: "workspace",
+        label: "Tabs",
+        hint: "Not in the Discord web app we mapped, so these follow a browser: ⌘-click anything to open it in a new tab, and each tab keeps its own history.",
+      },
+      {
+        value: "off",
+        label: "Place name",
+        hint: "Discord's web app: a slim bar with the name of the place in the centre. Each block reopens on its last page, which does most of what tabs would.",
+      },
+    ],
+  },
+  {
+    id: "search-at",
+    label: "Search",
+    hint: "⌘K opens it wherever the button is.",
+    group: "titlebar",
+    options: [
+      {
+        value: "titlebar",
+        label: "Title bar button",
+        hint: "A magnifier beside Back and Forward, where a browser keeps its controls.",
+      },
+      {
+        value: "list",
+        label: "Top of the page list",
+        hint: 'Discord\'s "Find or start a conversation": a field above the pages. Discord shows it on Home only; here every block gets one, scoped to that block.',
+      },
+      {
+        value: "header",
+        label: "Page header",
+        hint: "Discord's channel search: a short field at the top right of the page.",
+      },
+    ],
+  },
+  {
+    id: "inbox-tray",
+    label: "Inbox in the title bar",
+    hint: "Approvals, replies and failed runs from every block, one click away wherever you are.",
+    group: "titlebar",
+    options: [
+      {
+        value: "on",
+        label: "Tray",
+        hint: "Discord: an Inbox button at the top right opens a short list over the page, and each row jumps to its source.",
+      },
+      { value: "off", label: "None", hint: "The Inbox is a page only." },
+    ],
+  },
+  {
+    id: "inbox-at",
+    label: "Inbox page lives",
+    hint: "The full Inbox: a list with the open item beside it.",
+    group: "titlebar",
+    options: [
+      {
+        value: "home",
+        label: "Under Home",
+        hint: "Where Discord puts Friends: a row at the top of Home's list, with a count.",
+      },
+      {
+        value: "rail",
+        label: "Its own rail tile",
+        hint: "Slack's Activity: a tile of its own under Home.",
+      },
+      { value: "panel", label: "Bottom panel button" },
+    ],
+  },
+
+  // ---- The page list and the frame ----
+  {
+    id: "page-groups",
+    label: "Pages in a block",
+    group: "list",
+    options: [
+      { value: "flat", label: "One list" },
+      {
+        value: "categories",
+        label: "Categories",
+        hint: "Discord's channel categories: a small heading that folds its pages away.",
+      },
+    ],
+  },
+  {
+    id: "page-views",
+    label: "Saved views",
+    hint: "Attio has lists, HighLevel smart lists. A chat app has no such thing.",
+    group: "list",
+    options: [
+      {
+        value: "under",
+        label: "Under the open page",
+        hint: "Drawn the way Discord hangs threads under a channel, on a connector line.",
+      },
+      { value: "none", label: "Not in the list", hint: "Views stay inside the page." },
+    ],
+  },
+  {
+    id: "list-hide",
+    label: "Hiding the page list",
+    hint: "Chat fits a narrow column. A pipeline or a wide table wants the room.",
+    group: "list",
+    options: [
+      {
+        value: "toggle",
+        label: "Can be hidden",
+        hint: "A button in the page header, or ⌘B. HighLevel and Attio collapse their sidebars.",
+      },
+      {
+        value: "never",
+        label: "Always there",
+        hint: "Discord: the list never hides, even in a 500px window. You can only drag its edge.",
+      },
+    ],
+  },
+  {
+    id: "frame",
+    label: "Frame",
+    group: "list",
+    options: [
+      {
+        value: "sheet",
+        label: "One sheet",
+        hint: "Discord: the rail and the page list share one surface. A hairline and a rounded top-left corner mark the list off, and the page is one step lighter.",
+      },
+      {
+        value: "inset",
+        label: "Inset page",
+        hint: "Linear: only the page is a rounded card. The page list sits on the frame.",
+      },
+      { value: "flat", label: "Flat", hint: "Plain columns divided by lines." },
+    ],
+  },
   {
     id: "page-icons",
-    label: "Block page icons",
-    hint: "Show an icon beside Companies, People, Deals and other pages.",
-    group: "navigation",
+    label: "Page icons",
+    group: "list",
     options: [
-      { value: "on", label: "Show" },
+      { value: "on", label: "Show", hint: "Discord marks every channel with its type." },
       { value: "off", label: "Hide" },
     ],
   },
-  {
-    id: "tabs",
-    label: "Tabs for open work",
-    group: "navigation",
-    options: [
-      { value: "workspace", label: "Anything" },
-      { value: "off", label: "None" },
-    ],
-  },
-  {
-    id: "history",
-    label: "Back and forward",
-    hint: "Like a browser or Notion: step through where you have been.",
-    group: "navigation",
-    options: [
-      { value: "header", label: "Everywhere" },
-      { value: "peek", label: "Only in the peek" },
-      { value: "off", label: "None" },
-    ],
-  },
+
   // ---- Pages the shell owns ----
   {
+    id: "home-shape",
+    label: "Home's views",
+    group: "pages",
+    options: [
+      {
+        value: "tabs",
+        label: "Tabs in the header",
+        hint: "Discord's Friends page: Online, All, Pending beside the title.",
+      },
+      { value: "one", label: "One view", hint: "Pick which with the next tweak." },
+    ],
+  },
+  {
     id: "home",
-    label: "Home",
+    label: "Home opens on",
     group: "pages",
     options: [
       { value: "cards", label: "Block cards" },
@@ -266,6 +362,42 @@ export const TWEAKS: TweakDef[] = [
     ],
   },
   {
+    id: "home-aside",
+    label: "Happening now",
+    hint: "What your agent, your automations and your team are doing right now.",
+    group: "pages",
+    options: [
+      {
+        value: "on",
+        label: "Panel beside Home",
+        hint: "Discord's Active Now panel, pointed at work instead of games.",
+      },
+      { value: "off", label: "None" },
+    ],
+  },
+  {
+    id: "settings-open",
+    label: "Settings open",
+    group: "pages",
+    options: [
+      {
+        value: "window",
+        label: "In a window",
+        hint: "Discord's User Settings, Notion: a window over the dimmed app, so you never lose your place.",
+      },
+      {
+        value: "layer",
+        label: "Full screen",
+        hint: "Discord's Server Settings: a layer over the whole window with its own Esc button. Still not a page, so Back does not pass through it.",
+      },
+      {
+        value: "page",
+        label: "As a page",
+        hint: "Linear, Attio, HighLevel: settings take over the page and get their own history entry.",
+      },
+    ],
+  },
+  {
     id: "settings-nav",
     defaultValue: "scopes",
     label: "Settings navigation",
@@ -273,7 +405,11 @@ export const TWEAKS: TweakDef[] = [
     group: "pages",
     options: [
       { value: "grouped", label: "One list, grouped" },
-      { value: "scopes", label: "Scope switch" },
+      {
+        value: "scopes",
+        label: "Scope switch",
+        hint: "Discord keeps User Settings and Server Settings apart. You enter the scope you came from.",
+      },
       { value: "index", label: "Index of cards" },
       { value: "split", label: "Separate entries" },
     ],
@@ -296,7 +432,7 @@ export const TWEAKS: TweakDef[] = [
     options: [
       { value: "page", label: "Page above Home" },
       { value: "home", label: "Card on Home" },
-      { value: "widget", label: "Card in the sidebar" },
+      { value: "widget", label: "Card in the page list" },
       { value: "steps", label: "Guided steps first" },
     ],
   },

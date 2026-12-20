@@ -1,5 +1,5 @@
 // PROTOTYPE ONLY. "What should the Snowblocks shell be?"
-// One shell, laid out the way Discord is, with a panel of tweaks for everything still open.
+// Four shells over the same synthetic day, switchable live, with a panel of tweaks.
 //
 // The page has two layers. The outer page (Stage) is prototype chrome: the bar at the bottom
 // and the tweaks panel. The app itself (Surface) is drawn in an iframe so it has a real viewport
@@ -26,13 +26,16 @@ import {
 import { useSetupOpen } from "./pages/start-model";
 import { Guard } from "./shared/content";
 import { CommandPalette, ConnectionBanner } from "./shared/menus";
-import { isEmbedded, store, useProto, type ShellId } from "./state";
+import { isEmbedded, SHELL_IDS, store, useProto, type ShellId } from "./state";
 import { useTweak } from "./tweaks";
 import { Toaster } from "./ui/sonner";
 import { TooltipProvider } from "./ui/tooltip";
 
 const SHELL_COMPONENTS: Record<ShellId, LazyExoticComponent<ComponentType>> = {
   rail: lazy(() => import("./shells/rail")),
+  grid: lazy(() => import("./shells/grid")),
+  shelf: lazy(() => import("./shells/shelf")),
+  tiles: lazy(() => import("./shells/tiles")),
 };
 
 const Setup = lazy(() => import("./pages/setup"));
@@ -58,6 +61,12 @@ function isTyping(target: EventTarget | null): boolean {
     (target.isContentEditable ||
       target.closest("input, textarea, select, [role='textbox'], [cmdk-input]") !== null)
   );
+}
+
+export function cycleShell(step: number): void {
+  const current = SHELL_IDS.indexOf(store.get().shell);
+  const next = SHELL_IDS[(current + step + SHELL_IDS.length) % SHELL_IDS.length] as ShellId;
+  store.set({ shell: next });
 }
 
 /** Keys shared by the app and the prototype chrome. */
@@ -93,7 +102,11 @@ function usePrototypeKeys() {
         return;
       }
       if (command || event.altKey || isTyping(event.target)) return;
-      if (event.key === "\\") store.set((s) => ({ panel: !s.panel }));
+      if (event.key === "[") cycleShell(-1);
+      else if (event.key === "]") cycleShell(1);
+      else if (event.key === "\\") store.set((s) => ({ panel: !s.panel }));
+      else if (!bare && event.key === "ArrowLeft") cycleShell(-1);
+      else if (!bare && event.key === "ArrowRight") cycleShell(1);
       else if (event.key === "Escape") {
         const s = store.get();
         if (s.overlay === null && s.peek !== null) closePeek();

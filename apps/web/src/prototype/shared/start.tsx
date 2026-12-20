@@ -1,5 +1,5 @@
 // PROTOTYPE ONLY. What shells and Home draw for first-run onboarding ("Get started").
-import { ArrowRight, Flag } from "lucide-react";
+import { ArrowRight, Check, Flag } from "lucide-react";
 
 import { go, useDevice, usePlace } from "../nav";
 import { START_NAME, useStart, useSteps } from "../pages/start-model";
@@ -17,9 +17,42 @@ import {
   CardTitle,
 } from "../ui/card";
 import { Progress } from "../ui/progress";
-import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "../ui/sidebar";
+import { SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem } from "../ui/sidebar";
 
 const ROW = "h-8 text-[13px]";
+
+/** A sidebar row that opens the "Get started" page. Draw it above Home, inside a SidebarMenu. */
+export function StartItem() {
+  const start = useStart();
+  const { resolved, total, complete } = useSteps();
+  const onboarding = useTweak("onboarding");
+  const place = usePlace();
+  const settingsOpen = useProto((s) => s.settings !== null);
+
+  if (!start.showing) return null;
+  if (onboarding !== "page" && !(onboarding === "steps" && start.guide === null)) return null;
+
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton
+        tooltip={`${START_NAME} (${String(resolved)}/${String(total)})`}
+        isActive={place.kind === "start" && !settingsOpen}
+        onClick={() => go("start")}
+        className={ROW}
+      >
+        <Flag />
+        <span>{START_NAME}</span>
+      </SidebarMenuButton>
+      <SidebarMenuBadge className="tabular-nums text-[11px] text-muted-foreground">
+        {complete ? (
+          <Check className="size-3.5 text-success" />
+        ) : (
+          `${String(resolved)}/${String(total)}`
+        )}
+      </SidebarMenuBadge>
+    </SidebarMenuItem>
+  );
+}
 
 /** A small progress card for the foot of a sidebar. Draw it at the top of the SidebarFooter. */
 export function StartCard({ collapsible = true }: { collapsible?: boolean }) {

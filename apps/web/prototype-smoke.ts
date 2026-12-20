@@ -40,29 +40,26 @@ for (const tweak of tweaks) {
     }
   }
 }
-// Home's parts in the combinations the panel starts from, against a sparse workspace, each form
-// of phone navigation and the dark theme.
+// Home's open parts together, against a sparse and a crowded workspace, on each device.
 const HOME_PAGES = [
-  "home-greeting=time&home-type=plain&home-recents=grid&home-blocks-place=under&home-place=top&search-from-home=window",
-  "home-recents=rows&home-blocks=icons&home-blocks-place=foot",
-  "home-type=serif&home-field=box&home-blocks-place=foot&time=evening",
-  "home-recents=grid&home-type=plain&home-greeting=same&time=night",
+  "home-greeting=time&home-type=plain",
+  "home-type=serif&time=evening&theme=dark",
+  "scenario=many",
+  "scenario=many&home-blocks-many=one",
+  "scenario=many&home-blocks-many=all",
 ];
-const PHONE_NAVS = tweaks.find((tweak) => tweak.id === "phone-nav")?.options ?? [];
 for (const page of HOME_PAGES) {
-  cases.push(`at=home&${page}`);
-  cases.push(`at=home&${page}&device=tablet&theme=dark`);
-  for (const nav of PHONE_NAVS) cases.push(`at=home&${page}&device=phone&phone-nav=${nav.value}`);
-  for (const scenario of ["external", "one", "native"])
-    cases.push(`at=home&${page}&scenario=${scenario}`);
+  for (const device of ["desktop", "tablet", "phone"])
+    cases.push(`at=home&${page}&device=${device}`);
 }
-// Every place in every form of phone navigation, and first run on a phone.
-for (const nav of PHONE_NAVS) {
-  for (const at of [...PLACES, "inbox/n-approve-followups", "b/crm/companies/company:halden"])
-    cases.push(`at=${at}&device=phone&phone-nav=${nav.value}`);
-  cases.push(`set=you/preferences&device=phone&phone-nav=${nav.value}`);
-  cases.push(`scenario=first&device=phone&phone-nav=${nav.value}`);
+for (const scenario of ["external", "one", "native", "many"]) {
+  cases.push(`at=home&scenario=${scenario}`);
+  cases.push(`at=b/crm/companies&scenario=${scenario}&device=phone`);
 }
+for (const at of ["inbox/n-approve-followups", "b/crm/companies/company:halden"])
+  cases.push(`at=${at}&device=phone`);
+cases.push("set=you/preferences&device=phone");
+cases.push("scenario=first&device=phone");
 // The search window, open: over a block, over a record in the dark, and on a phone.
 cases.push("at=b/crm/companies&o=palette");
 cases.push("at=b/crm/companies&peek=company:halden&o=palette&theme=dark");
@@ -384,20 +381,27 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
     ],
   },
   {
-    name: "search unfolds exactly over Home's field",
+    name: "Home's field opens the same search window as the title bar",
     query: "at=home",
     steps: [
       async (page) => {
-        const field = await page.locator("[data-home-search]").boundingBox();
+        const top = async () => {
+          const popup = page.locator('[data-slot="dialog-content"]');
+          await popup.waitFor({ state: "visible", timeout: 4000 });
+          await page.waitForTimeout(300);
+          const box = await popup.boundingBox();
+          if (!box) throw new Error("No search window");
+          return `${String(Math.round(box.x))},${String(Math.round(box.y))},${String(Math.round(box.width))}`;
+        };
         await page.locator("[data-home-search]").click();
-        const popup = page.locator('[data-slot="dialog-content"]');
-        await popup.waitFor({ state: "visible", timeout: 4000 });
-        await page.waitForTimeout(350);
-        const box = await popup.boundingBox();
-        if (!field || !box) throw new Error("No field or no window");
-        if (Math.abs(box.x - field.x) > 1 || Math.abs(box.y - field.y) > 1)
+        const fromField = await top();
+        await page.keyboard.press("Escape");
+        await page.locator('[data-slot="dialog-content"]').waitFor({ state: "hidden" });
+        await page.locator('[aria-label="Search"]').click();
+        const fromBar = await top();
+        if (fromField !== fromBar)
           throw new Error(
-            `The window opened at ${box.x},${box.y}, the field is at ${field.x},${field.y}`,
+            `The window opened at ${fromField} from the field, ${fromBar} from the bar`,
           );
       },
       type("kestrel"),
@@ -406,18 +410,19 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
     ],
   },
   {
-    name: "search opens as the usual window from Home when asked to",
-    query: "at=home&search-from-home=window",
+    name: "Home's shelf stops at two rows and opens the rest in place",
+    query: "at=home&scenario=many",
     steps: [
+      expectText("7 more"),
+      expectGone('[data-home-block="slack"]'),
+      click("[data-home-blocks-more]"),
+      expectVisible('[data-home-block="slack"]'),
+      expectText("Fewer"),
+      click("[data-home-blocks-more]"),
+      expectGone('[data-home-block="slack"]'),
       async (page) => {
-        const field = await page.locator("[data-home-search]").boundingBox();
-        await page.locator("[data-home-search]").click();
-        const popup = page.locator('[data-slot="dialog-content"]');
-        await popup.waitFor({ state: "visible", timeout: 4000 });
-        await page.waitForTimeout(250);
-        const box = await popup.boundingBox();
-        if (!field || !box) throw new Error("No field or no window");
-        if (Math.abs(box.y - field.y) < 40) throw new Error("The window opened over the field");
+        const cards = await page.locator("section ul > li:visible").count();
+        if (cards !== 6) throw new Error(`Home shows ${String(cards)} recent cards`);
       },
     ],
   },
@@ -510,48 +515,8 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
     ],
   },
   {
-    name: "on a phone, the rail stays beside Home and a block's pages, and a page slides over",
+    name: "on a phone, the drawer is the rail alone on Home and adds the pages in a block",
     query: "at=home&device=phone",
-    phone: true,
-    steps: [
-      expectVisible('nav[aria-label="Blocks"]'),
-      click('[data-block="crm"]'),
-      expectVisible('nav[aria-label="CRM pages"]'),
-      expectVisible('nav[aria-label="Blocks"]'),
-      click("nav[aria-label='CRM pages'] button:has-text('Deals')"),
-      expectUrl("at=b/crm/deals"),
-      expectGone('nav[aria-label="Blocks"]'),
-      click('[aria-label="Back to the pages"]'),
-      expectVisible('nav[aria-label="CRM pages"]'),
-      click("nav[aria-label='CRM pages'] button:has-text('Deals')"),
-      expectGone('nav[aria-label="Blocks"]'),
-      click('[aria-label="Back to the pages"]'),
-      click('[data-rail="home"]'),
-      expectUrl("at=home"),
-      expectVisible("[data-home-search]"),
-    ],
-  },
-  {
-    name: "on a phone with a bottom bar, Inbox and Home are tabs",
-    query: "at=home&device=phone&phone-nav=bar",
-    phone: true,
-    steps: [
-      expectVisible('nav[aria-label="Places"]'),
-      expectGone('[data-rail="inbox"]'),
-      click('nav[aria-label="Places"] button:has-text("Inbox")'),
-      expectUrl("at=inbox"),
-      expectGone('nav[aria-label="Blocks"]'),
-      click('nav[aria-label="Places"] button:has-text("Home")'),
-      expectUrl("at=home"),
-      click('[data-block="crm"]'),
-      click("nav[aria-label='CRM pages'] button:has-text('People')"),
-      expectUrl("at=b/crm/people"),
-      expectGone('nav[aria-label="Places"]'),
-    ],
-  },
-  {
-    name: "on a phone with a drawer, Home's drawer is the rail alone",
-    query: "at=home&device=phone&phone-nav=drawer",
     phone: true,
     steps: [
       click('[aria-label="Open navigation"]'),
@@ -559,7 +524,15 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
       async (page) => {
         if ((await page.locator('[role=dialog] nav[aria-label$=" pages"]').count()) > 0)
           throw new Error("Home's drawer drew a list");
+        await page.waitForTimeout(300);
+        const box = await page.locator("[role=dialog]").boundingBox();
+        if (!box || box.width > 90)
+          throw new Error(`Home's drawer is ${String(box?.width)} wide, wider than the rail`);
       },
+      click('[role=dialog] [data-rail="inbox"]'),
+      expectUrl("at=inbox"),
+      expectGone("[role=dialog]"),
+      click('[aria-label="Open navigation"]'),
       click('[role=dialog] [data-block="crm"]'),
       expectVisible('[role=dialog] nav[aria-label="CRM pages"]'),
       click("[role=dialog] button:has-text('Deals')"),

@@ -609,7 +609,7 @@ function FolderRows({
  * list and scroll away with it, the way Discord's Home tile does. "Get started" sits above them
  * at the very top of the rail until first-run onboarding is finished or skipped.
  */
-function TopTiles({ inbox }: { inbox: boolean }) {
+function TopTiles() {
   const place = usePlace();
   const settings = useSettingsForm();
   const start = useStart();
@@ -657,26 +657,24 @@ function TopTiles({ inbox }: { inbox: boolean }) {
           <Home className="size-5" />
         </button>
       </Row>
-      {inbox && (
-        <Row
-          label="Inbox"
-          hint={needsYou.length > 0 ? `Inbox, ${String(needsYou.length)} need you` : "Inbox"}
-          active={atInbox}
-          unread={unread > 0 || needsYou.length > 0}
+      <Row
+        label="Inbox"
+        hint={needsYou.length > 0 ? `Inbox, ${String(needsYou.length)} need you` : "Inbox"}
+        active={atInbox}
+        unread={unread > 0 || needsYou.length > 0}
+      >
+        <button
+          type="button"
+          aria-label="Inbox"
+          aria-current={atInbox ? "page" : undefined}
+          data-rail="inbox"
+          onClick={open("inbox")}
+          className={cn(TILE, atInbox ? "bg-primary text-primary-foreground" : NEUTRAL)}
         >
-          <button
-            type="button"
-            aria-label="Inbox"
-            aria-current={atInbox ? "page" : undefined}
-            data-rail="inbox"
-            onClick={open("inbox")}
-            className={cn(TILE, atInbox ? "bg-primary text-primary-foreground" : NEUTRAL)}
-          >
-            <Inbox className="size-5" />
-            {needsYou.length > 0 && <Count>{needsYou.length}</Count>}
-          </button>
-        </Row>
-      )}
+          <Inbox className="size-5" />
+          {needsYou.length > 0 && <Count>{needsYou.length}</Count>}
+        </button>
+      </Row>
       <Rule />
     </>
   );
@@ -686,13 +684,10 @@ function TopTiles({ inbox }: { inbox: boolean }) {
 
 export function Rail({
   foot,
-  inbox = true,
   className,
 }: {
   /** Drawn under the list, fixed. */
   foot?: ReactNode;
-  /** False where the Inbox has a place of its own outside the rail: a phone's bottom bar. */
-  inbox?: boolean;
   className?: string;
 }) {
   const blocks = useBlocks();
@@ -780,7 +775,7 @@ export function Rail({
               className="hover-scrollbar min-h-0 flex-1 overflow-x-hidden overflow-y-auto"
             >
               <div className="flex w-[4.5rem] flex-col items-center gap-2 pt-1 pb-3">
-                <TopTiles inbox={inbox} />
+                <TopTiles />
                 <RailEntries entries={entries} blocks={blocks} />
                 {blocks.length > 0 && <Rule />}
                 <Row label="Add a block">

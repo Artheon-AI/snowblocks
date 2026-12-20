@@ -85,7 +85,7 @@ function Avatar({ className }: { className?: string }) {
  * The menu behind the account row. Workspaces sit one level down, the way Discord tucks Switch
  * Accounts into its profile card; the switcher proper is Home's header.
  */
-export function MainMenu({
+function MainMenu({
   trigger,
   side = "top",
   align = "start",

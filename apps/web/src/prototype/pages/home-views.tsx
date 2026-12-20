@@ -1,10 +1,9 @@
 // PROTOTYPE ONLY. Home's one view: a greeting, search, what you opened last and your blocks. An
-// agent is going to live on this page later, so it is a single quiet column and never a
-// dashboard; search stands where the agent's composer goes. The parts that are still open are
-// tweaks: what the greeting says and how it is set, the shape of the field and how search opens
-// from it, the form of the recents, and where the blocks sit.
-import { Search } from "lucide-react";
-import { useState, type ReactNode } from "react";
+// agent is going to live on this page later, so it is a single quiet column in the middle of
+// the page and never a dashboard; search stands where the agent's composer goes. Still open, as
+// tweaks: what the greeting says, how it is set, and what the shelf does with many blocks.
+import { ChevronUp, Ellipsis, Search } from "lucide-react";
+import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -14,63 +13,35 @@ import { BlockIcon, OpensOutside } from "../shared/identity";
 import { useProto } from "../state";
 import { useTweak } from "../tweaks";
 import { Kbd } from "../ui/kbd";
-import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import { RECENTS, type Recent } from "./home-data";
 import { jump } from "./home-parts";
 
 const FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 export function HomeView() {
-  const recentsForm = useTweak("home-recents");
-  const blocksPlace = useTweak("home-blocks-place");
-  const middle = useTweak("home-place") === "middle";
   const ws = useProto((s) => s.ws);
   const blocks = useBlocks();
 
   const blockOf = (id: string) => blocks.find((block) => block.id === id);
   const recents = (RECENTS[ws] ?? []).filter((item) => blockOf(item.block));
-  // Six cards need the wider column of the last round. Everything else lines up with the field.
-  const wide = recentsForm === "grid";
-  const shelf = blocksPlace !== "under";
-
-  const column = (
-    <div className={cn("mx-auto flex w-full flex-col gap-9", !wide && "max-w-[36rem]")}>
-      <div className="flex flex-col items-center gap-7">
-        <Greeting />
-        <SearchField />
-      </div>
-      {recents.length > 0 && <Recents form={recentsForm} recents={recents} blockOf={blockOf} />}
-      {!shelf && (
-        <section className="flex flex-col gap-1.5">
-          <Label>Blocks</Label>
-          <Blocks />
-        </section>
-      )}
-    </div>
-  );
 
   return (
     <div className="@container min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col px-5 sm:px-8">
-        {/* In the middle, the page hangs a little above the centre: the space under it is larger. */}
-        <div
-          className={cn(
-            "flex flex-col",
-            middle ? "my-auto pt-10 pb-[max(9vh,2.5rem)]" : "pt-14 pb-10",
-          )}
-        >
-          {column}
-          {blocksPlace === "apart" && (
-            <div className={cn("mx-auto mt-9 w-full border-t pt-6", !wide && "max-w-[36rem]")}>
-              <Blocks centred />
+        {/* The page hangs a little above the centre: the space under it is the larger one. */}
+        <div className="mx-auto my-auto flex w-full max-w-[36rem] flex-col pt-10 pb-[max(9vh,2.5rem)]">
+          <div className="flex flex-col gap-9">
+            <div className="flex flex-col items-center gap-7">
+              <Greeting />
+              <SearchField />
             </div>
-          )}
-        </div>
-        {blocksPlace === "foot" && (
-          <div className="mt-auto pt-4 pb-5">
-            <Blocks centred />
+            {recents.length > 0 && <Recents recents={recents.slice(0, 6)} blockOf={blockOf} />}
           </div>
-        )}
+          {/* The blocks stand apart under a rule with no label: a shelf, not a third section. */}
+          <div className="mt-9 border-t pt-6">
+            <Blocks />
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -152,20 +123,18 @@ function Greeting() {
 // ---------------------------------------------------------------- search
 
 /**
- * A field that keeps no results of its own: a click opens search. It is drawn to match the field
- * of the search window to the pixel, so the window can open exactly over it ("search-from-home").
+ * A field that keeps no results of its own: a click opens the same search window as ⌘K. Its
+ * radius and height are placeholders until the visual system is designed.
  */
 function SearchField() {
   const { workspace } = useWorkspace();
-  const box = useTweak("home-field") === "box";
   return (
     <button
       type="button"
-      data-home-search={box ? "box" : "pill"}
+      data-home-search
       onClick={() => openSearch()}
       className={cn(
-        "flex w-full max-w-xl items-center gap-3 border bg-background pr-3 pl-[15px] text-left text-base text-muted-foreground shadow-xs transition-shadow hover:shadow-sm",
-        box ? "h-14 rounded-2xl" : "h-12 rounded-full",
+        "flex h-14 w-full items-center gap-3 rounded-2xl border bg-background pr-3 pl-4 text-left text-base text-muted-foreground shadow-xs transition-shadow hover:shadow-sm",
         FOCUS,
       )}
     >
@@ -180,104 +149,50 @@ function SearchField() {
 
 type RecentProps = { recents: Recent[]; blockOf: (id: string) => Block | undefined };
 
-function Recents({ form, ...props }: RecentProps & { form: string }) {
-  if (form === "rows") {
-    return (
-      <section className="flex flex-col gap-1.5">
-        <Label>Recently visited</Label>
-        <RecentRows {...props} recents={props.recents.slice(0, 4)} />
-      </section>
-    );
-  }
-  const row = form !== "grid";
+/** Six small cards, as in Notion's Home: the block's icon, what it is, and when you were there. */
+function Recents({ recents, blockOf }: RecentProps) {
   return (
     <section className="flex flex-col gap-2">
       <Label
         end={
-          row && (
-            <button
-              type="button"
-              onClick={() => openSearch()}
-              className={cn(
-                "rounded-sm text-xs text-muted-foreground hover:text-foreground",
-                FOCUS,
-              )}
-            >
-              View all
-            </button>
-          )
+          <button
+            type="button"
+            onClick={() => openSearch()}
+            className={cn("rounded-sm text-xs text-muted-foreground hover:text-foreground", FOCUS)}
+          >
+            View all
+          </button>
         }
       >
         Recently visited
       </Label>
-      <RecentCards {...props} recents={props.recents.slice(0, row ? 3 : 6)} row={row} />
-    </section>
-  );
-}
-
-/** Notion's cards: the block's icon, what it is, and when you were there. */
-function RecentCards({ recents, blockOf, row }: RecentProps & { row: boolean }) {
-  return (
-    <ul className="grid grid-cols-2 gap-2 @xl:grid-cols-3">
-      {recents.map((item) => {
-        const block = blockOf(item.block);
-        return (
-          // A phone has two columns: one row is two cards, the grid is four.
-          <li
-            key={`${item.block} ${item.title}`}
-            className={row ? "nth-[n+3]:@max-xl:hidden" : "nth-[n+5]:@max-xl:hidden"}
-          >
-            <button
-              type="button"
-              onClick={() => jump(item.jump)}
-              className={cn(
-                "flex h-full w-full flex-col gap-3 rounded-xl border p-3 text-left hover:bg-muted/60",
-                FOCUS,
-              )}
-            >
-              {block && <BlockIcon block={block} variant="tile" size="sm" />}
-              <span className="flex min-w-0 flex-col gap-0.5">
-                <span className="truncate text-[13px] font-medium">{item.title}</span>
-                <span className="truncate text-xs text-muted-foreground">
-                  {block?.name} · {item.when}
+      <ul className="grid grid-cols-2 gap-2 @xl:grid-cols-3">
+        {recents.map((item) => {
+          const block = blockOf(item.block);
+          return (
+            // A phone has two columns, so it shows four cards.
+            <li key={`${item.block} ${item.title}`} className="nth-[n+5]:@max-xl:hidden">
+              <button
+                type="button"
+                onClick={() => jump(item.jump)}
+                className={cn(
+                  "flex h-full w-full flex-col gap-3 rounded-xl border p-3 text-left hover:bg-muted/60",
+                  FOCUS,
+                )}
+              >
+                {block && <BlockIcon block={block} variant="tile" size="sm" />}
+                <span className="flex min-w-0 flex-col gap-0.5">
+                  <span className="truncate text-[13px] font-medium">{item.title}</span>
+                  <span className="truncate text-xs text-muted-foreground">
+                    {block?.name} · {item.when}
+                  </span>
                 </span>
-              </span>
-            </button>
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
-function RecentRows({ recents, blockOf }: RecentProps) {
-  return (
-    <ul className="-mx-1 flex flex-col">
-      {recents.map((item) => {
-        const block = blockOf(item.block);
-        return (
-          <li key={`${item.block} ${item.title}`}>
-            <button
-              type="button"
-              onClick={() => jump(item.jump)}
-              className={cn(
-                "flex min-h-10 w-full min-w-0 items-center gap-3 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-muted/70",
-                FOCUS,
-              )}
-            >
-              {block && <BlockIcon block={block} variant="tile" size="sm" />}
-              <span className="flex min-w-0 flex-1 flex-col @md:flex-row @md:items-baseline @md:gap-2">
-                <span className="truncate font-medium">{item.title}</span>
-                <span className="truncate text-[13px] text-muted-foreground">{item.where}</span>
-              </span>
-              <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-                {item.when}
-              </span>
-            </button>
-          </li>
-        );
-      })}
-    </ul>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 
@@ -302,63 +217,65 @@ function needs(count: number): string {
   return count === 0 ? "" : `, ${String(count)} ${count === 1 ? "needs" : "need"} you`;
 }
 
-/** The workspace's blocks as small icons, with or without their names ("home-blocks"). */
-function Blocks({ centred = false }: { centred?: boolean }) {
-  const named = useTweak("home-blocks") === "named";
+/** A block's cell is at least this wide, so a two-line name has room. */
+const CELL = 72;
+const CELL_BUTTON =
+  "flex h-full w-full flex-col items-center gap-1.5 rounded-lg py-2 hover:bg-muted/70";
+const CELL_NAME =
+  "line-clamp-2 max-w-full text-center text-[11px] leading-tight text-muted-foreground";
+
+/** How many cells fit across the shelf: four on a phone, eight in the full column. */
+function useColumns(): [RefObject<HTMLUListElement | null>, number] {
+  const ref = useRef<HTMLUListElement>(null);
+  const [columns, setColumns] = useState(8);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const fit = () => setColumns(Math.max(3, Math.min(8, Math.floor(element.clientWidth / CELL))));
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  return [ref, columns];
+}
+
+const ROWS: Record<string, number> = { one: 1, two: 2 };
+
+/**
+ * The workspace's blocks as icons with their names, in the rail's order. The rail lists every
+ * block, so this shelf may stop early ("home-blocks-many"): its last tile then says how many are
+ * left and opens the rest in place. That tile carries the count of what the hidden blocks need.
+ */
+function Blocks() {
+  const many = useTweak("home-blocks-many");
   const blocks = useBlocks();
   const countOf = useCounts();
+  const [ref, columns] = useColumns();
+  const [open, setOpen] = useState(false);
 
-  if (!named) {
-    return (
-      <ul className={cn("flex flex-wrap gap-2.5", centred ? "justify-center" : "px-1")}>
-        {blocks.map((block) => (
-          <li key={block.id}>
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <button
-                    type="button"
-                    data-home-block={block.id}
-                    onClick={() => openBlock(block)}
-                    aria-label={`${block.name}${needs(countOf(block))}`}
-                    className={cn(
-                      "relative block rounded-lg transition-transform hover:-translate-y-0.5 motion-reduce:transition-none",
-                      FOCUS,
-                    )}
-                  >
-                    <BlockIcon block={block} variant="tile" size="md" />
-                    <Count count={countOf(block)} />
-                  </button>
-                }
-              />
-              <TooltipContent side={centred ? "top" : "bottom"}>{block.name}</TooltipContent>
-            </Tooltip>
-          </li>
-        ))}
-      </ul>
-    );
-  }
+  const room = (ROWS[many] ?? Infinity) * columns;
+  const over = blocks.length > room;
+  const shown = over && !open ? blocks.slice(0, room - 1) : blocks;
+  const hidden = blocks.slice(shown.length);
+  const width = `${String(100 / columns)}%`;
 
-  // Icons with names: Google's shortcuts. Smaller than a recent's card, so they read as second.
   return (
-    <ul className={cn("flex flex-wrap gap-y-1", centred ? "justify-center" : "-mx-1.5")}>
-      {blocks.map((block) => (
-        <li key={block.id} className="w-1/4 @xs:w-1/5 @md:w-[4.5rem]">
+    <ul ref={ref} className="flex flex-wrap justify-center gap-y-1">
+      {shown.map((block) => (
+        <li key={block.id} style={{ width }}>
           <button
             type="button"
             data-home-block={block.id}
             onClick={() => openBlock(block)}
             aria-label={`${block.name}${needs(countOf(block))}`}
-            className={cn(
-              "flex h-full w-full flex-col items-center gap-1.5 rounded-lg py-2 hover:bg-muted/70",
-              FOCUS,
-            )}
+            className={cn(CELL_BUTTON, FOCUS)}
           >
             <span className="relative">
               <BlockIcon block={block} variant="tile" size="md" />
               <Count count={countOf(block)} />
             </span>
-            <span className="line-clamp-2 max-w-full text-center text-[11px] leading-tight text-muted-foreground">
+            <span className={CELL_NAME}>
               {block.name}
               {block.kind === "external" && (
                 <OpensOutside className="ml-0.5 inline size-2.5 align-baseline" />
@@ -367,6 +284,23 @@ function Blocks({ centred = false }: { centred?: boolean }) {
           </button>
         </li>
       ))}
+      {over && (
+        <li style={{ width }}>
+          <button
+            type="button"
+            data-home-blocks-more
+            aria-expanded={open}
+            onClick={() => setOpen((value) => !value)}
+            className={cn(CELL_BUTTON, FOCUS)}
+          >
+            <span className="relative grid size-8 place-items-center rounded-lg bg-muted text-muted-foreground [&_svg]:size-4">
+              {open ? <ChevronUp /> : <Ellipsis />}
+              <Count count={hidden.reduce((sum, block) => sum + countOf(block), 0)} />
+            </span>
+            <span className={CELL_NAME}>{open ? "Fewer" : `${String(hidden.length)} more`}</span>
+          </button>
+        </li>
+      )}
     </ul>
   );
 }

@@ -7,7 +7,7 @@ export type TweakOption = {
   /** Where the option comes from or why it is here. Shown while it is selected. */
   hint?: string;
 };
-export type TweakGroup = "home" | "phone" | "scenario" | "frame";
+export type TweakGroup = "home" | "scenario" | "frame";
 export type TweakDef = {
   id: string;
   label: string;
@@ -88,126 +88,25 @@ export const TWEAKS: TweakDef[] = [
     ],
   },
   {
-    id: "home-field",
-    label: "The search field",
-    hint: "Search stands where the agent's composer goes later.",
-    group: "home",
-    options: [
-      { value: "pill", label: "A pill", hint: "Google's field: one line, fully rounded." },
-      {
-        value: "box",
-        label: "A box",
-        hint: "Claude's composer, one line tall: squarer and a little taller, the shape a composer can grow from.",
-      },
-    ],
-  },
-  {
-    id: "search-from-home",
-    label: "Clicking the field",
-    hint: "Home's field keeps no results of its own. Search always opens in its window.",
+    id: "home-blocks-many",
+    label: "When there are many blocks",
+    hint: "The rail already lists every block, so Home does not have to. Choose A lot of blocks under Workspace to see this on a wide screen.",
     group: "home",
     options: [
       {
-        value: "unfold",
-        label: "It unfolds in place",
-        hint: "Google's field and HubSpot's Find in HubSpot: the results grow out of the field you clicked. The window opens exactly over the field and its preview folds out to the right.",
+        value: "two",
+        label: "Two rows, then More",
+        hint: "Google's shortcuts and a phone's home screen: the shelf stops at two rows. The last tile says how many are left and opens the rest in place.",
       },
       {
-        value: "window",
-        label: "The usual window",
-        hint: "Notion and Linear: the same window as ⌘K, in the same place, wherever you opened it from.",
-      },
-    ],
-  },
-  {
-    id: "home-recents",
-    label: "Recently visited",
-    group: "home",
-    options: [
-      {
-        value: "row",
-        label: "One row of cards",
-        hint: "Claude's recent artifacts: three cards and a link to the rest.",
-      },
-      { value: "grid", label: "Six cards", hint: "Notion's Home, as in the last round." },
-      { value: "rows", label: "Rows", hint: "Linear: a plain list, one line each." },
-    ],
-  },
-  {
-    id: "home-blocks",
-    label: "Your blocks on Home",
-    hint: "The rail shows a block's name only on hover. Home can be where you read them.",
-    group: "home",
-    options: [
-      {
-        value: "named",
-        label: "Icons with names",
-        hint: "Google's shortcuts. A count marks a block that needs you.",
+        value: "one",
+        label: "One row, then More",
+        hint: "A dock: one line under the recents. Home stays the same height whatever the workspace holds.",
       },
       {
-        value: "icons",
-        label: "Icons only",
-        hint: "A dock: the name shows on hover, as in the rail.",
-      },
-    ],
-  },
-  {
-    id: "home-blocks-place",
-    label: "Where the blocks sit",
-    group: "home",
-    options: [
-      {
-        value: "apart",
-        label: "Apart, under a hairline",
-        hint: "Centred under a rule with no label, so they read as a shelf and not as a third section.",
-      },
-      {
-        value: "foot",
-        label: "At the foot of the page",
-        hint: "A dock at the bottom edge, as far from search as the page allows.",
-      },
-      {
-        value: "under",
-        label: "Under the recents",
-        hint: "A labelled section in the same column, as in the last round.",
-      },
-    ],
-  },
-  {
-    id: "home-place",
-    label: "Where it sits",
-    group: "home",
-    options: [
-      {
-        value: "middle",
-        label: "In the middle",
-        hint: "Claude and Google: the page hangs a little above the centre.",
-      },
-      { value: "top", label: "Near the top", hint: "Notion: the page reads from the top." },
-    ],
-  },
-
-  // ---- Phone ----
-  {
-    id: "phone-nav",
-    label: "Getting around on a phone",
-    hint: "Home and Inbox have no page list, so a drawer made one up for them. These forms do not need to.",
-    group: "phone",
-    options: [
-      {
-        value: "stack",
-        label: "Rail beside the list",
-        hint: "Discord's phone app: the rail stays on screen beside Home, Inbox and a block's pages. Picking a page slides it over the top, and Back returns to the rail.",
-      },
-      {
-        value: "bar",
-        label: "The same, with a bottom bar",
-        hint: "Discord's phone app since 2023 adds a bottom bar (Home, Notifications, You) that hides inside a channel. Here it holds Home, Inbox, Search and You.",
-      },
-      {
-        value: "drawer",
-        label: "A drawer",
-        hint: "Slack's and Linear's phone apps, and the last round: the page fills the screen and navigation slides in. On Home and Inbox the drawer is the rail alone.",
+        value: "all",
+        label: "Every block",
+        hint: "As in the last round: nothing is hidden, and the shelf grows with the workspace.",
       },
     ],
   },
@@ -221,6 +120,7 @@ export const TWEAKS: TweakDef[] = [
       { value: "mix", label: "Six months in" },
       { value: "native", label: "Native only" },
       { value: "external", label: "External only" },
+      { value: "many", label: "A lot of blocks" },
       { value: "one", label: "One block" },
       { value: "first", label: "First visit" },
     ],

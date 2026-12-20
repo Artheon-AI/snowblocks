@@ -267,53 +267,6 @@ function ActionButton({ children, onClick }: { children: ReactNode; onClick: () 
   );
 }
 
-/** Whole Home pages to start from. Each sets the tweaks that shape Home and leaves the rest. */
-const HOME_STARTS: { label: string; set: Record<string, string> }[] = [
-  { label: "Centred and calm", set: {} },
-  {
-    label: "Last round, for comparison",
-    set: {
-      "home-greeting": "time",
-      "home-type": "plain",
-      "home-recents": "grid",
-      "home-blocks-place": "under",
-      "home-place": "top",
-      "search-from-home": "window",
-    },
-  },
-  {
-    label: "Rows and a dock",
-    set: { "home-recents": "rows", "home-blocks": "icons", "home-blocks-place": "foot" },
-  },
-  {
-    label: "Serif and a box",
-    set: { "home-type": "serif", "home-field": "box", "home-blocks-place": "foot" },
-  },
-  {
-    label: "Centred, six cards",
-    set: { "home-recents": "grid", "home-type": "plain", "home-greeting": "time" },
-  },
-];
-const HOME_PARTS = [
-  "home-greeting",
-  "home-type",
-  "home-field",
-  "search-from-home",
-  "home-recents",
-  "home-blocks",
-  "home-blocks-place",
-  "home-place",
-];
-
-function startHomeFrom(set: Record<string, string>): void {
-  store.set((s) => {
-    const tweaks = { ...s.tweaks };
-    for (const id of HOME_PARTS) delete tweaks[id];
-    return { tweaks: { ...tweaks, ...set } };
-  });
-  go("home");
-}
-
 /** One-click starts for the journeys the issue asks to compare in every shell. */
 const JOURNEYS: { label: string; note: string; run: () => void }[] = [
   {
@@ -391,21 +344,14 @@ function TweaksPanel() {
       <div className="min-h-0 flex-1 overflow-y-auto">
         <Group
           title="Home"
-          note="One view: a greeting, search, what you opened last and your blocks. Start from a whole page and change one thing."
+          note="One view, mostly decided: a greeting, a search box, six recent places and your blocks under a hairline, in the middle of the page."
         >
-          <div className="flex flex-wrap gap-1">
-            {HOME_STARTS.map((start) => (
-              <ActionButton key={start.label} onClick={() => startHomeFrom(start.set)}>
-                {start.label}
-              </ActionButton>
-            ))}
-          </div>
           {group("home").map((tweak) => (
             <Segmented key={tweak.id} tweak={tweak} />
           ))}
         </Group>
-        <Group title="Phone" note="Switch the device to Phone in the bar below to see these.">
-          {group("phone").map((tweak) => (
+        <Group title="Scenario">
+          {group("scenario").map((tweak) => (
             <Segmented key={tweak.id} tweak={tweak} />
           ))}
           <ActionButton
@@ -417,11 +363,6 @@ function TweaksPanel() {
             <Play className="size-3.5" />
             Show Home on a phone
           </ActionButton>
-        </Group>
-        <Group title="Scenario">
-          {group("scenario").map((tweak) => (
-            <Segmented key={tweak.id} tweak={tweak} />
-          ))}
           <ActionButton onClick={restartFirstRun}>
             <Play className="size-3.5" />
             Start first-run setup

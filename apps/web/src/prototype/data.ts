@@ -555,6 +555,12 @@ export function blocksFor(ws: string, scenario: string, added: string[] = []): B
         "stripe",
       ]);
     }
+    if (scenario === "many") {
+      const more = [NATIVE_BLOCKS.advertising, ...Object.values(EXTERNAL_APPS)].filter(
+        (block): block is Block => block !== undefined && !blocks.some((b) => b.id === block.id),
+      );
+      blocks = [...blocks, ...more];
+    }
     if (scenario === "one") blocks = pick(NATIVE_BLOCKS, ["crm"]);
     if (scenario === "first") blocks = [];
   }

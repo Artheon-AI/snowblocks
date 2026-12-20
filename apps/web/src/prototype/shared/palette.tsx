@@ -14,7 +14,7 @@ import {
   Settings,
   UserPlus,
 } from "lucide-react";
-import { Fragment, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
@@ -22,7 +22,6 @@ import { cn } from "@/lib/utils";
 import { RECORDS, WORKSPACES, type Block, type RecordItem } from "../data";
 import {
   closeOverlay,
-  getSearchOrigin,
   go,
   openBlock,
   openOverlay,
@@ -471,12 +470,9 @@ const FOUND: Kind[] = ["place", "block", "page", "record", "elsewhere", "workspa
 const COMMANDS: Kind[] = ["create", "action"];
 
 /** The preview pane is this wide, so the list beside it is as wide as Home's field. */
-/** The preview is this wide, and gives up a little before it gives up its place. */
 const PANE = 320;
-const PANE_MIN = 264;
 
-/** `room` is how wide the preview may be; nothing draws it when there is none. */
-function Previewed({ room }: { room: number }) {
+function Previewed() {
   const { workspace } = useWorkspace();
   const blocks = useBlocks();
   const entries = useEntries();
@@ -550,27 +546,25 @@ function Previewed({ room }: { room: number }) {
       }}
       className="p-0"
     >
-      <div className="flex h-(--field-h,3rem) shrink-0 items-center border-b pr-2">
+      <div className="flex h-12 shrink-0 items-center border-b pr-2">
         <BigField
           value={query}
           onValueChange={setQuery}
           placeholder={`Search ${workspace.name}`}
           className="h-full min-w-0 flex-1"
         />
-        {room > 0 && (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={pane ? "Hide the preview" : "Show the preview"}
-            aria-pressed={pane}
-            onClick={() => setPane((value) => !value)}
-            className="hidden text-muted-foreground md:inline-flex"
-          >
-            <PanelRight />
-          </Button>
-        )}
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={pane ? "Hide the preview" : "Show the preview"}
+          aria-pressed={pane}
+          onClick={() => setPane((value) => !value)}
+          className="hidden text-muted-foreground md:inline-flex"
+        >
+          <PanelRight />
+        </Button>
       </div>
-      <div className="flex h-(--list-h,min(56vh,24rem)) min-h-0">
+      <div className="flex h-[min(56vh,24rem)] min-h-0">
         <div className="flex min-w-0 flex-1 flex-col">
           {/* Filters wait until there is something to filter. */}
           {searching && (
@@ -626,9 +620,9 @@ function Previewed({ room }: { room: number }) {
             )}
           </CommandList>
         </div>
-        {pane && room > 0 && (
+        {pane && (
           <aside
-            style={{ width: room }}
+            style={{ width: PANE }}
             className="hidden shrink-0 flex-col border-l bg-muted/30 md:flex"
           >
             <PreviewPane item={previewed} />
@@ -646,33 +640,9 @@ function Previewed({ room }: { room: number }) {
 
 // ---------------------------------------------------------------- the dialog
 
-const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value));
-
-/**
- * ⌘K, `/` and the search button all open this one window. Opened on Home, it can grow out of
- * Home's field instead ("search-from-home"): its own field lands exactly on that one, the list
- * drops down under it and the preview folds out to the right.
- */
+/** ⌘K, `/`, the search button and Home's field all open this one window, in the same place. */
 export function CommandPalette() {
   const open = useProto((s) => s.overlay === "palette");
-  const origin = getSearchOrigin();
-  let room = PANE;
-  let style: CSSProperties | undefined;
-  if (origin) {
-    const foot = 37;
-    const free = window.innerWidth - origin.left - origin.width - 16;
-    room = free >= PANE_MIN ? Math.min(PANE, free) : 0;
-    const list = clamp(window.innerHeight - origin.top - origin.height - foot - 24, 224, 384);
-    style = {
-      top: Math.min(origin.top, window.innerHeight - origin.height - list - foot - 16),
-      left: origin.left,
-      width: origin.width + room,
-      "--list-h": `${String(list)}px`,
-      "--field-h": `${String(origin.height)}px`,
-      "--unfold-right": `${String(room)}px`,
-      "--unfold-radius": origin.pill ? "1.5rem" : "1rem",
-    } as CSSProperties;
-  }
   return (
     <Dialog
       open={open}
@@ -688,15 +658,9 @@ export function CommandPalette() {
       </DialogHeader>
       <DialogContent
         showCloseButton={false}
-        style={style}
-        className={cn(
-          "translate-y-0 overflow-hidden rounded-xl p-0",
-          origin
-            ? "max-w-none translate-x-0 sm:max-w-none data-open:animate-unfold motion-reduce:data-open:animate-none"
-            : "top-[14%] sm:max-w-4xl",
-        )}
+        className="top-[14%] translate-y-0 overflow-hidden rounded-xl p-0 sm:max-w-4xl"
       >
-        <Previewed room={room} />
+        <Previewed />
       </DialogContent>
     </Dialog>
   );

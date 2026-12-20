@@ -267,6 +267,46 @@ function ActionButton({ children, onClick }: { children: ReactNode; onClick: () 
   );
 }
 
+/** Whole Home pages to start from. Each sets the tweaks that shape Home and leaves the rest. */
+const HOME_STARTS: { label: string; set: Record<string, string> }[] = [
+  { label: "Greeting and recents", set: {} },
+  { label: "With a search field", set: { "home-search": "on" } },
+  {
+    label: "Search page",
+    set: {
+      "home-hello": "mark",
+      "home-search": "on",
+      "home-recents": "off",
+      "home-place": "middle",
+    },
+  },
+  {
+    label: "Greeting and blocks",
+    set: { "home-line": "agent", "home-recents": "off", "home-place": "middle" },
+  },
+  {
+    label: "Rows and a dock",
+    set: { "home-line": "date", "home-recents": "rows", "home-blocks": "icons" },
+  },
+];
+const HOME_PARTS = [
+  "home-hello",
+  "home-line",
+  "home-search",
+  "home-recents",
+  "home-blocks",
+  "home-place",
+];
+
+function startHomeFrom(set: Record<string, string>): void {
+  store.set((s) => {
+    const tweaks = { ...s.tweaks };
+    for (const id of HOME_PARTS) delete tweaks[id];
+    return { tweaks: { ...tweaks, ...set } };
+  });
+  go("home");
+}
+
 /** One-click starts for the journeys the issue asks to compare in every shell. */
 const JOURNEYS: { label: string; note: string; run: () => void }[] = [
   {
@@ -344,8 +384,15 @@ function TweaksPanel() {
       <div className="min-h-0 flex-1 overflow-y-auto">
         <Group
           title="Home"
-          note="A place of its own, like Discord's direct messages. Not a block's page."
+          note="One view: a greeting, what you opened last and your blocks. Each part is a tweak, so start from a whole page and change one thing."
         >
+          <div className="flex flex-wrap gap-1">
+            {HOME_STARTS.map((start) => (
+              <ActionButton key={start.label} onClick={() => startHomeFrom(start.set)}>
+                {start.label}
+              </ActionButton>
+            ))}
+          </div>
           {group("home").map((tweak) => (
             <Segmented key={tweak.id} tweak={tweak} />
           ))}
@@ -365,11 +412,6 @@ function TweaksPanel() {
             <Play className="size-3.5" />
             Open ⌘K
           </ActionButton>
-        </Group>
-        <Group title="The frame">
-          {group("shell").map((tweak) => (
-            <Segmented key={tweak.id} tweak={tweak} />
-          ))}
         </Group>
         <Group title="Settings">
           {group("settings").map((tweak) => (

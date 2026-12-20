@@ -433,19 +433,20 @@ export function stepPage(by: -1 | 1): void {
 }
 
 /** "palette" | "catalogue" | "setup" | "invite" | "new-workspace" | "sign-in:<instance>" */
-export function openOverlay(name: string): void {
+let searchSeed = "";
+
+/** `seed` is what the palette's field starts with. */
+export function openOverlay(name: string, seed = ""): void {
+  searchSeed = seed;
   store.set({ overlay: name });
 }
 
-let searchSeed = "";
-
 /**
  * Open search: ⌘K's palette, or the separate search window when ⌘K is kept for commands, as
- * Linear does it. `query` carries what was typed in the palette across.
+ * Linear does it. `query` carries across what was typed in the palette or in Home's field.
  */
 export function openSearch(query = ""): void {
-  searchSeed = query;
-  openOverlay(getTweak("palette") === "context" ? "search" : "palette");
+  openOverlay(getTweak("palette") === "context" ? "search" : "palette", query);
 }
 
 export function takeSearchSeed(): string {

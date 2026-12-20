@@ -1,4 +1,4 @@
-// PROTOTYPE ONLY. Pieces shared by the five Home variations. The day is static: it is always
+// PROTOTYPE ONLY. Pieces shared by Home and its Numbers and Activity tabs. The day is static: always
 // this Wednesday morning in the synthetic data.
 import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
@@ -84,12 +84,10 @@ export function HomeCanvas({
     <div className="@container min-h-0 flex-1 overflow-y-auto">
       <div
         className={cn(
-          "mx-auto flex w-full flex-col gap-7 px-5 pt-6 @2xl:px-8 @2xl:pt-8",
+          "mx-auto flex w-full flex-col gap-7 px-5 pt-6 pb-8 @2xl:px-8 @2xl:pt-8",
           maxWidth,
           className,
         )}
-        // Room to scroll the last row clear of the account card in the corner.
-        style={{ paddingBottom: "calc(var(--corner, 0px) + 2rem)" }}
       >
         {children}
       </div>

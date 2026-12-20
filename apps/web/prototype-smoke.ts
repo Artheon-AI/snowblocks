@@ -46,12 +46,23 @@ for (const tweak of tweaks) {
     }
   }
 }
-// Home's views meet its optional tabs, the agent's session list and where the account sits.
-const homeViews = tweaks.find((tweak) => tweak.id === "home")?.options ?? [];
-for (const view of homeViews) {
-  cases.push(`at=home&home=${view.value}&home-tabs=on&home-list=sessions`);
-  cases.push(`at=home&home=${view.value}&account-bare=rail&device=tablet`);
-  cases.push(`at=home&home=${view.value}&theme=dark`);
+// Home's parts in the combinations the panel starts from, against its optional tabs, the agent's
+// session list, a sparse workspace and the dark theme.
+const HOME_PAGES = [
+  "home-search=on",
+  "home-hello=mark&home-search=on&home-recents=off&home-place=middle",
+  "home-line=agent&home-recents=off&home-place=middle",
+  "home-line=date&home-recents=rows&home-blocks=icons",
+  "home-hello=none&home-line=keys&home-blocks=chips&home-search=on&palette-ask=row",
+  "home-hello=none&home-recents=off&home-blocks=off&home-search=on&home-place=middle",
+];
+for (const page of HOME_PAGES) {
+  cases.push(`at=home&${page}`);
+  cases.push(`at=home&${page}&device=phone`);
+  cases.push(`at=home&${page}&home-tabs=on&home-list=sessions`);
+  cases.push(`at=home&${page}&device=tablet&theme=dark`);
+  for (const scenario of ["external", "one", "native"])
+    cases.push(`at=home&${page}&scenario=${scenario}`);
 }
 // ⌘K in each form, open, with and without the agent row, and the separate search window.
 const paletteForms = tweaks.find((tweak) => tweak.id === "palette")?.options ?? [];
@@ -335,19 +346,54 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
     ],
   },
   {
-    name: "Home and Inbox keep the account card and have no page list",
+    name: "Home and Inbox have no page list and keep the account as an avatar in the rail",
     query: "at=home",
     steps: [
       expectVisible('[aria-label$="account menu"]'),
+      expectGone('[aria-label="Your settings"]'),
       click('[data-rail="inbox"]'),
       expectUrl("at=inbox"),
       expectVisible('[aria-label$="account menu"]'),
       async (page) => {
         if ((await page.locator('nav[aria-label$=" pages"]').count()) > 0)
           throw new Error("Inbox drew a page list");
+        if ((await page.locator('[aria-label="Your settings"]').count()) > 0)
+          throw new Error("Inbox drew the account card");
       },
+      click('[data-block="crm"]'),
+      expectVisible('[aria-label="Your settings"]'),
       click('[data-rail="home"]'),
       expectUrl("at=home"),
+    ],
+  },
+  {
+    name: "Home opens a recent and a block",
+    query: "at=home",
+    steps: [
+      expectText("Good morning, Mara"),
+      click('[data-home-block="knowledge"]'),
+      expectUrl("at=b/knowledge"),
+      click('[data-rail="home"]'),
+      expectUrl("at=home"),
+      (page) =>
+        page
+          .getByRole("button", { name: /Halden Robotics/ })
+          .first()
+          .click(),
+      expectUrl("company:halden"),
+    ],
+  },
+  {
+    name: "typing in Home's search field opens ⌘K with what was typed",
+    query: "at=home&home-search=on",
+    steps: [
+      click('input[placeholder^="Search Tidewater Labs"]'),
+      type("deal"),
+      expectText("New deal"),
+      async (page) => {
+        const value = await page.locator('[role="dialog"] input').first().inputValue();
+        if (value !== "deal") throw new Error(`⌘K opened with "${value}"`);
+      },
     ],
   },
   {

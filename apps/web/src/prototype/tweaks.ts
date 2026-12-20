@@ -7,7 +7,7 @@ export type TweakOption = {
   /** Where the option comes from or why it is here. Shown while it is selected. */
   hint?: string;
 };
-export type TweakGroup = "home" | "search" | "shell" | "settings" | "scenario" | "frame";
+export type TweakGroup = "home" | "search" | "settings" | "scenario" | "frame";
 export type TweakDef = {
   id: string;
   label: string;
@@ -43,50 +43,102 @@ export const SHELLS: ShellMeta[] = [
 export const TWEAKS: TweakDef[] = [
   // ---- Home ----
   {
-    id: "home",
-    label: "Home shows",
-    hint: "Home will host an agent later. Until then it should stay out of the way.",
+    id: "home-hello",
+    label: "Top of Home",
+    hint: "Home is one quiet column. An agent is going to live here later.",
+    group: "home",
+    options: [
+      { value: "greeting", label: "A greeting", hint: "Notion's Home opens on a greeting." },
+      {
+        value: "mark",
+        label: "The workspace",
+        hint: "Where Google's page has its logo: the workspace's mark and name.",
+      },
+      { value: "none", label: "Nothing", hint: "The page starts with what you can do on it." },
+    ],
+  },
+  {
+    id: "home-line",
+    label: "Line under it",
+    hint: "The sentence about what needs you is gone: the Inbox tile and the block icons carry those counts.",
+    group: "home",
+    options: [
+      { value: "none", label: "Nothing" },
+      { value: "date", label: "The date" },
+      {
+        value: "agent",
+        label: "Your agent",
+        hint: "Ours: with the account shrunk to an avatar, this is where you see that your agent is connected. It opens the agent's settings.",
+      },
+      {
+        value: "keys",
+        label: "A shortcut hint",
+        hint: "Discord's quick switcher ends on a Protip. One hint for the keys worth knowing.",
+      },
+    ],
+  },
+  {
+    id: "home-search",
+    label: "Search on Home",
+    hint: "The title bar already has a search button. A field here marks the spot the agent's composer takes later.",
+    group: "home",
+    options: [
+      { value: "off", label: "None" },
+      {
+        value: "on",
+        label: "A field",
+        hint: "Google's page and Wavebox's Home: a field in the middle. Typing in it opens ⌘K with what you typed.",
+      },
+    ],
+  },
+  {
+    id: "home-recents",
+    label: "Recently visited",
     group: "home",
     options: [
       {
-        value: "line",
-        label: "One line",
-        hint: "Ours: the date, one sentence on what needs you and what is next, and where you left off. Nothing to read past.",
+        value: "cards",
+        label: "Cards",
+        hint: "Notion's Home: a card for each thing you opened last.",
+      },
+      { value: "rows", label: "Rows", hint: "Linear: a plain list, one line each." },
+      {
+        value: "off",
+        label: "None",
+        hint: "With a search field this is Google's page: search and your blocks.",
+      },
+    ],
+  },
+  {
+    id: "home-blocks",
+    label: "Your blocks on Home",
+    hint: "The rail shows a block's name only on hover. Home can be where you read them.",
+    group: "home",
+    options: [
+      {
+        value: "named",
+        label: "Icons with names",
+        hint: "Google's shortcuts and a phone's home screen. A count marks a block that needs you.",
       },
       {
-        value: "search",
-        label: "Search and blocks",
-        hint: "Wavebox's Home and a browser's new tab: a search field with your blocks under it, by name.",
+        value: "icons",
+        label: "Icons only",
+        hint: "A dock: the name shows on hover, as in the rail.",
       },
+      { value: "chips", label: "Chips", hint: "Ours: each block as a small pill with its name." },
+      { value: "off", label: "None", hint: "The rail is two centimetres to the left." },
+    ],
+  },
+  {
+    id: "home-place",
+    label: "Where it sits",
+    group: "home",
+    options: [
+      { value: "top", label: "Near the top", hint: "Notion: the page reads from the top." },
       {
-        value: "blank",
-        label: "Empty desk",
-        hint: "Ours, after an editor with no file open: the workspace mark and the keys worth knowing.",
-      },
-      {
-        value: "ask",
-        label: "Composer",
-        hint: "Attio's Home puts Ask Attio first and Linear opens a new workspace on its agent composer. In V1 this hands a prompt to your own agent; later the agent answers here.",
-      },
-      {
-        value: "recents",
-        label: "Greeting and recents",
-        hint: "Notion's Home: a greeting, what you opened last and what is coming up.",
-      },
-      {
-        value: "work",
-        label: "My work",
-        hint: "Linear lands you on a plain list of your work, not a dashboard: what needs you, today, and what you left open.",
-      },
-      {
-        value: "active",
-        label: "Active now",
-        hint: "Discord's Friends page and its Active Now column: your agent, your automations and your team, and what each is doing.",
-      },
-      {
-        value: "blocks",
-        label: "Block table",
-        hint: "n8n's Overview and HighLevel's dashboard, cut down: one row per block with the one number it would lead with. The most this page should ever hold.",
+        value: "middle",
+        label: "In the middle",
+        hint: "Google: the page hangs a little above the centre.",
       },
     ],
   },
@@ -141,7 +193,7 @@ export const TWEAKS: TweakDef[] = [
       {
         value: "widget",
         label: "Card above your account",
-        hint: "A small progress card in the bottom-left corner that follows you around.",
+        hint: "A small progress card above your account that follows you around. On Home and Inbox it is a tile above your avatar.",
       },
       {
         value: "steps",
@@ -218,26 +270,6 @@ export const TWEAKS: TweakDef[] = [
         value: "button",
         label: "A button beside search",
         hint: "HighLevel's lightning button and HubSpot's + sit beside search and create a record without opening its block. Desktop only.",
-      },
-    ],
-  },
-
-  // ---- The frame ----
-  {
-    id: "account-bare",
-    label: "Your account on Home and Inbox",
-    hint: "The account sits under a block's pages. Home and Inbox have no page list.",
-    group: "shell",
-    options: [
-      {
-        value: "card",
-        label: "Card in the same corner",
-        hint: "It stays where it was, as a card over the corner of the page.",
-      },
-      {
-        value: "rail",
-        label: "Avatar in the rail",
-        hint: "Linear and Slack: it shrinks to an avatar at the foot of the rail.",
       },
     ],
   },

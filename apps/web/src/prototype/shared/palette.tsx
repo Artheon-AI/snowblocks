@@ -336,7 +336,7 @@ function askAgent(question: string): void {
 }
 
 /** Query, highlight and keys that every form shares. */
-function usePalette(seed: string | (() => string) = "") {
+function usePalette(seed: string | (() => string) = takeSearchSeed) {
   const [query, setQuery] = useState(seed);
   const [active, setActive] = useState("");
   const asking = useTweak("palette-ask") === "row";

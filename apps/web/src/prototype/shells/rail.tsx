@@ -5,18 +5,18 @@
 //   page list   the open block's pages, with your account under them
 //   page        whatever the place draws, with the record peek on its right
 //
-// Home and Inbox are places of their own: no page list, the page runs to the rail.
+// Home and Inbox are places of their own: no page list, the page runs to the rail, and your
+// account shrinks to an avatar at the foot of the rail.
 // Phone form: Discord's drawer. The rail, the list and your account slide in from the left.
 import { Menu, Search } from "lucide-react";
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 
 import { cn } from "@/lib/utils";
 
 import { openSearch, parseAt, useDevice } from "../nav";
 import { Content } from "../shared/content";
-import { StartCard } from "../shared/start";
+import { StartCard, StartRing } from "../shared/start";
 import { store, useProto } from "../state";
-import { useTweak } from "../tweaks";
 import { Button } from "../ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "../ui/sheet";
 import { AccountRow, TitleBar } from "./rail-chrome";
@@ -31,16 +31,11 @@ export default function RailShell() {
 const LIST_MIN = 192;
 const LIST_MAX = 360;
 const LIST_DEFAULT = 240;
-/** Height of the account card plus its inset: what it covers in the corner of a page. */
-const CORNER = 74;
 
-/**
- * Your account as a card, with the first-run card above it when that is where it lives. Under a
- * block's pages it closes the list; on Home and Inbox the same card sits in the same corner.
- */
-function AccountCard() {
+/** Your account as a card that closes the page list, with the first-run card above it. */
+function ListFoot() {
   return (
-    <div className="flex shrink-0 flex-col gap-2">
+    <div className="flex shrink-0 flex-col gap-2 p-2">
       <StartCard />
       <div className="rounded-lg border bg-card [--panel:var(--card)]">
         <AccountRow />
@@ -49,10 +44,13 @@ function AccountCard() {
   );
 }
 
-function ListFoot() {
+/** Where there is no list to sit under, the same account is an avatar at the foot of the rail. */
+function RailFoot() {
   return (
-    <div className="shrink-0 p-2">
-      <AccountCard />
+    <div className="flex shrink-0 flex-col items-center [--panel:var(--frame)]">
+      <span aria-hidden className="h-px w-8 rounded-full bg-foreground/10" />
+      <StartRing />
+      <AccountRow compact />
     </div>
   );
 }
@@ -63,24 +61,13 @@ function DesktopShell() {
   const stored = useProto((s) => s.listWidth);
   const tablet = useDevice() === "tablet";
   const hasList = useHasList();
-  const bare = useTweak("account-bare") === "rail" ? "rail" : "card";
   const width = tablet ? 224 : Math.min(LIST_MAX, Math.max(LIST_MIN, stored));
-  const corner = !hasList && bare === "card";
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-frame [--rail:var(--frame)]">
       <TitleBar />
       <div className="flex min-h-0 flex-1">
-        <Rail
-          foot={
-            !hasList && bare === "rail" ? (
-              <div className="flex shrink-0 flex-col items-center [--panel:var(--frame)]">
-                <span aria-hidden className="h-px w-8 rounded-full bg-foreground/10" />
-                <AccountRow compact />
-              </div>
-            ) : undefined
-          }
-        />
+        <Rail foot={hasList ? undefined : <RailFoot />} />
         {hasList && (
           // Discord: the list sits on the rail's own surface, marked off by a hairline.
           <div
@@ -92,20 +79,12 @@ function DesktopShell() {
         )}
         {hasList && !tablet && <ResizeHandle width={width} />}
         <div
-          data-corner={corner ? "" : undefined}
           className={cn(
-            "group/page relative flex min-w-0 flex-1 overflow-hidden border-t border-l bg-background",
+            "relative flex min-w-0 flex-1 overflow-hidden border-t border-l bg-background",
             !hasList && "rounded-tl-xl",
           )}
-          style={{ "--corner": corner ? `${String(CORNER)}px` : "0px" } as CSSProperties}
         >
           <Content />
-          {corner && (
-            // The same account, in the same corner, where there is no list to sit under.
-            <div style={{ width: width - 16 }} className="absolute bottom-2 left-2 z-10">
-              <AccountCard />
-            </div>
-          )}
         </div>
       </div>
     </div>

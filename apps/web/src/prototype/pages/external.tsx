@@ -27,10 +27,7 @@ export default function ExternalPage({ block }: { block: Block }) {
     <>
       <PageHeader title={block.name} icon={<BlockIcon block={block} />} />
       <div className="flex min-h-0 flex-1 overflow-y-auto">
-        <div
-          className="m-auto flex w-full max-w-sm flex-col items-center gap-5 px-6 pt-10 text-center"
-          style={{ paddingBottom: "max(14vh, calc(var(--corner, 0px) + 2.5rem))" }}
-        >
+        <div className="m-auto flex w-full max-w-sm flex-col items-center gap-5 px-6 pt-10 pb-[14vh] text-center">
           <BlockIcon block={block} variant="tile" size="xl" />
           <div className="flex flex-col gap-1.5">
             <h2 className="text-lg font-semibold tracking-tight">{block.name}</h2>

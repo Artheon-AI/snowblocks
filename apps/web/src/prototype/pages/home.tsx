@@ -1,8 +1,9 @@
 // PROTOTYPE ONLY. Home: a place of its own, the way direct messages are in Discord. It has no
 // page list. Its header is the workspace's name and opens the workspace switcher, and the page
-// stays quiet because an agent is going to live here later. "home" picks one of eight ways to
-// fill it (home-views.tsx). The numbers and the activity feed of earlier rounds are either gone
-// or one tab away ("home-tabs"). An empty workspace shows HomeFirst.
+// stays quiet because an agent is going to live here later. It has one view, a greeting with
+// what you opened last and your blocks (home-views.tsx), and every part of it is a tweak. The
+// numbers and the activity feed of earlier rounds are either gone or one tab away ("home-tabs").
+// An empty workspace shows HomeFirst.
 import { ChevronDown, Home } from "lucide-react";
 import { useState } from "react";
 
@@ -17,16 +18,7 @@ import { useTweak } from "../tweaks";
 import HomeDashboard from "./home-dashboard";
 import HomeFeed from "./home-feed";
 import HomeFirst from "./home-first";
-import {
-  HomeActive,
-  HomeAsk,
-  HomeBlank,
-  HomeBlocks,
-  HomeLine,
-  HomeRecents,
-  HomeSearch,
-  HomeWork,
-} from "./home-views";
+import { HomeView } from "./home-views";
 import { useStart } from "./start-model";
 
 const TABS = [
@@ -37,7 +29,6 @@ const TABS = [
 type TabId = (typeof TABS)[number]["id"];
 
 export default function HomePage() {
-  const view = useTweak("home");
   const tabbed = useTweak("home-tabs") === "on";
   // With sessions listed, the workspace switcher heads that list, as it would a block's pages.
   const listed = useTweak("home-list") === "sessions";
@@ -71,22 +62,8 @@ export default function HomePage() {
           <HomeDashboard />
         ) : tab === "activity" ? (
           <HomeFeed />
-        ) : view === "search" ? (
-          <HomeSearch />
-        ) : view === "blank" ? (
-          <HomeBlank />
-        ) : view === "ask" ? (
-          <HomeAsk />
-        ) : view === "recents" ? (
-          <HomeRecents />
-        ) : view === "work" ? (
-          <HomeWork />
-        ) : view === "active" ? (
-          <HomeActive />
-        ) : view === "blocks" ? (
-          <HomeBlocks />
         ) : (
-          <HomeLine />
+          <HomeView />
         )}
       </div>
     </>
@@ -142,10 +119,7 @@ function Tabs({ tab, onPick }: { tab: TabId; onPick: (tab: TabId) => void }) {
 function Checklist() {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <div
-        className="mx-auto flex w-full max-w-[44rem] flex-col px-5 pt-8 sm:px-8"
-        style={{ paddingBottom: "calc(var(--corner, 0px) + 2.5rem)" }}
-      >
+      <div className="mx-auto flex w-full max-w-[44rem] flex-col px-5 pt-8 pb-10 sm:px-8">
         <StartHomeCard />
       </div>
     </div>

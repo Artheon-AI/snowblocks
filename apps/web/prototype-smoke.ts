@@ -1,4 +1,4 @@
-// PROTOTYPE ONLY. Drives the shell through every tweak and reports anything that fails to draw.
+// PROTOTYPE ONLY. Drives the shell through every state and reports anything that fails to draw.
 //
 //   SNOWBLOCKS_WEB_PORT=5173 bun apps/web/prototype-smoke.ts
 //
@@ -40,23 +40,20 @@ for (const tweak of tweaks) {
     }
   }
 }
-// Home's open parts together, against a sparse and a crowded workspace, on each device.
-const HOME_PAGES = [
-  "home-greeting=time&home-type=plain",
-  "home-type=serif&time=evening&theme=dark",
-  "scenario=many",
-  "scenario=many&home-blocks-many=one",
-  "scenario=many&home-blocks-many=all",
-];
-for (const page of HOME_PAGES) {
-  for (const device of ["desktop", "tablet", "phone"])
-    cases.push(`at=home&${page}&device=${device}`);
-}
-for (const scenario of ["external", "one", "native", "many"]) {
+// Home and a block in each workspace, sparse and full, and the dark theme on each device.
+for (const device of ["desktop", "tablet", "phone"])
+  cases.push(`at=home&theme=dark&device=${device}`);
+for (const scenario of ["external", "one", "native"]) {
   cases.push(`at=home&scenario=${scenario}`);
   cases.push(`at=b/crm/companies&scenario=${scenario}&device=phone`);
 }
-for (const at of ["inbox/n-approve-followups", "b/crm/companies/company:halden"])
+for (const at of [
+  "inbox/n-approve-followups",
+  "inbox/n-question-halden",
+  "inbox/n-auto-enrichment",
+  "b/crm/companies/company:halden",
+  "b/outreach",
+])
   cases.push(`at=${at}&device=phone`);
 cases.push("set=you/preferences&device=phone");
 cases.push("scenario=first&device=phone");
@@ -362,22 +359,65 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
     ],
   },
   {
-    name: "Home greets with a new line each visit, and opens a recent and a block",
+    name: "Home is a greeting, search and six recents, and nothing else",
     query: "at=home",
     steps: [
-      expectText("Back at it, Mara"),
-      click("h2 button"),
-      expectText("Morning, Mara. How are things?"),
-      click('[data-home-block="knowledge"]'),
-      expectUrl("at=b/knowledge"),
-      click('[data-rail="home"]'),
-      expectUrl("at=home"),
+      expectText("Welcome back, Mara"),
+      async (page) => {
+        const cards = await page.locator("section ul > li:visible").count();
+        if (cards !== 6) throw new Error(`Home shows ${String(cards)} recent cards`);
+        for (const gone of ["[data-home-block]", 'button:has-text("View all")'])
+          if ((await page.locator(gone).count()) > 0) throw new Error(`Home still draws ${gone}`);
+      },
       (page) =>
         page
           .getByRole("button", { name: /Halden Robotics/ })
           .first()
           .click(),
       expectUrl("company:halden"),
+    ],
+  },
+  {
+    name: "a block's list holds its pages and no row into the Inbox",
+    query: "at=b/outreach",
+    steps: [
+      expectVisible('nav[aria-label="Outreach pages"]'),
+      async (page) => {
+        if ((await page.getByText(/\d+ needs? you/).count()) > 0)
+          throw new Error("The page list still links to the Inbox");
+      },
+    ],
+  },
+  {
+    name: "on a phone, the Inbox filters fit the screen and an item has one header",
+    query: "at=inbox&device=phone",
+    phone: true,
+    steps: [
+      async (page) => {
+        const wide = await page.evaluate(() =>
+          [...document.querySelectorAll("main *")].some(
+            (element) =>
+              element.scrollWidth > element.clientWidth + 1 &&
+              getComputedStyle(element).overflowX !== "visible" &&
+              getComputedStyle(element).overflowX !== "hidden",
+          ),
+        );
+        if (wide) throw new Error("Something in the Inbox scrolls sideways");
+      },
+      click('button:has-text("Source")'),
+      click('[role=menuitemradio]:has-text("Outreach")'),
+      expectGone("[role=menu]"),
+      expectText("Tomás Ferreira replied"),
+      expectGone('button:has-text("Send 42 follow-ups")'),
+      click('button:has-text("Tomás Ferreira replied")'),
+      expectUrl("at=inbox/n-reply-tomas"),
+      expectVisible('[aria-label="Back to the Inbox"]'),
+      expectGone('[aria-label="Open navigation"]'),
+      click('[aria-label="Previous item"]'),
+      expectUrl("at=inbox/n-credentials-linkedin"),
+      click('[aria-label="Back to the Inbox"]'),
+      expectUrl("at=inbox"),
+      expectVisible('[aria-label="Open navigation"]'),
     ],
   },
   {
@@ -407,23 +447,6 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
       type("kestrel"),
       press("Enter"),
       expectText("Kestrel Payments"),
-    ],
-  },
-  {
-    name: "Home's shelf stops at two rows and opens the rest in place",
-    query: "at=home&scenario=many",
-    steps: [
-      expectText("7 more"),
-      expectGone('[data-home-block="slack"]'),
-      click("[data-home-blocks-more]"),
-      expectVisible('[data-home-block="slack"]'),
-      expectText("Fewer"),
-      click("[data-home-blocks-more]"),
-      expectGone('[data-home-block="slack"]'),
-      async (page) => {
-        const cards = await page.locator("section ul > li:visible").count();
-        if (cards !== 6) throw new Error(`Home shows ${String(cards)} recent cards`);
-      },
     ],
   },
   {

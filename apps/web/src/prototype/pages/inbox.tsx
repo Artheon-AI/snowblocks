@@ -1,7 +1,8 @@
 // PROTOTYPE ONLY. The one Inbox. "Needs you" sits on top (approvals, questions, sign-ins and
 // broken connections), everything else is listed by day with one row per automation.
 // List and detail side by side, like Linear. In a narrow pane and on a phone the list fills the
-// screen and an item opens full screen with a back control.
+// screen and an item opens full screen with a back control. Filters never scroll sideways: read
+// state is two buttons and the source is one menu, as Linear keeps its filters behind a button.
 import {
   ArrowLeft,
   CheckCheck,
@@ -51,7 +52,6 @@ import {
   EmptyTitle,
 } from "../ui/empty";
 import { Kbd } from "../ui/kbd";
-import { Separator } from "../ui/separator";
 import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import {
@@ -117,9 +117,8 @@ export default function InboxPage() {
     setKept(selectedId ? [selectedId] : []);
     setChosenFilter(next);
   };
-  const filters = (variant: "compact" | "wide") => (
+  const filters = (
     <Filters
-      variant={variant}
       value={filter}
       onChange={setFilter}
       total={inbox.items.length}
@@ -127,9 +126,29 @@ export default function InboxPage() {
       sources={sources}
     />
   );
+  // On a phone an open item takes the whole screen, so its header is the way back and the way on.
+  const reading = phone && selectedId !== undefined;
   const header = () => (
-    <PageHeader title="Inbox" icon={<Inbox className="size-4 shrink-0 text-muted-foreground" />}>
-      {inbox.unread > 0 && (
+    <PageHeader
+      title="Inbox"
+      {...(reading
+        ? {
+            leading: (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Back to the Inbox"
+                onClick={() => go("inbox")}
+                className="-ml-1"
+              >
+                <ArrowLeft />
+              </Button>
+            ),
+          }
+        : { icon: <Inbox className="size-4 shrink-0 text-muted-foreground" /> })}
+    >
+      {reading && <Stepper list={list} currentId={selectedId} select={select} />}
+      {!reading && inbox.unread > 0 && (
         <Tooltip>
           <TooltipTrigger
             render={
@@ -167,14 +186,14 @@ export default function InboxPage() {
     return (
       <>
         {header()}
-        <PhoneLayout {...shared} filters={filters("wide")} />
+        <PhoneLayout {...shared} filters={filters} bare />
       </>
     );
   }
   return (
     <>
       {header()}
-      <SplitOrStack {...shared} compact={filters("compact")} wide={filters("wide")} />
+      <SplitOrStack {...shared} filters={filters} />
     </>
   );
 }
@@ -204,14 +223,12 @@ function SourceMark({ source, className }: { source: Source; className?: string 
 }
 
 function Filters({
-  variant,
   value,
   onChange,
   total,
   unread,
   sources,
 }: {
-  variant: "compact" | "wide";
   value: InboxFilter;
   onChange: (value: InboxFilter) => void;
   total: number;
@@ -236,69 +253,54 @@ function Filters({
         <ToggleGroupItem value="unread" className={item}>
           Unread <Count>{unread}</Count>
         </ToggleGroupItem>
-        {variant === "wide" && (
-          <>
-            <Separator orientation="vertical" className="mx-1.5 my-1.5" />
-            {sources.map((source) => (
-              <ToggleGroupItem key={source.id} value={source.id} className={item}>
-                <SourceMark source={source} className="size-3.5" />
-                {source.name} <Count>{source.count}</Count>
-              </ToggleGroupItem>
-            ))}
-          </>
-        )}
       </ToggleGroup>
-      {variant === "compact" && (
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <Button
-                variant="ghost"
-                size="sm"
-                className={cn(
-                  "ml-auto min-w-0 text-[13px]",
-                  current ? "bg-muted text-foreground" : "text-muted-foreground",
-                )}
-              />
-            }
-          >
-            {current ? (
-              <SourceMark source={current} className="size-3.5" />
-            ) : (
-              <ListFilter data-icon="inline-start" />
-            )}
-            <span className="truncate">{current ? current.name : "Source"}</span>
-            {current && <Count>{current.count}</Count>}
-            <ChevronDown data-icon="inline-end" className="text-muted-foreground" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-56">
-            <DropdownMenuGroup>
-              <DropdownMenuLabel>Show items from</DropdownMenuLabel>
-              <DropdownMenuRadioGroup
-                value={current ? current.id : "all"}
-                onValueChange={(next) => onChange(String(next))}
-              >
-                <DropdownMenuRadioItem value="all">
-                  <Inbox className="text-muted-foreground" />
-                  Every source
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="sm"
+              className={cn(
+                "ml-auto min-w-0 text-[13px]",
+                current ? "bg-muted text-foreground" : "text-muted-foreground",
+              )}
+            />
+          }
+        >
+          {current ? (
+            <SourceMark source={current} className="size-3.5" />
+          ) : (
+            <ListFilter data-icon="inline-start" />
+          )}
+          <span className="truncate">{current ? current.name : "Source"}</span>
+          {current && <Count>{current.count}</Count>}
+          <ChevronDown data-icon="inline-end" className="text-muted-foreground" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-56">
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>Show items from</DropdownMenuLabel>
+            <DropdownMenuRadioGroup
+              value={current ? current.id : "all"}
+              onValueChange={(next) => onChange(String(next))}
+            >
+              <DropdownMenuRadioItem value="all" closeOnClick>
+                <Inbox className="text-muted-foreground" />
+                Every source
+                <span className="ml-auto text-xs text-muted-foreground tabular-nums">{total}</span>
+              </DropdownMenuRadioItem>
+              {sources.map((source) => (
+                <DropdownMenuRadioItem key={source.id} value={source.id} closeOnClick>
+                  <SourceMark source={source} />
+                  {source.name}
                   <span className="ml-auto text-xs text-muted-foreground tabular-nums">
-                    {total}
+                    {source.count}
                   </span>
                 </DropdownMenuRadioItem>
-                {sources.map((source) => (
-                  <DropdownMenuRadioItem key={source.id} value={source.id}>
-                    <SourceMark source={source} />
-                    {source.name}
-                    <span className="ml-auto text-xs text-muted-foreground tabular-nums">
-                      {source.count}
-                    </span>
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-            </DropdownMenuGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      )}
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   );
 }
@@ -476,11 +478,7 @@ function useListKeys(ids: string[], currentId: string | undefined, move: (id: st
 // ---------------------------------------------------------------- split: list and detail
 
 /** Two columns need room. In a narrow pane the split becomes the list-then-item form. */
-function SplitOrStack({
-  compact,
-  wide,
-  ...props
-}: LayoutProps & { compact: ReactNode; wide: ReactNode }) {
+function SplitOrStack({ filters, ...props }: LayoutProps & { filters: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const [narrow, setNarrow] = useState(false);
   useEffect(() => {
@@ -493,9 +491,9 @@ function SplitOrStack({
   return (
     <div ref={box} className="flex min-h-0 flex-1 flex-col">
       {narrow ? (
-        <PhoneLayout {...props} filters={wide} />
+        <PhoneLayout {...props} filters={filters} />
       ) : (
-        <SplitLayout {...props} filters={compact} />
+        <SplitLayout {...props} filters={filters} />
       )}
     </div>
   );
@@ -593,29 +591,34 @@ function Stepper({
   );
 }
 
-function PhoneLayout({ filters, ...props }: LayoutProps & { filters: ReactNode }) {
+/** `bare` is the phone, where the page header already holds Back and the stepper. */
+function PhoneLayout({
+  filters,
+  bare = false,
+  ...props
+}: LayoutProps & { filters: ReactNode; bare?: boolean }) {
   const { list, selectedId, select } = props;
   if (!selectedId) {
     return (
       <>
-        <div className="flex h-11 shrink-0 items-center overflow-x-auto border-b px-2 no-scrollbar">
-          {filters}
-        </div>
+        <div className="flex h-11 shrink-0 items-center border-b px-2">{filters}</div>
         <ItemList {...props} />
       </>
     );
   }
   return (
     <>
-      <div className="flex h-11 shrink-0 items-center gap-2 border-b px-2">
-        <Button variant="ghost" size="sm" onClick={() => go("inbox")}>
-          <ArrowLeft data-icon="inline-start" />
-          Inbox
-        </Button>
-        <div className="ml-auto">
-          <Stepper list={list} currentId={selectedId} select={select} />
+      {!bare && (
+        <div className="flex h-11 shrink-0 items-center gap-2 border-b px-2">
+          <Button variant="ghost" size="sm" onClick={() => go("inbox")}>
+            <ArrowLeft data-icon="inline-start" />
+            Inbox
+          </Button>
+          <div className="ml-auto">
+            <Stepper list={list} currentId={selectedId} select={select} />
+          </div>
         </div>
-      </div>
+      )}
       <div className="min-h-0 flex-1 overflow-y-auto">
         <InboxDetail itemId={selectedId} className="px-4" />
       </div>

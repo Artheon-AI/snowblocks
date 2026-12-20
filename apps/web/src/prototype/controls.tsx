@@ -1,5 +1,5 @@
 // PROTOTYPE ONLY. The chrome around the prototype: the device stage, the bar at the bottom
-// and the tweaks panel. It is dark on purpose so nobody mistakes it for the design.
+// and a panel of states to look at. The design itself has no options left. It is dark on purpose so nobody mistakes it for the design.
 import {
   Monitor,
   MoonStar,
@@ -34,7 +34,7 @@ export function Stage({ inline }: { inline?: ReactNode }) {
         <DeviceStage inline={inline} />
         {panel && (
           <div className="dark flex max-sm:absolute max-sm:inset-y-0 max-sm:right-0 max-sm:bottom-11 max-sm:z-50">
-            <TweaksPanel />
+            <StatesPanel />
           </div>
         )}
       </div>
@@ -180,12 +180,12 @@ function PrototypeBar() {
           {theme === "dark" ? <Sun className="size-4" /> : <MoonStar className="size-4" />}
         </BarButton>
         <BarButton
-          label="Tweaks"
+          label="States"
           active={panel}
           onClick={() => store.set((s) => ({ panel: !s.panel }))}
         >
           <SlidersHorizontal className="size-4" />
-          <span className="hidden sm:inline">Tweaks</span>
+          <span className="hidden sm:inline">States</span>
           <kbd className="hidden rounded border border-current/30 px-1 text-[10px] opacity-70 sm:inline">
             \
           </kbd>
@@ -195,7 +195,7 @@ function PrototypeBar() {
   );
 }
 
-// ---------------------------------------------------------------- tweaks panel
+// ---------------------------------------------------------------- states panel
 
 function Segmented({ tweak }: { tweak: TweakDef }) {
   const value = useTweak(tweak.id);
@@ -315,7 +315,7 @@ const JOURNEYS: { label: string; note: string; run: () => void }[] = [
   },
 ];
 
-function TweaksPanel() {
+function StatesPanel() {
   const shell = useProto((s) => s.shell);
   const tweaks = tweaksFor(shell);
   const group = (id: TweakDef["group"]) => tweaks.filter((tweak) => tweak.group === id);
@@ -323,7 +323,7 @@ function TweaksPanel() {
     <aside className="flex w-80 shrink-0 flex-col border-l border-neutral-800 bg-neutral-900">
       <div className="flex h-11 shrink-0 items-center gap-2 border-b border-neutral-800 px-3">
         <SlidersHorizontal className="size-4 text-neutral-400" />
-        <h2 className="font-medium">Tweaks</h2>
+        <h2 className="font-medium">States</h2>
         <button
           type="button"
           onClick={() => store.set({ tweaks: {} })}
@@ -334,7 +334,7 @@ function TweaksPanel() {
         </button>
         <button
           type="button"
-          aria-label="Close tweaks"
+          aria-label="Close states"
           onClick={() => store.set({ panel: false })}
           className="grid size-7 place-items-center rounded-md text-neutral-400 outline-none hover:bg-neutral-800 hover:text-neutral-100 focus-visible:ring-2 focus-visible:ring-neutral-400"
         >
@@ -343,14 +343,9 @@ function TweaksPanel() {
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <Group
-          title="Home"
-          note="One view, mostly decided: a greeting, a search box, six recent places and your blocks under a hairline, in the middle of the page."
+          title="What to look at"
+          note="The design is decided. These only change what there is to look at."
         >
-          {group("home").map((tweak) => (
-            <Segmented key={tweak.id} tweak={tweak} />
-          ))}
-        </Group>
-        <Group title="Scenario">
           {group("scenario").map((tweak) => (
             <Segmented key={tweak.id} tweak={tweak} />
           ))}
@@ -368,7 +363,7 @@ function TweaksPanel() {
             Start first-run setup
           </ActionButton>
         </Group>
-        <Group title="Try a journey" note="Each one puts you at the start of a moment to compare.">
+        <Group title="Try a journey" note="Each one puts you at the start of a moment to replay.">
           {JOURNEYS.map((journey) => (
             <ActionButton key={journey.label} onClick={journey.run}>
               <Play className="size-3.5 shrink-0 text-neutral-500" />
@@ -377,11 +372,6 @@ function TweaksPanel() {
                 <span className="text-neutral-500">{journey.note}</span>
               </span>
             </ActionButton>
-          ))}
-        </Group>
-        <Group title="Frame">
-          {group("frame").map((tweak) => (
-            <Segmented key={tweak.id} tweak={tweak} />
           ))}
         </Group>
       </div>

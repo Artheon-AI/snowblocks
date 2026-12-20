@@ -90,11 +90,14 @@ export function PageHeader({
   icon,
   crumbs,
   inline,
+  leading,
   children,
   below,
   className,
 }: {
   title: ReactNode;
+  /** Takes the place of the shell's own control at the start, e.g. Back in place of the menu. */
+  leading?: ReactNode;
   icon?: ReactNode;
   /** Drawn straight after the title, e.g. the views of Home. */
   inline?: ReactNode;
@@ -109,7 +112,7 @@ export function PageHeader({
   return (
     <header className={cn("shrink-0 border-b bg-background", className)}>
       <div className="flex h-12 items-center gap-2 px-3">
-        {slots.leading}
+        {leading ?? slots.leading}
         <div className="flex min-w-0 items-center gap-2 text-sm">
           {icon}
           {crumbs?.map((crumb, index) => (

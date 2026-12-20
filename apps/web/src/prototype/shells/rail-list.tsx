@@ -1,7 +1,7 @@
 // PROTOTYPE ONLY. The page list beside the rail: where Discord keeps a server's channels.
 // A block gets a header with its own menu, then its pages one under another. A block may file
 // pages under a plain heading. Home and Inbox are places of their own and have no list.
-import { Bell, ChevronDown, Plus } from "lucide-react";
+import { ChevronDown, Plus } from "lucide-react";
 import type { MouseEvent, ReactElement, ReactNode } from "react";
 import { toast } from "sonner";
 
@@ -13,7 +13,6 @@ import {
   handOff,
   openSettings,
   useBlocks,
-  useInbox,
   usePlace,
   useSettingsForm,
   useWorkspace,
@@ -213,7 +212,6 @@ function NewMenu({ block }: { block: Block }) {
 
 function BlockList({ block, foot }: ListProps & { block: Block }) {
   const place = usePlace();
-  const needsYou = useInbox().needsYou.filter((item) => item.block === block.id);
   const here = place.kind === "block" && place.block === block.id;
   const current = here ? (place.section ?? block.sections[0]?.id) : undefined;
   const external = block.kind === "external";
@@ -229,16 +227,6 @@ function BlockList({ block, foot }: ListProps & { block: Block }) {
         />
       }
     >
-      {needsYou.length > 0 && (
-        <div className="flex flex-col pb-3">
-          <Line
-            icon={<Bell />}
-            label={`${String(needsYou.length)} ${needsYou.length === 1 ? "needs" : "need"} you`}
-            onClick={visit(`inbox/${needsYou[0]?.id ?? ""}`)}
-            end={<span className="ml-auto size-1.5 shrink-0 rounded-full bg-warning" />}
-          />
-        </div>
-      )}
       {block.sections.length > 0 && (
         <nav aria-label={`${block.name} pages`} className="flex flex-col">
           {pageGroups(block).map((group) => (

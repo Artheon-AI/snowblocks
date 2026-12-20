@@ -80,7 +80,7 @@ export type ProtoState = {
   handoff: { block: string; n: number } | null;
   /** Blocks added during setup or from the catalogue, by workspace id. */
   addedBlocks: Record<string, string[]>;
-  /** Tweaks panel open. */
+  /** The states panel is open. */
   panel: boolean;
   /** The rail as the person arranged it, keyed "ws|scenario". Unset means the default. */
   railOrder: Record<string, RailEntry[]>;

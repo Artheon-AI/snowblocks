@@ -88,10 +88,11 @@ function Detail({ item, className }: { item: InboxView; className: string | unde
             </p>
           </div>
           {record && recordBlock && recordBlock.kind !== "external" && (
+            // A phone has no room beside the sender. The record's card below opens it there.
             <Button
               variant="outline"
               size="sm"
-              className="shrink-0"
+              className="shrink-0 @max-md:hidden"
               onClick={() => openRecord(record.ref, { force: "page" })}
             >
               Open in {recordBlock.name}

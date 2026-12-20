@@ -99,12 +99,6 @@ export function groupBlocks(blocks: Block[]): { group: string; blocks: Block[] }
   return groups;
 }
 
-export function useCurrentBlock(): Block | undefined {
-  const blocks = useBlocks();
-  const place = usePlace();
-  return place.kind === "block" ? blocks.find((block) => block.id === place.block) : undefined;
-}
-
 /** Title and context of a place, for tabs, breadcrumbs and the palette. */
 export function describeAt(
   ws: string,
@@ -258,17 +252,20 @@ export function go(at: string, options: GoOptions = {}): void {
   });
 }
 
+/** Hand an external block to the browser (or its phone app). */
+export function handOff(block: Block): void {
+  store.set((s) => ({ handoff: { block: block.id, n: (s.handoff?.n ?? 0) + 1 }, overlay: null }));
+}
+
 /** Open a block where the person last was in it. An external block is handed to the browser. */
 export function openBlock(block: Block, options: GoOptions = {}): void {
   if (block.kind === "external") {
-    store.set((s) => ({ handoff: { block: block.id, n: (s.handoff?.n ?? 0) + 1 }, overlay: null }));
+    // "ext-click": the tile either launches the app at once or selects the block like any other.
+    if (store.get().tweaks["ext-click"] === "select") go(`b/${block.id}`, options);
+    else handOff(block);
     return;
   }
   go(defaultAt(store.get(), block), options);
-}
-
-export function openSection(block: Block, section: string): void {
-  go(`b/${block.id}/${section}`);
 }
 
 /** The default belongs to the source view. Switching one peek leaves it alone. */
@@ -396,6 +393,18 @@ export function openSettings(path = "you/profile"): void {
 
 export function closeSettings(): void {
   store.set({ settings: null });
+}
+
+/**
+ * Settings either open as a window over the app or take over the page ("settings-open").
+ * A phone has no room for a window, so there they are always a page.
+ */
+export function useSettingsForm(): "closed" | "window" | "page" {
+  const open = useProto((s) => s.settings !== null);
+  const mode = useTweak("settings-open");
+  const phone = useDevice() === "phone";
+  if (!open) return "closed";
+  return mode === "page" || phone ? "page" : "window";
 }
 
 /** "palette" | "catalogue" | "setup" | "invite" | "new-workspace" | "sign-in:<instance>" */

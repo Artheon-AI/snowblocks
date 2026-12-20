@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 import type { Block } from "../data";
-import { openBlock, openSettings, useDevice } from "../nav";
+import { handOff, openSettings, useDevice } from "../nav";
 import { PageHeader } from "../shared/content";
 import { BlockIcon, OpensOutside } from "../shared/identity";
 import { Button } from "../ui/button";
@@ -73,7 +73,7 @@ export default function ExternalPage({ block }: { block: Block }) {
                   </span>
                 </Fact>
               </dl>
-              <Button onClick={() => openBlock(block)}>
+              <Button onClick={() => handOff(block)}>
                 Open {block.name}
                 <OpensOutside className="text-current" />
               </Button>

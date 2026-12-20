@@ -1,8 +1,6 @@
-// PROTOTYPE ONLY. The chrome around the prototype: the device stage, the bar that switches
-// shells and the tweaks panel. It is dark on purpose so nobody mistakes it for the design.
+// PROTOTYPE ONLY. The chrome around the prototype: the device stage, the bar at the bottom
+// and the tweaks panel. It is dark on purpose so nobody mistakes it for the design.
 import {
-  ChevronLeft,
-  ChevronRight,
   Monitor,
   MoonStar,
   Play,
@@ -19,15 +17,8 @@ import { cn } from "@/lib/utils";
 
 import { go, simulateAgentEdit, simulateArrival, switchWorkspace } from "./nav";
 import { restartFirstRun } from "./pages/start-model";
-import { SHELL_IDS, store, useProto, type ShellId } from "./state";
+import { store, useProto } from "./state";
 import { setTweak, SHELLS, tweaksFor, useTweak, type TweakDef } from "./tweaks";
-
-function cycle(step: number) {
-  const index = SHELL_IDS.indexOf(store.get().shell);
-  store.set({
-    shell: SHELL_IDS[(index + step + SHELL_IDS.length) % SHELL_IDS.length] as ShellId,
-  });
-}
 
 const DEVICES = {
   desktop: { width: 0, height: 0, label: "Desktop", icon: Monitor },
@@ -161,31 +152,9 @@ function PrototypeBar() {
   const meta = SHELLS.find((entry) => entry.id === shell);
   return (
     <div className="flex h-11 shrink-0 items-center gap-1 overflow-hidden border-t border-neutral-800 bg-neutral-900 px-2 sm:gap-3">
-      <div className="flex items-center gap-0.5">
-        <BarButton label="Previous shell ( [ )" onClick={() => cycle(-1)} className="px-1.5">
-          <ChevronLeft className="size-4" />
-        </BarButton>
-        <div className="flex items-center gap-0.5 rounded-lg bg-neutral-950/60 p-0.5">
-          {SHELLS.map((entry) => (
-            <BarButton
-              key={entry.id}
-              label={`${String(entry.number)} ${entry.name}`}
-              active={entry.id === shell}
-              onClick={() => store.set({ shell: entry.id })}
-            >
-              <span className="text-[11px] tabular-nums opacity-80">{entry.number}</span>
-              <span className={cn("hidden", entry.id === shell ? "sm:inline" : "xl:inline")}>
-                {entry.name}
-              </span>
-            </BarButton>
-          ))}
-        </div>
-        <BarButton label="Next shell ( ] )" onClick={() => cycle(1)} className="px-1.5">
-          <ChevronRight className="size-4" />
-        </BarButton>
-      </div>
-      <p className="hidden min-w-0 flex-1 truncate text-neutral-400 lg:block">
-        <span className="text-neutral-200">Like {meta?.like}.</span> {meta?.idea}
+      <p className="min-w-0 flex-1 truncate px-1 text-neutral-400">
+        <span className="font-medium text-neutral-200">Snowblocks shell prototype.</span>{" "}
+        <span className="hidden md:inline">{meta?.idea}</span>
       </p>
       <div className="ml-auto flex items-center gap-0.5">
         {(Object.keys(DEVICES) as (keyof typeof DEVICES)[]).map((id) => {
@@ -230,6 +199,7 @@ function PrototypeBar() {
 
 function Segmented({ tweak }: { tweak: TweakDef }) {
   const value = useTweak(tweak.id);
+  const why = tweak.options.find((option) => option.value === value)?.hint;
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex items-baseline justify-between gap-2">
@@ -258,6 +228,7 @@ function Segmented({ tweak }: { tweak: TweakDef }) {
           </button>
         ))}
       </div>
+      {why && <p className="text-xs leading-snug text-neutral-400">{why}</p>}
     </div>
   );
 }
@@ -346,7 +317,6 @@ const JOURNEYS: { label: string; note: string; run: () => void }[] = [
 
 function TweaksPanel() {
   const shell = useProto((s) => s.shell);
-  const meta = SHELLS.find((entry) => entry.id === shell);
   const tweaks = tweaksFor(shell);
   const group = (id: TweakDef["group"]) => tweaks.filter((tweak) => tweak.group === id);
   return (
@@ -372,15 +342,26 @@ function TweaksPanel() {
         </button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {group("shell").length > 0 && (
-          <Group title={`This shell: ${meta?.name ?? ""}`} note={meta?.idea}>
-            {group("shell").map((tweak) => (
-              <Segmented key={tweak.id} tweak={tweak} />
-            ))}
-          </Group>
-        )}
-        <Group title="Navigation" note="The same in every shell.">
-          {group("navigation").map((tweak) => (
+        <Group title="The rail" note="Blocks stand where Discord puts servers.">
+          {group("rail").map((tweak) => (
+            <Segmented key={tweak.id} tweak={tweak} />
+          ))}
+        </Group>
+        <Group title="Bottom-left panel">
+          {group("panel").map((tweak) => (
+            <Segmented key={tweak.id} tweak={tweak} />
+          ))}
+        </Group>
+        <Group title="Title bar">
+          {group("titlebar").map((tweak) => (
+            <Segmented key={tweak.id} tweak={tweak} />
+          ))}
+        </Group>
+        <Group
+          title="Page list and frame"
+          note="A block's pages stand where Discord puts channels."
+        >
+          {group("list").map((tweak) => (
             <Segmented key={tweak.id} tweak={tweak} />
           ))}
         </Group>

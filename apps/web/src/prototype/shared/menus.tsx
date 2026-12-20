@@ -1,26 +1,18 @@
-// PROTOTYPE ONLY. The account menu, the connection notice and the command palette.
+// PROTOTYPE ONLY. The connection notice and the command palette.
 import {
   Bot,
   Home,
   Inbox,
-  Keyboard,
   LayoutGrid,
-  LogOut,
-  MoonStar,
   Plus,
   RefreshCw,
-  Search,
   Settings,
-  Sparkles,
-  Sun,
   UserPlus,
   WifiOff,
 } from "lucide-react";
-import { useState, type ReactElement } from "react";
+import { useState } from "react";
 
-import { cn } from "@/lib/utils";
-
-import { AGENT, RECORDS, WORKSPACES } from "../data";
+import { RECORDS, WORKSPACES } from "../data";
 import {
   closeOverlay,
   go,
@@ -34,7 +26,7 @@ import {
   useWorkspace,
 } from "../nav";
 import { store, useProto } from "../state";
-import { setTweak, SHELLS, useTweak } from "../tweaks";
+import { setTweak } from "../tweaks";
 import { Button } from "../ui/button";
 import {
   Command,
@@ -46,104 +38,8 @@ import {
   CommandList,
   CommandShortcut,
 } from "../ui/command";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuShortcut,
-  DropdownMenuTrigger,
-} from "../ui/dropdown-menu";
-import { Kbd } from "../ui/kbd";
 import { Spinner } from "../ui/spinner";
 import { BlockIcon, OpensOutside, WorkspaceAvatar } from "./identity";
-
-/** The person's account on the current instance. Wrap any trigger element. */
-export function UserMenu({
-  trigger,
-  side = "top",
-  align = "start",
-}: {
-  trigger: ReactElement;
-  side?: "top" | "bottom" | "right";
-  align?: "start" | "center" | "end";
-}) {
-  const { instance } = useWorkspace();
-  const theme = useTweak("theme");
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger render={trigger} />
-      <DropdownMenuContent side={side} align={align} className="w-64">
-        <DropdownMenuGroup>
-          <DropdownMenuLabel className="flex flex-col gap-0.5 font-normal">
-            <span className="font-medium text-foreground">{instance.account.name}</span>
-            <span className="truncate">
-              {instance.account.email} on {instance.host}
-            </span>
-          </DropdownMenuLabel>
-        </DropdownMenuGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuGroup>
-          <DropdownMenuItem onClick={() => openSettings("you/profile")}>
-            <Settings />
-            Settings
-            <DropdownMenuShortcut>⌘,</DropdownMenuShortcut>
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => openSettings("you/agents")}>
-            <Bot />
-            <span className="flex flex-col">
-              Personal agent
-              <span className="text-xs text-muted-foreground">
-                {AGENT.name}, active {AGENT.lastSeen}
-              </span>
-            </span>
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => openSettings("you/shortcuts")}>
-            <Keyboard />
-            Keyboard shortcuts
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => setTweak("theme", theme === "dark" ? "light" : "dark")}>
-            {theme === "dark" ? <Sun /> : <MoonStar />}
-            {theme === "dark" ? "Light theme" : "Dark theme"}
-          </DropdownMenuItem>
-        </DropdownMenuGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuGroup>
-          <DropdownMenuItem>
-            <LogOut />
-            Sign out of {instance.host}
-          </DropdownMenuItem>
-        </DropdownMenuGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
-/** A search field that is really a button opening the command palette. */
-export function SearchButton({
-  className,
-  label = "Search",
-}: {
-  className?: string;
-  label?: string;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={() => openOverlay("palette")}
-      className={cn(
-        "flex h-8 items-center gap-2 rounded-lg border bg-background px-2 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
-        className,
-      )}
-    >
-      <Search className="size-3.5 shrink-0" />
-      <span className="truncate">{label}</span>
-      <Kbd className="ml-auto">⌘K</Kbd>
-    </button>
-  );
-}
 
 /**
  * Shown across the top when the instance cannot be reached. The shell owns connection status:
@@ -322,19 +218,6 @@ export function CommandPalette() {
               <Bot />
               Connect a personal agent
             </CommandItem>
-          </CommandGroup>
-          <CommandGroup heading="Prototype">
-            {SHELLS.map((shell) => (
-              <CommandItem
-                key={shell.id}
-                value={`shell ${shell.name} ${shell.like}`}
-                onSelect={run(() => store.set({ shell: shell.id }))}
-              >
-                <Sparkles />
-                Shell: {shell.name}
-                <span className="text-muted-foreground">{shell.like}</span>
-              </CommandItem>
-            ))}
           </CommandGroup>
         </CommandList>
       </Command>

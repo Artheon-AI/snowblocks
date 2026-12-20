@@ -2,12 +2,17 @@
 // combination of shell, tweaks and place is shareable and survives a reload.
 import { useSyncExternalStore } from "react";
 
-export const SHELL_IDS = ["rail", "grid", "shelf", "tiles"] as const;
+export const SHELL_IDS = ["rail"] as const;
 export type ShellId = (typeof SHELL_IDS)[number];
 
 export type OpenIn = "peek" | "modal" | "page";
 
 export type Tab = { id: string; at: string };
+
+/** One thing in the block rail: a block, or a folder of blocks (see shells/rail-model.ts). */
+export type RailEntry =
+  | { kind: "block"; id: string }
+  | { kind: "folder"; id: string; name: string; open: boolean; blocks: string[] };
 
 /** First-run onboarding ("Get started"). See pages/start-model.ts. */
 export type StartState = {
@@ -71,6 +76,13 @@ export type ProtoState = {
   addedBlocks: Record<string, string[]>;
   /** Tweaks panel open. */
   panel: boolean;
+  /** The rail as the person arranged it, keyed "ws|grouping|scenario". Unset means the default. */
+  railOrder: Record<string, RailEntry[]>;
+  /** Width of the page list in px, and whether the person has put it away. */
+  listWidth: number;
+  listHidden: boolean;
+  /** Page-list categories the person has collapsed, as "block/category". */
+  collapsed: string[];
 };
 
 const URL_KEYS = ["shell", "ws", "at", "peek", "pm", "record", "set", "o"] as const;
@@ -102,6 +114,10 @@ function initialState(): ProtoState {
     handoff: null,
     addedBlocks: {},
     panel: false,
+    railOrder: {},
+    listWidth: 240,
+    listHidden: false,
+    collapsed: [],
   };
 }
 

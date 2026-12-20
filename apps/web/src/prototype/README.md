@@ -1,21 +1,29 @@
 # Snowblocks shell prototype
 
-Run `just prototype` and open [the prototype](http://127.0.0.1:5173/prototype). The four shells share a synthetic workspace, so you can switch layouts while looking at the same record. The numbers stay fixed between rounds of feedback.
+Run `just prototype` and open [the prototype](http://127.0.0.1:5173/prototype). It draws one shell over a synthetic workspace. The numbers stay fixed between rounds of feedback.
 
-| Shell | What to try |
+The shell borrows its layout from Discord. Blocks stand in a rail where Discord puts servers. A block's pages fill the list where Discord puts channels. Home reuses the same frame the way Discord's direct messages do. The title bar holds Back, Forward, search and tabs, and your account sits in a panel at the bottom left.
+
+Press `\` to open Tweaks. Each option says where it comes from.
+
+| Question | Start here |
 | --- | --- |
-| [2 · Rail and panel](http://127.0.0.1:5173/prototype?shell=rail&at=b/crm/companies&rail-groups=sections&rail-labels=labels) | Compare a single rail with two, three or four columns. Multi-column layouts keep workspace actions in full-width rows. Try sections, labels and a pinned or floating page panel. |
-| [4 · Block grid](http://127.0.0.1:5173/prototype?shell=grid&at=b/crm/companies&tile-pages=panel) | Compare grouping, folders and favourites. Try pages in a second column, under a tile or above the content. |
-| [5 · Shelf](http://127.0.0.1:5173/prototype?shell=shelf&at=b/crm/companies&shelf-cols=3) | Every block gives half the available sidebar to blocks and half to pages and shortcuts. Scroll each independently, flip their order or compare with a shorter shelf. |
-| [6 · Live tiles](http://127.0.0.1:5173/prototype?shell=tiles&at=b/crm/companies&live-shape=bento) | Compare uniform tiles with wider alerts and change how much each tile says. The page layouts match the block grid. |
+| What sits in the top-left corner, and where does the workspace switcher open from? | [Workspace mark and Home's header](http://127.0.0.1:5173/prototype?at=home), [corner switcher](http://127.0.0.1:5173/prototype?at=home&ws-menu=corner&rail-top=home), [no Home tile](http://127.0.0.1:5173/prototype?at=b/crm/companies&rail-top=none) |
+| How does the bottom-left panel sit against the two lists? | [Floating card](http://127.0.0.1:5173/prototype?at=b/crm/companies&rail-labels=on), [glass](http://127.0.0.1:5173/prototype?at=b/crm/companies&panel=glass&rail-labels=on), [fixed bar](http://127.0.0.1:5173/prototype?at=b/crm/companies&panel=docked), [under the page list](http://127.0.0.1:5173/prototype?at=b/crm/companies&panel=list), [avatar in the rail](http://127.0.0.1:5173/prototype?at=b/crm/companies&panel=rail), [title bar only](http://127.0.0.1:5173/prototype?at=b/crm/companies&panel=none) |
+| How are blocks arranged in the rail? | [One list](http://127.0.0.1:5173/prototype?at=b/crm/companies), [dividers](http://127.0.0.1:5173/prototype?at=b/crm/companies&rail-groups=dividers), [folders](http://127.0.0.1:5173/prototype?at=b/crm/companies&rail-groups=folders), [names under the tiles](http://127.0.0.1:5173/prototype?at=b/crm/companies&rail-labels=on&tile-fill=solid) |
+| Where do search and the Inbox live? | [Title bar and Home](http://127.0.0.1:5173/prototype?at=home), [Inbox as a tray](http://127.0.0.1:5173/prototype?at=home&inbox-at=tray), [search in the page list](http://127.0.0.1:5173/prototype?at=b/crm/companies&search-at=list) |
+| How are a block's pages listed? | [Flat with saved views](http://127.0.0.1:5173/prototype?at=b/crm/companies), [categories](http://127.0.0.1:5173/prototype?at=b/crm/companies&page-groups=categories), [inset frame](http://127.0.0.1:5173/prototype?at=b/crm/companies&frame=inset) |
+| Does Settings open as a window or a page? | [Window](http://127.0.0.1:5173/prototype?set=workspace/general), [page](http://127.0.0.1:5173/prototype?set=workspace/general&settings-open=page) |
 
 ## Explore
 
-- Press `[` or `]` to switch shells and `\` to open tweaks. Under Navigation, toggle block page icons, tabs and history controls.
-- Press `⌘K` for search, `G H` for Home, `G I` for Inbox and `⌘,` for Settings. Try the five versions of Home and compare how Settings separates personal, workspace and instance preferences.
+- Drag a block in the rail to reorder it. Drop it onto another block to make a folder. Right-click a block or a folder for its menu.
+- Hold `⌘` and click a block or a page to open it in a new tab. Press `⌘[` and `⌘]` to go back and forward.
+- Press `⌘B` to hide the page list when a table needs the width. Drag the edge of the list to resize it.
+- Press `⌘K` for search, `G H` for Home, `G I` for Inbox and `⌘,` for Settings.
 - Open a CRM record. Change how this record opens from its peek, or set a default for the current view from the view controls.
-- Choose [First visit](http://127.0.0.1:5173/prototype?scenario=first), name the workspace and press Enter. Add a block, skip onboarding, then reopen Get started from workspace settings to see saved progress.
-- Copy the URL to share a layout and location. Add `bare=1` to hide the prototype bar. In-session actions such as checklist progress reset on reload.
+- Choose [First visit](http://127.0.0.1:5173/prototype?scenario=first), name the workspace and press Enter. Add a block, skip onboarding, then reopen Get started from workspace settings or the Help menu.
+- Copy the URL to share a layout and location. Add `bare=1` to hide the prototype bar. Rail order, folders and checklist progress reset on reload.
 
 External launches, invitations, imports and agent connections are simulated. The prototype uses no real account data. Keep it on `prototype/shell`.
 
@@ -25,11 +33,11 @@ With Vite running, run these commands from the repository root. Set `SNOWBLOCKS_
 
 ```sh
 bun apps/web/prototype-smoke.ts
-bun apps/web/prototype-shot.ts "shell=shelf&at=b/crm/companies&shelf-cols=3" /tmp/shelf.png --size 1280x660
+bun apps/web/prototype-shot.ts "at=b/crm/companies&panel=glass" /tmp/shell.png --size 1280x660
 ```
 
 The browser renders the app in its own frame so device sizes affect dialogs and menus. The desktop host blocks frames and draws the app inline. Use `inline=1` to exercise that path on the web. In inline mode, dialogs use the full window.
 
-## Change a shell
+## Change the shell
 
-Register options in `tweaks.ts`. Shells own navigation and render `Content` from `shared/content.tsx` once. Set `sections="shell"` when the shell provides block pages. Otherwise the content header shows them as tabs. Use the actions in `nav.ts` for navigation and the shared components for page icons, workspace switching and onboarding. Keep sample data synthetic and use the local shadcn components and semantic theme tokens.
+Register options in `tweaks.ts` and give each option a `hint` that says where it comes from. The shell lives in `shells/`: `rail.tsx` lays out the frame, `rail-tiles.tsx` draws the rail, `rail-list.tsx` the page list, `rail-chrome.tsx` the title bar and the account panel, and `rail-model.ts` holds rail order, folders, page categories and saved views. The shell renders `Content` from `shared/content.tsx` once. Use the actions in `nav.ts` for navigation. Keep sample data synthetic and use the local shadcn components and semantic theme tokens.

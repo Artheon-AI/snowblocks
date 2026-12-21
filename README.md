@@ -144,7 +144,7 @@ just desktop-trial
 
 `just test-desktop` signs the native host in through Chromium against disposable instances and the real Keychain. It covers declining, cancelling, relaunch, a different instance and revocation. It needs the desktop prerequisites, PostgreSQL and Playwright Chromium.
 
-`just desktop-trial` opens the real app in a separate profile with a claimed instance and two workspaces. It prints the address and synthetic credentials and opens approval pages in a disposable Chromium window. Pass `--system-browser` to use your default browser instead, then sign out there afterwards. Close the app and press Enter to relaunch it. Ctrl-C deletes that profile's Keychain items, settings and webview data and the test instance. Your usual app data stays untouched.
+`just desktop-trial` opens the real app in a separate profile with a claimed instance and two workspaces. It prints the address and synthetic credentials and opens approval pages in a disposable Chromium window. Install that browser first with `bun run --cwd apps/web playwright install chromium`. Pass `--system-browser` to use your default browser instead, then sign out there afterwards. Close the app and press Enter to relaunch it. Ctrl-C deletes that profile's Keychain items, settings and webview data and the test instance. Your usual app data stays untouched.
 
 `SNOWBLOCKS_DESKTOP_PROFILE` (1 to 32 lowercase letters or digits) gives any launch its own settings, Keychain service and webview storage. On macOS this needs version 14 or later. The interface colours need the WebKit of Safari 18 or later. `SNOWBLOCKS_DESKTOP_BROWSER` names a program that receives browser links, and applies only with a profile.
 

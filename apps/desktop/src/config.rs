@@ -136,6 +136,19 @@ pub fn is_allowed_webview_navigation(url: &Url) -> bool {
     )
 }
 
+/// Decides every link the webview wants to follow, and returns whether it stays
+/// in the app. `WebKit` asks this before it reports a new window, so links to
+/// other sites must reach the system browser from here too.
+pub fn follow(url: &Url, open: impl FnOnce(&str) -> std::io::Result<()>) -> bool {
+    if is_allowed_webview_navigation(url) {
+        return true;
+    }
+    if !is_external_page(url) || open(url.as_str()).is_err() {
+        tracing::warn!("Blocked a link that cannot open in the system browser");
+    }
+    false
+}
+
 /// A link that opens a new window goes to the system browser. Only web pages
 /// qualify, never files, scripts, other apps or the app's own origin.
 #[must_use]

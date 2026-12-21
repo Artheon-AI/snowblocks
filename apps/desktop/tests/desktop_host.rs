@@ -3,7 +3,7 @@ use std::fs;
 use std::path::Path;
 
 use serde_json::Value;
-use snowblocks_desktop::{DesktopConfig, is_allowed_webview_navigation, is_external_page};
+use snowblocks_desktop::{DesktopConfig, follow, is_allowed_webview_navigation, is_external_page};
 use tauri::Url;
 
 fn config_from(
@@ -206,4 +206,23 @@ fn only_a_test_profile_can_replace_the_browser() {
             .open_page("http://127.0.0.1/")
             .is_err()
     );
+}
+
+#[test]
+fn links_to_other_sites_open_in_the_browser_and_never_in_the_app() {
+    for (link, stays, opened) in [
+        ("tauri://localhost/", true, false),
+        ("https://example.com/guide#start", false, true),
+        ("http://127.0.0.1:3001/", false, true),
+        ("file:///etc/passwd", false, false),
+        ("https://user:private@example.com/", false, false),
+    ] {
+        let mut seen = Vec::new();
+        let kept = follow(&Url::parse(link).expect("valid URL"), |url| {
+            seen.push(url.to_owned());
+            Ok(())
+        });
+        assert_eq!(kept, stays, "{link}");
+        assert_eq!(seen, if opened { vec![link] } else { vec![] }, "{link}");
+    }
 }

@@ -11,11 +11,10 @@ use keyring_core::CredentialStore;
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::{Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_window_state::StateFlags;
-use tracing::warn;
 
 pub use crate::address::Address;
 pub use crate::config::{
-    DesktopConfig, DesktopConfigError, is_allowed_webview_navigation, is_external_page,
+    DesktopConfig, DesktopConfigError, follow, is_allowed_webview_navigation, is_external_page,
 };
 pub use crate::host::{Connection, Host, HostError, Reply};
 pub use crate::sign_in::{Outcome, Started};
@@ -72,6 +71,7 @@ pub fn run(config: &DesktopConfig) -> anyhow::Result<()> {
         .setup(move |app| {
             let dir = app.path().app_config_dir()?;
             let browser = config.clone();
+            let windows = config.clone();
             let host = Host::new(vault, &identifier, &dir, preset, move |url| {
                 browser.open_page(url)
             })?;
@@ -86,17 +86,9 @@ pub fn run(config: &DesktopConfig) -> anyhow::Result<()> {
                     .center()
                     .resizable(true)
                     .initialization_script(DesktopConfig::init_script())
-                    .on_navigation(|url| {
-                        let allowed = is_allowed_webview_navigation(url);
-                        if !allowed {
-                            warn!("Blocked disallowed webview navigation");
-                        }
-                        allowed
-                    })
+                    .on_navigation(move |url| follow(url, |page| config.open_page(page)))
                     .on_new_window(move |url, _| {
-                        if !is_external_page(&url) || config.open_page(url.as_str()).is_err() {
-                            warn!("Blocked a link that cannot open in the system browser");
-                        }
+                        follow(&url, |page| windows.open_page(page));
                         NewWindowResponse::Deny
                     })
                     .on_download(|_, _| false)

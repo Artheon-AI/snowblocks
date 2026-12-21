@@ -21,6 +21,7 @@ Use this procedure once all implementation phases for a spec are integrated on t
 1. Run `just verify` and confirm a clean checkout after it finishes (`git status` shows no tracked modifications).
 2. Run affected targeted checks:
    - `just test-instance` and `just test-instance-browser` for instance, operator, account or workspace changes. These include the PostgreSQL launcher checks and require local server tools. For secure-cookie changes also run `just test-instance-webkit` with Playwright WebKit installed.
+   - `just test-remote` and `just test-remote-webkit` for address, origin, cookie, proxy or phone sign-in changes. `just remote-trial` opens the same setup for a manual check.
    - `just test-browser` when web or browser behavior is affected.
    - `just desktop-check` on available native platforms when desktop, web, API client, workspace, toolchain, or CI files changed.
    - `just test-desktop` on macOS when desktop sign-in, stored credentials or the native connection changed. Use `just desktop-trial` to exercise the real app on synthetic data.
@@ -32,7 +33,7 @@ Use this procedure once all implementation phases for a spec are integrated on t
 
 - Wait for GitHub Actions ([`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)) to finish with actual `success` on the latest ready head SHA.
 - A skipped draft run never counts as passing verification.
-- Confirm that `verify-linux` (clean `just verify` without desktop SDK + `just test-instance-browser` and `just test-browser`) passed, and that `desktop-macos` (`just desktop-check`) passed whenever desktop-relevant files changed.
+- Confirm that `verify-linux` (clean `just verify` without desktop SDK + `just test-instance-browser`, `just test-remote` and `just test-browser`) passed, and that `desktop-macos` (`just desktop-check`) passed whenever desktop-relevant files changed.
 - If any hosted check fails, reproduce it locally with the printed command, fix and re-verify locally, push the update, and wait for actual green CI on the new head SHA.
 
 ## 5. Report and respect merge authority

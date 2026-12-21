@@ -7,7 +7,7 @@ use tracing_subscriber::EnvFilter;
 pub const DEFAULT_HOST: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
 pub const DEFAULT_PORT: u16 = 3001;
 
-#[derive(Debug, Error, PartialEq, Eq)]
+#[derive(Debug, Clone, Error, PartialEq, Eq)]
 pub enum ConfigError {
     #[error("SNOWBLOCKS_HOST must be 127.0.0.1 or ::1")]
     InvalidHost,
@@ -25,6 +25,10 @@ pub enum ConfigError {
         "SNOWBLOCKS_ALLOWED_ORIGINS must list explicit loopback HTTP(S) or Tauri origins separated by commas"
     )]
     InvalidOrigin,
+    #[error(
+        "SNOWBLOCKS_PUBLIC_ORIGIN must be one HTTPS origin with a lowercase host name, such as https://snowblocks.example.com, without a path, credentials or the default port"
+    )]
+    InvalidPublicOrigin,
     #[error("SNOWBLOCKS_DESKTOP_PROFILE must be 1 to 32 lowercase letters or digits")]
     InvalidProfile,
     #[error("RUST_LOG must be a tracing filter such as info,snowblocks_server=debug")]

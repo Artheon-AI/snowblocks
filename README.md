@@ -76,6 +76,63 @@ Open the instance address in a browser and select **Sign in**. Use the username 
 
 The local server accepts JSON requests to `POST /api/sign-in`, `POST /api/sessions` and `POST /api/sessions/revoke`. Use the same origin for the browser and API. Send the intended instance and account IDs for authenticated operations. The session list contains public IDs, never the cookie secret. Browser and device labels are estimates from the client. The server limits each username to six failed or pending checks in a rolling minute. Successful checks release their slots. After 60 failed or pending checks across the instance, each of the four password slots waits four seconds before checking another password. Sign-in also removes up to 64 expired sessions. These counters reset on server restart.
 
+### Open an instance from a phone
+
+By default an instance answers only on the computer that runs it. A loopback address, including any `localhost` name, cannot be shared with a phone or a teammate. **Settings → Snowblocks instance** says so. To reach it from elsewhere, put your own HTTPS reverse proxy in front. Snowblocks keeps listening on loopback, opens no other port and announces itself nowhere.
+
+Build the client, then set the address people will open. Put both values in `.env` to keep them.
+
+```sh
+just web-build
+SNOWBLOCKS_WEB_DIR=apps/web/dist SNOWBLOCKS_PUBLIC_ORIGIN=https://snowblocks.example.com just server
+```
+
+- `SNOWBLOCKS_WEB_DIR` serves the production client and the API from the same address. Restart after a rebuild if you change the directory.
+- `SNOWBLOCKS_PUBLIC_ORIGIN` is one exact origin, written as the browser shows it: `https`, a lowercase host name and a port only if it is not 443. IP addresses, paths and wildcards are refused.
+
+Point the proxy at `http://127.0.0.1:3001` and check these:
+
+- **Certificate.** The phone must already trust it. Never install a root certificate on a phone for this.
+- **Host header.** Pass it through unchanged. Snowblocks ignores `X-Forwarded-Host` and answers `421` at any other name.
+- **Long responses.** Later releases will keep a response open for live updates. Send each part as it arrives and allow long pauses.
+- **Reach.** Limit it to your own private network or VPN. Never point a public tunnel at an unclaimed instance.
+
+| Proxy | Host header | Long responses |
+| --- | --- | --- |
+| [Caddy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy) `reverse_proxy 127.0.0.1:3001` | Kept | Event streams are sent as they arrive |
+| [nginx](https://nginx.org/en/docs/http/ngx_http_proxy_module.html) `proxy_pass http://127.0.0.1:3001;` | Add `proxy_set_header Host $http_host;` | Add `proxy_buffering off;` and raise `proxy_read_timeout` from 60 seconds |
+
+Each host name is a separate instance to the browser, with its own session. Give two instances different names. Ports on one name share cookies. A cookie belongs to the exact host and is sent only over HTTPS, so signing in needs the HTTPS address.
+
+If the phone cannot connect:
+
+| What it shows | What to check |
+| --- | --- |
+| The browser cannot open the page, or **Could not reach this address** | The phone's connection to the private network, the proxy, and that the computer is awake |
+| **HTTP 502** or a proxy error page | `just server` is running on the port the proxy uses |
+| **Snowblocks isn't set up for this address** | The address matches `SNOWBLOCKS_PUBLIC_ORIGIN` exactly and the proxy keeps the Host header |
+| The page opens but sign-in is refused | The address starts with `https://` |
+
+#### Rehearse it privately
+
+`just remote-trial` starts two disposable instances with synthetic workspaces behind a throwaway HTTPS proxy on this computer. It prints the addresses and one-off credentials. The browser warns about the certificate, which nothing trusts. Ctrl-C deletes everything. For an Android emulator, run `adb reverse tcp:PORT tcp:PORT` with the printed port and open the same address there.
+
+To use a real phone, choose an HTTPS name on your private network and start one disposable instance for it:
+
+```sh
+just remote-trial --origin https://snowblocks.example.com
+```
+
+Forward that name to the printed loopback address. With [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve), for example, that is `tailscale serve --bg PORT` for `https://MACHINE.TAILNET.ts.net`, reachable only from your own tailnet. Its certificate puts the machine name in a [public ledger](https://tailscale.com/docs/how-to/set-up-https-certificates). Leave Funnel off, because it is public. Check what the machine already serves first with `tailscale serve status`, and remove only the entry you added afterwards.
+
+On the phone:
+
+1. Open the address and sign in with the printed credentials. Switch between North and East.
+2. Close the browser and reopen the address. The session is still there.
+3. Switch to another app for a minute and come back. Then lock and unlock the phone.
+4. Leave the private network. Snowblocks reports the lost connection. Rejoin and select **Retry**.
+5. Stop the trial with Ctrl-C and select **Retry**. The proxy answers without Snowblocks.
+
 ### Recover administrator access
 
 With the instance running, use `just recover-admin` on its host in the same checkout. Check the target first if you set `SNOWBLOCKS_DATABASE_SOCKET`. Access to that private PostgreSQL socket gives operator authority. Enter the existing administrator username and a new password twice at the hidden password prompts. Use 15–256 characters with at least one non-space character.
@@ -200,6 +257,8 @@ just test              # focused portable Rust (nextest + doctests), typecheck, 
 just test-instance     # live API, PostgreSQL and migration recovery
 just test-instance-browser  # same journey in the browser, requires Chromium
 just test-instance-webkit   # loopback cookie checks, requires Playwright WebKit
+just test-remote       # phone journey through an HTTPS proxy, requires Chromium
+just test-remote-webkit     # same journey in WebKit
 just test-browser      # Vitest Browser Mode in headless Chromium (after `bun run --cwd apps/web playwright install --only-shell chromium`)
 just check-api         # check OpenAPI and generated TypeScript types without editing files
 just check-ci          # check workflow triggers, permissions, action pins and cache writes
@@ -231,7 +290,7 @@ Snowblocks runs verification on standard GitHub-hosted runners with read-only pe
 - **PR verification** ([.github/workflows/ci.yml](.github/workflows/ci.yml)):
   - Skips ordinary branch pushes and draft PR updates (draft runs consume zero hosted runner time, and a skipped draft run never satisfies verification).
   - Triggers on `opened`, `reopened`, `ready_for_review`, and `synchronize` for non-draft PRs, canceling superseded runs for the same PR (`cancel-in-progress: true`).
-  - **`verify-linux`** (`ubuntu-latest`): runs `just verify` on a clean runner without desktop SDKs, then installs headless Chromium (`bun run --cwd apps/web playwright install --with-deps --only-shell chromium`) and runs `just test-instance-browser` and Vitest Browser Mode (`just test-browser`).
+  - **`verify-linux`** (`ubuntu-latest`): runs `just verify` on a clean runner without desktop SDKs, then installs headless Chromium (`bun run --cwd apps/web playwright install --with-deps --only-shell chromium`) and runs `just test-instance-browser`, `just test-remote` and Vitest Browser Mode (`just test-browser`).
   - **`desktop-macos`** (`macos-latest`, conditional): runs `just check-locked` and `just desktop-check` after Linux passes if the PR affects desktop, web, shared packages, workspace settings, tools, or CI. The Linux job checks both sides of moves and selects macOS if the diff is unavailable ([scripts/ci-desktop-relevant.sh](scripts/ci-desktop-relevant.sh)).
 - **Trusted dependency cache refresh** ([.github/workflows/cache-refresh.yml](.github/workflows/cache-refresh.yml)):
   - Runs only on pushes to `main` when Rust/Cargo, toolchain, or Mise inputs change, avoiding full CI reruns on every merge.
@@ -244,6 +303,7 @@ To reproduce the Linux checks locally, install the PostgreSQL tools and run the 
 just verify
 bun run --cwd apps/web playwright install --only-shell chromium
 just test-instance-browser
+just test-remote
 just test-browser
 ```
 

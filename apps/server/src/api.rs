@@ -3,6 +3,7 @@ use crate::clients::{
     self, ApproveClient, ClientAuthorization, ClientCode, ClientSession, ExchangeClientCode,
 };
 use crate::instance::Instance;
+use crate::origin::Site;
 use crate::sessions::{self, AccountContext, Failure, Revoke, Session, SignIn};
 use crate::workspaces::{self, CreateWorkspace, Directory, Role, Workspace, WorkspaceContext};
 use axum::Json;
@@ -125,19 +126,6 @@ impl IntoResponse for ClaimError {
     }
 }
 
-fn local_request(headers: &HeaderMap) -> bool {
-    let Some(host) = headers.get(header::HOST).and_then(|v| v.to_str().ok()) else {
-        return false;
-    };
-    snowblocks_local::is_local_authority("http", host)
-        && headers
-            .get(header::ORIGIN)
-            .is_none_or(|origin| *origin == format!("http://{host}"))
-        && headers
-            .get("sec-fetch-site")
-            .is_none_or(|site| site == "same-origin")
-}
-
 fn json_request(headers: &HeaderMap) -> bool {
     headers
         .get(header::CONTENT_TYPE)
@@ -150,9 +138,6 @@ async fn submit(
     headers: &HeaderMap,
     body: &[u8],
 ) -> Result<Response, ClaimError> {
-    if !local_request(headers) {
-        return Err(ClaimError::InvalidCode);
-    }
     if !json_request(headers) {
         return Err(ClaimError::InvalidRequest);
     }
@@ -250,7 +235,7 @@ fn request<T: serde::de::DeserializeOwned>(
     headers: &HeaderMap,
     body: &[u8],
 ) -> Result<(Instance, T), Failure> {
-    if !local_request(headers) || !json_request(headers) {
+    if !json_request(headers) {
         return Err(Failure::InvalidRequest);
     }
     Ok((
@@ -448,9 +433,6 @@ pub async fn revoke_session(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
-#[derive(Clone)]
-pub(crate) struct WebOrigin(pub(crate) String);
-
 #[utoipa::path(
     get,
     path = "/api/client-authorization",
@@ -463,7 +445,7 @@ pub(crate) struct WebOrigin(pub(crate) String);
 )]
 pub async fn get_client_authorization(
     State(database): State<crate::instance::Database>,
-    axum::Extension(WebOrigin(origin)): axum::Extension<WebOrigin>,
+    axum::Extension(site): axum::Extension<Site>,
 ) -> impl IntoResponse {
     let result = database
         .acquire()
@@ -471,7 +453,7 @@ pub async fn get_client_authorization(
         .map(|instance| {
             Json(ClientAuthorization {
                 instance_id: instance.id.clone(),
-                authorize_url: format!("{origin}/authorize"),
+                authorize_url: format!("{}/authorize", site.web),
             })
         })
         .ok_or(Failure::Unavailable);

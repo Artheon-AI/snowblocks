@@ -1,4 +1,4 @@
-import { createSnowblocksClient } from "@snowblocks/api-client";
+import { createClientWith, createSnowblocksClient } from "@snowblocks/api-client";
 import { onlineManager } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -72,6 +72,25 @@ describe("Snowblocks local instance status screen", () => {
     expect(screen.queryByText(/local instance unavailable/i)).toBeNull();
     expect(observedRequests).toHaveLength(5);
     expect(observedRequests.every((req) => req.cache === "no-store")).toBe(true);
+  });
+
+  it.each([
+    ["down", /could not reach this address.*private network.*awake/i],
+    [502, /snowblocks behind it doesn’t \(HTTP 502\)/i],
+    [421, /isn’t set up for this address/i],
+    ["other", /something other than snowblocks answered/i],
+  ] as const)("explains a remote address that fails (%s)", async (failure, guidance) => {
+    const targetUrl = "https://north.example.test";
+    const apiClient = createClientWith(targetUrl, async () => {
+      if (failure === "down") throw new TypeError("Failed to fetch");
+      return failure === "other"
+        ? jsonResponse({ other: true })
+        : new Response("", { status: failure });
+    });
+    render(<SnowblocksApp apiBaseUrl={targetUrl} apiClient={apiClient} initialPath="/" />);
+    expect(await screen.findByText("Instance unavailable")).toBeTruthy();
+    expect(screen.queryByText(/local instance/i)).toBeNull();
+    expect(screen.getByRole("alert").textContent).toMatch(guidance);
   });
 
   it("rejects HTTP 200 responses from a non-Snowblocks server visibly", async () => {

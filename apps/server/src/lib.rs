@@ -3,7 +3,9 @@ mod api;
 mod clients;
 mod config;
 mod instance;
+mod origin;
 mod sessions;
+mod web;
 mod workspaces;
 
 use std::future::Future;
@@ -15,13 +17,15 @@ use axum::Router;
 use axum::extract::{MatchedPath, Request};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, post};
 use http::{Method, header};
 use thiserror::Error;
 use tokio::net::TcpListener;
 use tower::ServiceBuilder;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 use tracing::Instrument;
+
+use crate::origin::Origins;
 
 pub use crate::accounts::{Readiness, issue_setup_code, recover_admin};
 pub use crate::api::{HealthResponse, HealthStatus, openapi_document, openapi_json};
@@ -39,6 +43,11 @@ pub enum BindError {
         #[source]
         source: std::io::Error,
     },
+
+    #[error(
+        "SNOWBLOCKS_WEB_DIR has no web client; run just web-build and set it to that build, such as apps/web/dist"
+    )]
+    MissingClient,
 
     #[error("failed to bind loopback listener on {addr}: {source}")]
     Io {
@@ -122,40 +131,52 @@ pub fn router(config: &ServerConfig) -> Router {
 
     let middleware = ServiceBuilder::new()
         .layer(middleware::from_fn(trace_request))
+        .layer(middleware::from_fn_with_state(
+            Origins::new(config),
+            origin::known_host,
+        ))
         .layer(cors);
 
-    Router::new()
-        .route("/api/health", get(api::get_health))
-        .route("/api/readiness", get(api::get_readiness))
-        .route("/api/claim", axum::routing::post(api::claim_instance))
-        .route("/api/sign-in", axum::routing::post(api::sign_in))
-        .route("/api/sessions", axum::routing::post(api::list_sessions))
-        .route(
-            "/api/sessions/revoke",
-            axum::routing::post(api::revoke_session),
-        )
-        .route("/api/workspaces", axum::routing::post(api::list_workspaces))
-        .route(
-            "/api/workspaces/create",
-            axum::routing::post(api::create_workspace),
-        )
+    let claim = Router::new()
+        .route("/api/claim", post(api::claim_instance))
+        .route_layer(middleware::from_fn(|request, next| {
+            origin::same_origin(accounts::ClaimError::InvalidCode, request, next)
+        }));
+    let private = Router::new()
+        .route("/api/sign-in", post(api::sign_in))
+        .route("/api/sessions", post(api::list_sessions))
+        .route("/api/sessions/revoke", post(api::revoke_session))
+        .route("/api/workspaces", post(api::list_workspaces))
+        .route("/api/workspaces/create", post(api::create_workspace))
         .route(
             "/api/workspaces/{workspace_id}/open",
-            axum::routing::post(api::open_workspace),
+            post(api::open_workspace),
         )
+        .route(
+            "/api/client-authorization/approve",
+            post(api::approve_client),
+        )
+        .route(
+            "/api/client-authorization/exchange",
+            post(api::exchange_client_code),
+        )
+        .route_layer(middleware::from_fn(|request, next| {
+            origin::same_origin(sessions::Failure::InvalidRequest, request, next)
+        }));
+    let router = Router::new()
+        .route("/api/health", get(api::get_health))
+        .route("/api/readiness", get(api::get_readiness))
         .route(
             "/api/client-authorization",
             get(api::get_client_authorization),
         )
-        .route(
-            "/api/client-authorization/approve",
-            axum::routing::post(api::approve_client),
-        )
-        .route(
-            "/api/client-authorization/exchange",
-            axum::routing::post(api::exchange_client_code),
-        )
-        .layer(axum::Extension(api::WebOrigin(config.web_origin.clone())))
+        .merge(claim)
+        .merge(private);
+    let router = match &config.web_dir {
+        Some(dir) => router.merge(web::client(dir)),
+        None => router,
+    };
+    router
         .layer(axum::extract::DefaultBodyLimit::max(8192))
         .with_state(instance)
         .layer(middleware)
@@ -165,10 +186,16 @@ pub fn router(config: &ServerConfig) -> Router {
 ///
 /// # Errors
 ///
-/// Returns [`BindError::PortInUse`] when the configured address is occupied, or
+/// Returns [`BindError::PortInUse`] when the configured address is occupied,
+/// [`BindError::MissingClient`] when the web client has not been built, or
 /// [`BindError::Io`] for other listener bind failures.
 pub async fn bind(config: &ServerConfig) -> Result<BoundServer, BindError> {
     let requested_addr = config.socket_addr();
+    if let Some(dir) = &config.web_dir
+        && !dir.join(web::INDEX).is_file()
+    {
+        return Err(BindError::MissingClient);
+    }
     let listener =
         TcpListener::bind(requested_addr)
             .await

@@ -1,4 +1,4 @@
-import { createSnowblocksClient, type SnowblocksApiClient } from "@snowblocks/api-client";
+import { createClientWith, type SnowblocksApiClient } from "@snowblocks/api-client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { useState } from "react";
@@ -26,7 +26,10 @@ export function SnowblocksApp(props: SnowblocksAppProps) {
 function InstanceApp({ apiBaseUrl, apiClient, initialPath }: SnowblocksAppProps) {
   const [appState] = useState(() => {
     const resolvedBaseUrl = apiBaseUrl ?? window.location.origin;
-    const client = apiClient ?? createSnowblocksClient(resolvedBaseUrl);
+    const client =
+      apiClient ??
+      // The page already came from this address, so no other check applies.
+      createClientWith(resolvedBaseUrl, (request) => fetch(request));
     const queryClient = new QueryClient({
       defaultOptions: {
         queries: {

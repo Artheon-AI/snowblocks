@@ -132,6 +132,8 @@ export async function phoneStation(page: Page, width: number) {
   await page.getByText("owner", { exact: true }).waitFor();
   await button("Snowblocks instance").tap();
   await button("New workspace").waitFor();
+  await page.getByText(/Only this computer can open this address/).waitFor();
+  await capture(page, "instance-" + String(width));
   await page.keyboard.press("Escape");
   await page.getByRole("dialog").waitFor({ state: "hidden" });
   assert(await open.evaluate((el) => el === document.activeElement));

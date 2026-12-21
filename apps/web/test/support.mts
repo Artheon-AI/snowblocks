@@ -46,12 +46,17 @@ export async function launch(
   port = 0,
   afterSpawn?: (url: string) => Promise<void>,
   webPort = 5173,
+  hosting: { SNOWBLOCKS_PUBLIC_ORIGIN?: string; SNOWBLOCKS_WEB_DIR?: string } = {},
 ) {
   const apiPort = port || (await freePort());
   const url = `http://127.0.0.1:${apiPort}`;
   const child = spawn(binary, [], {
     env: {
       ...process.env,
+      // Ignore how this checkout is hosted.
+      SNOWBLOCKS_PUBLIC_ORIGIN: undefined,
+      SNOWBLOCKS_WEB_DIR: undefined,
+      ...hosting,
       SNOWBLOCKS_HOST: "127.0.0.1",
       SNOWBLOCKS_PORT: String(apiPort),
       SNOWBLOCKS_WEB_PORT: String(webPort),
@@ -68,7 +73,7 @@ export async function launch(
   servers.add(child);
   await afterSpawn?.(url);
   for (let i = 0; i < 400; i++) {
-    assert.equal(child.exitCode, null, "Server exited during startup");
+    assert.equal(child.exitCode, null, "Server exited during startup\n" + logs);
     if (
       await fetch(url + "/api/health")
         .then((r) => r.ok)

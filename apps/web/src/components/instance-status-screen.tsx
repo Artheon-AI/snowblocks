@@ -15,6 +15,7 @@ import { SessionSettings, SignIn } from "@/components/account";
 import { ApproveClient, type ClientRequest } from "@/components/approve-client";
 import { BrowserSetup, BrowserSignIn } from "@/components/desktop/sign-in";
 import { ClaimForm } from "@/components/claim-form";
+import { onlyThisComputer } from "@/lib/address";
 import { readId, saveId } from "@/lib/browser-id";
 import { useDesktop } from "@/lib/desktop";
 import { cookieHelp } from "@/lib/session-cookie";
@@ -29,8 +30,18 @@ export type InstanceStatusScreenProps = {
   request?: ClientRequest;
 };
 
-function describeFailure(error: unknown): string {
+function describeFailure(error: unknown, local: boolean): string {
   if (!(error instanceof HealthCheckError)) return "The health check failed unexpectedly.";
+  if (!local) {
+    if (error.kind === "network_error" || error.kind === "timeout")
+      return "Could not reach this address. Check your connection, including any private network it needs, and that the computer running Snowblocks is awake. Then retry.";
+    if (error.kind === "invalid_response")
+      return "Something other than Snowblocks answered at this address. Check the address, then retry.";
+    if (error.statusCode === 421)
+      return "Snowblocks isn’t set up for this address. Ask the person who runs it for the right one.";
+    if (error.statusCode && error.statusCode >= 502 && error.statusCode <= 504)
+      return `This address answers, but Snowblocks behind it doesn’t (HTTP ${String(error.statusCode)}). Ask the person who runs it to check the server, then retry.`;
+  }
   switch (error.kind) {
     case "network_error":
       return "Could not reach the server. Confirm it is running at this address, then retry.";
@@ -52,6 +63,7 @@ export function InstanceStatusScreen({
   request,
 }: InstanceStatusScreenProps) {
   const desktop = useDesktop();
+  const local = onlyThisComputer(apiBaseUrl);
   // The desktop app can point its one webview at several instances.
   const connectionKey = "snowblocks:instance" + (desktop ? ":" + apiBaseUrl : "");
   const accountChannel = useRef<BroadcastChannel | null>(null);
@@ -202,11 +214,11 @@ export function InstanceStatusScreen({
               className={`size-1.5 rounded-full ${checking ? "bg-icon" : query.isError ? "bg-mark-red" : "bg-mark-green"}`}
             />
             {checking
-              ? desktop
+              ? desktop || !local
                 ? "Checking the instance"
                 : "Checking local instance"
               : query.isError
-                ? desktop
+                ? desktop || !local
                   ? "Instance unavailable"
                   : "Local instance unavailable"
                 : "Server reachable"}
@@ -219,7 +231,7 @@ export function InstanceStatusScreen({
           />
         ) : query.isError ? (
           <p role="alert" className="text-destructive">
-            {describeFailure(query.error)}
+            {describeFailure(query.error, local)}
           </p>
         ) : state?.status === "starting" ? (
           <p>Starting instance</p>

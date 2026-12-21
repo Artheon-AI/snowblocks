@@ -10,6 +10,7 @@
     "vitest.config.ts",
     "vitest.browser.config.ts",
     "test/instance.mts",
-    "test/desktop.mts"
+    "test/desktop.mts",
+    "test/remote.mts"
   ]
 }

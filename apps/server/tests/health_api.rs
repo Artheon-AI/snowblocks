@@ -260,3 +260,169 @@ async fn missing_database_keeps_health_available_but_blocks_setup() {
     assert_eq!(split_http_response(&health).1, r#"{"status":"ok"}"#);
     server.abort();
 }
+
+/// Sends one request with exact headers and returns the head and body.
+async fn send(addr: SocketAddr, method: &str, path: &str, headers: &[(&str, &str)]) -> String {
+    let mut request = format!("{method} {path} HTTP/1.1\r\nConnection: close\r\n");
+    for (name, value) in headers {
+        let _ = write!(request, "{name}: {value}\r\n");
+    }
+    request.push_str("\r\n");
+    let mut stream = TcpStream::connect(addr).await.expect("connect");
+    stream.write_all(request.as_bytes()).await.expect("write");
+    let mut response = String::new();
+    stream.read_to_string(&mut response).await.expect("read");
+    response
+}
+
+#[test]
+fn public_origin_accepts_only_what_a_browser_sends() {
+    for valid in [
+        "https://snowblocks.example.com",
+        "https://north.localhost:8443",
+        "https://xn--bcher-kva.example",
+    ] {
+        assert!(
+            config_from(&[("SNOWBLOCKS_PUBLIC_ORIGIN", valid)]).is_ok(),
+            "{valid}"
+        );
+    }
+    for invalid in [
+        "",
+        "http://private.example",
+        "private.example",
+        "https://",
+        "https://private.example/",
+        "https://private.example/app",
+        "https://private.example:443",
+        "https://private.example:08443",
+        "https://private.example:0",
+        "https://private.example:",
+        "https://Private.example",
+        "https://*.private.example",
+        "https://user@private.example",
+        "https://private.example?x",
+        "https://private.example.",
+        "https://-private.example",
+        "https://a.private.example,https://b.private.example",
+        "https://192.168.1.20",
+        "https://private.example\r\n",
+    ] {
+        let message = config_from(&[("SNOWBLOCKS_PUBLIC_ORIGIN", invalid)])
+            .expect_err(invalid)
+            .to_string();
+        assert!(message.contains("SNOWBLOCKS_PUBLIC_ORIGIN") && !message.contains("private"));
+    }
+}
+
+/// Runs a server until the test ends.
+async fn serve(config: ServerConfig) -> SocketAddr {
+    let bound = bind(&config.with_ephemeral_port()).await.expect("bind");
+    let addr = bound.local_addr();
+    assert!(addr.ip().is_loopback());
+    tokio::spawn(bound.serve(std::future::pending()));
+    addr
+}
+
+const PUBLIC: (&str, &str) = ("SNOWBLOCKS_PUBLIC_ORIGIN", "https://north.example.com");
+
+#[tokio::test]
+async fn answers_only_at_loopback_and_the_configured_host() {
+    for public in [false, true] {
+        let settings: &[_] = if public { &[PUBLIC] } else { &[] };
+        let addr = serve(config_from(settings).expect("config")).await;
+        let own = addr.to_string();
+        for (host, known) in [
+            (own.as_str(), true),
+            ("north.example.com", public),
+            ("north.example.com:8443", false),
+            ("south.example.com", false),
+            ("north.example.com.evil.example", false),
+        ] {
+            let headers = [("Host", host), ("X-Forwarded-Host", "north.example.com")];
+            let raw = send(addr, "GET", "/api/health", &headers).await;
+            let expected = if known { "200" } else { "421" };
+            assert!(
+                raw.starts_with(&format!("HTTP/1.1 {expected}")),
+                "{host}: {raw}"
+            );
+            assert!(known || !raw.contains("north.example.com"), "{raw}");
+        }
+        let doubled = [("Host", own.as_str()), ("Host", "south.example.com")];
+        let raw = send(addr, "GET", "/api/health", &doubled).await;
+        assert!(!raw.starts_with("HTTP/1.1 200"), "{raw}");
+    }
+}
+
+#[tokio::test]
+async fn refuses_requests_from_other_pages_at_the_public_origin() {
+    let addr = serve(config_from(&[PUBLIC]).expect("config")).await;
+    let own = addr.to_string();
+    let public = "north.example.com";
+    // Without a database a trusted request reaches 503. Others stop at 400.
+    for (host, origin, site, status) in [
+        (public, "https://north.example.com", "same-origin", "503"),
+        (public, "http://north.example.com", "same-origin", "400"),
+        (public, "https://south.example.com", "same-site", "400"),
+        (public, "https://north.example.com", "cross-site", "400"),
+        (public, "null", "same-origin", "400"),
+        (&own, "https://north.example.com", "same-origin", "400"),
+    ] {
+        let headers = [
+            ("Host", host),
+            ("Origin", origin),
+            ("Sec-Fetch-Site", site),
+            ("Content-Type", "application/json"),
+            ("Content-Length", "0"),
+        ];
+        let raw = send(addr, "POST", "/api/sessions", &headers).await;
+        assert!(
+            raw.starts_with(&format!("HTTP/1.1 {status}")),
+            "{origin}: {raw}"
+        );
+        assert!(raw.contains("cache-control: no-store"), "{raw}");
+    }
+}
+
+#[tokio::test]
+async fn serves_a_built_client_beside_the_api() {
+    let dir = std::env::temp_dir().join(format!("snowblocks-client-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("assets")).expect("create client");
+    std::fs::write(dir.join("index.html"), "synthetic client").expect("write page");
+    std::fs::write(dir.join("assets/app-1.js"), "synthetic script").expect("write asset");
+    let settings = [("SNOWBLOCKS_WEB_DIR", dir.to_str().expect("path"))];
+    let addr = serve(config_from(&settings).expect("config")).await;
+    let own = addr.to_string();
+    let place = "/instances/one/workspaces/two";
+    for (path, status, cache, body) in [
+        ("/", "200", "no-cache", "synthetic client"),
+        (place, "200", "no-cache", "synthetic client"),
+        ("/assets/app-1.js", "200", "immutable", "synthetic script"),
+        ("/assets/app-0.js", "404", "no-cache", ""),
+        ("/api/missing", "404", "no-cache", ""),
+    ] {
+        let raw = send(addr, "GET", path, &[("Host", &own)]).await;
+        let (head, content) = split_http_response(&raw);
+        assert!(
+            head.starts_with(&format!("HTTP/1.1 {status}")),
+            "{path}: {head}"
+        );
+        assert!(head.contains(cache), "{path}: {head}");
+        assert!(head.contains("frame-ancestors 'none'"), "{path}: {head}");
+        assert_eq!(content, body, "{path}");
+    }
+    let outside = "/%2e%2e/%2e%2e/%2e%2e/%2e%2e/%2e%2e/%2e%2e/etc/hosts";
+    let raw = send(addr, "GET", outside, &[("Host", &own)]).await;
+    assert!(!raw.contains("localhost"), "{raw}");
+
+    let plain = serve(config_from(&[]).expect("config")).await;
+    let raw = send(plain, "GET", "/", &[("Host", &plain.to_string())]).await;
+    assert!(raw.starts_with("HTTP/1.1 404"), "{raw}");
+
+    std::fs::remove_dir_all(&dir).expect("remove client");
+    let missing = config_from(&settings).expect("config");
+    let Err(error) = bind(&missing.with_ephemeral_port()).await else {
+        panic!("a missing client must stop startup");
+    };
+    assert!(error.to_string().contains("just web-build"), "{error}");
+}

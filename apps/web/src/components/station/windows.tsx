@@ -14,6 +14,7 @@ import {
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import type WorkspaceSwitcher from "@/components/workspace-switcher";
+import { onlyThisComputer } from "@/lib/address";
 import { useDesktop, useInstanceHost } from "@/lib/desktop";
 import type { Navigation } from "./navigation";
 import { places } from "./pages";
@@ -153,6 +154,12 @@ export function SettingsWindow({
                   <p className="text-text-2">
                     {canCreate ? "Instance administrator" : "User account"}
                   </p>
+                  {onlyThisComputer("https://" + instanceHost) && (
+                    <p className="mt-2 text-text-2">
+                      Only this computer can open this address. Phones and teammates need the
+                      instance at an HTTPS address they can reach.
+                    </p>
+                  )}
                 </div>
                 {canCreate && (
                   <Button variant="outline" className="max-sm:h-11" onClick={create}>

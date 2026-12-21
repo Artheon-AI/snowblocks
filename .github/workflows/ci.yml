@@ -76,6 +76,9 @@ jobs:
       - name: Run instance recovery and isolation checks in Chromium
         run: just test-instance-browser
 
+      - name: Run the phone journey through an HTTPS proxy in Chromium
+        run: just test-remote
+
       - name: Run Vitest Browser Mode checks
         run: just test-browser
 

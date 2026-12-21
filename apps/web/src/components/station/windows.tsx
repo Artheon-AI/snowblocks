@@ -117,8 +117,7 @@ export function SettingsWindow({
                           checked={nav.theme === value}
                           onChange={() => nav.setTheme(value)}
                         />
-                        {value[0]?.toUpperCase()}
-                        {value.slice(1)}
+                        {value.charAt(0).toUpperCase() + value.slice(1)}
                       </label>
                     ))}
                   </div>

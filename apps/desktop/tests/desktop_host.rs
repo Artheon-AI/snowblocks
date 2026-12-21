@@ -193,3 +193,17 @@ fn tauri_manifest_and_capabilities_stay_minimal_and_reuse_shared_web_build() {
         ])
     );
 }
+
+#[test]
+fn only_a_test_profile_can_replace_the_browser() {
+    let program = [("SNOWBLOCKS_DESKTOP_BROWSER", "/nonexistent/browser")];
+    let usual = config_from(&program).expect("config");
+    assert_eq!(usual, config_from(&[]).expect("default config"));
+    let trial = config_from(&[program[0], ("SNOWBLOCKS_DESKTOP_PROFILE", "trial1")]);
+    assert!(
+        trial
+            .expect("profile")
+            .open_page("http://127.0.0.1/")
+            .is_err()
+    );
+}

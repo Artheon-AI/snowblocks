@@ -23,6 +23,7 @@ Use this procedure once all implementation phases for a spec are integrated on t
    - `just test-instance` and `just test-instance-browser` for instance, operator, account or workspace changes. These include the PostgreSQL launcher checks and require local server tools. For secure-cookie changes also run `just test-instance-webkit` with Playwright WebKit installed.
    - `just test-browser` when web or browser behavior is affected.
    - `just desktop-check` on available native platforms when desktop, web, API client, workspace, toolchain, or CI files changed.
+   - `just test-desktop` on macOS when desktop sign-in, stored credentials or the native connection changed. Use `just desktop-trial` to exercise the real app on synthetic data.
    - Selective local browser or desktop UI checks when visual or native runtime behavior changed.
 3. Push the verified integration branch to the draft PR.
 4. Mark the real PR ready for review as the final local step.

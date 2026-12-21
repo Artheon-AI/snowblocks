@@ -37,7 +37,7 @@ On macOS the Command Line Tools above suffice. For Tauri on Debian or Ubuntu, al
 ```sh
 sudo apt-get update && sudo apt-get install -y \
   wget file libxdo-dev libssl-dev libayatana-appindicator3-dev \
-  librsvg2-dev libwebkit2gtk-4.1-dev libgtk-3-dev pkg-config
+  libdbus-1-dev librsvg2-dev libwebkit2gtk-4.1-dev libgtk-3-dev pkg-config
 ```
 
 For other Linux distributions, see [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).
@@ -116,14 +116,16 @@ With the standalone Rust server running (`just dev` or `just server`), open the 
 just desktop
 ```
 
-`just desktop` builds the shared production web bundle (`apps/web/dist`), embeds it in `snowblocks-desktop`, restricts webview CSP and navigation to the app origin plus the configured loopback server, and calls the health and readiness endpoints directly through the shared generated TypeScript client.
+`just desktop` builds the shared production web bundle (`apps/web/dist`), embeds it in `snowblocks-desktop` and opens it on the instance set by your `.env`. Pass the same variables as for `just dev` or `just server` to target another port, e.g. `SNOWBLOCKS_PORT=3101 just desktop`. Without `SNOWBLOCKS_HOST`, `SNOWBLOCKS_PORT` or `SNOWBLOCKS_API_URL`, the app asks for an instance address and remembers it. An instance on this computer may use HTTP. Any other address needs HTTPS.
 
-- Closing the desktop window stops only the desktop app; the standalone Rust server and browser client keep running.
-- Run `just desktop` again to reconnect to the same running server without starting another server.
-- To target a non-default server port or host, pass the same variables used by `just dev` or `just server`:
-  ```sh
-  SNOWBLOCKS_PORT=3101 just desktop
-  ```
+Select **Sign in with your browser**. The system browser opens the instance's own approval page. Sign in there if needed, check that both show the same code and select **Allow**. The app has its own session, listed as "Snowblocks desktop on Mac" or "Snowblocks desktop on Linux" under **You → Active sessions**. Sign it out there or in the app. A local instance must also have its web client running, because the approval page is part of it.
+
+- The app keeps its session in the macOS Keychain or the Linux Secret Service, under the installation ID and address. Without protected storage it refuses to sign in. The webview never receives the credential.
+- The webview has no network access. The native host sends API requests only to the chosen instance and asks for its installation ID before attaching the session. A different installation at the same address receives nothing.
+- Links to other sites open in the system browser.
+- Closing the window stops only the app. The server and browser client keep running. The window, tabs and theme return on the next launch.
+
+The approval follows [RFC 8252](https://www.rfc-editor.org/rfc/rfc8252) with PKCE. `GET /api/client-authorization` names the approval page. `POST /api/client-authorization/approve` issues a code to a signed-in browser. `POST /api/client-authorization/exchange` trades it for a session and rejects browser requests. A code works once, for one minute, for the client and port that asked.
 
 ### Run the repeatable native desktop check
 
@@ -132,6 +134,19 @@ just desktop-check
 ```
 
 `just desktop-check` verifies native prerequisites for macOS or Linux, builds `apps/web/dist`, checks formatting, runs Clippy and `snowblocks-desktop` tests, and compiles the native `snowblocks-desktop` binary.
+
+### Try desktop sign-in on synthetic data (macOS)
+
+```sh
+just test-desktop
+just desktop-trial
+```
+
+`just test-desktop` signs the native host in through Chromium against disposable instances and the real Keychain. It covers declining, cancelling, relaunch, a different instance and revocation. It needs the desktop prerequisites, PostgreSQL and Playwright Chromium.
+
+`just desktop-trial` opens the real app in a separate profile with a claimed instance and two workspaces. It prints the address and synthetic credentials and opens approval pages in a disposable Chromium window. Pass `--system-browser` to use your default browser instead, then sign out there afterwards. Close the app and press Enter to relaunch it. Ctrl-C deletes that profile's Keychain items, settings and webview data and the test instance. Your usual app data stays untouched.
+
+`SNOWBLOCKS_DESKTOP_PROFILE` (1 to 32 lowercase letters or digits) gives any launch its own settings, Keychain service and webview storage. On macOS this needs version 14 or later. `SNOWBLOCKS_DESKTOP_BROWSER` names a program that receives browser links, and applies only with a profile.
 
 ### Choosing alternate ports (multiple checkouts or occupied ports)
 
@@ -143,7 +158,7 @@ SNOWBLOCKS_PORT=3101 just check-health
 SNOWBLOCKS_PORT=3101 just desktop
 ```
 
-Use `SNOWBLOCKS_HOST=127.0.0.1` for the server and both clients. The server, browser and command-line check also support `::1`. The desktop host rejects IPv6 literals because WebKit cannot allow them in its connection policy.
+Use `SNOWBLOCKS_HOST=127.0.0.1` for the server and both clients. The server, browser and command-line check also support `::1`. The desktop host rejects IPv6 literals.
 
 The browser sends requests to its own origin. Vite proxies `/api` to the loopback server. Desktop and CLI clients can override the address with `SNOWBLOCKS_API_URL`, an HTTP(S) URL on a supported loopback address or `localhost` without credentials, query or fragment. For `just dev` this URL must match the server it starts. The client retries even when the browser reports no internet connection.
 
@@ -189,6 +204,7 @@ just test-browser      # Vitest Browser Mode in headless Chromium (after `bun ru
 just check-api         # check OpenAPI and generated TypeScript types without editing files
 just check-ci          # check workflow triggers, permissions, action pins and cache writes
 just deny-rust         # cargo-deny advisories, licenses, bans, and sources
+just test-desktop      # live desktop sign-in with the macOS Keychain and Chromium
 just desktop-check     # native Tauri desktop build, Clippy, and tests (requires desktop SDK)
 
 # Direct ecosystem commands:

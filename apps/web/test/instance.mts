@@ -1,96 +1,32 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, readFileSync, statSync } from "node:fs";
-import { createServer } from "node:net";
+import { existsSync, readFileSync } from "node:fs";
+import { createServer } from "node:http";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { webkit, chromium, type Browser, type BrowserContext, type Page } from "playwright";
-import { preview, type PreviewServer } from "vite";
 
 import { desktopStation, phoneStation } from "./station.mts";
+import {
+  binary,
+  claim,
+  currentActor,
+  freePort,
+  issueCode,
+  launch,
+  native,
+  post,
+  previews,
+  servers,
+  sessionCookie,
+  stop,
+  webOrigin,
+  workspacePassword,
+  type Session,
+} from "./support.mts";
 import { Postgres } from "../../../scripts/postgres.ts";
-
-const metadata = JSON.parse(
-  execFileSync("cargo", ["metadata", "--no-deps", "--format-version", "1"], { encoding: "utf8" }),
-) as { target_directory: string };
-const binary = path.join(metadata.target_directory, "debug", "snowblocks-server");
-
-async function freePort() {
-  const probe = createServer().listen(0, "127.0.0.1");
-  await once(probe, "listening");
-  const address = probe.address();
-  assert(address && typeof address !== "string");
-  probe.close();
-  await once(probe, "close");
-  return address.port;
-}
-
-function issueCode(database: Postgres, name: string) {
-  const file = path.join(database.socket, name);
-  const result = spawnSync(binary, ["--issue-setup-code", file], {
-    env: { ...process.env, SNOWBLOCKS_DATABASE_SOCKET: database.socket },
-    encoding: "utf8",
-  });
-  assert.equal(result.status, 0, "Operator could not issue a setup code");
-  assert.equal(statSync(file).mode & 0o777, 0o600);
-  const code = readFileSync(file, "utf8").trim();
-  assert(code.length >= 32);
-  assert(!result.stdout.includes(code) && !result.stderr.includes(code));
-  return code;
-}
-
-const servers = new Set<ReturnType<typeof spawn>>();
-async function launch(
-  database: Pick<Postgres, "socket">,
-  port = 0,
-  afterSpawn?: (url: string) => Promise<void>,
-) {
-  const apiPort = port || (await freePort());
-  const url = `http://127.0.0.1:${apiPort}`;
-  const child = spawn(binary, [], {
-    env: {
-      ...process.env,
-      SNOWBLOCKS_HOST: "127.0.0.1",
-      SNOWBLOCKS_PORT: String(apiPort),
-      SNOWBLOCKS_WEB_PORT: "5173",
-      SNOWBLOCKS_DATABASE_SOCKET: database.socket,
-    },
-    stdio: "pipe",
-  });
-  let logs = "";
-  for (const stream of [child.stdout, child.stderr]) {
-    stream.setEncoding("utf8").on("data", (chunk: string) => {
-      logs += chunk;
-    });
-  }
-  servers.add(child);
-  await afterSpawn?.(url);
-  for (let i = 0; i < 400; i++) {
-    assert.equal(child.exitCode, null, "Server exited during startup");
-    if (
-      await fetch(url + "/api/health")
-        .then((r) => r.ok)
-        .catch(() => false)
-    ) {
-      const readiness = await fetch(url + "/api/readiness");
-      if (((await readiness.json()) as { status: string }).status !== "starting")
-        return { url, port: apiPort, logs: () => logs, stop: () => stop(child) };
-    }
-    await delay(50);
-  }
-  throw new Error("Server failed to start");
-}
-
-async function stop(child: ReturnType<typeof spawn>) {
-  if (child.exitCode === null && child.signalCode === null) {
-    const exit = once(child, "exit");
-    child.kill();
-    await exit;
-  }
-  servers.delete(child);
-}
 
 async function interruptMigration(database: Postgres, port: number, withAccount = false) {
   database.sql(readFileSync("apps/server/tests/fixtures/installation.sql", "utf8"));
@@ -162,36 +98,6 @@ async function identity(url: string) {
   assert.deepEqual(data, { status: "setup_required", instance_id: data.instance_id });
   return data.instance_id;
 }
-
-function claim(url: string, body: unknown, origin = url) {
-  return fetch(url + "/api/claim", {
-    method: "POST",
-    headers: { "content-type": "application/json", origin },
-    body: JSON.stringify(body),
-  });
-}
-
-function post(url: string, operation: string, body: unknown, cookie = "", origin = url) {
-  return fetch(url + "/api/" + operation, {
-    method: "POST",
-    headers: { "content-type": "application/json", origin, cookie },
-    body: JSON.stringify(body),
-  });
-}
-
-function sessionCookie(response: Response) {
-  assert.equal(response.status, 204);
-  const cookie = response.headers.get("set-cookie");
-  assert(
-    cookie &&
-      cookie.includes("HttpOnly") &&
-      cookie.includes("Secure") &&
-      cookie.includes("SameSite=Strict"),
-  );
-  return cookie.split(";")[0]!;
-}
-
-type Session = { id: string; current: boolean; device: string; created_at: string | null };
 
 async function checkSessions(
   url: string,
@@ -430,6 +336,114 @@ async function checkRecovery(database: Postgres, other: Postgres, otherUrl: stri
   }
 }
 
+async function checkBrowserApproval(database: Postgres, browser: Browser) {
+  const webPort = await freePort();
+  const running = await launch(database, 0, undefined, webPort);
+  const origin = await webOrigin("127.0.0.1", running.url, webPort);
+  const instance_id = await identity(running.url);
+  const login = { instance_id, username: "aspen", password: workspacePassword };
+  await claim(running.url, { ...login, code: issueCode(database, "approval") });
+  const { authorize_url } = (await (
+    await fetch(running.url + "/api/client-authorization")
+  ).json()) as { authorize_url: string };
+  assert.equal(authorize_url, origin + "/authorize");
+  // Stands in for the native app's one-time listener.
+  const callbacks: URL[] = [];
+  let result = "connected";
+  const app = createServer((request, response) => {
+    callbacks.push(new URL(request.url!, "http://127.0.0.1"));
+    response.writeHead(303, { location: authorize_url + "?result=" + result }).end();
+  }).listen(0, "127.0.0.1");
+  await once(app, "listening");
+  const address = app.address();
+  assert(address && typeof address !== "string");
+  const verifier = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
+  const challenge = "2a8abfa8cb9906290437854193ca6bca41d4d4e26d1d454bd66a35158095e737";
+  const state = "00112233445566778899aabbccddeeff";
+  const link = (changes = {}) =>
+    authorize_url +
+    "?" +
+    String(
+      new URLSearchParams({
+        instance: instance_id,
+        challenge,
+        state,
+        port: String(address.port),
+        ...changes,
+      }),
+    );
+  for (const [width, colorScheme] of [
+    [320, "dark"],
+    [430, "light"],
+  ] as const) {
+    const context = await browser.newContext({
+      hasTouch: true,
+      isMobile: true,
+      viewport: { width, height: 640 },
+      colorScheme,
+    });
+    const page = await context.newPage();
+    page.setDefaultTimeout(5000);
+    await page.goto(link());
+    await signInForApproval(page, login);
+    await page.getByText("2A8A BFA8", { exact: true }).waitFor();
+    await checkPhone(page);
+    const allow = page.getByRole("button", { name: "Allow" });
+    result = "connected";
+    await allow.focus();
+    await page.keyboard.press("Enter");
+    await page.getByText("You’re signed in").waitFor();
+    await checkPhone(page);
+    assert.equal(page.url(), authorize_url + "?result=connected");
+    const approved = callbacks.pop()!;
+    assert.equal(approved.pathname, "/callback");
+    assert.deepEqual([...approved.searchParams.keys()].sort(), ["code", "instance", "state"]);
+    assert.equal(approved.searchParams.get("state"), state);
+    const code = approved.searchParams.get("code")!;
+    const exchanged = await native(running.url, "client-authorization/exchange", {
+      instance_id,
+      code,
+      verifier,
+      port: address.port,
+    });
+    assert.equal(exchanged.status, 200);
+    const { token } = (await exchanged.json()) as { token: string };
+    assert(
+      !(await page.evaluate(() => JSON.stringify(Object.entries(localStorage)))).includes(token),
+    );
+    result = "cancelled";
+    await page.goto(link());
+    await page.getByRole("button", { name: "Cancel" }).tap();
+    await page.getByText("Sign-in cancelled").waitFor();
+    assert.equal(callbacks.pop()!.searchParams.get("error"), "access_denied");
+    await page.goto(link({ instance: crypto.randomUUID() }));
+    await page.getByText("The app asked for a different instance").waitFor();
+    assert.equal(await allow.count(), 0);
+    await page.goto(link({ port: "80" }));
+    await page.getByText("This sign-in link isn’t valid").waitFor();
+    // A page framing the approval could trick a person into allowing it.
+    await page.goto(origin);
+    await page.evaluate((src) => {
+      const frame = document.createElement("iframe");
+      frame.src = src;
+      document.body.append(frame);
+    }, link());
+    await page.frameLocator("iframe").getByText("This sign-in link isn’t valid").waitFor();
+    assert.equal(callbacks.length, 0);
+    await context.close();
+  }
+  app.close();
+  await running.stop();
+}
+
+async function signInForApproval(page: Page, login: { username: string; password: string }) {
+  const button = page.getByRole("button", { name: "Sign in", exact: true });
+  await button.tap();
+  await page.getByLabel("Username").fill(login.username);
+  await page.getByLabel("Password", { exact: true }).fill(login.password);
+  await button.tap();
+}
+
 async function checkGuards(database: Postgres) {
   const running = await launch(database);
   const { url } = running;
@@ -527,18 +541,6 @@ async function checkGuards(database: Postgres) {
   sessionCookie(await post(url, "sign-in", member));
   assert.equal((await post(url, "sessions", otherActor, second)).status, 200);
   await running.stop();
-}
-
-function native(url: string, operation: string, body: unknown, token = "", extra = {}) {
-  return fetch(url + "/api/" + operation, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      ...(token && { authorization: "Bearer " + token }),
-      ...extra,
-    },
-    body: JSON.stringify(body),
-  });
 }
 
 async function checkClientAuthorization(database: Postgres, other: string) {
@@ -685,15 +687,6 @@ async function checkClientAuthorization(database: Postgres, other: string) {
 }
 
 type Workspace = { workspace_id: string; name: string; role: string };
-
-const workspacePassword = "synthetic workspace passphrase";
-
-async function currentActor(url: string, cookie: string) {
-  const { instance_id, account_id } = (await (
-    await fetch(url + "/api/readiness", { headers: { cookie } })
-  ).json()) as { instance_id: string; account_id: string };
-  return { instance_id, account_id };
-}
 
 async function setupBusinesses(database: Postgres) {
   const running = await launch(database);
@@ -926,24 +919,6 @@ async function checkIndependentBusiness(
   );
   assert.equal((await post(url, "workspaces/create", fixture.request, cookie)).status, 401);
   assert.equal((await post(url, "workspaces", actor, fixture.cookie)).status, 401);
-}
-
-const previews: PreviewServer[] = [];
-
-async function webOrigin(hostname: string, api: string) {
-  const port = await freePort();
-  const server = await preview({
-    root: path.resolve("apps/web"),
-    configFile: false,
-    preview: {
-      host: "127.0.0.1",
-      port,
-      strictPort: true,
-      proxy: { "/api": { target: api, changeOrigin: false } },
-    },
-  });
-  previews.push(server);
-  return `http://${hostname}:${port}`;
 }
 
 async function openPage(context: BrowserContext, origin: string, expectedId: string) {
@@ -1738,6 +1713,8 @@ try {
   a.reset();
   await checkGuards(a);
   if (browser) {
+    a.reset();
+    await checkBrowserApproval(a, browser);
     a.reset();
     await claimThroughBrowser(a, browser);
     a.reset();

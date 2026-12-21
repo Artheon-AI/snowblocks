@@ -8,6 +8,7 @@ pub struct DesktopConfig {
     api_base_url: String,
     explicit: bool,
     profile: Option<String>,
+    browser: Option<String>,
 }
 
 impl DesktopConfig {
@@ -38,6 +39,8 @@ impl DesktopConfig {
         }) {
             return Err(DesktopConfigError::InvalidProfile);
         }
+        // Keeps synthetic sign-ins out of the browser a person normally uses.
+        let browser = get_var("SNOWBLOCKS_DESKTOP_BROWSER").filter(|_| profile.is_some());
         let explicit = ["SNOWBLOCKS_HOST", "SNOWBLOCKS_PORT", "SNOWBLOCKS_API_URL"]
             .iter()
             .any(|key| get_var(key).is_some());
@@ -65,6 +68,7 @@ impl DesktopConfig {
             api_base_url: format!("{origin}{trimmed_path}"),
             explicit,
             profile,
+            browser,
         })
     }
 
@@ -87,6 +91,21 @@ impl DesktopConfig {
         self.profile
             .as_ref()
             .map_or_else(|| base.to_owned(), |name| format!("{base}.{name}"))
+    }
+
+    /// Opens a page in the system browser, or in the program a test profile names.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the browser cannot start.
+    pub fn open_page(&self, url: &str) -> std::io::Result<()> {
+        match &self.browser {
+            Some(program) => std::process::Command::new(program)
+                .arg(url)
+                .spawn()
+                .map(|_| ()),
+            None => open::that_detached(url),
+        }
     }
 
     pub(crate) const fn has_profile(&self) -> bool {

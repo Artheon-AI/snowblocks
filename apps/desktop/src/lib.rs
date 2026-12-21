@@ -51,6 +51,7 @@ pub fn run(config: &DesktopConfig) -> anyhow::Result<()> {
     let preset = config.preset();
     let has_profile = config.has_profile();
     let vault = system_vault()?;
+    let config = config.clone();
 
     tauri::Builder::default()
         .plugin(
@@ -70,8 +71,9 @@ pub fn run(config: &DesktopConfig) -> anyhow::Result<()> {
         ])
         .setup(move |app| {
             let dir = app.path().app_config_dir()?;
-            let host = Host::new(vault, &identifier, &dir, preset, |url| {
-                open::that_detached(url)
+            let browser = config.clone();
+            let host = Host::new(vault, &identifier, &dir, preset, move |url| {
+                browser.open_page(url)
             })?;
             app.manage(host);
 
@@ -91,8 +93,8 @@ pub fn run(config: &DesktopConfig) -> anyhow::Result<()> {
                         }
                         allowed
                     })
-                    .on_new_window(|url, _| {
-                        if !is_external_page(&url) || open::that_detached(url.as_str()).is_err() {
+                    .on_new_window(move |url, _| {
+                        if !is_external_page(&url) || config.open_page(url.as_str()).is_err() {
                             warn!("Blocked a link that cannot open in the system browser");
                         }
                         NewWindowResponse::Deny
@@ -110,7 +112,7 @@ pub fn run(config: &DesktopConfig) -> anyhow::Result<()> {
                 builder = builder
                     .title_bar_style(tauri::TitleBarStyle::Overlay)
                     .hidden_title(true)
-                    .traffic_light_position(tauri::LogicalPosition::new(14.0, 20.0))
+                    .traffic_light_position(tauri::LogicalPosition::new(14.0, 22.0))
                     .allow_link_preview(false);
             }
             if has_profile {

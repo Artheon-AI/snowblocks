@@ -68,6 +68,7 @@ export function InstanceStatusScreen({
   }
   const query = useQuery({
     gcTime: 0,
+    refetchInterval: (query) => (query.state.data?.status === "starting" ? 500 : false),
     queryKey: ["instance-status", apiBaseUrl],
     queryFn: async ({ signal }) => {
       const options = { client: apiClient, signal };
@@ -82,6 +83,7 @@ export function InstanceStatusScreen({
     destination &&
     ready &&
     ready.status !== "needs_attention" &&
+    ready.status !== "starting" &&
     (destination.instanceId !== ready.instance_id || !uuid.test(destination.workspaceId));
   const state = invalidDestination ? null : ready;
   const failed = !ready || ready.status === "needs_attention";
@@ -135,6 +137,8 @@ export function InstanceStatusScreen({
               <p role="alert" className="text-destructive">
                 {describeFailure(query.error)}
               </p>
+            ) : state?.status === "starting" ? (
+              <p>Starting instance</p>
             ) : invalidDestination ? (
               <Unavailable />
             ) : state?.status === "resume_setup" || state?.status === "signed_in" ? (

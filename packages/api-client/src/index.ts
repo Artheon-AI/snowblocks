@@ -233,6 +233,7 @@ export async function getReadiness({
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   });
   if (isJsonContentType(response.headers.get("content-type"))) {
+    if (response.status === 503 && error?.status === "starting") return { status: "starting" };
     if (response.status === 503 && error?.status === "needs_attention") {
       return { status: "needs_attention" };
     }
@@ -240,6 +241,7 @@ export async function getReadiness({
       response.status === 200 &&
       data &&
       data.status !== "needs_attention" &&
+      data.status !== "starting" &&
       typeof data.instance_id === "string" &&
       uuid.test(data.instance_id)
     ) {

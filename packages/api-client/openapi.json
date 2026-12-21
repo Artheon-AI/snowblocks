@@ -969,6 +969,20 @@
               "status": {
                 "type": "string",
                 "enum": [
+                  "starting"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "status"
+            ],
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
                   "needs_attention"
                 ]
               }

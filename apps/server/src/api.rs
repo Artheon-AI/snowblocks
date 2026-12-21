@@ -68,10 +68,11 @@ fn session_token<'a>(instance: &Instance, headers: &'a HeaderMap) -> Option<&'a 
     )
 )]
 pub async fn get_readiness(
-    State(instance): State<Option<Instance>>,
+    State(database): State<crate::instance::Database>,
     headers: HeaderMap,
 ) -> impl IntoResponse {
-    let result = match instance {
+    let starting = database.starting();
+    let result = match database.acquire() {
         Some(instance) => tokio::time::timeout(
             std::time::Duration::from_secs(2),
             accounts::readiness(&instance, session_token(&instance, &headers)),
@@ -89,7 +90,11 @@ pub async fn get_readiness(
     (
         status,
         [(header::CACHE_CONTROL, "no-store")],
-        Json(result.unwrap_or(Readiness::NeedsAttention)),
+        Json(result.unwrap_or(if starting {
+            Readiness::Starting
+        } else {
+            Readiness::NeedsAttention
+        })),
     )
 }
 
@@ -168,13 +173,13 @@ fn issued(instance: &Instance, token: &str) -> Response {
     )
 )]
 pub async fn claim_instance(
-    State(instance): State<Option<Instance>>,
+    State(database): State<crate::instance::Database>,
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
     (
         [(header::CACHE_CONTROL, "no-store")],
-        submit(instance, &headers, &body).await,
+        submit(database.acquire(), &headers, &body).await,
     )
 }
 
@@ -255,12 +260,12 @@ fn request<T: serde::de::DeserializeOwned>(
     )
 )]
 pub async fn sign_in(
-    State(instance): State<Option<Instance>>,
+    State(database): State<crate::instance::Database>,
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
     let result = async {
-        let (instance, input) = request(instance, &headers, &body)?;
+        let (instance, input) = request(database.acquire(), &headers, &body)?;
         let token = sessions::sign_in(
             &instance,
             input,
@@ -288,12 +293,12 @@ pub async fn sign_in(
     )
 )]
 pub async fn list_sessions(
-    State(instance): State<Option<Instance>>,
+    State(database): State<crate::instance::Database>,
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
     let result = async {
-        let (instance, input) = request(instance, &headers, &body)?;
+        let (instance, input) = request(database.acquire(), &headers, &body)?;
         let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
         sessions::list(&instance, input, token).await.map(Json)
     }
@@ -315,12 +320,12 @@ pub async fn list_sessions(
     )
 )]
 pub async fn list_workspaces(
-    State(instance): State<Option<Instance>>,
+    State(database): State<crate::instance::Database>,
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
     let result = async {
-        let (instance, input) = request(instance, &headers, &body)?;
+        let (instance, input) = request(database.acquire(), &headers, &body)?;
         let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
         workspaces::list(&instance, input, token).await.map(Json)
     }
@@ -345,12 +350,12 @@ pub async fn list_workspaces(
 )]
 pub async fn open_workspace(
     axum::extract::Path(workspace_id): axum::extract::Path<String>,
-    State(instance): State<Option<Instance>>,
+    State(database): State<crate::instance::Database>,
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
     let result = async {
-        let (instance, input) = request(instance, &headers, &body)?;
+        let (instance, input) = request(database.acquire(), &headers, &body)?;
         let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
         workspaces::open(&instance, input, token, &workspace_id)
             .await
@@ -377,12 +382,12 @@ pub async fn open_workspace(
     )
 )]
 pub async fn create_workspace(
-    State(instance): State<Option<Instance>>,
+    State(database): State<crate::instance::Database>,
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
     let result = async {
-        let (instance, input) = request(instance, &headers, &body)?;
+        let (instance, input) = request(database.acquire(), &headers, &body)?;
         let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
         workspaces::create(&instance, input, token).await.map(Json)
     }
@@ -404,12 +409,12 @@ pub async fn create_workspace(
     )
 )]
 pub async fn revoke_session(
-    State(instance): State<Option<Instance>>,
+    State(database): State<crate::instance::Database>,
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
     let result = async {
-        let (instance, input) = request(instance, &headers, &body)?;
+        let (instance, input) = request(database.acquire(), &headers, &body)?;
         let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
         let mut response = StatusCode::NO_CONTENT.into_response();
         if sessions::revoke(&instance, input, token).await? {

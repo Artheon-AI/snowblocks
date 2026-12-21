@@ -94,6 +94,7 @@ pub enum Readiness {
         account_id: String,
         username: String,
     },
+    Starting,
     NeedsAttention,
 }
 

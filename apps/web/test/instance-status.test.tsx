@@ -121,6 +121,27 @@ describe("Snowblocks local instance status screen", () => {
     },
   );
 
+  it("keeps checking a starting instance until setup is available", async () => {
+    const targetUrl = "http://127.0.0.1:4142";
+    let starting = true;
+    const apiClient = createSnowblocksClient(targetUrl, {
+      fetch: async (input) => {
+        if (new Request(input).url.endsWith("/api/health")) return jsonResponse({ status: "ok" });
+        return starting
+          ? jsonResponse({ status: "starting" }, 503)
+          : jsonResponse({
+              status: "setup_required",
+              instance_id: "156c4f4a-53d7-4601-8702-c82cee7818ba",
+            });
+      },
+    });
+    render(<SnowblocksApp apiBaseUrl={targetUrl} apiClient={apiClient} initialPath="/" />);
+    expect(await screen.findByText("Starting instance")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    starting = false;
+    expect(await screen.findByText("Ready for first setup", {}, { timeout: 3000 })).toBeTruthy();
+  });
+
   it("uses runtime target injected by the desktop host for non-default ports", () => {
     const runtimeHolder = globalThis as {
       __SNOWBLOCKS_RUNTIME_TARGET__?: { apiUrl?: string };

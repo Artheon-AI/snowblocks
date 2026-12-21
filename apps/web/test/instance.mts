@@ -41,7 +41,7 @@ function issueCode(database: Postgres, name: string) {
 }
 
 const servers = new Set<ReturnType<typeof spawn>>();
-async function launch(database: Postgres, port = 0, afterSpawn?: () => Promise<void>) {
+async function launch(database: Postgres, port = 0, afterSpawn?: (url: string) => Promise<void>) {
   const apiPort = port || (await freePort());
   const url = `http://127.0.0.1:${apiPort}`;
   const child = spawn(binary, [], {
@@ -60,7 +60,7 @@ async function launch(database: Postgres, port = 0, afterSpawn?: () => Promise<v
     });
   }
   servers.add(child);
-  await afterSpawn?.();
+  await afterSpawn?.(url);
   for (let i = 0; i < 200; i++) {
     assert.equal(child.exitCode, null, "Server exited during startup");
     if (
@@ -68,7 +68,9 @@ async function launch(database: Postgres, port = 0, afterSpawn?: () => Promise<v
         .then((r) => r.ok)
         .catch(() => false)
     ) {
-      return { url, port: apiPort, logs: () => logs, stop: () => stop(child) };
+      const readiness = await fetch(url + "/api/readiness");
+      if (((await readiness.json()) as { status: string }).status !== "starting")
+        return { url, port: apiPort, logs: () => logs, stop: () => stop(child) };
     }
     await delay(50);
   }
@@ -97,13 +99,21 @@ async function interruptMigration(database: Postgres, port: number, withAccount 
   }
   if (withAccount) database.sql(readFileSync("apps/server/tests/fixtures/account.sql", "utf8"));
   database.sql(readFileSync("apps/server/tests/fixtures/pause.sql", "utf8"));
-  return launch(database, port, async () => {
+  return launch(database, port, async (url) => {
     for (let i = 0; i < 60; i++) {
       if (
         database.sql(
           "SELECT 1 FROM pg_stat_activity WHERE application_name='snowblocks-server' AND wait_event='PgSleep'",
         )
       ) {
+        assert.equal(
+          (await fetch(url + "/api/health", { signal: AbortSignal.timeout(1500) })).status,
+          200,
+        );
+        const readiness = await fetch(url + "/api/readiness");
+        assert.equal(readiness.status, 503);
+        assert.deepEqual(await readiness.json(), { status: "starting" });
+        assert.equal((await claim(url, {})).status, 503);
         database.stop("immediate");
         return;
       }

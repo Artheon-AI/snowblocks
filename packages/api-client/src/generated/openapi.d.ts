@@ -257,6 +257,9 @@ export interface components {
             username: string;
         } | {
             /** @enum {string} */
+            status: "starting";
+        } | {
+            /** @enum {string} */
             status: "needs_attention";
         };
         Revoke: {

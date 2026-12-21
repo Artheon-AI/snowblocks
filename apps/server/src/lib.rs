@@ -101,7 +101,7 @@ async fn trace_request(request: Request, next: Next) -> Response {
 
 /// Builds the Axum router with structured request tracing and explicit origin policy.
 pub async fn router(config: &ServerConfig) -> Router {
-    let instance = instance::Instance::open(config.database_socket.as_deref()).await;
+    let instance = instance::Database::start(config.database_socket.clone());
     let cors = CorsLayer::new()
         .allow_origin(AllowOrigin::list(config.allowed_origins.clone()))
         .allow_methods([Method::GET, Method::OPTIONS])

@@ -1,5 +1,5 @@
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use anyhow::{Result, ensure};
@@ -14,6 +14,26 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/005_sessions.sql"),
     include_str!("../migrations/006_workspaces.sql"),
 ];
+
+#[derive(Clone, Default)]
+pub(crate) struct Database(Arc<OnceLock<Option<Instance>>>);
+
+impl Database {
+    pub(crate) fn start(socket: Option<std::path::PathBuf>) -> Self {
+        let database = Self::default();
+        let state = database.clone();
+        tokio::spawn(async move {
+            let _ = state.0.set(Instance::open(socket.as_deref()).await);
+        });
+        database
+    }
+    pub(crate) fn starting(&self) -> bool {
+        self.0.get().is_none()
+    }
+    pub(crate) fn acquire(&self) -> Option<Instance> {
+        self.0.get()?.clone()
+    }
+}
 
 #[derive(Clone)]
 pub(crate) struct Instance {

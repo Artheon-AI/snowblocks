@@ -1,7 +1,20 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "identifier": "default",
-  "description": "Minimal capability for the Snowblocks desktop window. The shared web client calls the standalone Rust server directly over loopback HTTP without Tauri IPC commands.",
-  "windows": ["main"],
-  "permissions": []
+  "description": "Minimal capability for the Snowblocks desktop window. The bundled web client reaches its instance only through the host's own commands and may move its window. Pages from any other origin get nothing.",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "allow-connection",
+    "allow-connect",
+    "allow-request",
+    "allow-open-instance",
+    "allow-begin-sign-in",
+    "allow-reopen-sign-in",
+    "allow-cancel-sign-in",
+    "allow-finish-sign-in",
+    "core:window:allow-start-dragging",
+    "core:window:allow-internal-toggle-maximize"
+  ]
 }

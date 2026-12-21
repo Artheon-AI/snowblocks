@@ -10,11 +10,7 @@ fn main() -> Result<()> {
 
     let config =
         DesktopConfig::from_env().context("failed to load Snowblocks desktop configuration")?;
-    info!(
-        api_base_url = config.api_base_url(),
-        connect_origin = config.connect_origin(),
-        "Launching Snowblocks desktop host"
-    );
+    info!("Launching Snowblocks desktop host");
 
     run(&config).context("Snowblocks desktop host terminated with an error")
 }

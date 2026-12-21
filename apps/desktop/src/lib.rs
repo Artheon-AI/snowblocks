@@ -1,55 +1,166 @@
+mod address;
+mod commands;
 mod config;
+mod host;
+mod sign_in;
 
-use anyhow::Context;
-use tauri::utils::config::Csp;
-use tauri::{WebviewUrl, WebviewWindowBuilder};
+use std::sync::Arc;
+
+use anyhow::{Context, anyhow};
+use keyring_core::CredentialStore;
+use tauri::webview::{NewWindowResponse, PageLoadEvent};
+use tauri::{Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+use tauri_plugin_window_state::StateFlags;
 use tracing::warn;
 
-pub use crate::config::{DesktopConfig, DesktopConfigError, is_allowed_webview_navigation};
+pub use crate::address::Address;
+pub use crate::config::{
+    DesktopConfig, DesktopConfigError, is_allowed_webview_navigation, is_external_page,
+};
+pub use crate::host::{Connection, Host, HostError, Reply};
+pub use crate::sign_in::{Outcome, Started};
 
-/// Launches the thin Snowblocks Tauri desktop host against the configured loopback server.
-///
-/// The desktop host bundles the shared web build (`apps/web/dist`), constrains its CSP and
-/// webview navigation to the bundled app origin plus the configured loopback server, and
-/// leaves all business operations in the standalone Rust server.
+/// The system's protected credential storage.
 ///
 /// # Errors
 ///
-/// Returns an error if the runtime initialization script cannot be serialized or if the
-/// Tauri application fails to start.
-pub fn run(config: &DesktopConfig) -> anyhow::Result<()> {
-    let init_script = config
-        .runtime_target_init_script()
-        .context("failed to serialize Snowblocks runtime target configuration")?;
+/// Returns an error if the platform offers none. There is no unprotected fallback.
+pub fn system_vault() -> anyhow::Result<Arc<CredentialStore>> {
+    #[cfg(target_os = "macos")]
+    let store = apple_native_keyring_store::keychain::Store::new();
+    #[cfg(target_os = "linux")]
+    let store = dbus_secret_service_keyring_store::Store::new();
+    let store: Arc<CredentialStore> =
+        store.map_err(|_| anyhow!("Unlock or install a system keychain or secret service"))?;
+    Ok(store)
+}
 
+/// Launches the thin Snowblocks Tauri desktop host.
+///
+/// The desktop host bundles the shared web build (`apps/web/dist`) and keeps the webview on
+/// it. The webview has no network access of its own. The host forwards API requests to the
+/// one instance the person chose and leaves all business operations in the standalone server.
+///
+/// # Errors
+///
+/// Returns an error if protected storage is missing or if the Tauri application fails to start.
+pub fn run(config: &DesktopConfig) -> anyhow::Result<()> {
     let mut context = tauri::generate_context!();
-    context.config_mut().app.security.csp = Some(Csp::Policy(config.build_csp()));
+    let identifier = config.identifier(&context.config().identifier);
+    context.config_mut().identifier.clone_from(&identifier);
+    let preset = config.preset();
+    let has_profile = config.has_profile();
+    let vault = system_vault()?;
 
     tauri::Builder::default()
+        .plugin(
+            tauri_plugin_window_state::Builder::new()
+                .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED)
+                .build(),
+        )
+        .invoke_handler(tauri::generate_handler![
+            commands::connection,
+            commands::connect,
+            commands::request,
+            commands::open_instance,
+            commands::begin_sign_in,
+            commands::reopen_sign_in,
+            commands::cancel_sign_in,
+            commands::finish_sign_in,
+        ])
         .setup(move |app| {
+            let dir = app.path().app_config_dir()?;
+            let host = Host::new(vault, &identifier, &dir, preset, |url| {
+                open::that_detached(url)
+            })?;
+            app.manage(host);
+
             let mut builder =
                 WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                     .title("Snowblocks")
-                    .inner_size(720.0, 620.0)
-                    .min_inner_size(360.0, 480.0)
+                    .inner_size(1200.0, 800.0)
+                    // Wide enough for the title bar's tabs. Narrower layouts are for phones.
+                    .min_inner_size(720.0, 480.0)
                     .center()
                     .resizable(true)
-                    .initialization_script(&init_script)
+                    .initialization_script(DesktopConfig::init_script())
                     .on_navigation(|url| {
                         let allowed = is_allowed_webview_navigation(url);
                         if !allowed {
                             warn!("Blocked disallowed webview navigation");
                         }
                         allowed
+                    })
+                    .on_new_window(|url, _| {
+                        if !is_external_page(&url) || open::that_detached(url.as_str()).is_err() {
+                            warn!("Blocked a link that cannot open in the system browser");
+                        }
+                        NewWindowResponse::Deny
+                    })
+                    .on_download(|_, _| false)
+                    .on_page_load(|window, page| {
+                        if page.event() == PageLoadEvent::Finished {
+                            sync_fullscreen(&window);
+                        }
                     });
 
+            #[cfg(target_os = "macos")]
+            {
+                // Centre the system's buttons in Station's 40px title bar.
+                builder = builder
+                    .title_bar_style(tauri::TitleBarStyle::Overlay)
+                    .hidden_title(true)
+                    .traffic_light_position(tauri::LogicalPosition::new(14.0, 20.0))
+                    .allow_link_preview(false);
+            }
+            if has_profile {
+                builder = isolate(builder, &identifier, app.path().app_local_data_dir()?);
+            }
             if let Some(icon) = app.default_window_icon().cloned() {
                 builder = builder.icon(icon)?;
             }
 
-            builder.build()?;
+            let window = builder.build()?;
+            window.clone().on_window_event(move |event| {
+                if matches!(event, WindowEvent::Resized(_)) {
+                    sync_fullscreen(&window);
+                }
+            });
             Ok(())
         })
         .run(context)
         .context("failed to run Snowblocks Tauri application")
+}
+
+/// The title bar leaves room for the window's own buttons, which macOS hides
+/// in full screen.
+fn sync_fullscreen(window: &WebviewWindow) {
+    if !cfg!(target_os = "macos") {
+        return;
+    }
+    let full = window.is_fullscreen().unwrap_or_default();
+    let _ = window.eval(format!(
+        "document.documentElement.toggleAttribute('data-fullscreen', {full})"
+    ));
+}
+
+type Builder<'a> = WebviewWindowBuilder<'a, tauri::Wry, tauri::App>;
+
+/// `WKWebView` names its store by UUID. Linux uses a directory.
+fn isolate<'a>(builder: Builder<'a>, identifier: &str, dir: std::path::PathBuf) -> Builder<'a> {
+    if cfg!(target_os = "macos") {
+        builder.profile_identifier(profile_store(identifier))
+    } else {
+        builder.data_directory(dir)
+    }
+}
+
+/// A stable UUID for one test profile's webview storage.
+#[must_use]
+pub fn profile_store(identifier: &str) -> [u8; 16] {
+    use sha2::{Digest, Sha256};
+    let digest = Sha256::digest(identifier.as_bytes());
+    let mut id = [0; 16];
+    id.copy_from_slice(&digest[..16]);
+    id
 }

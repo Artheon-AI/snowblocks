@@ -18,5 +18,25 @@ fn main() {
         process::exit(1);
     }
 
-    tauri_build::build();
+    let commands = tauri_build::AppManifest::new().commands(&[
+        "connection",
+        "connect",
+        "request",
+        "open_instance",
+        "begin_sign_in",
+        "reopen_sign_in",
+        "cancel_sign_in",
+        "finish_sign_in",
+    ]);
+    let attributes = tauri_build::Attributes::new().app_manifest(commands);
+    if let Err(error) = tauri_build::try_build(attributes) {
+        #[expect(
+            clippy::print_stderr,
+            reason = "build script reports an invalid app manifest directly to Cargo stderr"
+        )]
+        {
+            eprintln!("error: {error:#}");
+        }
+        process::exit(1);
+    }
 }

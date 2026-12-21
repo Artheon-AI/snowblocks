@@ -3,7 +3,7 @@ use std::fs;
 use std::path::Path;
 
 use serde_json::Value;
-use snowblocks_desktop::{DesktopConfig, is_allowed_webview_navigation};
+use snowblocks_desktop::{DesktopConfig, is_allowed_webview_navigation, is_external_page};
 use tauri::Url;
 
 fn config_from(
@@ -20,17 +20,23 @@ fn config_from(
 fn desktop_config_resolves_default_and_non_default_loopback_targets() {
     let defaults = config_from(&[]).expect("default loopback desktop config should succeed");
     assert_eq!(defaults.api_base_url(), "http://127.0.0.1:3001");
-    assert_eq!(defaults.connect_origin(), "http://127.0.0.1:3001");
+
+    assert!(
+        defaults.preset().is_none(),
+        "without a setting the person chooses the instance"
+    );
 
     let custom_port = config_from(&[("SNOWBLOCKS_PORT", "3101")])
         .expect("non-default loopback port should succeed");
     assert_eq!(custom_port.api_base_url(), "http://127.0.0.1:3101");
-    assert_eq!(custom_port.connect_origin(), "http://127.0.0.1:3101");
 
     let explicit_url = config_from(&[("SNOWBLOCKS_API_URL", "http://localhost:4242/custom/")])
         .expect("explicit localhost API URL should succeed");
     assert_eq!(explicit_url.api_base_url(), "http://localhost:4242/custom");
-    assert_eq!(explicit_url.connect_origin(), "http://localhost:4242");
+    assert_eq!(
+        explicit_url.preset().expect("operator target").to_string(),
+        "http://localhost:4242/custom"
+    );
 }
 
 #[test]
@@ -66,60 +72,46 @@ fn desktop_config_rejects_invalid_and_non_loopback_targets() {
 }
 
 #[test]
-fn desktop_csp_constrains_connect_src_to_configured_origin_without_wildcards() {
-    let config = config_from(&[("SNOWBLOCKS_PORT", "3199")]).expect("custom port config");
-    let csp = config.build_csp();
+fn test_profiles_keep_their_own_storage_and_credentials() {
+    let usual = config_from(&[]).expect("config");
+    assert_eq!(usual.identifier("ai.example"), "ai.example");
+    let profile = config_from(&[("SNOWBLOCKS_DESKTOP_PROFILE", "trial1")]).expect("profile");
+    assert_eq!(profile.identifier("ai.example"), "ai.example.trial1");
+    for invalid in ["", "../x", "Upper", "a b", &"x".repeat(33)] {
+        assert!(config_from(&[("SNOWBLOCKS_DESKTOP_PROFILE", invalid)]).is_err());
+    }
+}
 
-    assert!(csp.contains("default-src 'none'"), "unexpected CSP: {csp}");
-    assert!(csp.contains("script-src 'self'"), "unexpected CSP: {csp}");
-    assert!(csp.contains("style-src 'self'"), "unexpected CSP: {csp}");
-    assert!(
-        csp.contains("connect-src 'self' http://127.0.0.1:3199"),
-        "CSP must allow the configured non-default loopback origin: {csp}"
-    );
-    assert!(
-        !csp.contains("3001"),
-        "CSP for non-default port must not retain the default port: {csp}"
-    );
-    assert!(
-        !csp.contains('*'),
-        "CSP must not contain wildcard origins or ports: {csp}"
-    );
-    assert!(
-        !csp.contains("unsafe-eval") && !csp.contains("unsafe-inline"),
-        "CSP must not enable unsafe-eval or unsafe-inline: {csp}"
+#[test]
+fn init_script_names_only_the_platform() {
+    assert_eq!(
+        DesktopConfig::init_script(),
+        format!(
+            "Object.defineProperty(globalThis, \"__SNOWBLOCKS_DESKTOP__\", {{ value: \"{}\", writable: false, configurable: false }});",
+            if cfg!(target_os = "macos") {
+                "macos"
+            } else {
+                "linux"
+            }
+        )
     );
 }
 
 #[test]
-fn runtime_target_init_script_passes_only_resolved_url_without_secrets() {
-    let config = config_from(&[
-        ("SNOWBLOCKS_PORT", "3155"),
-        ("SECRET_API_KEY", "super-secret-do-not-expose"),
-        ("RUST_LOG", "debug"),
-    ])
-    .expect("custom port config");
-
-    let script = config
-        .runtime_target_init_script()
-        .expect("render init script");
-
-    assert!(
-        script.contains("http://127.0.0.1:3155"),
-        "init script must inject resolved loopback URL: {script}"
-    );
-    assert!(
-        script.contains("__SNOWBLOCKS_RUNTIME_TARGET__"),
-        "init script must target __SNOWBLOCKS_RUNTIME_TARGET__: {script}"
-    );
-    assert!(
-        !script.contains("super-secret-do-not-expose") && !script.contains("SECRET_API_KEY"),
-        "init script must never include unrelated env vars or secrets: {script}"
-    );
-    assert!(
-        !script.contains("RUST_LOG"),
-        "init script must never leak raw process env vars: {script}"
-    );
+fn only_web_links_leave_for_the_system_browser() {
+    for (link, external) in [
+        ("https://example.com/path?q=1", true),
+        ("http://127.0.0.1:5173/", true),
+        ("https://user:private@example.com/", false),
+        ("http://tauri.localhost/", false),
+        ("tauri://localhost/", false),
+        ("file:///etc/passwd", false),
+        ("javascript:alert(1)", false),
+        ("x-apple.systempreferences:", false),
+    ] {
+        let parsed = Url::parse(link).expect("valid URL");
+        assert_eq!(is_external_page(&parsed), external, "{link}");
+    }
 }
 
 #[test]
@@ -141,6 +133,8 @@ fn webview_navigation_guard_allows_only_tauri_app_origins() {
         "https://example.com/",
         "http://127.0.0.1:3001/api/health",
         "http://localhost:5173/",
+        "https://tauri.localhost:444/",
+        "https://tauri.localhost.example.com/",
         "file:///etc/passwd",
         "javascript:alert(1)",
     ] {
@@ -170,9 +164,11 @@ fn tauri_manifest_and_capabilities_stay_minimal_and_reuse_shared_web_build() {
     let static_csp = tauri_conf["app"]["security"]["csp"]
         .as_str()
         .expect("static CSP must be a string");
-    assert!(static_csp.contains("default-src 'none'"));
-    assert!(static_csp.contains("connect-src 'self' http://127.0.0.1:3001"));
-    assert!(!static_csp.contains('*'));
+    // The webview reaches the host's commands and nothing on any network.
+    assert_eq!(
+        static_csp,
+        "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self' ipc: http://ipc.localhost; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'"
+    );
 
     let capability_raw = fs::read_to_string(manifest_dir.join("capabilities/default.json"))
         .expect("read capabilities/default.json");
@@ -180,5 +176,20 @@ fn tauri_manifest_and_capabilities_stay_minimal_and_reuse_shared_web_build() {
         serde_json::from_str(&capability_raw).expect("parse capabilities/default.json");
 
     assert_eq!(capability["windows"], serde_json::json!(["main"]));
-    assert_eq!(capability["permissions"], serde_json::json!([]));
+    assert!(capability.get("remote").is_none());
+    assert_eq!(
+        capability["permissions"],
+        serde_json::json!([
+            "allow-connection",
+            "allow-connect",
+            "allow-request",
+            "allow-open-instance",
+            "allow-begin-sign-in",
+            "allow-reopen-sign-in",
+            "allow-cancel-sign-in",
+            "allow-finish-sign-in",
+            "core:window:allow-start-dragging",
+            "core:window:allow-internal-toggle-maximize"
+        ])
+    );
 }

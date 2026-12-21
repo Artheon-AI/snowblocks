@@ -54,6 +54,7 @@ async function launch(
       ...process.env,
       SNOWBLOCKS_HOST: "127.0.0.1",
       SNOWBLOCKS_PORT: String(apiPort),
+      SNOWBLOCKS_WEB_PORT: "5173",
       SNOWBLOCKS_DATABASE_SOCKET: database.socket,
     },
     stdio: "pipe",
@@ -526,6 +527,161 @@ async function checkGuards(database: Postgres) {
   sessionCookie(await post(url, "sign-in", member));
   assert.equal((await post(url, "sessions", otherActor, second)).status, 200);
   await running.stop();
+}
+
+function native(url: string, operation: string, body: unknown, token = "", extra = {}) {
+  return fetch(url + "/api/" + operation, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      ...(token && { authorization: "Bearer " + token }),
+      ...extra,
+    },
+    body: JSON.stringify(body),
+  });
+}
+
+async function checkClientAuthorization(database: Postgres, other: string) {
+  const running = await launch(database);
+  const { url } = running;
+  const instance_id = await identity(url);
+  const metadata = await fetch(url + "/api/client-authorization");
+  assert.equal(metadata.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await metadata.json(), {
+    instance_id,
+    authorize_url: "http://127.0.0.1:5173/authorize",
+  });
+  const credentials = { instance_id, username: "aspen", password: "synthetic aspen password" };
+  const cookie = sessionCookie(
+    await claim(url, { ...credentials, code: issueCode(database, "client") }),
+  );
+  const actor = await currentActor(url, cookie);
+  // The digest is a fixed literal for this verifier, computed outside Snowblocks.
+  const verifier = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
+  const challenge = "2a8abfa8cb9906290437854193ca6bca41d4d4e26d1d454bd66a35158095e737";
+  const approval = { actor, challenge, port: 49321 };
+  const approve = (changes = {}, proof = cookie, origin = url) =>
+    post(url, "client-authorization/approve", { ...approval, ...changes }, proof, origin);
+  async function grant(proof = cookie) {
+    const response = await approve({}, proof);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    const { code } = (await response.json()) as { code: string };
+    assert.match(code, /^[0-9a-f]{32}$/);
+    return code;
+  }
+  const exchange = (code: string, changes = {}, extra = {}) =>
+    native(
+      url,
+      "client-authorization/exchange",
+      { instance_id, code, verifier, port: 49321, ...changes },
+      "",
+      { "user-agent": "Snowblocks/0.1.0 (Macintosh)", ...extra },
+    );
+  for (const [changes, status] of [
+    [{ challenge: "short" }, 400],
+    [{ port: 80 }, 400],
+    [{ port: 70000 }, 400],
+    [{ actor: { ...actor, instance_id: crypto.randomUUID() } }, 401],
+    [{ actor: { ...actor, account_id: crypto.randomUUID() } }, 401],
+  ] as const)
+    assert.equal((await approve(changes)).status, status);
+  assert.equal((await approve({}, "")).status, 401);
+  assert.equal((await approve({}, cookie, "http://127.0.0.1:49321")).status, 400);
+
+  // A page can never collect the credential, even on the instance's own origin.
+  const code = await grant();
+  for (const extra of [{ origin: url }, { "sec-fetch-site": "same-origin" }])
+    assert.equal((await exchange(code, {}, extra)).status, 400);
+  const elsewhere = (await (await fetch(other + "/api/readiness")).json()) as {
+    instance_id: string;
+  };
+  assert.notEqual(elsewhere.instance_id, instance_id);
+  assert.equal((await exchange(code, { instance_id: elsewhere.instance_id })).status, 403);
+  assert.equal(
+    (
+      await native(other, "client-authorization/exchange", {
+        instance_id: elsewhere.instance_id,
+        code,
+        verifier,
+        port: 49321,
+      })
+    ).status,
+    403,
+  );
+  const issued = await exchange(code);
+  assert.equal(issued.status, 200);
+  assert.equal(issued.headers.get("cache-control"), "no-store");
+  assert(!issued.headers.has("set-cookie"));
+  const session = (await issued.json()) as { token: string };
+  assert.deepEqual(session, { instance_id, token: session.token });
+  const { token } = session;
+  assert.match(token, /^[0-9a-f]{32}$/);
+  assert.equal((await exchange(code)).status, 403);
+
+  // Any wrong binding spends the code. Expiry and replacement end it too.
+  for (const changes of [{ verifier: verifier.replace("0", "1") }, { port: 49322 }]) {
+    const attempt = await grant();
+    assert.equal((await exchange(attempt, changes)).status, 403);
+    assert.equal((await exchange(attempt)).status, 403);
+  }
+  const expired = await grant();
+  database.sql("UPDATE client_grants SET expires_at=now()");
+  assert.equal((await exchange(expired)).status, 403);
+  const replaced = await grant();
+  const racing = await grant();
+  assert.equal((await exchange(replaced)).status, 403);
+  const race = await Promise.all([exchange(racing), exchange(racing)]);
+  assert.deepEqual(
+    race.map((r) => r.status).sort((a, b) => a - b),
+    [200, 403],
+  );
+  const extra = ((await race.find((r) => r.ok)!.json()) as { token: string }).token;
+
+  // The native session reads the same account and is revoked on its own.
+  const ready = (await (
+    await fetch(url + "/api/readiness", { headers: { authorization: "Bearer " + token } })
+  ).json()) as { account_id: string };
+  assert.equal(ready.account_id, actor.account_id);
+  assert.equal((await native(url, "sessions", actor, "invalid")).status, 401);
+  assert.equal(
+    (await native(url, "sessions", actor, "invalid", { cookie })).status,
+    401,
+    "A cookie must not rescue a rejected native credential",
+  );
+  const sessions = (await (await native(url, "sessions", actor, token)).json()) as Session[];
+  assert.equal(sessions.length, 3);
+  const mine = sessions.find((s) => s.current)!;
+  assert.equal(mine.device, "Snowblocks desktop on Mac");
+  const revoke = { actor, session_id: mine.id };
+  assert.equal((await post(url, "sessions/revoke", revoke, cookie)).status, 204);
+  assert.equal((await native(url, "sessions", actor, token)).status, 401);
+  assert.equal((await native(url, "sessions", actor, extra)).status, 200);
+
+  // Signing out the approving browser or recovering the account voids a live code.
+  const second = sessionCookie(await post(url, "sign-in", credentials));
+  const orphaned = await grant(second);
+  const list = (await (await post(url, "sessions", actor, second)).json()) as Session[];
+  assert.equal(
+    (
+      await post(
+        url,
+        "sessions/revoke",
+        { actor, session_id: list.find((s) => s.current)!.id },
+        second,
+      )
+    ).status,
+    204,
+  );
+  assert.equal((await exchange(orphaned)).status, 403);
+  const recovered = await grant();
+  assert.equal(recover(database.socket, "aspen", "another synthetic password"), 0);
+  assert.equal((await exchange(recovered)).status, 403);
+  assert.equal((await native(url, "sessions", actor, extra)).status, 401);
+  await running.stop();
+  const logs = running.logs() + readFileSync(path.join(database.socket, "data/server.log"), "utf8");
+  for (const value of [token, extra, code, verifier, challenge, credentials.password])
+    assert(!logs.includes(value), "Private authorization data in diagnostics");
 }
 
 type Workspace = { workspace_id: string; name: string; role: string };
@@ -1577,6 +1733,8 @@ try {
   a.reset();
   await claimThroughApi(a, replacement.url);
   await checkRecovery(a, b, replacement.url);
+  a.reset();
+  await checkClientAuthorization(a, replacement.url);
   a.reset();
   await checkGuards(a);
   if (browser) {

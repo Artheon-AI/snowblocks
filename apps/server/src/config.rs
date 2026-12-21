@@ -11,6 +11,7 @@ pub struct ServerConfig {
     addr: SocketAddr,
     pub(crate) database_socket: Option<std::path::PathBuf>,
     pub(crate) allowed_origins: Vec<HeaderValue>,
+    pub(crate) web_origin: String,
 }
 
 impl ServerConfig {
@@ -37,12 +38,12 @@ impl ServerConfig {
             .map(|value| port("SNOWBLOCKS_WEB_PORT", &value))
             .transpose()?
             .unwrap_or(DEFAULT_WEB_PORT);
+        let suffix = if web_port == 80 {
+            String::new()
+        } else {
+            format!(":{web_port}")
+        };
         let origins = get("SNOWBLOCKS_ALLOWED_ORIGINS").unwrap_or_else(|| {
-            let suffix = if web_port == 80 {
-                String::new()
-            } else {
-                format!(":{web_port}")
-            };
             format!(
                 "http://127.0.0.1{suffix},http://localhost{suffix},{}",
                 TAURI_ORIGINS.join(",")
@@ -66,6 +67,7 @@ impl ServerConfig {
             addr,
             database_socket: get("SNOWBLOCKS_DATABASE_SOCKET").map(Into::into),
             allowed_origins,
+            web_origin: format!("http://127.0.0.1{suffix}"),
         })
     }
 

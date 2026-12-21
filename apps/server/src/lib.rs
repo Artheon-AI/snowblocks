@@ -1,5 +1,6 @@
 mod accounts;
 mod api;
+mod clients;
 mod config;
 mod instance;
 mod sessions;
@@ -142,6 +143,19 @@ pub fn router(config: &ServerConfig) -> Router {
             "/api/workspaces/{workspace_id}/open",
             axum::routing::post(api::open_workspace),
         )
+        .route(
+            "/api/client-authorization",
+            get(api::get_client_authorization),
+        )
+        .route(
+            "/api/client-authorization/approve",
+            axum::routing::post(api::approve_client),
+        )
+        .route(
+            "/api/client-authorization/exchange",
+            axum::routing::post(api::exchange_client_code),
+        )
+        .layer(axum::Extension(api::WebOrigin(config.web_origin.clone())))
         .layer(axum::extract::DefaultBodyLimit::max(8192))
         .with_state(instance)
         .layer(middleware)

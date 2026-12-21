@@ -20,6 +20,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/client-authorization": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getClientAuthorization"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/client-authorization/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["approveClient"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/client-authorization/exchange": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["exchangeClientCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -156,6 +204,16 @@ export interface components {
             account_id: string;
             instance_id: string;
         };
+        ApproveClient: {
+            actor: components["schemas"]["AccountContext"];
+            /** @description SHA-256 of the client's verifier in lowercase hexadecimal. */
+            challenge: string;
+            /**
+             * Format: int32
+             * @description The client's temporary listener on 127.0.0.1.
+             */
+            port: number;
+        };
         Claim: {
             code: string;
             email?: string | null;
@@ -185,6 +243,18 @@ export interface components {
             /** @enum {string} */
             error: "unavailable";
         };
+        /** @description Where this instance asks a signed-in person to approve a native client. */
+        ClientAuthorization: {
+            authorize_url: string;
+            instance_id: string;
+        };
+        ClientCode: {
+            code: string;
+        };
+        ClientSession: {
+            instance_id: string;
+            token: string;
+        };
         CreateWorkspace: {
             actor: components["schemas"]["AccountContext"];
             creation_id: string;
@@ -194,6 +264,13 @@ export interface components {
         Directory: {
             can_create: boolean;
             workspaces: components["schemas"]["Workspace"][];
+        };
+        ExchangeClientCode: {
+            code: string;
+            instance_id: string;
+            /** Format: int32 */
+            port: number;
+            verifier: string;
         };
         Failure: {
             /** @enum {string} */
@@ -360,6 +437,128 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClaimError"];
+                };
+            };
+        };
+    };
+    getClientAuthorization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientAuthorization"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    approveClient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproveClient"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientCode"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    exchangeClientCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExchangeClientCode"];
+            };
+        };
+        responses: {
+            /** @description Session for the native client that started the request. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientSession"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
                 };
             };
         };

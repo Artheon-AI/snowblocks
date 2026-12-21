@@ -1,4 +1,7 @@
 use crate::accounts::{self, Claim, ClaimError, Readiness};
+use crate::clients::{
+    self, ApproveClient, ClientAuthorization, ClientCode, ClientSession, ExchangeClientCode,
+};
 use crate::instance::Instance;
 use crate::sessions::{self, AccountContext, Failure, Revoke, Session, SignIn};
 use crate::workspaces::{self, CreateWorkspace, Directory, Role, Workspace, WorkspaceContext};
@@ -47,6 +50,17 @@ fn session_name(instance: &Instance) -> String {
 }
 
 fn session_token<'a>(instance: &Instance, headers: &'a HeaderMap) -> Option<&'a str> {
+    // Browsers send cookies and native clients send a bearer token. Never fall
+    // back from a rejected native credential to a cookie.
+    if let Some(value) = headers.get(header::AUTHORIZATION) {
+        return Some(
+            value
+                .to_str()
+                .ok()
+                .and_then(|v| v.strip_prefix("Bearer "))
+                .unwrap_or_default(),
+        );
+    }
     let name = session_name(instance);
     headers
         .get_all(header::COOKIE)
@@ -190,6 +204,7 @@ fn device(headers: &HeaderMap) -> String {
         .and_then(|v| v.to_str().ok())
         .unwrap_or_default();
     let browser = [
+        ("Snowblocks/", "Snowblocks desktop"),
         ("Edg/", "Edge"),
         ("Firefox/", "Firefox"),
         ("FxiOS/", "Firefox"),
@@ -433,6 +448,95 @@ pub async fn revoke_session(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
+#[derive(Clone)]
+pub(crate) struct WebOrigin(pub(crate) String);
+
+#[utoipa::path(
+    get,
+    path = "/api/client-authorization",
+    operation_id = "getClientAuthorization",
+    tag = "clients",
+    responses(
+        (status = 200, body = ClientAuthorization),
+        (status = 503, body = Failure)
+    )
+)]
+pub async fn get_client_authorization(
+    State(database): State<crate::instance::Database>,
+    axum::Extension(WebOrigin(origin)): axum::Extension<WebOrigin>,
+) -> impl IntoResponse {
+    let result = database
+        .acquire()
+        .await
+        .map(|instance| {
+            Json(ClientAuthorization {
+                instance_id: instance.id.clone(),
+                authorize_url: format!("{origin}/authorize"),
+            })
+        })
+        .ok_or(Failure::Unavailable);
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/client-authorization/approve",
+    operation_id = "approveClient",
+    tag = "clients",
+    request_body = ApproveClient,
+    responses(
+        (status = 200, body = ClientCode),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+pub async fn approve_client(
+    State(database): State<crate::instance::Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(database.acquire().await, &headers, &body)?;
+        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        clients::approve(&instance, input, token).await.map(Json)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/client-authorization/exchange",
+    operation_id = "exchangeClientCode",
+    tag = "clients",
+    request_body = ExchangeClientCode,
+    responses(
+        (status = 200, description = "Session for the native client that started the request.", body = ClientSession),
+        (status = 400, body = Failure),
+        (status = 403, body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+pub async fn exchange_client_code(
+    State(database): State<crate::instance::Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        // Browsers always identify themselves here. Keep the credential out of pages.
+        if headers.contains_key(header::ORIGIN) || headers.contains_key("sec-fetch-site") {
+            return Err(Failure::InvalidRequest);
+        }
+        let (instance, input) = request(database.acquire().await, &headers, &body)?;
+        clients::exchange(&instance, input, &device(&headers))
+            .await
+            .map(Json)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
 #[derive(OpenApi)]
 #[openapi(
     info(
@@ -449,7 +553,10 @@ pub async fn revoke_session(
         revoke_session,
         create_workspace,
         open_workspace,
-        list_workspaces
+        list_workspaces,
+        get_client_authorization,
+        approve_client,
+        exchange_client_code
     ),
     components(schemas(
         HealthResponse,
@@ -466,7 +573,12 @@ pub async fn revoke_session(
         Session,
         Directory,
         Role,
-        Workspace
+        Workspace,
+        ClientAuthorization,
+        ApproveClient,
+        ClientCode,
+        ExchangeClientCode,
+        ClientSession
     ))
 )]
 struct ApiDoc;

@@ -83,6 +83,147 @@
         }
       }
     },
+    "/api/client-authorization": {
+      "get": {
+        "tags": [
+          "clients"
+        ],
+        "operationId": "getClientAuthorization",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientAuthorization"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/client-authorization/approve": {
+      "post": {
+        "tags": [
+          "clients"
+        ],
+        "operationId": "approveClient",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveClient"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientCode"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/client-authorization/exchange": {
+      "post": {
+        "tags": [
+          "clients"
+        ],
+        "operationId": "exchangeClientCode",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExchangeClientCode"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Session for the native client that started the request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/health": {
       "get": {
         "tags": [
@@ -543,6 +684,30 @@
         },
         "additionalProperties": false
       },
+      "ApproveClient": {
+        "type": "object",
+        "required": [
+          "actor",
+          "challenge",
+          "port"
+        ],
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/AccountContext"
+          },
+          "challenge": {
+            "type": "string",
+            "description": "SHA-256 of the client's verifier in lowercase hexadecimal."
+          },
+          "port": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The client's temporary listener on 127.0.0.1.",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
       "Claim": {
         "type": "object",
         "required": [
@@ -675,6 +840,48 @@
           }
         ]
       },
+      "ClientAuthorization": {
+        "type": "object",
+        "description": "Where this instance asks a signed-in person to approve a native client.",
+        "required": [
+          "instance_id",
+          "authorize_url"
+        ],
+        "properties": {
+          "authorize_url": {
+            "type": "string"
+          },
+          "instance_id": {
+            "type": "string"
+          }
+        }
+      },
+      "ClientCode": {
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          }
+        }
+      },
+      "ClientSession": {
+        "type": "object",
+        "required": [
+          "instance_id",
+          "token"
+        ],
+        "properties": {
+          "instance_id": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          }
+        }
+      },
       "CreateWorkspace": {
         "type": "object",
         "required": [
@@ -716,6 +923,32 @@
             }
           }
         }
+      },
+      "ExchangeClientCode": {
+        "type": "object",
+        "required": [
+          "instance_id",
+          "code",
+          "verifier",
+          "port"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "instance_id": {
+            "type": "string"
+          },
+          "port": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "verifier": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "Failure": {
         "oneOf": [

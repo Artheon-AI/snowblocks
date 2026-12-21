@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { availableParallelism } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -1602,55 +1603,15 @@ async function retry(page: Page, message: string) {
   assert.equal(await page.locator(":focus-visible").textContent(), "Retry");
 }
 
-const browser = process.argv.includes("--browser") ? await chromium.launch() : undefined;
-const a = Postgres.disposable();
-const b = Postgres.disposable();
-const local = Postgres.local();
+const mode = process.argv.includes("--browser")
+  ? "browser"
+  : process.argv.includes("--webkit")
+    ? "webkit"
+    : "api";
+const only = process.argv.find((argument) => argument.startsWith("--only="))?.slice(7);
 
-function cleanupDatabases() {
-  for (const db of [a, b, local]) {
-    db.close();
-    assert(!existsSync(db.socket));
-  }
-}
-
-// PostgreSQL runs outside the foreground process group.
-for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
-  process.once(signal, () => {
-    for (const child of servers) child.kill();
-    cleanupDatabases();
-    process.exit(1);
-  });
-}
-
-try {
-  assert.throws(() => local.reset(), /persistent/);
-  a.start();
+async function recovery(a: Postgres, b: Postgres, browser?: Browser) {
   b.start();
-  if (process.argv.includes("--webkit")) {
-    const engine = await webkit.launch();
-    try {
-      await checkBrowserCookies(a, engine);
-    } finally {
-      await engine.close();
-    }
-    a.reset();
-  }
-  if (browser) {
-    await checkBrowserCookies(a, browser);
-    a.reset();
-  }
-  if (browser)
-    for (const width of [320, 430]) {
-      await browserWorkspaces(a, browser, width);
-      a.reset();
-    }
-  if (browser) {
-    await browserTeam(a, browser);
-    a.reset();
-    await browserBlocks(a, browser);
-    a.reset();
-  }
   const original = await launch(a);
   const other = await launch(b);
   const first = await identity(original.url);
@@ -1734,39 +1695,7 @@ try {
   assert.equal((await fetch(recovered.url + "/api/readiness")).status, 503);
   await next.stop();
   await recovered.stop();
-  a.reset();
-  await migrateAccount(a);
-  a.reset();
-  const businesses = await setupBusinesses(a);
-  a.sql(readFileSync("apps/server/tests/fixtures/team.sql", "utf8"));
-  await checkIndependentBusiness(b, other.url, businesses);
   await other.stop();
-  b.reset();
-  const replacement = await launch(b);
-  await checkMemberships(a, businesses);
-  await businesses.server.stop();
-  a.reset();
-  await checkTeam(a);
-  a.reset();
-  await upgradeTeam(a);
-  a.reset();
-  await checkBlocks(a);
-  a.reset();
-  await claimThroughApi(a, replacement.url);
-  await checkRecovery(a, b, replacement.url);
-  a.reset();
-  await checkClientAuthorization(a, replacement.url);
-  a.reset();
-  await checkGuards(a);
-  if (browser) {
-    a.reset();
-    await checkBrowserApproval(a, browser);
-    a.reset();
-    await claimThroughBrowser(a, browser);
-    a.reset();
-    await browserSessions(a, browser);
-  }
-  await replacement.stop();
   b.sql("UPDATE schema_migrations SET script = 'synthetic mismatch' WHERE version = 1");
   const incompatible = await launch(b);
   const mismatch = await fetch(incompatible.url + "/api/readiness");
@@ -1786,13 +1715,136 @@ try {
     assert.match(broken.logs(), reason);
     await broken.stop();
   }
-} finally {
-  await Promise.all([...servers].map(stop));
-  await browser?.close();
-  await Promise.all(previews.map((server) => server.close()));
-  cleanupDatabases();
 }
 
-console.log(
-  `Instance checks passed (${browser ? "API and Chromium" : process.argv.includes("--webkit") ? "API and WebKit" : "API"}). Isolation, migration recovery, private setup, concurrent claims, sign-in, isolated revocation, administrator recovery, expiry, attempt limits, workspace retries, membership isolation, team roles and removal, retry-safe blocks in commit order, and cleanup verified.`,
-);
+type Journey = (a: Postgres, b: Postgres, browser: Browser) => Promise<void>;
+
+/** Independent journeys, slowest first. Each has its own process and an empty, running `a`. */
+const browserJourneys: Record<string, Journey> = {
+  "sign-in-browser": async (a, _, browser) => {
+    await checkBrowserApproval(a, browser);
+    a.reset();
+    await claimThroughBrowser(a, browser);
+    a.reset();
+    await browserSessions(a, browser);
+  },
+  "workspaces-320": (a, _, browser) => browserWorkspaces(a, browser, 320),
+  "workspaces-430": (a, _, browser) => browserWorkspaces(a, browser, 430),
+  "team-browser": (a, _, browser) => browserTeam(a, browser),
+  "blocks-browser": (a, _, browser) => browserBlocks(a, browser),
+};
+const journeys: Record<string, Journey> = {
+  ...(mode === "browser" ? browserJourneys : {}),
+  "sign-in": async (a, b) => {
+    b.start();
+    const other = await launch(b);
+    await claimThroughApi(a, other.url);
+    await checkRecovery(a, b, other.url);
+    a.reset();
+    await checkClientAuthorization(a, other.url);
+    a.reset();
+    await checkGuards(a);
+    await other.stop();
+  },
+  recovery: (a, b, browser) => recovery(a, b, mode === "browser" ? browser : undefined),
+  memberships: async (a, b) => {
+    b.start();
+    await migrateAccount(a);
+    a.reset();
+    const businesses = await setupBusinesses(a);
+    a.sql(readFileSync("apps/server/tests/fixtures/team.sql", "utf8"));
+    const other = await launch(b);
+    await checkIndependentBusiness(b, other.url, businesses);
+    await other.stop();
+    await checkMemberships(a, businesses);
+    await businesses.server.stop();
+  },
+  team: async (a) => {
+    await checkTeam(a);
+    a.reset();
+    await upgradeTeam(a);
+  },
+  blocks: (a) => checkBlocks(a),
+  ...(mode === "api" ? {} : { cookies: (a, _, browser) => checkBrowserCookies(a, browser) }),
+};
+
+async function runJourney(name: string) {
+  const journey = journeys[name];
+  assert(journey, `Choose one of ${Object.keys(journeys).join(", ")}`);
+  const a = Postgres.disposable();
+  const b = Postgres.disposable();
+  const local = Postgres.local();
+  function cleanupDatabases() {
+    for (const db of [a, b, local]) {
+      db.close();
+      assert(!existsSync(db.socket));
+    }
+  }
+  // PostgreSQL runs outside the foreground process group.
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
+    process.once(signal, () => {
+      for (const child of servers) child.kill();
+      cleanupDatabases();
+      process.exit(1);
+    });
+  }
+  let browser: Browser | undefined;
+  try {
+    assert.throws(() => local.reset(), /persistent/);
+    if (mode !== "api") browser = await (mode === "webkit" ? webkit : chromium).launch();
+    a.start();
+    await journey(a, b, browser as Browser);
+  } finally {
+    await Promise.all([...servers].map(stop));
+    await browser?.close();
+    await Promise.all(previews.map((server) => server.close()));
+    cleanupDatabases();
+  }
+}
+
+/** Run every journey, a few at a time, and show the output of any that fail. */
+async function runAll() {
+  const waiting = Object.keys(journeys);
+  const running = new Set<ReturnType<typeof spawn>>();
+  const failed: string[] = [];
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
+    process.once(signal, () => {
+      waiting.length = 0;
+      failed.push(signal);
+      for (const child of running) child.kill(signal);
+    });
+  async function next() {
+    for (let name = waiting.shift(); name; name = waiting.shift()) {
+      const started = performance.now();
+      const child = spawn(
+        process.execPath,
+        [process.argv[1]!, ...process.argv.slice(2), `--only=${name}`],
+        { stdio: ["ignore", "pipe", "pipe"] },
+      );
+      running.add(child);
+      let output = "";
+      for (const stream of [child.stdout, child.stderr])
+        stream.setEncoding("utf8").on("data", (text: string) => (output += text));
+      const [code] = (await once(child, "close")) as [number | null];
+      running.delete(child);
+      const seconds = Math.round((performance.now() - started) / 1000);
+      console.log(`${code === 0 ? "passed" : "FAILED"} ${name} in ${seconds}s`);
+      if (code !== 0) {
+        failed.push(name);
+        console.log(output);
+      }
+    }
+  }
+  // macOS allows 32 PostgreSQL servers at once by default. A journey uses one or two.
+  const lanes = Math.min(5, Math.max(2, Math.floor(availableParallelism() / 3)));
+  await Promise.all(Array.from({ length: lanes }, next));
+  assert(!failed.length, `Failed: ${failed.join(", ")}. Repeat one with --only=NAME.`);
+}
+
+if (only) await runJourney(only);
+else {
+  await runAll();
+  console.log(
+    `Instance checks passed (${{ api: "API", browser: "API and Chromium", webkit: "API and WebKit" }[mode]}). Isolation, migration recovery, private setup, concurrent claims, sign-in, isolated revocation, administrator recovery, expiry, attempt limits, workspace retries, membership isolation, team roles and removal, retry-safe blocks in commit order, and cleanup verified.`,
+  );
+}

@@ -7,6 +7,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 
+import { ClaimForm } from "@/components/claim-form";
 import { Button } from "@/components/ui/button";
 
 export type InstanceStatusScreenProps = {
@@ -41,35 +42,49 @@ export function InstanceStatusScreen({ apiBaseUrl, apiClient }: InstanceStatusSc
     networkMode: "always",
   });
   const checking = query.isFetching || query.isPending;
-  const ready = query.data?.status === "setup_required";
-  const failed = query.isError || !ready;
+  const state = checking || query.isError ? null : query.data;
+  const failed = !state || state.status === "needs_attention";
 
   return (
     <main className="flex min-h-dvh bg-panel sm:bg-frame sm:p-(--inset)">
-      <div className="flex flex-1 items-center justify-center px-6 py-10 sm:surface-panel sm:rounded-panel">
-        <section className="flex w-full max-w-sm flex-col gap-5" aria-labelledby="status-title">
-          <header className="flex flex-col gap-1">
-            <h1 className="type-title text-xl" id="status-title">
-              Snowblocks
-            </h1>
-            <p className="font-mono text-xs break-all text-text-2">{apiBaseUrl}</p>
+      <div className="flex min-w-0 flex-1 items-center justify-center px-4 py-6 sm:surface-panel sm:rounded-panel">
+        <section
+          className="flex w-full min-w-0 max-w-sm flex-col gap-4"
+          aria-labelledby="status-title"
+        >
+          <header className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <h1 className="type-title text-xl" id="status-title">
+                Snowblocks
+              </h1>
+              <p className="font-mono text-xs break-all text-text-2">{apiBaseUrl}</p>
+            </div>
+            <Button
+              type="button"
+              className="max-sm:h-11"
+              variant={failed ? "default" : "ghost"}
+              onClick={() => void query.refetch()}
+              disabled={checking}
+              focusableWhenDisabled
+            >
+              <RefreshCw data-icon="inline-start" aria-hidden="true" />
+              Retry
+            </Button>
           </header>
-          <div
-            className="flex flex-col gap-2 border-y border-hair py-4"
-            role="status"
-            aria-busy={checking}
-          >
-            <p className="flex items-center gap-2 font-medium">
-              <span
-                aria-hidden="true"
-                className={`size-1.5 rounded-full ${checking ? "bg-icon" : query.isError ? "bg-mark-red" : "bg-mark-green"}`}
-              />
-              {checking
-                ? "Checking local instance"
-                : query.isError
-                  ? "Local instance unavailable"
-                  : "Server reachable"}
-            </p>
+          <div className="flex flex-col gap-2" role="status" aria-busy={checking}>
+            {failed && (
+              <p className="flex items-center gap-2 font-medium">
+                <span
+                  aria-hidden="true"
+                  className={`size-1.5 rounded-full ${checking ? "bg-icon" : query.isError ? "bg-mark-red" : "bg-mark-green"}`}
+                />
+                {checking
+                  ? "Checking local instance"
+                  : query.isError
+                    ? "Local instance unavailable"
+                    : "Server reachable"}
+              </p>
+            )}
             {checking ? (
               <div
                 aria-hidden="true"
@@ -79,7 +94,21 @@ export function InstanceStatusScreen({ apiBaseUrl, apiClient }: InstanceStatusSc
               <p role="alert" className="text-destructive">
                 {describeFailure(query.error)}
               </p>
-            ) : ready ? (
+            ) : state?.status === "resume_setup" ? (
+              <div className="surface-card flex flex-col gap-2 rounded-xl p-4">
+                <h2 className="type-title text-lg">Set up your first workspace</h2>
+                <p className="wrap-anywhere text-text-2">
+                  Signed in as <strong>{state.username}</strong>, the instance administrator.
+                </p>
+              </div>
+            ) : state?.status === "claimed" ? (
+              <div className="surface-card flex flex-col gap-2 rounded-xl p-4">
+                <h2 className="type-title text-lg">Instance already claimed</h2>
+                <p className="text-text-2">
+                  Registration is closed. Contact the instance administrator for access.
+                </p>
+              </div>
+            ) : state?.status === "setup_required" ? (
               <p className="flex items-center gap-2 font-medium">
                 <span aria-hidden="true" className="size-1.5 rounded-full bg-mark-green" />
                 Ready for first setup
@@ -98,17 +127,17 @@ export function InstanceStatusScreen({ apiBaseUrl, apiClient }: InstanceStatusSc
               </div>
             )}
           </div>
-          <Button
-            type="button"
-            className="self-start max-sm:h-9"
-            variant={failed ? "default" : "outline"}
-            onClick={() => void query.refetch()}
-            disabled={checking}
-            focusableWhenDisabled
-          >
-            <RefreshCw data-icon="inline-start" aria-hidden="true" />
-            Retry
-          </Button>
+          {state?.status === "setup_required" &&
+            (apiBaseUrl !== window.location.origin ? (
+              <p>Open the web client in your browser to set up this instance.</p>
+            ) : (
+              <ClaimForm
+                key={state.instance_id}
+                client={apiClient}
+                instanceId={state.instance_id}
+                refresh={() => void query.refetch()}
+              />
+            ))}
         </section>
       </div>
     </main>

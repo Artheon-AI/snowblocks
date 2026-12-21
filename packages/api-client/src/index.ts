@@ -219,6 +219,8 @@ export async function getHealth(options: GetHealthOptions): Promise<HealthRespon
 
 export type Readiness = components["schemas"]["Readiness"];
 
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
 export async function getReadiness({
   client,
   signal,
@@ -236,11 +238,22 @@ export async function getReadiness({
     }
     if (
       response.status === 200 &&
-      data?.status === "setup_required" &&
+      data &&
+      data.status !== "needs_attention" &&
       typeof data.instance_id === "string" &&
-      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(data.instance_id)
+      uuid.test(data.instance_id)
     ) {
-      return { status: data.status, instance_id: data.instance_id };
+      const { status, instance_id } = data;
+      if (status === "setup_required" || status === "claimed") return { status, instance_id };
+      if (
+        status === "resume_setup" &&
+        typeof data.account_id === "string" &&
+        uuid.test(data.account_id) &&
+        typeof data.username === "string" &&
+        data.username
+      ) {
+        return { status, instance_id, account_id: data.account_id, username: data.username };
+      }
     }
   }
   throw new Error("Cannot verify instance readiness.");

@@ -9,10 +9,15 @@ use tokio_postgres::{Client, Config, NoTls};
 const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/001_installation.sql"),
     include_str!("../migrations/002_single_instance.sql"),
+    include_str!("../migrations/003_accounts.sql"),
+    include_str!("../migrations/004_claim.sql"),
 ];
 
 #[derive(Clone)]
-pub(crate) struct Instance(Arc<Client>);
+pub(crate) struct Instance {
+    db: Arc<Client>,
+    pub(crate) id: String,
+}
 
 impl Instance {
     pub(crate) async fn open(socket: Option<&Path>) -> Option<Self> {
@@ -73,20 +78,18 @@ impl Instance {
             )
             .await?;
         }
-        txn.query_one("SELECT id FROM installation", &[]).await?;
+        let id = txn
+            .query_one("SELECT id::text FROM installation", &[])
+            .await?
+            .try_get(0)?;
         txn.commit().await?;
-        Ok(Self(Arc::new(client)))
+        Ok(Self {
+            db: Arc::new(client),
+            id,
+        })
     }
 
-    pub(crate) async fn identity(&self) -> Option<String> {
-        timeout(
-            Duration::from_secs(2),
-            self.0.query_one("SELECT id::text FROM installation", &[]),
-        )
-        .await
-        .ok()?
-        .ok()?
-        .try_get(0)
-        .ok()
+    pub(crate) fn db(&self) -> &Client {
+        &self.db
     }
 }

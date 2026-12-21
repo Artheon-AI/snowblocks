@@ -4,6 +4,22 @@
  */
 
 export interface paths {
+    "/api/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["claimInstance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -40,6 +56,35 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        Claim: {
+            code: string;
+            email?: string | null;
+            instance_id: string;
+            password: string;
+            username: string;
+        };
+        ClaimError: {
+            /** @enum {string} */
+            error: "invalid_request";
+        } | {
+            /** @enum {string} */
+            error: "invalid_code";
+        } | {
+            /** @enum {string} */
+            error: "invalid_username";
+        } | {
+            /** @enum {string} */
+            error: "invalid_password";
+        } | {
+            /** @enum {string} */
+            error: "invalid_email";
+        } | {
+            /** @enum {string} */
+            error: "claimed";
+        } | {
+            /** @enum {string} */
+            error: "unavailable";
+        };
         /** @description JSON payload returned by `GET /api/health`. */
         HealthResponse: {
             status: components["schemas"]["HealthStatus"];
@@ -56,6 +101,16 @@ export interface components {
             /** @enum {string} */
             status: "setup_required";
         } | {
+            instance_id: string;
+            /** @enum {string} */
+            status: "claimed";
+        } | {
+            account_id: string;
+            instance_id: string;
+            /** @enum {string} */
+            status: "resume_setup";
+            username: string;
+        } | {
             /** @enum {string} */
             status: "needs_attention";
         };
@@ -68,6 +123,73 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    claimInstance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Claim"];
+            };
+        };
+        responses: {
+            /** @description Administrator created and browser session issued. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimError"];
+                };
+            };
+            /** @description Invalid or expired setup code. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimError"];
+                };
+            };
+            /** @description Instance already claimed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimError"];
+                };
+            };
+            /** @description Check the account fields. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimError"];
+                };
+            };
+            /** @description Setup unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimError"];
+                };
+            };
+        };
+    };
     getHealth: {
         parameters: {
             query?: never;
@@ -97,7 +219,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Installation is ready for first setup. */
+            /** @description Installation and current setup session. */
             200: {
                 headers: {
                     [name: string]: unknown;

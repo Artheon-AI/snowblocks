@@ -8,6 +8,27 @@
   border: 1px solid var(--line);
   box-shadow: inset 0 1px 0 var(--hl);
 }
+/* A raised card on the panel: a recent item, a decision, a settings group. */
+@utility surface-card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  box-shadow:
+    inset 0 1px 0 var(--hl),
+    var(--sh-card);
+}
+/* A field at rest: a quiet fill with a hairline that darkens on focus. */
+@utility surface-field {
+  background: var(--wash);
+  border: 1px solid var(--line);
+  &:hover {
+    border-color: var(--line-2);
+  }
+  &:focus-visible,
+  &:focus-within {
+    border-color: var(--line-3);
+    background: var(--field-focus);
+  }
+}
 /* Press feedback: the control gives a little under the pointer. */
 @utility press {
   transition: transform var(--dur-fast) var(--ease-enter);

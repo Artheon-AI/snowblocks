@@ -139,3 +139,20 @@ test:
     just test-rust
     just typecheck
     just test-web
+
+# Issue a new private, short-lived code on the running instance's host.
+setup-code:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [[ -z "${SNOWBLOCKS_DATABASE_SOCKET:-}" ]]; then
+        if [[ ! -r .data/postgres/postmaster.pid ]]; then
+            echo "Start just dev or set SNOWBLOCKS_DATABASE_SOCKET first." >&2
+            exit 1
+        fi
+        SNOWBLOCKS_DATABASE_SOCKET="$(sed -n '5p' .data/postgres/postmaster.pid)"
+        export SNOWBLOCKS_DATABASE_SOCKET
+    fi
+    dir="$(mktemp -d /tmp/snowblocks-setup.XXXXXXXX)"
+    trap 'rm -f "$dir/code"; rmdir "$dir"' ERR
+    cargo run --locked --quiet --bin snowblocks-server -- --issue-setup-code "$dir/code"
+    echo "Open $dir/code privately. The code expires in ten minutes. Delete the file after use."

@@ -62,13 +62,13 @@ export default defineConfig(({ mode, command }) => {
       },
     },
     server: {
-      proxy: { "/api": resolvedApiUrl },
+      proxy: { "/api": { target: resolvedApiUrl, changeOrigin: false } },
       host: "127.0.0.1",
       port: webPort,
       strictPort: true,
     },
     preview: {
-      proxy: { "/api": resolvedApiUrl },
+      proxy: { "/api": { target: resolvedApiUrl, changeOrigin: false } },
       host: "127.0.0.1",
       port: webPort,
       strictPort: true,

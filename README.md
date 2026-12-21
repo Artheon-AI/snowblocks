@@ -60,6 +60,14 @@ By default, `just dev` serves the browser client at `http://127.0.0.1:5173` and 
 
 To test a server-only outage and recovery while the browser stays open, stop only the printed Rust server PID (`kill <server_pid>`). `just dev` keeps Vite running so you can click **Retry** in the browser to confirm the unavailable state, restart the server with `just server` in another terminal, and click **Retry** again to recover.
 
+### Claim a new instance
+
+Open the web client at the address printed by `just dev`. On the server, run `just setup-code` in another terminal in the same checkout. For an independently managed database, use the same `SNOWBLOCKS_DATABASE_SOCKET` as the running server.
+
+Open the printed file path privately. Enter its code in the browser, choose a username and password, and select **Create administrator**. Email is optional. Delete the file after use. A code expires after ten minutes. Running the command again replaces any unused code. Once an administrator exists, the command cannot reopen registration.
+
+Return in the same browser profile on the same host to resume setup. The session lasts 30 days. Use separate hostnames or separate browser profiles for independent instances. Cookies are shared across ports on the same host. Local setup requires a browser that accepts secure cookies on loopback.
+
 ### Run the standalone server and CLI health check
 
 Start only the Rust server on loopback:
@@ -80,11 +88,11 @@ While the server is running, this prints `{"baseUrl":"http://127.0.0.1:3001","st
 
 ### Readiness and migration recovery
 
-`GET /api/health` confirms only process reachability. `GET /api/readiness` returns `200` with `setup_required` and a public `instance_id` after migration, or `503` with only `needs_attention`. The ID follows the database when changing ports. It grants no access. Each response has an `x-request-id` for matching the request to this process's logs.
+`GET /api/health` confirms only process reachability. `GET /api/readiness` returns `200` with a public `instance_id` and one of `setup_required`, `claimed` or `resume_setup`. Only the administrator’s session receives `resume_setup` and its own account details. An unavailable installation returns `503` with only `needs_attention`. The ID follows the database when changing ports. It grants no access. Each response has an `x-request-id` for matching the request to this process's logs.
 
 If setup needs attention, check the PostgreSQL installation, socket and data directory, then restart the Rust server and select **Retry**. Startup applies pending SQL and its history in one transaction. A failure rolls back the transaction and keeps setup closed until a successful restart. A newer database or changed migration history requires the matching application build. Preserve the data directory. To extend the schema, append a transactional SQL file under `apps/server/migrations` and register it in order in `apps/server/src/instance.rs`. Leave previously applied scripts unchanged.
 
-`just test-instance` runs the API checks against disposable clusters. It restarts one instance on another port, reuses its old address for a new installation, interrupts a migration of a synthetic installation and checks recovery. The reset helper only accepts its own temporary instances. `just test-instance-browser` also drives the production web build in Chromium on `127.0.0.1` and `localhost` with independent databases, including keyboard retry at phone width. Both commands manage their test data and ignore the normal database socket.
+`just test-instance` runs the API checks against disposable clusters. It restarts one instance on another port, reuses its old address for a new installation, interrupts migrations with and without a synthetic account, races claims and checks session recovery. The reset helper only accepts its own temporary instances. `just test-instance-browser` also drives the production web build in Chromium on `127.0.0.1` and `localhost` with independent databases, including keyboard retry and concurrent setup from two independent touch profiles at phone widths. Both commands manage their test data and ignore the normal database socket.
 
 ### Launch the thin Tauri desktop app
 

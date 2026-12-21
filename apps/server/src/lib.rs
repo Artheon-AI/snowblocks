@@ -1,3 +1,4 @@
+mod accounts;
 mod api;
 mod config;
 mod instance;
@@ -19,7 +20,8 @@ use tower::ServiceBuilder;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 use tracing::Instrument;
 
-pub use crate::api::{HealthResponse, HealthStatus, Readiness, openapi_document, openapi_json};
+pub use crate::accounts::{Readiness, issue_setup_code};
+pub use crate::api::{HealthResponse, HealthStatus, openapi_document, openapi_json};
 pub use crate::config::{DEFAULT_WEB_PORT, ServerConfig};
 pub use snowblocks_local::{ConfigError, DEFAULT_HOST, DEFAULT_PORT};
 
@@ -110,6 +112,11 @@ pub async fn router(config: &ServerConfig) -> Router {
     Router::new()
         .route("/api/health", get(api::get_health))
         .route("/api/readiness", get(api::get_readiness))
+        .route(
+            "/api/claim",
+            axum::routing::post(api::claim_instance)
+                .layer(axum::extract::DefaultBodyLimit::max(8192)),
+        )
         .with_state(instance)
         .layer(middleware)
 }

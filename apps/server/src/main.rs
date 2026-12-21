@@ -8,9 +8,18 @@ async fn main() -> Result<()> {
     init_tracing("info,snowblocks_server=debug,tower_http=info")?;
 
     let config = ServerConfig::from_env().context("failed to load Snowblocks server config")?;
-    let config = match std::env::args_os().nth(1) {
+    let mut args = std::env::args_os().skip(1);
+    let config = match args.next() {
+        Some(flag) if flag == "--issue-setup-code" => {
+            let path = args
+                .next()
+                .context("Specify a new private file for the setup code")?;
+            return snowblocks_server::issue_setup_code(&config, path.as_ref()).await;
+        }
         Some(flag) if flag == "--ephemeral" => config.with_ephemeral_port(),
-        Some(_) => anyhow::bail!("usage: snowblocks-server [--ephemeral]"),
+        Some(_) => {
+            anyhow::bail!("usage: snowblocks-server [--ephemeral | --issue-setup-code FILE]")
+        }
         None => config,
     };
     let bound = bind(&config)

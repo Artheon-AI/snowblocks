@@ -10,6 +10,79 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/api/claim": {
+      "post": {
+        "tags": [
+          "accounts"
+        ],
+        "operationId": "claimInstance",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Claim"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Administrator created and browser session issued."
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid or expired setup code.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Instance already claimed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Check the account fields.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Setup unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/health": {
       "get": {
         "tags": [
@@ -38,7 +111,7 @@
         "operationId": "getReadiness",
         "responses": {
           "200": {
-            "description": "Installation is ready for first setup.",
+            "description": "Installation and current setup session.",
             "content": {
               "application/json": {
                 "schema": {
@@ -63,6 +136,138 @@
   },
   "components": {
     "schemas": {
+      "Claim": {
+        "type": "object",
+        "required": [
+          "instance_id",
+          "code",
+          "username",
+          "password"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "instance_id": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ClaimError": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "invalid_request"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "invalid_code"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "invalid_username"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "invalid_password"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "invalid_email"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "claimed"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "unavailable"
+                ]
+              }
+            }
+          }
+        ]
+      },
       "HealthResponse": {
         "type": "object",
         "description": "JSON payload returned by `GET /api/health`.",
@@ -99,6 +304,50 @@
                 "enum": [
                   "setup_required"
                 ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "instance_id",
+              "status"
+            ],
+            "properties": {
+              "instance_id": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "claimed"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "instance_id",
+              "account_id",
+              "username",
+              "status"
+            ],
+            "properties": {
+              "account_id": {
+                "type": "string"
+              },
+              "instance_id": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "resume_setup"
+                ]
+              },
+              "username": {
+                "type": "string"
               }
             }
           },

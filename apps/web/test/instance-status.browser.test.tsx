@@ -22,11 +22,16 @@ describe("Snowblocks status screen in a real browser", () => {
     });
     let down = false;
 
-    const syntheticFetch: typeof fetch = async () => {
+    const syntheticFetch: typeof fetch = async (input) => {
       if (down) {
         await pending;
         throw new TypeError("Failed to fetch");
       }
+      if (new Request(input).url.endsWith("/api/readiness"))
+        return jsonResponse({
+          status: "setup_required",
+          instance_id: "156c4f4a-53d7-4601-8702-c82cee7818ba",
+        });
       return jsonResponse({ status: "ok" });
     };
 
@@ -35,7 +40,7 @@ describe("Snowblocks status screen in a real browser", () => {
     await page.viewport(1280, 800);
     await render(<SnowblocksApp apiBaseUrl={targetUrl} apiClient={apiClient} initialPath="/" />);
 
-    await expect.element(page.getByText(/connected to local instance/i)).toBeVisible();
+    await expect.element(page.getByText(/ready for first setup/i)).toBeVisible();
     await expect.element(page.getByText(targetUrl)).toBeVisible();
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
 
@@ -58,6 +63,6 @@ describe("Snowblocks status screen in a real browser", () => {
     // Retry should retain keyboard focus through the pending and failed states.
     down = false;
     await userEvent.keyboard("{Enter}");
-    await expect.element(page.getByText(/connected to local instance/i)).toBeVisible();
+    await expect.element(page.getByText(/ready for first setup/i)).toBeVisible();
   });
 });

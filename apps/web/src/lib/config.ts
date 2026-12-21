@@ -5,9 +5,6 @@ function readRuntimeTargetEnv(): ApiTargetEnv | undefined {
 }
 
 export function resolveClientApiBaseUrl(override?: ApiTargetEnv): string {
-  const configured =
-    override ??
-    readRuntimeTargetEnv() ??
-    (typeof __SNOWBLOCKS_TARGET_ENV__ !== "undefined" ? __SNOWBLOCKS_TARGET_ENV__ : {});
+  const configured = override ?? readRuntimeTargetEnv() ?? { apiUrl: window.location.origin };
   return resolveApiBaseUrl(configured);
 }

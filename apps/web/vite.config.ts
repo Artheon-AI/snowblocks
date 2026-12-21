@@ -21,8 +21,7 @@ function readTargetEnv(mode: string): { resolvedApiUrl: string; webPort: number 
     port: get("SNOWBLOCKS_PORT"),
   };
 
-  // Validate target and web port upfront so misconfiguration fails immediately,
-  // and embed only the normalized target URL (never raw env vars or secrets).
+  // Proxy only to a validated loopback server.
   const resolvedApiUrl = resolveApiBaseUrl(targetEnv);
   const webPort = resolveWebPort(get("SNOWBLOCKS_WEB_PORT"));
 
@@ -62,15 +61,14 @@ export default defineConfig(({ mode, command }) => {
         "@": path.resolve(currentDir, "src"),
       },
     },
-    define: {
-      __SNOWBLOCKS_TARGET_ENV__: JSON.stringify({ apiUrl: resolvedApiUrl }),
-    },
     server: {
+      proxy: { "/api": resolvedApiUrl },
       host: "127.0.0.1",
       port: webPort,
       strictPort: true,
     },
     preview: {
+      proxy: { "/api": resolvedApiUrl },
       host: "127.0.0.1",
       port: webPort,
       strictPort: true,

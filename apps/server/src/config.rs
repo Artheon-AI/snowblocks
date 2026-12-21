@@ -9,6 +9,7 @@ const TAURI_ORIGINS: [&str; 2] = ["tauri://localhost", "http://tauri.localhost"]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServerConfig {
     addr: SocketAddr,
+    pub(crate) database_socket: Option<std::path::PathBuf>,
     pub(crate) allowed_origins: Vec<HeaderValue>,
 }
 
@@ -63,6 +64,7 @@ impl ServerConfig {
             .collect::<Result<_, _>>()?;
         Ok(Self {
             addr,
+            database_socket: get("SNOWBLOCKS_DATABASE_SOCKET").map(Into::into),
             allowed_origins,
         })
     }

@@ -35,7 +35,7 @@ dev:
 
 # Start the standalone Rust server on loopback (press Ctrl-C to stop).
 server:
-    cargo run --locked --package snowblocks-server --bin snowblocks-server
+    exec bun run scripts/dev.ts --server-only
 
 # Launch the thin Tauri desktop host against the running standalone Rust server.
 desktop:
@@ -121,6 +121,14 @@ test-rust:
 # Run portable Vitest suites (API client and web client).
 test-web:
     bun run test
+
+# Prove instance isolation, migrations and recovery with local PostgreSQL.
+test-instance: build-rust
+    node apps/web/test/instance.mts
+
+# Run the same journey through Chromium with two independent browser hosts.
+test-instance-browser: build-rust web-build
+    node apps/web/test/instance.mts --browser
 
 # Run Vitest Browser Mode checks in headless Chromium (requires `bun run --cwd apps/web playwright install --only-shell chromium`).
 test-browser:

@@ -1,47 +1,417 @@
 @import "tailwindcss";
+@import "@fontsource-variable/ibm-plex-sans/index.css";
+@import "@fontsource/ibm-plex-mono/latin-400.css";
 
-@theme inline {
-  --font-sans:
-    "Inter", "SF Pro Text", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-  --font-display:
-    "Inter", "SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", "SF Mono", Menlo, ui-monospace, SFMono-Regular, monospace;
-
-  --color-canvas: #f4f6f9;
-  --color-surface: #ffffff;
-  --color-surface-subtle: #f8fafc;
-  --color-ink: #0f172a;
-  --color-ink-muted: #475569;
-  --color-ink-subtle: #64748b;
-  --color-line: #dce3ec;
-  --color-line-strong: #cbd5e1;
-  --color-glacier: #1e3a5f;
-  --color-glacier-hover: #162c49;
-  --color-glacier-soft: #eff6ff;
+/* The inset card a page is drawn on. */
+@utility surface-panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  box-shadow: inset 0 1px 0 var(--hl);
+}
+/* Press feedback: the control gives a little under the pointer. */
+@utility press {
+  transition: transform var(--dur-fast) var(--ease-enter);
+  &:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+    &:active:not(:disabled) {
+      transform: none;
+      filter: brightness(0.92);
+    }
+  }
+}
+/* A page's own title: a record's name, a settings page, an Inbox item. */
+@utility type-title {
+  font-family: var(--ff-display);
+  font-weight: var(--fw-title);
+  letter-spacing: var(--track-title);
+  font-optical-sizing: auto;
+}
+/* ================================================================== 1. MOTION
+ * One scale. Hover fills never animate; things arrive in 150ms and leave faster. */
+html {
+  --dur-instant: 100ms;
+  --dur-fast: 150ms;
+  --dur-base: 200ms;
+  --dur-slow: 250ms;
+  --dur-highlight: 1200ms;
+  --ease-standard: cubic-bezier(0.35, 0.67, 0.04, 0.98);
+  --ease-enter: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --default-transition-duration: var(--dur-fast);
+  --default-transition-timing-function: var(--ease-enter);
 }
 
-@layer base {
+/* ================================================================== 2. SURFACES
+ * Station: the inside of a polar research station. Bead-blasted aluminium in the light and
+ * matte charcoal in the dark, both a step closer to mid-grey than usual so nothing glares.
+ * Six solid surfaces, three text greys, and the ink (--ov) every wash and hairline is mixed
+ * from. The window (--frame) is the darkest surface in both themes and the page sits on it. */
+html {
+  --frame: oklch(93% 0.003 250);
+  --panel: oklch(97.6% 0.002 250);
+  --card: oklch(99.4% 0.001 250);
+  --card-hover: oklch(96.4% 0.002 250);
+  --popover: oklch(99.6% 0.001 250);
+  --well: oklch(86% 0.004 250);
+  --foreground: oklch(23% 0.006 250);
+  --text-2: oklch(43.5% 0.008 250);
+  --text-3: oklch(49% 0.008 250);
+  --icon: oklch(54% 0.008 250);
+  --ov: oklch(18% 0.01 250);
+  /* The lit top edge of a raised surface. */
+  --hl: oklch(100% 0 0 / 0.6);
+
+  /* How much ink each state takes. */
+  --a-wash: 3.3%;
+  --a-hover: 4.2%;
+  --a-on: 6%;
+  --a-press: 8.8%;
+  --a-line: 9.4%;
+  --a-line-2: 13.2%;
+  --a-line-3: 22%;
+
+  --field-focus: var(--card);
+  --scrim: oklch(0% 0 0 / 0.2);
+  --sh-card: 0 1px 2px oklch(0% 0 0 / 0.05);
+  --sh-pop:
+    0 12px 32px oklch(0% 0 0 / 0.12), 0 3px 8px oklch(0% 0 0 / 0.06), 0 1px 1px oklch(0% 0 0 / 0.04);
+  --sh-lift: 0 6px 18px oklch(0% 0 0 / 0.16);
+  /* The one raised thing on a page: Home's search field. */
+  --sh-raise: 0 1px 2px oklch(0% 0 0 / 0.05), 0 10px 28px -14px oklch(0% 0 0 / 0.14);
+  --sh-toast: 0 1px 2px oklch(0% 0 0 / 0.06), 0 8px 24px oklch(0% 0 0 / 0.12);
+  --knob: #ffffff;
+  --knob-sh: 0 1px 2px oklch(0% 0 0 / 0.2), 0 0 0 0.5px oklch(0% 0 0 / 0.06);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
   html {
-    background-color: var(--color-canvas);
-    color: var(--color-ink);
-    font-family: var(--font-sans);
+    --frame: oklch(18.6% 0.004 250);
+    --panel: oklch(22.2% 0.005 250);
+    --card: oklch(24.6% 0.005 250);
+    --card-hover: oklch(27.2% 0.006 250);
+    --popover: oklch(27.6% 0.006 250);
+    --well: oklch(36% 0.007 250);
+    --foreground: oklch(95% 0.003 250);
+    --text-2: oklch(75.5% 0.007 250);
+    --text-3: oklch(68% 0.007 250);
+    --icon: oklch(62% 0.008 250);
+    --ov: oklch(97% 0.005 250);
+    --hl: oklch(100% 0 0 / 0.05);
+
+    --a-wash: 3.85%;
+    --a-hover: 4.6%;
+    --a-on: 8.8%;
+    --a-press: 12.1%;
+    --a-line: 8.8%;
+    --a-line-2: 13.2%;
+    --a-line-3: 18.7%;
+
+    --field-focus: var(--wash-on);
+    --scrim: oklch(0% 0 0 / 0.5);
+    --sh-card: 0 1px 2px oklch(0% 0 0 / 0.18);
+    --sh-pop:
+      0 16px 40px oklch(0% 0 0 / 0.38), 0 3px 8px oklch(0% 0 0 / 0.18),
+      0 1px 1px oklch(0% 0 0 / 0.13);
+    --sh-lift: 0 6px 18px oklch(0% 0 0 / 0.35);
+    --sh-raise:
+      inset 0 1px 0 var(--hl), 0 1px 2px oklch(0% 0 0 / 0.2), 0 12px 32px -14px oklch(0% 0 0 / 0.5);
+    --sh-toast: 0 1px 2px oklch(0% 0 0 / 0.2), 0 8px 24px oklch(0% 0 0 / 0.32);
+    --knob: var(--text-2);
+    --knob-sh: none;
+    color-scheme: dark;
+  }
+}
+
+/* ================================================================== 3. PALETTE
+ * Eight colours and a slate, the paint on a station's equipment: matte, a little greyed and
+ * even in weight, so any of them can sit beside any other. Everything coloured draws from here.
+ * A block is one of them (its tile), a status is one of them (green, amber, red, blue), and
+ * what needs you is one of them (--acc). Each is a solid that carries a white mark. */
+html {
+  --p-red: oklch(57% 0.15 27);
+  --p-orange: oklch(64.5% 0.155 50);
+  --p-amber: oklch(65% 0.115 84);
+  --p-green: oklch(57% 0.105 152);
+  --p-teal: oklch(58% 0.085 200);
+  --p-blue: oklch(55% 0.115 250);
+  --p-violet: oklch(55% 0.12 292);
+  --p-pink: oklch(59% 0.13 345);
+  --p-slate: oklch(48% 0.02 250);
+}
+
+/* What needs you: a count, an unread mark, something waiting. It is the palette's orange, the
+ * signal colour on a station's equipment.
+ * --acc      dots, lines and marks
+ * --acc-ink  the accent as text on a surface
+ * --acc-fill a solid that carries a label (--on-acc), such as a count */
+html {
+  --acc-p: var(--p-orange);
+  --a-acc-soft: 14%;
+}
+@media (prefers-color-scheme: dark) {
+  html {
+    --a-acc-soft: 16%;
+  }
+}
+
+/* ================================================================== 4. DERIVED
+ * Washes, hairlines and the shadcn names the components read. All of it follows from
+ * sections 2 and 3. */
+html {
+  --wash: color-mix(in oklab, var(--ov) var(--a-wash), transparent);
+  --wash-hover: color-mix(in oklab, var(--ov) var(--a-hover), transparent);
+  --wash-on: color-mix(in oklab, var(--ov) var(--a-on), transparent);
+  --wash-press: color-mix(in oklab, var(--ov) var(--a-press), transparent);
+  --line: color-mix(in oklab, var(--ov) var(--a-line), transparent);
+  --line-2: color-mix(in oklab, var(--ov) var(--a-line-2), transparent);
+  --line-3: color-mix(in oklab, var(--ov) var(--a-line-3), transparent);
+  --thumb: color-mix(in oklab, var(--ov) 15.4%, transparent);
+  --focus: color-mix(in oklab, var(--ov) 48%, transparent);
+
+  /* A palette colour in three strengths, all the same hue. As paint (--p-*) it fills a tile.
+     As a mark it is a dot, a meter or a line. As ink it is small text. Marks and ink keep the
+     paint's hue and are held to a lightness that reads on every surface: no lighter than a
+     ceiling on the light theme, no darker than a floor on the dark one. */
+  --mark-lo: 0;
+  --mark-hi: 0.59;
+  --ink-lo: 0;
+  --ink-hi: 0.49;
+  --mk-red: oklch(from var(--p-red) clamp(var(--mark-lo), l, var(--mark-hi)) c h);
+  --mk-amber: oklch(from var(--p-amber) clamp(var(--mark-lo), l, var(--mark-hi)) c h);
+  --mk-green: oklch(from var(--p-green) clamp(var(--mark-lo), l, var(--mark-hi)) c h);
+  --mk-blue: oklch(from var(--p-blue) clamp(var(--mark-lo), l, var(--mark-hi)) c h);
+
+  --acc: oklch(from var(--acc-p) clamp(var(--mark-lo), l, var(--mark-hi)) c h);
+  --acc-ink: oklch(from var(--acc-p) clamp(var(--ink-lo), l, var(--ink-hi)) c h);
+  --acc-soft: color-mix(in oklab, var(--acc) var(--a-acc-soft), transparent);
+  /* A count is a white number on the accent, in both themes. The accent is deepened just far
+     enough to carry it. */
+  --acc-fill: oklch(from var(--acc-p) min(l, 0.55) c h);
+  --on-acc: #fff;
+
+  /* Body copy in reading panes sits a step under UI text. */
+  --prose: color-mix(in oklab, var(--foreground) 86%, var(--panel));
+
+  --red: oklch(from var(--p-red) clamp(var(--ink-lo), l, var(--ink-hi)) c h);
+  --orange: oklch(from var(--p-orange) clamp(var(--ink-lo), l, var(--ink-hi)) c h);
+  --yellow: oklch(from var(--p-amber) clamp(var(--ink-lo), l, var(--ink-hi)) c h);
+  --green: oklch(from var(--p-green) clamp(var(--ink-lo), l, var(--ink-hi)) c h);
+  --blue: oklch(from var(--p-blue) clamp(var(--ink-lo), l, var(--ink-hi)) c h);
+  --purple: oklch(from var(--p-violet) clamp(var(--ink-lo), l, var(--ink-hi)) c h);
+
+  --background: var(--panel);
+  --card-foreground: var(--foreground);
+  --popover-foreground: var(--foreground);
+  /* The main action is ink. Colour is kept for what it means. */
+  --primary: var(--foreground);
+  --primary-foreground: var(--panel);
+  --secondary: var(--wash-on);
+  --secondary-foreground: var(--foreground);
+  --muted: var(--wash-hover);
+  --muted-foreground: var(--text-2);
+  --accent: var(--wash-on);
+  --accent-foreground: var(--foreground);
+  --destructive: var(--red);
+  --border: var(--line);
+  --input: var(--line-2);
+  --ring: var(--focus);
+  --success: var(--green);
+  --warning: var(--yellow);
+  --info: var(--blue);
+  --sidebar: var(--frame);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--foreground);
+  --sidebar-primary-foreground: var(--panel);
+  --sidebar-accent: var(--wash-on);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: var(--line);
+  --sidebar-ring: var(--focus);
+  --chart-1: var(--p-blue);
+  --chart-2: var(--p-teal);
+  --chart-3: var(--p-amber);
+  --chart-4: var(--p-violet);
+  --chart-5: var(--p-red);
+}
+@media (prefers-color-scheme: dark) {
+  html {
+    --mark-lo: 0.64;
+    --mark-hi: 1;
+    --ink-lo: 0.74;
+    --ink-hi: 1;
+  }
+}
+
+/* ================================================================== 5. TYPE
+ * IBM Plex Sans does the work, at 13px, with IBM Plex Mono for keys and code. */
+html {
+  --ff-sans: "IBM Plex Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --ff-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --ff-display: var(--ff-sans);
+  --ff-features: normal;
+  --fw-normal: 400;
+  --fw-medium: 500;
+  --fw-semi: 600;
+  --fw-bold: 650;
+  --fw-display: 450;
+  --fw-title: var(--fw-semi);
+  --track: -0.002em;
+  --track-tight: -0.012em;
+  --track-display: -0.03em;
+  --track-title: var(--track-tight);
+  --fs-ui: 0.8125rem;
+  --fs-small: 0.75rem;
+  --fs-display: 2.375rem;
+  /* A record opened as a full page. */
+  --fs-title: 1.625rem;
+  --text-xs: var(--fs-small);
+  --text-xs--line-height: 1.4;
+  --text-sm: var(--fs-ui);
+  --text-sm--line-height: 1.42;
+  --text-base: calc(var(--fs-ui) + 0.125rem);
+  --text-base--line-height: 1.45;
+  --text-lg: calc(var(--fs-ui) + 0.3125rem);
+  --text-lg--line-height: 1.35;
+  --text-xl: calc(var(--fs-ui) + 0.4375rem);
+  --text-xl--line-height: 1.3;
+  --font-weight-normal: var(--fw-normal);
+  --font-weight-medium: var(--fw-medium);
+  --font-weight-semibold: var(--fw-semi);
+  --font-weight-bold: var(--fw-bold);
+  --tracking-tight: var(--track-tight);
+}
+
+/* ================================================================== 6. SHAPE AND DENSITY
+ * Tight corners: rows and buttons 5, the page 6, menus 7, windows 8. Rows are short. */
+html {
+  --r-xs: 3px;
+  --r-sm: 3px;
+  --r-md: 4px;
+  --r-lg: 5px;
+  --r-xl: 7px;
+  --r-2xl: 8px;
+  --r-3xl: 10px;
+  --r-4xl: 12px;
+  --r-panel: 6px;
+  --r-tile: 6px;
+  --r-pill: 5px;
+  /* How far the page sits in from the window's edge. */
+  --inset: 8px;
+  --spacing: 0.25rem;
+  /* How tall a row is in lists, tables and menus. */
+  --row-h: 28px;
+  --cell-y: 5px;
+  --menu-y: 4px;
+}
+
+@theme inline {
+  --radius-xs: var(--r-xs);
+  --radius-sm: var(--r-sm);
+  --radius-md: var(--r-md);
+  --radius-lg: var(--r-lg);
+  --radius-xl: var(--r-xl);
+  --radius-2xl: var(--r-2xl);
+  --radius-3xl: var(--r-3xl);
+  --radius-4xl: var(--r-4xl);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-frame: var(--frame);
+  --color-panel: var(--panel);
+  --color-well: var(--well);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-info: var(--info);
+  --color-mark-red: var(--mk-red);
+  --color-mark-amber: var(--mk-amber);
+  --color-mark-green: var(--mk-green);
+  --color-mark-blue: var(--mk-blue);
+  --color-acc: var(--acc);
+  --color-acc-ink: var(--acc-ink);
+  --color-acc-fill: var(--acc-fill);
+  --color-on-acc: var(--on-acc);
+  --color-hair: var(--line);
+  --color-hair-2: var(--line-2);
+  --color-hair-3: var(--line-3);
+  --color-text-2: var(--text-2);
+  --color-text-3: var(--text-3);
+  --color-icon: var(--icon);
+  --color-prose: var(--prose);
+
+  --font-sans: var(--ff-sans);
+  --font-mono: var(--ff-mono);
+  --radius-panel: var(--r-panel);
+  --color-line: var(--line);
+  --color-surface: var(--card);
+  --color-ink: var(--foreground);
+  --color-ink-muted: var(--text-2);
+}
+@layer base {
+  html,
+  html body {
+    background: var(--frame);
+    background-image: none;
+    color: var(--foreground);
+    height: 100%;
+  }
+  html body {
+    font-family: var(--ff-sans);
+    font-size: var(--fs-ui);
+    font-weight: var(--fw-normal);
+    line-height: 1.42;
+    letter-spacing: var(--track);
+    font-feature-settings: var(--ff-features);
+    font-optical-sizing: auto;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
   }
-
-  body {
-    margin: 0;
-    min-height: 100dvh;
-    background-color: var(--color-canvas);
-    background-image:
-      radial-gradient(64rem 34rem at 50% -10%, rgba(186, 214, 247, 0.34), transparent 70%),
-      radial-gradient(rgba(15, 23, 42, 0.055) 1px, transparent 1px);
-    background-size:
-      100% 100%,
-      24px 24px;
-    background-position:
-      0 0,
-      12px 12px;
+  html *,
+  html *::before,
+  html *::after {
+    border-color: var(--border);
+    outline-color: var(--ring);
+  }
+  html #root {
+    height: 100%;
+  }
+  html ::selection {
+    background: var(--acc-soft);
+  }
+  /* Every control gets the same ring from the keyboard unless it draws its own. */
+  html :where(button, a, summary, [role="button"], [role="tab"], [tabindex]):focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 1px;
   }
 }

@@ -29,6 +29,36 @@
           }
         }
       }
+    },
+    "/api/readiness": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "operationId": "getReadiness",
+        "responses": {
+          "200": {
+            "description": "Installation is ready for first setup.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Readiness"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Setup is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Readiness"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -50,6 +80,42 @@
         "description": "Reachability status reported by the running Snowblocks server.\n\nAn `ok` response confirms only that this server process answered the HTTP request.",
         "enum": [
           "ok"
+        ]
+      },
+      "Readiness": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "instance_id",
+              "status"
+            ],
+            "properties": {
+              "instance_id": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "setup_required"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "status"
+            ],
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "needs_attention"
+                ]
+              }
+            }
+          }
         ]
       }
     }

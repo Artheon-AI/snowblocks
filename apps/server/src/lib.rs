@@ -1,20 +1,25 @@
 mod api;
 mod config;
+mod instance;
 
 use std::future::Future;
 use std::io::ErrorKind;
 use std::net::SocketAddr;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use axum::Router;
+use axum::extract::{MatchedPath, Request};
+use axum::middleware::{self, Next};
+use axum::response::Response;
 use axum::routing::get;
 use http::{Method, header};
 use thiserror::Error;
 use tokio::net::TcpListener;
 use tower::ServiceBuilder;
 use tower_http::cors::{AllowOrigin, CorsLayer};
-use tower_http::trace::TraceLayer;
+use tracing::Instrument;
 
-pub use crate::api::{HealthResponse, HealthStatus, openapi_document, openapi_json};
+pub use crate::api::{HealthResponse, HealthStatus, Readiness, openapi_document, openapi_json};
 pub use crate::config::{DEFAULT_WEB_PORT, ServerConfig};
 pub use snowblocks_local::{ConfigError, DEFAULT_HOST, DEFAULT_PORT};
 
@@ -71,21 +76,41 @@ impl BoundServer {
     }
 }
 
+async fn trace_request(request: Request, next: Next) -> Response {
+    static NEXT_ID: AtomicU64 = AtomicU64::new(1);
+    let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+    let route = request
+        .extensions()
+        .get::<MatchedPath>()
+        .map(MatchedPath::as_str);
+    let span = tracing::info_span!("request", id, method = %request.method(), route);
+    let mut response = next.run(request).instrument(span.clone()).await;
+    response.headers_mut().insert("x-request-id", id.into());
+    let status = response.status();
+    if status.is_server_error() {
+        tracing::error!(parent: &span, %status, "Request failed");
+    } else {
+        tracing::debug!(parent: &span, %status, "Request completed");
+    }
+    response
+}
+
 /// Builds the Axum router with structured request tracing and explicit origin policy.
-pub fn router(config: &ServerConfig) -> Router {
+pub async fn router(config: &ServerConfig) -> Router {
+    let instance = instance::Instance::open(config.database_socket.as_deref()).await;
     let cors = CorsLayer::new()
         .allow_origin(AllowOrigin::list(config.allowed_origins.clone()))
         .allow_methods([Method::GET, Method::OPTIONS])
         .allow_headers([header::ACCEPT, header::CONTENT_TYPE]);
 
     let middleware = ServiceBuilder::new()
-        .layer(TraceLayer::new_for_http().make_span_with(|request: &http::Request<axum::body::Body>| {
-            tracing::debug_span!("request", method = %request.method())
-        }))
+        .layer(middleware::from_fn(trace_request))
         .layer(cors);
 
     Router::new()
         .route("/api/health", get(api::get_health))
+        .route("/api/readiness", get(api::get_readiness))
+        .with_state(instance)
         .layer(middleware)
 }
 
@@ -119,6 +144,6 @@ pub async fn bind(config: &ServerConfig) -> Result<BoundServer, BindError> {
     Ok(BoundServer {
         listener,
         local_addr,
-        router: router(config),
+        router: router(config).await,
     })
 }

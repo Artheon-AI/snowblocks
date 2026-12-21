@@ -38,6 +38,11 @@ describe("Snowblocks local instance status screen", () => {
         throw new TypeError("Failed to fetch");
       }
 
+      if (request.url.endsWith("/api/readiness"))
+        return jsonResponse({
+          status: "setup_required",
+          instance_id: "156c4f4a-53d7-4601-8702-c82cee7818ba",
+        });
       return jsonResponse({ status: "ok" });
     };
 
@@ -45,25 +50,28 @@ describe("Snowblocks local instance status screen", () => {
     render(<SnowblocksApp apiBaseUrl={targetUrl} apiClient={apiClient} initialPath="/" />);
 
     expect(await screen.findByText(targetUrl)).toBeTruthy();
-    expect(await screen.findByText(/connected to local instance/i)).toBeTruthy();
-    expect(observedRequests).toEqual([{ url: `${targetUrl}/api/health`, cache: "no-store" }]);
+    expect(await screen.findByText(/ready for first setup/i)).toBeTruthy();
+    expect(observedRequests).toEqual([
+      { url: `${targetUrl}/api/health`, cache: "no-store" },
+      { url: `${targetUrl}/api/readiness`, cache: "no-store" },
+    ]);
 
     // Simulate stopping only the Rust server while the client stays open.
     mode = "down";
     await user.click(screen.getByRole("button", { name: /retry|check again/i }));
 
     expect(await screen.findByText(/local instance unavailable/i)).toBeTruthy();
-    expect(screen.queryByText(/connected to local instance/i)).toBeNull();
+    expect(screen.queryByText(/ready for first setup/i)).toBeNull();
     expect(screen.getByRole("alert").textContent).toMatch(/could not reach/i);
-    expect(observedRequests).toHaveLength(2);
+    expect(observedRequests).toHaveLength(3);
 
     // Simulate restarting the Rust server and clicking Retry to recover.
     mode = "ok";
     await user.click(screen.getByRole("button", { name: /retry|check again/i }));
 
-    expect(await screen.findByText(/connected to local instance/i)).toBeTruthy();
+    expect(await screen.findByText(/ready for first setup/i)).toBeTruthy();
     expect(screen.queryByText(/local instance unavailable/i)).toBeNull();
-    expect(observedRequests).toHaveLength(3);
+    expect(observedRequests).toHaveLength(5);
     expect(observedRequests.every((req) => req.cache === "no-store")).toBe(true);
   });
 
@@ -75,7 +83,7 @@ describe("Snowblocks local instance status screen", () => {
     render(<SnowblocksApp apiBaseUrl={targetUrl} apiClient={apiClient} initialPath="/" />);
 
     expect(await screen.findByText(/local instance unavailable/i)).toBeTruthy();
-    expect(screen.queryByText(/connected to local instance/i)).toBeNull();
+    expect(screen.queryByText(/ready for first setup/i)).toBeNull();
     expect(screen.getByRole("alert").textContent).toMatch(/health contract|unexpected|invalid/i);
   });
 
@@ -89,8 +97,29 @@ describe("Snowblocks local instance status screen", () => {
     await waitFor(() => {
       expect(screen.getByText(/local instance unavailable/i)).toBeTruthy();
     });
-    expect(screen.getByRole("alert").textContent).toMatch(/503/);
+    expect(screen.getByRole("alert").textContent).toMatch(/503.*retry/i);
   });
+
+  it.each([
+    [503, { status: "needs_attention" }],
+    [200, { status: "setup_required", instance_id: "invalid" }],
+    [503, { status: "setup_required", instance_id: "156c4f4a-53d7-4601-8702-c82cee7818ba" }],
+  ] as const)(
+    "keeps a reachable server separate from an unready instance (%i)",
+    async (code, payload) => {
+      const targetUrl = "http://127.0.0.1:4141";
+      const apiClient = createSnowblocksClient(targetUrl, {
+        fetch: async (input) =>
+          new Request(input).url.endsWith("/api/health")
+            ? jsonResponse({ status: "ok" })
+            : jsonResponse(payload, code),
+      });
+      render(<SnowblocksApp apiBaseUrl={targetUrl} apiClient={apiClient} initialPath="/" />);
+      expect(await screen.findByText("Server reachable")).toBeTruthy();
+      expect(screen.getByRole("alert").textContent).toMatch(/operator/i);
+      expect(screen.queryByText(/ready for first setup/i)).toBeNull();
+    },
+  );
 
   it("uses runtime target injected by the desktop host for non-default ports", () => {
     const runtimeHolder = globalThis as {

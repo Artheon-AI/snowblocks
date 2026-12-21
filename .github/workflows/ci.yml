@@ -66,6 +66,16 @@ jobs:
       - name: Install headless Chromium for Vitest Browser Mode
         run: bun run --cwd apps/web playwright install --with-deps --only-shell chromium
 
+      - name: Ensure PostgreSQL server tools are installed
+        run: |
+          if ! command -v pg_config || ! test -x "$(pg_config --bindir)/initdb"; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql libpq-dev
+          fi
+
+      - name: Run instance recovery and isolation checks in Chromium
+        run: just test-instance-browser
+
       - name: Run Vitest Browser Mode checks
         run: just test-browser
 

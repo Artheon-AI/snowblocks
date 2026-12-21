@@ -237,3 +237,26 @@ async fn bind_reports_occupied_port_clearly_and_alternate_port_succeeds() {
 
     drop(blocker);
 }
+
+#[tokio::test]
+async fn missing_database_keeps_health_available_but_blocks_setup() {
+    let config = config_from(&[])
+        .expect("loopback config")
+        .with_ephemeral_port();
+    let bound = bind(&config).await.expect("bind loopback server");
+    let addr = bound.local_addr();
+    let server = tokio::spawn(bound.serve(std::future::pending()));
+    let response = send_http_get(addr, "/api/readiness", None).await;
+    let (headers, body) = split_http_response(&response);
+    assert!(headers.starts_with("HTTP/1.1 503"), "{headers}");
+    assert!(headers.to_ascii_lowercase().contains("x-request-id: "));
+    assert!(
+        headers
+            .to_ascii_lowercase()
+            .contains("cache-control: no-store")
+    );
+    assert_eq!(body, r#"{"status":"needs_attention"}"#);
+    let health = send_http_get(addr, "/api/health", None).await;
+    assert_eq!(split_http_response(&health).1, r#"{"status":"ok"}"#);
+    server.abort();
+}

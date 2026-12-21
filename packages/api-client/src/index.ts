@@ -216,3 +216,32 @@ export async function getHealth(options: GetHealthOptions): Promise<HealthRespon
     options.signal?.removeEventListener("abort", onCallerAbort);
   }
 }
+
+export type Readiness = components["schemas"]["Readiness"];
+
+export async function getReadiness({
+  client,
+  signal,
+  timeoutMs = DEFAULT_HEALTH_TIMEOUT_MS,
+}: GetHealthOptions): Promise<Readiness> {
+  const timeout = AbortSignal.timeout(timeoutMs);
+  const { data, error, response } = await client.GET("/api/readiness", {
+    cache: "no-store",
+    redirect: "error",
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+  });
+  if (isJsonContentType(response.headers.get("content-type"))) {
+    if (response.status === 503 && error?.status === "needs_attention") {
+      return { status: "needs_attention" };
+    }
+    if (
+      response.status === 200 &&
+      data?.status === "setup_required" &&
+      typeof data.instance_id === "string" &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(data.instance_id)
+    ) {
+      return { status: data.status, instance_id: data.instance_id };
+    }
+  }
+  throw new Error("Cannot verify instance readiness.");
+}

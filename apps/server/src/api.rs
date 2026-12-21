@@ -1,4 +1,6 @@
+use crate::instance::Instance;
 use axum::Json;
+use axum::extract::State;
 use axum::response::IntoResponse;
 use http::header;
 use serde::{Deserialize, Serialize};
@@ -37,6 +39,45 @@ pub async fn get_health() -> impl IntoResponse {
     )
 }
 
+#[derive(Serialize, ToSchema)]
+#[serde(tag = "status", rename_all = "snake_case")]
+pub enum Readiness {
+    SetupRequired { instance_id: String },
+    NeedsAttention,
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/readiness",
+    operation_id = "getReadiness",
+    tag = "system",
+    responses(
+        (status = 200, description = "Installation is ready for first setup.", body = Readiness),
+        (status = 503, description = "Setup is unavailable.", body = Readiness)
+    )
+)]
+pub async fn get_readiness(State(instance): State<Option<Instance>>) -> impl IntoResponse {
+    let identity = match instance {
+        Some(instance) => instance.identity().await,
+        None => None,
+    };
+    let (status, readiness) = match identity {
+        Some(instance_id) => (
+            http::StatusCode::OK,
+            Readiness::SetupRequired { instance_id },
+        ),
+        None => (
+            http::StatusCode::SERVICE_UNAVAILABLE,
+            Readiness::NeedsAttention,
+        ),
+    };
+    (
+        status,
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(readiness),
+    )
+}
+
 #[derive(OpenApi)]
 #[openapi(
     info(
@@ -44,8 +85,8 @@ pub async fn get_health() -> impl IntoResponse {
         version = "0.1.0",
         description = "HTTP API exposed by the standalone Snowblocks server."
     ),
-    paths(get_health),
-    components(schemas(HealthResponse, HealthStatus))
+    paths(get_health, get_readiness),
+    components(schemas(HealthResponse, HealthStatus, Readiness))
 )]
 struct ApiDoc;
 

@@ -1,18 +1,19 @@
 // PROTOTYPE ONLY. The rail of blocks: where Discord keeps its servers.
-// Home and Inbox come first and scroll with the rest, as Discord's Home tile does. While first-run
-// onboarding is within reach, "Get started" is a tile of its own above them. Then square
-// tiles with a pill on the left edge that grows from unread (short) through hover to selected
-// (full height), a count where something needs you, folders, and drag to reorder.
+// Home and Inbox are fixed at the top and your account at the foot; the blocks between them
+// scroll. While first-run onboarding is within reach, "Get started" is a tile of its own above
+// Home. Blocks are square tiles with a pill on the left edge that grows from unread (short)
+// through hover to selected (full height), a count where something needs you, and folders.
+// Drag to reorder is in rail-drag.tsx.
 import { ArrowDown, ArrowUp, Check, Flag, Folder, Home, Inbox, Plus } from "lucide-react";
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
   useRef,
   useState,
   type CSSProperties,
-  type DragEvent,
   type MouseEvent,
   type ReactElement,
   type ReactNode,
@@ -58,6 +59,7 @@ import {
 import { Input } from "../ui/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import { Button } from "../ui/button";
+import { DndProvider, useDrag, useDragging, useRailDrag } from "./rail-drag";
 import {
   applyDrop,
   closeAllFolders,
@@ -89,60 +91,6 @@ function Glyph({ block, small = false }: { block: Block; small?: boolean }) {
     );
   }
   return <Icon aria-hidden className={small ? "size-2.5" : "size-[1.125rem]"} />;
-}
-
-// ---------------------------------------------------------------- drag and drop
-
-type Dnd = {
-  dragging: string | null;
-  over: Drop | null;
-  start: (id: string) => void;
-  hover: (drop: Drop | null) => void;
-  finish: (commit: boolean) => void;
-};
-const DndContext = createContext<Dnd>({
-  dragging: null,
-  over: null,
-  start: () => undefined,
-  hover: () => undefined,
-  finish: () => undefined,
-});
-
-/** Handlers that make a tile draggable and a drop target. `into` allows "drop onto". */
-function useDrag(id: string, options: { into: boolean }) {
-  const dnd = useContext(DndContext);
-  const over = dnd.over?.target === id ? dnd.over.zone : null;
-  return {
-    over,
-    lifted: dnd.dragging === id,
-    handlers: {
-      draggable: true,
-      onDragStart: (event: DragEvent<HTMLElement>) => {
-        event.dataTransfer.effectAllowed = "move";
-        event.dataTransfer.setData("text/plain", id);
-        dnd.start(id);
-      },
-      onDragEnd: () => dnd.finish(false),
-      onDragOver: (event: DragEvent<HTMLElement>) => {
-        if (!dnd.dragging || dnd.dragging === id) return;
-        event.preventDefault();
-        const box = event.currentTarget.getBoundingClientRect();
-        const y = (event.clientY - box.top) / box.height;
-        const draggingFolder = dnd.dragging.startsWith("f:");
-        const zone: Drop["zone"] =
-          options.into && !draggingFolder && y > 0.28 && y < 0.72
-            ? "into"
-            : y < 0.5
-              ? "before"
-              : "after";
-        if (dnd.over?.target !== id || dnd.over.zone !== zone) dnd.hover({ target: id, zone });
-      },
-      onDrop: (event: DragEvent<HTMLElement>) => {
-        event.preventDefault();
-        dnd.finish(true);
-      },
-    },
-  };
 }
 
 /** The arrangement of the rail and a way to change it, for the right-click menus. */
@@ -215,7 +163,7 @@ function Row({
   hint,
   active = false,
   unread = false,
-  over = null,
+  id,
   menu,
   children,
 }: {
@@ -225,14 +173,15 @@ function Row({
   hint?: string;
   active?: boolean;
   unread?: boolean;
-  over?: Drop["zone"] | null;
+  /** Names the row, so it can slide to its new place when the rail is rearranged. */
+  id?: string;
   /** Items of the right-click menu. */
   menu?: ReactNode;
   children: ReactElement;
 }) {
-  const dragging = useContext(DndContext).dragging !== null;
+  const dragging = useDragging();
   const row = (
-    <div className="group/row relative flex w-full flex-col items-center">
+    <div data-flip={id} className="group/row relative flex w-full flex-col items-center">
       <span
         aria-hidden
         className="pointer-events-none absolute top-0 left-[3px] flex h-10 items-center"
@@ -250,18 +199,14 @@ function Row({
           )}
         />
       </span>
-      {over === "before" && <DropLine className="-top-[5px]" />}
-      {dragging ? (
-        children
-      ) : (
-        <Tooltip>
-          <TooltipTrigger render={children} />
-          <TooltipContent side="right" sideOffset={10}>
-            {hint ?? label}
-          </TooltipContent>
-        </Tooltip>
-      )}
-      {over === "after" && <DropLine className="-bottom-[5px]" />}
+      {/* The tile stays where it is in the tree while something is dragged. Taking it out of
+          its tooltip then would redraw it, and a redrawn tile drops whatever it was doing. */}
+      <Tooltip disabled={dragging}>
+        <TooltipTrigger render={children} />
+        <TooltipContent side="right" sideOffset={10}>
+          {hint ?? label}
+        </TooltipContent>
+      </Tooltip>
     </div>
   );
   if (!menu) return row;
@@ -270,18 +215,6 @@ function Row({
       <ContextMenuTrigger render={row} />
       <ContextMenuContent className="w-52">{menu}</ContextMenuContent>
     </ContextMenu>
-  );
-}
-
-function DropLine({ className }: { className: string }) {
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        "pointer-events-none absolute z-10 h-[3px] w-10 rounded-full bg-acc",
-        className,
-      )}
-    />
   );
 }
 
@@ -299,8 +232,6 @@ function Rule() {
 }
 
 // ---------------------------------------------------------------- blocks
-
-const DROP_INTO = "scale-110 outline-2 outline-offset-2 outline-acc";
 
 function BlockTile({ block, nested = false }: { block: Block; nested?: boolean }) {
   const place = usePlace();
@@ -325,7 +256,7 @@ function BlockTile({ block, nested = false }: { block: Block; nested?: boolean }
       hint={hint}
       active={active}
       unread={(block.unread ?? 0) > 0 || needsYou > 0}
-      over={drag.over === "into" ? null : drag.over}
+      id={block.id}
       menu={
         <>
           <ContextMenuGroup>
@@ -368,14 +299,9 @@ function BlockTile({ block, nested = false }: { block: Block; nested?: boolean }
         onClick={(event: MouseEvent) =>
           openBlock(block, { newTab: event.metaKey || event.ctrlKey })
         }
-        {...drag.handlers}
+        {...drag}
         {...paletteProps(block.hue)}
-        className={cn(
-          TILE,
-          "tile tile-rail",
-          drag.lifted && "opacity-40",
-          drag.over === "into" && DROP_INTO,
-        )}
+        className={cn(TILE, "tile tile-rail")}
       >
         <Glyph block={block} />
         {external && (
@@ -516,8 +442,6 @@ function FolderRows({
   const settings = editing ? (
     <FolderSettings entry={entry} onClose={() => setEditing(false)} />
   ) : null;
-  const dropRing = drag.over === "into" && DROP_INTO;
-
   if (!entry.open) {
     return (
       <>
@@ -526,7 +450,7 @@ function FolderRows({
           hint={`${entry.name}, ${String(members.length)} blocks`}
           active={holdsCurrent}
           unread={unread}
-          over={drag.over === "into" ? null : drag.over}
+          id={entry.id}
           menu={menu}
         >
           <button
@@ -535,13 +459,8 @@ function FolderRows({
             aria-expanded={false}
             data-needs={needsYou > 0 ? needsYou : undefined}
             onClick={onToggle}
-            {...drag.handlers}
-            className={cn(
-              TILE,
-              "grid-cols-2 grid-rows-2 gap-[3px] p-[6px]",
-              drag.lifted && "opacity-40",
-              dropRing,
-            )}
+            {...drag}
+            className={cn(TILE, "grid-cols-2 grid-rows-2 gap-[3px] p-[6px]")}
             style={tint(holdsCurrent ? 30 : 18)}
           >
             {members.slice(0, 4).map((block) => (
@@ -563,30 +482,24 @@ function FolderRows({
   }
 
   return (
-    <div data-folder={entry.id} className="relative flex w-full flex-col items-center gap-2 py-1">
+    <div
+      data-folder={entry.id}
+      data-flip={`tray:${entry.id}`}
+      className="relative flex w-full flex-col items-center gap-2 py-1"
+    >
       <span
         aria-hidden
-        className="absolute inset-y-0 left-1/2 w-12 -translate-x-1/2 rounded-[calc(var(--r-tile)+4px)]"
+        className="absolute inset-y-0 left-1/2 w-12 -translate-x-1/2 rounded-[calc(var(--r-tile)+4px)] fade-in"
         style={tint(11)}
       />
-      <Row
-        label={entry.name}
-        hint={`${entry.name}, close folder`}
-        over={drag.over === "into" ? null : drag.over}
-        menu={menu}
-      >
+      <Row label={entry.name} hint={`${entry.name}, close folder`} id={entry.id} menu={menu}>
         <button
           type="button"
           aria-label={`${entry.name}, close folder`}
           aria-expanded
           onClick={onToggle}
-          {...drag.handlers}
-          className={cn(
-            TILE,
-            "text-icon hover:text-foreground",
-            drag.lifted && "opacity-40",
-            dropRing,
-          )}
+          {...drag}
+          className={cn(TILE, "text-icon hover:text-foreground")}
           style={entry.hue === undefined ? undefined : { color: paletteColor(entry.hue) }}
         >
           <Folder className="size-[1.125rem]" />
@@ -603,9 +516,9 @@ function FolderRows({
 // ---------------------------------------------------------------- the tiles above the blocks
 
 /**
- * Home and Inbox: the two places that belong to the workspace, not to a block. They head the
- * list and scroll away with it, the way Discord's Home tile does. "Get started" sits above them
- * at the very top of the rail until first-run onboarding is finished or skipped.
+ * Home and Inbox: the two places that belong to the workspace, not to a block. They are fixed
+ * at the top of the rail and the blocks scroll under them. "Get started" sits above them at the
+ * very top until first-run onboarding is finished or skipped.
  */
 function TopTiles() {
   const place = usePlace();
@@ -691,28 +604,18 @@ export function Rail({
   const blocks = useBlocks();
   const { key, entries } = useRail();
   const at = useProto((s) => s.at);
-  const [dragging, setDragging] = useState<string | null>(null);
-  const [over, setOver] = useState<Drop | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     scroller.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest" });
   }, [at]);
 
-  const dnd = useMemo<Dnd>(
-    () => ({
-      dragging,
-      over,
-      start: setDragging,
-      hover: setOver,
-      finish: (commit) => {
-        if (commit && dragging && over) saveRail(key, applyDrop(entries, dragging, over));
-        setDragging(null);
-        setOver(null);
-      },
-    }),
-    [dragging, over, key, entries],
+  const onDrop = useCallback(
+    (dragged: string, to: Drop) => saveRail(key, applyDrop(entries, dragged, to)),
+    [key, entries],
   );
+  // While a tile is dragged, `shown` already has it in the slot it would take.
+  const { dnd, shown } = useRailDrag({ scroller, entries, arrange: applyDrop, onDrop });
   const arrangement = useMemo(
     () => ({ entries, save: (next: RailEntry[]) => saveRail(key, next) }),
     [entries, key],
@@ -758,26 +661,23 @@ export function Rail({
 
   return (
     <RailContext.Provider value={arrangement}>
-      <DndContext.Provider value={dnd}>
-        <nav
-          aria-label="Blocks"
-          className={cn("flex w-[4.5rem] shrink-0 flex-col", className)}
-          onDragOver={(event) => {
-            // Keep the drop allowed between tiles, so a slow drag does not flash "forbidden".
-            if (dragging) event.preventDefault();
-          }}
-        >
+      <DndProvider value={dnd}>
+        <nav aria-label="Blocks" className={cn("flex w-[4.5rem] shrink-0 flex-col", className)}>
+          {/* Home and Inbox stay put at the top, as your account does at the foot. Only the
+              blocks between them scroll. */}
+          <div className="flex shrink-0 flex-col items-center gap-2 pt-[5px]">
+            <TopTiles />
+          </div>
           <div className="relative flex min-h-0 flex-1 flex-col">
             <div
               ref={scroller}
-              // The list fades out at the foot instead of being cut off by it.
-              className="hover-scrollbar min-h-0 flex-1 overflow-x-hidden overflow-y-auto [mask-image:linear-gradient(to_bottom,black_calc(100%-1.25rem),transparent)]"
+              // The blocks fade out under the rule above and at the foot instead of being cut off.
+              className="hover-scrollbar min-h-0 flex-1 overflow-x-hidden overflow-y-auto [mask-image:linear-gradient(to_bottom,transparent,black_0.5rem,black_calc(100%-1.25rem),transparent)]"
             >
-              <div className="flex w-[4.5rem] flex-col items-center gap-2 pt-[5px] pb-3">
-                <TopTiles />
-                <RailEntries entries={entries} blocks={blocks} />
+              <div className="flex w-[4.5rem] flex-col items-center gap-2 pt-2 pb-3">
+                <RailEntries entries={shown} blocks={blocks} />
                 {blocks.length > 0 && <Rule />}
-                <Row label="Add a block">
+                <Row label="Add a block" id="add">
                   <button
                     type="button"
                     aria-label="Add a block"
@@ -804,7 +704,7 @@ export function Rail({
           </div>
           {foot}
         </nav>
-      </DndContext.Provider>
+      </DndProvider>
     </RailContext.Provider>
   );
 }
@@ -827,7 +727,7 @@ function Waiting({
       onClick={onClick}
       className={cn(
         "press absolute left-1/2 z-10 flex h-5 -translate-x-1/2 items-center gap-0.5 rounded-full bg-acc-fill pr-2 pl-1.5 text-[10px] leading-none font-semibold text-on-acc tabular-nums shadow-(--sh-lift) outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring",
-        edge === "above" ? "top-1" : "bottom-1.5",
+        edge === "above" ? "top-2.5" : "bottom-1.5",
       )}
     >
       <Arrow className="size-3" />

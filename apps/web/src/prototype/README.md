@@ -2,7 +2,7 @@
 
 Run `just prototype` and open [the prototype](http://127.0.0.1:5173/prototype). It draws one shell over a synthetic workspace. The shell is decided: its layout has no options left to switch. The design system is decided too. It is called Station, and it has no options left either. Open [the design page](http://127.0.0.1:5173/design) to see every token and part, and read [DESIGN.md](../../../../DESIGN.md) for the rules.
 
-The shell borrows its layout from Discord. Blocks stand in a rail where Discord puts servers, and a block's pages fill the list where Discord puts channels. Home and Inbox are tiles at the top of that rail and scroll with it. Get started joins them above Home until the workspace is ready. They are pages of their own, with no page list. The title bar holds Back, Forward and tabs, with search beside Help. Discord's web app has no tabs, so those follow a browser.
+The shell borrows its layout from Discord. Blocks stand in a rail where Discord puts servers, and a block's pages fill the list where Discord puts channels. Home and Inbox are fixed at the top of that rail, your account at its foot, and the blocks scroll between them. Get started joins Home and Inbox above Home until the workspace is ready. They are pages of their own, with no page list. The title bar holds Back, Forward and search, then the tabs, with Help at the right. That is the bar of Discord's desktop app, which the web app we mapped does not have.
 
 ## Design system
 
@@ -22,11 +22,11 @@ Station takes its look from a polar research station: matte steel, off-white and
 
 ## Decided
 
-- The rail is one list of tiles. A block's name shows on hover. Drag a block onto another to make a folder.
+- The rail is one list of tiles. A block's name shows on hover. Drag a block to reorder it: the others slide aside to show where it would land. Drag it onto the middle of another to make a folder.
 - A block lists its pages one under another. A block may file some under a plain heading, as Leads does with Sources. The list holds pages only. Nothing in it links to the Inbox.
 - The page list is always there. Drag its edge to resize it between a minimum and a maximum.
-- The open tab is part of the sheet: the same surface and hairline, rising into the title bar. A tab holds what the sheet holds, which is the page list and the page. A tab at rest is a name on the window, and under the pointer it takes the open tab's shape, lit halfway.
-- A tab is as wide as the page list. The first tab stands on the sheet's left edge, over the list, and the second opens where the page does, until there are too many tabs to fit and they share the width. A tab's icon and name stand over the list's icons and names, and over the page header's where there is no list.
+- Tabs stand in the title bar and line up with nothing under them, as in Discord's and Wavebox's desktop apps. The open tab is a chip of the sheet's surface. A tab at rest is an icon and a name, and every tab is the same width until there are too many to fit.
+- The title bar is the same in the browser and the desktop app. In the desktop app the window's own buttons come first in it, and the rail starts under the bar in both.
 - Your account sits at the foot of the rail in every view: a settings cog above your avatar. The avatar opens the account menu, which has no settings entry because the cog opens them. Nothing sits under a block's page list. The workspace switcher is Home's header.
 - Home is one view in the middle of the page: "Welcome back" and your first name, a search box, and six small cards for what you opened last. The greeting is the same on every visit. Home has no blocks, numbers or activity of its own. The rail beside it lists the blocks.
 - Search is one window with a preview beside the results. It opens in the same place from `⌘K`, the title bar and Home's box. It finds places and records, and it holds the commands that create a record. It does not hand a question to your agent.
@@ -42,12 +42,13 @@ Press `\` or choose States in the bar to open the panel. It lists what to look a
 
 - Workspace: [six months in](http://127.0.0.1:5173/prototype?at=home), [native blocks only](http://127.0.0.1:5173/prototype?scenario=native), [external tools only](http://127.0.0.1:5173/prototype?scenario=external), [one block](http://127.0.0.1:5173/prototype?scenario=one), [first visit](http://127.0.0.1:5173/prototype?scenario=first).
 - [A lost connection](http://127.0.0.1:5173/prototype?conn=lost).
+- [The desktop app's window](http://127.0.0.1:5173/prototype?host=app), with the window's buttons at the start of the title bar.
 - Device and theme sit in the bar at the bottom: [phone](http://127.0.0.1:5173/prototype?at=home&device=phone), [tablet](http://127.0.0.1:5173/prototype?at=home&device=tablet), [dark](http://127.0.0.1:5173/prototype?at=home&theme=dark).
 - Six journeys start from the same panel.
 
 ## Explore
 
-- Drag a block in the rail to reorder it. Drop it onto another block to make a folder. Right-click a block for Move to, or a folder to name and colour it. In a short window, a pill at the edge of the rail counts the blocks that need you out of view.
+- Drag a block in the rail to reorder it. Drop it onto another block to make a folder. Press Escape, or let go away from the rail, to put it back. Right-click a block for Move to, or a folder to name and colour it. In a short window, a pill at the edge of the rail counts the blocks that need you out of view.
 - Hold `⌘` and click a block or a page to open it in a new tab. Press `⌘[` and `⌘]` to go back and forward.
 - Click Home's search box or press `⌘K`. Type `hal` to see the preview, or `new deal` to reach the commands.
 - Press `⌘K` for search, `G H` for Home, `G I` for Inbox and `⌘,` for Settings. Press `⌥↑` and `⌥↓` to step through a block's pages, and `⌘⌥↑` and `⌘⌥↓` to step through blocks.
@@ -74,6 +75,6 @@ The browser renders the app in its own frame so device sizes affect dialogs and 
 
 ## Change the shell
 
-The shell lives in `shells/`: `rail.tsx` lays out the frame and the phone's drawer, `rail-tiles.tsx` draws the rail, `rail-list.tsx` the page list, `rail-chrome.tsx` the title bar and the account, and `rail-model.ts` holds rail order, folders and page headings. Home lives in `pages/home-views.tsx`, the Inbox in `pages/inbox.tsx` and search in `shared/palette.tsx`. The shell renders `Content` from `shared/content.tsx` once. Use the actions in `nav.ts` for navigation. Keep sample data synthetic and use the local shadcn components and the theme's tokens. Write no colour, radius or shadow by hand in a component.
+The shell lives in `shells/`: `rail.tsx` lays out the frame and the phone's drawer, `rail-tiles.tsx` draws the rail, `rail-drag.tsx` moves its tiles, `rail-list.tsx` the page list, `rail-chrome.tsx` the title bar and the account, and `rail-model.ts` holds rail order, folders and page headings. Home lives in `pages/home-views.tsx`, the Inbox in `pages/inbox.tsx` and search in `shared/palette.tsx`. The shell renders `Content` from `shared/content.tsx` once. Use the actions in `nav.ts` for navigation. Keep sample data synthetic and use the local shadcn components and the theme's tokens. Write no colour, radius or shadow by hand in a component.
 
 `tweaks.ts` holds the states above and mirrors each one to the URL. Nothing in it changes the shell or the design.

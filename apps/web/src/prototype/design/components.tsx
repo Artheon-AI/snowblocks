@@ -1,6 +1,8 @@
 // PROTOTYPE ONLY. The parts and states sections of the design page. Each example is the real
 // component or the real class, in the states it has.
 import {
+  ArrowLeft,
+  ArrowRight,
   BookOpen,
   Building2,
   CalendarClock,
@@ -11,6 +13,7 @@ import {
   Home,
   ListChecks,
   Plus,
+  Search,
   Send,
   Telescope,
   Trash2,
@@ -65,16 +68,30 @@ const TABS = [
   { id: "sequences", label: "Sequences", icon: Send },
 ] as const;
 
-/** The title bar's tabs over a slice of the sheet, built from the same classes as the shell. */
+/** The title bar over a slice of the rail and the sheet, built from the shell's own classes. */
 function TabsExample() {
   const [open, setOpen] = useState<string>("prospects");
   return (
-    <div className="overflow-hidden rounded-lg border border-hair bg-frame px-4">
-      <header className="relative z-10 flex h-10 items-end">
+    <div className="overflow-hidden rounded-lg border border-hair bg-frame">
+      <header className="flex h-10 items-center gap-2 pr-(--inset) pl-2.5">
+        <div
+          aria-hidden
+          className="flex shrink-0 items-center text-icon [&>span]:grid [&>span]:size-7 [&>span]:place-items-center [&_svg]:size-4"
+        >
+          <span>
+            <ArrowLeft />
+          </span>
+          <span className="opacity-50">
+            <ArrowRight />
+          </span>
+          <span>
+            <Search />
+          </span>
+        </div>
         <div
           role="tablist"
           aria-label="Example tabs"
-          className="-mb-0.5 flex h-9 min-w-0 flex-1 items-stretch [--tab-w:13rem]"
+          className="flex h-7 min-w-0 flex-1 items-stretch gap-0.5"
         >
           {TABS.map(({ id, label, icon: Icon }) => (
             <button
@@ -84,7 +101,7 @@ function TabsExample() {
               aria-selected={open === id}
               onClick={() => setOpen(id)}
               className={cn(
-                "tab flex max-w-(--tab-w) min-w-20 flex-1 basis-(--tab-w) items-center gap-2.5 pr-1.5 pb-[3px] pl-4 text-sm outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid [&>svg]:size-4",
+                "tab flex max-w-44 min-w-20 flex-1 basis-44 items-center gap-2 rounded-lg pr-1 pl-2.5 text-sm outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid [&>svg]:size-4",
                 open === id
                   ? "font-medium text-foreground"
                   : "text-text-2 hover:text-foreground [&>svg]:text-icon",
@@ -92,16 +109,23 @@ function TabsExample() {
             >
               <Icon aria-hidden />
               <span className="truncate">{label}</span>
-              {open === id && <X aria-hidden className="ml-auto size-3 text-icon" />}
+              {open === id && (
+                <span className="ml-auto grid size-5 place-items-center">
+                  <X aria-hidden className="size-3 text-icon" />
+                </span>
+              )}
             </button>
           ))}
         </div>
       </header>
-      <div>
-        <div className="sheet flex h-16 items-center rounded-(--r-panel) rounded-b-none border-b-0 surface-panel px-4 text-text-2">
-          {open === "home"
-            ? "The first tab stands on the sheet's left edge."
-            : "The open tab is the sheet rising into the title bar."}
+      <div className="flex pr-(--inset)">
+        <div aria-hidden className="flex w-[4.5rem] shrink-0 justify-center pt-[5px]">
+          <span className="grid size-10 place-items-center rounded-(--r-tile) bg-wash-press">
+            <Home className="size-[1.125rem]" />
+          </span>
+        </div>
+        <div className="flex h-16 min-w-0 flex-1 items-center rounded-(--r-panel) rounded-b-none border-b-0 surface-panel px-4 text-text-2">
+          The tabs stand in the bar. Nothing on the sheet has to line up with them.
         </div>
       </div>
     </div>
@@ -230,7 +254,7 @@ export function Components() {
     >
       <Group
         title="Tabs"
-        note="The open tab is part of the sheet. A tab at rest is a name on the window, and under the pointer it lights halfway."
+        note="Tabs stand in the title bar, after Back, Forward and search. The open tab is a chip of the sheet's surface. A tab at rest is an icon and a name, and takes the hover wash under the pointer."
       >
         <TabsExample />
       </Group>

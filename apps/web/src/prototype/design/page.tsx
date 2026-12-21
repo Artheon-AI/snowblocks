@@ -708,6 +708,8 @@ const MOTION = [
   ["Window or side sheet arrives", "200ms", "Fades in and settles."],
   ["Anything leaves", "80ms", "A short fade."],
   ["Marking a change", "1200ms", "A wash that fades, once."],
+  ["Lifting a block in the rail", "150ms", "A copy grows to 106% over a shadow. Its slot dims."],
+  ["Blocks making room", "220ms", "They slide aside as the slot moves, and the copy settles."],
 ] as const;
 
 function Replay({ label, children }: { label: string; children: (run: number) => ReactNode }) {

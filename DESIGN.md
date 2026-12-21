@@ -162,7 +162,7 @@ components:
     textColor: "{colors.foreground}"
     typography: "{typography.label}"
     rounded: "{rounded.lg}"
-    height: "34px"
+    height: "{spacing.row}"
   block-tile:
     backgroundColor: "{colors.paint-blue}"
     textColor: "#ffffff"
@@ -274,9 +274,9 @@ Plex is an engineer's typeface: plain, slightly squared and very legible small. 
 
 ## Layout
 
-The window has four fixed parts. The title bar is 40px tall and holds Back, Forward, the tabs, search and help. The rail is 72px wide and holds Home, Inbox and one 40px tile per block. The sheet fills the rest, set 8px in from the window's right and bottom edges. Inside the sheet, a block's page list sits on the left (240px by default, resizable) and the page takes the remainder, each under a 48px header.
+The window has four fixed parts. The title bar is 40px tall and holds Back, Forward and search, then the tabs, with help at the right. The rail is 72px wide. Home and Inbox are fixed at its top and the account at its foot, and one 40px tile per block scrolls between them. The sheet fills the rest, set 8px in from the window's right and bottom edges. Inside the sheet, a block's page list sits on the left (240px by default, resizable) and the page takes the remainder, each under a 48px header.
 
-Tabs, list and page share their columns. A tab is as wide as the page list, so the first tab stands over the list and the second opens where the page does. A tab's icon stands over the list's icons, and over the page header's icon where there is no list.
+The tabs line up with nothing under them. They start after the bar's buttons and every tab is 176px wide, sharing the width when there are too many. The bar is the same in the browser and in the desktop app, where the window's own buttons come first in it. The rail starts under the bar in both.
 
 Spacing is on a 4px unit. A page's content starts 16px in from its edge, or 12px when the page is narrower than 672px. Rows in lists and menus are 28px tall. Table rows take 5px above and below their text, and a two-line row is 40px. Gaps between related controls are 8px, and between groups 16px or 24px.
 
@@ -301,19 +301,23 @@ Corners are tight and get one step rounder as a thing gets bigger: 3px for badge
 
 Borders are 1px hairlines of the ink. Dashed borders appear only around a drop target or an empty slot.
 
-The open tab is the signature shape. It is the sheet rising into the title bar: the same surface, hairline and lit edge, with a 5px concave curve where each side meets the sheet's top edge. The first tab stands on the sheet's left edge, so its side and the sheet's side are one line.
+The sheet is a plain rounded card. Nothing is attached to it: the tabs above it are separate chips, and the open one is made of the sheet's surface so the two read as a pair.
 
 ## Components
 
 ### Tabs
 
-- **Open:** the sheet's surface (`--panel`), a hairline on three sides, medium weight, a close button.
-- **At rest:** a name and an icon on the window, in second text. A hairline separates two tabs at rest.
-- **Hover:** the open tab's shape, lit halfway to the sheet's surface. It does not animate.
+A tab is 28px tall with a 5px corner and holds an icon, a name and a close button. Tabs sit 2px apart in the title bar.
+
+- **Open:** a chip of the sheet's surface (`--panel`) with a hairline, a lit top edge and medium weight. Its close button always shows.
+- **At rest:** an icon and a name in second text, with no fill. A hairline stands in the gap between two tabs at rest.
+- **Hover:** the selected wash. It does not animate. The close button appears.
 
 ### Block tiles
 
 A 40px square with a 6px corner, filled with one paint under a white glyph. It has a faint lit top edge and a shaded foot, like matte paint, and no gloss. The open block has a 2px ring of the window's colour and then a ring of ink. Under the pointer it brightens by 7%. A count sits on the lower right corner. A dot at the rail's edge marks a block with something unread, and a taller bar marks the open one.
+
+Blocks are reordered by dragging. A copy of the tile lifts under the pointer and the tile itself dims to 32% to mark its slot. The other tiles slide aside as the slot moves to where the tile would land. Over the middle of another block, that block grows to 110% inside a ring of the attention colour, and a release there makes a folder of the two. A release away from the rail, or Escape, puts everything back.
 
 ### Buttons
 
@@ -355,8 +359,9 @@ A menu is a popover with 7px corners and 4px padding. Its rows match list rows. 
 - A window or side sheet arrives in 200ms.
 - Anything leaves in 80ms.
 - A change is marked once with a wash that fades over 1200ms.
+- A dragged block lifts in 150ms to 106% over a shadow. Blocks that make room for it, and the block settling on release, take 220ms.
 - Arriving uses `cubic-bezier(0.23, 1, 0.32, 1)`.
-- With reduced motion set, every movement becomes a short fade and the press becomes a change of brightness.
+- With reduced motion set, every movement becomes a short fade and the press becomes a change of brightness. A dragged block still follows the pointer, and the others change place at once.
 
 ### Focus
 

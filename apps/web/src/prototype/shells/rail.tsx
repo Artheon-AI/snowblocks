@@ -1,8 +1,9 @@
 // PROTOTYPE ONLY. The one shell: Discord's layout with blocks in place of servers.
 //
-//   title bar   Back and Forward, tabs ........................... search, help
-//   rail        Home, Inbox, then every block as a square tile; all of it scrolls. "Get started"
-//               is a tile above Home until first-run onboarding is finished or skipped
+//   title bar   Back, Forward, search, tabs ............................... help
+//   rail        Home and Inbox, fixed at the top; then every block as a square tile, which
+//               scroll. "Get started" is a tile above Home until first-run onboarding is
+//               finished or skipped
 //   page list   the open block's pages
 //   page        whatever the place draws, with the record peek on its right
 //
@@ -10,7 +11,7 @@
 // account is the same in every view: the settings cog over your avatar at the foot of the rail.
 // A phone keeps all of it in one drawer; see the end of this file.
 import { Menu, Search } from "lucide-react";
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -51,17 +52,14 @@ function DesktopShell() {
   const width = tablet ? 224 : Math.min(LIST_MAX, Math.max(LIST_MIN, stored));
 
   return (
-    <div
-      // The tabs take their width from the page list, so they need it up here.
-      style={{ "--list-w": `${width}px` } as CSSProperties}
-      className="flex h-full min-h-0 flex-col bg-frame"
-    >
+    <div className="flex h-full min-h-0 flex-col bg-frame">
       <TitleBar />
       <div className="flex min-h-0 flex-1">
         <Rail foot={<RailFoot />} />
         {/* The sheet: one surface set into the window, with a hairline and a lit top edge. It
-            holds what a tab holds, which is the block's page list and the page. */}
-        <div className="sheet relative mr-(--inset) mb-(--inset) flex min-w-0 flex-1 overflow-hidden rounded-(--r-panel) surface-panel">
+            holds what a tab holds, which is the block's page list and the page. The tabs above
+            it stand apart, so nothing on the sheet has to line up with them. */}
+        <div className="relative mr-(--inset) mb-(--inset) flex min-w-0 flex-1 overflow-hidden rounded-(--r-panel) surface-panel">
           {hasList && (
             <div
               style={{ width }}

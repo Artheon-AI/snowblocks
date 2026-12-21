@@ -306,6 +306,36 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
     ],
   },
   {
+    name: "a block lifts on the first drag, the others make room, and Escape puts it back",
+    query: "at=home",
+    steps: [
+      async (page) => {
+        const tile = await page.$('[data-block="booking"]');
+        const box = await tile?.boundingBox();
+        if (!tile || !box) throw new Error("No tile for booking");
+        const before = await railOrder(page);
+        await page.mouse.move(box.x + 20, box.y + 20);
+        await page.mouse.down();
+        await page.mouse.move(box.x + 24, box.y - 70, { steps: 6 });
+        // A tile that is redrawn when its drag starts drops the drag. That was the first-drag bug.
+        if (!(await tile.evaluate((element) => element.isConnected)))
+          throw new Error("The tile was redrawn when its drag started");
+        await page.locator(".rail-ghost").waitFor({ timeout: 2000 });
+        const during = await railOrder(page);
+        if (during.indexOf("booking") >= before.indexOf("booking"))
+          throw new Error(`The slot did not follow the pointer: ${during.join(", ")}`);
+        await page.keyboard.press("Escape");
+        await page.mouse.up();
+        await page.locator(".rail-ghost").waitFor({ state: "detached", timeout: 2000 });
+        const after = await railOrder(page);
+        if (after.join() !== before.join())
+          throw new Error(`Escape did not put the block back: ${after.join(", ")}`);
+        if ((await page.locator("[data-lifted]").count()) > 0)
+          throw new Error("The block stayed dimmed after the drag ended");
+      },
+    ],
+  },
+  {
     name: "open and close a folder of blocks",
     query: "at=home",
     steps: [

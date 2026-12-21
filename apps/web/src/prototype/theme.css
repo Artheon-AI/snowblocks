@@ -826,92 +826,79 @@ html.proto-doc .tile-rail[data-on] {
     0 0 0 3.5px var(--foreground);
 }
 
+/* ---- Dragging in the rail (shells/rail-drag.tsx).
+ * A lifted tile dims to mark the slot it would take. It is whole again the instant the copy
+ * under the pointer has settled on it, so the swap from copy to tile is never seen. */
+html.proto-doc [data-drag][data-lifted] {
+  opacity: 0.32;
+  transition: opacity var(--dur-fast) linear;
+}
+/* A tile the dragged one may join. */
+html.proto-doc [data-drag][data-drop-into] {
+  transform: scale(1.1);
+  outline: 2px solid var(--acc);
+  outline-offset: 2px;
+}
+/* The copy under the pointer: a little larger than the tile, with a shadow under it. */
+html.proto-doc .rail-ghost {
+  position: fixed;
+  z-index: 100;
+  pointer-events: none;
+}
+html.proto-doc .rail-ghost > div {
+  border-radius: var(--r-tile);
+  transition:
+    transform var(--dur-fast) var(--ease-enter),
+    box-shadow var(--dur-fast) var(--ease-enter);
+}
+html.proto-doc .rail-ghost[data-up] > div {
+  transform: scale(1.06);
+  box-shadow: var(--sh-lift);
+}
+html.proto-doc.rail-dragging,
+html.proto-doc.rail-dragging * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+/* Tiles under a dragged one do not answer the pointer. */
+html.proto-doc.rail-dragging [data-flip] {
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  html.proto-doc [data-drag],
+  html.proto-doc .rail-ghost > div {
+    transition: none;
+  }
+}
+
 /* ================================================================== 8. TABS
- * The open tab is the sheet rising into the title bar: the sheet's surface, hairline and lit
- * edge. It hangs over the sheet's top edge, and each side runs into that edge through a small
- * curve. The first tab stands on the sheet's left edge, so there its side and the sheet's side
- * are one line. */
+ * Tabs stand in the title bar, on the window, and line up with nothing under them. The open tab
+ * is a chip of the sheet's surface: the same fill, hairline and lit edge as the page it holds.
+ * A tab at rest is an icon and a name, and takes the hover wash under the pointer. */
 html.proto-doc .tab {
-  --tab-r: var(--r-lg);
   position: relative;
-  isolation: isolate;
-  margin-top: 2px;
   border: 1px solid transparent;
-  border-bottom: 0;
-  border-radius: var(--tab-r) var(--tab-r) 0 0;
 }
 html.proto-doc .tab[aria-selected="true"] {
-  z-index: 1;
   background: var(--panel);
   border-color: var(--line);
-  box-shadow: inset 0 1px 0 var(--hl);
+  box-shadow:
+    inset 0 1px 0 var(--hl),
+    var(--sh-card);
 }
-/* A tab at rest is its name on the window. Under the pointer it takes the open tab's shape,
-   lit halfway to the sheet's surface, and stands on the sheet's top edge. */
-html.proto-doc .tab:not([aria-selected="true"])::before {
-  content: "";
-  position: absolute;
-  inset: -1px 0 2px;
-  z-index: -1;
-  border-radius: var(--tab-r) var(--tab-r) 0 0;
+html.proto-doc .tab:not([aria-selected="true"]):hover {
+  background: var(--wash-on);
 }
-html.proto-doc .tab:not([aria-selected="true"]):hover::before {
-  background: color-mix(in oklab, var(--panel) 55%, transparent);
-}
-/* A hairline between two tabs that are both at rest and not under the pointer. */
+/* A hairline in the gap between two tabs that are both at rest and not under the pointer. */
 html.proto-doc
   .tab:not([aria-selected="true"], :hover):has(+ .tab:not([aria-selected="true"], :hover))::after {
   content: "";
   position: absolute;
-  top: 10px;
-  right: -1px;
-  bottom: 12px;
+  top: 6px;
+  right: -3px;
+  bottom: 6px;
   width: 1px;
   background: var(--line-2);
-}
-/* A curve: a quarter ring of hairline with the sheet's surface outside it. It starts on the
-   tab's own hairline and ends on the sheet's. The single dot of surface under it ends the tab's
-   hairline where the sheet's begins. */
-html.proto-doc .tab[aria-selected="true"]::before,
-html.proto-doc .tab[aria-selected="true"]::after {
-  --at: 0 0;
-  --foot: 100% 100%;
-  content: "";
-  position: absolute;
-  bottom: 0;
-  width: var(--tab-r);
-  height: calc(var(--tab-r) + 1px);
-  pointer-events: none;
-  background:
-    linear-gradient(var(--panel), var(--panel)) var(--foot) / 1px 1px no-repeat,
-    radial-gradient(
-        circle at var(--at),
-        transparent calc(var(--tab-r) - 1.2px),
-        var(--line) calc(var(--tab-r) - 0.8px),
-        var(--line) calc(var(--tab-r) - 0.2px),
-        transparent calc(var(--tab-r) + 0.2px)
-      )
-      top / 100% var(--tab-r) no-repeat,
-    radial-gradient(
-        circle at var(--at),
-        transparent calc(var(--tab-r) - 1.2px),
-        var(--panel) calc(var(--tab-r) - 0.8px)
-      )
-      top / 100% var(--tab-r) no-repeat;
-}
-html.proto-doc .tab[aria-selected="true"]::before {
-  left: calc(var(--tab-r) * -1);
-}
-html.proto-doc .tab[aria-selected="true"]::after {
-  --at: 100% 0;
-  --foot: 0 100%;
-  right: calc(var(--tab-r) * -1);
-}
-html.proto-doc .tab[aria-selected="true"]:first-child::before {
-  content: none;
-}
-html.proto-doc header:has(.tab[aria-selected="true"]:first-child) + * > .sheet {
-  border-top-left-radius: 0;
 }
 
 /* ================================================================== 9. SMALL PARTS */

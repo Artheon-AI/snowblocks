@@ -1,5 +1,5 @@
 // PROTOTYPE ONLY. The shell and its design are decided, so nothing here changes either. What
-// remains is what to look at: the workspace, the connection, the device and the theme. Each is
+// remains is what to look at: the workspace, the connection, the window, the device and the theme. Each is
 // mirrored to the URL. The first option is the default unless defaultValue is set.
 import { store, useProto, type ShellId } from "./state";
 
@@ -63,6 +63,16 @@ export const TWEAKS: TweakDef[] = [
     options: [
       { value: "online", label: "Online" },
       { value: "lost", label: "Lost" },
+    ],
+  },
+  {
+    id: "host",
+    label: "Window",
+    hint: "The desktop app draws its own title bar, so the window's buttons come first in it.",
+    group: "scenario",
+    options: [
+      { value: "browser", label: "Browser" },
+      { value: "app", label: "Desktop app" },
     ],
   },
 

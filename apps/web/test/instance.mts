@@ -525,6 +525,7 @@ async function setupBusinesses(database: Postgres) {
     assert.equal(invalid.status, 422);
     assert.deepEqual(await invalid.json(), { error: "invalid_name" });
   }
+  assert.equal((await create({ creation_id: "?" })).status, 400);
   for (const field of ["account_id", "instance_id"]) {
     assert.equal((await create({ actor: { ...actor, [field]: crypto.randomUUID() } })).status, 401);
   }
@@ -644,6 +645,28 @@ async function checkMemberships(
       assert.equal(response.status, allowed ? 200 : 403);
       assert.equal(response.headers.get("cache-control"), "no-store");
       assert.deepEqual(await response.json(), allowed ?? { error: "forbidden" });
+    }
+    if (username === "operator") {
+      const password = "new synthetic operator passphrase";
+      assert.equal(recover(database.socket, username, password), 0);
+      assert.equal((await list()).status, 401);
+      const renewed = sessionCookie(
+        await post(url, "sign-in", { instance_id, username, password }),
+      );
+      assert.deepEqual(await (await post(url, "workspaces", actor, renewed)).json(), {
+        can_create: true,
+        workspaces: [],
+      });
+      for (const workspace of [north, south]) {
+        assert.equal((await open(renewed, actor, workspace.workspace_id)).status, 403);
+        assert.deepEqual(await (await open(owner, alex, workspace.workspace_id)).json(), workspace);
+      }
+      database.sql("UPDATE accounts SET instance_admin=false WHERE username='operator'");
+      for (const invalid of [{ name: " " }, { creation_id: "?" }]) {
+        const body = { ...create, ...invalid };
+        assert.equal((await post(url, "workspaces/create", body, renewed)).status, 403);
+        assert.equal((await post(url, "workspaces/create", body, cookie)).status, 401);
+      }
     }
     if (username === "cam") {
       database.sql(

@@ -89,16 +89,43 @@ pub(crate) async fn create(
     token: &str,
 ) -> Result<Workspace, Failure> {
     let name = input.name.trim();
-    if name.is_empty() || name.chars().count() > 100 || input.name.chars().any(char::is_control) {
-        return Err(Failure::InvalidName);
-    }
-    if !(1..=128).contains(&input.creation_id.len())
+    let invalid = if name.is_empty()
+        || name.chars().count() > 100
+        || input.name.chars().any(char::is_control)
+    {
+        Some(Failure::InvalidName)
+    } else if !(1..=128).contains(&input.creation_id.len())
         || !input
             .creation_id
             .bytes()
             .all(|c| c.is_ascii_alphanumeric() || c == b'-')
     {
-        return Err(Failure::InvalidRequest);
+        Some(Failure::InvalidRequest)
+    } else {
+        None
+    };
+    if let Some(error) = invalid {
+        // The create function checks authority under lock for valid writes.
+        // Invalid fields must not mask stale sessions or lost privileges.
+        let actor = instance
+            .db()
+            .query_opt(
+                "SELECT a.instance_admin FROM active_session($1,$2,$3) actor
+             JOIN accounts a ON a.id = actor.account_id",
+                &[
+                    &digest(token),
+                    &input.actor.instance_id,
+                    &input.actor.account_id,
+                ],
+            )
+            .await
+            .map_err(|_| Failure::Unavailable)?
+            .ok_or(Failure::Unauthorized)?;
+        return Err(if actor.get(0) {
+            error
+        } else {
+            Failure::Forbidden
+        });
     }
     let row = instance
         .db()

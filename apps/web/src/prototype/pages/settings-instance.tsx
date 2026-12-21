@@ -231,7 +231,7 @@ export function WorkspacesPage() {
               description={`${String(workspace.members)} ${workspace.members === 1 ? "member" : "members"}, ${WORKSPACE_SIZE[workspace.id] ?? "0.1 GB"}. Owner: ${ME.name}.`}
             >
               {workspace.id === current.id ? (
-                <span className="text-[13px] text-muted-foreground">Open now</span>
+                <span className="text-sm text-muted-foreground">Open now</span>
               ) : (
                 <Button variant="ghost" size="sm" onClick={() => switchWorkspace(workspace.id)}>
                   Open

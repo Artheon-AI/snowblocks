@@ -1,0 +1,393 @@
+---
+name: Snowblocks
+description: Station, a plain and compact workspace interface with the look of a polar research station.
+colors:
+  frame: "oklch(93% 0.003 250)"
+  panel: "oklch(97.6% 0.002 250)"
+  card: "oklch(99.4% 0.001 250)"
+  popover: "oklch(99.6% 0.001 250)"
+  well: "oklch(86% 0.004 250)"
+  foreground: "oklch(23% 0.006 250)"
+  text-2: "oklch(43.5% 0.008 250)"
+  text-3: "oklch(49% 0.008 250)"
+  icon: "oklch(54% 0.008 250)"
+  ink: "oklch(18% 0.01 250)"
+  frame-dark: "oklch(18.6% 0.004 250)"
+  panel-dark: "oklch(22.2% 0.005 250)"
+  card-dark: "oklch(24.6% 0.005 250)"
+  popover-dark: "oklch(27.6% 0.006 250)"
+  well-dark: "oklch(36% 0.007 250)"
+  foreground-dark: "oklch(95% 0.003 250)"
+  text-2-dark: "oklch(75.5% 0.007 250)"
+  text-3-dark: "oklch(68% 0.007 250)"
+  icon-dark: "oklch(62% 0.008 250)"
+  ink-dark: "oklch(97% 0.005 250)"
+  paint-red: "oklch(57% 0.15 27)"
+  paint-orange: "oklch(64.5% 0.155 50)"
+  paint-amber: "oklch(65% 0.115 84)"
+  paint-green: "oklch(57% 0.105 152)"
+  paint-teal: "oklch(58% 0.085 200)"
+  paint-blue: "oklch(55% 0.115 250)"
+  paint-violet: "oklch(55% 0.12 292)"
+  paint-pink: "oklch(59% 0.13 345)"
+  paint-slate: "oklch(48% 0.02 250)"
+  signal-fill: "oklch(55% 0.155 50)"
+  on-signal: "#ffffff"
+typography:
+  display:
+    fontFamily: "IBM Plex Sans Variable, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "2.375rem"
+    fontWeight: 450
+    lineHeight: 1.1
+    letterSpacing: "-0.03em"
+  title:
+    fontFamily: "IBM Plex Sans Variable, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "1.25rem"
+    fontWeight: 600
+    lineHeight: 1.3
+    letterSpacing: "-0.012em"
+  record-title:
+    fontFamily: "IBM Plex Sans Variable, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "1.625rem"
+    fontWeight: 600
+    lineHeight: 1.25
+    letterSpacing: "-0.012em"
+  subtitle:
+    fontFamily: "IBM Plex Sans Variable, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "1.125rem"
+    fontWeight: 600
+    lineHeight: 1.35
+    letterSpacing: "-0.012em"
+  subhead:
+    fontFamily: "IBM Plex Sans Variable, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "0.9375rem"
+    fontWeight: 600
+    lineHeight: 1.45
+    letterSpacing: "-0.012em"
+  heading:
+    fontFamily: "IBM Plex Sans Variable, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "0.8125rem"
+    fontWeight: 600
+    lineHeight: 1.42
+    letterSpacing: "-0.002em"
+  body:
+    fontFamily: "IBM Plex Sans Variable, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "0.8125rem"
+    fontWeight: 400
+    lineHeight: 1.42
+    letterSpacing: "-0.002em"
+  label:
+    fontFamily: "IBM Plex Sans Variable, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "0.8125rem"
+    fontWeight: 500
+    lineHeight: 1.42
+    letterSpacing: "-0.002em"
+  small:
+    fontFamily: "IBM Plex Sans Variable, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "0.75rem"
+    fontWeight: 400
+    lineHeight: 1.4
+    letterSpacing: "-0.002em"
+  micro:
+    fontFamily: "IBM Plex Sans Variable, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "0.6875rem"
+    fontWeight: 600
+    lineHeight: 1
+    letterSpacing: "0em"
+  mono:
+    fontFamily: "IBM Plex Mono, ui-monospace, monospace"
+    fontSize: "0.75rem"
+    fontWeight: 400
+    lineHeight: 1.4
+    letterSpacing: "0em"
+rounded:
+  sm: "3px"
+  md: "4px"
+  lg: "5px"
+  panel: "6px"
+  tile: "6px"
+  xl: "7px"
+  2xl: "8px"
+spacing:
+  unit: "4px"
+  inset: "8px"
+  page: "16px"
+  page-narrow: "12px"
+  row: "28px"
+  cell-y: "5px"
+  title-bar: "40px"
+  page-header: "48px"
+  rail: "72px"
+components:
+  sheet:
+    backgroundColor: "{colors.panel}"
+    rounded: "{rounded.panel}"
+  button-primary:
+    backgroundColor: "{colors.foreground}"
+    textColor: "{colors.panel}"
+    typography: "{typography.label}"
+    rounded: "{rounded.lg}"
+    height: "32px"
+    padding: "0 12px"
+  button-outline:
+    backgroundColor: "{colors.card}"
+    textColor: "{colors.foreground}"
+    typography: "{typography.label}"
+    rounded: "{rounded.lg}"
+    height: "32px"
+    padding: "0 12px"
+  button-ghost:
+    textColor: "{colors.foreground}"
+    typography: "{typography.label}"
+    rounded: "{rounded.lg}"
+    height: "32px"
+    padding: "0 12px"
+  field:
+    textColor: "{colors.foreground}"
+    typography: "{typography.body}"
+    rounded: "{rounded.lg}"
+    height: "32px"
+    padding: "4px 10px"
+  list-row:
+    textColor: "{colors.text-2}"
+    typography: "{typography.body}"
+    rounded: "{rounded.lg}"
+    height: "{spacing.row}"
+    padding: "0 8px"
+  list-row-selected:
+    textColor: "{colors.foreground}"
+    typography: "{typography.label}"
+  tab-open:
+    backgroundColor: "{colors.panel}"
+    textColor: "{colors.foreground}"
+    typography: "{typography.label}"
+    rounded: "{rounded.lg}"
+    height: "34px"
+  block-tile:
+    backgroundColor: "{colors.paint-blue}"
+    textColor: "#ffffff"
+    rounded: "{rounded.tile}"
+    size: "40px"
+  count:
+    backgroundColor: "{colors.signal-fill}"
+    textColor: "{colors.on-signal}"
+    height: "16px"
+    padding: "0 4px"
+  menu:
+    backgroundColor: "{colors.popover}"
+    rounded: "{rounded.xl}"
+    padding: "4px"
+---
+
+# Design System: Snowblocks
+
+The system is called Station. Its tokens live in `apps/web/src/prototype/theme.css`, and the `/design` page of the web client draws every token and part from that file. This document gives the rules. Where the two disagree, the stylesheet is right and this document needs fixing.
+
+## Overview
+
+**Creative North Star: "The Research Station"**
+
+Snowblocks looks like the inside of a polar research station. The walls are matte steel: bead-blasted aluminium in the light theme and matte charcoal in the dark one. The equipment is painted in a small set of even, slightly greyed colours, and one of them, orange, is the signal colour. The name suggests snow, but the look is the station and not the weather. It has no snowflakes, no ice texture and nothing festive.
+
+It is a working interface. People keep it open all day to run a small business across many blocks, so it is compact and quiet, and it answers at once. It takes its manners from Linear and Attio and its construction from Yoji: a window with one sheet set into it. It must still read as its own product. The rail of painted block tiles and the tabs that rise out of the sheet are what make it recognisable.
+
+Both themes are the same design. Everything is built and checked in light and in dark.
+
+**Key Characteristics:**
+
+- One sheet on the window. The rail and the title bar sit on the window, and everything a tab holds sits on one sheet.
+- Hover, selected and pressed are one ink at three strengths.
+- Neutral steel does the work. Colour names a block or a status.
+- Orange is kept for what needs the person.
+- Compact rows, tight corners, ruled tables.
+- Hover changes at once. Things arrive in 150 to 200 milliseconds and leave faster.
+- No pattern, texture, gradient wash or illustration behind content.
+
+## Colors
+
+Steel neutrals with a faint blue cast (hue 250, chroma under 0.01), and one palette of nine painted colours.
+
+### Neutral
+
+- **Window** (`--frame`, light `oklch(93% 0.003 250)`, dark `oklch(18.6% 0.004 250)`): behind the rail, the title bar and the sheet. It is the darkest surface in both themes.
+- **Sheet** (`--panel`, light `oklch(97.6% 0.002 250)`, dark `oklch(22.2% 0.005 250)`): the page list and the page.
+- **Card** (`--card`, light `oklch(99.4% 0.001 250)`, dark `oklch(24.6% 0.005 250)`): raised on the sheet. A recent item, a settings group, an outline button.
+- **Popover** (`--popover`, light `oklch(99.6% 0.001 250)`, dark `oklch(27.6% 0.006 250)`): anything that floats. Menus, the search window, dialogs.
+- **Well** (`--well`): a sunken area, such as the page behind a phone drawer.
+- **Text** (`--foreground`): names, values and the main button's fill.
+- **Second text** (`--text-2`): descriptions and labels at rest.
+- **Faint text** (`--text-3`): counts, times and placeholders. It still meets 4.5:1 on every surface.
+- **Icon** (`--icon`): icons at rest. An icon takes the text colour when its row is selected or under the pointer.
+- **Ink** (`--ov`): never used directly. Every wash and hairline is this colour at a low alpha.
+
+### Palette
+
+Nine paints: red, orange, amber, green, teal, blue, violet, pink and slate (`--p-red` to `--p-slate`). They sit between 55% and 65% lightness with moderate chroma, so any of them can stand beside any other and none shouts. Slate is the paint for something with no colour of its own.
+
+Each paint has up to three strengths of the same hue:
+
+- **Paint** (`--p-*`): fills a block tile or an avatar square under a white glyph.
+- **Mark** (`--mk-*`, `--acc`): a status dot, a meter or a line. No lighter than 59% lightness in the light theme and no darker than 64% in the dark one.
+- **Ink** (`--red`, `--green`, `--yellow`, `--blue`, `--orange`, `--purple`, `--acc-ink`): small coloured text. No lighter than 49% in light and no darker than 74% in dark, which keeps it at 4.5:1.
+
+Statuses use four of them: green for done or healthy, amber for waiting, red for failed or destructive, blue for new or for information.
+
+### Attention
+
+Orange is the attention colour (`--acc`, from `--p-orange`). It marks an unread item, a count and anything waiting for the person. A count is a white number on the orange deepened to 55% lightness (`--acc-fill` with `--on-acc`), the same in both themes. Checked boxes and switches use the same fill. A soft orange fill (`--acc-soft`) carries a "needs you" badge and the text selection.
+
+### Named Rules
+
+**The One Ink Rule.** A state is never a hand-picked grey. Hover is the ink at 4%, selected at 6% and pressed at 9% in light, and a little more in dark. Hairlines are the same ink at 9%, 13% and 22%. Use `--wash-hover`, `--wash-on`, `--wash-press`, `--line`, `--line-2` and `--line-3`.
+
+**The Signal Rule.** Orange means "this needs you". It is never decoration, never a brand flourish and never the main button.
+
+**The Paint Rule.** Every colour on screen comes from the palette, at the strength its job needs. A new block picks one of the nine paints. Nobody adds a tenth colour for one screen.
+
+## Typography
+
+**Interface font:** IBM Plex Sans Variable, with `ui-sans-serif, system-ui, sans-serif` behind it.
+**Mono font:** IBM Plex Mono, with `ui-monospace, monospace` behind it.
+
+Plex is an engineer's typeface: plain, slightly squared and very legible small. It suits instrument labels, which is what most of this interface is. Both faces load from the package, so nothing is fetched from a font service.
+
+### Hierarchy
+
+- **Display** (weight 450, 38px, line height 1.1, tracking -0.03em): the greeting on Home. At most one per screen, and most screens have none.
+- **Record title** (weight 600, 26px, tracking -0.012em): a record opened as a full page.
+- **Title** (weight 600, 20px, line height 1.3, tracking -0.012em): a page's own name, such as a settings page. It is 18px in a side sheet and on an Inbox item.
+- **Subhead** (weight 600, 15px, tracking -0.012em): a dialog's title, a block's name over its pages and the workspace's name.
+- **Heading** (weight 600, 13px): the page header and a card's heading.
+- **Body** (weight 400, 13px, line height 1.42): nearly everything. Keep running text under 70 characters a line.
+- **Label** (weight 500, 13px): names in rows, buttons and the selected item.
+- **Small** (weight 400, 12px, line height 1.4): counts, times, table headers and hints.
+- **Micro** (weight 600, 10 to 11px): a count, a key cap and initials inside a mark. Initials in a smaller mark scale down with it.
+- **Mono** (IBM Plex Mono, 12px): keys, code and identifiers.
+
+### Named Rules
+
+**The Weight First Rule.** Set one line above another with weight and colour before size. Most screens use 13px and 12px only.
+
+**The Sentence Case Rule.** Everything is in sentence case. No capitals for labels, no letter-spaced eyebrows, no label above a heading.
+
+**The Tabular Rule.** Figures are tabular wherever they are compared: tables, times, money and counts.
+
+## Layout
+
+The window has four fixed parts. The title bar is 40px tall and holds Back, Forward, the tabs, search and help. The rail is 72px wide and holds Home, Inbox and one 40px tile per block. The sheet fills the rest, set 8px in from the window's right and bottom edges. Inside the sheet, a block's page list sits on the left (240px by default, resizable) and the page takes the remainder, each under a 48px header.
+
+Tabs, list and page share their columns. A tab is as wide as the page list, so the first tab stands over the list and the second opens where the page does. A tab's icon stands over the list's icons, and over the page header's icon where there is no list.
+
+Spacing is on a 4px unit. A page's content starts 16px in from its edge, or 12px when the page is narrower than 672px. Rows in lists and menus are 28px tall. Table rows take 5px above and below their text, and a two-line row is 40px. Gaps between related controls are 8px, and between groups 16px or 24px.
+
+Pages respond to their own width through container queries, not to the window. On a phone the page fills the screen and one drawer holds the rail and the page list.
+
+## Elevation & Depth
+
+Depth is tonal first. The sheet is one step lighter than the window, a card is one step lighter than the sheet, and a popover one step lighter again. Every raised surface has a 1px hairline and a lit top edge (`inset 0 1px 0 var(--hl)`), like the fold of a metal panel. Shadows are for what floats.
+
+**Shadow Vocabulary**
+
+- **Sheet** (`surface-panel`): hairline and lit edge. No shadow.
+- **Card** (`surface-card`, `--sh-card`: `0 1px 2px oklch(0% 0 0 / 0.05)`): a contact shadow only.
+- **Raised** (`--sh-raise`: `0 1px 2px oklch(0% 0 0 / 0.05), 0 10px 28px -14px oklch(0% 0 0 / 0.14)`): the one raised thing on a page, which is Home's search box.
+- **Floating** (`surface-pop`, `--sh-pop`: `0 12px 32px oklch(0% 0 0 / 0.12), 0 3px 8px oklch(0% 0 0 / 0.06), 0 1px 1px oklch(0% 0 0 / 0.04)`): menus, the search window and dialogs. The dark theme uses the same shape at about three times the strength.
+
+**The Flat Sheet Rule.** Nothing on the sheet casts a soft shadow except what floats above it. A card inside a card is a mistake. Use a hairline or a heading instead.
+
+## Shapes
+
+Corners are tight and get one step rounder as a thing gets bigger: 3px for badges and checkboxes, 4px for small buttons, 5px for rows, buttons, fields and tabs, 6px for the sheet and block tiles, 7px for menus and 8px for windows. Only avatars of people, status dots, counts and switches are round.
+
+Borders are 1px hairlines of the ink. Dashed borders appear only around a drop target or an empty slot.
+
+The open tab is the signature shape. It is the sheet rising into the title bar: the same surface, hairline and lit edge, with a 5px concave curve where each side meets the sheet's top edge. The first tab stands on the sheet's left edge, so its side and the sheet's side are one line.
+
+## Components
+
+### Tabs
+
+- **Open:** the sheet's surface (`--panel`), a hairline on three sides, medium weight, a close button.
+- **At rest:** a name and an icon on the window, in second text. A hairline separates two tabs at rest.
+- **Hover:** the open tab's shape, lit halfway to the sheet's surface. It does not animate.
+
+### Block tiles
+
+A 40px square with a 6px corner, filled with one paint under a white glyph. It has a faint lit top edge and a shaded foot, like matte paint, and no gloss. The open block has a 2px ring of the window's colour and then a ring of ink. Under the pointer it brightens by 7%. A count sits on the lower right corner. A dot at the rail's edge marks a block with something unread, and a taller bar marks the open one.
+
+### Buttons
+
+- **Shape:** 5px corners, 32px tall by default, with 36, 28 and 24px sizes.
+- **Primary:** ink fill with the sheet's colour as text. One per view, for the main action.
+- **Outline:** card surface with a hairline and a contact shadow. The default for everything else.
+- **Secondary and ghost:** a selected wash, or nothing at rest. Ghost is for toolbars and rows.
+- **Destructive:** red ink on a soft red fill.
+- **Hover and press:** the fill changes at once on hover, and the button shrinks to 97% while pressed.
+- **Disabled:** 45% opacity.
+
+### Fields
+
+A quiet wash with a hairline (`surface-field`). The hairline darkens on hover and again on focus, where the fill becomes the card surface. Fields are 32px tall, or 28px in a toolbar. A field with an error takes a red hairline and says what is wrong in red ink underneath.
+
+### Rows and tables
+
+A list row is 28px tall with 5px corners and holds an icon, a name and an optional count on the right. Selected is the selected wash with medium weight and text colour. Tables are ruled with hairlines that run to the sheet's edge. Their headers are small, in second text and not bold. The first column is the name in medium weight, often over a quieter second line.
+
+### Status, meters and badges
+
+A status is a 6px dot in a mark colour followed by plain words. A meter is a 4px bar with its number beside it. A badge is a 20px label with 3px corners for a kind, such as "Native", and not for a state.
+
+### Menus and windows
+
+A menu is a popover with 7px corners and 4px padding. Its rows match list rows. Windows such as search, settings and dialogs have 8px corners and sit over a scrim.
+
+### Loading, empty and failed
+
+- **Loading:** draw the shape of what is coming with skeleton blocks and a slow sweep. The sweep is still when motion is reduced. Do not put a spinner on a whole page.
+- **Empty:** a small icon, one line that says what belongs here, and the one action that starts it.
+- **Failed:** say what went wrong and what to do in plain words, with a retry. Keep what already loaded on screen.
+
+### How parts move
+
+- Hover fills never animate.
+- A press takes 150ms.
+- A menu or popover arrives in 150ms: it fades in, 4px down, from 98%.
+- A window or side sheet arrives in 200ms.
+- Anything leaves in 80ms.
+- A change is marked once with a wash that fades over 1200ms.
+- Arriving uses `cubic-bezier(0.23, 1, 0.32, 1)`.
+- With reduced motion set, every movement becomes a short fade and the press becomes a change of brightness.
+
+### Focus
+
+Every control shows a 2px ring of the ink at 48% alpha from the keyboard, 1px outside its edge. A control inside a row or a tab draws the ring inside its own edge.
+
+## Do's and Don'ts
+
+### Do:
+
+- **Do** put a new screen on the sheet and build it from rows, tables and cards.
+- **Do** use `--wash-hover`, `--wash-on` and `--wash-press` for states, on any surface.
+- **Do** take a colour from the nine paints, at the strength its job needs: paint, mark or ink.
+- **Do** keep orange for what needs the person.
+- **Do** use weight and colour before size to set one line above another.
+- **Do** give every control a visible keyboard ring and check each new screen in both themes.
+- **Do** keep small coloured text at 4.5:1 and marks at 3:1 on every surface.
+
+### Don't:
+
+- **Don't** add a pattern, a texture, a gradient wash or an illustration behind content.
+- **Don't** make it snowy or festive. There are no snowflakes and no ice effects.
+- **Don't** animate a hover, or move anything the person did not act on.
+- **Don't** use colour for decoration, or fill the main button with it.
+- **Don't** pick a grey by hand for a border or a state.
+- **Don't** stack cards inside cards, or add a shadow to something that does not float.
+- **Don't** write labels in capitals, or put a label above a heading.
+- **Don't** copy another product's look onto a screen. Start from this system's own parts.
+
+## Extending the system
+
+- Change a token in `apps/web/src/prototype/theme.css` and look at `/design`, which draws from the same file. Add a new part to `/design` when a second screen needs it.
+- A new block takes one of the nine paints. `paletteProps` in `apps/web/src/prototype/shared/identity.tsx` gives a block the paint nearest its hue.
+- Use the recipes before composing styles by hand: `surface-panel`, `surface-card`, `surface-pop`, `surface-field`, `press`, `pop-in`, `window-in`, `sheet-in` and `flash`.
+- The parts are shadcn components on Base UI in `apps/web/src/prototype/ui`, restyled to these rules. Build production components from them as real features need them.

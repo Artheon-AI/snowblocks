@@ -19,7 +19,7 @@ export function ConnectionBanner() {
   return (
     <div
       role="status"
-      className="flex min-h-9 shrink-0 items-center gap-2 border-b bg-warning/12 px-3 py-1.5 text-[13px]"
+      className="flex min-h-9 shrink-0 items-center gap-2 border-b bg-warning/12 px-3 py-1.5 text-sm"
     >
       <WifiOff className="size-4 shrink-0 text-warning" />
       <span className="min-w-0">

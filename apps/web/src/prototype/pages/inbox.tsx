@@ -237,7 +237,7 @@ function Filters({
 }) {
   const current = sources.find((source) => source.id === value);
   const item =
-    "h-7 gap-1.5 px-2 text-[13px] font-medium text-muted-foreground aria-pressed:text-foreground";
+    "h-7 gap-1.5 px-2 text-sm font-medium text-muted-foreground aria-pressed:text-foreground";
   return (
     <div className="flex w-full items-center gap-1">
       <ToggleGroup
@@ -261,8 +261,8 @@ function Filters({
               variant="ghost"
               size="sm"
               className={cn(
-                "ml-auto min-w-0 text-[13px]",
-                current ? "bg-muted text-foreground" : "text-muted-foreground",
+                "ml-auto min-w-0 text-sm",
+                current ? "bg-(--wash-on) text-foreground" : "text-muted-foreground",
               )}
             />
           }
@@ -342,7 +342,7 @@ function Row({
     />
   );
   const title = (
-    <span className={cn("truncate text-[13px]", strong ? "font-medium" : "text-foreground/80")}>
+    <span className={cn("truncate text-sm", strong ? "font-medium" : "text-foreground/80")}>
       {item.title}
     </span>
   );
@@ -363,7 +363,7 @@ function Row({
     <span
       role="img"
       aria-label="Unread"
-      className="absolute top-4 left-1.5 size-1.5 rounded-full bg-info"
+      className="absolute top-4 left-1.5 size-1.5 rounded-full bg-acc"
     />
   );
 
@@ -374,8 +374,8 @@ function Row({
       aria-current={selected ? "true" : undefined}
       onClick={onSelect}
       className={cn(
-        "relative grid w-full grid-cols-[1rem_minmax(0,1fr)_auto] gap-x-2.5 gap-y-0.5 rounded-lg py-2 pr-3 pl-4 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
-        selected ? "bg-foreground/6" : "hover:bg-muted/60",
+        "relative grid w-full grid-cols-[1rem_minmax(0,1fr)_auto] gap-x-2.5 gap-y-0.5 rounded-lg py-(--cell-y) pr-3 pl-4 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+        selected ? "bg-(--wash-on)" : "hover:bg-(--wash-hover)",
       )}
     >
       {dot}

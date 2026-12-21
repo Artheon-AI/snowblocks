@@ -230,7 +230,7 @@ function Replies() {
           <li key={reply.who} className="flex gap-3 px-4 py-3 @max-2xl:px-3">
             <ActorAvatar who={{ type: "person", name: reply.who }} />
             <div className="min-w-0 flex-1">
-              <div className="flex items-baseline gap-2 text-[13px]">
+              <div className="flex items-baseline gap-2 text-sm">
                 <span className={cn("truncate", reply.unread && "font-medium")}>
                   {reply.lead ? <XLink to={reply.lead}>{reply.who}</XLink> : reply.who}
                 </span>
@@ -241,7 +241,7 @@ function Replies() {
                   {reply.when}
                 </span>
               </div>
-              <p className="mt-0.5 line-clamp-2 text-[13px] text-muted-foreground">{reply.text}</p>
+              <p className="mt-0.5 line-clamp-2 text-sm text-muted-foreground">{reply.text}</p>
               <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                 <Status tone={reply.tone}>{reply.label}</Status>
                 <span>

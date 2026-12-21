@@ -180,7 +180,7 @@ function useSettingsNav(): Nav {
         mark: (
           <span
             aria-hidden
-            className="grid size-4 shrink-0 place-items-center rounded-full bg-foreground/10 text-[9px] font-semibold text-foreground"
+            className="grid size-4 shrink-0 place-items-center rounded-full bg-(--wash-press) text-[9px] font-semibold text-foreground"
           >
             {instance.account.initials}
           </span>
@@ -199,7 +199,7 @@ function useSettingsNav(): Nav {
         mark: (
           <span
             aria-hidden
-            className="grid size-4 shrink-0 place-items-center rounded border text-muted-foreground"
+            className="grid size-4 shrink-0 place-items-center rounded-sm border border-hair-2 text-icon"
           >
             <InstanceIcon className="size-2.5" />
           </span>
@@ -254,7 +254,7 @@ function ScopeTabs({ nav, onSelect }: { nav: Nav; onSelect: (id: ScopeId) => voi
             aria-current={selected ? "true" : undefined}
             onClick={() => onSelect(scope.id)}
             className={cn(
-              "relative flex h-9 shrink-0 items-center gap-1.5 px-2.5 text-[13px] outline-none after:absolute after:inset-x-2.5 after:bottom-0 after:h-0.5 after:rounded-full focus-visible:ring-2 focus-visible:ring-ring",
+              "relative flex h-9 shrink-0 items-center gap-1.5 px-2.5 text-sm outline-none after:absolute after:inset-x-2.5 after:bottom-0 after:h-0.5 after:rounded-full focus-visible:ring-2 focus-visible:ring-ring",
               selected
                 ? "font-medium text-foreground after:bg-foreground"
                 : "text-muted-foreground hover:text-foreground",
@@ -282,10 +282,10 @@ function ScopePageNav({ scope, current }: { scope: ScopeView; current: string })
             aria-current={active ? "page" : undefined}
             onClick={() => openSettings(page.path)}
             className={cn(
-              "flex h-8 w-full items-center rounded-md px-2.5 text-left text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "flex h-8 w-full items-center rounded-md px-2.5 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",
               active
-                ? "bg-accent font-medium text-accent-foreground"
-                : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
+                ? "bg-(--wash-on) font-medium text-accent-foreground"
+                : "text-muted-foreground hover:bg-(--wash-hover) hover:text-foreground",
             )}
           >
             <span className="truncate">{page.label}</span>
@@ -312,10 +312,10 @@ function NarrowPageStrip({ scope, current }: { scope: ScopeView; current: string
             aria-current={active ? "page" : undefined}
             onClick={() => openSettings(page.path)}
             className={cn(
-              "flex h-7 shrink-0 items-center rounded-md px-2.5 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "flex h-7 shrink-0 items-center rounded-md px-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",
               active
-                ? "bg-accent font-medium text-accent-foreground"
-                : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
+                ? "bg-(--wash-on) font-medium text-accent-foreground"
+                : "text-muted-foreground hover:bg-(--wash-hover) hover:text-foreground",
             )}
           >
             {page.label}
@@ -336,7 +336,7 @@ function PageView({ page, className }: { page: PageDef; className?: string }) {
       )}
     >
       <header className="flex flex-col gap-1.5">
-        <h2 className="text-xl font-semibold tracking-tight">{page.label}</h2>
+        <h2 className="type-title text-xl">{page.label}</h2>
         <p className="text-pretty text-muted-foreground">{page.description}</p>
       </header>
       <div className="flex flex-col gap-5">
@@ -412,7 +412,7 @@ function PhoneView({ nav }: { nav: Nav }) {
               <button
                 type="button"
                 onClick={() => setView("list")}
-                className="-ml-1.5 flex h-9 items-center gap-0.5 rounded-md pr-2.5 pl-1 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+                className="-ml-1.5 flex h-9 items-center gap-0.5 rounded-md pr-2.5 pl-1 text-sm font-medium outline-none hover:bg-(--wash-hover) focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <ChevronLeft className="size-4 shrink-0 text-muted-foreground" />
                 <span className="truncate">{nav.scope.label}</span>
@@ -441,7 +441,7 @@ function PhoneView({ nav }: { nav: Nav }) {
               <button
                 type="button"
                 onClick={() => pick(page.path)}
-                className="flex h-11 w-full items-center justify-between gap-3 text-left text-[15px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="flex h-11 w-full items-center justify-between gap-3 text-left text-base outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <span className="truncate">{page.label}</span>
                 <ChevronRight className="size-4 shrink-0 text-muted-foreground" />

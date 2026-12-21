@@ -70,10 +70,7 @@ export function StepStatusIcon({ status, className }: { status: StepStatus; clas
   }
   if (status === "skipped") {
     return (
-      <CircleDashed
-        aria-label="Skipped"
-        className={cn("size-4 shrink-0 text-muted-foreground/70", className)}
-      />
+      <CircleDashed aria-label="Skipped" className={cn("size-4 shrink-0 text-faint", className)} />
     );
   }
   return (
@@ -130,13 +127,13 @@ function QuickBlocksStep({ kind }: { kind: "native" | "external" }) {
                 "flex items-center gap-2.5 rounded-lg border bg-background px-3 py-2.5 text-left transition-colors",
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 added
-                  ? "cursor-default border-border/70 bg-muted/35"
-                  : "hover:border-foreground/20 hover:bg-muted/40",
+                  ? "cursor-default border-hair bg-(--wash)"
+                  : "hover:border-hair-3 hover:bg-(--wash-hover)",
               )}
             >
               <BlockIcon block={block} variant="tile" size="sm" />
               <div className="flex min-w-0 flex-1 flex-col">
-                <span className="flex items-center gap-1 truncate text-[13px] font-medium">
+                <span className="flex items-center gap-1 truncate text-sm font-medium">
                   <span className="truncate">{block.name}</span>
                   {block.kind === "external" && <OpensOutside className="size-3 shrink-0" />}
                 </span>
@@ -233,8 +230,8 @@ function AgentStep() {
           {connected
             ? `${label} is connected through Snowblocks MCP.`
             : copied
-              ? "Copied. Paste it to connect — it signs in as you in the browser."
-              : "You can also manage this later under Settings → Personal agents."}
+              ? "Copied. Paste it to connect. It signs in as you in the browser."
+              : "You can also manage this later in Settings, under Personal agents."}
         </p>
         {!connected && (
           <Button
@@ -444,7 +441,7 @@ export function StartChecklist({ className }: { className?: string }) {
                 className={cn(
                   "flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors",
                   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-                  !expanded && "hover:bg-muted/35",
+                  !expanded && "hover:bg-(--wash-hover)",
                 )}
               >
                 <StepStatusIcon status={step.status} />
@@ -461,7 +458,7 @@ export function StartChecklist({ className }: { className?: string }) {
                   {step.status === "skipped" && <span>Skipped</span>}
                   <ChevronDown
                     className={cn(
-                      "size-4 text-muted-foreground/70 transition-transform",
+                      "size-4 text-faint transition-transform",
                       expanded && "rotate-180",
                     )}
                   />
@@ -470,7 +467,7 @@ export function StartChecklist({ className }: { className?: string }) {
 
               {expanded && (
                 <div className="flex flex-col gap-3.5 px-4 pb-4 sm:pl-11">
-                  <p className="max-w-[60ch] text-[13px] leading-relaxed text-pretty text-muted-foreground">
+                  <p className="max-w-[60ch] text-sm leading-relaxed text-pretty text-muted-foreground">
                     {step.about}
                   </p>
                   <StepBody stepId={step.id} />
@@ -497,7 +494,7 @@ export function StartChecklist({ className }: { className?: string }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         {complete ? (
           <>
-            <p className="text-[13px] text-muted-foreground">
+            <p className="text-sm text-muted-foreground">
               You can reopen {START_NAME} any time in Settings.
             </p>
             <Button type="button" onClick={finishOnboarding}>
@@ -506,7 +503,7 @@ export function StartChecklist({ className }: { className?: string }) {
           </>
         ) : (
           <>
-            <p className="text-[13px] text-muted-foreground">
+            <p className="text-sm text-muted-foreground">
               You can come back to this checklist later.
             </p>
             <Button type="button" variant="ghost" onClick={skipOnboarding}>

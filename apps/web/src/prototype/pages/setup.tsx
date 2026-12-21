@@ -39,7 +39,7 @@ export default function Setup() {
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-muted/30">
+    <div className="flex min-h-0 flex-1 flex-col bg-(--wash)">
       {overlay === "setup" && !start.unnamed && (
         <div className="flex justify-end px-4 pt-3">
           <Button type="button" variant="ghost" size="sm" onClick={closeOverlay}>

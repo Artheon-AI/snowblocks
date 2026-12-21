@@ -379,12 +379,12 @@ function Chip({
 }
 const CHIP =
   "inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring";
-const CHIP_ON = "bg-muted font-medium text-foreground";
+const CHIP_ON = "bg-(--wash-on) font-medium text-foreground";
 
 function PreviewPane({ item }: { item: Entry | undefined }) {
   if (!item) {
     return (
-      <p className="m-auto max-w-48 text-center text-[13px] text-muted-foreground">
+      <p className="m-auto max-w-48 text-center text-sm text-muted-foreground">
         Move through the results to look at one before you open it.
       </p>
     );
@@ -412,8 +412,8 @@ function PreviewPane({ item }: { item: Entry | undefined }) {
           </span>
         )}
         <div className="min-w-0">
-          <p className="text-[15px] leading-snug font-semibold">{item.title}</p>
-          <p className="text-[13px] text-muted-foreground">
+          <p className="text-base leading-snug font-semibold">{item.title}</p>
+          <p className="text-sm text-muted-foreground">
             {record
               ? record.subtitle
               : item.kind === "page"
@@ -423,7 +423,7 @@ function PreviewPane({ item }: { item: Entry | undefined }) {
         </div>
       </div>
       {record && (
-        <dl className="grid grid-cols-[6.5rem_1fr] gap-x-3 gap-y-1.5 border-t pt-3 text-[13px]">
+        <dl className="grid grid-cols-[6.5rem_1fr] gap-x-3 gap-y-1.5 border-t pt-3 text-sm">
           {record.fields.slice(0, 6).map(([label, value]) => (
             <Fragment key={label}>
               <dt className="text-muted-foreground">{label}</dt>
@@ -433,7 +433,7 @@ function PreviewPane({ item }: { item: Entry | undefined }) {
         </dl>
       )}
       {item.kind === "block" && block && block.sections.length > 0 && (
-        <ul className="flex flex-col gap-1 border-t pt-3 text-[13px]">
+        <ul className="flex flex-col gap-1 border-t pt-3 text-sm">
           {block.sections.map((page) => (
             <li key={page.id} className="flex items-center gap-2 text-muted-foreground">
               <PageIcon id={page.id} />
@@ -446,12 +446,10 @@ function PreviewPane({ item }: { item: Entry | undefined }) {
         </ul>
       )}
       {item.kind === "page" && section?.count !== undefined && (
-        <p className="border-t pt-3 text-[13px] text-muted-foreground">
-          {section.count} in this page.
-        </p>
+        <p className="border-t pt-3 text-sm text-muted-foreground">{section.count} in this page.</p>
       )}
       {item.kind === "elsewhere" && (
-        <p className="border-t pt-3 text-[13px] text-muted-foreground">
+        <p className="border-t pt-3 text-sm text-muted-foreground">
           In {item.scope}. Opening it switches workspace.
         </p>
       )}
@@ -522,7 +520,7 @@ function Previewed() {
         <Marked text={item.title} query={term} />
       </span>
       {item.note && (
-        <span className="min-w-0 truncate text-[13px] text-muted-foreground max-sm:hidden">
+        <span className="min-w-0 truncate text-sm text-muted-foreground max-sm:hidden">
           {item.note}
         </span>
       )}
@@ -623,7 +621,7 @@ function Previewed() {
         {pane && (
           <aside
             style={{ width: PANE }}
-            className="hidden shrink-0 flex-col border-l bg-muted/30 md:flex"
+            className="hidden shrink-0 flex-col border-l bg-(--wash) md:flex"
           >
             <PreviewPane item={previewed} />
           </aside>

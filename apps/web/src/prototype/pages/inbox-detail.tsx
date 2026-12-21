@@ -70,7 +70,7 @@ function Detail({ item, className }: { item: InboxView; className: string | unde
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5">
           <Sender item={item} source={source} />
           <div className="min-w-40 flex-1">
-            <p className="truncate text-[13px] font-medium">{item.from.name}</p>
+            <p className="truncate text-sm font-medium">{item.from.name}</p>
             <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
               <span>{senderKind(item)}</span>
               <span aria-hidden>·</span>
@@ -100,7 +100,7 @@ function Detail({ item, className }: { item: InboxView; className: string | unde
             </Button>
           )}
         </div>
-        <h2 className="text-lg leading-snug font-semibold text-balance">
+        <h2 className="type-title text-lg leading-snug text-balance">
           {item.updates ? item.summary : item.title}
         </h2>
       </header>
@@ -109,7 +109,7 @@ function Detail({ item, className }: { item: InboxView; className: string | unde
         <div
           className={cn(
             "flex flex-col gap-2.5 text-sm leading-relaxed",
-            quoted && "rounded-xl border bg-muted/40 px-4 py-3",
+            quoted && "rounded-xl border bg-(--wash) px-4 py-3",
           )}
         >
           {item.body.map((paragraph) => (
@@ -137,7 +137,7 @@ function Sender({ item, source }: { item: InboxView; source: Block | undefined }
   return (
     <span
       aria-hidden
-      className="grid size-7 shrink-0 place-items-center rounded-full border bg-background text-muted-foreground"
+      className="grid size-7 shrink-0 place-items-center rounded-full border border-hair-2 bg-card text-icon"
     >
       <Server className="size-3.5" />
     </span>
@@ -151,14 +151,14 @@ function Panel({ children }: { children: ReactNode }) {
 }
 
 function PanelTitle({ children }: { children: ReactNode }) {
-  return <h3 className="text-[13px] font-medium">{children}</h3>;
+  return <h3 className="text-sm font-medium">{children}</h3>;
 }
 
 /** What the person did, shown where the buttons were. */
 function Resolved({ how }: { how: string }) {
   const declined = how.startsWith("Declined");
   return (
-    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
+    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
       {declined ? (
         <Ban className="size-4 shrink-0 text-muted-foreground" aria-hidden />
       ) : (
@@ -184,7 +184,7 @@ function Needs({ item, source }: { item: InboxView; source: Block | undefined })
     return (
       <Panel>
         <PanelTitle>{item.resolved ? "What you were asked" : "If you approve"}</PanelTitle>
-        <ul className="flex flex-col gap-1.5 text-[13px] leading-relaxed">
+        <ul className="flex flex-col gap-1.5 text-sm leading-relaxed">
           {(plan?.effects ?? [item.summary]).map((effect) => (
             <li key={effect} className="flex gap-2">
               <ArrowRight className="mt-1 size-3.5 shrink-0 text-muted-foreground" aria-hidden />
@@ -283,7 +283,7 @@ function Question({ item, options }: { item: InboxView; options: string[] }) {
   return (
     <Panel>
       <FieldSet className="gap-2">
-        <FieldLegend variant="label" className="mb-2.5 text-[13px]">
+        <FieldLegend variant="label" className="mb-2.5 text-sm">
           Choose one
         </FieldLegend>
         <RadioGroup
@@ -295,7 +295,7 @@ function Question({ item, options }: { item: InboxView; options: string[] }) {
             <FieldLabel key={option} className="font-normal">
               <Field orientation="horizontal">
                 <RadioGroupItem value={option} />
-                <span className="text-[13px]">{option}</span>
+                <span className="text-sm">{option}</span>
               </Field>
             </FieldLabel>
           ))}
@@ -323,7 +323,7 @@ function Updates({ item }: { item: InboxView }) {
   return (
     <section className="flex flex-col gap-3">
       <div className="flex items-baseline gap-2">
-        <h3 className="text-[13px] font-medium">Updates</h3>
+        <h3 className="text-sm font-medium">Updates</h3>
         <span className="text-xs text-muted-foreground tabular-nums">{updates.length}</span>
         <span className="ml-auto text-xs text-muted-foreground">
           One row per automation, newest first
@@ -335,7 +335,7 @@ function Updates({ item }: { item: InboxView }) {
           return (
             <li
               key={`${update.when}-${update.text}`}
-              className="grid grid-cols-[6.75rem_0.5rem_minmax(0,1fr)] gap-x-3 text-[13px]"
+              className="grid grid-cols-[6.75rem_0.5rem_minmax(0,1fr)] gap-x-3 text-sm"
             >
               <time className="pt-px text-xs leading-5 text-muted-foreground tabular-nums">
                 {update.when}
@@ -344,7 +344,7 @@ function Updates({ item }: { item: InboxView }) {
                 <span
                   className={cn(
                     "mt-[7px] size-1.5 rounded-full",
-                    failed ? "bg-warning" : index === 0 ? "bg-foreground" : "bg-foreground/30",
+                    failed ? "bg-mark-amber" : index === 0 ? "bg-foreground" : "bg-foreground/30",
                   )}
                 />
                 {index < updates.length - 1 && (
@@ -370,12 +370,12 @@ function RecordCard({ record, block }: { record: RecordItem; block: Block | unde
       <button
         type="button"
         onClick={() => openRecord(record.ref)}
-        className="group/card flex w-full flex-col gap-3 rounded-xl border p-3.5 text-left outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring"
+        className="group/card flex w-full flex-col gap-3 rounded-xl border p-3.5 text-left outline-none hover:bg-(--wash-hover) focus-visible:ring-2 focus-visible:ring-ring"
       >
         <span className="flex items-center gap-3">
           {block && <BlockIcon block={block} variant="tile" size="md" />}
           <span className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate text-[13px] font-medium">{record.title}</span>
+            <span className="truncate text-sm font-medium">{record.title}</span>
             <span className="truncate text-xs text-muted-foreground">{record.subtitle}</span>
           </span>
           <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
@@ -395,7 +395,7 @@ function RecordCard({ record, block }: { record: RecordItem; block: Block | unde
             {fields.map(([label, value]) => (
               <span key={label} className="flex min-w-0 flex-col gap-0.5">
                 <span className="text-xs text-muted-foreground">{label}</span>
-                <span className="truncate text-[13px]">{value}</span>
+                <span className="truncate text-sm">{value}</span>
               </span>
             ))}
           </span>

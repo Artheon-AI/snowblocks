@@ -10,7 +10,7 @@
 // account is the same in every view: the settings cog over your avatar at the foot of the rail.
 // A phone keeps all of it in one drawer; see the end of this file.
 import { Menu, Search } from "lucide-react";
-import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -35,8 +35,8 @@ const LIST_DEFAULT = 240;
 /** Your account closes the rail in every view: the settings cog above your avatar. */
 function RailFoot() {
   return (
-    <div className="flex shrink-0 flex-col items-center [--panel:var(--frame)]">
-      <span aria-hidden className="h-px w-8 rounded-full bg-foreground/10" />
+    <div className="flex shrink-0 flex-col items-center [--under:var(--frame)]">
+      <span aria-hidden className="h-px w-7 rounded-full bg-hair-2" />
       <AccountRow />
     </div>
   );
@@ -51,27 +51,29 @@ function DesktopShell() {
   const width = tablet ? 224 : Math.min(LIST_MAX, Math.max(LIST_MIN, stored));
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-frame [--rail:var(--frame)]">
+    <div
+      // The tabs take their width from the page list, so they need it up here.
+      style={{ "--list-w": `${width}px` } as CSSProperties}
+      className="flex h-full min-h-0 flex-col bg-frame"
+    >
       <TitleBar />
       <div className="flex min-h-0 flex-1">
         <Rail foot={<RailFoot />} />
-        {hasList && (
-          // Discord: the list sits on the rail's own surface, marked off by a hairline.
-          <div
-            style={{ width }}
-            className="flex min-h-0 shrink-0 flex-col overflow-hidden rounded-tl-xl border-t border-l"
-          >
-            <PageList />
-          </div>
-        )}
-        {hasList && !tablet && <ResizeHandle width={width} />}
-        <div
-          className={cn(
-            "relative flex min-w-0 flex-1 overflow-hidden border-t border-l bg-background",
-            !hasList && "rounded-tl-xl",
+        {/* The sheet: one surface set into the window, with a hairline and a lit top edge. It
+            holds what a tab holds, which is the block's page list and the page. */}
+        <div className="sheet relative mr-(--inset) mb-(--inset) flex min-w-0 flex-1 overflow-hidden rounded-(--r-panel) surface-panel">
+          {hasList && (
+            <div
+              style={{ width }}
+              className="flex min-h-0 shrink-0 flex-col overflow-hidden border-r border-hair"
+            >
+              <PageList />
+            </div>
           )}
-        >
-          <Content />
+          {hasList && !tablet && <ResizeHandle width={width} />}
+          <div className="relative flex min-w-0 flex-1 overflow-hidden">
+            <Content />
+          </div>
         </div>
       </div>
     </div>
@@ -114,8 +116,8 @@ function ResizeHandle({ width }: { width: number }) {
           if (event.key === "End") set(LIST_MAX);
         }}
         className={cn(
-          "absolute inset-y-0 -left-1 w-2 cursor-ew-resize outline-none after:absolute after:inset-y-0 after:left-[3px] after:w-0.5 after:bg-transparent after:transition-colors hover:after:bg-foreground/20 focus-visible:after:bg-ring",
-          dragging && "after:bg-foreground/30",
+          "absolute inset-y-2 -left-1.5 w-2 cursor-ew-resize outline-none after:absolute after:inset-y-0 after:left-[3px] after:w-0.5 after:rounded-full after:bg-transparent after:transition-colors after:delay-100 hover:after:bg-hair-3 focus-visible:after:bg-ring",
+          dragging && "after:bg-hair-3",
         )}
       />
     </div>
@@ -130,7 +132,7 @@ const SearchButton = (
     size="icon-sm"
     aria-label="Search"
     onClick={() => openSearch()}
-    className="-mr-1 text-muted-foreground"
+    className="-mr-1"
   >
     <Search />
   </Button>
@@ -141,7 +143,7 @@ const SearchButton = (
  * Linear's phone apps. In a block the drawer is the rail, with your account at its foot, and the
  * block's pages.
  * On Home and Inbox, which have no pages, it is the rail alone, and the page stays in view
- * beside it, dimmed and blurred.
+ * beside it, dimmed.
  */
 function PhoneDrawer() {
   const [drawer, setDrawer] = useState(false);
@@ -167,7 +169,7 @@ function PhoneDrawer() {
   );
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-background [--rail:var(--frame)]">
+    <div className="flex h-full min-h-0 flex-col bg-panel">
       <Content
         leading={
           <Button
@@ -187,7 +189,7 @@ function PhoneDrawer() {
           side="left"
           showCloseButton={false}
           className={cn(
-            "flex-row gap-0 bg-frame p-0 pt-2",
+            "flex-row gap-0 border-hair-2 bg-frame p-0 pt-2",
             // With no pages to show, the drawer is only as wide as the rail.
             hasList
               ? "max-w-[88vw] data-[side=left]:w-[21rem] data-[side=left]:sm:max-w-[21rem]"
@@ -210,7 +212,7 @@ function PhoneDrawer() {
             <Rail foot={<RailFoot />} />
           </div>
           {hasList && (
-            <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-tl-xl border-t border-l">
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
               <PageList />
             </div>
           )}

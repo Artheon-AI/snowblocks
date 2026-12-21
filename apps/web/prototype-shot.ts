@@ -11,6 +11,7 @@
 //   --type <text>         type text
 //   --wait <ms>           wait
 //   --app                 capture the app alone, without the prototype bar and panel
+//   --scale <n>           device pixel ratio (default 1); 2 for a sharp close look
 //   --port <n>            dev server port (default $SNOWBLOCKS_WEB_PORT or 5173)
 //
 // The app is drawn in an iframe; actions go to that frame.
@@ -21,6 +22,7 @@ let width = 1440;
 let height = 900;
 let port = process.env.SNOWBLOCKS_WEB_PORT ?? "5173";
 let appOnly = false;
+let scale = 1;
 const steps: [string, string][] = [];
 for (let index = 0; index < rest.length; index += 1) {
   const flag = rest[index];
@@ -32,11 +34,12 @@ for (let index = 0; index < rest.length; index += 1) {
   index += 1;
   if (flag === "--size") [width = 1440, height = 900] = value.split("x").map(Number);
   else if (flag === "--port") port = value;
+  else if (flag === "--scale") scale = Number(value) || 1;
   else if (flag) steps.push([flag, value]);
 }
 
 const browser = await chromium.launch();
-const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
+const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale });
 const errors: string[] = [];
 page.on("pageerror", (error) => errors.push(error.message));
 page.on("console", (message) => {

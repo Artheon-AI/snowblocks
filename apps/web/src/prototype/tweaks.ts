@@ -1,6 +1,6 @@
-// PROTOTYPE ONLY. The design is decided, so no design choice is left here. What remains is how
-// to look at it: which workspace, a lost connection, the device and the theme. Each is mirrored
-// to the URL. The first option is the default unless defaultValue is set.
+// PROTOTYPE ONLY. The shell and its design are decided, so nothing here changes either. What
+// remains is what to look at: the workspace, the connection, the device and the theme. Each is
+// mirrored to the URL. The first option is the default unless defaultValue is set.
 import { store, useProto, type ShellId } from "./state";
 
 export type TweakOption = {

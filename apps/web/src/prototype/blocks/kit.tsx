@@ -45,7 +45,7 @@ export function Toolbar({ children, className }: { children: ReactNode; classNam
   return (
     <div
       className={cn(
-        "flex shrink-0 flex-wrap items-center gap-2 border-b px-4 py-2 @max-2xl:px-3",
+        "flex shrink-0 flex-wrap items-center gap-2 border-b border-hair px-4 py-2.5 @max-2xl:px-3",
         className,
       )}
     >
@@ -58,20 +58,20 @@ export function Toolbar({ children, className }: { children: ReactNode; classNam
 export function Filter({ label, value }: { label: string; value: string }) {
   return (
     <Button variant="outline" size="sm" className="font-normal">
-      <span className="text-muted-foreground">{label}</span>
+      <span className="text-text-2">{label}</span>
       <span>{value}</span>
-      <ChevronDown data-icon="inline-end" className="text-muted-foreground" />
+      <ChevronDown data-icon="inline-end" className="text-icon" />
     </Button>
   );
 }
 
 export function SearchField({ placeholder }: { placeholder: string }) {
   return (
-    <label className="flex h-7 w-56 items-center gap-1.5 rounded-lg border bg-background px-2 text-[0.8rem] text-muted-foreground focus-within:ring-2 focus-within:ring-ring/50 @max-2xl:w-full @max-2xl:flex-1 dark:bg-input/30">
-      <Search className="size-3.5 shrink-0" />
+    <label className="surface-field flex h-7 w-56 items-center gap-1.5 rounded-lg px-2 text-sm @max-2xl:w-full @max-2xl:flex-1">
+      <Search className="size-3.5 shrink-0 text-icon" />
       <input
         placeholder={placeholder}
-        className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground"
+        className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-faint"
       />
     </label>
   );
@@ -83,9 +83,7 @@ export function Spacer() {
 
 /** A count at the end of a toolbar, e.g. "148 prospects". */
 export function Count({ children }: { children: ReactNode }) {
-  return (
-    <span className="text-xs text-muted-foreground tabular-nums @max-2xl:hidden">{children}</span>
-  );
+  return <span className="text-xs text-faint tabular-nums @max-2xl:hidden">{children}</span>;
 }
 
 // ---------------------------------------------------------------- table
@@ -101,26 +99,26 @@ export function DataTable({
   className?: string;
 }) {
   return (
-    <Table
-      className={cn(
-        "text-[13px] [&_td:first-child]:pl-4 [&_td:last-child]:pr-4 [&_th:first-child]:pl-4 [&_th:last-child]:pr-4 @max-2xl:[&_td:first-child]:pl-3 @max-2xl:[&_th:first-child]:pl-3",
-        className,
-      )}
-    >
-      <TableHeader>
-        <TableRow className="hover:bg-transparent">{head}</TableRow>
-      </TableHeader>
-      <TableBody>{children}</TableBody>
-    </Table>
+    // The table's rules run to the edge of the page; its first column starts 16px in, in line
+    // with the toolbar.
+    <div>
+      <Table
+        className={cn(
+          "text-sm [&_td:first-child]:pl-4 [&_td:last-child]:pr-4 [&_th:first-child]:pl-4 [&_th:last-child]:pr-4 @max-2xl:[&_td:first-child]:pl-3 @max-2xl:[&_td:last-child]:pr-3 @max-2xl:[&_th:first-child]:pl-3 @max-2xl:[&_th:last-child]:pr-3",
+          className,
+        )}
+      >
+        <TableHeader>
+          <TableRow>{head}</TableRow>
+        </TableHeader>
+        <TableBody>{children}</TableBody>
+      </Table>
+    </div>
   );
 }
 
 export function Th({ children, className }: { children?: ReactNode; className?: string }) {
-  return (
-    <TableHead className={cn("h-8 text-xs font-normal text-muted-foreground", className)}>
-      {children}
-    </TableHead>
-  );
+  return <TableHead className={cn("h-8", className)}>{children}</TableHead>;
 }
 
 /**
@@ -142,7 +140,7 @@ export function Row({
     <TableRow
       data-state={ref && peek === ref ? "selected" : undefined}
       onClick={ref ? () => openRecord(ref) : undefined}
-      className={cn("h-10", ref ? "cursor-pointer" : "hover:bg-transparent", className)}
+      className={cn("h-10", ref ? "cursor-pointer" : "[&:hover>td]:bg-transparent", className)}
     >
       {children}
     </TableRow>
@@ -228,11 +226,11 @@ export function XLink({
 export type Tone = "success" | "warning" | "info" | "danger" | "muted" | "neutral";
 
 const DOT: Record<Tone, string> = {
-  success: "bg-success",
-  warning: "bg-warning",
-  info: "bg-info",
-  danger: "bg-destructive",
-  muted: "bg-muted-foreground/40",
+  success: "bg-mark-green",
+  warning: "bg-mark-amber",
+  info: "bg-mark-blue",
+  danger: "bg-mark-red",
+  muted: "bg-text-3/55",
   neutral: "bg-foreground/70",
 };
 
@@ -270,7 +268,7 @@ export function Meter({
 }) {
   return (
     <span className={cn("inline-flex items-center gap-2 tabular-nums", className)}>
-      <span className="relative h-1 w-14 shrink-0 overflow-hidden rounded-full bg-muted">
+      <span className="relative h-1 w-14 shrink-0 overflow-hidden rounded-full bg-(--wash-press)">
         <span
           className={cn("absolute inset-y-0 left-0 rounded-full", DOT[tone])}
           style={{ width: `${String(Math.max(0, Math.min(100, value)))}%` }}
@@ -294,7 +292,7 @@ export function KindLine({ block }: { block: Block }) {
     block.kind === "community"
       ? `Community block. Installed from a ${author.charAt(0).toLowerCase()}${author.slice(1)}.`
       : `${KIND_LABEL[block.kind]} block. ${author}.`;
-  return <p className="border-b px-4 py-2 text-xs text-muted-foreground @max-2xl:px-3">{text}</p>;
+  return <p className="px-4 pt-2.5 text-xs text-faint @max-2xl:px-3">{text}</p>;
 }
 
 /** An empty section that teaches what belongs in it. */
@@ -324,7 +322,7 @@ export function SectionEmpty({
 /** A small heading inside a screen, e.g. above a group of rows. */
 export function GroupLabel({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
   return (
-    <div className="flex items-center gap-2 px-4 pt-5 pb-1.5 text-xs font-medium text-muted-foreground @max-2xl:px-3">
+    <div className="flex items-center gap-2 px-4 pt-5 pb-1.5 text-xs font-medium text-faint @max-2xl:px-3">
       {children}
       {aside && <span className="font-normal tabular-nums">{aside}</span>}
     </div>

@@ -1,0 +1,441 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-21T02:21:06Z",
+  "title": "Design System: Snowblocks",
+  "extensions": {
+    "colorMeta": {
+      "paint-red": {
+        "role": "palette",
+        "displayName": "Signal Red",
+        "canonical": "oklch(57% 0.15 27)",
+        "tonalRamp": [
+          "oklch(15% 0.039 27)",
+          "oklch(27% 0.071 27)",
+          "oklch(39% 0.103 27)",
+          "oklch(51% 0.134 27)",
+          "oklch(63% 0.134 27)",
+          "oklch(75% 0.103 27)",
+          "oklch(86% 0.074 27)",
+          "oklch(95% 0.05 27)"
+        ]
+      },
+      "paint-orange": {
+        "role": "palette",
+        "displayName": "Signal Orange",
+        "canonical": "oklch(64.5% 0.155 50)",
+        "tonalRamp": [
+          "oklch(15% 0.041 50)",
+          "oklch(27% 0.073 50)",
+          "oklch(39% 0.106 50)",
+          "oklch(51% 0.139 50)",
+          "oklch(63% 0.139 50)",
+          "oklch(75% 0.106 50)",
+          "oklch(86% 0.076 50)",
+          "oklch(95% 0.052 50)"
+        ]
+      },
+      "paint-amber": {
+        "role": "palette",
+        "displayName": "Marker Amber",
+        "canonical": "oklch(65% 0.115 84)",
+        "tonalRamp": [
+          "oklch(15% 0.03 84)",
+          "oklch(27% 0.054 84)",
+          "oklch(39% 0.079 84)",
+          "oklch(51% 0.103 84)",
+          "oklch(63% 0.103 84)",
+          "oklch(75% 0.079 84)",
+          "oklch(86% 0.056 84)",
+          "oklch(95% 0.038 84)"
+        ]
+      },
+      "paint-green": {
+        "role": "palette",
+        "displayName": "Field Green",
+        "canonical": "oklch(57% 0.105 152)",
+        "tonalRamp": [
+          "oklch(15% 0.028 152)",
+          "oklch(27% 0.05 152)",
+          "oklch(39% 0.072 152)",
+          "oklch(51% 0.094 152)",
+          "oklch(63% 0.094 152)",
+          "oklch(75% 0.072 152)",
+          "oklch(86% 0.052 152)",
+          "oklch(95% 0.035 152)"
+        ]
+      },
+      "paint-teal": {
+        "role": "palette",
+        "displayName": "Glacier Teal",
+        "canonical": "oklch(58% 0.085 200)",
+        "tonalRamp": [
+          "oklch(15% 0.022 200)",
+          "oklch(27% 0.04 200)",
+          "oklch(39% 0.058 200)",
+          "oklch(51% 0.076 200)",
+          "oklch(63% 0.076 200)",
+          "oklch(75% 0.058 200)",
+          "oklch(86% 0.042 200)",
+          "oklch(95% 0.028 200)"
+        ]
+      },
+      "paint-blue": {
+        "role": "palette",
+        "displayName": "Polar Blue",
+        "canonical": "oklch(55% 0.115 250)",
+        "tonalRamp": [
+          "oklch(15% 0.03 250)",
+          "oklch(27% 0.054 250)",
+          "oklch(39% 0.079 250)",
+          "oklch(51% 0.103 250)",
+          "oklch(63% 0.103 250)",
+          "oklch(75% 0.079 250)",
+          "oklch(86% 0.056 250)",
+          "oklch(95% 0.038 250)"
+        ]
+      },
+      "paint-violet": {
+        "role": "palette",
+        "displayName": "Dusk Violet",
+        "canonical": "oklch(55% 0.12 292)",
+        "tonalRamp": [
+          "oklch(15% 0.032 292)",
+          "oklch(27% 0.057 292)",
+          "oklch(39% 0.082 292)",
+          "oklch(51% 0.107 292)",
+          "oklch(63% 0.107 292)",
+          "oklch(75% 0.082 292)",
+          "oklch(86% 0.059 292)",
+          "oklch(95% 0.04 292)"
+        ]
+      },
+      "paint-pink": {
+        "role": "palette",
+        "displayName": "Flare Pink",
+        "canonical": "oklch(59% 0.13 345)",
+        "tonalRamp": [
+          "oklch(15% 0.034 345)",
+          "oklch(27% 0.062 345)",
+          "oklch(39% 0.089 345)",
+          "oklch(51% 0.116 345)",
+          "oklch(63% 0.116 345)",
+          "oklch(75% 0.089 345)",
+          "oklch(86% 0.064 345)",
+          "oklch(95% 0.043 345)"
+        ]
+      },
+      "paint-slate": {
+        "role": "palette",
+        "displayName": "Slate",
+        "canonical": "oklch(48% 0.02 250)",
+        "tonalRamp": [
+          "oklch(15% 0.005 250)",
+          "oklch(27% 0.009 250)",
+          "oklch(39% 0.014 250)",
+          "oklch(51% 0.018 250)",
+          "oklch(63% 0.018 250)",
+          "oklch(75% 0.014 250)",
+          "oklch(86% 0.01 250)",
+          "oklch(95% 0.007 250)"
+        ]
+      },
+      "frame": {
+        "role": "neutral",
+        "displayName": "Window",
+        "canonical": "oklch(93% 0.003 250)",
+        "tonalRamp": [
+          "oklch(15% 0.002 250)",
+          "oklch(27% 0.003 250)",
+          "oklch(39% 0.004 250)",
+          "oklch(51% 0.005 250)",
+          "oklch(63% 0.005 250)",
+          "oklch(75% 0.004 250)",
+          "oklch(86% 0.003 250)",
+          "oklch(95% 0.002 250)"
+        ]
+      },
+      "panel": {
+        "role": "neutral",
+        "displayName": "Sheet",
+        "canonical": "oklch(97.6% 0.002 250)",
+        "tonalRamp": [
+          "oklch(15% 0.002 250)",
+          "oklch(27% 0.003 250)",
+          "oklch(39% 0.004 250)",
+          "oklch(51% 0.005 250)",
+          "oklch(63% 0.005 250)",
+          "oklch(75% 0.004 250)",
+          "oklch(86% 0.003 250)",
+          "oklch(95% 0.002 250)"
+        ]
+      },
+      "foreground": {
+        "role": "neutral",
+        "displayName": "Text",
+        "canonical": "oklch(23% 0.006 250)",
+        "tonalRamp": [
+          "oklch(15% 0.002 250)",
+          "oklch(27% 0.004 250)",
+          "oklch(39% 0.005 250)",
+          "oklch(51% 0.007 250)",
+          "oklch(63% 0.007 250)",
+          "oklch(75% 0.005 250)",
+          "oklch(86% 0.004 250)",
+          "oklch(95% 0.003 250)"
+        ]
+      },
+      "signal-fill": {
+        "role": "primary",
+        "displayName": "Signal fill",
+        "canonical": "oklch(55% 0.155 50)",
+        "tonalRamp": [
+          "oklch(15% 0.041 50)",
+          "oklch(27% 0.073 50)",
+          "oklch(39% 0.106 50)",
+          "oklch(51% 0.139 50)",
+          "oklch(63% 0.139 50)",
+          "oklch(75% 0.106 50)",
+          "oklch(86% 0.076 50)",
+          "oklch(95% 0.052 50)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "The greeting on Home. At most one per screen."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "A page's own name: a record, a settings page."
+      },
+      "heading": {
+        "displayName": "Heading",
+        "purpose": "The page header and a card's heading."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Nearly everything."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Names in rows, buttons and the selected item."
+      },
+      "small": {
+        "displayName": "Small",
+        "purpose": "Counts, times, table headers and hints."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Keys, code and identifiers."
+      },
+      "record-title": {
+        "displayName": "Record title",
+        "purpose": "A record opened as a full page."
+      },
+      "subtitle": {
+        "displayName": "Title in a side sheet",
+        "purpose": "A record in a side sheet, an Inbox item."
+      },
+      "subhead": {
+        "displayName": "Subhead",
+        "purpose": "A dialog's title, a block's name over its pages."
+      },
+      "micro": {
+        "displayName": "Micro",
+        "purpose": "A count, a key cap, initials inside a mark."
+      }
+    },
+    "shadows": [
+      {
+        "name": "sh-card",
+        "value": "0 1px 2px oklch(0% 0 0 / 0.05)",
+        "purpose": "Contact shadow under a card or an outline button."
+      },
+      {
+        "name": "sh-raise",
+        "value": "0 1px 2px oklch(0% 0 0 / 0.05), 0 10px 28px -14px oklch(0% 0 0 / 0.14)",
+        "purpose": "The one raised thing on a page: Home's search box."
+      },
+      {
+        "name": "sh-pop",
+        "value": "0 12px 32px oklch(0% 0 0 / 0.12), 0 3px 8px oklch(0% 0 0 / 0.06), 0 1px 1px oklch(0% 0 0 / 0.04)",
+        "purpose": "Menus, the search window and dialogs."
+      },
+      {
+        "name": "hl",
+        "value": "inset 0 1px 0 oklch(100% 0 0 / 0.6)",
+        "purpose": "The lit top edge of every raised surface."
+      }
+    ],
+    "motion": [
+      {
+        "name": "dur-instant",
+        "value": "100ms",
+        "purpose": "Fades under reduced motion."
+      },
+      {
+        "name": "dur-fast",
+        "value": "150ms",
+        "purpose": "Press, menus and popovers arriving."
+      },
+      {
+        "name": "dur-base",
+        "value": "200ms",
+        "purpose": "Windows, side sheets and pages arriving."
+      },
+      {
+        "name": "dur-highlight",
+        "value": "1200ms",
+        "purpose": "Marking what just changed."
+      },
+      {
+        "name": "ease-enter",
+        "value": "cubic-bezier(0.23, 1, 0.32, 1)",
+        "purpose": "Everything that arrives."
+      },
+      {
+        "name": "ease-exit",
+        "value": "cubic-bezier(0.4, 0, 1, 1)",
+        "purpose": "Everything that leaves."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "page-narrow",
+        "value": "672px"
+      },
+      {
+        "name": "sm",
+        "value": "640px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one main action of a view, in ink.",
+      "html": "<button class=\"ds-btn ds-btn-primary\">Add company</button>",
+      "css": ".ds-btn{font:500 13px/1.42 'IBM Plex Sans Variable',system-ui,sans-serif;height:32px;padding:0 12px;border-radius:5px;border:1px solid transparent;cursor:pointer;transition:transform 150ms cubic-bezier(0.23,1,0.32,1)}.ds-btn:active{transform:scale(0.97)}.ds-btn:focus-visible{outline:2px solid oklch(18% 0.01 250 / 0.48);outline-offset:2px}.ds-btn-primary{background:oklch(23% 0.006 250);color:oklch(97.6% 0.002 250);box-shadow:inset 0 1px 0 oklch(100% 0 0 / 0.14),0 1px 2px oklch(0% 0 0 / 0.05)}.ds-btn-primary:hover{background:oklch(23% 0.006 250 / 0.88)}"
+    },
+    {
+      "name": "Outline button",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "The default for every other action.",
+      "html": "<button class=\"ds-btn ds-btn-outline\">Stage</button>",
+      "css": ".ds-btn{font:500 13px/1.42 'IBM Plex Sans Variable',system-ui,sans-serif;height:32px;padding:0 12px;border-radius:5px;cursor:pointer}.ds-btn-outline{background:oklch(99.4% 0.001 250);color:oklch(23% 0.006 250);border:1px solid oklch(18% 0.01 250 / 0.132);box-shadow:0 1px 2px oklch(0% 0 0 / 0.05)}.ds-btn-outline:hover{background:oklch(96.4% 0.002 250)}.ds-btn-outline:active{transform:scale(0.97)}.ds-btn-outline:focus-visible{outline:2px solid oklch(18% 0.01 250 / 0.48);outline-offset:2px}"
+    },
+    {
+      "name": "Field",
+      "kind": "input",
+      "refersTo": "field",
+      "description": "A quiet wash with a hairline that darkens on focus.",
+      "html": "<input class=\"ds-field\" placeholder=\"Workspace name\">",
+      "css": ".ds-field{font:400 13px/1.42 'IBM Plex Sans Variable',system-ui,sans-serif;height:32px;width:240px;padding:4px 10px;border-radius:5px;color:oklch(23% 0.006 250);background:oklch(18% 0.01 250 / 0.033);border:1px solid oklch(18% 0.01 250 / 0.094);outline:none}.ds-field:hover{border-color:oklch(18% 0.01 250 / 0.132)}.ds-field:focus-visible{border-color:oklch(18% 0.01 250 / 0.22);background:oklch(99.4% 0.001 250)}.ds-field::placeholder{color:oklch(49% 0.008 250)}"
+    },
+    {
+      "name": "List row",
+      "kind": "nav",
+      "refersTo": "list-row",
+      "description": "A page in a block's list. Selected is a wash with medium weight.",
+      "html": "<div class=\"ds-list\"><a class=\"ds-row ds-row-on\">Companies<span>86</span></a><a class=\"ds-row\">People<span>214</span></a></div>",
+      "css": ".ds-list{width:224px;padding:8px;background:oklch(97.6% 0.002 250);border:1px solid oklch(18% 0.01 250 / 0.094);border-radius:6px}.ds-row{display:flex;align-items:center;justify-content:space-between;height:28px;padding:0 8px;border-radius:5px;font:400 13px/1.42 'IBM Plex Sans Variable',system-ui,sans-serif;color:oklch(43.5% 0.008 250);cursor:pointer}.ds-row span{font-size:12px;color:oklch(49% 0.008 250);font-variant-numeric:tabular-nums}.ds-row:hover{background:oklch(18% 0.01 250 / 0.042);color:oklch(23% 0.006 250)}.ds-row-on,.ds-row-on:hover{background:oklch(18% 0.01 250 / 0.06);color:oklch(23% 0.006 250);font-weight:500}"
+    },
+    {
+      "name": "Block tile",
+      "kind": "custom",
+      "refersTo": "block-tile",
+      "description": "A block's mark: one paint under a white glyph, with a count on the corner.",
+      "html": "<span class=\"ds-tile\">C<span class=\"ds-count\">2</span></span>",
+      "css": ".ds-tile{position:relative;display:inline-grid;place-items:center;width:40px;height:40px;border-radius:6px;background:oklch(55% 0.115 250);color:#fff;font:600 14px/1 'IBM Plex Sans Variable',system-ui,sans-serif;box-shadow:inset 0 1px 0 oklch(100% 0 0 / 0.16),inset 0 -1px 0 oklch(0% 0 0 / 0.1),0 1px 2px oklch(0% 0 0 / 0.05)}.ds-tile:hover{filter:brightness(1.07)}.ds-count{position:absolute;right:-4px;bottom:-4px;display:grid;place-items:center;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:oklch(55% 0.155 50);color:#fff;font-size:10px;font-weight:600;box-shadow:0 0 0 2px oklch(93% 0.003 250)}"
+    },
+    {
+      "name": "Status",
+      "kind": "chip",
+      "refersTo": "status",
+      "description": "A dot in a mark colour and plain words.",
+      "html": "<span class=\"ds-status\"><i></i>Waiting for you</span>",
+      "css": ".ds-status{display:inline-flex;align-items:center;gap:6px;font:400 13px/1.42 'IBM Plex Sans Variable',system-ui,sans-serif;color:oklch(23% 0.006 250)}.ds-status i{width:6px;height:6px;border-radius:999px;background:oklch(59% 0.115 84)}"
+    },
+    {
+      "name": "Menu",
+      "kind": "custom",
+      "refersTo": "menu",
+      "description": "A popover with rows the height of list rows.",
+      "html": "<div class=\"ds-menu\"><div class=\"ds-menu-row\">Rename</div><div class=\"ds-menu-row\">Move to</div></div>",
+      "css": ".ds-menu{width:176px;padding:4px;border-radius:7px;background:oklch(99.6% 0.001 250);border:1px solid oklch(18% 0.01 250 / 0.132);box-shadow:inset 0 1px 0 oklch(100% 0 0 / 0.6),0 12px 32px oklch(0% 0 0 / 0.12),0 3px 8px oklch(0% 0 0 / 0.06),0 1px 1px oklch(0% 0 0 / 0.04)}.ds-menu-row{display:flex;align-items:center;height:28px;padding:0 8px;border-radius:5px;font:400 13px/1.42 'IBM Plex Sans Variable',system-ui,sans-serif;color:oklch(23% 0.006 250);cursor:default}.ds-menu-row:hover{background:oklch(18% 0.01 250 / 0.06)}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Research Station",
+    "overview": "Snowblocks looks like the inside of a polar research station. The walls are matte steel: bead-blasted aluminium in the light theme and matte charcoal in the dark one. The equipment is painted in a small set of even, slightly greyed colours, and one of them, orange, is the signal colour. The name suggests snow, but the look is the station and not the weather. It has no snowflakes, no ice texture and nothing festive.\n\nIt is a working interface. People keep it open all day to run a small business across many blocks, so it is compact and quiet, and it answers at once. It takes its manners from Linear and Attio and its construction from Yoji: a window with one sheet set into it. It must still read as its own product. The rail of painted block tiles and the tabs that rise out of the sheet are what make it recognisable.\n\nBoth themes are the same design. Everything is built and checked in light and in dark.",
+    "keyCharacteristics": [
+      "One sheet on the window. The rail and the title bar sit on the window, and everything a tab holds sits on one sheet.",
+      "Hover, selected and pressed are one ink at three strengths.",
+      "Neutral steel does the work. Colour names a block or a status.",
+      "Orange is kept for what needs the person.",
+      "Compact rows, tight corners, ruled tables.",
+      "Hover changes at once. Things arrive in 150 to 200 milliseconds and leave faster.",
+      "No pattern, texture, gradient wash or illustration behind content."
+    ],
+    "rules": [
+      {
+        "name": "The One Ink Rule",
+        "body": "A state is never a hand-picked grey. Hover is the ink at 4%, selected at 6% and pressed at 9% in light, and a little more in dark. Hairlines are the same ink at 9%, 13% and 22%. Use `--wash-hover`, `--wash-on`, `--wash-press`, `--line`, `--line-2` and `--line-3`.",
+        "section": "colors"
+      },
+      {
+        "name": "The Signal Rule",
+        "body": "Orange means \"this needs you\". It is never decoration, never a brand flourish and never the main button.",
+        "section": "colors"
+      },
+      {
+        "name": "The Paint Rule",
+        "body": "Every colour on screen comes from the palette, at the strength its job needs. A new block picks one of the nine paints. Nobody adds a tenth colour for one screen.",
+        "section": "colors"
+      },
+      {
+        "name": "The Weight First Rule",
+        "body": "Set one line above another with weight and colour before size. Most screens use 13px and 12px only.",
+        "section": "typography"
+      },
+      {
+        "name": "The Sentence Case Rule",
+        "body": "Everything is in sentence case. No capitals for labels, no letter-spaced eyebrows, no label above a heading.",
+        "section": "typography"
+      },
+      {
+        "name": "The Tabular Rule",
+        "body": "Figures are tabular wherever they are compared: tables, times, money and counts.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat Sheet Rule",
+        "body": "Nothing on the sheet casts a soft shadow except what floats above it. A card inside a card is a mistake. Use a hairline or a heading instead.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do put a new screen on the sheet and build it from rows, tables and cards.",
+      "Do use `--wash-hover`, `--wash-on` and `--wash-press` for states, on any surface.",
+      "Do take a colour from the nine paints, at the strength its job needs: paint, mark or ink.",
+      "Do keep orange for what needs the person.",
+      "Do use weight and colour before size to set one line above another.",
+      "Do give every control a visible keyboard ring and check each new screen in both themes.",
+      "Do keep small coloured text at 4.5:1 and marks at 3:1 on every surface."
+    ],
+    "donts": [
+      "Don't add a pattern, a texture, a gradient wash or an illustration behind content.",
+      "Don't make it snowy or festive. There are no snowflakes and no ice effects.",
+      "Don't animate a hover, or move anything the person did not act on.",
+      "Don't use colour for decoration, or fill the main button with it.",
+      "Don't pick a grey by hand for a border or a state.",
+      "Don't stack cards inside cards, or add a shadow to something that does not float.",
+      "Don't write labels in capitals, or put a label above a heading.",
+      "Don't copy another product's look onto a screen. Start from this system's own parts."
+    ]
+  }
+}

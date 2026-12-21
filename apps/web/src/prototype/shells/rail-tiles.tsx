@@ -34,7 +34,7 @@ import {
   useWorkspace,
 } from "../nav";
 import { START_NAME, useStart, useSteps } from "../pages/start-model";
-import { OpensOutside } from "../shared/identity";
+import { OpensOutside, paletteColor, paletteProps } from "../shared/identity";
 import { useProto, type RailEntry } from "../state";
 import {
   ContextMenu,
@@ -73,27 +73,22 @@ import {
 
 // ---------------------------------------------------------------- colour
 
-const tone = (hue: number) => (hue === 0 ? "var(--foreground)" : `oklch(0.58 0.16 ${String(hue)})`);
-
 /**
- * A solid tile in the block's colour. A stand-in: each block is meant to get artwork of its own,
- * the way a Discord server has an icon.
+ * A tile carries its block's hue, and theme.css paints it in the nearest palette colour.
+ * A stand-in: each block is meant to get artwork of its own, the way a Discord server has an icon.
  */
-function fillOf(hue: number): CSSProperties {
-  return { background: tone(hue), color: hue === 0 ? "var(--background)" : "white" };
-}
 
 /** A block's glyph, or the first letter of an external app. */
 function Glyph({ block, small = false }: { block: Block; small?: boolean }) {
   const Icon = block.icon;
   if (block.kind === "external" || !Icon) {
     return (
-      <span className={cn("leading-none font-semibold", small ? "text-[8px]" : "text-[15px]")}>
+      <span className={cn("leading-none font-semibold", small ? "text-[8px]" : "text-base")}>
         {block.name.charAt(0)}
       </span>
     );
   }
-  return <Icon aria-hidden className={small ? "size-2.5" : "size-5"} />;
+  return <Icon aria-hidden className={small ? "size-2.5" : "size-[1.125rem]"} />;
 }
 
 // ---------------------------------------------------------------- drag and drop
@@ -210,8 +205,10 @@ function MoveMenu({ id, folder = false }: { id: string; folder?: boolean }) {
 // ---------------------------------------------------------------- one row of the rail
 
 const TILE =
-  "relative grid size-10 shrink-0 place-items-center rounded-xl outline-none transition-[filter,box-shadow,opacity,transform] duration-150 hover:brightness-[0.96] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-(--rail) active:translate-y-px dark:hover:brightness-110";
-const NEUTRAL = "bg-foreground/[0.07] text-muted-foreground hover:text-foreground";
+  "press relative grid size-10 shrink-0 place-items-center rounded-(--r-tile) outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring";
+/** Home, Inbox and the like are places, not blocks, so they are bare icons and not tiles. */
+const PLACE = "text-icon hover:bg-wash-on hover:text-foreground";
+const PLACE_ON = "bg-wash-press text-foreground";
 
 function Row({
   label,
@@ -238,16 +235,18 @@ function Row({
     <div className="group/row relative flex w-full flex-col items-center">
       <span
         aria-hidden
-        className="pointer-events-none absolute top-0 left-0 flex h-10 items-center"
+        className="pointer-events-none absolute top-0 left-[3px] flex h-10 items-center"
       >
+        {/* One mark, three lengths: a dot for something new, longer under the pointer, longest
+            for where you are. */}
         <span
           className={cn(
-            "w-1 rounded-r-full bg-foreground transition-[height,opacity] duration-200 ease-out",
+            "w-[3px] rounded-full transition-[height,opacity,background-color] duration-200",
             active
-              ? "h-10"
+              ? "h-5 bg-foreground"
               : unread
-                ? "h-2 group-hover/row:h-5"
-                : "h-0 opacity-0 group-hover/row:h-5 group-hover/row:opacity-100",
+                ? "h-1.5 bg-text-3 group-hover/row:h-3.5 group-hover/row:bg-foreground"
+                : "h-0 bg-foreground opacity-0 group-hover/row:h-3.5 group-hover/row:opacity-100",
           )}
         />
       </span>
@@ -279,7 +278,7 @@ function DropLine({ className }: { className: string }) {
     <span
       aria-hidden
       className={cn(
-        "pointer-events-none absolute z-10 h-1 w-10 rounded-full bg-success",
+        "pointer-events-none absolute z-10 h-[3px] w-10 rounded-full bg-acc",
         className,
       )}
     />
@@ -289,17 +288,19 @@ function DropLine({ className }: { className: string }) {
 /** The count on the lower right corner of a tile. */
 function Count({ children }: { children: ReactNode }) {
   return (
-    <span className="absolute -right-1 -bottom-1 grid h-4 min-w-4 place-items-center rounded-full bg-primary px-1 text-[10px] leading-none font-semibold text-primary-foreground tabular-nums ring-[2.5px] ring-(--rail)">
+    <span className="absolute -right-1 -bottom-1 grid h-4 min-w-4 place-items-center rounded-full bg-acc-fill px-1 text-[10px] leading-none font-semibold text-on-acc tabular-nums ring-2 ring-frame">
       {children}
     </span>
   );
 }
 
 function Rule() {
-  return <span aria-hidden className="h-px w-8 shrink-0 rounded-full bg-foreground/10" />;
+  return <span aria-hidden className="h-px w-7 shrink-0 rounded-full bg-hair-2" />;
 }
 
 // ---------------------------------------------------------------- blocks
+
+const DROP_INTO = "scale-110 outline-2 outline-offset-2 outline-acc";
 
 function BlockTile({ block, nested = false }: { block: Block; nested?: boolean }) {
   const place = usePlace();
@@ -363,24 +364,23 @@ function BlockTile({ block, nested = false }: { block: Block; nested?: boolean }
         aria-current={active ? "page" : undefined}
         data-block={block.id}
         data-needs={needsYou > 0 ? needsYou : undefined}
+        data-on={active ? "" : undefined}
         onClick={(event: MouseEvent) =>
           openBlock(block, { newTab: event.metaKey || event.ctrlKey })
         }
         {...drag.handlers}
+        {...paletteProps(block.hue)}
         className={cn(
           TILE,
-          // Every tile is solid, so the open one also gets a ring; the pill alone is easy to miss.
-          active && "ring-2 ring-foreground/80 ring-offset-2 ring-offset-(--rail)",
+          "tile tile-rail",
           drag.lifted && "opacity-40",
-          drag.over === "into" &&
-            "scale-110 ring-2 ring-success ring-offset-2 ring-offset-(--rail)",
+          drag.over === "into" && DROP_INTO,
         )}
-        style={fillOf(block.hue)}
       >
         <Glyph block={block} />
         {external && (
-          <span className="absolute -top-1 -right-1 grid size-4 place-items-center rounded-full bg-(--rail)">
-            <OpensOutside className={cn("size-3", justOpened && "text-foreground")} />
+          <span className="absolute -top-1 -right-1 grid size-3.5 place-items-center rounded-full bg-frame">
+            <OpensOutside className={cn("size-3 text-faint", justOpened && "text-foreground")} />
           </span>
         )}
         {needsYou > 0 && <Count>{needsYou}</Count>}
@@ -389,7 +389,7 @@ function BlockTile({ block, nested = false }: { block: Block; nested?: boolean }
   );
 }
 
-const FOLDER_HUES: (number | undefined)[] = [undefined, 25, 60, 145, 200, 255, 300, 340];
+const FOLDER_HUES: (number | undefined)[] = [undefined, 27, 50, 84, 152, 200, 250, 292, 345];
 
 /** Discord's Folder Settings: a name and a colour, both optional. */
 function FolderSettings({
@@ -440,15 +440,11 @@ function FolderSettings({
                   aria-checked={hue === option}
                   aria-label={option === undefined ? "No colour" : `Colour ${String(option)}`}
                   onClick={() => setHue(option)}
-                  className="grid size-8 place-items-center rounded-lg text-white outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                  style={
-                    option === undefined
-                      ? {
-                          background: "color-mix(in oklab, var(--foreground) 12%, transparent)",
-                          color: "var(--foreground)",
-                        }
-                      : { background: tone(option) }
-                  }
+                  className={cn(
+                    "press grid size-8 place-items-center rounded-lg outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring",
+                    option === undefined ? "bg-wash-press text-foreground" : "swatch",
+                  )}
+                  {...(option === undefined ? {} : paletteProps(option))}
                 >
                   {hue === option && <Check className="size-4" />}
                 </button>
@@ -487,10 +483,13 @@ function FolderRows({
   const needsYou = inbox.needsYou.filter((item) => entry.blocks.includes(item.block)).length;
   const unread = members.some((block) => (block.unread ?? 0) > 0) || needsYou > 0;
   const onToggle = () => save(toggleFolder(entries, entry.id));
+  // A folder is a tray: a wash of its colour, or of the ink when it has none.
   const tint = (share: number): CSSProperties =>
     entry.hue === undefined
-      ? { background: "color-mix(in oklab, var(--foreground) 7%, transparent)" }
-      : { background: `color-mix(in oklab, ${tone(entry.hue)} ${String(share)}%, transparent)` };
+      ? { background: "var(--wash-on)" }
+      : {
+          background: `color-mix(in oklab, ${paletteColor(entry.hue)} ${String(share)}%, transparent)`,
+        };
   const menu = (
     <>
       <ContextMenuGroup>
@@ -517,8 +516,7 @@ function FolderRows({
   const settings = editing ? (
     <FolderSettings entry={entry} onClose={() => setEditing(false)} />
   ) : null;
-  const dropRing =
-    drag.over === "into" && "scale-110 ring-2 ring-success ring-offset-2 ring-offset-(--rail)";
+  const dropRing = drag.over === "into" && DROP_INTO;
 
   if (!entry.open) {
     return (
@@ -544,14 +542,14 @@ function FolderRows({
               drag.lifted && "opacity-40",
               dropRing,
             )}
-            style={tint(holdsCurrent ? 34 : 22)}
+            style={tint(holdsCurrent ? 30 : 18)}
           >
             {members.slice(0, 4).map((block) => (
               <span
                 key={block.id}
                 aria-hidden
-                className="grid size-full place-items-center rounded-[4px]"
-                style={fillOf(block.hue)}
+                className="tile grid size-full place-items-center rounded-(--r-xs)"
+                {...paletteProps(block.hue)}
               >
                 <Glyph block={block} small />
               </span>
@@ -568,8 +566,8 @@ function FolderRows({
     <div data-folder={entry.id} className="relative flex w-full flex-col items-center gap-2 py-1">
       <span
         aria-hidden
-        className="absolute inset-y-0 left-1/2 w-12 -translate-x-1/2 rounded-2xl"
-        style={tint(13)}
+        className="absolute inset-y-0 left-1/2 w-12 -translate-x-1/2 rounded-[calc(var(--r-tile)+4px)]"
+        style={tint(11)}
       />
       <Row
         label={entry.name}
@@ -585,13 +583,13 @@ function FolderRows({
           {...drag.handlers}
           className={cn(
             TILE,
-            entry.hue === undefined ? "text-muted-foreground hover:text-foreground" : "text-white",
+            "text-icon hover:text-foreground",
             drag.lifted && "opacity-40",
             dropRing,
           )}
-          style={entry.hue === undefined ? undefined : { background: tone(entry.hue) }}
+          style={entry.hue === undefined ? undefined : { color: paletteColor(entry.hue) }}
         >
-          <Folder className="size-5" />
+          <Folder className="size-[1.125rem]" />
         </button>
       </Row>
       {members.map((block) => (
@@ -639,9 +637,9 @@ function TopTiles() {
             aria-current={atStart ? "page" : undefined}
             data-rail="start"
             onClick={open("start")}
-            className={cn(TILE, atStart ? "bg-primary text-primary-foreground" : NEUTRAL)}
+            className={cn(TILE, atStart ? PLACE_ON : PLACE)}
           >
-            <Flag className="size-5" />
+            <Flag className="size-[1.125rem]" />
           </button>
         </Row>
       )}
@@ -652,9 +650,9 @@ function TopTiles() {
           aria-current={atHome ? "page" : undefined}
           data-rail="home"
           onClick={open("home")}
-          className={cn(TILE, atHome ? "bg-primary text-primary-foreground" : NEUTRAL)}
+          className={cn(TILE, atHome ? PLACE_ON : PLACE)}
         >
-          <Home className="size-5" />
+          <Home className="size-[1.125rem]" />
         </button>
       </Row>
       <Row
@@ -669,9 +667,9 @@ function TopTiles() {
           aria-current={atInbox ? "page" : undefined}
           data-rail="inbox"
           onClick={open("inbox")}
-          className={cn(TILE, atInbox ? "bg-primary text-primary-foreground" : NEUTRAL)}
+          className={cn(TILE, atInbox ? PLACE_ON : PLACE)}
         >
-          <Inbox className="size-5" />
+          <Inbox className="size-[1.125rem]" />
           {needsYou.length > 0 && <Count>{needsYou.length}</Count>}
         </button>
       </Row>
@@ -772,9 +770,10 @@ export function Rail({
           <div className="relative flex min-h-0 flex-1 flex-col">
             <div
               ref={scroller}
-              className="hover-scrollbar min-h-0 flex-1 overflow-x-hidden overflow-y-auto"
+              // The list fades out at the foot instead of being cut off by it.
+              className="hover-scrollbar min-h-0 flex-1 overflow-x-hidden overflow-y-auto [mask-image:linear-gradient(to_bottom,black_calc(100%-1.25rem),transparent)]"
             >
-              <div className="flex w-[4.5rem] flex-col items-center gap-2 pt-1 pb-3">
+              <div className="flex w-[4.5rem] flex-col items-center gap-2 pt-[5px] pb-3">
                 <TopTiles />
                 <RailEntries entries={entries} blocks={blocks} />
                 {blocks.length > 0 && <Rule />}
@@ -785,13 +784,13 @@ export function Rail({
                     onClick={() => openOverlay("catalogue")}
                     className={cn(
                       TILE,
-                      "rounded-full",
+                      // An empty slot: the outline of a tile that is not there yet.
                       blocks.length === 0
                         ? "bg-primary text-primary-foreground"
-                        : "bg-foreground/[0.07] text-muted-foreground hover:bg-primary hover:text-primary-foreground hover:brightness-100",
+                        : "border border-dashed border-hair-3 text-icon hover:border-solid hover:bg-wash-on hover:text-foreground",
                     )}
                   >
-                    <Plus className="size-5" />
+                    <Plus className="size-[1.125rem]" />
                   </button>
                 </Row>
               </div>
@@ -827,7 +826,7 @@ function Waiting({
       aria-label={`${String(count)} ${count === 1 ? "needs" : "need"} you ${edge}`}
       onClick={onClick}
       className={cn(
-        "absolute left-1/2 z-10 flex h-5 -translate-x-1/2 items-center gap-0.5 rounded-full bg-primary pr-2 pl-1.5 text-[10px] leading-none font-semibold text-primary-foreground tabular-nums shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "press absolute left-1/2 z-10 flex h-5 -translate-x-1/2 items-center gap-0.5 rounded-full bg-acc-fill pr-2 pl-1.5 text-[10px] leading-none font-semibold text-on-acc tabular-nums shadow-(--sh-lift) outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring",
         edge === "above" ? "top-1" : "bottom-1.5",
       )}
     >

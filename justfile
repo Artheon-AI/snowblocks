@@ -36,6 +36,7 @@ dev:
 # PROTOTYPE: start only the web client and print the shell prototype's address.
 prototype:
     @echo "Shell prototype: http://127.0.0.1:${SNOWBLOCKS_WEB_PORT:-5173}/prototype"
+    @echo "Design system:   http://127.0.0.1:${SNOWBLOCKS_WEB_PORT:-5173}/design"
     bun run --cwd apps/web dev
 
 # Start the standalone Rust server on loopback (press Ctrl-C to stop).

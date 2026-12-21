@@ -169,7 +169,7 @@ function RecordBody({ record, mode }: { record: RecordItem; mode: Mode }) {
     <div className="flex h-12 shrink-0 items-center gap-2 border-b pr-2 pl-3">
       <PeekHistory />
       {context.shownBlock && <BlockIcon block={context.shownBlock} variant="tile" size="sm" />}
-      <p className="min-w-0 truncate text-[13px]">
+      <p className="min-w-0 truncate text-sm">
         <span className="font-medium">{context.shownBlock?.name ?? record.block}</span>
         <span className="text-muted-foreground"> · {typeLabel(record.type)}</span>
       </p>
@@ -195,7 +195,7 @@ function RecordBody({ record, mode }: { record: RecordItem; mode: Mode }) {
             <Related context={context} />
             <History context={context} />
           </div>
-          <aside className="w-80 shrink-0 overflow-y-auto border-l bg-muted/30 px-5 py-5">
+          <aside className="w-80 shrink-0 overflow-y-auto border-l bg-(--wash) px-5 py-5">
             <Fields record={record} context={context} title="Details" />
           </aside>
         </div>
@@ -230,14 +230,14 @@ function PageLayout({ record, context }: { record: RecordItem; context: Context 
             <Tabs value={tab} onValueChange={(next) => setTab(String(next))} className="gap-5">
               <div className="border-b">
                 <TabsList variant="line" className="h-9 gap-4 p-0">
-                  <TabsTrigger value="overview" className="flex-none px-0 text-[13px]">
+                  <TabsTrigger value="overview" className="flex-none px-0 text-sm">
                     Overview
                   </TabsTrigger>
-                  <TabsTrigger value="activity" className="flex-none px-0 text-[13px]">
+                  <TabsTrigger value="activity" className="flex-none px-0 text-sm">
                     Activity
                     <TabCount>{context.events.length}</TabCount>
                   </TabsTrigger>
-                  <TabsTrigger value="related" className="flex-none px-0 text-[13px]">
+                  <TabsTrigger value="related" className="flex-none px-0 text-sm">
                     Related
                     <TabCount>{context.linkCount}</TabCount>
                   </TabsTrigger>
@@ -255,7 +255,7 @@ function PageLayout({ record, context }: { record: RecordItem; context: Context 
                 {context.groups.length > 0 ? (
                   <Related context={context} bare />
                 ) : (
-                  <p className="text-[13px] text-muted-foreground">
+                  <p className="text-sm text-muted-foreground">
                     Nothing is linked to this record yet.
                   </p>
                 )}
@@ -313,13 +313,13 @@ function Heading({
       <div className="flex flex-col gap-1">
         <h2
           className={cn(
-            "leading-snug font-semibold text-balance",
-            large ? "text-2xl tracking-tight" : "text-lg",
+            "type-title leading-snug text-balance",
+            large ? "text-[length:var(--fs-title)]" : "text-lg",
           )}
         >
           {record.title}
         </h2>
-        <p className={cn("text-muted-foreground", large ? "text-sm" : "text-[13px]")}>
+        <p className={cn("text-muted-foreground", large ? "text-sm" : "text-sm")}>
           {record.subtitle}
         </p>
         {/* Two workspaces have a client called Halden, so the record says where it lives. */}
@@ -424,12 +424,12 @@ function HandOff({ record }: { record: RecordItem }) {
       <PopoverContent align="start" className="w-84 gap-3 p-3.5">
         <PopoverHeader className="gap-1">
           <PopoverTitle>Hand to your agent</PopoverTitle>
-          <PopoverDescription className="text-[13px] leading-relaxed">
+          <PopoverDescription className="text-sm leading-relaxed">
             {AGENT.name} can read and change this record through Snowblocks MCP. Paste the reference
             into your agent and say what you want done.
           </PopoverDescription>
         </PopoverHeader>
-        <code className="block truncate rounded-md border bg-muted/50 px-2 py-1.5 font-mono text-xs select-all">
+        <code className="block truncate rounded-md border bg-(--wash) px-2 py-1.5 font-mono text-xs select-all">
           {reference}
         </code>
         <Button size="sm" onClick={copy}>
@@ -465,7 +465,7 @@ function StaleNotice({ context }: { context: Context }) {
   const { block } = context;
   if (!block || !context.expired) return null;
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-3 py-2.5 text-[13px]">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-3 py-2.5 text-sm">
       <TriangleAlert className="size-4 shrink-0 text-warning" aria-hidden />
       <p className="min-w-40 flex-1">
         The {block.name} connection expired. This is what Snowblocks last saw, yesterday at 18:20.
@@ -493,7 +493,7 @@ function Fields({
   return (
     <section className="flex flex-col gap-2">
       <SectionTitle>{title}</SectionTitle>
-      <dl className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-3 text-[13px]">
+      <dl className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-3 text-sm">
         {record.fields.map(([label, value], index) => {
           const changed = change?.index === index;
           return (
@@ -501,7 +501,7 @@ function Fields({
               key={label}
               className={cn(
                 "col-span-2 grid grid-cols-subgrid py-1.5",
-                changed && "-mx-2 rounded-lg bg-info/8 px-2",
+                changed && "-mx-2 rounded-lg bg-(--acc-soft) px-2",
               )}
             >
               <dt className="text-muted-foreground">{label}</dt>
@@ -597,7 +597,7 @@ function RelatedGroup({ group }: { group: LinkGroup }) {
   const name = block?.name ?? group.id;
   return (
     <div className="flex flex-col gap-0.5">
-      <p className="flex items-center gap-2 text-[13px] font-medium">
+      <p className="flex items-center gap-2 text-sm font-medium">
         {block && (
           <BlockIcon block={block} {...(external ? {} : { className: "text-muted-foreground" })} />
         )}
@@ -611,7 +611,7 @@ function RelatedGroup({ group }: { group: LinkGroup }) {
         </span>
       </p>
       {group.expired ? (
-        <div className="ml-6 flex flex-wrap items-center gap-x-3 gap-y-2 py-1.5 text-[13px]">
+        <div className="ml-6 flex flex-wrap items-center gap-x-3 gap-y-2 py-1.5 text-sm">
           <p className="min-w-40 flex-1 text-muted-foreground">
             The {name} connection expired, so{" "}
             {group.records.length === 1 ? "1 record" : `${String(group.records.length)} records`}{" "}
@@ -629,7 +629,7 @@ function RelatedGroup({ group }: { group: LinkGroup }) {
               <button
                 type="button"
                 onClick={() => openRecord(linked.ref)}
-                className="group/link -mx-2 flex w-[calc(100%+1rem)] items-center gap-2 rounded-md py-1.5 pr-2 pl-8 text-left text-[13px] outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
+                className="group/link -mx-2 flex w-[calc(100%+1rem)] items-center gap-2 rounded-md py-1.5 pr-2 pl-8 text-left text-sm outline-none hover:bg-(--wash-hover) focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate">{linked.title}</span>
@@ -681,7 +681,7 @@ function History({
         {events.map((event) => (
           <li
             key={`${event.who.name}-${event.text}-${event.when}`}
-            className="flex items-start gap-2.5 py-1.5 text-[13px]"
+            className="flex items-start gap-2.5 py-1.5 text-sm"
           >
             <ActorAvatar who={event.who} size="sm" />
             <p className="min-w-0 flex-1 leading-5">

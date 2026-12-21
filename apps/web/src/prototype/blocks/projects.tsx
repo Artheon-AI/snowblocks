@@ -302,7 +302,7 @@ function Mine() {
               {tasks.map(([title, projectName, due, done, ref]) => (
                 <li
                   key={title}
-                  className="flex h-10 items-center gap-3 border-b px-4 text-[13px] last:border-b-0 @max-2xl:px-3"
+                  className="flex h-10 items-center gap-3 border-b px-4 text-sm last:border-b-0 @max-2xl:px-3"
                 >
                   <Checkbox defaultChecked={done} aria-label={`Mark ${title} done`} />
                   <span

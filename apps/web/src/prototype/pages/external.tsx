@@ -9,8 +9,8 @@ import { BlockIcon, OpensOutside } from "../shared/identity";
 import { Button } from "../ui/button";
 
 const STATUS = {
-  connected: { label: "Connected", dot: "bg-success" },
-  expired: { label: "Connection expired", dot: "bg-warning" },
+  connected: { label: "Connected", dot: "bg-mark-green" },
+  expired: { label: "Connection expired", dot: "bg-mark-amber" },
   "not-connected": { label: "Not connected", dot: "bg-muted-foreground/40" },
 } as const;
 
@@ -30,7 +30,7 @@ export default function ExternalPage({ block }: { block: Block }) {
         <div className="m-auto flex w-full max-w-sm flex-col items-center gap-5 px-6 pt-10 pb-[14vh] text-center">
           <BlockIcon block={block} variant="tile" size="xl" />
           <div className="flex flex-col gap-1.5">
-            <h2 className="text-lg font-semibold tracking-tight">{block.name}</h2>
+            <h2 className="type-title text-lg">{block.name}</h2>
             <p className="text-sm text-pretty text-muted-foreground">
               {block.about} It opens in {where}.
             </p>

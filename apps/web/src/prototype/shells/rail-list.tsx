@@ -33,11 +33,12 @@ import { createsOf, pageGroups } from "./rail-model";
 
 // ---------------------------------------------------------------- rows
 
+// A row is its name in the second grey; the open one is a wash with the name in full.
 const ROW =
-  "group/line flex h-8 w-full min-w-0 items-center gap-2 rounded-lg px-2 text-left text-[13px] text-sidebar-foreground/75 outline-none hover:bg-foreground/[0.05] hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring [&>svg]:size-4 [&>svg]:shrink-0";
+  "group/line flex h-(--row-h) w-full min-w-0 items-center gap-2 rounded-lg px-2 text-left text-sm text-text-2 outline-none hover:bg-(--wash-hover) hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-icon hover:[&>svg]:text-foreground";
 const ROW_ACTIVE =
-  "bg-foreground/[0.08] font-medium text-sidebar-foreground hover:bg-foreground/[0.08]";
-const COUNT = "ml-auto shrink-0 text-xs font-normal text-muted-foreground tabular-nums";
+  "bg-(--wash-on) font-medium text-foreground hover:bg-(--wash-on) [&>svg]:text-foreground";
+const COUNT = "ml-auto shrink-0 pr-0.5 text-xs font-normal text-faint tabular-nums";
 
 /** ⌘-click opens the place in a new tab. */
 function visit(at: string) {
@@ -73,18 +74,14 @@ function Line({
 
 /** A plain heading over some rows. It names them and does nothing else. */
 function Heading({ children }: { children: ReactNode }) {
-  return (
-    <h3 className="truncate px-2 pt-4 pb-1 text-xs font-medium text-muted-foreground">
-      {children}
-    </h3>
-  );
+  return <h3 className="truncate px-2 pt-4 pb-1.5 text-xs font-medium text-faint">{children}</h3>;
 }
 
 // ---------------------------------------------------------------- frame
 
 function Frame({ header, children }: { header: ReactNode; children: ReactNode }) {
   return (
-    <div className="flex h-full min-h-0 w-full flex-col text-sidebar-foreground">
+    <div className="flex h-full min-h-0 w-full flex-col">
       {header}
       <div className="hover-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pt-2 pb-3">
         {children}
@@ -94,7 +91,7 @@ function Frame({ header, children }: { header: ReactNode; children: ReactNode })
 }
 
 const HEADER =
-  "flex h-12 min-w-0 flex-1 items-center gap-2 px-4 text-left text-[15px] font-semibold outline-none hover:bg-foreground/[0.04] focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-inset aria-expanded:bg-foreground/[0.06]";
+  "press flex h-8 min-w-0 items-center gap-1.5 rounded-lg px-2 text-left text-base font-semibold tracking-tight outline-none hover:bg-(--wash-on) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid aria-expanded:bg-(--wash-on)";
 
 /** The name of what the column lists, as a button that opens its menu (Discord's server header). */
 function Header({
@@ -109,15 +106,15 @@ function Header({
   end?: ReactNode;
 }) {
   return (
-    <div className="flex h-12 shrink-0 items-center border-b border-foreground/[0.07]">
+    <div className="flex h-12 shrink-0 items-center justify-between gap-1 border-b border-hair px-2">
       {menu(
         <button type="button" className={HEADER}>
           {icon}
           <span className="truncate">{title}</span>
-          <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
+          <ChevronDown className="size-3.5 shrink-0 text-icon" />
         </button>,
       )}
-      {end && <div className="flex shrink-0 items-center pr-2.5 pl-1">{end}</div>}
+      {end && <div className="flex shrink-0 items-center">{end}</div>}
     </div>
   );
 }
@@ -218,9 +215,9 @@ function BlockList({ block }: { block: Block }) {
       }
     >
       {block.sections.length > 0 && (
-        <nav aria-label={`${block.name} pages`} className="flex flex-col">
+        <nav aria-label={`${block.name} pages`} className="flex flex-col gap-px">
           {pageGroups(block).map((group) => (
-            <div key={group.name ?? ""} className="flex flex-col">
+            <div key={group.name ?? ""} className="flex flex-col gap-px">
               {group.name !== null && <Heading>{group.name}</Heading>}
               {group.pages.map((section) => (
                 <Line

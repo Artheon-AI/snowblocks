@@ -1,6 +1,14 @@
 /*
- * PROTOTYPE ONLY. Plain shadcn/ui tokens (base-nova style, neutral base colour).
- * The visual language is decided later; nothing here is a design decision.
+ * PROTOTYPE ONLY. Station, the Snowblocks design system (ART-230). DESIGN.md at the repository
+ * root has the rules and /design draws every token and part in this file.
+ *
+ * One construction: the rail and the title bar sit on the window (--frame), and everything a
+ * tab holds sits on one sheet (--panel) with a hairline and a lit top edge. States are washes
+ * of one ink (--ov) at low alpha, so the same hover works on any surface. Colour comes from one
+ * palette, and its orange is kept for what needs you.
+ *
+ * Sections: 1 motion, 2 surfaces, 3 palette, 4 derived tokens, 5 type, 6 shape and density,
+ * 7 block tiles, 8 tabs, 9 small parts. Recipes such as surface-panel come first.
  */
 
 @custom-variant dark (&:is(.dark *));
@@ -56,14 +64,13 @@
     @slot;
   }
 }
-
 /* A thin scrollbar that only shows while the pointer is over the list (the Discord server rail). */
 @utility hover-scrollbar {
   scrollbar-width: thin;
   scrollbar-color: transparent transparent;
   &:hover,
   &:focus-within {
-    scrollbar-color: color-mix(in oklch, var(--foreground) 22%, transparent) transparent;
+    scrollbar-color: var(--thumb) transparent;
   }
 }
 
@@ -75,6 +82,137 @@
   }
 }
 
+/* ------------------------------------------------------------------ recipes
+ * The few constructions every screen shares. Use these instead of composing shadows by hand. */
+
+/* The inset card a page is drawn on. */
+@utility surface-panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  box-shadow: inset 0 1px 0 var(--hl);
+}
+/* A raised card on the panel: a recent item, a decision, a settings group. */
+@utility surface-card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  box-shadow:
+    inset 0 1px 0 var(--hl),
+    var(--sh-card);
+}
+/* Anything that floats: menus, the search window, dialogs. */
+@utility surface-pop {
+  background: var(--popover);
+  border: 1px solid var(--line-2);
+  box-shadow:
+    inset 0 1px 0 var(--hl),
+    var(--sh-pop);
+}
+/* A field at rest: a quiet fill with a hairline that darkens on focus. */
+@utility surface-field {
+  background: var(--wash);
+  border: 1px solid var(--line);
+  &:hover {
+    border-color: var(--line-2);
+  }
+  &:focus-visible,
+  &:focus-within {
+    border-color: var(--line-3);
+    background: var(--field-focus);
+  }
+}
+/* Press feedback: the control gives a little under the pointer. */
+@utility press {
+  transition: transform var(--dur-fast) var(--ease-enter);
+  &:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+    &:active:not(:disabled) {
+      transform: none;
+      filter: brightness(0.92);
+    }
+  }
+}
+/* Menus and popovers arriving. Leaving is a short fade, set where it is used. */
+@utility pop-in {
+  animation: sb-pop-in var(--dur-fast) var(--ease-enter) both;
+  @media (prefers-reduced-motion: reduce) {
+    animation: sb-fade-in var(--dur-instant) linear both;
+  }
+}
+/* A window arriving: the search window, a dialog. */
+@utility window-in {
+  animation: sb-window-in var(--dur-base) var(--ease-enter) both;
+  @media (prefers-reduced-motion: reduce) {
+    animation: sb-fade-in var(--dur-instant) linear both;
+  }
+}
+@utility fade-in {
+  animation: sb-fade-in var(--dur-fast) linear both;
+}
+@utility fade-out {
+  animation: sb-fade-out 80ms linear both;
+}
+/* A side sheet (the record peek) sliding in from the right. */
+@utility sheet-in {
+  animation: sb-sheet-in var(--dur-base) var(--ease-enter) both;
+  @media (prefers-reduced-motion: reduce) {
+    animation: sb-fade-in var(--dur-instant) linear both;
+  }
+}
+/* A page settling in after navigation: barely there, so it reads as speed and not as a show. */
+@utility page-in {
+  animation: sb-page-in var(--dur-base) var(--ease-enter) both;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+/* Marks what just changed, then lets go. */
+@utility flash {
+  animation: sb-flash var(--dur-highlight) var(--ease-enter) both;
+}
+/* A page's own title: a record's name, a settings page, an Inbox item. */
+@utility type-title {
+  font-family: var(--ff-display);
+  font-weight: var(--fw-title);
+  letter-spacing: var(--track-title);
+  font-optical-sizing: auto;
+}
+@utility text-faint {
+  color: var(--text-3);
+}
+@utility text-icon {
+  color: var(--icon);
+}
+@utility text-accent-ink {
+  color: var(--acc-ink);
+}
+@utility bg-accent-fill {
+  background: var(--acc-fill);
+  color: var(--on-acc);
+}
+@utility bg-accent-soft {
+  background: var(--acc-soft);
+}
+@utility bg-wash {
+  background: var(--wash);
+}
+@utility bg-wash-on {
+  background: var(--wash-on);
+}
+@utility bg-wash-press {
+  background: var(--wash-press);
+}
+/* The few large lines: the greeting, a record's name. (The app has a font-display of its own.) */
+@utility type-display {
+  font-family: var(--ff-display);
+  font-weight: var(--fw-display);
+  letter-spacing: var(--track-display);
+  font-optical-sizing: auto;
+}
+/* ------------------------------------------------------------------ plain shadcn, outside the prototype
+ * The rest of the app keeps the stock tokens; the design system below is scoped to .proto-doc. */
 :root {
   --radius: 0.625rem;
   --background: oklch(1 0 0);
@@ -95,12 +233,6 @@
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
   --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
-  /* The window frame behind the rail and the title bar, one step darker than the page list. */
   --frame: oklch(0.948 0 0);
   --sidebar: oklch(0.975 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
@@ -110,62 +242,298 @@
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
-
-  /* Three status colours the prototype needs beyond the shadcn set. */
   --success: oklch(0.56 0.14 152);
   --warning: oklch(0.62 0.15 70);
   --info: oklch(0.55 0.15 250);
-
-  /* Set per workspace by the prototype; used only for the "tinted chrome" tweak. */
-  --ws-hue: 250;
+  --r-xs: 0.25rem;
+  --r-sm: calc(var(--radius) - 4px);
+  --r-md: calc(var(--radius) - 2px);
+  --r-lg: var(--radius);
+  --r-xl: calc(var(--radius) + 4px);
+  --r-2xl: calc(var(--radius) + 8px);
+  --r-3xl: calc(var(--radius) + 12px);
+  --r-4xl: calc(var(--radius) + 16px);
 }
 
-.dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
-  --frame: oklch(0.118 0 0);
-  --sidebar: oklch(0.185 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.922 0 0);
-  --sidebar-primary-foreground: oklch(0.205 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
-  --success: oklch(0.72 0.15 152);
-  --warning: oklch(0.78 0.14 75);
-  --info: oklch(0.72 0.13 250);
+/* ================================================================== 1. MOTION
+ * One scale. Hover fills never animate; things arrive in 150ms and leave faster. */
+html.proto-doc {
+  --dur-instant: 100ms;
+  --dur-fast: 150ms;
+  --dur-base: 200ms;
+  --dur-slow: 250ms;
+  --dur-highlight: 1200ms;
+  --ease-standard: cubic-bezier(0.35, 0.67, 0.04, 0.98);
+  --ease-enter: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --default-transition-duration: var(--dur-fast);
+  --default-transition-timing-function: var(--ease-enter);
+}
+
+/* ================================================================== 2. SURFACES
+ * Station: the inside of a polar research station. Bead-blasted aluminium in the light and
+ * matte charcoal in the dark, both a step closer to mid-grey than usual so nothing glares.
+ * Six solid surfaces, three text greys, and the ink (--ov) every wash and hairline is mixed
+ * from. The window (--frame) is the darkest surface in both themes and the page sits on it. */
+html.proto-doc {
+  --frame: oklch(93% 0.003 250);
+  --panel: oklch(97.6% 0.002 250);
+  --card: oklch(99.4% 0.001 250);
+  --card-hover: oklch(96.4% 0.002 250);
+  --popover: oklch(99.6% 0.001 250);
+  --well: oklch(86% 0.004 250);
+  --foreground: oklch(23% 0.006 250);
+  --text-2: oklch(43.5% 0.008 250);
+  --text-3: oklch(49% 0.008 250);
+  --icon: oklch(54% 0.008 250);
+  --ov: oklch(18% 0.01 250);
+  /* The lit top edge of a raised surface. */
+  --hl: oklch(100% 0 0 / 0.6);
+
+  /* How much ink each state takes. */
+  --a-wash: 3.3%;
+  --a-hover: 4.2%;
+  --a-on: 6%;
+  --a-press: 8.8%;
+  --a-line: 9.4%;
+  --a-line-2: 13.2%;
+  --a-line-3: 22%;
+
+  --field-focus: var(--card);
+  --scrim: oklch(0% 0 0 / 0.2);
+  --sh-card: 0 1px 2px oklch(0% 0 0 / 0.05);
+  --sh-pop:
+    0 12px 32px oklch(0% 0 0 / 0.12), 0 3px 8px oklch(0% 0 0 / 0.06), 0 1px 1px oklch(0% 0 0 / 0.04);
+  --sh-lift: 0 6px 18px oklch(0% 0 0 / 0.16);
+  /* The one raised thing on a page: Home's search field. */
+  --sh-raise: 0 1px 2px oklch(0% 0 0 / 0.05), 0 10px 28px -14px oklch(0% 0 0 / 0.14);
+  --sh-toast: 0 1px 2px oklch(0% 0 0 / 0.06), 0 8px 24px oklch(0% 0 0 / 0.12);
+  --knob: #ffffff;
+  --knob-sh: 0 1px 2px oklch(0% 0 0 / 0.2), 0 0 0 0.5px oklch(0% 0 0 / 0.06);
+  color-scheme: light;
+}
+html.proto-doc.dark {
+  --frame: oklch(18.6% 0.004 250);
+  --panel: oklch(22.2% 0.005 250);
+  --card: oklch(24.6% 0.005 250);
+  --card-hover: oklch(27.2% 0.006 250);
+  --popover: oklch(27.6% 0.006 250);
+  --well: oklch(36% 0.007 250);
+  --foreground: oklch(95% 0.003 250);
+  --text-2: oklch(75.5% 0.007 250);
+  --text-3: oklch(68% 0.007 250);
+  --icon: oklch(62% 0.008 250);
+  --ov: oklch(97% 0.005 250);
+  --hl: oklch(100% 0 0 / 0.05);
+
+  --a-wash: 3.85%;
+  --a-hover: 4.6%;
+  --a-on: 8.8%;
+  --a-press: 12.1%;
+  --a-line: 8.8%;
+  --a-line-2: 13.2%;
+  --a-line-3: 18.7%;
+
+  --field-focus: var(--wash-on);
+  --scrim: oklch(0% 0 0 / 0.5);
+  --sh-card: 0 1px 2px oklch(0% 0 0 / 0.18);
+  --sh-pop:
+    0 16px 40px oklch(0% 0 0 / 0.38), 0 3px 8px oklch(0% 0 0 / 0.18), 0 1px 1px oklch(0% 0 0 / 0.13);
+  --sh-lift: 0 6px 18px oklch(0% 0 0 / 0.35);
+  --sh-raise:
+    inset 0 1px 0 var(--hl), 0 1px 2px oklch(0% 0 0 / 0.2), 0 12px 32px -14px oklch(0% 0 0 / 0.5);
+  --sh-toast: 0 1px 2px oklch(0% 0 0 / 0.2), 0 8px 24px oklch(0% 0 0 / 0.32);
+  --knob: var(--text-2);
+  --knob-sh: none;
+  color-scheme: dark;
+}
+
+/* ================================================================== 3. PALETTE
+ * Eight colours and a slate, the paint on a station's equipment: matte, a little greyed and
+ * even in weight, so any of them can sit beside any other. Everything coloured draws from here.
+ * A block is one of them (its tile), a status is one of them (green, amber, red, blue), and
+ * what needs you is one of them (--acc). Each is a solid that carries a white mark. */
+html.proto-doc {
+  --p-red: oklch(57% 0.15 27);
+  --p-orange: oklch(64.5% 0.155 50);
+  --p-amber: oklch(65% 0.115 84);
+  --p-green: oklch(57% 0.105 152);
+  --p-teal: oklch(58% 0.085 200);
+  --p-blue: oklch(55% 0.115 250);
+  --p-violet: oklch(55% 0.12 292);
+  --p-pink: oklch(59% 0.13 345);
+  --p-slate: oklch(48% 0.02 250);
+}
+
+/* What needs you: a count, an unread mark, something waiting. It is the palette's orange, the
+ * signal colour on a station's equipment.
+ * --acc      dots, lines and marks
+ * --acc-ink  the accent as text on a surface
+ * --acc-fill a solid that carries a label (--on-acc), such as a count */
+html.proto-doc {
+  --acc-p: var(--p-orange);
+  --a-acc-soft: 14%;
+}
+html.proto-doc.dark {
+  --a-acc-soft: 16%;
+}
+
+/* ================================================================== 4. DERIVED
+ * Washes, hairlines and the shadcn names the components read. All of it follows from
+ * sections 2 and 3. */
+html.proto-doc {
+  --wash: color-mix(in oklab, var(--ov) var(--a-wash), transparent);
+  --wash-hover: color-mix(in oklab, var(--ov) var(--a-hover), transparent);
+  --wash-on: color-mix(in oklab, var(--ov) var(--a-on), transparent);
+  --wash-press: color-mix(in oklab, var(--ov) var(--a-press), transparent);
+  --line: color-mix(in oklab, var(--ov) var(--a-line), transparent);
+  --line-2: color-mix(in oklab, var(--ov) var(--a-line-2), transparent);
+  --line-3: color-mix(in oklab, var(--ov) var(--a-line-3), transparent);
+  --thumb: color-mix(in oklab, var(--ov) 15.4%, transparent);
+  --focus: color-mix(in oklab, var(--ov) 48%, transparent);
+
+  /* A palette colour in three strengths, all the same hue. As paint (--p-*) it fills a tile.
+     As a mark it is a dot, a meter or a line. As ink it is small text. Marks and ink keep the
+     paint's hue and are held to a lightness that reads on every surface: no lighter than a
+     ceiling on the light theme, no darker than a floor on the dark one. */
+  --mark-lo: 0;
+  --mark-hi: 0.59;
+  --ink-lo: 0;
+  --ink-hi: 0.49;
+  --mk-red: oklch(from var(--p-red) clamp(var(--mark-lo), l, var(--mark-hi)) c h);
+  --mk-amber: oklch(from var(--p-amber) clamp(var(--mark-lo), l, var(--mark-hi)) c h);
+  --mk-green: oklch(from var(--p-green) clamp(var(--mark-lo), l, var(--mark-hi)) c h);
+  --mk-blue: oklch(from var(--p-blue) clamp(var(--mark-lo), l, var(--mark-hi)) c h);
+
+  --acc: oklch(from var(--acc-p) clamp(var(--mark-lo), l, var(--mark-hi)) c h);
+  --acc-ink: oklch(from var(--acc-p) clamp(var(--ink-lo), l, var(--ink-hi)) c h);
+  --acc-soft: color-mix(in oklab, var(--acc) var(--a-acc-soft), transparent);
+  /* A count is a white number on the accent, in both themes. The accent is deepened just far
+     enough to carry it. */
+  --acc-fill: oklch(from var(--acc-p) min(l, 0.55) c h);
+  --on-acc: #fff;
+
+  /* Body copy in reading panes sits a step under UI text. */
+  --prose: color-mix(in oklab, var(--foreground) 86%, var(--panel));
+
+  --red: oklch(from var(--p-red) clamp(var(--ink-lo), l, var(--ink-hi)) c h);
+  --orange: oklch(from var(--p-orange) clamp(var(--ink-lo), l, var(--ink-hi)) c h);
+  --yellow: oklch(from var(--p-amber) clamp(var(--ink-lo), l, var(--ink-hi)) c h);
+  --green: oklch(from var(--p-green) clamp(var(--ink-lo), l, var(--ink-hi)) c h);
+  --blue: oklch(from var(--p-blue) clamp(var(--ink-lo), l, var(--ink-hi)) c h);
+  --purple: oklch(from var(--p-violet) clamp(var(--ink-lo), l, var(--ink-hi)) c h);
+
+  --background: var(--panel);
+  --card-foreground: var(--foreground);
+  --popover-foreground: var(--foreground);
+  /* The main action is ink. Colour is kept for what it means. */
+  --primary: var(--foreground);
+  --primary-foreground: var(--panel);
+  --secondary: var(--wash-on);
+  --secondary-foreground: var(--foreground);
+  --muted: var(--wash-hover);
+  --muted-foreground: var(--text-2);
+  --accent: var(--wash-on);
+  --accent-foreground: var(--foreground);
+  --destructive: var(--red);
+  --border: var(--line);
+  --input: var(--line-2);
+  --ring: var(--focus);
+  --success: var(--green);
+  --warning: var(--yellow);
+  --info: var(--blue);
+  --sidebar: var(--frame);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--foreground);
+  --sidebar-primary-foreground: var(--panel);
+  --sidebar-accent: var(--wash-on);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: var(--line);
+  --sidebar-ring: var(--focus);
+  --chart-1: var(--p-blue);
+  --chart-2: var(--p-teal);
+  --chart-3: var(--p-amber);
+  --chart-4: var(--p-violet);
+  --chart-5: var(--p-red);
+}
+html.proto-doc.dark {
+  --mark-lo: 0.64;
+  --mark-hi: 1;
+  --ink-lo: 0.74;
+  --ink-hi: 1;
+}
+
+/* ================================================================== 5. TYPE
+ * IBM Plex Sans does the work, at 13px, with IBM Plex Mono for keys and code. */
+html.proto-doc {
+  --ff-sans: "IBM Plex Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --ff-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --ff-display: var(--ff-sans);
+  --ff-features: normal;
+  --fw-normal: 400;
+  --fw-medium: 500;
+  --fw-semi: 600;
+  --fw-bold: 650;
+  --fw-display: 450;
+  --fw-title: var(--fw-semi);
+  --track: -0.002em;
+  --track-tight: -0.012em;
+  --track-display: -0.03em;
+  --track-title: var(--track-tight);
+  --fs-ui: 0.8125rem;
+  --fs-small: 0.75rem;
+  --fs-display: 2.375rem;
+  /* A record opened as a full page. */
+  --fs-title: 1.625rem;
+  --text-xs: var(--fs-small);
+  --text-xs--line-height: 1.4;
+  --text-sm: var(--fs-ui);
+  --text-sm--line-height: 1.42;
+  --text-base: calc(var(--fs-ui) + 0.125rem);
+  --text-base--line-height: 1.45;
+  --text-lg: calc(var(--fs-ui) + 0.3125rem);
+  --text-lg--line-height: 1.35;
+  --text-xl: calc(var(--fs-ui) + 0.4375rem);
+  --text-xl--line-height: 1.3;
+  --font-weight-normal: var(--fw-normal);
+  --font-weight-medium: var(--fw-medium);
+  --font-weight-semibold: var(--fw-semi);
+  --font-weight-bold: var(--fw-bold);
+  --tracking-tight: var(--track-tight);
+}
+
+/* ================================================================== 6. SHAPE AND DENSITY
+ * Tight corners: rows and buttons 5, the page 6, menus 7, windows 8. Rows are short. */
+html.proto-doc {
+  --r-xs: 3px;
+  --r-sm: 3px;
+  --r-md: 4px;
+  --r-lg: 5px;
+  --r-xl: 7px;
+  --r-2xl: 8px;
+  --r-3xl: 10px;
+  --r-4xl: 12px;
+  --r-panel: 6px;
+  --r-tile: 6px;
+  --r-pill: 5px;
+  /* How far the page sits in from the window's edge. */
+  --inset: 8px;
+  --spacing: 0.25rem;
+  /* How tall a row is in lists, tables and menus. */
+  --row-h: 28px;
+  --cell-y: 5px;
+  --menu-y: 4px;
 }
 
 @theme inline {
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-  --radius-2xl: calc(var(--radius) + 8px);
-  --radius-3xl: calc(var(--radius) + 12px);
-  --radius-4xl: calc(var(--radius) + 16px);
+  --radius-xs: var(--r-xs);
+  --radius-sm: var(--r-sm);
+  --radius-md: var(--r-md);
+  --radius-lg: var(--r-lg);
+  --radius-xl: var(--r-xl);
+  --radius-2xl: var(--r-2xl);
+  --radius-3xl: var(--r-3xl);
+  --radius-4xl: var(--r-4xl);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -191,6 +559,8 @@
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
   --color-frame: var(--frame);
+  --color-panel: var(--panel);
+  --color-well: var(--well);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
@@ -202,6 +572,22 @@
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-info: var(--info);
+  --color-mark-red: var(--mk-red);
+  --color-mark-amber: var(--mk-amber);
+  --color-mark-green: var(--mk-green);
+  --color-mark-blue: var(--mk-blue);
+  --color-acc: var(--acc);
+  --color-acc-ink: var(--acc-ink);
+  --color-acc-fill: var(--acc-fill);
+  --color-on-acc: var(--on-acc);
+  /* "hair" and not "line": the app's own theme already has a --color-line. */
+  --color-hair: var(--line);
+  --color-hair-2: var(--line-2);
+  --color-hair-3: var(--line-3);
+  --color-text-2: var(--text-2);
+  --color-text-3: var(--text-3);
+  --color-icon: var(--icon);
+  --color-prose: var(--prose);
 
   --font-heading: var(--font-sans);
 
@@ -223,34 +609,356 @@
   }
 }
 
-/* Everything the prototype draws sits under .proto (portals are caught through body). */
+@keyframes sb-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+@keyframes sb-window-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.985);
+  }
+}
+@keyframes sb-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+}
+@keyframes sb-page-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+@keyframes sb-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes sb-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes sb-flash {
+  0%,
+  30% {
+    background-color: var(--wash-press);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+@keyframes sb-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+/* Everything the prototype draws sits under .proto-doc (portals are caught through body). */
 @layer base {
   html.proto-doc,
   html.proto-doc body {
-    background: var(--background);
+    background: var(--frame);
     background-image: none;
     color: var(--foreground);
     height: 100%;
     overflow: hidden;
   }
+  html.proto-doc body {
+    font-family: var(--ff-sans);
+    font-size: var(--fs-ui);
+    font-weight: var(--fw-normal);
+    line-height: 1.42;
+    letter-spacing: var(--track);
+    font-feature-settings: var(--ff-features);
+    font-optical-sizing: auto;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
   html.proto-doc *,
   html.proto-doc *::before,
   html.proto-doc *::after {
     border-color: var(--border);
-    outline-color: color-mix(in oklch, var(--ring) 50%, transparent);
+    outline-color: var(--ring);
   }
   html.proto-doc #root {
     height: 100%;
   }
   html.proto-doc ::selection {
-    background: color-mix(in oklch, var(--foreground) 14%, transparent);
+    background: var(--acc-soft);
+  }
+  /* Every control gets the same ring from the keyboard unless it draws its own. */
+  html.proto-doc
+    :where(button, a, summary, [role="button"], [role="tab"], [tabindex]):focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 1px;
+  }
+  html.proto-doc input,
+  html.proto-doc textarea {
+    caret-color: var(--acc);
+    letter-spacing: inherit;
   }
   html.proto-doc * {
     scrollbar-width: thin;
-    scrollbar-color: color-mix(in oklch, var(--foreground) 18%, transparent) transparent;
+    scrollbar-color: var(--thumb) transparent;
   }
   html.proto-doc button:not(:disabled),
   html.proto-doc [role="button"]:not([aria-disabled="true"]) {
     cursor: pointer;
   }
+  html.proto-doc button,
+  html.proto-doc [role="tab"],
+  html.proto-doc [role="menuitem"] {
+    letter-spacing: inherit;
+  }
+  /* Numbers line up wherever they are compared. */
+  html.proto-doc table,
+  html.proto-doc time,
+  html.proto-doc kbd {
+    font-variant-numeric: tabular-nums;
+  }
+  html.proto-doc svg.lucide {
+    stroke-width: var(--icon-stroke, 1.6);
+  }
+}
+
+/* Family utilities are compiled with a fixed list, so the prototype points them at its tokens. */
+html.proto-doc .font-mono,
+html.proto-doc code,
+html.proto-doc pre {
+  font-family: var(--ff-mono);
+  letter-spacing: 0;
+  font-feature-settings: normal;
+}
+html.proto-doc .font-sans {
+  font-family: var(--ff-sans);
+}
+html.proto-doc .tabular-nums {
+  letter-spacing: 0;
+}
+
+/* The prototype's own chrome (the bar and the panel) is not part of the design: it keeps a
+   system face and stock sizes whatever the design is set to. */
+html.proto-doc .proto-chrome {
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
+  font-feature-settings: normal;
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --spacing: 0.25rem;
+  --r-xs: 3px;
+  --r-sm: 4px;
+  --r-md: 6px;
+  --r-lg: 8px;
+  --r-xl: 12px;
+  --icon-stroke: 2;
+  color-scheme: dark;
+}
+
+/* ================================================================== 7. BLOCK TILES
+ * A block's mark: a filled square in one palette colour with a white glyph, like a painted
+ * plate. The big one in the rail (`.tile-rail`) is also a button and can be the open block
+ * (data-on). The colour is named by data-c; see paletteProps in shared/identity.tsx. */
+html.proto-doc .tile,
+html.proto-doc .swatch {
+  --c: var(--p-slate);
+  background: var(--c);
+  color: #fff;
+}
+html.proto-doc [data-c="red"] {
+  --c: var(--p-red);
+}
+html.proto-doc [data-c="orange"] {
+  --c: var(--p-orange);
+}
+html.proto-doc [data-c="amber"] {
+  --c: var(--p-amber);
+}
+html.proto-doc [data-c="green"] {
+  --c: var(--p-green);
+}
+html.proto-doc [data-c="teal"] {
+  --c: var(--p-teal);
+}
+html.proto-doc [data-c="blue"] {
+  --c: var(--p-blue);
+}
+html.proto-doc [data-c="violet"] {
+  --c: var(--p-violet);
+}
+html.proto-doc [data-c="pink"] {
+  --c: var(--p-pink);
+}
+html.proto-doc .tile {
+  /* Matte paint: a faint lit top edge and a faint shaded foot, no gloss. */
+  box-shadow:
+    inset 0 1px 0 oklch(100% 0 0 / 0.16),
+    inset 0 -1px 0 oklch(0% 0 0 / 0.1);
+}
+html.proto-doc .tile-rail {
+  box-shadow:
+    inset 0 1px 0 oklch(100% 0 0 / 0.16),
+    inset 0 -1px 0 oklch(0% 0 0 / 0.1),
+    var(--sh-card);
+}
+html.proto-doc .tile-rail:hover {
+  filter: brightness(1.07);
+}
+/* The open block: a ring of the window's own colour, then one of ink. */
+html.proto-doc .tile-rail[data-on] {
+  box-shadow:
+    inset 0 1px 0 oklch(100% 0 0 / 0.16),
+    inset 0 -1px 0 oklch(0% 0 0 / 0.1),
+    0 0 0 2px var(--frame),
+    0 0 0 3.5px var(--foreground);
+}
+
+/* ================================================================== 8. TABS
+ * The open tab is the sheet rising into the title bar: the sheet's surface, hairline and lit
+ * edge. It hangs over the sheet's top edge, and each side runs into that edge through a small
+ * curve. The first tab stands on the sheet's left edge, so there its side and the sheet's side
+ * are one line. */
+html.proto-doc .tab {
+  --tab-r: var(--r-lg);
+  position: relative;
+  isolation: isolate;
+  margin-top: 2px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: var(--tab-r) var(--tab-r) 0 0;
+}
+html.proto-doc .tab[aria-selected="true"] {
+  z-index: 1;
+  background: var(--panel);
+  border-color: var(--line);
+  box-shadow: inset 0 1px 0 var(--hl);
+}
+/* A tab at rest is its name on the window. Under the pointer it takes the open tab's shape,
+   lit halfway to the sheet's surface, and stands on the sheet's top edge. */
+html.proto-doc .tab:not([aria-selected="true"])::before {
+  content: "";
+  position: absolute;
+  inset: -1px 0 2px;
+  z-index: -1;
+  border-radius: var(--tab-r) var(--tab-r) 0 0;
+}
+html.proto-doc .tab:not([aria-selected="true"]):hover::before {
+  background: color-mix(in oklab, var(--panel) 55%, transparent);
+}
+/* A hairline between two tabs that are both at rest and not under the pointer. */
+html.proto-doc
+  .tab:not([aria-selected="true"], :hover):has(+ .tab:not([aria-selected="true"], :hover))::after {
+  content: "";
+  position: absolute;
+  top: 10px;
+  right: -1px;
+  bottom: 12px;
+  width: 1px;
+  background: var(--line-2);
+}
+/* A curve: a quarter ring of hairline with the sheet's surface outside it. It starts on the
+   tab's own hairline and ends on the sheet's. The single dot of surface under it ends the tab's
+   hairline where the sheet's begins. */
+html.proto-doc .tab[aria-selected="true"]::before,
+html.proto-doc .tab[aria-selected="true"]::after {
+  --at: 0 0;
+  --foot: 100% 100%;
+  content: "";
+  position: absolute;
+  bottom: 0;
+  width: var(--tab-r);
+  height: calc(var(--tab-r) + 1px);
+  pointer-events: none;
+  background:
+    linear-gradient(var(--panel), var(--panel)) var(--foot) / 1px 1px no-repeat,
+    radial-gradient(
+        circle at var(--at),
+        transparent calc(var(--tab-r) - 1.2px),
+        var(--line) calc(var(--tab-r) - 0.8px),
+        var(--line) calc(var(--tab-r) - 0.2px),
+        transparent calc(var(--tab-r) + 0.2px)
+      )
+      top / 100% var(--tab-r) no-repeat,
+    radial-gradient(
+        circle at var(--at),
+        transparent calc(var(--tab-r) - 1.2px),
+        var(--panel) calc(var(--tab-r) - 0.8px)
+      )
+      top / 100% var(--tab-r) no-repeat;
+}
+html.proto-doc .tab[aria-selected="true"]::before {
+  left: calc(var(--tab-r) * -1);
+}
+html.proto-doc .tab[aria-selected="true"]::after {
+  --at: 100% 0;
+  --foot: 0 100%;
+  right: calc(var(--tab-r) * -1);
+}
+html.proto-doc .tab[aria-selected="true"]:first-child::before {
+  content: none;
+}
+html.proto-doc header:has(.tab[aria-selected="true"]:first-child) + * > .sheet {
+  border-top-left-radius: 0;
+}
+
+/* ================================================================== 9. SMALL PARTS */
+html.proto-doc {
+  --tip: oklch(24% 0.004 286);
+  --tip-fg: oklch(97% 0 0);
+}
+html.proto-doc.dark {
+  --tip: var(--well);
+  --tip-fg: var(--foreground);
+}
+/* Loading: a slow sweep across the placeholder, still when motion is reduced. */
+html.proto-doc .skeleton {
+  background:
+    linear-gradient(100deg, transparent 30%, var(--wash-on) 50%, transparent 70%) 0 0 / 300% 100%,
+    var(--wash-on);
+  animation: sb-shimmer 1.8s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  html.proto-doc .skeleton {
+    animation: none;
+  }
+}
+/* Toasts: a small card at the corner, in the system's type. */
+html.proto-doc [data-sonner-toast].cn-toast {
+  font-family: var(--ff-sans);
+  font-size: var(--fs-ui);
+  letter-spacing: var(--track);
+  box-shadow:
+    inset 0 1px 0 var(--hl),
+    var(--sh-toast);
+  padding: 0.75rem 0.875rem;
+  gap: 0.625rem;
+}
+html.proto-doc [data-sonner-toast].cn-toast [data-title] {
+  font-weight: var(--fw-medium);
+}
+html.proto-doc [data-sonner-toast].cn-toast [data-description] {
+  color: var(--text-2);
+}
+html.proto-doc [data-sonner-toast].cn-toast [data-icon] {
+  color: var(--icon);
+}
+html.proto-doc [data-sonner-toast].cn-toast [data-button] {
+  height: 1.5rem;
+  border-radius: var(--r-md);
+  background: var(--wash-press);
+  color: var(--foreground);
+  font-weight: var(--fw-medium);
 }

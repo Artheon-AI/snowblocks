@@ -1,14 +1,32 @@
 # Snowblocks shell prototype
 
-Run `just prototype` and open [the prototype](http://127.0.0.1:5173/prototype). It draws one shell over a synthetic workspace. The shell is decided: this is the finished prototype, with no design options left to switch. The visual language is not decided. Colours, type, corner radii and the block icons are plain shadcn defaults and wait for the visual system.
+Run `just prototype` and open [the prototype](http://127.0.0.1:5173/prototype). It draws one shell over a synthetic workspace. The shell is decided: its layout has no options left to switch. The design system is decided too. It is called Station, and it has no options left either. Open [the design page](http://127.0.0.1:5173/design) to see every token and part, and read [DESIGN.md](../../../../DESIGN.md) for the rules.
 
 The shell borrows its layout from Discord. Blocks stand in a rail where Discord puts servers, and a block's pages fill the list where Discord puts channels. Home and Inbox are tiles at the top of that rail and scroll with it. Get started joins them above Home until the workspace is ready. They are pages of their own, with no page list. The title bar holds Back, Forward and tabs, with search beside Help. Discord's web app has no tabs, so those follow a browser.
 
+## Design system
+
+Station takes its look from a polar research station: matte steel, off-white and matte black, coloured equipment, one signal colour. It is minimal, with no pattern or texture, and it comes in light and dark. Press `0` to flip the theme and `\` to open the panel.
+
+- **Surfaces.** The rail and the title bar sit on the window. The sheet is one surface set into it, and it holds a block's page list and the page. Hover, selected and pressed are washes of a single ink over whatever is underneath, so they hold on every surface in both themes.
+- **Type.** IBM Plex Sans, with IBM Plex Mono for figures and keys.
+- **Shape.** Crisp corners, compact rows, ruled tables. The main button is ink.
+- **Palette.** Nine colours: red, orange, amber, green, teal, blue, violet, pink and slate. Each has three strengths of the same hue. As paint it fills a block tile under a white glyph. As a mark it is a dot, a meter or a line. As ink it is small text. Marks and ink are held to a lightness that reads on every surface.
+- **Attention.** The palette's orange marks what needs you: unread dots, counts, what is waiting. A count is a white number on that orange, deepened just enough to carry it, in both themes.
+- **Motion.** Fills change at once on hover, a press shrinks a control slightly, and windows and menus open quickly. The system's reduced-motion setting turns the rest off.
+
+- `theme.css` holds every token, in sections: motion, surfaces, palette, derived tokens, type, shape and density, block tiles, tabs. Components use the names it gives Tailwind, such as `surface-panel`, `surface-pop`, `bg-wash`, `border-hair`, `text-faint`, `bg-acc-fill` and `type-display`.
+- `fonts.ts` loads the typefaces.
+- `design/` is the design page at `/design`. It draws from `theme.css` and the same components, in both themes, with the loading, empty and failed states. Add a part there when a second screen needs it.
+- A block's colour comes from `paletteProps` in `shared/identity.tsx`, which gives the block the palette colour nearest its hue.
+
 ## Decided
 
-- The rail is one list of solid tiles. A block's name shows on hover. Drag a block onto another to make a folder.
+- The rail is one list of tiles. A block's name shows on hover. Drag a block onto another to make a folder.
 - A block lists its pages one under another. A block may file some under a plain heading, as Leads does with Sources. The list holds pages only. Nothing in it links to the Inbox.
 - The page list is always there. Drag its edge to resize it between a minimum and a maximum.
+- The open tab is part of the sheet: the same surface and hairline, rising into the title bar. A tab holds what the sheet holds, which is the page list and the page. A tab at rest is a name on the window, and under the pointer it takes the open tab's shape, lit halfway.
+- A tab is as wide as the page list. The first tab stands on the sheet's left edge, over the list, and the second opens where the page does, until there are too many tabs to fit and they share the width. A tab's icon and name stand over the list's icons and names, and over the page header's where there is no list.
 - Your account sits at the foot of the rail in every view: a settings cog above your avatar. The avatar opens the account menu, which has no settings entry because the cog opens them. Nothing sits under a block's page list. The workspace switcher is Home's header.
 - Home is one view in the middle of the page: "Welcome back" and your first name, a search box, and six small cards for what you opened last. The greeting is the same on every visit. Home has no blocks, numbers or activity of its own. The rail beside it lists the blocks.
 - Search is one window with a preview beside the results. It opens in the same place from `⌘K`, the title bar and Home's box. It finds places and records, and it holds the commands that create a record. It does not hand a question to your agent.
@@ -20,7 +38,7 @@ The shell borrows its layout from Discord. Blocks stand in a rail where Discord 
 
 ## Look at other states
 
-Press `\` to open States. It changes what there is to look at and nothing about the design.
+Press `\` or choose States in the bar to open the panel. It lists what to look at.
 
 - Workspace: [six months in](http://127.0.0.1:5173/prototype?at=home), [native blocks only](http://127.0.0.1:5173/prototype?scenario=native), [external tools only](http://127.0.0.1:5173/prototype?scenario=external), [one block](http://127.0.0.1:5173/prototype?scenario=one), [first visit](http://127.0.0.1:5173/prototype?scenario=first).
 - [A lost connection](http://127.0.0.1:5173/prototype?conn=lost).
@@ -47,12 +65,15 @@ With Vite running, run these commands from the repository root. Set `SNOWBLOCKS_
 ```sh
 bun apps/web/prototype-smoke.ts
 bun apps/web/prototype-shot.ts "at=inbox&device=phone" /tmp/shell.png --size 1280x660
+bun apps/web/prototype-shot.ts "at=home&theme=dark" /tmp/home.png --app --scale 2
 ```
+
+The first command walks every state and journey and loads the design page in both themes. `--app` captures the app without the prototype bar, and `--scale 2` gives a sharp close look.
 
 The browser renders the app in its own frame so device sizes affect dialogs and menus. The desktop host blocks frames and draws the app inline. Use `inline=1` to exercise that path on the web. In inline mode, dialogs use the full window.
 
 ## Change the shell
 
-The shell lives in `shells/`: `rail.tsx` lays out the frame and the phone's drawer, `rail-tiles.tsx` draws the rail, `rail-list.tsx` the page list, `rail-chrome.tsx` the title bar and the account, and `rail-model.ts` holds rail order, folders and page headings. Home lives in `pages/home-views.tsx`, the Inbox in `pages/inbox.tsx` and search in `shared/palette.tsx`. The shell renders `Content` from `shared/content.tsx` once. Use the actions in `nav.ts` for navigation. Keep sample data synthetic and use the local shadcn components and semantic theme tokens.
+The shell lives in `shells/`: `rail.tsx` lays out the frame and the phone's drawer, `rail-tiles.tsx` draws the rail, `rail-list.tsx` the page list, `rail-chrome.tsx` the title bar and the account, and `rail-model.ts` holds rail order, folders and page headings. Home lives in `pages/home-views.tsx`, the Inbox in `pages/inbox.tsx` and search in `shared/palette.tsx`. The shell renders `Content` from `shared/content.tsx` once. Use the actions in `nav.ts` for navigation. Keep sample data synthetic and use the local shadcn components and the theme's tokens. Write no colour, radius or shadow by hand in a component.
 
-`tweaks.ts` now holds only the states above. It still mirrors each one to the URL, so a later round can register a new option there, give it a `hint` that says where it comes from, and read it with `useTweak`. When an option is decided, delete the others and the option with them.
+`tweaks.ts` holds the states above and mirrors each one to the URL. Nothing in it changes the shell or the design.

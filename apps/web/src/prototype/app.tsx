@@ -1,5 +1,5 @@
 // PROTOTYPE ONLY. "What should the Snowblocks shell be?"
-// One shell, laid out the way Discord is, with a panel of tweaks for everything still open.
+// One shell, laid out the way Discord is, in one design. The panel only changes what you look at.
 //
 // The page has two layers. The outer page (Stage) is prototype chrome: the bar at the bottom
 // and the tweaks panel. The app itself (Surface) is drawn in an iframe so it has a real viewport
@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { EXTERNAL_APPS, WORKSPACES } from "./data";
 import { cn } from "@/lib/utils";
 
+import "./fonts";
 import { Stage } from "./controls";
 import {
   closeOverlay,
@@ -31,7 +32,7 @@ import { Guard } from "./shared/content";
 import { ConnectionBanner } from "./shared/menus";
 import { CommandPalette } from "./shared/palette";
 import { isEmbedded, store, useProto, type ShellId } from "./state";
-import { useTweak } from "./tweaks";
+import { getTweak, setTweak, useTweak } from "./tweaks";
 import { Toaster } from "./ui/sonner";
 import { TooltipProvider } from "./ui/tooltip";
 
@@ -108,7 +109,10 @@ function usePrototypeKeys() {
       }
       if (command || event.altKey || isTyping(event.target)) return;
       if (event.key === "\\") store.set((s) => ({ panel: !s.panel }));
-      else if (event.key === "/" && store.get().overlay === null) {
+      // 0 flips the theme, to judge light and dark side by side.
+      else if (event.key === "0") {
+        setTweak("theme", getTweak("theme") === "dark" ? "light" : "dark");
+      } else if (event.key === "/" && store.get().overlay === null) {
         event.preventDefault();
         openSearch();
       } else if (event.key === "Escape") {
@@ -177,7 +181,7 @@ function Surface({ fill = false }: { fill?: boolean }) {
       <div
         ref={surface}
         className={cn(
-          "flex flex-col overflow-hidden bg-background text-sm text-foreground antialiased",
+          "flex flex-col overflow-hidden bg-frame text-sm text-foreground",
           fill ? "h-full" : "h-dvh",
         )}
       >

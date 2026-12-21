@@ -1,18 +1,44 @@
 // PROTOTYPE ONLY. Marks for blocks, workspaces and people, shared by every shell.
 import { ArrowUpRight, Bot, Workflow } from "lucide-react";
-import type { CSSProperties } from "react";
 
 import { cn } from "@/lib/utils";
 
 import { PEOPLE, type Block, type Workspace } from "../data";
 
-const tone = (hue: number, strength: number) =>
-  hue === 0 ? "var(--foreground)" : `oklch(0.58 ${String(strength)} ${String(hue)})`;
+/** The palette, in hue order. A block, folder or workspace is painted in one of these. */
+const PALETTE: [name: string, hue: number][] = [
+  ["red", 27],
+  ["orange", 50],
+  ["amber", 84],
+  ["green", 152],
+  ["teal", 200],
+  ["blue", 250],
+  ["violet", 292],
+  ["pink", 345],
+];
+
+/**
+ * Names the palette colour nearest a hue, for theme.css to paint (`.tile`, `.swatch`).
+ * Hue 0 means no colour: the slate.
+ */
+export function paletteProps(hue: number): { "data-c"?: string } {
+  if (hue === 0) return {};
+  const distance = (to: number) => Math.min(Math.abs(hue - to), 360 - Math.abs(hue - to));
+  const [name] = PALETTE.reduce((best, entry) =>
+    distance(entry[1]) < distance(best[1]) ? entry : best,
+  );
+  return { "data-c": name };
+}
+
+/** The same colour as a CSS value, for a wash or a glyph in it. */
+export function paletteColor(hue: number): string {
+  return `var(--p-${paletteProps(hue)["data-c"] ?? "slate"})`;
+}
 
 /**
  * A block's mark.
  * - "plain": a bare icon for dense navigation rows (external apps get a small lettermark).
- * - "tile": a tinted square for launchers, cards and headers.
+ * - "tile": a small square for launchers, cards and headers, drawn like the tile in the rail.
  */
 export function BlockIcon({
   block,
@@ -34,10 +60,10 @@ export function BlockIcon({
       <span
         aria-hidden
         className={cn(
-          "grid size-4 shrink-0 place-items-center rounded-[5px] text-[9px] leading-none font-semibold text-background",
+          "tile grid size-4 shrink-0 place-items-center rounded-(--r-xs) text-[9px] leading-none font-semibold",
           className,
         )}
-        style={{ background: tone(block.hue, 0.14) }}
+        {...paletteProps(block.hue)}
       >
         {block.name.charAt(0)}
       </span>
@@ -50,16 +76,11 @@ export function BlockIcon({
     lg: "size-11 rounded-xl [&_svg]:size-5 text-base",
     xl: "size-14 rounded-2xl [&_svg]:size-6 text-xl",
   }[size];
-  // Solid, like the tile in the rail, so a block looks the same wherever it is drawn.
-  const style: CSSProperties =
-    block.hue === 0
-      ? { background: "var(--foreground)", color: "var(--background)" }
-      : { background: `oklch(0.58 0.16 ${String(block.hue)})`, color: "white" };
   return (
     <span
       aria-hidden
-      className={cn("grid shrink-0 place-items-center font-semibold", box, className)}
-      style={style}
+      className={cn("tile grid shrink-0 place-items-center font-semibold", box, className)}
+      {...paletteProps(block.hue)}
     >
       {external ? block.name.charAt(0) : <Icon />}
     </span>
@@ -95,11 +116,11 @@ export function WorkspaceAvatar({
     <span
       aria-hidden
       className={cn(
-        "grid shrink-0 place-items-center font-semibold tracking-tight text-white",
+        "swatch grid shrink-0 place-items-center font-semibold tracking-tight",
         box,
         className,
       )}
-      style={{ background: `oklch(0.52 0.14 ${String(workspace.hue)})` }}
+      {...paletteProps(workspace.hue)}
     >
       {workspace.short}
     </span>
@@ -131,7 +152,7 @@ export function ActorAvatar({
       <span
         aria-hidden
         className={cn(
-          "grid shrink-0 place-items-center rounded-full bg-muted font-medium text-foreground",
+          "grid shrink-0 place-items-center rounded-full bg-wash-press font-medium text-foreground",
           box,
           className,
         )}
@@ -144,7 +165,7 @@ export function ActorAvatar({
     <span
       aria-hidden
       className={cn(
-        "grid shrink-0 place-items-center rounded-full border bg-background text-muted-foreground",
+        "grid shrink-0 place-items-center rounded-full border border-hair-2 bg-card text-icon",
         box,
         className,
       )}

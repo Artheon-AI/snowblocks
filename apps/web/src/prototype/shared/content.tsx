@@ -60,7 +60,6 @@ export function HistoryButtons({ className }: { className?: string }) {
         title="Back  ⌘["
         disabled={!canBack}
         onClick={() => historyStep(-1)}
-        className="text-muted-foreground"
       >
         <ArrowLeft />
       </Button>
@@ -71,7 +70,6 @@ export function HistoryButtons({ className }: { className?: string }) {
         title="Forward  ⌘]"
         disabled={!canForward}
         onClick={() => historyStep(1)}
-        className="text-muted-foreground"
       >
         <ArrowRight />
       </Button>
@@ -110,21 +108,21 @@ export function PageHeader({
 }) {
   const slots = useContext(SlotsContext);
   return (
-    <header className={cn("shrink-0 border-b bg-background", className)}>
-      <div className="flex h-12 items-center gap-2 px-3">
+    <header className={cn("shrink-0 border-b border-hair", className)}>
+      <div className="flex h-12 items-center gap-2 pr-3 pl-4 max-sm:pl-3">
         {leading ?? slots.leading}
         <div className="flex min-w-0 items-center gap-2 text-sm">
           {icon}
           {crumbs?.map((crumb, index) => (
             // oxlint-disable-next-line react/no-array-index-key
-            <span key={index} className="flex shrink-0 items-center gap-2 text-muted-foreground">
+            <span key={index} className="flex shrink-0 items-center gap-2 text-text-2">
               {crumb}
-              <span aria-hidden className="text-border">
+              <span aria-hidden className="text-hair-3">
                 /
               </span>
             </span>
           ))}
-          <h1 className="truncate font-medium">{title}</h1>
+          <h1 className="truncate font-semibold">{title}</h1>
           {inline}
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
@@ -233,7 +231,7 @@ function BlockPage({ place }: { place: Extract<Place, { kind: "block" }> }) {
   return (
     <>
       <PageHeader
-        icon={<BlockIcon block={block} className="text-muted-foreground" />}
+        icon={<BlockIcon block={block} className="text-icon" />}
         crumbs={
           record ? [block.name, ...(section ? [section.name] : [])] : section ? [block.name] : []
         }
@@ -332,7 +330,7 @@ function Peek() {
   return (
     <aside
       aria-label="Record peek"
-      className="flex w-[26rem] max-w-[46%] shrink-0 flex-col border-l bg-background @max-[46rem]/body:absolute @max-[46rem]/body:inset-y-0 @max-[46rem]/body:right-0 @max-[46rem]/body:z-20 @max-[46rem]/body:max-w-full @max-[46rem]/body:shadow-xl"
+      className="sheet-in flex w-[26rem] max-w-[46%] shrink-0 flex-col border-l border-hair bg-panel @max-[46rem]/body:absolute @max-[46rem]/body:inset-y-0 @max-[46rem]/body:right-0 @max-[46rem]/body:z-20 @max-[46rem]/body:max-w-full @max-[46rem]/body:shadow-(--sh-pop)"
     >
       {view("peek")}
     </aside>
@@ -363,7 +361,7 @@ function SettingsWindow() {
                 aria-label="Close settings"
                 title="Close  Esc"
                 onClick={closeSettings}
-                className="-mr-1 text-muted-foreground"
+                className="-mr-1"
               >
                 <X />
               </Button>
@@ -392,7 +390,7 @@ export function Content({
 }) {
   return (
     <SlotsContext.Provider value={{ leading, trailing }}>
-      <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col bg-background", className)}>
+      <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col", className)}>
         <div className="@container/body relative flex min-h-0 flex-1">
           <main className="flex min-w-0 flex-1 flex-col">
             <Page />

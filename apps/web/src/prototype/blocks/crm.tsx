@@ -450,8 +450,8 @@ function DealCard({ deal: item }: { deal: Deal }) {
       onClick={ref ? () => openRecord(ref) : undefined}
       data-selected={ref && peek === ref ? "" : undefined}
       className={cn(
-        "flex flex-col gap-2 rounded-lg border bg-background p-2.5 text-[13px] data-selected:border-foreground/40",
-        ref && "cursor-pointer hover:border-foreground/25",
+        "flex flex-col gap-2 rounded-lg border border-hair bg-card p-2.5 text-sm shadow-(--sh-card) data-selected:border-hair-3",
+        ref && "cursor-pointer hover:border-hair-3",
       )}
     >
       <div className="flex min-w-0 flex-col leading-tight">
@@ -498,7 +498,7 @@ function Deals() {
             <section
               key={stage}
               aria-label={stage}
-              className="flex w-64 min-w-56 shrink-0 flex-col gap-2 rounded-xl bg-muted/50 p-2 @2xl:flex-1"
+              className="flex w-64 min-w-56 shrink-0 flex-col gap-2 rounded-xl bg-(--wash) p-2 @2xl:flex-1"
             >
               <header className="flex items-center gap-2 px-1 pt-0.5 text-xs">
                 <Status tone={STAGE_TONE[stage] ?? "muted"}>

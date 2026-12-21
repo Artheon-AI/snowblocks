@@ -54,7 +54,7 @@ import {
 } from "../ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 
-const BAR_BUTTON = "text-muted-foreground hover:bg-foreground/[0.07] hover:text-foreground";
+const BAR_BUTTON = "text-icon hover:bg-(--wash-on) hover:text-foreground";
 
 // ---------------------------------------------------------------- the main menu
 
@@ -64,7 +64,7 @@ function Avatar({ className }: { className?: string }) {
   return (
     <span
       className={cn(
-        "relative grid size-8 shrink-0 place-items-center rounded-full bg-foreground/10 text-xs font-medium text-foreground",
+        "relative grid size-7 shrink-0 place-items-center rounded-full bg-(--wash-press) text-[0.6875rem] font-semibold text-foreground",
         className,
       )}
     >
@@ -72,8 +72,8 @@ function Avatar({ className }: { className?: string }) {
       <span
         aria-hidden
         className={cn(
-          "absolute -right-0.5 -bottom-0.5 size-3 rounded-full border-2 border-(--panel,var(--background))",
-          online ? "bg-success" : "bg-muted-foreground",
+          "absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2 border-(--under,var(--panel))",
+          online ? "bg-mark-green" : "bg-text-3",
         )}
       />
     </span>
@@ -102,7 +102,7 @@ function MainMenu({
       <DropdownMenuContent side={side} align={align} sideOffset={10} className="w-80">
         <DropdownMenuGroup>
           <DropdownMenuLabel className="flex items-center gap-2.5 py-2 font-normal">
-            <Avatar className="size-9 [--panel:var(--popover)]" />
+            <Avatar className="size-9 text-xs [--under:var(--popover)]" />
             <span className="flex min-w-0 flex-col gap-0.5">
               <span className="truncate text-sm font-medium text-foreground">
                 {instance.account.name}
@@ -170,14 +170,14 @@ function MainMenu({
 export function AccountRow() {
   const { instance } = useWorkspace();
   return (
-    <div className="flex flex-col items-center gap-1 pt-2 pb-2">
+    <div className="flex flex-col items-center gap-0.5 pt-1.5 pb-2">
       <Tip label="Your settings" side="right">
         <Button
           variant="ghost"
           size="icon"
           aria-label="Your settings"
           onClick={() => openSettings("you/profile")}
-          className={cn(BAR_BUTTON, "size-10 rounded-lg")}
+          className={cn(BAR_BUTTON, "size-10 rounded-(--r-tile)")}
         >
           <Settings className="size-[1.125rem]" />
         </Button>
@@ -189,7 +189,7 @@ export function AccountRow() {
           <button
             type="button"
             aria-label={`${instance.account.name}, account menu`}
-            className="grid size-10 place-items-center rounded-lg outline-none hover:bg-foreground/[0.07] focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-foreground/[0.07]"
+            className="press grid size-10 place-items-center rounded-(--r-tile) outline-none hover:bg-(--wash-on) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid aria-expanded:bg-(--wash-on)"
           >
             <Avatar />
           </button>
@@ -248,7 +248,11 @@ function HelpMenu() {
   );
 }
 
-/** Tabs in the title bar, beside Back and Forward. They follow a browser's: the open one filled. */
+/**
+ * Tabs in the title bar, beside Back and Forward. The open tab is part of the sheet under it:
+ * the same surface, joined at the foot, so it never has to line up with anything. The others
+ * are their names until you point at them.
+ */
 function Tabs() {
   const { tabs, active } = useTabs();
   const ws = useProto((s) => s.ws);
@@ -264,12 +268,15 @@ function Tabs() {
       ref={strip}
       role="tablist"
       aria-label="Open tabs"
-      className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto pl-1 no-scrollbar"
+      // The strip starts at the sheet's left edge and a tab is as wide as the page list, so the
+      // first tab stands exactly over the list and the second opens where the page does. With
+      // too many to fit, they share the width. The strip hangs below the bar so the open tab
+      // covers the sheet's top edge.
+      className="-mb-0.5 flex h-9 min-w-0 flex-1 items-stretch overflow-x-auto no-scrollbar [--tab-w:var(--list-w,240px)]"
     >
-      {tabs.map((tab, index) => {
+      {tabs.map((tab) => {
         const about = describeAt(ws, tab.at, blocks);
         const selected = tab.id === active;
-        const beforeSelected = tabs[index + 1]?.id === active;
         return (
           <div
             key={tab.id}
@@ -284,15 +291,10 @@ function Tabs() {
               if (event.key === "Enter" || event.key === " ") activateTab(tab.id);
             }}
             className={cn(
-              "group/tab relative flex h-7 max-w-52 min-w-20 flex-1 basis-44 cursor-pointer items-center gap-1.5 rounded-md px-2 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "tab group/tab flex max-w-(--tab-w) min-w-20 flex-1 basis-(--tab-w) cursor-pointer items-center gap-2.5 pr-1.5 pb-[3px] pl-4 text-sm outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid",
               selected
-                ? "bg-background font-medium text-foreground shadow-xs ring-1 ring-foreground/10"
-                : "text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground",
-              // A hairline between two tabs that are both at rest.
-              !selected &&
-                !beforeSelected &&
-                index < tabs.length - 1 &&
-                "after:absolute after:top-1.5 after:-right-px after:bottom-1.5 after:w-px after:bg-foreground/10 hover:after:hidden",
+                ? "font-medium text-foreground"
+                : "text-text-2 hover:text-foreground [&>svg]:text-icon",
             )}
           >
             <PlaceIcon place={parseAt(tab.at)} block={about.block} />
@@ -306,10 +308,8 @@ function Tabs() {
                   closeTab(tab.id);
                 }}
                 className={cn(
-                  "ml-auto grid size-4 shrink-0 place-items-center rounded hover:bg-foreground/10",
-                  selected
-                    ? "opacity-60 hover:opacity-100"
-                    : "opacity-0 group-hover/tab:opacity-60",
+                  "ml-auto grid size-5 shrink-0 place-items-center rounded-sm text-icon hover:bg-(--wash-press) hover:text-foreground",
+                  selected ? "" : "opacity-0 group-hover/tab:opacity-100",
                 )}
               >
                 <X className="size-3" />
@@ -324,7 +324,7 @@ function Tabs() {
           aria-label="New tab"
           onClick={() => openTab("home")}
           className={cn(
-            "ml-0.5 grid size-7 shrink-0 place-items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40",
+            "press mb-1 ml-1 grid size-7 shrink-0 place-items-center self-end rounded-lg outline-none focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-solid disabled:opacity-40",
             BAR_BUTTON,
           )}
         >
@@ -337,13 +337,14 @@ function Tabs() {
 
 export function TitleBar() {
   return (
-    <header className="relative flex h-10 shrink-0 items-center pr-2">
+    // Everything in the bar stands on the sheet: the controls 2px above it, the open tab on it.
+    <header className="relative z-10 flex h-10 shrink-0 items-end pr-(--inset)">
       {/* As wide as the rail, so the arrows sit centred above it. */}
-      <div className="flex w-[4.5rem] shrink-0 items-center justify-center">
+      <div className="flex w-[4.5rem] shrink-0 items-center justify-center pb-0.5">
         <HistoryButtons />
       </div>
       <Tabs />
-      <div className="ml-auto flex shrink-0 items-center gap-0.5 pl-3">
+      <div className="ml-auto flex shrink-0 items-center gap-0.5 pb-0.5 pl-3">
         <Tip label="Search  ⌘K">
           <Button
             variant="ghost"

@@ -72,7 +72,7 @@ export function GeneralPage() {
             title="Your role"
             description="Owners can change every setting on these pages."
           >
-            <span className="text-[13px] text-muted-foreground">{workspace.role}</span>
+            <span className="text-sm text-muted-foreground">{workspace.role}</span>
           </ListRow>
         </List>
       </Section>
@@ -350,17 +350,18 @@ function BlockRow({ block }: { block: Block }) {
       <button
         type="button"
         aria-label={`Reorder ${block.name}`}
-        className="grid size-6 shrink-0 cursor-grab place-items-center rounded-md text-muted-foreground/70 outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        className="grid size-6 shrink-0 cursor-grab place-items-center rounded-md text-faint outline-none hover:bg-(--wash-hover) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
       >
         <GripVertical className="size-4" />
       </button>
       <BlockIcon block={block} variant="tile" size="sm" />
       <div className="flex min-w-0 flex-1 items-baseline gap-2">
-        <span className="flex min-w-0 items-center gap-1 font-medium">
-          <span className="truncate">{block.name}</span>
+        {/* The name never gives way; the description beside it is what shortens. */}
+        <span className="flex shrink-0 items-center gap-1 font-medium">
+          <span>{block.name}</span>
           {block.kind === "external" && <OpensOutside className="size-3 shrink-0" />}
         </span>
-        <span className="hidden truncate text-[13px] text-muted-foreground @lg/settings:inline">
+        <span className="hidden truncate text-sm text-muted-foreground @lg/settings:inline">
           {block.author ?? block.about}
         </span>
       </div>

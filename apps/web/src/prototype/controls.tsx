@@ -1,5 +1,6 @@
 // PROTOTYPE ONLY. The chrome around the prototype: the device stage, the bar at the bottom
-// and a panel of states to look at. The design itself has no options left. It is dark on purpose so nobody mistakes it for the design.
+// and a panel with the states to look at the design in. It is dark and
+// in the system font on purpose, so nobody mistakes it for the design.
 import {
   Monitor,
   MoonStar,
@@ -18,7 +19,7 @@ import { cn } from "@/lib/utils";
 import { go, simulateAgentEdit, simulateArrival, switchWorkspace } from "./nav";
 import { restartFirstRun } from "./pages/start-model";
 import { store, useProto } from "./state";
-import { setTweak, SHELLS, tweaksFor, useTweak, type TweakDef } from "./tweaks";
+import { setTweak, tweaksFor, useTweak, type TweakDef } from "./tweaks";
 
 const DEVICES = {
   desktop: { width: 0, height: 0, label: "Desktop", icon: Monitor },
@@ -29,16 +30,16 @@ const DEVICES = {
 export function Stage({ inline }: { inline?: ReactNode }) {
   const panel = useProto((s) => s.panel);
   return (
-    <div className="flex h-dvh flex-col bg-neutral-950 text-[13px] text-neutral-200">
+    <div className="flex h-dvh flex-col bg-neutral-950 text-[13px] text-neutral-200 [color-scheme:dark]">
       <div className="flex min-h-0 flex-1">
         <DeviceStage inline={inline} />
         {panel && (
-          <div className="dark flex max-sm:absolute max-sm:inset-y-0 max-sm:right-0 max-sm:bottom-11 max-sm:z-50">
+          <div className="proto-chrome dark flex max-sm:absolute max-sm:inset-y-0 max-sm:right-0 max-sm:bottom-11 max-sm:z-50">
             <StatesPanel />
           </div>
         )}
       </div>
-      <div className="dark">
+      <div className="proto-chrome dark">
         <PrototypeBar />
       </div>
     </div>
@@ -145,18 +146,25 @@ function BarButton({
 }
 
 function PrototypeBar() {
-  const shell = useProto((s) => s.shell);
   const panel = useProto((s) => s.panel);
   const device = useTweak("device");
   const theme = useTweak("theme");
-  const meta = SHELLS.find((entry) => entry.id === shell);
   return (
     <div className="flex h-11 shrink-0 items-center gap-1 overflow-hidden border-t border-neutral-800 bg-neutral-900 px-2 sm:gap-3">
       <p className="min-w-0 flex-1 truncate px-1 text-neutral-400">
-        <span className="font-medium text-neutral-200">Snowblocks shell prototype.</span>{" "}
-        <span className="hidden md:inline">{meta?.idea}</span>
+        <span className="font-medium text-neutral-200">Snowblocks design system.</span>{" "}
+        <span className="hidden lg:inline">
+          Station, in light and dark. Press 0 to flip the theme.
+        </span>
       </p>
-      <div className="ml-auto flex items-center gap-0.5">
+      <a
+        href="/design"
+        target="_top"
+        className="hidden h-7 shrink-0 items-center rounded-md px-2 text-neutral-400 outline-none hover:bg-neutral-800 hover:text-neutral-100 focus-visible:ring-2 focus-visible:ring-neutral-400 md:flex"
+      >
+        Design system
+      </a>
+      <div className="flex items-center gap-0.5">
         {(Object.keys(DEVICES) as (keyof typeof DEVICES)[]).map((id) => {
           const Icon = DEVICES[id].icon;
           return (
@@ -218,7 +226,7 @@ function Segmented({ tweak }: { tweak: TweakDef }) {
                 : setTweak(tweak.id, option.value)
             }
             className={cn(
-              "min-h-6 flex-1 rounded-md px-2 py-0.5 text-xs whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-neutral-400",
+              "flex min-h-6 flex-1 items-center justify-center gap-1.5 rounded-md px-2 py-0.5 text-xs whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-neutral-400",
               value === option.value
                 ? "bg-neutral-100 font-medium text-neutral-900"
                 : "text-neutral-400 hover:bg-neutral-800 hover:text-neutral-100",
@@ -334,7 +342,7 @@ function StatesPanel() {
         </button>
         <button
           type="button"
-          aria-label="Close states"
+          aria-label="Close the panel"
           onClick={() => store.set({ panel: false })}
           className="grid size-7 place-items-center rounded-md text-neutral-400 outline-none hover:bg-neutral-800 hover:text-neutral-100 focus-visible:ring-2 focus-visible:ring-neutral-400"
         >
@@ -342,10 +350,7 @@ function StatesPanel() {
         </button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <Group
-          title="What to look at"
-          note="The design is decided. These only change what there is to look at."
-        >
+        <Group title="What to look at" note="The same design in other situations.">
           {group("scenario").map((tweak) => (
             <Segmented key={tweak.id} tweak={tweak} />
           ))}

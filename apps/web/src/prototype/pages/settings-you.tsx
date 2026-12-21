@@ -49,7 +49,7 @@ export function ProfilePage() {
           <SettingRow label="Photo" description="Square, at least 256 pixels.">
             <span
               aria-hidden
-              className="grid size-10 shrink-0 place-items-center rounded-full bg-muted text-sm font-medium"
+              className="grid size-10 shrink-0 place-items-center rounded-full bg-(--wash-on) text-sm font-medium"
             >
               {instance.account.initials}
             </span>
@@ -287,14 +287,14 @@ export function NotificationsPage() {
             title="Approvals and questions from automations"
             description="For example sending more than 20 emails at once."
           >
-            <span className="text-[13px] text-muted-foreground">Always on</span>
+            <span className="text-sm text-muted-foreground">Always on</span>
           </ListRow>
           <ListRow
             inline
             title="Expired connections and sign-ins"
             description="For example when Stripe stops showing invoices on company records."
           >
-            <span className="text-[13px] text-muted-foreground">Always on</span>
+            <span className="text-sm text-muted-foreground">Always on</span>
           </ListRow>
         </List>
       </Section>
@@ -485,7 +485,7 @@ export function AgentsPage() {
                   </span>
                 }
               >
-                <span className="text-[13px] text-muted-foreground tabular-nums">{item.when}</span>
+                <span className="text-sm text-muted-foreground tabular-nums">{item.when}</span>
               </ListRow>
             );
           })}

@@ -204,7 +204,7 @@ function Updates() {
       <section className="rounded-xl border">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-3">
           <div className="flex min-w-0 flex-col">
-            <span className="text-[13px] font-medium">December 2026 update</span>
+            <span className="text-sm font-medium">December 2026 update</span>
             <span className="text-xs text-muted-foreground">
               Drafted today from CRM, Projects and Stripe. Not sent.
             </span>

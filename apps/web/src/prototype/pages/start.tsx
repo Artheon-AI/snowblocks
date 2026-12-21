@@ -41,7 +41,7 @@ export default function StartPage() {
                 </EmptyTitle>
                 <EmptyDescription>
                   {String(steps.resolved)} of {String(steps.total)} steps resolved. Bring the
-                  checklist back whenever you want — your progress is kept.
+                  checklist back whenever you want. Your progress is kept.
                 </EmptyDescription>
               </EmptyHeader>
               <EmptyContent className="flex-row flex-wrap justify-center gap-2">
@@ -58,9 +58,7 @@ export default function StartPage() {
         ) : (
           <div className="mx-auto flex w-full max-w-[42rem] flex-col gap-6 px-4 py-7 sm:px-6 sm:py-10">
             <header className="flex flex-col gap-1.5">
-              <h2 className="text-xl font-semibold tracking-tight text-balance">
-                Get {workspace.name} ready
-              </h2>
+              <h2 className="type-title text-xl text-balance">Get {workspace.name} ready</h2>
               <p className="max-w-[60ch] text-sm text-pretty text-muted-foreground">
                 Do these in any order, or skip what you do not need yet. Adding blocks keeps this
                 checklist here until you finish or skip it.

@@ -83,7 +83,7 @@ export function Section({
       <CardContent className="@container/settings flex flex-col gap-4">{children}</CardContent>
       {save !== undefined && (
         <CardFooter className="flex-wrap justify-between gap-3">
-          <p className="text-[13px] text-pretty text-muted-foreground">{save}</p>
+          <p className="text-sm text-pretty text-muted-foreground">{save}</p>
           <Button size="sm" className="shrink-0" onClick={() => toast("Saved")}>
             Save
           </Button>
@@ -162,7 +162,7 @@ export function ListRow({
       <div className="flex min-w-0 flex-col gap-0.5">
         <div className="flex min-w-0 items-center gap-2 font-medium">{title}</div>
         {description !== undefined && (
-          <div className="text-[13px] leading-snug text-pretty text-muted-foreground">
+          <div className="text-sm leading-snug text-pretty text-muted-foreground">
             {description}
           </div>
         )}
@@ -250,7 +250,7 @@ export function Status({
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 items-center gap-1.5 text-[13px] whitespace-nowrap",
+        "inline-flex shrink-0 items-center gap-1.5 text-sm whitespace-nowrap",
         tone === "muted" ? "text-muted-foreground" : "text-foreground",
         className,
       )}
@@ -259,9 +259,9 @@ export function Status({
         aria-hidden
         className={cn(
           "size-1.5 rounded-full",
-          tone === "success" && "bg-success",
-          tone === "warning" && "bg-warning",
-          tone === "danger" && "bg-destructive",
+          tone === "success" && "bg-mark-green",
+          tone === "warning" && "bg-mark-amber",
+          tone === "danger" && "bg-mark-red",
           tone === "muted" && "bg-muted-foreground/50",
         )}
       />
@@ -438,7 +438,7 @@ export function CodeBlock({
   className?: string;
 }) {
   return (
-    <div className={cn("overflow-hidden rounded-lg border bg-muted/40", className)}>
+    <div className={cn("overflow-hidden rounded-lg border bg-(--wash)", className)}>
       <div className="flex h-9 items-center justify-between gap-2 border-b pr-1.5 pl-3">
         <span className="truncate text-xs text-muted-foreground">{title}</span>
         <CopyButton

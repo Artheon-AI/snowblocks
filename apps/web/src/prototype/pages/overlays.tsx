@@ -154,7 +154,7 @@ function Catalogue() {
             <section key={section.id} className="flex flex-col pt-5">
               <div className="flex flex-col gap-0.5 pb-2">
                 <h3 className="text-sm font-semibold">{section.title}</h3>
-                <p className="text-[13px] text-pretty text-muted-foreground">{section.note}</p>
+                <p className="text-sm text-pretty text-muted-foreground">{section.note}</p>
               </div>
               <ul className="flex flex-col divide-y border-y">
                 {section.blocks.map((block) => (
@@ -249,13 +249,13 @@ function CatalogueRow({
               {KIND_LABEL[block.kind]}
             </Badge>
           </div>
-          <span className="text-[13px] leading-snug text-pretty text-muted-foreground">
+          <span className="text-sm leading-snug text-pretty text-muted-foreground">
             {block.about}
             {block.author ? ` ${block.author}.` : ""}
           </span>
         </div>
         {added ? (
-          <span className="flex h-7 shrink-0 items-center gap-1 px-1 text-[13px] text-muted-foreground">
+          <span className="flex h-7 shrink-0 items-center gap-1 px-1 text-sm text-muted-foreground">
             <Check className="size-3.5" />
             Added
           </span>
@@ -275,16 +275,16 @@ function CatalogueRow({
       {open && !added && external && (
         <div
           ref={(node) => node?.scrollIntoView({ block: "nearest" })}
-          className="mt-2.5 ml-11 flex scroll-mb-4 flex-col gap-3 rounded-lg border bg-muted/40 p-3"
+          className="mt-2.5 ml-11 flex scroll-mb-4 flex-col gap-3 rounded-lg border bg-(--wash) p-3"
         >
-          <p className="text-[13px] text-pretty">
+          <p className="text-sm text-pretty">
             {block.name} opens in your browser at {block.external?.host ?? "its own address"} and
             its data stays with {block.external?.vendor ?? block.name}.
           </p>
           <Field orientation="horizontal" className="gap-3">
             <FieldContent>
               <FieldLabel htmlFor={id}>Connect to search and peek its records</FieldLabel>
-              <FieldDescription className="text-[13px]">
+              <FieldDescription className="text-sm">
                 Optional. You sign in to {block.name} once, after adding it.
               </FieldDescription>
             </FieldContent>
@@ -397,7 +397,7 @@ function Choice({
         {media}
         <FieldContent>
           <FieldTitle>{title}</FieldTitle>
-          <FieldDescription className="text-[13px]">{description}</FieldDescription>
+          <FieldDescription className="text-sm">{description}</FieldDescription>
         </FieldContent>
         <RadioGroupItem id={id} value={value} disabled={disabled} />
       </Field>
@@ -410,7 +410,7 @@ function InstanceMark({ instance }: { instance: Instance }) {
   return (
     <span
       aria-hidden
-      className="grid size-8 shrink-0 place-items-center rounded-lg border bg-background text-muted-foreground"
+      className="grid size-8 shrink-0 place-items-center rounded-lg border border-hair-2 bg-card text-icon"
     >
       <Icon className="size-4" />
     </span>
@@ -565,7 +565,7 @@ function SignIn({ instance }: { instance: Instance }) {
             You were signed out of this instance. Its workspaces stay closed until you sign in.
           </DialogDescription>
         </DialogHeader>
-        <dl className="flex flex-col divide-y rounded-lg border px-3 text-[13px]">
+        <dl className="flex flex-col divide-y rounded-lg border px-3 text-sm">
           <div className="flex min-h-9 items-center justify-between gap-4 py-1.5">
             <dt className="text-muted-foreground">Instance</dt>
             <dd className="truncate font-medium">{instance.host}</dd>
@@ -575,7 +575,7 @@ function SignIn({ instance }: { instance: Instance }) {
             <dd className="truncate font-medium">{instance.account.email}</dd>
           </div>
         </dl>
-        <p className="text-[13px] text-pretty text-muted-foreground">
+        <p className="text-sm text-pretty text-muted-foreground">
           Every instance has its own user account. Signing in here does not change the account you
           use on your other instances.
         </p>

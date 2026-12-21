@@ -159,8 +159,8 @@ function MeetingBlock({ meeting, record }: { meeting: Meeting; record?: RecordIt
     "absolute inset-x-1 flex flex-col overflow-hidden rounded-md border px-1.5 py-0.5 text-left text-xs leading-tight outline-none focus-visible:ring-2 focus-visible:ring-ring",
     short && "justify-center py-0 text-[11px]",
     meeting.kind === "external" && "border-info/30 bg-info/10",
-    meeting.kind === "internal" && "border-transparent bg-muted text-muted-foreground",
-    meeting.kind === "proposed" && "border-dashed border-foreground/25 bg-background",
+    meeting.kind === "internal" && "border-transparent bg-(--wash-on) text-muted-foreground",
+    meeting.kind === "proposed" && "border-dashed border-hair-3 bg-background",
     record && "cursor-pointer hover:border-info/60",
     record && peek === record.ref && "border-info ring-1 ring-info",
   );
@@ -221,7 +221,7 @@ function Week({ meetings }: { meetings: Meeting[] }) {
               <span
                 className={cn(
                   "grid h-5 min-w-5 place-items-center rounded-full px-1 tabular-nums",
-                  index === TODAY && "bg-foreground text-background",
+                  index === TODAY && "bg-acc-fill text-on-acc",
                 )}
               >
                 {date}
@@ -242,9 +242,9 @@ function Week({ meetings }: { meetings: Meeting[] }) {
             ))}
           </div>
           {DAYS.map(([name], day) => (
-            <div key={name} className={cn("relative border-l", day === TODAY && "bg-muted/30")}>
+            <div key={name} className={cn("relative border-l", day === TODAY && "bg-(--wash)")}>
               {hours.map((hour) => (
-                <div key={hour} className="border-b border-border/60" style={{ height: HOUR }} />
+                <div key={hour} className="border-b border-hair" style={{ height: HOUR }} />
               ))}
               {meetings
                 .filter((meeting) => meeting.day === day)
@@ -280,9 +280,9 @@ function AgendaItem({ meeting }: { meeting: Meeting }) {
     <li
       onClick={record ? () => openRecord(record.ref) : undefined}
       className={cn(
-        "flex gap-3 rounded-lg px-2 py-2 text-[13px]",
-        record && "cursor-pointer hover:bg-muted/60",
-        record && peek === record.ref && "bg-muted",
+        "flex gap-3 rounded-lg px-2 py-2 text-sm",
+        record && "cursor-pointer hover:bg-(--wash-hover)",
+        record && peek === record.ref && "bg-(--wash-on)",
       )}
     >
       <div className="w-11 shrink-0 text-muted-foreground tabular-nums">{clock(meeting.start)}</div>
@@ -329,7 +329,7 @@ function Calendar() {
         <Button size="sm" variant="outline">
           Today
         </Button>
-        <span className="text-[13px] font-medium">14 to 18 December</span>
+        <span className="text-sm font-medium">14 to 18 December</span>
         <Spacer />
         <Filter label="Show" value="Week" />
         <Button size="sm">
@@ -439,7 +439,7 @@ function Availability() {
     <div className="grid gap-x-10 gap-y-6 p-4 @2xl:grid-cols-[minmax(0,28rem)_minmax(0,20rem)] @max-2xl:p-3">
       <section>
         <h2 className="mb-2 text-xs font-medium text-muted-foreground">Weekly hours</h2>
-        <ul className="divide-y rounded-lg border text-[13px]">
+        <ul className="divide-y rounded-lg border text-sm">
           {HOURS.map(([day, hours]) => (
             <li key={day} className="flex items-center gap-3 px-3 py-2.5">
               <Switch
@@ -455,7 +455,7 @@ function Availability() {
           ))}
         </ul>
       </section>
-      <section className="text-[13px]">
+      <section className="text-sm">
         <h2 className="mb-2 text-xs font-medium text-muted-foreground">Rules</h2>
         <dl className="divide-y rounded-lg border">
           {[

@@ -678,8 +678,43 @@ await Promise.all(
     }
   }),
 );
+
+// The design page stands outside the shell, so it has to bring the system's tokens with it: a
+// page that loads without them still draws, in the stock theme.
+let designPages = 0;
+for (const theme of ["light", "dark"]) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  const label = `design page, ${theme}`;
+  try {
+    await page.goto(`http://127.0.0.1:${port}/design?theme=${theme}`, { waitUntil: "networkidle" });
+    await page.getByRole("heading", { name: "Rules" }).waitFor({ timeout: 4000 });
+    await page.waitForTimeout(300);
+    const root = await page.evaluate(() => ({
+      scoped: document.documentElement.classList.contains("proto-doc"),
+      dark: document.documentElement.classList.contains("dark"),
+      font: getComputedStyle(document.body).fontFamily,
+    }));
+    if (!root.scoped) failures.push(`${label}\n    drew without the system's tokens`);
+    else if (root.dark !== (theme === "dark"))
+      failures.push(`${label}\n    drew in the other theme`);
+    else if (!root.font.includes("IBM Plex Sans"))
+      failures.push(`${label}\n    set in ${root.font}`);
+    else if (errors.length > 0) failures.push(`${label}\n    ${errors[0]}`);
+  } catch (error) {
+    failures.push(`${label}\n    ${String(error).split("\n").slice(0, 3).join(" ")}`);
+  }
+  designPages += 1;
+  await page.close();
+}
 await browser.close();
 
-console.log(`${done} states and ${journeys} journeys checked, ${failures.length} failed`);
+console.log(
+  `${done} states, ${journeys} journeys and ${designPages} design pages checked, ${failures.length} failed`,
+);
 for (const failure of failures) console.log(`  ${failure}`);
 process.exit(failures.length > 0 ? 1 : 0);

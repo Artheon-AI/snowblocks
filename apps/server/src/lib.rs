@@ -3,6 +3,7 @@ mod api;
 mod config;
 mod instance;
 mod sessions;
+mod workspaces;
 
 use std::future::Future;
 use std::io::ErrorKind;
@@ -119,6 +120,15 @@ pub async fn router(config: &ServerConfig) -> Router {
         .route(
             "/api/sessions/revoke",
             axum::routing::post(api::revoke_session),
+        )
+        .route("/api/workspaces", axum::routing::post(api::list_workspaces))
+        .route(
+            "/api/workspaces/create",
+            axum::routing::post(api::create_workspace),
+        )
+        .route(
+            "/api/workspaces/{workspace_id}/open",
+            axum::routing::post(api::open_workspace),
         )
         .layer(axum::extract::DefaultBodyLimit::max(8192))
         .with_state(instance)

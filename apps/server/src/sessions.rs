@@ -27,6 +27,8 @@ pub(crate) struct SignIn {
 #[serde(tag = "error", rename_all = "snake_case")]
 pub(crate) enum Failure {
     InvalidRequest,
+    InvalidName,
+    Forbidden,
     Unauthorized,
     InvalidCredentials,
     AccessChanged,
@@ -129,8 +131,8 @@ pub(crate) async fn sign_in(
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct AccountContext {
-    instance_id: String,
-    account_id: String,
+    pub(crate) instance_id: String,
+    pub(crate) account_id: String,
 }
 
 #[derive(Deserialize, ToSchema)]

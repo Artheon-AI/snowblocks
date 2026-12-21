@@ -8,7 +8,11 @@ import { Button } from "@/components/ui/button";
 type Session = components["schemas"]["Session"];
 type AccountProps = { client: SnowblocksApiClient; changed: () => void };
 
-const privateRequest = { cache: "no-store", redirect: "error", mode: "same-origin" } as const;
+export const privateRequest = {
+  cache: "no-store",
+  redirect: "error",
+  mode: "same-origin",
+} as const;
 
 // A shared cookie can change in another tab. Never queue a second sign-in
 // or sign-out behind an operation from an earlier account.

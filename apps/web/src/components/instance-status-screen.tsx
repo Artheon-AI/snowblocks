@@ -2,6 +2,7 @@ import {
   getHealth,
   getReadiness,
   HealthCheckError,
+  uuid,
   type SnowblocksApiClient,
 } from "@snowblocks/api-client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -11,10 +12,12 @@ import { useCallback, useEffect, useRef } from "react";
 import { SessionSettings, SignIn } from "@/components/account";
 import { ClaimForm } from "@/components/claim-form";
 import { Button } from "@/components/ui/button";
+import { WorkspaceAccess, Unavailable } from "@/components/workspace-access";
 
 export type InstanceStatusScreenProps = {
   apiBaseUrl: string;
   apiClient: SnowblocksApiClient;
+  destination?: { instanceId: string; workspaceId: string };
 };
 
 function describeFailure(error: unknown): string {
@@ -33,7 +36,11 @@ function describeFailure(error: unknown): string {
   }
 }
 
-export function InstanceStatusScreen({ apiBaseUrl, apiClient }: InstanceStatusScreenProps) {
+export function InstanceStatusScreen({
+  apiBaseUrl,
+  apiClient,
+  destination,
+}: InstanceStatusScreenProps) {
   const accountChannel = useRef<BroadcastChannel | null>(null);
   const cache = useQueryClient();
   const reset = useCallback(() => {
@@ -70,8 +77,14 @@ export function InstanceStatusScreen({ apiBaseUrl, apiClient }: InstanceStatusSc
     networkMode: "always",
   });
   const checking = query.isFetching || query.isPending;
-  const state = checking || query.isError ? null : query.data;
-  const failed = !state || state.status === "needs_attention";
+  const ready = checking || query.isError ? null : query.data;
+  const invalidDestination =
+    destination &&
+    ready &&
+    ready.status !== "needs_attention" &&
+    (destination.instanceId !== ready.instance_id || !uuid.test(destination.workspaceId));
+  const state = invalidDestination ? null : ready;
+  const failed = !ready || ready.status === "needs_attention";
 
   return (
     <main className="flex min-h-dvh bg-panel sm:bg-frame sm:p-(--inset)">
@@ -122,11 +135,10 @@ export function InstanceStatusScreen({ apiBaseUrl, apiClient }: InstanceStatusSc
               <p role="alert" className="text-destructive">
                 {describeFailure(query.error)}
               </p>
+            ) : invalidDestination ? (
+              <Unavailable />
             ) : state?.status === "resume_setup" || state?.status === "signed_in" ? (
               <div className="flex flex-col gap-1">
-                {state.status === "resume_setup" && (
-                  <h2 className="type-title text-lg">Set up your first workspace</h2>
-                )}
                 <p className="wrap-anywhere text-text-2">
                   Signed in as <strong>{state.username}</strong>
                   {state.status === "resume_setup" ? ", the instance administrator." : "."}
@@ -165,13 +177,23 @@ export function InstanceStatusScreen({ apiBaseUrl, apiClient }: InstanceStatusSc
           </div>
           {(state?.status === "signed_in" || state?.status === "resume_setup") &&
             apiBaseUrl === window.location.origin && (
-              <SessionSettings
-                key={state.instance_id + state.account_id}
-                client={apiClient}
-                actor={{ instance_id: state.instance_id, account_id: state.account_id }}
-                changed={changed}
-                refresh={reset}
-              />
+              <>
+                <WorkspaceAccess
+                  key={state.instance_id + state.account_id + (destination?.workspaceId ?? "")}
+                  client={apiClient}
+                  actor={{ instance_id: state.instance_id, account_id: state.account_id }}
+                  firstSetup={state.status === "resume_setup"}
+                  workspaceId={destination?.workspaceId}
+                  refresh={reset}
+                />
+                <SessionSettings
+                  key={state.instance_id + state.account_id}
+                  client={apiClient}
+                  actor={{ instance_id: state.instance_id, account_id: state.account_id }}
+                  changed={changed}
+                  refresh={reset}
+                />
+              </>
             )}
           {(state?.status === "claimed" || state?.status === "session_ended") &&
             (apiBaseUrl === window.location.origin ? (

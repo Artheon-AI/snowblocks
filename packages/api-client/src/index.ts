@@ -219,7 +219,7 @@ export async function getHealth(options: GetHealthOptions): Promise<HealthRespon
 
 export type Readiness = components["schemas"]["Readiness"];
 
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+export const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 export async function getReadiness({
   client,

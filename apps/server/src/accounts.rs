@@ -101,7 +101,9 @@ pub(crate) async fn readiness(instance: &Instance, token: Option<&str>) -> Resul
     let row = instance
         .db()
         .query_one(
-            "SELECT claimed, accounts.id::text, username, instance_admin FROM installation
+            "SELECT claimed, accounts.id::text, username,
+                    instance_admin AND NOT EXISTS (SELECT FROM workspaces)
+             FROM installation
              LEFT JOIN sessions ON token_hash = $1 AND expires_at > now()
              LEFT JOIN accounts ON accounts.id = account_id
              WHERE installation.id::text = $2",

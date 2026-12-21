@@ -143,3 +143,57 @@ describe("Snowblocks local instance status screen", () => {
     }
   });
 });
+
+describe("Workspace links", () => {
+  const instance_id = "156c4f4a-53d7-4601-8702-c82cee7818ba";
+  const account_id = "fbcc382d-6a48-437e-83c0-f320faf88b44";
+  const workspace_id = "6996da09-2518-42ce-ab65-2e60e89d2fe5";
+
+  function visit(instance: string, workspace: string) {
+    const requests: { path: string; body: unknown }[] = [];
+    const origin = window.location.origin;
+    const client = createSnowblocksClient(origin, {
+      fetch: async (input) => {
+        const request = new Request(input);
+        const path = new URL(request.url).pathname;
+        if (path === "/api/health") return jsonResponse({ status: "ok" });
+        if (path === "/api/readiness")
+          return jsonResponse({ status: "signed_in", instance_id, account_id, username: "alex" });
+        if (path === "/api/sessions") return jsonResponse([]);
+        requests.push({ path, body: await request.json() });
+        return jsonResponse({ error: "forbidden" }, 403);
+      },
+    });
+    render(
+      <SnowblocksApp
+        apiBaseUrl={origin}
+        apiClient={client}
+        initialPath={`/instances/${instance}/workspaces/${workspace}`}
+      />,
+    );
+    return requests;
+  }
+
+  it.each([
+    [instance_id, "North"],
+    ["31108e43-d4aa-4ba6-ab61-9c76638ac3f9", workspace_id],
+  ])(
+    "rejects foreign instances and names before sending a workspace request",
+    async (instance, workspace) => {
+      const requests = visit(instance, workspace);
+      expect(await screen.findByText("Workspace unavailable")).toBeTruthy();
+      expect(requests).toEqual([]);
+    },
+  );
+
+  it("binds a direct link to the current account and refuses a denied destination", async () => {
+    const requests = visit(instance_id, workspace_id);
+    expect(await screen.findByText("Workspace unavailable")).toBeTruthy();
+    expect(requests).toEqual([
+      {
+        path: `/api/workspaces/${workspace_id}/open`,
+        body: { actor: { instance_id, account_id }, workspace_id },
+      },
+    ]);
+  });
+});

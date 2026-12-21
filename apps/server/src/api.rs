@@ -1,6 +1,7 @@
 use crate::accounts::{self, Claim, ClaimError, Readiness};
 use crate::instance::Instance;
 use crate::sessions::{self, AccountContext, Failure, Revoke, Session, SignIn};
+use crate::workspaces::{self, CreateWorkspace, Directory, Role, Workspace, WorkspaceContext};
 use axum::Json;
 use axum::extract::State;
 use axum::response::{IntoResponse, Response};
@@ -214,6 +215,8 @@ impl IntoResponse for Failure {
         let status = match self {
             Self::InvalidRequest => StatusCode::BAD_REQUEST,
             Self::InvalidCredentials | Self::Unauthorized => StatusCode::UNAUTHORIZED,
+            Self::InvalidName => StatusCode::UNPROCESSABLE_ENTITY,
+            Self::Forbidden => StatusCode::FORBIDDEN,
             Self::RateLimited => StatusCode::TOO_MANY_REQUESTS,
             Self::AccessChanged => StatusCode::CONFLICT,
             Self::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
@@ -300,6 +303,95 @@ pub async fn list_sessions(
 
 #[utoipa::path(
     post,
+    path = "/api/workspaces",
+    operation_id = "listWorkspaces",
+    tag = "workspaces",
+    request_body = AccountContext,
+    responses(
+        (status = 200, body = Directory),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+pub async fn list_workspaces(
+    State(instance): State<Option<Instance>>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(instance, &headers, &body)?;
+        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        workspaces::list(&instance, input, token).await.map(Json)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/workspaces/{workspace_id}/open",
+    params(("workspace_id" = String, Path)),
+    operation_id = "openWorkspace",
+    tag = "workspaces",
+    request_body = WorkspaceContext,
+    responses(
+        (status = 200, body = Workspace),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 403, body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+pub async fn open_workspace(
+    axum::extract::Path(workspace_id): axum::extract::Path<String>,
+    State(instance): State<Option<Instance>>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(instance, &headers, &body)?;
+        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        workspaces::open(&instance, input, token, &workspace_id)
+            .await
+            .map(Json)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/workspaces/create",
+    operation_id = "createWorkspace",
+    tag = "workspaces",
+    request_body = CreateWorkspace,
+    responses(
+        (status = 200, body = Workspace),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 403, body = Failure),
+        (status = 409, body = Failure),
+        (status = 422, body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+pub async fn create_workspace(
+    State(instance): State<Option<Instance>>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(instance, &headers, &body)?;
+        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        workspaces::create(&instance, input, token).await.map(Json)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+#[utoipa::path(
+    post,
     path = "/api/sessions/revoke",
     operation_id = "revokeSession",
     tag = "accounts",
@@ -349,7 +441,10 @@ pub async fn revoke_session(
         claim_instance,
         sign_in,
         list_sessions,
-        revoke_session
+        revoke_session,
+        create_workspace,
+        open_workspace,
+        list_workspaces
     ),
     components(schemas(
         HealthResponse,
@@ -361,7 +456,12 @@ pub async fn revoke_session(
         Failure,
         AccountContext,
         Revoke,
-        Session
+        CreateWorkspace,
+        WorkspaceContext,
+        Session,
+        Directory,
+        Role,
+        Workspace
     ))
 )]
 struct ApiDoc;

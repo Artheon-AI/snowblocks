@@ -1090,6 +1090,16 @@ async function browserWorkspaces(database: Postgres, browser: Browser, width: nu
       reducedMotion: "reduce",
     });
     page.setDefaultTimeout(7000);
+    if (width === 430 && username === "alex") {
+      await page.addInitScript(() => {
+        for (const storage of ["sessionStorage", "localStorage"])
+          Object.defineProperty(window, storage, {
+            get() {
+              throw new DOMException("Storage is blocked", "SecurityError");
+            },
+          });
+      });
+    }
     await page.goto(origin);
     await signIn(page, username, workspacePassword);
     return page;
@@ -1163,8 +1173,12 @@ async function browserWorkspaces(database: Postgres, browser: Browser, width: nu
   );
   await submit.tap();
   await page.getByText(/Could not confirm creation/).waitFor();
-  if (width === 320) await page.reload();
-  else await page.getByRole("button", { name: "Cancel" }).tap();
+  if (width === 430) {
+    await page.getByRole("button", { name: "Cancel" }).tap();
+    await newWorkspace();
+    await page.getByText(/Enter the same name/).waitFor();
+  }
+  await page.reload();
   async function newWorkspace() {
     await switcher.tap();
     await page.getByRole("menuitem", { name: "New workspace" }).tap();
@@ -1194,12 +1208,23 @@ async function browserWorkspaces(database: Postgres, browser: Browser, width: nu
   await newWorkspace();
   assert.equal(await page.getByText(/Enter the same name/).count(), 0);
   await field.fill("South");
-  await page.route("**/api/workspaces/create", (route) => route.abort(), { times: 1 });
+  let unconfirmed = "";
+  await page.route(
+    "**/api/workspaces/create",
+    async (route) => {
+      const response = await route.fetch();
+      assert.equal(response.status(), 200);
+      unconfirmed = ((await response.json()) as Workspace).workspace_id;
+      await route.abort();
+    },
+    { times: 1 },
+  );
   await submit.tap();
   await page.getByRole("button", { name: "Start a separate request" }).tap();
   await submit.tap();
   await current("South").waitFor();
   assert.notEqual(page.url(), south);
+  assert(!page.url().endsWith(unconfirmed));
   await page.goto(north.replace(instance_id, crypto.randomUUID()));
   await page.getByText("Workspace unavailable").waitFor();
   assert(!(await page.innerText("main")).includes("North"));

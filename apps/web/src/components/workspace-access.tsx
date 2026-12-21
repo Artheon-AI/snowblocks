@@ -1,10 +1,11 @@
 import { Input } from "@base-ui/react/input";
-import { uuid, type SnowblocksApiClient, type components } from "@snowblocks/api-client";
+import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useState, type SubmitEvent } from "react";
 
 import { privateRequest } from "@/components/account";
+import { readId, saveId } from "@/lib/browser-id";
 import { Button } from "@/components/ui/button";
 
 const WorkspaceSwitcher = lazy(() => import("@/components/workspace-switcher"));
@@ -124,30 +125,6 @@ function focusName(field: HTMLInputElement | null) {
   field?.focus();
 }
 
-// Keep only the opaque receipt, never workspace names or credentials.
-// Storage can be disabled. A mounted page can still retry in memory.
-const receipts = new Map<string, string>();
-function pendingCreation(key: string) {
-  try {
-    const id = sessionStorage.getItem(key);
-    if (id && uuid.test(id)) return id;
-  } catch {
-    // Private storage is optional.
-  }
-  return receipts.get(key);
-}
-
-function rememberCreation(key: string, id?: string) {
-  if (id) receipts.set(key, id);
-  else receipts.delete(key);
-  try {
-    if (id) sessionStorage.setItem(key, id);
-    else sessionStorage.removeItem(key);
-  } catch {
-    // Use the in-memory receipt.
-  }
-}
-
 function CreateWorkspace({
   actor,
   client,
@@ -160,9 +137,9 @@ function CreateWorkspace({
   cancel: () => void;
 }) {
   const key = `snowblocks:create:${actor.instance_id}:${actor.account_id}:${firstSetup ? "first" : "later"}`;
-  const [receipt, setReceipt] = useState(() => pendingCreation(key));
+  const [receipt, setReceipt] = useState(() => readId("sessionStorage", key));
   function forget() {
-    rememberCreation(key);
+    saveId("sessionStorage", key);
     setReceipt(undefined);
     setError(undefined);
   }
@@ -178,7 +155,7 @@ function CreateWorkspace({
     setError(undefined);
     setPending(true);
     const creationId = receipt ?? crypto.randomUUID();
-    rememberCreation(key, creationId);
+    saveId("sessionStorage", key, creationId);
     try {
       const result = await client.POST("/api/workspaces/create", {
         ...privateRequest,

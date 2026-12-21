@@ -12,6 +12,7 @@ import { useCallback, useEffect, useRef } from "react";
 
 import { SessionSettings, SignIn } from "@/components/account";
 import { ClaimForm } from "@/components/claim-form";
+import { readId, saveId } from "@/lib/browser-id";
 import { cookieHelp } from "@/lib/session-cookie";
 import { Button } from "@/components/ui/button";
 import { WorkspaceAccess, Unavailable } from "@/components/workspace-access";
@@ -39,14 +40,6 @@ function describeFailure(error: unknown): string {
 }
 
 const connectionKey = "snowblocks:instance";
-
-function rememberedInstance() {
-  try {
-    return localStorage.getItem(connectionKey);
-  } catch {
-    return null;
-  }
-}
 
 export function InstanceStatusScreen({
   apiBaseUrl,
@@ -83,11 +76,7 @@ export function InstanceStatusScreen({
   const confirmed = useRef<string | null>(null);
   function confirmInstance(id: string) {
     confirmed.current = id;
-    try {
-      localStorage.setItem(connectionKey, id);
-    } catch {
-      /* Keep the confirmation for this page when storage is disabled. */
-    }
+    saveId("localStorage", connectionKey, id);
   }
 
   const query = useQuery<
@@ -106,7 +95,7 @@ export function InstanceStatusScreen({
         result &&
         "instance_id" in result
       ) {
-        confirmed.current ??= rememberedInstance();
+        confirmed.current ??= readId("localStorage", connectionKey) ?? null;
         if (!confirmed.current) confirmInstance(result.instance_id);
         if (confirmed.current !== result.instance_id)
           return { status: "replacement", instance_id: result.instance_id };
@@ -193,6 +182,7 @@ export function InstanceStatusScreen({
                 <Button
                   className="max-sm:h-11"
                   onClick={() => {
+                    expectedSession.current = undefined;
                     confirmInstance(state.instance_id);
                     reset();
                   }}

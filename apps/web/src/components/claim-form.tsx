@@ -153,7 +153,7 @@ export function ClaimForm({
       })}
       {failure === "cookies" && (
         <p role="alert" className="text-destructive">
-          Setup code unused. {cookieHelp}
+          Your setup code wasn’t sent. {cookieHelp}
         </p>
       )}
       {failure === "unavailable" && (

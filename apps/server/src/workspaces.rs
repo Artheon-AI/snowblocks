@@ -102,23 +102,28 @@ pub(crate) struct CreateWorkspace {
     first_setup: bool,
 }
 
+/// The name of a workspace or a block.
+pub(crate) fn valid_name(value: &str) -> bool {
+    (1..=100).contains(&value.trim().chars().count()) && !value.chars().any(char::is_control)
+}
+
+/// An identity a client gives one operation, so a retry can be recognised.
+pub(crate) fn valid_operation(value: &str) -> bool {
+    (1..=128).contains(&value.len())
+        && value
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || c == b'-')
+}
+
 pub(crate) async fn create(
     instance: &Instance,
     input: CreateWorkspace,
     token: &str,
 ) -> Result<Workspace, Failure> {
     let name = input.name.trim();
-    let invalid = if name.is_empty()
-        || name.chars().count() > 100
-        || input.name.chars().any(char::is_control)
-    {
+    let invalid = if !valid_name(&input.name) {
         Some(Failure::InvalidName)
-    } else if !(1..=128).contains(&input.creation_id.len())
-        || !input
-            .creation_id
-            .bytes()
-            .all(|c| c.is_ascii_alphanumeric() || c == b'-')
-    {
+    } else if !valid_operation(&input.creation_id) {
         Some(Failure::InvalidRequest)
     } else {
         None
@@ -187,6 +192,29 @@ impl WorkspaceContext {
             Ok(self)
         } else {
             Err(Failure::InvalidRequest)
+        }
+    }
+
+    /// Refuse anyone but the Owner and Admins. A write checks again under lock.
+    pub(crate) async fn manager(&self, instance: &Instance, token: &str) -> Result<(), Failure> {
+        let role = instance
+            .db()
+            .query_opt(
+                "SELECT role FROM active_membership($1,$2,$3,$4,$5)",
+                &[
+                    &digest(token),
+                    &self.actor.instance_id,
+                    &self.actor.account_id,
+                    &self.workspace_id,
+                    &self.membership_id,
+                ],
+            )
+            .await
+            .map_err(|_| Failure::Unavailable)?
+            .ok_or(Failure::Unauthorized)?;
+        match role.get(0) {
+            Some("owner" | "admin") => Ok(()),
+            _ => Err(Failure::Forbidden),
         }
     }
 }

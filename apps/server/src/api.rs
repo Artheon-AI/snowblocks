@@ -1,4 +1,5 @@
 use crate::accounts::{self, Claim, ClaimError, Readiness};
+use crate::blocks::{self, AddBlock, Block, BlockChange, Blocks, Glyph, Paint};
 use crate::clients::{
     self, ApproveClient, ClientAuthorization, ClientCode, ClientSession, ExchangeClientCode,
 };
@@ -221,10 +222,10 @@ impl IntoResponse for Failure {
         let status = match self {
             Self::InvalidRequest => StatusCode::BAD_REQUEST,
             Self::InvalidCredentials | Self::Unauthorized => StatusCode::UNAUTHORIZED,
-            Self::InvalidName => StatusCode::UNPROCESSABLE_ENTITY,
+            Self::InvalidName | Self::InvalidDestination => StatusCode::UNPROCESSABLE_ENTITY,
             Self::Forbidden => StatusCode::FORBIDDEN,
             Self::RateLimited => StatusCode::TOO_MANY_REQUESTS,
-            Self::AccessChanged => StatusCode::CONFLICT,
+            Self::AccessChanged | Self::OperationReused => StatusCode::CONFLICT,
             Self::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
         };
         (status, Json(self)).into_response()
@@ -360,6 +361,71 @@ pub async fn open_workspace(
         let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
         let input = WorkspaceContext::at(input, &workspace_id)?;
         workspaces::open(&instance, input, token).await.map(Json)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/workspaces/{workspace_id}/blocks",
+    params(("workspace_id" = String, Path)),
+    operation_id = "listBlocks",
+    tag = "blocks",
+    request_body = WorkspaceContext,
+    responses(
+        (status = 200, description = "The blocks and the position they match.", body = Blocks),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 403, body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+pub async fn list_blocks(
+    axum::extract::Path(workspace_id): axum::extract::Path<String>,
+    State(database): State<crate::instance::Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(database.acquire().await, &headers, &body)?;
+        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        let input = WorkspaceContext::at(input, &workspace_id)?;
+        blocks::list(&instance, input, token).await.map(Json)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/workspaces/{workspace_id}/blocks/add",
+    params(("workspace_id" = String, Path)),
+    operation_id = "addBlock",
+    tag = "blocks",
+    request_body = AddBlock,
+    responses(
+        (status = 200, description = "What this operation did, also when it is repeated.", body = BlockChange),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 403, body = Failure),
+        (status = 409, description = "This operation ID already stands for something else.", body = Failure),
+        (status = 422, description = "Check the name and the destination.", body = Failure),
+        (status = 503, description = "The outcome is unknown. Repeat the same operation.", body = Failure)
+    )
+)]
+pub async fn add_block(
+    axum::extract::Path(workspace_id): axum::extract::Path<String>,
+    State(database): State<crate::instance::Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(database.acquire().await, &headers, &body)?;
+        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        blocks::add(&instance, input, token, &workspace_id)
+            .await
+            .map(Json)
     }
     .await;
     ([(header::CACHE_CONTROL, "no-store")], result)
@@ -631,6 +697,8 @@ pub async fn exchange_client_code(
         create_workspace,
         open_workspace,
         list_workspaces,
+        list_blocks,
+        add_block,
         list_members,
         change_member_role,
         remove_member,
@@ -654,6 +722,12 @@ pub async fn exchange_client_code(
         Directory,
         Role,
         Workspace,
+        Blocks,
+        Block,
+        Paint,
+        Glyph,
+        AddBlock,
+        BlockChange,
         Member,
         ChangeRole,
         RemoveMember,

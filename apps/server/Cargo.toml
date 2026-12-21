@@ -31,6 +31,7 @@ tower.workspace = true
 tower-http.workspace = true
 tracing.workspace = true
 snowblocks-local.workspace = true
+url.workspace = true
 utoipa.workspace = true
 
 [dev-dependencies]

@@ -1,26 +1,40 @@
 import { Dialog } from "@base-ui/react/dialog";
-import type { components } from "@snowblocks/api-client";
+import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
 import { Menu, Search } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 import WorkspaceSwitcher from "@/components/workspace-switcher";
+import { managesTeam } from "@/components/team-settings";
 import { saveId } from "@/lib/browser-id";
 
+import { AddBlock } from "./add-block";
+import { BlockPage, useBlocks } from "./blocks";
 import { SearchWindow, SettingsWindow, type Scope } from "./windows";
 import { Rail, PhoneTabs } from "./rail";
 import { TitleBar } from "./title-bar";
-import { useNavigation } from "./navigation";
+import { blockIn, blockPlace, useNavigation } from "./navigation";
 import { HomePage, HelpPage, PageList, ResizeHandle } from "./pages";
 
 type Props = Parameters<typeof WorkspaceSwitcher>[0] & {
+  client: SnowblocksApiClient;
+  signedOut: () => void;
   actor: components["schemas"]["AccountContext"];
   username: string;
   lastKey: string;
   sessions: ReactNode;
   team: ReactNode;
 };
-export default function Station({ lastKey, actor, username, sessions, team, ...switcher }: Props) {
+export default function Station({
+  client,
+  signedOut,
+  lastKey,
+  actor,
+  username,
+  sessions,
+  team,
+  ...switcher
+}: Props) {
   const { current } = switcher;
   useEffect(
     () => saveId("localStorage", lastKey, current.workspace_id),
@@ -28,7 +42,12 @@ export default function Station({ lastKey, actor, username, sessions, team, ...s
   );
   const nav = useNavigation(actor, current.workspace_id);
   const home = nav.tab.place === "home";
-  const [windowName, setWindow] = useState<"search" | "settings" | "drawer">("drawer");
+  const block = blockIn(nav.tab.place);
+  const help = !home && !block;
+  const recheck = switcher.refresh;
+  const list = useBlocks({ client, actor, workspace: current, signedOut, recheck });
+  const [adding, setAdding] = useState(false);
+  const [windowName, setWindow] = useState<"search" | "settings" | "drawer" | "add">("drawer");
   const [visible, setVisible] = useState(false);
   function open(name: typeof windowName) {
     setWindow(name);
@@ -53,7 +72,8 @@ export default function Station({ lastKey, actor, username, sessions, team, ...s
     // The role shown there and the controls it allows may have changed.
     switcher.refresh();
   }
-  const rail = { nav, username, pick, settings: () => settings(), close };
+  const add = managesTeam(current.role) ? () => open("add") : undefined;
+  const rail = { nav, username, pick, settings: () => settings(), list, add, close };
   useLayoutEffect(() => {
     const root = document.documentElement;
     if (nav.theme !== "system") root.dataset.theme = nav.theme;
@@ -95,7 +115,7 @@ export default function Station({ lastKey, actor, username, sessions, team, ...s
   });
   return (
     <main className="flex h-dvh flex-col bg-frame">
-      <TitleBar nav={nav} search={search} />
+      <TitleBar nav={nav} blocks={list.blocks} search={search} />
       <div className="flex min-h-0 flex-1">
         <div className="hidden sm:flex">
           <Rail {...rail} />
@@ -106,7 +126,7 @@ export default function Station({ lastKey, actor, username, sessions, team, ...s
           aria-labelledby={"tab-" + nav.active}
           className="flex min-w-0 flex-1 overflow-hidden bg-panel sm:surface-panel sm:mr-(--inset) sm:mb-(--inset) sm:rounded-panel"
         >
-          {!home && (
+          {help && (
             <div className="hidden sm:flex">
               <div className="flex border-r border-hair" style={{ width: nav.width }}>
                 <PageList nav={nav} pick={pick} />
@@ -122,7 +142,7 @@ export default function Station({ lastKey, actor, username, sessions, team, ...s
                 type="button"
                 aria-label="Open navigation"
                 onClick={() => {
-                  setPanel(home ? null : "help");
+                  setPanel(help ? "help" : null);
                   open("drawer");
                 }}
               >
@@ -147,6 +167,8 @@ export default function Station({ lastKey, actor, username, sessions, team, ...s
                   Go Home
                 </button>
               </div>
+            ) : block ? (
+              <BlockPage key={block} id={block} list={list} home={() => pick("home")} />
             ) : home ? (
               <HomePage username={username} name={current.name} search={search} />
             ) : (
@@ -158,7 +180,7 @@ export default function Station({ lastKey, actor, username, sessions, team, ...s
       <Dialog.Root
         open={visible}
         onOpenChange={(value) => {
-          if (!value) close();
+          if (!value && !adding) close();
         }}
       >
         <Dialog.Portal>
@@ -180,11 +202,19 @@ export default function Station({ lastKey, actor, username, sessions, team, ...s
                   {panel === "help" ? (
                     <PageList nav={nav} pick={pick} />
                   ) : (
-                    <PhoneTabs nav={nav} close={close} />
+                    <PhoneTabs nav={nav} blocks={list.blocks} close={close} />
                   )}
                 </div>
               )}
             </Dialog.Popup>
+          ) : windowName === "add" ? (
+            <AddBlock
+              {...{ client, list, signedOut, recheck, close }}
+              workspace={current}
+              added={(id) => pick(blockPlace(id))}
+              pending={adding}
+              setPending={setAdding}
+            />
           ) : windowName === "settings" ? (
             <SettingsWindow {...{ scope, setScope, username, sessions, team, nav, switcher }} />
           ) : (

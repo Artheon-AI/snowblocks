@@ -201,7 +201,8 @@ export function WorkspaceAccess({
         }
       >
         <Station
-          {...{ actor, username, current, workspaces, sessions, enter, lastKey }}
+          {...{ client, actor, username, current, workspaces, sessions, enter, lastKey }}
+          signedOut={refresh}
           canCreate={can_create}
           create={() => setCreating(true)}
           refresh={() => void access.refetch()}

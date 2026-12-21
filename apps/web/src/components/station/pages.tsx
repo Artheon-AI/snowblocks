@@ -1,20 +1,8 @@
-import { BookOpen, Home, Keyboard, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import { useRef } from "react";
 import type { Navigation } from "./navigation";
+import { places } from "./places";
 
-export const places = {
-  home: { title: "Home", icon: Home, description: "Search this workspace or switch workspaces." },
-  help: {
-    title: "Getting around",
-    icon: BookOpen,
-    description: "Help with workspaces, tabs and settings.",
-  },
-  shortcuts: {
-    title: "Keyboard shortcuts",
-    icon: Keyboard,
-    description: "Use the keyboard to search, navigate and manage tabs.",
-  },
-};
 export function HomePage({
   username,
   name,
@@ -85,7 +73,11 @@ export function HelpPage({ shortcuts }: { shortcuts: boolean }) {
           </p>
           <p>
             Search by name to open a page or find a setting. On a phone, open navigation at the top
-            left to see Home and your account.
+            left to see Home, your blocks and your account.
+          </p>
+          <p>
+            Choose a block to see where it leads, then open it in your browser. The Owner and Admins
+            add blocks for everyone.
           </p>
           <p>
             Open Settings to review active sessions and sign out a device. The Owner and Admins

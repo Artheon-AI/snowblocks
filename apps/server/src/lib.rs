@@ -1,5 +1,6 @@
 mod accounts;
 mod api;
+mod blocks;
 mod clients;
 mod config;
 mod instance;
@@ -152,6 +153,14 @@ pub fn router(config: &ServerConfig) -> Router {
         .route(
             "/api/workspaces/{workspace_id}/open",
             post(api::open_workspace),
+        )
+        .route(
+            "/api/workspaces/{workspace_id}/blocks",
+            post(api::list_blocks),
+        )
+        .route(
+            "/api/workspaces/{workspace_id}/blocks/add",
+            post(api::add_block),
         )
         .route(
             "/api/workspaces/{workspace_id}/members",

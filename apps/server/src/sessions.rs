@@ -29,10 +29,12 @@ pub(crate) struct SignIn {
 pub(crate) enum Failure {
     InvalidRequest,
     InvalidName,
+    InvalidDestination,
     Forbidden,
     Unauthorized,
     InvalidCredentials,
     AccessChanged,
+    OperationReused,
     RateLimited,
     Unavailable,
 }

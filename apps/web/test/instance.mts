@@ -8,6 +8,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import { webkit, chromium, type Browser, type BrowserContext, type Page } from "playwright";
 
+import { browserBlocks, checkBlocks } from "./blocks.mts";
 import { desktopStation, phoneStation } from "./station.mts";
 import { browserTeam, checkTeam, upgradeTeam } from "./team.mts";
 import {
@@ -1647,6 +1648,8 @@ try {
   if (browser) {
     await browserTeam(a, browser);
     a.reset();
+    await browserBlocks(a, browser);
+    a.reset();
   }
   const original = await launch(a);
   const other = await launch(b);
@@ -1747,6 +1750,8 @@ try {
   a.reset();
   await upgradeTeam(a);
   a.reset();
+  await checkBlocks(a);
+  a.reset();
   await claimThroughApi(a, replacement.url);
   await checkRecovery(a, b, replacement.url);
   a.reset();
@@ -1789,5 +1794,5 @@ try {
 }
 
 console.log(
-  `Instance checks passed (${browser ? "API and Chromium" : process.argv.includes("--webkit") ? "API and WebKit" : "API"}). Isolation, migration recovery, private setup, concurrent claims, sign-in, isolated revocation, administrator recovery, expiry, attempt limits, workspace retries, membership isolation, team roles and removal, and cleanup verified.`,
+  `Instance checks passed (${browser ? "API and Chromium" : process.argv.includes("--webkit") ? "API and WebKit" : "API"}). Isolation, migration recovery, private setup, concurrent claims, sign-in, isolated revocation, administrator recovery, expiry, attempt limits, workspace retries, membership isolation, team roles and removal, retry-safe blocks in commit order, and cleanup verified.`,
 );

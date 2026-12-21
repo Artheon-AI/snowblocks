@@ -1,9 +1,10 @@
 import { Menu } from "@base-ui/react/menu";
 import { ArrowLeft, ArrowRight, CircleHelp, Plus, Search, X } from "lucide-react";
 import { useLayoutEffect, useRef } from "react";
+import { placeLook, type Block } from "./blocks";
 import { cn } from "@/lib/utils";
 import type { Navigation } from "./navigation";
-import { places } from "./pages";
+import { places } from "./places";
 
 const tool =
   "press grid size-7 shrink-0 place-items-center rounded-lg text-icon hover:bg-(--wash-on) hover:text-foreground disabled:opacity-40 [&_svg]:size-4";
@@ -11,7 +12,15 @@ export const menuItem =
   "flex min-h-9 items-center gap-2 rounded-lg px-2 outline-none data-highlighted:bg-(--wash-on) max-sm:min-h-11 [&_svg]:size-4";
 export const menuSurface =
   "max-h-(--available-height) w-56 overflow-y-auto rounded-xl border border-hair bg-popover p-1 shadow-(--sh-pop)";
-export function TitleBar({ nav, search }: { nav: Navigation; search: () => void }) {
+export function TitleBar({
+  nav,
+  blocks,
+  search,
+}: {
+  nav: Navigation;
+  blocks: Block[] | undefined;
+  search: () => void;
+}) {
   const strip = useRef<HTMLDivElement>(null);
   const focusTab = useRef(false);
   useLayoutEffect(() => {
@@ -63,7 +72,7 @@ export function TitleBar({ nav, search }: { nav: Navigation; search: () => void 
       >
         {nav.tabs.map((tab, index) => {
           const selected = tab.id === nav.active;
-          const { icon: Icon, title } = places[tab.place];
+          const { icon, title } = placeLook(tab.place, blocks);
           return (
             <div
               key={tab.id}
@@ -77,7 +86,7 @@ export function TitleBar({ nav, search }: { nav: Navigation; search: () => void 
                 aria-controls="sheet"
                 aria-selected={selected}
                 tabIndex={selected ? 0 : -1}
-                className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-lg pl-2.5 text-text-2 hover:text-foreground focus-visible:-outline-offset-2 aria-selected:font-medium aria-selected:text-foreground"
+                className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-lg pl-2.5 text-text-2 hover:text-foreground focus-visible:-outline-offset-2 [&>svg]:size-3.5 [&>svg]:shrink-0 aria-selected:font-medium aria-selected:text-foreground"
                 onClick={() => nav.activate(tab.id)}
                 onAuxClick={(event) => {
                   if (event.button === 1) close(tab.id);
@@ -99,7 +108,7 @@ export function TitleBar({ nav, search }: { nav: Navigation; search: () => void 
                   nav.activate(nav.tabs[target]!.id);
                 }}
               >
-                <Icon aria-hidden className="size-3.5 shrink-0" />
+                {icon}
                 <span className="truncate">{title}</span>
               </button>
               {nav.tabs.length > 1 && (

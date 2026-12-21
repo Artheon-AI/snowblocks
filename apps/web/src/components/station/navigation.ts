@@ -1,17 +1,25 @@
-import type { components } from "@snowblocks/api-client";
+import { uuid, type components } from "@snowblocks/api-client";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useLayoutEffect, useState } from "react";
 
 type Actor = components["schemas"]["AccountContext"];
-export type Place = "home" | "help" | "shortcuts";
+export type Place = "home" | "help" | "shortcuts" | `block-${string}`;
 export type Theme = "light" | "dark" | "system";
 type Tab = { id: string; place: Place; back: Place[]; forward: Place[] };
 type Layout = { tabs: Tab[]; active: string; width: number; theme: Theme };
 const memory = new Map<string, Layout>();
 
 function isPlace(value: unknown): value is Place {
-  return value === "home" || value === "help" || value === "shortcuts";
+  return (
+    value === "home" ||
+    value === "help" ||
+    value === "shortcuts" ||
+    (typeof value === "string" && value.startsWith("block-") && uuid.test(value.slice(6)))
+  );
 }
+/** A block keeps its place when its name or destination changes. */
+export const blockPlace = (id: string): Place => `block-${id}`;
+export const blockIn = (place: Place) => (place.startsWith("block-") ? place.slice(6) : undefined);
 function isTab(tab: Tab) {
   return (
     tab &&

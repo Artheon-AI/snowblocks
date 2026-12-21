@@ -43,7 +43,7 @@ export async function seedTeam(database: Postgres, code: string) {
   return { running, instance_id };
 }
 
-async function signIn(url: string, instance_id: string, username: string) {
+export async function signIn(url: string, instance_id: string, username: string) {
   const cookie = sessionCookie(
     await post(url, "sign-in", { instance_id, username, password: workspacePassword }),
   );
@@ -79,7 +79,7 @@ async function signIn(url: string, instance_id: string, username: string) {
   return { username, cookie, actor, directory, enter };
 }
 
-async function expect(response: Response, status: number, body?: unknown) {
+export async function expect(response: Response, status: number, body?: unknown) {
   const text = await response.text();
   assert.equal(response.status, status, text);
   assert.equal(response.headers.get("cache-control"), "no-store");
@@ -439,12 +439,12 @@ function receivedBy(page: Page) {
   return async () => (await Promise.all(bodies)).join("\n");
 }
 
-async function fits(page: Page) {
+export async function fits(page: Page) {
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
 }
 
 /** Controls a thumb has to hit, in the topmost window. */
-async function touchable(page: Page, role: "dialog" | "alertdialog") {
+export async function touchable(page: Page, role: "dialog" | "alertdialog") {
   for (const control of await page.getByRole(role).last().locator("button:visible").all()) {
     const box = await control.boundingBox();
     assert(box && box.height >= 44, `${await control.innerText()} is too small to tap`);

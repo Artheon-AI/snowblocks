@@ -19,7 +19,7 @@ import { managesTeam } from "@/components/team-settings";
 import { onlyThisComputer } from "@/lib/address";
 import { useDesktop, useInstanceHost } from "@/lib/desktop";
 import type { Navigation } from "./navigation";
-import { places } from "./pages";
+import { places } from "./places";
 
 type Switcher = Parameters<typeof WorkspaceSwitcher>[0];
 export type Scope = "You" | "Workspace" | "Snowblocks instance";

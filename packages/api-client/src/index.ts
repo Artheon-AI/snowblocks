@@ -97,6 +97,14 @@ export function createSnowblocksClient(
   return createClient<paths>({ ...options, baseUrl: resolveApiBaseUrl({ apiUrl: baseUrl }) });
 }
 
+/** For a host that validates the address and sends each request itself. */
+export function createClientWith(
+  baseUrl: string,
+  send: (request: Request) => Promise<Response>,
+): SnowblocksApiClient {
+  return createClient<paths>({ baseUrl, fetch: send });
+}
+
 export type GetHealthOptions = {
   client: SnowblocksApiClient;
   signal?: AbortSignal | undefined;

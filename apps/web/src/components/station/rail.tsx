@@ -13,6 +13,7 @@ import {
   Sun,
   X,
 } from "lucide-react";
+import { useInstanceHost } from "@/lib/desktop";
 import { cn } from "@/lib/utils";
 import type { Navigation } from "./navigation";
 import { menuItem, menuSurface } from "./title-bar";
@@ -35,6 +36,7 @@ export function Rail({
   panel?: (panel: "help" | "tabs") => void;
   close: () => void;
 }) {
+  const instanceHost = useInstanceHost();
   const dark =
     nav.theme === "dark" ||
     (nav.theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
@@ -129,7 +131,7 @@ export function Rail({
                 <Menu.Group>
                   <Menu.GroupLabel className="flex flex-col border-b border-hair px-2 py-2">
                     <strong className="truncate">{username}</strong>
-                    <span className="truncate text-xs text-text-2">{location.host}</span>
+                    <span className="truncate text-xs text-text-2">{instanceHost}</span>
                   </Menu.GroupLabel>
                   <Menu.Item className={menuItem} onClick={() => pick("shortcuts")}>
                     <Keyboard />

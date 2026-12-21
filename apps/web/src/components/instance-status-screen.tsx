@@ -12,8 +12,11 @@ import { useCallback, useEffect, useRef } from "react";
 
 import { StatusPanel } from "@/components/status-panel";
 import { SessionSettings, SignIn } from "@/components/account";
+import { ApproveClient, type ClientRequest } from "@/components/approve-client";
+import { BrowserSetup, BrowserSignIn } from "@/components/desktop/sign-in";
 import { ClaimForm } from "@/components/claim-form";
 import { readId, saveId } from "@/lib/browser-id";
+import { useDesktop } from "@/lib/desktop";
 import { cookieHelp } from "@/lib/session-cookie";
 import { Button } from "@/components/ui/button";
 import { WorkspaceAccess, Unavailable } from "@/components/workspace-access";
@@ -22,13 +25,15 @@ export type InstanceStatusScreenProps = {
   apiBaseUrl: string;
   apiClient: SnowblocksApiClient;
   destination?: { instanceId: string; workspaceId: string };
+  /** A native app waiting for approval of its own session. */
+  request?: ClientRequest;
 };
 
 function describeFailure(error: unknown): string {
   if (!(error instanceof HealthCheckError)) return "The health check failed unexpectedly.";
   switch (error.kind) {
     case "network_error":
-      return "Could not reach the local server. Confirm it is running at this address, then retry.";
+      return "Could not reach the server. Confirm it is running at this address, then retry.";
     case "invalid_response":
       return "The response did not match the Snowblocks health contract. Check which service is listening on this port.";
     case "http_error":
@@ -40,20 +45,21 @@ function describeFailure(error: unknown): string {
   }
 }
 
-const connectionKey = "snowblocks:instance";
-
 export function InstanceStatusScreen({
   apiBaseUrl,
   apiClient,
   destination,
+  request,
 }: InstanceStatusScreenProps) {
+  const desktop = useDesktop();
+  // The desktop app can point its one webview at several instances.
+  const connectionKey = "snowblocks:instance" + (desktop ? ":" + apiBaseUrl : "");
   const accountChannel = useRef<BroadcastChannel | null>(null);
   const cache = useQueryClient();
   const reset = useCallback(() => {
     void cache.resetQueries({ queryKey: ["instance-status", apiBaseUrl] });
   }, [cache, apiBaseUrl]);
   useEffect(() => {
-    if (apiBaseUrl !== window.location.origin) return;
     const channel = new BroadcastChannel("snowblocks:account");
     accountChannel.current = channel;
     channel.onmessage = reset;
@@ -66,7 +72,7 @@ export function InstanceStatusScreen({
       channel.close();
       window.removeEventListener("pageshow", restored);
     };
-  }, [reset, apiBaseUrl]);
+  }, [reset]);
 
   const expectedSession = useRef<string | undefined>(undefined);
   function changed(message?: string) {
@@ -90,12 +96,7 @@ export function InstanceStatusScreen({
       const options = { client: apiClient, signal };
       await getHealth(options);
       const result = await getReadiness(options).catch(() => null);
-      if (
-        !signal.aborted &&
-        apiBaseUrl === window.location.origin &&
-        result &&
-        "instance_id" in result
-      ) {
+      if (!signal.aborted && result && "instance_id" in result) {
         confirmed.current ??= readId("localStorage", connectionKey) ?? null;
         if (!confirmed.current) confirmInstance(result.instance_id);
         if (confirmed.current !== result.instance_id)
@@ -127,6 +128,11 @@ export function InstanceStatusScreen({
           Snowblocks
         </h1>
         <p className="font-mono text-xs break-all text-text-2">{apiBaseUrl}</p>
+        {desktop && (
+          <button type="button" className="text-text-2 underline" onClick={desktop.change}>
+            Use another address
+          </button>
+        )}
       </div>
       <Button
         type="button"
@@ -142,10 +148,34 @@ export function InstanceStatusScreen({
     </header>
   );
   if (
-    (state?.status === "signed_in" || state?.status === "resume_setup") &&
-    apiBaseUrl === window.location.origin
-  ) {
+    request &&
+    state &&
+    "instance_id" in state &&
+    state.status !== "replacement" &&
+    state.instance_id !== request.instance
+  )
+    return (
+      <StatusPanel header={header}>
+        <div role="alert" className="flex flex-col gap-1">
+          <h2 className="type-title text-lg">The app asked for a different instance</h2>
+          <p className="text-text-2">
+            Nothing was shared. Check the address in the Snowblocks app and sign in again from
+            there.
+          </p>
+        </div>
+      </StatusPanel>
+    );
+  if (state?.status === "signed_in" || state?.status === "resume_setup") {
     const actor = { instance_id: state.instance_id, account_id: state.account_id };
+    if (request)
+      return (
+        <ApproveClient
+          {...{ actor, request }}
+          client={apiClient}
+          username={state.username}
+          refresh={reset}
+        />
+      );
     return (
       <WorkspaceAccess
         key={state.instance_id + state.account_id + (destination?.workspaceId ?? "")}
@@ -172,9 +202,13 @@ export function InstanceStatusScreen({
               className={`size-1.5 rounded-full ${checking ? "bg-icon" : query.isError ? "bg-mark-red" : "bg-mark-green"}`}
             />
             {checking
-              ? "Checking local instance"
+              ? desktop
+                ? "Checking the instance"
+                : "Checking local instance"
               : query.isError
-                ? "Local instance unavailable"
+                ? desktop
+                  ? "Instance unavailable"
+                  : "Local instance unavailable"
                 : "Server reachable"}
           </p>
         )}
@@ -208,13 +242,6 @@ export function InstanceStatusScreen({
             >
               Use this instance
             </Button>
-          </div>
-        ) : state?.status === "resume_setup" || state?.status === "signed_in" ? (
-          <div className="flex flex-col gap-1">
-            <p className="wrap-anywhere text-text-2">
-              Signed in as <strong>{state.username}</strong>
-              {state.status === "resume_setup" ? ", the instance administrator." : "."}
-            </p>
           </div>
         ) : state?.status === "claimed" || state?.status === "session_ended" ? (
           <div className="flex flex-col gap-1">
@@ -256,7 +283,14 @@ export function InstanceStatusScreen({
         )}
       </div>
       {(state?.status === "claimed" || state?.status === "session_ended") &&
-        (apiBaseUrl === window.location.origin ? (
+        (desktop ? (
+          <BrowserSignIn
+            key={state.instance_id}
+            instanceId={state.instance_id}
+            changed={() => changed("The app didn’t keep your session. Sign in again.")}
+            refresh={reset}
+          />
+        ) : (
           <SignIn
             key={state.instance_id}
             client={apiClient}
@@ -269,12 +303,10 @@ export function InstanceStatusScreen({
               )
             }
           />
-        ) : (
-          <p>Open the web client in your browser to sign in.</p>
         ))}
       {state?.status === "setup_required" &&
-        (apiBaseUrl !== window.location.origin ? (
-          <p>Open the web client in your browser to set up this instance.</p>
+        (desktop ? (
+          <BrowserSetup />
         ) : (
           <ClaimForm
             key={state.instance_id}

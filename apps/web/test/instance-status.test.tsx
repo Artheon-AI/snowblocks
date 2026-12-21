@@ -2,10 +2,9 @@ import { createSnowblocksClient } from "@snowblocks/api-client";
 import { onlineManager } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { SnowblocksApp } from "@/app";
-import { resolveClientApiBaseUrl } from "@/lib/config";
 
 afterEach(() => {
   cleanup();
@@ -142,25 +141,20 @@ describe("Snowblocks local instance status screen", () => {
     expect(await screen.findByText("Ready for first setup", {}, { timeout: 3000 })).toBeTruthy();
   });
 
-  it("uses runtime target injected by the desktop host for non-default ports", () => {
-    const runtimeHolder = globalThis as {
-      __SNOWBLOCKS_RUNTIME_TARGET__?: { apiUrl?: string };
-    };
-    const previous = runtimeHolder.__SNOWBLOCKS_RUNTIME_TARGET__;
-
+  it("always talks to its own origin in a browser", async () => {
+    const requests: string[] = [];
+    vi.stubGlobal("fetch", async (input: Request) => {
+      requests.push(new URL(input.url).origin);
+      return jsonResponse({ status: "ok" });
+    });
+    Object.assign(globalThis, { __SNOWBLOCKS_RUNTIME_TARGET__: { port: "4199" } });
     try {
-      runtimeHolder.__SNOWBLOCKS_RUNTIME_TARGET__ = { apiUrl: "http://127.0.0.1:4199" };
-      expect(resolveClientApiBaseUrl()).toBe("http://127.0.0.1:4199");
-
-      expect(resolveClientApiBaseUrl({ host: "127.0.0.1", port: 4200 })).toBe(
-        "http://127.0.0.1:4200",
-      );
+      render(<SnowblocksApp initialPath="/" />);
+      await screen.findByText("Server reachable");
+      expect(new Set(requests)).toEqual(new Set([window.location.origin]));
     } finally {
-      if (previous === undefined) {
-        delete runtimeHolder.__SNOWBLOCKS_RUNTIME_TARGET__;
-      } else {
-        runtimeHolder.__SNOWBLOCKS_RUNTIME_TARGET__ = previous;
-      }
+      Reflect.deleteProperty(globalThis, "__SNOWBLOCKS_RUNTIME_TARGET__");
+      vi.unstubAllGlobals();
     }
   });
 });

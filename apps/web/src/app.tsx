@@ -3,7 +3,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { useState } from "react";
 
-import { resolveClientApiBaseUrl } from "@/lib/config";
+import { DesktopApp } from "@/components/desktop/connect";
+import { desktopPlatform } from "@/lib/desktop";
 import { routeTree } from "@/routeTree.gen";
 
 export type SnowblocksAppProps = {
@@ -12,9 +13,19 @@ export type SnowblocksAppProps = {
   initialPath?: string | undefined;
 };
 
-export function SnowblocksApp({ apiBaseUrl, apiClient, initialPath }: SnowblocksAppProps) {
+export function SnowblocksApp(props: SnowblocksAppProps) {
+  if (desktopPlatform())
+    return (
+      <DesktopApp>
+        {(apiBaseUrl, apiClient) => <InstanceApp {...{ apiBaseUrl, apiClient }} />}
+      </DesktopApp>
+    );
+  return <InstanceApp {...props} />;
+}
+
+function InstanceApp({ apiBaseUrl, apiClient, initialPath }: SnowblocksAppProps) {
   const [appState] = useState(() => {
-    const resolvedBaseUrl = apiBaseUrl ?? resolveClientApiBaseUrl();
+    const resolvedBaseUrl = apiBaseUrl ?? window.location.origin;
     const client = apiClient ?? createSnowblocksClient(resolvedBaseUrl);
     const queryClient = new QueryClient({
       defaultOptions: {

@@ -432,6 +432,10 @@ html {
     outline-offset: 1px;
   }
 }
+/* macOS draws the window's own buttons over the start of the title bar. */
+html[data-desktop="macos"]:not([data-fullscreen]) .title-bar {
+  padding-left: 5rem;
+}
 .station-tab:has([aria-selected="true"]) {
   background: var(--panel);
   border-color: var(--line);

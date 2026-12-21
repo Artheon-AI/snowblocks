@@ -26,7 +26,10 @@ export function TitleBar({ nav, search }: { nav: Navigation; search: () => void 
     nav.close(id);
   }
   return (
-    <header className="hidden h-10 shrink-0 items-center gap-2 pr-(--inset) pl-2.5 sm:flex">
+    <header
+      data-tauri-drag-region="deep"
+      className="title-bar hidden h-10 shrink-0 items-center gap-2 pr-(--inset) pl-2.5 sm:flex"
+    >
       <div className="flex shrink-0 items-center">
         <button
           className={tool}

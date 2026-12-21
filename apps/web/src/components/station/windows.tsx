@@ -14,6 +14,7 @@ import {
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import type WorkspaceSwitcher from "@/components/workspace-switcher";
+import { useDesktop, useInstanceHost } from "@/lib/desktop";
 import type { Navigation } from "./navigation";
 import { places } from "./pages";
 
@@ -48,6 +49,8 @@ export function SettingsWindow({
   switcher: Switcher;
 }) {
   const { current, canCreate, create } = switcher;
+  const desktop = useDesktop();
+  const instanceHost = useInstanceHost();
   return (
     <Dialog.Popup
       className={
@@ -147,7 +150,7 @@ export function SettingsWindow({
               <h2 className="type-title text-lg">Snowblocks instance</h2>
               <div className="surface-card flex flex-wrap items-center justify-between gap-3 rounded-xl p-4">
                 <div>
-                  <p className="font-medium wrap-anywhere">{location.host}</p>
+                  <p className="font-medium wrap-anywhere">{instanceHost}</p>
                   <p className="text-text-2">
                     {canCreate ? "Instance administrator" : "User account"}
                   </p>
@@ -159,6 +162,17 @@ export function SettingsWindow({
                   </Button>
                 )}
               </div>
+              {desktop && (
+                <div className="surface-card flex flex-wrap items-center justify-between gap-3 rounded-xl p-4">
+                  <div>
+                    <p className="font-medium">Connection</p>
+                    <p className="text-text-2">Use this app with an instance at another address.</p>
+                  </div>
+                  <Button variant="outline" onClick={desktop.change}>
+                    Use another address
+                  </Button>
+                </div>
+              )}
             </section>
           )}
         </div>

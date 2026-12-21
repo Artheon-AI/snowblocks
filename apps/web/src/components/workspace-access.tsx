@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, Navigate, useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useState, type ReactNode, type SubmitEvent } from "react";
 
-import { StatusPanel } from "@/components/status-panel";
+import { StatusPanel, WindowBar } from "@/components/status-panel";
 import { resumeSearch } from "@/components/station/navigation";
 import { privateRequest } from "@/components/account";
 import { readId, saveId } from "@/lib/browser-id";
@@ -106,7 +106,8 @@ export function WorkspaceAccess({
     );
   if (access.isError)
     return (
-      <main className="flex min-h-dvh bg-frame p-(--inset)">
+      <main className="flex min-h-dvh flex-col bg-frame p-(--inset)">
+        <WindowBar />
         <section className="surface-panel flex min-w-0 flex-1 items-center justify-center rounded-panel px-5">
           <div className="flex max-w-sm flex-col items-center gap-3 text-center">
             <h1 className="type-title text-xl">Connection lost</h1>

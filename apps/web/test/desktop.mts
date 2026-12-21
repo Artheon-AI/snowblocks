@@ -3,7 +3,17 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
@@ -31,7 +41,7 @@ import { Postgres } from "../../../scripts/postgres.ts";
 
 assert.equal(process.platform, "darwin", "This check uses the macOS keychain.");
 const profile = "trial" + crypto.randomUUID().replaceAll("-", "").slice(0, 12);
-const base = mkdtempSync(path.join(tmpdir(), "snowblocks-desktop-"));
+const base = realpathSync(mkdtempSync(path.join(tmpdir(), "snowblocks-desktop-")));
 const username = "alex";
 const app = process.argv.includes("--app");
 
@@ -250,9 +260,35 @@ function cleanProfile(identifier: string) {
   });
 }
 
+const register =
+  "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister";
+
+/** Computer Use and accessibility tools find apps by bundle, not by bare program. */
+function bundle(identifier: string) {
+  const root = path.join(base, "Snowblocks Trial.app");
+  const program = path.join(root, "Contents/MacOS/snowblocks-desktop");
+  mkdirSync(path.dirname(program), { recursive: true });
+  copyFileSync(path.join(debugDir, "snowblocks-desktop"), program);
+  const keys = {
+    CFBundleIdentifier: identifier,
+    CFBundleName: "Snowblocks Trial",
+    CFBundleExecutable: "snowblocks-desktop",
+    CFBundlePackageType: "APPL",
+    CFBundleShortVersionString: "0.1.0",
+  };
+  const entries = Object.entries(keys).map(([k, v]) => `<key>${k}</key><string>${v}</string>`);
+  writeFileSync(
+    path.join(root, "Contents/Info.plist"),
+    `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>${entries.join("")}<key>NSHighResolutionCapable</key><true/></dict></plist>`,
+  );
+  assert.equal(spawnSync(register, ["-f", root]).status, 0);
+  return { root, program };
+}
+
 async function trial(database: Postgres) {
   const identifier = "ai.artheon.snowblocks." + profile;
   const live = await instance(database);
+  const native = bundle(identifier);
   const system = process.argv.includes("--system-browser");
   const links = path.join(base, "links");
   const program = path.join(base, "browser");
@@ -284,6 +320,7 @@ async function trial(database: Postgres) {
       `  Username          ${username}`,
       `  Password          ${workspacePassword}`,
       `  Profile           ${identifier}`,
+      `  App               ${native.root}`,
       `  Server process    ${String([...servers][0]?.pid)}`,
       "  Relaunch          close the window, then press Enter here (or send SIGUSR2)",
       "  Finish            Ctrl-C removes the profile, its credential and the test instance",
@@ -293,7 +330,7 @@ async function trial(database: Postgres) {
   let child: ReturnType<typeof spawn> | undefined;
   const open = () => {
     if (child && child.exitCode === null && child.signalCode === null) return;
-    child = spawn(path.join(debugDir, "snowblocks-desktop"), [], { env, stdio: "inherit" });
+    child = spawn(native.program, [], { env, stdio: "inherit" });
     console.log(`Desktop app started, process ${String(child.pid)}`);
   };
   open();
@@ -314,6 +351,7 @@ async function trial(database: Postgres) {
     if (child) await stop(child);
     await context?.close().catch(() => {});
     process.stdin.pause();
+    spawnSync(register, ["-u", native.root]);
     cleanProfile(identifier);
     if (system)
       console.log("In your own browser, sign out of " + live.origin + " or clear its site data.");

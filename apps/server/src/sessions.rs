@@ -191,9 +191,13 @@ pub(crate) async fn revoke(
     let row = instance
         .db()
         .query_opt(
-            "DELETE FROM sessions s USING active_session($1,$2,$3) actor
-             WHERE s.account_id = actor.account_id AND s.id::text = $4
-             RETURNING s.id = actor.id",
+            "WITH actor AS (SELECT * FROM active_session($1,$2,$3)),
+                  ended AS (
+                    DELETE FROM sessions s USING actor
+                    WHERE s.account_id = actor.account_id AND s.id::text = $4
+                    RETURNING s.id
+                  )
+             SELECT EXISTS (SELECT FROM ended WHERE ended.id = actor.id) FROM actor",
             &[
                 &digest(token),
                 &input.actor.instance_id,

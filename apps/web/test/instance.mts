@@ -226,6 +226,10 @@ async function checkSessions(
   assert.equal(revoked.status, 204);
   assert(!revoked.headers.has("set-cookie"));
   assert.equal((await list(second)).status, 401);
+  const repeated = await post(url, "sessions/revoke", revoke, first);
+  assert.equal(repeated.status, 204);
+  assert(!repeated.headers.has("set-cookie"));
+  assert.equal((await post(url, "sessions/revoke", revoke, second)).status, 401);
   assert.deepEqual(await (await list(first)).json(), [current]);
   const logout = await post(url, "sessions/revoke", { actor, session_id: current.id }, first);
   assert.equal(logout.status, 204);
@@ -290,6 +294,9 @@ async function claimThroughApi(database: Postgres, other: string) {
   assert(replay.headers.get("x-request-id"));
   assert.deepEqual(await replay.json(), { error: "claimed" });
   assert.throws(() => issueCode(database, "again"), /could not issue/);
+  assert(!existsSync(path.join(database.socket, "again")));
+  assert.throws(() => issueCode(database, "current"), /could not issue/);
+  assert.equal(readFileSync(path.join(database.socket, "current"), "utf8").trim(), code);
   await running.stop();
   database.stop();
   database.start();
@@ -463,11 +470,15 @@ async function checkGuards(database: Postgres) {
   assert.equal((await post(url, "sessions", actor, second)).status, 401);
   const sessions = (await (await post(url, "sessions", actor, first)).json()) as Session[];
   assert.equal(sessions.length, 1);
-  assert.equal(
-    (await post(url, "sessions/revoke", { actor: otherActor, session_id: sessions[0]!.id }, second))
-      .status,
-    401,
+  // Missing and foreign targets are indistinguishable and neither clears a cookie.
+  const denied = await post(
+    url,
+    "sessions/revoke",
+    { actor: otherActor, session_id: sessions[0]!.id },
+    second,
   );
+  assert.equal(denied.status, 204);
+  assert(!denied.headers.has("set-cookie"));
   assert.equal((await post(url, "sessions", actor, first)).status, 200);
   database.sql(
     "UPDATE sessions SET expires_at=now() WHERE account_id IN (SELECT id FROM accounts WHERE instance_admin)",

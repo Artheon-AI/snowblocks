@@ -1,5 +1,5 @@
 use std::io::Write;
-use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::Path;
 
 use anyhow::{Context, Result, ensure};
@@ -26,16 +26,12 @@ pub(super) fn digest(secret: &str) -> Vec<u8> {
 /// # Errors
 /// Fails if setup has closed, the database is unavailable or the file cannot be created.
 pub async fn issue_setup_code(config: &ServerConfig, path: &Path) -> Result<()> {
-    let db = crate::instance::operator(config.database_socket.as_deref())
+    let mut db = crate::instance::operator(config.database_socket.as_deref())
         .await
         .context("Check the local database socket and migration history")?;
     let code = secret()?;
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(path)?;
-    let issued = db
+    let txn = db.transaction().await?;
+    let issued = txn
         .execute(
             "UPDATE installation SET setup_code_hash = $1,
                 setup_expires_at = clock_timestamp() + interval '10 minutes' WHERE NOT claimed",
@@ -45,8 +41,24 @@ pub async fn issue_setup_code(config: &ServerConfig, path: &Path) -> Result<()> 
         .ok()
         .context("Could not issue a setup code")?;
     ensure!(issued == 1, "This instance has already been claimed");
-    writeln!(file, "{code}")?;
-    Ok(())
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(path)?;
+    let result = async {
+        writeln!(file, "{code}")?;
+        txn.commit().await?;
+        Ok(())
+    }
+    .await;
+    if result.is_err()
+        && let (Ok(created), Ok(current)) = (file.metadata(), path.symlink_metadata())
+        && (created.dev(), created.ino()) == (current.dev(), current.ino())
+    {
+        std::fs::remove_file(path)?;
+    }
+    result
 }
 
 #[derive(Deserialize, ToSchema)]

@@ -1,5 +1,6 @@
 use crate::accounts::{self, Claim, ClaimError, Readiness};
 use crate::instance::Instance;
+use crate::sessions::{self, AccountContext, Failure, Revoke, Session, SignIn};
 use axum::Json;
 use axum::extract::State;
 use axum::response::{IntoResponse, Response};
@@ -117,6 +118,13 @@ fn local_request(headers: &HeaderMap) -> bool {
             .is_none_or(|site| site == "same-origin")
 }
 
+fn json_request(headers: &HeaderMap) -> bool {
+    headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.split(';').next() == Some("application/json"))
+}
+
 async fn submit(
     instance: Option<Instance>,
     headers: &HeaderMap,
@@ -125,21 +133,22 @@ async fn submit(
     if !local_request(headers) {
         return Err(ClaimError::InvalidCode);
     }
-    if headers
-        .get(header::CONTENT_TYPE)
-        .and_then(|v| v.to_str().ok())
-        .is_none_or(|v| v.split(';').next() != Some("application/json"))
-    {
+    if !json_request(headers) {
         return Err(ClaimError::InvalidRequest);
     }
     let instance = instance.ok_or(ClaimError::Unavailable)?;
     let input = serde_json::from_slice(body).map_err(|_| ClaimError::InvalidRequest)?;
-    let token = accounts::claim(&instance, input).await?;
+    let token = accounts::claim(&instance, input, &device(headers)).await?;
+    Ok(issued(&instance, &token))
+}
+
+fn issued(instance: &Instance, token: &str) -> Response {
+    // Keep an expired proof for one extra day to explain why access ended.
     let cookie = format!(
-        "{}={token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=2592000",
-        session_name(&instance)
+        "{}={token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=2678400",
+        session_name(instance)
     );
-    Ok((StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie)]).into_response())
+    (StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie)]).into_response()
 }
 
 #[utoipa::path(
@@ -168,6 +177,165 @@ pub async fn claim_instance(
     )
 }
 
+// Save a coarse label, never a raw user agent or network address.
+fn device(headers: &HeaderMap) -> String {
+    let agent = headers
+        .get(header::USER_AGENT)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or_default();
+    let browser = [
+        ("Edg/", "Edge"),
+        ("Firefox/", "Firefox"),
+        ("FxiOS/", "Firefox"),
+        ("Chrome/", "Chrome"),
+        ("CriOS/", "Chrome"),
+        ("Safari/", "Safari"),
+    ]
+    .into_iter()
+    .find_map(|(marker, label)| agent.contains(marker).then_some(label))
+    .unwrap_or("Browser");
+    for (marker, label) in [
+        ("iPhone", "iPhone"),
+        ("iPad", "iPad"),
+        ("Android", "Android"),
+        ("Windows", "Windows"),
+        ("Macintosh", "Mac"),
+        ("Linux", "Linux"),
+    ] {
+        if agent.contains(marker) {
+            return format!("{browser} on {label}");
+        }
+    }
+    browser.to_owned()
+}
+
+impl IntoResponse for Failure {
+    fn into_response(self) -> Response {
+        let status = match self {
+            Self::InvalidRequest => StatusCode::BAD_REQUEST,
+            Self::InvalidCredentials | Self::Unauthorized => StatusCode::UNAUTHORIZED,
+            Self::RateLimited => StatusCode::TOO_MANY_REQUESTS,
+            Self::AccessChanged => StatusCode::CONFLICT,
+            Self::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
+        };
+        (status, Json(self)).into_response()
+    }
+}
+
+fn request<T: serde::de::DeserializeOwned>(
+    instance: Option<Instance>,
+    headers: &HeaderMap,
+    body: &[u8],
+) -> Result<(Instance, T), Failure> {
+    if !local_request(headers) || !json_request(headers) {
+        return Err(Failure::InvalidRequest);
+    }
+    Ok((
+        instance.ok_or(Failure::Unavailable)?,
+        serde_json::from_slice(body).map_err(|_| Failure::InvalidRequest)?,
+    ))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/sign-in",
+    operation_id = "signIn",
+    tag = "accounts",
+    request_body = SignIn,
+    responses(
+        (status = 204, description = "Browser session issued."),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 409, body = Failure),
+        (status = 429, body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+pub async fn sign_in(
+    State(instance): State<Option<Instance>>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(instance, &headers, &body)?;
+        let token = sessions::sign_in(
+            &instance,
+            input,
+            session_token(&instance, &headers),
+            &device(&headers),
+        )
+        .await?;
+        Ok::<_, Failure>(issued(&instance, &token))
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/sessions",
+    operation_id = "listSessions",
+    tag = "accounts",
+    request_body = AccountContext,
+    responses(
+        (status = 200, body = [Session]),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+pub async fn list_sessions(
+    State(instance): State<Option<Instance>>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(instance, &headers, &body)?;
+        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        sessions::list(&instance, input, token).await.map(Json)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/sessions/revoke",
+    operation_id = "revokeSession",
+    tag = "accounts",
+    request_body = Revoke,
+    responses(
+        (status = 204, description = "Session ended."),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+pub async fn revoke_session(
+    State(instance): State<Option<Instance>>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(instance, &headers, &body)?;
+        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        let mut response = StatusCode::NO_CONTENT.into_response();
+        if sessions::revoke(&instance, input, token).await? {
+            let cookie = format!(
+                "{}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0",
+                session_name(&instance)
+            );
+            response.headers_mut().insert(
+                header::SET_COOKIE,
+                cookie.parse().map_err(|_| Failure::Unavailable)?,
+            );
+        }
+        Ok::<_, Failure>(response)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
 #[derive(OpenApi)]
 #[openapi(
     info(
@@ -175,8 +343,26 @@ pub async fn claim_instance(
         version = "0.1.0",
         description = "HTTP API exposed by the standalone Snowblocks server."
     ),
-    paths(get_health, get_readiness, claim_instance),
-    components(schemas(HealthResponse, HealthStatus, Readiness, Claim, ClaimError))
+    paths(
+        get_health,
+        get_readiness,
+        claim_instance,
+        sign_in,
+        list_sessions,
+        revoke_session
+    ),
+    components(schemas(
+        HealthResponse,
+        HealthStatus,
+        Readiness,
+        Claim,
+        ClaimError,
+        SignIn,
+        Failure,
+        AccountContext,
+        Revoke,
+        Session
+    ))
 )]
 struct ApiDoc;
 

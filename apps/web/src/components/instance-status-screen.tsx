@@ -4,9 +4,11 @@ import {
   HealthCheckError,
   type SnowblocksApiClient,
 } from "@snowblocks/api-client";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
+import { useCallback, useEffect, useRef } from "react";
 
+import { SessionSettings, SignIn } from "@/components/account";
 import { ClaimForm } from "@/components/claim-form";
 import { Button } from "@/components/ui/button";
 
@@ -32,7 +34,33 @@ function describeFailure(error: unknown): string {
 }
 
 export function InstanceStatusScreen({ apiBaseUrl, apiClient }: InstanceStatusScreenProps) {
+  const accountChannel = useRef<BroadcastChannel | null>(null);
+  const cache = useQueryClient();
+  const reset = useCallback(() => {
+    void cache.resetQueries({ queryKey: ["instance-status", apiBaseUrl] });
+  }, [cache, apiBaseUrl]);
+  useEffect(() => {
+    if (apiBaseUrl !== window.location.origin) return;
+    const channel = new BroadcastChannel("snowblocks:account");
+    accountChannel.current = channel;
+    channel.onmessage = reset;
+    function restored(event: PageTransitionEvent) {
+      if (event.persisted) reset();
+    }
+    window.addEventListener("pageshow", restored);
+    return () => {
+      accountChannel.current = null;
+      channel.close();
+      window.removeEventListener("pageshow", restored);
+    };
+  }, [reset, apiBaseUrl]);
+
+  function changed() {
+    accountChannel.current?.postMessage("refresh");
+    reset();
+  }
   const query = useQuery({
+    gcTime: 0,
     queryKey: ["instance-status", apiBaseUrl],
     queryFn: async ({ signal }) => {
       const options = { client: apiClient, signal };
@@ -63,7 +91,7 @@ export function InstanceStatusScreen({ apiBaseUrl, apiClient }: InstanceStatusSc
               type="button"
               className="max-sm:h-11"
               variant={failed ? "default" : "ghost"}
-              onClick={() => void query.refetch()}
+              onClick={reset}
               disabled={checking}
               focusableWhenDisabled
             >
@@ -94,18 +122,26 @@ export function InstanceStatusScreen({ apiBaseUrl, apiClient }: InstanceStatusSc
               <p role="alert" className="text-destructive">
                 {describeFailure(query.error)}
               </p>
-            ) : state?.status === "resume_setup" ? (
-              <div className="surface-card flex flex-col gap-2 rounded-xl p-4">
-                <h2 className="type-title text-lg">Set up your first workspace</h2>
+            ) : state?.status === "resume_setup" || state?.status === "signed_in" ? (
+              <div className="flex flex-col gap-1">
+                {state.status === "resume_setup" && (
+                  <h2 className="type-title text-lg">Set up your first workspace</h2>
+                )}
                 <p className="wrap-anywhere text-text-2">
-                  Signed in as <strong>{state.username}</strong>, the instance administrator.
+                  Signed in as <strong>{state.username}</strong>
+                  {state.status === "resume_setup" ? ", the instance administrator." : "."}
                 </p>
               </div>
-            ) : state?.status === "claimed" ? (
-              <div className="surface-card flex flex-col gap-2 rounded-xl p-4">
-                <h2 className="type-title text-lg">Instance already claimed</h2>
+            ) : state?.status === "claimed" || state?.status === "session_ended" ? (
+              <div className="flex flex-col gap-1">
+                <h2 className="type-title text-lg">
+                  {state.status === "claimed"
+                    ? "Instance already claimed"
+                    : "Your session ended. Sign in again."}
+                </h2>
                 <p className="text-text-2">
-                  Registration is closed. Contact the instance administrator for access.
+                  Use your account on this instance. Contact the operator if you need help signing
+                  in.
                 </p>
               </div>
             ) : state?.status === "setup_required" ? (
@@ -127,6 +163,27 @@ export function InstanceStatusScreen({ apiBaseUrl, apiClient }: InstanceStatusSc
               </div>
             )}
           </div>
+          {(state?.status === "signed_in" || state?.status === "resume_setup") &&
+            apiBaseUrl === window.location.origin && (
+              <SessionSettings
+                key={state.instance_id + state.account_id}
+                client={apiClient}
+                actor={{ instance_id: state.instance_id, account_id: state.account_id }}
+                changed={changed}
+                refresh={reset}
+              />
+            )}
+          {(state?.status === "claimed" || state?.status === "session_ended") &&
+            (apiBaseUrl === window.location.origin ? (
+              <SignIn
+                key={state.instance_id}
+                client={apiClient}
+                instanceId={state.instance_id}
+                changed={changed}
+              />
+            ) : (
+              <p>Open the web client in your browser to sign in.</p>
+            ))}
           {state?.status === "setup_required" &&
             (apiBaseUrl !== window.location.origin ? (
               <p>Open the web client in your browser to set up this instance.</p>
@@ -135,7 +192,7 @@ export function InstanceStatusScreen({ apiBaseUrl, apiClient }: InstanceStatusSc
                 key={state.instance_id}
                 client={apiClient}
                 instanceId={state.instance_id}
-                refresh={() => void query.refetch()}
+                refresh={changed}
               />
             ))}
         </section>

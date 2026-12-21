@@ -11,11 +11,13 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/002_single_instance.sql"),
     include_str!("../migrations/003_accounts.sql"),
     include_str!("../migrations/004_claim.sql"),
+    include_str!("../migrations/005_sessions.sql"),
 ];
 
 #[derive(Clone)]
 pub(crate) struct Instance {
     db: Arc<Client>,
+    pub(crate) attempts: Arc<crate::sessions::Attempts>,
     pub(crate) id: String,
 }
 
@@ -85,8 +87,14 @@ impl Instance {
         txn.commit().await?;
         Ok(Self {
             db: Arc::new(client),
+            attempts: Arc::default(),
             id,
         })
+    }
+
+    pub(crate) fn into_client(self) -> Result<Client> {
+        Arc::try_unwrap(self.db)
+            .map_err(|_| anyhow::anyhow!("Expected a private database connection"))
     }
 
     pub(crate) fn db(&self) -> &Client {

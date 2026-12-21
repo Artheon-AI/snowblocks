@@ -2,6 +2,7 @@ mod accounts;
 mod api;
 mod config;
 mod instance;
+mod sessions;
 
 use std::future::Future;
 use std::io::ErrorKind;
@@ -20,7 +21,7 @@ use tower::ServiceBuilder;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 use tracing::Instrument;
 
-pub use crate::accounts::{Readiness, issue_setup_code};
+pub use crate::accounts::{Readiness, issue_setup_code, recover_admin};
 pub use crate::api::{HealthResponse, HealthStatus, openapi_document, openapi_json};
 pub use crate::config::{DEFAULT_WEB_PORT, ServerConfig};
 pub use snowblocks_local::{ConfigError, DEFAULT_HOST, DEFAULT_PORT};
@@ -112,11 +113,14 @@ pub async fn router(config: &ServerConfig) -> Router {
     Router::new()
         .route("/api/health", get(api::get_health))
         .route("/api/readiness", get(api::get_readiness))
+        .route("/api/claim", axum::routing::post(api::claim_instance))
+        .route("/api/sign-in", axum::routing::post(api::sign_in))
+        .route("/api/sessions", axum::routing::post(api::list_sessions))
         .route(
-            "/api/claim",
-            axum::routing::post(api::claim_instance)
-                .layer(axum::extract::DefaultBodyLimit::max(8192)),
+            "/api/sessions/revoke",
+            axum::routing::post(api::revoke_session),
         )
+        .layer(axum::extract::DefaultBodyLimit::max(8192))
         .with_state(instance)
         .layer(middleware)
 }

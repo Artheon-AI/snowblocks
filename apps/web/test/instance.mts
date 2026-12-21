@@ -155,6 +155,70 @@ function claim(url: string, body: unknown, origin = url) {
   });
 }
 
+function post(url: string, operation: string, body: unknown, cookie = "", origin = url) {
+  return fetch(url + "/api/" + operation, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin, cookie },
+    body: JSON.stringify(body),
+  });
+}
+
+function sessionCookie(response: Response) {
+  assert.equal(response.status, 204);
+  const cookie = response.headers.get("set-cookie");
+  assert(
+    cookie &&
+      cookie.includes("HttpOnly") &&
+      cookie.includes("Secure") &&
+      cookie.includes("SameSite=Strict"),
+  );
+  return cookie.split(";")[0]!;
+}
+
+type Session = { id: string; current: boolean; device: string; created_at: string | null };
+
+async function checkSessions(
+  url: string,
+  actor: { instance_id: string; account_id: string },
+  first: string,
+  second: string,
+) {
+  const list = (cookie: string) => post(url, "sessions", actor, cookie);
+  const response = await list(first);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  const sessions = (await response.json()) as Session[];
+  assert.equal(sessions.length, 2);
+  const current = sessions.find((s) => s.current)!;
+  const remote = sessions.find((s) => !s.current)!;
+  assert(current.created_at && remote.device);
+  assert.deepEqual(
+    ((await (await list(second)).json()) as Session[]).find((s) => s.current)?.id,
+    remote.id,
+  );
+  for (const field of ["instance_id", "account_id"]) {
+    assert.equal(
+      (await post(url, "sessions", { ...actor, [field]: crypto.randomUUID() }, first)).status,
+      401,
+    );
+  }
+  const revoke = { actor, session_id: remote.id };
+  assert.equal(
+    (await post(url, "sessions/revoke", revoke, first, "https://wrong.example")).status,
+    400,
+  );
+  assert.equal((await list(second)).status, 200);
+  const revoked = await post(url, "sessions/revoke", revoke, first);
+  assert.equal(revoked.status, 204);
+  assert(!revoked.headers.has("set-cookie"));
+  assert.equal((await list(second)).status, 401);
+  assert.deepEqual(await (await list(first)).json(), [current]);
+  const logout = await post(url, "sessions/revoke", { actor, session_id: current.id }, first);
+  assert.equal(logout.status, 204);
+  assert(logout.headers.get("set-cookie")?.includes("Max-Age=0"));
+  assert.equal((await list(first)).status, 401);
+}
+
 async function claimThroughApi(database: Postgres, other: string) {
   const running = await launch(database);
   const instance_id = await identity(running.url);
@@ -230,6 +294,17 @@ async function claimThroughApi(database: Postgres, other: string) {
     status: "setup_required",
     instance_id: await identity(other),
   });
+  const second = sessionCookie(
+    await post(restarted.url, "sign-in", { ...credentials, username: "WINTER" }),
+  );
+  assert(second !== headers.cookie);
+  assert.deepEqual(await (await fetch(endpoint, { headers: { cookie: second } })).json(), result);
+  await checkSessions(
+    restarted.url,
+    { instance_id, account_id: result.account_id },
+    headers.cookie,
+    second,
+  );
   await restarted.stop();
   const logs =
     running.logs() +
@@ -244,6 +319,159 @@ async function claimThroughApi(database: Postgres, other: string) {
   ]) {
     assert(!logs.includes(value), "Private value in diagnostics");
   }
+}
+
+function recover(socket: string, username: string, password: string) {
+  const result = spawnSync(binary, ["--recover-admin", username], {
+    env: { ...process.env, SNOWBLOCKS_DATABASE_SOCKET: socket },
+    input: password + "\n",
+    encoding: "utf8",
+  });
+  assert(!result.stdout.includes(password) && !result.stderr.includes(password));
+  return result.status;
+}
+
+async function checkRecovery(database: Postgres, other: Postgres, otherUrl: string) {
+  const running = await launch(database);
+  const credentials = { username: "winter", password: "a long synthetic password" };
+  const instance_id = (
+    (await (await fetch(running.url + "/api/readiness")).json()) as { instance_id: string }
+  ).instance_id;
+  const otherLogin = { ...credentials, instance_id: await identity(otherUrl) };
+  const otherCookie = sessionCookie(
+    await claim(otherUrl, { ...otherLogin, code: issueCode(other, "independent") }),
+  );
+  const login = (password = credentials.password) =>
+    post(running.url, "sign-in", { ...credentials, instance_id, password });
+  const first = sessionCookie(await login());
+  const actor = (await (
+    await fetch(running.url + "/api/readiness", { headers: { cookie: first } })
+  ).json()) as { account_id: string };
+  const list = (cookie: string) =>
+    post(running.url, "sessions", { instance_id, account_id: actor.account_id }, cookie);
+  const replacement = "replacement synthetic passphrase";
+  assert.notEqual(recover(database.socket + "/missing", "winter", replacement), 0);
+  assert.notEqual(recover(database.socket, "winter", "too short"), 0);
+  assert.equal((await list(first)).status, 200);
+
+  // Hold a verified login just before commit while recovery starts.
+  database.sql(`CREATE FUNCTION hold_login() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN PERFORM pg_sleep(2); RETURN NEW; END $$;
+    CREATE TRIGGER hold_login BEFORE INSERT ON sessions FOR EACH ROW EXECUTE FUNCTION hold_login();`);
+  const pending = login();
+  for (let i = 0; ; i++) {
+    if (
+      database.sql(
+        "SELECT 1 FROM pg_stat_activity WHERE application_name='snowblocks-server' AND wait_event='PgSleep'",
+      )
+    )
+      break;
+    assert(i < 100, "login never reached session issuance");
+    await delay(50);
+  }
+  assert.equal(recover(database.socket, "winter", replacement), 0);
+  const concurrent = sessionCookie(await pending);
+  database.sql("DROP TRIGGER hold_login ON sessions");
+  for (const cookie of [first, concurrent]) assert.equal((await list(cookie)).status, 401);
+  assert.equal((await login()).status, 401);
+  assert.equal((await list(sessionCookie(await login(replacement)))).status, 200);
+  assert.equal(
+    (
+      (await (
+        await fetch(otherUrl + "/api/readiness", { headers: { cookie: otherCookie } })
+      ).json()) as { status: string }
+    ).status,
+    "resume_setup",
+  );
+  sessionCookie(await post(otherUrl, "sign-in", otherLogin));
+  await running.stop();
+  const logs = running.logs() + readFileSync(path.join(database.socket, "data/server.log"), "utf8");
+  for (const value of [
+    credentials.username,
+    credentials.password,
+    replacement,
+    first.split("=")[1]!,
+    concurrent.split("=")[1]!,
+  ]) {
+    assert(!logs.includes(value), "Private recovery data in diagnostics");
+  }
+}
+
+async function checkGuards(database: Postgres) {
+  const running = await launch(database);
+  const { url } = running;
+  const instance_id = await identity(url);
+  const credentials = { instance_id, username: "fir", password: "synthetic fir password" };
+  const first = sessionCookie(
+    await claim(url, { ...credentials, code: issueCode(database, "guard") }),
+  );
+  const read = async (cookie: string) =>
+    (await (await fetch(url + "/api/readiness", { headers: { cookie } })).json()) as {
+      status: string;
+      account_id: string;
+      username: string;
+    };
+  const account = await read(first);
+  const actor = { instance_id, account_id: account.account_id };
+  for (const origin of ["null", "http://localhost:3000", "https://untrusted.example"]) {
+    assert.equal((await post(url, "sign-in", credentials, "", origin)).status, 400);
+  }
+  assert.equal(
+    (await fetch(url + "/api/sign-in", { method: "POST", body: JSON.stringify(credentials) }))
+      .status,
+    400,
+  );
+  assert.equal(
+    (await post(url, "sign-in", { ...credentials, instance_id: crypto.randomUUID() })).status,
+    401,
+  );
+  database.sql(
+    "INSERT INTO accounts(username,password_hash) SELECT 'cedar',password_hash FROM accounts WHERE instance_admin",
+  );
+  assert.notEqual(recover(database.socket, "cedar", "a different synthetic password"), 0);
+  const member = { ...credentials, username: "cedar" };
+  assert.equal((await post(url, "sign-in", member, first)).status, 409);
+  const second = sessionCookie(await post(url, "sign-in", member));
+  const other = await read(second);
+  assert.equal(other.status, "signed_in");
+  assert.equal(other.username, "cedar");
+  const otherActor = { instance_id, account_id: other.account_id };
+  assert.equal((await post(url, "sessions", actor, second)).status, 401);
+  const sessions = (await (await post(url, "sessions", actor, first)).json()) as Session[];
+  assert.equal(sessions.length, 1);
+  assert.equal(
+    (await post(url, "sessions/revoke", { actor: otherActor, session_id: sessions[0]!.id }, second))
+      .status,
+    401,
+  );
+  assert.equal((await post(url, "sessions", actor, first)).status, 200);
+  database.sql(
+    "UPDATE sessions SET expires_at=now() WHERE account_id IN (SELECT id FROM accounts WHERE instance_admin)",
+  );
+  assert.deepEqual(await read(first), { status: "session_ended", instance_id });
+  assert.equal((await post(url, "sessions", actor, first)).status, 401);
+  assert.equal((await post(url, "sessions", otherActor, second)).status, 200);
+  for (const username of ["FIR", "unknown"]) {
+    const response = await post(url, "sign-in", {
+      ...credentials,
+      username,
+      password: "incorrect",
+    });
+    assert.equal(response.status, 401);
+    assert.deepEqual(await response.json(), { error: "invalid_credentials" });
+  }
+  const attempts = await Promise.all(
+    Array.from({ length: 6 }, (_, i) =>
+      post(url, "sign-in", { ...credentials, username: i % 2 ? "Fir" : "fir", password: "wrong" }),
+    ),
+  );
+  assert(attempts.some((r) => r.status === 429));
+  assert(attempts.every((r) => !r.headers.has("set-cookie")));
+  // The account limit still applies after parallel hashing slots are free.
+  assert.equal((await post(url, "sign-in", { ...credentials, username: "FiR" })).status, 429);
+  sessionCookie(await post(url, "sign-in", member));
+  assert.equal((await post(url, "sessions", otherActor, second)).status, 200);
+  await running.stop();
 }
 
 const previews: PreviewServer[] = [];
@@ -381,6 +609,156 @@ async function claimThroughBrowser(database: Postgres, chromiumBrowser: Browser)
   await restarted.stop();
 }
 
+async function signIn(page: Page, username: string, password: string, checkKeyboard = false) {
+  const button = page.getByRole("button", { name: "Sign in", exact: true });
+  await button.tap();
+  const user = page.getByLabel("Username");
+  await user.fill(username);
+  await page.keyboard.press("Tab");
+  const pass = page.getByLabel("Password", { exact: true });
+  assert(await pass.evaluate((el) => el.matches(":focus-visible")));
+  if (checkKeyboard) {
+    await pass.fill("incorrect");
+    await page.keyboard.press("Enter");
+    await page.getByText("Check your username and password.").waitFor();
+    assert(await pass.evaluate((el) => document.activeElement === el));
+  }
+  await pass.fill(password);
+  for (const colorScheme of ["dark", "light"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await button.scrollIntoViewIfNeeded();
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  }
+  await button.tap();
+  await page.getByText("This device").waitFor();
+  await page.getByText(username, { exact: true }).waitFor();
+}
+
+async function browserSessions(database: Postgres, browser: Browser) {
+  const running = await launch(database);
+  const instance_id = await identity(running.url);
+  const credentials = { instance_id, username: "alpine", password: "synthetic alpine passphrase" };
+  assert.equal(
+    (await claim(running.url, { ...credentials, code: issueCode(database, "profiles") })).status,
+    204,
+  );
+  // Start without any live sessions. The second account has no administrator rights.
+  database.sql(
+    "DELETE FROM sessions; INSERT INTO accounts(username,password_hash) SELECT 'lake',password_hash FROM accounts WHERE instance_admin",
+  );
+  const origin = await webOrigin("127.0.0.1", running.url);
+  const profiles = await Promise.all(
+    [320, 430].map(async (width) => {
+      const context = await browser.newContext({
+        hasTouch: true,
+        isMobile: true,
+        viewport: { width, height: width === 320 ? 360 : 800 },
+        userAgent:
+          width === 320
+            ? "Mozilla/5.0 (Android) Chrome/120 Mobile"
+            : "Mozilla/5.0 (iPhone) Version/17 Mobile Safari/605",
+        reducedMotion: "reduce",
+      });
+      const page = await context.newPage();
+      page.setDefaultTimeout(7000);
+      await page.goto(origin);
+      await signIn(page, "alpine", credentials.password, width === 320);
+      return { context, page };
+    }),
+  );
+  const [a, b] = [profiles[0]!, profiles[1]!];
+  const oldCookie = (await b.context.cookies(origin))[0]!;
+  assert(oldCookie.httpOnly && oldCookie.secure);
+  const oldActor = (await (await b.context.request.get(origin + "/api/readiness")).json()) as {
+    account_id: string;
+  };
+  const retry = a.page.getByRole("button", { name: "Retry" });
+  await running.stop();
+  await a.context.setOffline(true);
+  await retry.tap();
+  await a.page.getByText("Local instance unavailable").waitFor();
+  assert(!(await a.page.innerText("main")).includes("alpine"));
+  await a.context.setOffline(false);
+  const restarted = await launch(database, running.port);
+  await retry.tap();
+  const remote = a.page.getByRole("button", { name: /Sign out Safari on iPhone, / });
+  for (const colorScheme of ["dark", "light"] as const) {
+    for (const { page } of profiles) {
+      await page.emulateMedia({ colorScheme });
+      await page.getByText("This device").waitFor();
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    }
+    await remote.scrollIntoViewIfNeeded();
+    await a.page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    assert(await a.page.evaluate(() => scrollY > 0));
+  }
+  await remote.tap();
+  await remote.waitFor({ state: "detached" });
+  await a.page.getByText("This device").waitFor();
+  assert.equal(
+    (
+      await post(
+        restarted.url,
+        "sessions",
+        { instance_id, account_id: oldActor.account_id },
+        oldCookie.name + "=" + oldCookie.value,
+      )
+    ).status,
+    401,
+  );
+  await b.page.reload();
+  await b.page.getByText("Your session ended. Sign in again.").waitFor();
+  assert(!(await b.page.innerText("main")).includes("alpine"));
+
+  const sibling = await a.context.newPage();
+  sibling.setDefaultTimeout(7000);
+  let held!: () => void;
+  let release!: () => void;
+  const waiting = new Promise<void>((resolve) => {
+    held = resolve;
+  });
+  const resumed = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let delivered!: () => void;
+  const lateResponse = new Promise<void>((resolve) => {
+    delivered = resolve;
+  });
+  await sibling.route(
+    "**/api/readiness",
+    async (route) => {
+      const response = await route.fetch();
+      held();
+      await resumed;
+      await route.fulfill({ response });
+      delivered();
+    },
+    { times: 1 },
+  );
+  await sibling.goto(origin);
+  await waiting;
+  await a.page.getByRole("button", { name: "Sign out this device" }).tap();
+  await sibling.getByText(/already claimed/i).waitFor();
+  await signIn(a.page, "lake", credentials.password);
+  await sibling.getByText("lake", { exact: true }).waitFor();
+  release();
+  await lateResponse;
+  await sibling.getByText("This device").waitFor();
+  for (const page of [a.page, sibling]) {
+    assert(!(await page.innerText("main")).includes("alpine"));
+    assert(!(await page.innerText("main")).includes("first workspace"));
+    assert(
+      await page.evaluate(() => !document.cookie && !localStorage.length && !sessionStorage.length),
+    );
+  }
+  database.sql("UPDATE sessions SET expires_at=now()");
+  await retry.tap();
+  await a.page.getByText("Your session ended. Sign in again.").waitFor();
+  assert(!(await a.page.innerText("main")).includes("lake"));
+  await Promise.all(profiles.map((profile) => profile.context.close()));
+  await restarted.stop();
+}
+
 async function retry(page: Page, message: string) {
   const ready = page.waitForResponse((response) => response.url().endsWith("/api/readiness"));
   await page.keyboard.press("Enter");
@@ -467,9 +845,14 @@ try {
   await migrateAccount(a);
   a.reset();
   await claimThroughApi(a, other.url);
+  await checkRecovery(a, b, other.url);
+  a.reset();
+  await checkGuards(a);
   if (browser) {
     a.reset();
     await claimThroughBrowser(a, browser);
+    a.reset();
+    await browserSessions(a, browser);
   }
   await other.stop();
   b.sql("UPDATE schema_migrations SET script = 'synthetic mismatch' WHERE version = 1");
@@ -485,5 +868,5 @@ try {
 }
 
 console.log(
-  `Instance checks passed (${browser ? "API and Chromium" : "API"}). Isolation, migration recovery, private setup, concurrent claims, session recovery and cleanup verified.`,
+  `Instance checks passed (${browser ? "API and Chromium" : "API"}). Isolation, migration recovery, private setup, concurrent claims, sign-in, isolated revocation, administrator recovery, expiry, attempt limits and cleanup verified.`,
 );

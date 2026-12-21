@@ -156,3 +156,20 @@ setup-code:
     trap 'rm -f "$dir/code"; rmdir "$dir"' ERR
     cargo run --locked --quiet --bin snowblocks-server -- --issue-setup-code "$dir/code"
     echo "Open $dir/code privately. The code expires in ten minutes. Delete the file after use."
+
+# Reset an existing administrator and end all their sessions on this instance.
+recover-admin:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [[ -z "${SNOWBLOCKS_DATABASE_SOCKET:-}" ]]; then
+        SNOWBLOCKS_DATABASE_SOCKET="$(sed -n '5p' .data/postgres/postmaster.pid)"
+        export SNOWBLOCKS_DATABASE_SOCKET
+    fi
+    read -r -p "Administrator username: " username
+    IFS= read -rs -p "New password: " password
+    echo
+    IFS= read -rs -p "Confirm password: " confirm
+    echo
+    [[ "$password" == "$confirm" ]] || { echo "Passwords differ." >&2; exit 1; }
+    printf '%s\n' "$password" | cargo run --locked --quiet --bin snowblocks-server -- --recover-admin "$username"
+    echo "Password reset. All sessions for this administrator have ended."

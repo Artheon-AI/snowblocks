@@ -244,9 +244,10 @@ export async function getReadiness({
       uuid.test(data.instance_id)
     ) {
       const { status, instance_id } = data;
-      if (status === "setup_required" || status === "claimed") return { status, instance_id };
+      if (status === "setup_required" || status === "claimed" || status === "session_ended")
+        return { status, instance_id };
       if (
-        status === "resume_setup" &&
+        (status === "resume_setup" || status === "signed_in") &&
         typeof data.account_id === "string" &&
         uuid.test(data.account_id) &&
         typeof data.username === "string" &&

@@ -11,13 +11,13 @@ use utoipa::ToSchema;
 
 use crate::{ServerConfig, instance::Instance};
 
-fn secret() -> Result<String> {
+pub(super) fn secret() -> Result<String> {
     let mut bytes = [0; 16];
     getrandom::fill(&mut bytes).map_err(|_| anyhow::anyhow!("Random source unavailable"))?;
     Ok(format!("{:032x}", u128::from_be_bytes(bytes)))
 }
 
-fn digest(secret: &str) -> Vec<u8> {
+pub(super) fn digest(secret: &str) -> Vec<u8> {
     Sha256::digest(secret.as_bytes()).to_vec()
 }
 
@@ -81,6 +81,14 @@ pub enum Readiness {
     Claimed {
         instance_id: String,
     },
+    SessionEnded {
+        instance_id: String,
+    },
+    SignedIn {
+        instance_id: String,
+        account_id: String,
+        username: String,
+    },
     ResumeSetup {
         instance_id: String,
         account_id: String,
@@ -93,9 +101,9 @@ pub(crate) async fn readiness(instance: &Instance, token: Option<&str>) -> Resul
     let row = instance
         .db()
         .query_one(
-            "SELECT claimed, accounts.id::text, username FROM installation
+            "SELECT claimed, accounts.id::text, username, instance_admin FROM installation
              LEFT JOIN sessions ON token_hash = $1 AND expires_at > now()
-             LEFT JOIN accounts ON accounts.id = account_id AND instance_admin
+             LEFT JOIN accounts ON accounts.id = account_id
              WHERE installation.id::text = $2",
             &[&token.map(digest), &instance.id],
         )
@@ -104,27 +112,38 @@ pub(crate) async fn readiness(instance: &Instance, token: Option<&str>) -> Resul
     if !row.try_get::<_, bool>(0)? {
         Ok(Readiness::SetupRequired { instance_id })
     } else if let Some(account_id) = row.try_get(1)? {
+        if !row.try_get::<_, bool>(3)? {
+            return Ok(Readiness::SignedIn {
+                instance_id,
+                account_id,
+                username: row.try_get(2)?,
+            });
+        }
         Ok(Readiness::ResumeSetup {
             instance_id,
             account_id,
             username: row.try_get(2)?,
         })
+    } else if token.is_some() {
+        Ok(Readiness::SessionEnded { instance_id })
     } else {
         Ok(Readiness::Claimed { instance_id })
     }
 }
 
+pub(super) fn valid_username(username: &str) -> bool {
+    (1..=64).contains(&username.len())
+        && username
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-' | b'.'))
+}
+
 impl Claim {
     fn validate(&self) -> Result<(), ClaimError> {
-        if !(1..=64).contains(&self.username.len())
-            || !self
-                .username
-                .bytes()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-' | b'.'))
-        {
+        if !valid_username(&self.username) {
             return Err(ClaimError::InvalidUsername);
         }
-        if !(15..=256).contains(&self.password.chars().count()) || self.password.trim().is_empty() {
+        if !valid_password(&self.password) {
             return Err(ClaimError::InvalidPassword);
         }
         if let Some(email) = &self.email
@@ -142,7 +161,11 @@ impl Claim {
     }
 }
 
-pub(crate) async fn claim(instance: &Instance, mut input: Claim) -> Result<String, ClaimError> {
+pub(crate) async fn claim(
+    instance: &Instance,
+    mut input: Claim,
+    device: &str,
+) -> Result<String, ClaimError> {
     use ClaimError::{Claimed, InvalidCode, Unavailable};
     let db = instance.db();
     let code = digest(input.code.trim());
@@ -166,14 +189,9 @@ pub(crate) async fn claim(instance: &Instance, mut input: Claim) -> Result<Strin
     }
     input.email = input.email.filter(|v| !v.is_empty());
     input.validate()?;
-    let password_hash = tokio::task::spawn_blocking(move || {
-        Argon2::default()
-            .hash_password(input.password.as_bytes())
-            .map(|hash| hash.to_string())
-    })
-    .await
-    .map_err(|_| Unavailable)?
-    .map_err(|_| Unavailable)?;
+    let password_hash = hash_password(input.password)
+        .await
+        .map_err(|_| Unavailable)?;
     let token = secret().map_err(|_| Unavailable)?;
     // The conditional update locks the singleton and rechecks the proof after
     // concurrent issuance or claim. Both inserts depend on its returned row.
@@ -187,6 +205,7 @@ pub(crate) async fn claim(instance: &Instance, mut input: Claim) -> Result<Strin
                 &password_hash,
                 &input.email,
                 &digest(&token),
+                &device,
             ],
         )
         .await
@@ -199,4 +218,57 @@ pub(crate) async fn claim(instance: &Instance, mut input: Claim) -> Result<Strin
         Ok(_) => Err(InvalidCode),
         Err(_) => Err(Unavailable),
     }
+}
+
+// Cap memory use even when requests are cancelled during Argon2 work.
+pub(super) static HASH_SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
+
+fn valid_password(password: &str) -> bool {
+    (15..=256).contains(&password.chars().count()) && !password.trim().is_empty()
+}
+
+async fn hash_password(password: String) -> Result<String> {
+    let slot = HASH_SLOTS.try_acquire()?;
+    tokio::task::spawn_blocking(move || {
+        let _slot = slot;
+        Argon2::default()
+            .hash_password(password.as_bytes())
+            .map(|hash| hash.to_string())
+    })
+    .await?
+    .ok()
+    .context("Password hashing failed")
+}
+
+/// Reset one existing administrator via the operator's private database socket.
+///
+/// # Errors
+/// Returns an error if the password is invalid, the administrator doesn't exist
+/// or the database cannot commit both changes together.
+pub async fn recover_admin(config: &ServerConfig, username: &str, password: String) -> Result<()> {
+    ensure!(
+        valid_password(&password),
+        "Use 15–256 characters with at least one non-space character"
+    );
+    let mut db = Instance::open(config.database_socket.as_deref())
+        .await
+        .context("Check the local database socket and migration history")?
+        .into_client()?;
+    let hash = hash_password(password).await?;
+    let txn = db.transaction().await?;
+    let admin = txn.query_opt(
+        "UPDATE accounts SET password_hash=$2 WHERE lower(username)=lower($1) AND instance_admin RETURNING id::text",
+        &[&username,&hash],
+    ).await.ok().flatten().context("Could not reset this administrator")?;
+    // A separate statement gets a fresh snapshot after waiting for any
+    // concurrent login holding the account lock.
+    txn.execute(
+        "DELETE FROM sessions WHERE account_id::text=$1",
+        &[&admin.get::<_, &str>(0)],
+    )
+    .await
+    .ok()
+    .context("Could not invalidate administrator sessions")?;
+    txn.commit().await?;
+    Ok(())
 }

@@ -220,7 +220,11 @@ function Members({
             variant="outline"
             disabled={team.isFetching}
             focusableWhenDisabled
-            onClick={() => void team.refetch()}
+            onClick={() => {
+              // Loading removes this button, so hand on its focus first.
+              focusHeading()?.focus();
+              void team.refetch();
+            }}
           >
             Retry
           </Button>

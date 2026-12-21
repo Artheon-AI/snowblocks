@@ -517,14 +517,24 @@ export async function browserTeam(database: Postgres, browser: Browser) {
   await capture(alex.page, "team-failed");
   await alex.page.getByRole("button", { name: "Retry" }).press("Enter");
   await alex.role("cam").waitFor();
+  // Retry is gone, so the keyboard continues from the list's heading.
+  await alex.page
+    .getByRole("heading", { name: "Team", exact: true })
+    .and(alex.page.locator(":focus"))
+    .waitFor();
   assert.match(await alex.row("alex").innerText(), /You[\s\S]*Owner/);
   assert.equal(await alex.role("alex").count(), 0);
   assert.equal(await alex.page.getByRole("button", { name: "Remove alex" }).count(), 0);
   await capture(alex.page, "team-owner");
 
   // Change a role from the keyboard. Cam's open page follows on its next request.
+  // Type like a person. Keys a millisecond apart overtake the highlight they move.
+  const type = async (key: string) => {
+    await delay(100);
+    await alex.page.keyboard.press(key);
+  };
   await alex.role("cam").focus();
-  await alex.page.keyboard.press("Enter");
+  await type("Enter");
   await alex.page.getByRole("option", { name: "Viewer" }).waitFor();
   assert.deepEqual(await alex.page.getByRole("option").allInnerTexts(), [
     "Admin",
@@ -532,8 +542,8 @@ export async function browserTeam(database: Postgres, browser: Browser) {
     "Viewer",
   ]);
   await capture(alex.page, "team-roles");
-  await alex.page.keyboard.press("ArrowDown");
-  await alex.page.keyboard.press("Enter");
+  await type("ArrowDown");
+  await type("Enter");
   await alex.says("cam is now a Viewer.");
   // Focus returns once the list of roles has closed.
   await alex.role("cam").and(alex.page.locator(":focus")).waitFor();

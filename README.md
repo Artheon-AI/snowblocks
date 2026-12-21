@@ -42,7 +42,7 @@ For other Linux distributions, see [Tauri prerequisites](https://v2.tauri.app/st
 
 ### Local PostgreSQL
 
-Install the server tools as a normal development prerequisite. On macOS use `brew install postgresql@17`. On Debian or Ubuntu use `sudo apt-get install postgresql`. The client library alone lacks `initdb` and `pg_ctl`. The launcher looks for Homebrew PostgreSQL 17, then `pg_config --bindir` and tools on `PATH`. Set `SNOWBLOCKS_PG_BIN` to select a specific directory. Run Snowblocks as a non-root user.
+Install the server tools as a normal development prerequisite. On macOS use `brew install postgresql@17`. On Debian or Ubuntu use `sudo apt-get install postgresql`. The client library alone lacks `initdb` and `pg_ctl`. The launcher looks for a complete set of server tools in Homebrew PostgreSQL 17, `pg_config --bindir`, `PATH` and versioned directories under `/usr/lib/postgresql`. Existing clusters require the major version in `.data/postgres/PG_VERSION`. To select one version explicitly, run e.g. `SNOWBLOCKS_PG_BIN=/usr/lib/postgresql/16/bin just dev` with the installed version number. Run Snowblocks as a non-root user.
 
 `just dev` and `just server` start PostgreSQL for this checkout, create the `snowblocks` database on first use and stop PostgreSQL when Rust exits. No system service, password or database administration is needed. The cluster lives under `.data/postgres` and accepts connections only on a private Unix socket. Use one running server per checkout. Keep the same PostgreSQL major version for that data directory. After an unclean supervisor exit, check for a surviving cluster with `pg_ctl -D .data/postgres status` and stop it with `pg_ctl -D .data/postgres -m fast stop` before restarting.
 

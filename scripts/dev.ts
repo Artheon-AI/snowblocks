@@ -82,6 +82,8 @@ async function ready(job: Child, url: string, probe: () => Promise<boolean>) {
   throw new Error(`Timed out waiting for ${url}.`);
 }
 
+let database: Postgres | undefined;
+
 async function dev() {
   const env = {
     host: process.env.SNOWBLOCKS_HOST,
@@ -108,11 +110,11 @@ async function dev() {
   const metadata = JSON.parse(
     execFileSync("cargo", ["metadata", "--no-deps", "--format-version", "1"], { encoding: "utf8" }),
   ) as { target_directory: string };
-  const database =
-    process.env.SNOWBLOCKS_DATABASE_SOCKET === undefined ? Postgres.local() : undefined;
+  database = process.env.SNOWBLOCKS_DATABASE_SOCKET === undefined ? Postgres.local() : undefined;
   try {
     database?.start();
   } catch (error) {
+    database?.stop();
     console.error(error instanceof Error ? error.message : "Database startup failed.");
   }
   const server = launch(
@@ -186,4 +188,5 @@ try {
 } finally {
   cancellation.abort();
   await Promise.all([...children].map((job) => job.exited));
+  database?.close();
 }

@@ -122,12 +122,16 @@ test-rust:
 test-web:
     bun run test
 
+# Check server discovery, operator commands and interrupted local startup.
+test-launcher:
+    bun scripts/test-postgres.ts
+
 # Prove instance isolation, migrations and recovery with local PostgreSQL.
-test-instance: build-rust
+test-instance: build-rust test-launcher
     node apps/web/test/instance.mts
 
 # Run the same journey through Chromium with two independent browser hosts.
-test-instance-browser: build-rust web-build
+test-instance-browser: build-rust web-build test-launcher
     node apps/web/test/instance.mts --browser
 
 # Run Vitest Browser Mode checks in headless Chromium (requires `bun run --cwd apps/web playwright install --only-shell chromium`).
@@ -144,14 +148,7 @@ test:
 setup-code:
     #!/usr/bin/env bash
     set -euo pipefail
-    if [[ -z "${SNOWBLOCKS_DATABASE_SOCKET:-}" ]]; then
-        if [[ ! -r .data/postgres/postmaster.pid ]]; then
-            echo "Start just dev or set SNOWBLOCKS_DATABASE_SOCKET first." >&2
-            exit 1
-        fi
-        SNOWBLOCKS_DATABASE_SOCKET="$(sed -n '5p' .data/postgres/postmaster.pid)"
-        export SNOWBLOCKS_DATABASE_SOCKET
-    fi
+    source scripts/operator-socket.sh
     dir="$(mktemp -d /tmp/snowblocks-setup.XXXXXXXX)"
     trap 'rm -f "$dir/code"; rmdir "$dir"' ERR
     cargo run --locked --quiet --bin snowblocks-server -- --issue-setup-code "$dir/code"
@@ -161,10 +158,7 @@ setup-code:
 recover-admin:
     #!/usr/bin/env bash
     set -euo pipefail
-    if [[ -z "${SNOWBLOCKS_DATABASE_SOCKET:-}" ]]; then
-        SNOWBLOCKS_DATABASE_SOCKET="$(sed -n '5p' .data/postgres/postmaster.pid)"
-        export SNOWBLOCKS_DATABASE_SOCKET
-    fi
+    source scripts/operator-socket.sh
     read -r -p "Administrator username: " username
     IFS= read -rs -p "New password: " password
     echo

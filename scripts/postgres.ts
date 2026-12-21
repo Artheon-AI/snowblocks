@@ -1,22 +1,61 @@
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import {
+  accessSync,
+  constants,
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+} from "node:fs";
 import path from "node:path";
 
-function postgresBin() {
-  const candidates = [
-    process.env.SNOWBLOCKS_PG_BIN,
-    "/opt/homebrew/opt/postgresql@17/bin",
-    "/usr/local/opt/postgresql@17/bin",
-  ];
-  try {
-    candidates.push(execFileSync("pg_config", ["--bindir"], { encoding: "utf8" }).trim());
-  } catch {
-    // Server tools may be on PATH without pg_config.
+export function findServerTools(candidates: string[], versions?: string, major?: string) {
+  const dirs = [...candidates];
+  if (versions && existsSync(versions)) {
+    for (const name of readdirSync(versions)
+      .filter((v) => /^\d+$/.test(v))
+      .sort((a, b) => Number(b) - Number(a))) {
+      dirs.push(path.join(versions, name, "bin"));
+    }
   }
-  return candidates.find((dir) => dir && existsSync(path.join(dir, "initdb"))) ?? "";
+  for (const dir of dirs) {
+    if (!dir) continue;
+    try {
+      for (const tool of ["postgres", "initdb", "pg_ctl", "psql", "createdb"]) {
+        accessSync(path.join(dir, tool), constants.X_OK);
+      }
+      const version = execFileSync(path.join(dir, "postgres"), ["--version"], {
+        encoding: "utf8",
+        stdio: "pipe",
+      }).match(/PostgreSQL\) (\d+)/)?.[1];
+      if (version && (!major || version === major)) return dir;
+    } catch {
+      // A client-only installation may have its own pg_config.
+    }
+  }
+  throw new Error(
+    `Install complete PostgreSQL${major ? " " + major : ""} server tools or set SNOWBLOCKS_PG_BIN to their bin directory.`,
+  );
 }
 
-const bin = postgresBin();
+function postgresBin(data: string) {
+  const version = path.join(data, "PG_VERSION");
+  const major = existsSync(version) ? readFileSync(version, "utf8").trim() : undefined;
+  const override = process.env.SNOWBLOCKS_PG_BIN;
+  if (override) return findServerTools([path.resolve(override)], undefined, major);
+  const candidates = ["/opt/homebrew/opt/postgresql@17/bin", "/usr/local/opt/postgresql@17/bin"];
+  try {
+    candidates.push(
+      execFileSync("pg_config", ["--bindir"], { encoding: "utf8", stdio: "pipe" }).trim(),
+    );
+  } catch {
+    // Server tools may be installed without pg_config.
+  }
+  candidates.push(...(process.env.PATH ?? "").split(path.delimiter).filter(path.isAbsolute));
+  return findServerTools(candidates, "/usr/lib/postgresql", major);
+}
 
 // Never inherit a developer's usual cluster, connection service or credentials.
 const env = Object.fromEntries(
@@ -27,7 +66,7 @@ export class Postgres {
   readonly #temporary: boolean;
   readonly #data: string;
   readonly #socket: string;
-  #running = false;
+  #bin = "";
 
   private constructor(temporary: boolean) {
     this.#temporary = temporary;
@@ -48,19 +87,26 @@ export class Postgres {
   }
 
   #run(command: string, args: string[], input?: string) {
-    try {
-      return execFileSync(path.join(bin, command), args, {
-        env: { ...env, PGHOST: this.#socket, PGUSER: "snowblocks", PGPORT: "5432" },
-        stdio: "pipe",
-        encoding: "utf8",
-        input,
-      }).trim();
-    } catch {
-      throw new Error(`PostgreSQL ${command} failed. Check the server tools and data directory.`);
-    }
+    // A group signal must reach the supervisor without interrupting pg_ctl
+    // between launching the postmaster and reporting its status.
+    const options = {
+      detached: true,
+      env: { ...env, PGHOST: this.#socket, PGUSER: "snowblocks", PGPORT: "5432" },
+      encoding: "utf8" as const,
+      input,
+    };
+    const result = spawnSync(path.join(this.#bin, command), args, options);
+    if (result.status !== 0)
+      throw new Error(
+        `PostgreSQL ${command} failed. Check SNOWBLOCKS_PG_BIN and the data directory.`,
+      );
+    return result.stdout.trim();
   }
 
   start() {
+    this.#bin = postgresBin(this.#data);
+    if (existsSync(path.join(this.#data, "postmaster.pid")))
+      throw new Error("Check the existing PostgreSQL server before restarting this checkout.");
     if (!existsSync(path.join(this.#data, "PG_VERSION"))) {
       this.#run("initdb", [
         "-D",
@@ -84,7 +130,7 @@ export class Postgres {
       "-w",
       "start",
     ]);
-    this.#running = true;
+
     if (!this.sql("SELECT 1 FROM pg_database WHERE datname = 'snowblocks'", "postgres")) {
       this.#run("createdb", ["snowblocks"]);
     }
@@ -95,10 +141,16 @@ export class Postgres {
   }
 
   stop(mode: "immediate" | "fast" = "fast") {
-    if (!this.#running && !this.#temporary) return;
-    if (!existsSync(path.join(this.#data, "postmaster.pid"))) return;
+    const pid = path.join(this.#data, "postmaster.pid");
+    if (!this.#bin || !existsSync(pid)) return;
+    const [, directory, , , socket] = readFileSync(pid, "utf8").split("\n");
+    if (
+      socket !== this.#socket ||
+      !directory ||
+      realpathSync(directory) !== realpathSync(this.#data)
+    )
+      return;
     this.#run("pg_ctl", ["-D", this.#data, "-m", mode, "-w", "stop"]);
-    this.#running = false;
   }
 
   reset() {

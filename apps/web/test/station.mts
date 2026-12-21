@@ -19,6 +19,7 @@ export async function desktopStation(page: Page, north: string, south: string) {
   await page.getByRole("option", { name: "Getting around" }).waitFor();
   await quick.fill("keyboard");
   await quick.press("Control+Enter");
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
   await page.getByRole("heading", { name: "Keyboard shortcuts" }).waitFor();
   assert.equal(await page.getByRole("tab").count(), 2);
   await button("Close Keyboard shortcuts").click();
@@ -141,6 +142,7 @@ export async function phoneStation(page: Page, width: number) {
   await input.fill("keyboard");
   await capture(page, "search-" + String(width));
   await page.getByRole("option", { name: /Keyboard shortcuts/ }).tap();
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
   await page.getByRole("heading", { name: "Keyboard shortcuts" }).waitFor();
   await open.tap();
   await button("New tab").tap();

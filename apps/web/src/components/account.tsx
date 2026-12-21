@@ -182,7 +182,7 @@ export function SessionSettings({
           </p>
         ) : sessions.isError ? (
           <p role="alert" className="pb-3">
-            Could not check sessions. Select Retry to reconnect.
+            Could not check sessions.
           </p>
         ) : (
           <ul>
@@ -221,8 +221,21 @@ export function SessionSettings({
         )}
         {failed && (
           <p role="alert" className="pb-3 text-destructive">
-            Could not confirm sign-out. Select Retry to check your sessions.
+            Could not confirm sign-out.
           </p>
+        )}
+        {(sessions.isError || failed) && (
+          <Button
+            className="mb-3 max-sm:h-11"
+            variant="outline"
+            disabled={sessions.isFetching}
+            onClick={() => {
+              setFailed(false);
+              void sessions.refetch();
+            }}
+          >
+            Retry
+          </Button>
         )}
       </div>
     </section>

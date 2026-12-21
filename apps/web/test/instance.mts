@@ -9,6 +9,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { webkit, chromium, type Browser, type BrowserContext, type Page } from "playwright";
 import { preview, type PreviewServer } from "vite";
 
+import { desktopStation, phoneStation } from "./station.mts";
 import { Postgres } from "../../../scripts/postgres.ts";
 
 const metadata = JSON.parse(
@@ -916,7 +917,13 @@ async function claimThroughBrowser(database: Postgres, chromiumBrowser: Browser)
   await restarted.stop();
 }
 
-async function signIn(page: Page, username: string, password: string, checkKeyboard = false) {
+async function signIn(
+  page: Page,
+  username: string,
+  password: string,
+  checkKeyboard = false,
+  inWorkspace = false,
+) {
   const button = page.getByRole("button", { name: "Sign in", exact: true });
   await button.tap();
   const user = page.getByLabel("Username");
@@ -937,6 +944,10 @@ async function signIn(page: Page, username: string, password: string, checkKeybo
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   }
   await button.tap();
+  if (inWorkspace) {
+    await page.getByRole("button", { name: /Switch workspace/ }).waitFor();
+    return;
+  }
   await page.getByText("This device").waitFor();
   await page.getByText(username, { exact: true }).waitFor();
 }
@@ -1111,7 +1122,7 @@ async function browserWorkspaces(database: Postgres, browser: Browser, width: nu
       });
     }
     await page.goto(origin);
-    await signIn(page, username, workspacePassword);
+    await signIn(page, username, workspacePassword, false, username === "bea");
     return page;
   }
   const page = await signedIn("alex");
@@ -1159,8 +1170,22 @@ async function browserWorkspaces(database: Postgres, browser: Browser, width: nu
   await submit.tap();
   const current = (name: string) => page.getByRole("heading", { name, exact: true });
   await current("North").waitFor();
+  await page.getByRole("heading", { name: "Welcome back, alex" }).waitFor();
   const north = page.url();
+  await phoneStation(page, width);
   assert(north.startsWith(origin + "/instances/" + instance_id + "/workspaces/"));
+  await page.getByText("No recent places yet.").waitFor();
+  await page.getByRole("button", { name: "Open navigation" }).tap();
+  const drawer = page.getByRole("dialog", { name: "Navigation" });
+  await drawer.getByRole("button", { name: "Help" }).tap();
+  await drawer.getByRole("button", { name: "Keyboard shortcuts" }).tap();
+  await page.getByRole("heading", { name: "Keyboard shortcuts" }).waitFor();
+  const shortcuts = page.url();
+  assert.notEqual(shortcuts, north);
+  await page.reload();
+  await page.getByRole("heading", { name: "Keyboard shortcuts" }).waitFor();
+  await page.goto(north);
+  await current("North").waitFor();
   const switcher = page.getByRole("button", { name: "Switch workspace" });
   await switcher.press("Enter");
   const focusedItem = page.locator('[role="menuitem"]:focus');
@@ -1203,18 +1228,57 @@ async function browserWorkspaces(database: Postgres, browser: Browser, width: nu
   assert.equal(page.url(), origin + "/instances/" + instance_id + "/workspaces/" + committed);
   const south = page.url();
   assert.notEqual(south, north);
+  database.sql(readFileSync("apps/server/tests/fixtures/team.sql", "utf8"));
+  if (width === 320) {
+    const desktop = await browser.newPage({
+      viewport: { width: 1200, height: 768 },
+      hasTouch: true,
+    });
+    desktop.setDefaultTimeout(5000);
+    await desktop.goto(north);
+    await signIn(desktop, "alex", workspacePassword, false, true);
+    await desktopStation(desktop, north, south);
+    await desktop.getByRole("button", { name: "Settings", exact: true }).click();
+    await desktop.getByRole("button", { name: "Sign out this device" }).click();
+    await desktop.getByRole("button", { name: "Sign in" }).waitFor();
+    await desktop.goto(north + "?page=shortcuts");
+    await signIn(desktop, "cam", workspacePassword, false, true);
+    await desktop.getByRole("heading", { name: "Keyboard shortcuts" }).waitFor();
+    assert.equal(await desktop.getByRole("tab").count(), 1);
+    assert.equal(
+      await desktop
+        .getByRole("separator", { name: "Resize the page list" })
+        .getAttribute("aria-valuenow"),
+      "240",
+    );
+    await desktop.keyboard.press("Control+k");
+    const search = desktop.getByRole("combobox");
+    for (const term of ["South", "New workspace"]) {
+      await search.fill(term);
+      await desktop.getByText("No matches").waitFor();
+    }
+    await search.press("Escape");
+    await desktop.getByRole("dialog").waitFor({ state: "hidden" });
+    await desktop.keyboard.press("Control+,");
+    await desktop.getByRole("button", { name: "Workspace", exact: true }).click();
+    await desktop.getByText("editor", { exact: true }).waitFor();
+    await desktop.getByRole("button", { name: "Snowblocks instance" }).click();
+    assert.equal(await desktop.getByRole("button", { name: "New workspace" }).count(), 0);
+    await desktop.close();
+    assert.equal(page.url(), south);
+  }
   await switcher.tap();
   await page.getByRole("menuitem", { name: /North/ }).waitFor();
   assert.equal(await page.getByRole("menuitem").count(), 3);
   await checkPhone(page);
   await page.getByRole("menuitem", { name: /North/ }).tap();
   await current("North").waitFor();
+  await page.getByRole("heading", { name: "Welcome back, alex" }).waitFor();
   assert.equal(page.url(), north);
   await page.goBack();
   await current("South").waitFor();
   await page.reload();
   await current("South").waitFor();
-  database.sql(readFileSync("apps/server/tests/fixtures/team.sql", "utf8"));
   await newWorkspace();
   assert.equal(await page.getByText(/Enter the same name/).count(), 0);
   await field.fill("South");
@@ -1242,6 +1306,7 @@ async function browserWorkspaces(database: Postgres, browser: Browser, width: nu
   for (const username of ["bea", "operator", "guest"]) {
     const member = await signedIn(username);
     if (username === "bea") {
+      await member.getByRole("heading", { name: "Welcome back, bea" }).waitFor();
       await member.getByRole("button", { name: "Switch workspace" }).tap();
       await member.getByRole("menuitem", { name: /South.*Viewer/i }).waitFor();
       assert.equal(await member.getByRole("menuitem").count(), 1);

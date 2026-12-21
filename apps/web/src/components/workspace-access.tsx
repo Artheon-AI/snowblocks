@@ -1,14 +1,16 @@
 import { Input } from "@base-ui/react/input";
 import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
-import { lazy, Suspense, useState, type SubmitEvent } from "react";
+import { Link, Navigate, useNavigate } from "@tanstack/react-router";
+import { lazy, Suspense, useState, type ReactNode, type SubmitEvent } from "react";
 
+import { StatusPanel } from "@/components/status-panel";
+import { resumeSearch } from "@/components/station/navigation";
 import { privateRequest } from "@/components/account";
 import { readId, saveId } from "@/lib/browser-id";
 import { Button } from "@/components/ui/button";
 
-const WorkspaceSwitcher = lazy(() => import("@/components/workspace-switcher"));
+const Station = lazy(() => import("@/components/station/station"));
 
 type Workspace = components["schemas"]["Workspace"];
 type AccessProps = {
@@ -30,7 +32,16 @@ export function Unavailable() {
   );
 }
 
-export function WorkspaceAccess({ actor, client, workspaceId, firstSetup, refresh }: AccessProps) {
+export function WorkspaceAccess({
+  actor,
+  client,
+  workspaceId,
+  firstSetup,
+  refresh,
+  username,
+  header,
+  sessions,
+}: AccessProps & { username: string; header: ReactNode; sessions: ReactNode }) {
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
   const access = useQuery({
@@ -70,16 +81,82 @@ export function WorkspaceAccess({ actor, client, workspaceId, firstSetup, refres
     void navigate({
       to: "/instances/$instanceId/workspaces/$workspaceId",
       params: { instanceId: actor.instance_id, workspaceId: workspace.workspace_id },
+      search: resumeSearch(actor, workspace.workspace_id),
     });
   }
-  if (access.isPending) return <p role="status">Checking workspace access…</p>;
+  function landing(content: ReactNode) {
+    return (
+      <StatusPanel header={header}>
+        <p className="wrap-anywhere text-text-2">
+          Signed in as <strong>{username}</strong>
+          {firstSetup ? ", the instance administrator." : "."}
+        </p>
+        {content}
+        {sessions}
+      </StatusPanel>
+    );
+  }
+  if (access.isPending)
+    return (
+      <StatusPanel>
+        <p role="status" className="text-center text-text-2">
+          Checking workspace access…
+        </p>
+      </StatusPanel>
+    );
   if (access.isError)
-    return <p role="alert">Could not check workspace access. Select Retry to reconnect.</p>;
-  if (!access.data) return <Unavailable />;
+    return (
+      <main className="flex min-h-dvh bg-frame p-(--inset)">
+        <section className="surface-panel flex min-w-0 flex-1 items-center justify-center rounded-panel px-5">
+          <div className="flex max-w-sm flex-col items-center gap-3 text-center">
+            <h1 className="type-title text-xl">Connection lost</h1>
+            <p role="alert" className="text-text-2">
+              Could not check workspace access. Check your connection and try again.
+            </p>
+            <Button className="max-sm:h-11" onClick={refresh}>
+              Retry
+            </Button>
+          </div>
+        </section>
+      </main>
+    );
+  if (!access.data) return landing(<Unavailable />);
   const { current, workspaces, can_create } = access.data;
   const setup = firstSetup && workspaces.length === 0;
-  if (can_create && (creating || setup)) {
+  const lastKey = `snowblocks:last:${actor.instance_id}:${actor.account_id}`;
+  if (current && !creating) {
     return (
+      <Suspense
+        fallback={
+          <StatusPanel>
+            <p role="status" className="text-center text-text-2">
+              Opening workspace…
+            </p>
+          </StatusPanel>
+        }
+      >
+        <Station
+          {...{ actor, username, current, workspaces, sessions, enter, lastKey }}
+          canCreate={can_create}
+          create={() => setCreating(true)}
+          refresh={() => void access.refetch()}
+        />
+      </Suspense>
+    );
+  }
+  const last = readId("localStorage", lastKey);
+  const target = workspaces.find((w) => w.workspace_id === last) ?? workspaces[0];
+  if (!current && target)
+    return (
+      <Navigate
+        replace
+        search={resumeSearch(actor, target.workspace_id)}
+        to="/instances/$instanceId/workspaces/$workspaceId"
+        params={{ instanceId: actor.instance_id, workspaceId: target.workspace_id }}
+      />
+    );
+  if (can_create && (creating || setup)) {
+    return landing(
       <CreateWorkspace
         actor={actor}
         client={client}
@@ -87,37 +164,19 @@ export function WorkspaceAccess({ actor, client, workspaceId, firstSetup, refres
         enter={enter}
         refresh={refresh}
         cancel={() => setCreating(false)}
-      />
+      />,
     );
   }
-  if (!workspaces.length)
-    return (
-      <section className="flex flex-col gap-2">
-        <h2 className="type-title text-lg">No workspaces yet</h2>
-        <p className="text-text-2">
-          Open an invitation link to join a workspace with this account.
-        </p>
-        {can_create && (
-          <Button className="max-sm:h-11" onClick={() => setCreating(true)}>
-            New workspace
-          </Button>
-        )}
-      </section>
-    );
-  return (
+  return landing(
     <section className="flex flex-col gap-2">
-      <h2 className="type-title text-lg wrap-anywhere">{current?.name ?? "Your workspaces"}</h2>
-      <Suspense fallback={<p role="status">Loading switcher…</p>}>
-        <WorkspaceSwitcher
-          workspaces={workspaces}
-          workspaceId={workspaceId}
-          canCreate={can_create}
-          enter={enter}
-          create={() => setCreating(true)}
-          refresh={() => void access.refetch()}
-        />
-      </Suspense>
-    </section>
+      <h2 className="type-title text-lg">No workspaces yet</h2>
+      <p className="text-text-2">Open an invitation link to join a workspace with this account.</p>
+      {can_create && (
+        <Button className="max-sm:h-11" onClick={() => setCreating(true)}>
+          New workspace
+        </Button>
+      )}
+    </section>,
   );
 }
 

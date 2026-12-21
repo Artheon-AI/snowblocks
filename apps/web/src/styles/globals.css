@@ -107,43 +107,41 @@ html {
   --knob-sh: 0 1px 2px oklch(0% 0 0 / 0.2), 0 0 0 0.5px oklch(0% 0 0 / 0.06);
   color-scheme: light;
 }
-@media (prefers-color-scheme: dark) {
-  html {
-    --frame: oklch(18.6% 0.004 250);
-    --panel: oklch(22.2% 0.005 250);
-    --card: oklch(24.6% 0.005 250);
-    --card-hover: oklch(27.2% 0.006 250);
-    --popover: oklch(27.6% 0.006 250);
-    --well: oklch(36% 0.007 250);
-    --foreground: oklch(95% 0.003 250);
-    --text-2: oklch(75.5% 0.007 250);
-    --text-3: oklch(68% 0.007 250);
-    --icon: oklch(62% 0.008 250);
-    --ov: oklch(97% 0.005 250);
-    --hl: oklch(100% 0 0 / 0.05);
+html[data-theme="dark"],
+html.system-dark:not([data-theme]) {
+  --frame: oklch(18.6% 0.004 250);
+  --panel: oklch(22.2% 0.005 250);
+  --card: oklch(24.6% 0.005 250);
+  --card-hover: oklch(27.2% 0.006 250);
+  --popover: oklch(27.6% 0.006 250);
+  --well: oklch(36% 0.007 250);
+  --foreground: oklch(95% 0.003 250);
+  --text-2: oklch(75.5% 0.007 250);
+  --text-3: oklch(68% 0.007 250);
+  --icon: oklch(62% 0.008 250);
+  --ov: oklch(97% 0.005 250);
+  --hl: oklch(100% 0 0 / 0.05);
 
-    --a-wash: 3.85%;
-    --a-hover: 4.6%;
-    --a-on: 8.8%;
-    --a-press: 12.1%;
-    --a-line: 8.8%;
-    --a-line-2: 13.2%;
-    --a-line-3: 18.7%;
+  --a-wash: 3.85%;
+  --a-hover: 4.6%;
+  --a-on: 8.8%;
+  --a-press: 12.1%;
+  --a-line: 8.8%;
+  --a-line-2: 13.2%;
+  --a-line-3: 18.7%;
 
-    --field-focus: var(--wash-on);
-    --scrim: oklch(0% 0 0 / 0.5);
-    --sh-card: 0 1px 2px oklch(0% 0 0 / 0.18);
-    --sh-pop:
-      0 16px 40px oklch(0% 0 0 / 0.38), 0 3px 8px oklch(0% 0 0 / 0.18),
-      0 1px 1px oklch(0% 0 0 / 0.13);
-    --sh-lift: 0 6px 18px oklch(0% 0 0 / 0.35);
-    --sh-raise:
-      inset 0 1px 0 var(--hl), 0 1px 2px oklch(0% 0 0 / 0.2), 0 12px 32px -14px oklch(0% 0 0 / 0.5);
-    --sh-toast: 0 1px 2px oklch(0% 0 0 / 0.2), 0 8px 24px oklch(0% 0 0 / 0.32);
-    --knob: var(--text-2);
-    --knob-sh: none;
-    color-scheme: dark;
-  }
+  --field-focus: var(--wash-on);
+  --scrim: oklch(0% 0 0 / 0.5);
+  --sh-card: 0 1px 2px oklch(0% 0 0 / 0.18);
+  --sh-pop:
+    0 16px 40px oklch(0% 0 0 / 0.38), 0 3px 8px oklch(0% 0 0 / 0.18), 0 1px 1px oklch(0% 0 0 / 0.13);
+  --sh-lift: 0 6px 18px oklch(0% 0 0 / 0.35);
+  --sh-raise:
+    inset 0 1px 0 var(--hl), 0 1px 2px oklch(0% 0 0 / 0.2), 0 12px 32px -14px oklch(0% 0 0 / 0.5);
+  --sh-toast: 0 1px 2px oklch(0% 0 0 / 0.2), 0 8px 24px oklch(0% 0 0 / 0.32);
+  --knob: var(--text-2);
+  --knob-sh: none;
+  color-scheme: dark;
 }
 
 /* ================================================================== 3. PALETTE
@@ -172,10 +170,9 @@ html {
   --acc-p: var(--p-orange);
   --a-acc-soft: 14%;
 }
-@media (prefers-color-scheme: dark) {
-  html {
-    --a-acc-soft: 16%;
-  }
+html[data-theme="dark"],
+html.system-dark:not([data-theme]) {
+  --a-acc-soft: 16%;
 }
 
 /* ================================================================== 4. DERIVED
@@ -256,13 +253,12 @@ html {
   --chart-4: var(--p-violet);
   --chart-5: var(--p-red);
 }
-@media (prefers-color-scheme: dark) {
-  html {
-    --mark-lo: 0.64;
-    --mark-hi: 1;
-    --ink-lo: 0.74;
-    --ink-hi: 1;
-  }
+html[data-theme="dark"],
+html.system-dark:not([data-theme]) {
+  --mark-lo: 0.64;
+  --mark-hi: 1;
+  --ink-lo: 0.74;
+  --ink-hi: 1;
 }
 
 /* ================================================================== 5. TYPE
@@ -435,4 +431,23 @@ html {
     outline: 2px solid var(--ring);
     outline-offset: 1px;
   }
+}
+.station-tab:has([aria-selected="true"]) {
+  background: var(--panel);
+  border-color: var(--line);
+  box-shadow:
+    inset 0 1px 0 var(--hl),
+    var(--sh-card);
+}
+.station-tab:has([aria-selected="false"]):hover {
+  background: var(--wash-on);
+}
+.station-tab:not(:hover):has([aria-selected="false"]):has(
+    + .station-tab:not(:hover) [aria-selected="false"]
+  )::after {
+  content: "";
+  position: absolute;
+  inset: 6px -3px 6px auto;
+  width: 1px;
+  background: var(--line-2);
 }

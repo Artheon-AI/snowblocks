@@ -1,0 +1,148 @@
+import type { components } from "@snowblocks/api-client";
+import { useLocation, useNavigate } from "@tanstack/react-router";
+import { useLayoutEffect, useState } from "react";
+
+type Actor = components["schemas"]["AccountContext"];
+export type Place = "home" | "help" | "shortcuts";
+export type Theme = "light" | "dark" | "system";
+type Tab = { id: string; place: Place; back: Place[]; forward: Place[] };
+type Layout = { tabs: Tab[]; active: string; width: number; theme: Theme };
+const memory = new Map<string, Layout>();
+
+function isPlace(value: unknown): value is Place {
+  return value === "home" || value === "help" || value === "shortcuts";
+}
+function isTab(tab: Tab) {
+  return (
+    tab &&
+    typeof tab.id === "string" &&
+    isPlace(tab.place) &&
+    [tab.back, tab.forward].every((list) => Array.isArray(list) && list.every(isPlace))
+  );
+}
+function newTab(place: Place): Tab {
+  return { id: crypto.randomUUID(), place, back: [], forward: [] };
+}
+function activeTab(layout: Layout) {
+  return layout.tabs.find((tab) => tab.id === layout.active)!;
+}
+function keyFor(actor: Actor, workspace: string) {
+  return `snowblocks:layout:${actor.instance_id}:${actor.account_id}:${workspace}`;
+}
+function restore(key: string): Layout {
+  const live = memory.get(key);
+  if (live) return live;
+  try {
+    const saved: Layout = JSON.parse(localStorage.getItem(key) ?? "null");
+    if (
+      saved &&
+      Array.isArray(saved.tabs) &&
+      saved.tabs.every(isTab) &&
+      new Set(saved.tabs.map((tab) => tab.id)).size === saved.tabs.length &&
+      activeTab(saved) &&
+      Number.isInteger(saved.width) &&
+      saved.width >= 192 &&
+      saved.width <= 360 &&
+      ["light", "dark", "system"].includes(saved.theme)
+    )
+      return saved;
+  } catch {
+    /* Storage may be disabled or damaged. */
+  }
+  const tab = newTab("home");
+  return { tabs: [tab], active: tab.id, width: 240, theme: "system" };
+}
+function searchFor(place: Place) {
+  return place === "home" ? {} : { page: place };
+}
+export function resumeSearch(actor: Actor, workspace: string) {
+  return searchFor(activeTab(restore(keyFor(actor, workspace))).place);
+}
+function updateTab(layout: Layout, tab: Tab) {
+  return { ...layout, tabs: layout.tabs.map((item) => (item.id === tab.id ? tab : item)) };
+}
+function visit(layout: Layout, place: Place) {
+  const tab = activeTab(layout);
+  if (tab.place === place) return layout;
+  return updateTab(layout, {
+    ...tab,
+    place,
+    back: [tab.place, ...tab.back].slice(0, 100),
+    forward: [],
+  });
+}
+
+export function useNavigation(actor: Actor, workspace: string) {
+  const key = keyFor(actor, workspace);
+  const navigate = useNavigate();
+  // The router publishes the next URL before it unmounts the previous workspace.
+  // Never apply that destination to the workspace we are leaving.
+  const route = useLocation({
+    select: (location) =>
+      location.pathname === `/instances/${actor.instance_id}/workspaces/${workspace}`
+        ? (new URLSearchParams(location.searchStr).get("page") ?? "home")
+        : null,
+  });
+  const linked = route ?? "home";
+  const [previous, setPrevious] = useState(linked);
+  const [layout, setLayout] = useState(() => {
+    const saved = restore(key);
+    return isPlace(linked) ? visit(saved, linked) : saved;
+  });
+  if (route !== null && previous !== linked) {
+    setPrevious(linked);
+    if (isPlace(linked)) setLayout(visit(layout, linked));
+  }
+  useLayoutEffect(() => {
+    try {
+      localStorage.setItem(key, JSON.stringify(layout));
+      memory.delete(key);
+    } catch {
+      memory.set(key, layout);
+    }
+  }, [key, layout]);
+  const tab = activeTab(layout);
+  function commit(next: Layout) {
+    setLayout(next);
+    const place = activeTab(next).place;
+    if (place !== linked) void navigate({ to: ".", search: searchFor(place) });
+  }
+  function go(place: Place, separate = false) {
+    if (!separate) return commit(visit(layout, place));
+    const added = newTab(place);
+    commit({ ...layout, tabs: [...layout.tabs, added], active: added.id });
+  }
+  function step(direction: "back" | "forward") {
+    const [place, ...remaining] = tab[direction];
+    if (!place) return;
+    const other = direction === "back" ? "forward" : "back";
+    commit(
+      updateTab(layout, {
+        ...tab,
+        place,
+        [direction]: remaining,
+        [other]: [tab.place, ...tab[other]],
+      }),
+    );
+  }
+  function close(id: string) {
+    if (layout.tabs.length === 1) return;
+    const index = layout.tabs.findIndex((item) => item.id === id);
+    const tabs = layout.tabs.filter((item) => item.id !== id);
+    const active = tab.id === id ? tabs[Math.min(index, tabs.length - 1)]!.id : tab.id;
+    commit({ ...layout, tabs, active });
+  }
+  return {
+    ...layout,
+    tab,
+    unavailable: !isPlace(linked),
+    go,
+    step,
+    close,
+    activate: (active: string) => commit({ ...layout, active }),
+    resize: (width: number) =>
+      setLayout({ ...layout, width: Math.max(192, Math.min(360, Math.round(width))) }),
+    setTheme: (theme: Theme) => setLayout({ ...layout, theme }),
+  };
+}
+export type Navigation = ReturnType<typeof useNavigation>;

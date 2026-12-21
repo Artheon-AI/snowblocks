@@ -1,5 +1,5 @@
 import { Input } from "@base-ui/react/input";
-import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
+import { uuid, type SnowblocksApiClient, type components } from "@snowblocks/api-client";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useState, type SubmitEvent } from "react";
@@ -124,6 +124,30 @@ function focusName(field: HTMLInputElement | null) {
   field?.focus();
 }
 
+// Keep only the opaque receipt, never workspace names or credentials.
+// Storage can be disabled. A mounted page can still retry in memory.
+const receipts = new Map<string, string>();
+function pendingCreation(key: string) {
+  try {
+    const id = sessionStorage.getItem(key);
+    if (id && uuid.test(id)) return id;
+  } catch {
+    // Private storage is optional.
+  }
+  return receipts.get(key);
+}
+
+function rememberCreation(key: string, id?: string) {
+  if (id) receipts.set(key, id);
+  else receipts.delete(key);
+  try {
+    if (id) sessionStorage.setItem(key, id);
+    else sessionStorage.removeItem(key);
+  } catch {
+    // Use the in-memory receipt.
+  }
+}
+
 function CreateWorkspace({
   actor,
   client,
@@ -135,7 +159,13 @@ function CreateWorkspace({
   enter: (workspace: Workspace) => void;
   cancel: () => void;
 }) {
-  const [creationId] = useState(() => crypto.randomUUID());
+  const key = `snowblocks:create:${actor.instance_id}:${actor.account_id}:${firstSetup ? "first" : "later"}`;
+  const [receipt, setReceipt] = useState(() => pendingCreation(key));
+  function forget() {
+    rememberCreation(key);
+    setReceipt(undefined);
+    setError(undefined);
+  }
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<"name" | "unknown">();
 
@@ -147,6 +177,8 @@ function CreateWorkspace({
     if (!(field instanceof HTMLInputElement)) return;
     setError(undefined);
     setPending(true);
+    const creationId = receipt ?? crypto.randomUUID();
+    rememberCreation(key, creationId);
     try {
       const result = await client.POST("/api/workspaces/create", {
         ...privateRequest,
@@ -154,13 +186,24 @@ function CreateWorkspace({
         body: { actor, name: field.value, creation_id: creationId, first_setup: firstSetup },
       });
       if (!form.isConnected) return;
-      if (result.data) enter(result.data);
-      else if (result.error?.error === "invalid_name") {
+      if (result.data) {
+        forget();
+        enter(result.data);
+      } else if (result.error?.error === "invalid_name") {
+        if (!receipt) forget();
         setError("name");
         field.focus();
-      } else if ([401, 403, 409].includes(result.response.status)) refresh();
-      else setError("unknown");
+      } else if (
+        [401, 403].includes(result.response.status) ||
+        (firstSetup && result.response.status === 409)
+      )
+        refresh();
+      else {
+        setReceipt(creationId);
+        setError("unknown");
+      }
     } catch {
+      setReceipt(creationId);
       setError("unknown");
     } finally {
       setPending(false);
@@ -201,6 +244,23 @@ function CreateWorkspace({
         <p role="alert" className="text-destructive">
           Could not confirm creation. Submit again to retry safely.
         </p>
+      )}
+      {receipt && !firstSetup && (
+        <div className="flex flex-col gap-2">
+          <p className="text-sm text-text-2">
+            Enter the same name to retry your last request. Starting a separate request can create
+            another workspace with that name.
+          </p>
+          <Button
+            type="button"
+            className="max-sm:h-11"
+            variant="outline"
+            disabled={pending}
+            onClick={forget}
+          >
+            Start a separate request
+          </Button>
+        </div>
       )}
       <div className="flex gap-2">
         {!firstSetup && (

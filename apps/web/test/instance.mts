@@ -1138,8 +1138,33 @@ async function browserWorkspaces(database: Postgres, browser: Browser, width: nu
   await page.keyboard.press("Enter");
   await field.waitFor();
   await field.fill("South");
+  let committed = "";
+  await page.route(
+    "**/api/workspaces/create",
+    async (route) => {
+      const response = await route.fetch();
+      assert.equal(response.status(), 200);
+      committed = ((await response.json()) as Workspace).workspace_id;
+      await route.abort();
+    },
+    { times: 1 },
+  );
+  await submit.tap();
+  await page.getByText(/Could not confirm creation/).waitFor();
+  if (width === 320) await page.reload();
+  else await page.getByRole("button", { name: "Cancel" }).tap();
+  async function newWorkspace() {
+    await switcher.tap();
+    await page.getByRole("menuitem", { name: "New workspace" }).tap();
+    await field.waitFor();
+  }
+  await newWorkspace();
+  await page.getByText(/Enter the same name/).waitFor();
+  await checkPhone(page);
+  await field.fill("South");
   await submit.tap();
   await current("South").waitFor();
+  assert.equal(page.url(), origin + "/instances/" + instance_id + "/workspaces/" + committed);
   const south = page.url();
   assert.notEqual(south, north);
   await switcher.tap();
@@ -1153,12 +1178,20 @@ async function browserWorkspaces(database: Postgres, browser: Browser, width: nu
   await current("South").waitFor();
   await page.reload();
   await current("South").waitFor();
+  database.sql(readFileSync("apps/server/tests/fixtures/team.sql", "utf8"));
+  await newWorkspace();
+  assert.equal(await page.getByText(/Enter the same name/).count(), 0);
+  await field.fill("South");
+  await page.route("**/api/workspaces/create", (route) => route.abort(), { times: 1 });
+  await submit.tap();
+  await page.getByRole("button", { name: "Start a separate request" }).tap();
+  await submit.tap();
+  await current("South").waitFor();
+  assert.notEqual(page.url(), south);
   await page.goto(north.replace(instance_id, crypto.randomUUID()));
   await page.getByText("Workspace unavailable").waitFor();
   assert(!(await page.innerText("main")).includes("North"));
   await page.close();
-
-  database.sql(readFileSync("apps/server/tests/fixtures/team.sql", "utf8"));
   for (const username of ["bea", "operator", "guest"]) {
     const member = await signedIn(username);
     if (username === "bea") {

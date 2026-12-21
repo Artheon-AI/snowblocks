@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { once } from "node:events";
 import {
   chmodSync,
   copyFileSync,
@@ -14,6 +15,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { createServer, request as forward } from "node:http";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
@@ -140,6 +142,42 @@ async function instance(database: Postgres) {
   return { running, origin, instance_id, cookie, actor };
 }
 
+/** Reaches the instance through a connection that holds back the first session it issues. */
+async function slowFirstExchange(target: string) {
+  let arrived = () => {};
+  let release = () => {};
+  const issued = new Promise<void>((resolve) => (arrived = resolve));
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let first = true;
+  const server = createServer((incoming, outgoing) => {
+    const { method, headers, url } = incoming;
+    const upstream = forward(target + url!, { method, headers }, (reply) => {
+      const send = () => {
+        outgoing.writeHead(reply.statusCode!, reply.headers);
+        reply.pipe(outgoing);
+      };
+      if (!first || !url!.endsWith("/exchange")) return send();
+      first = false;
+      arrived();
+      void held.then(send);
+    });
+    upstream.on("error", () => outgoing.destroy());
+    incoming.pipe(upstream);
+  }).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  assert(address && typeof address !== "string");
+  return {
+    address: `http://127.0.0.1:${address.port}`,
+    issued,
+    release,
+    close() {
+      server.close();
+      server.closeAllConnections();
+    },
+  };
+}
+
 async function approve(context: BrowserContext, host: Host, started: Started) {
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
@@ -182,6 +220,52 @@ async function check(a: Postgres, b: Postgres) {
     assert.equal(await ending, "cancelled");
     assert(!savedCredentials(service));
 
+    // A cancelled sign-in whose session arrives last changes nothing.
+    const desktops = async () => {
+      const reply = await post(address, "sessions", first.actor, first.cookie);
+      return ((await reply.json()) as Session[]).filter(
+        (session) => session.device === "Snowblocks desktop on Mac",
+      );
+    };
+    const slow = await slowFirstExchange(address);
+    try {
+      await host.call("connect", { address: slow.address });
+      const early = await host.call<Started>("begin", { instance: first.instance_id });
+      const abandoned = await approve(context, host, early);
+      await abandoned.allow.click();
+      await Promise.race([
+        slow.issued,
+        delay(8000, undefined, { ref: false }).then(() => assert.fail("No session was issued")),
+      ]);
+      const outcome = host.call("finish", { attempt: early.id });
+      await host.call("cancel", { attempt: early.id });
+      const retry = await host.call<Started>("begin", { instance: first.instance_id });
+      const approved = await approve(context, host, retry);
+      await approved.allow.click();
+      await approved.page.getByText("You’re signed in").waitFor();
+      assert.equal(await host.call("finish", { attempt: retry.id }), "connected");
+      assert.equal((await desktops()).length, 2);
+      slow.release();
+      await abandoned.page.getByText("Sign-in cancelled").waitFor();
+      assert.equal(await outcome, "cancelled");
+      assert.equal(await host.status(slow.address), "signed_in");
+      host.quit();
+      host = new Host();
+      assert.equal(await host.status(slow.address), "signed_in");
+      const [current, ...others] = await desktops();
+      assert(current);
+      assert.deepEqual(others, [], "The cancelled session must end");
+      const signOut = { actor: first.actor, session_id: current.id };
+      const reply = await host.request(slow.address, "/api/sessions/revoke", signOut);
+      assert.equal(reply.status, 204);
+      assert.equal(await host.status(slow.address), "claimed");
+      assert(!savedCredentials(service));
+      await host.call("connect", { address });
+    } finally {
+      slow.release();
+      slow.close();
+    }
+
     const started = await host.call<Started>("begin", { instance: first.instance_id });
     const { page, allow } = await approve(context, host, started);
     const callback = page.waitForRequest((request) => request.url().includes("/callback"));
@@ -213,10 +297,7 @@ async function check(a: Postgres, b: Postgres) {
     assert.equal(await host.status(address), "signed_in");
 
     // Revoking from the browser ends it here and removes the credential.
-    const sessions = (await (
-      await post(address, "sessions", first.actor, first.cookie)
-    ).json()) as Session[];
-    const desktop = sessions.filter((s) => s.device === "Snowblocks desktop on Mac");
+    const desktop = await desktops();
     assert.equal(desktop.length, 1, "Only the approved sign-in may leave a session");
     const revoked = await post(
       address,
@@ -380,5 +461,5 @@ try {
 console.log(
   app
     ? "Desktop trial data removed."
-    : "Desktop sign-in passed: decline, cancel, approval, relaunch, instance isolation, revocation and cleanup.",
+    : "Desktop sign-in passed: decline, cancel, late reply, approval, relaunch, instance isolation, revocation and cleanup.",
 );

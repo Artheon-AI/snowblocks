@@ -13,6 +13,7 @@ let saved: string | null;
 let readiness: Record<string, string>;
 let answer: ((outcome: string) => void) | undefined;
 let failure: Record<string, string>;
+let opening: Promise<void> | undefined;
 
 beforeEach(() => {
   calls = [];
@@ -20,6 +21,7 @@ beforeEach(() => {
   readiness = { status: "claimed", instance_id };
   answer = undefined;
   failure = {};
+  opening = undefined;
   localStorage.clear();
   window.history.replaceState(null, "", "/");
   Object.defineProperty(globalThis, "__SNOWBLOCKS_DESKTOP__", {
@@ -35,7 +37,10 @@ beforeEach(() => {
     if (failure[command]) return Promise.reject(failure[command]);
     if (command === "connection") return { address: saved };
     if (command === "connect") return (saved = args.address!);
-    if (command === "begin_sign_in") return { id: "attempt", check: "2A8A BFA8" };
+    if (command === "begin_sign_in") {
+      const started = { id: "attempt", check: "2A8A BFA8" };
+      return opening ? opening.then(() => started) : started;
+    }
     if (command === "finish_sign_in")
       return new Promise((resolve) => {
         answer = resolve;
@@ -128,6 +133,41 @@ it("cancels, reports each failure and lets the person try again", async () => {
   await waitFor(() =>
     expect(screen.getByRole("alert").textContent).toMatch(/could not open your browser/i),
   );
+});
+
+it("ignores a cancelled sign-in that ends while the next one opens", async () => {
+  const user = userEvent.setup();
+  render(<SnowblocksApp />);
+  await user.click(await button("Sign in with your browser"));
+  await user.click(await button("Cancel"));
+  const late = answer!;
+  let opened = () => {};
+  opening = new Promise((resolve) => {
+    opened = resolve;
+  });
+  await user.click(await button("Sign in with your browser"));
+  late("failed");
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  await user.click(await button("Opening your browser…"));
+  expect(made("begin_sign_in")).toHaveLength(2);
+  expect(screen.queryByRole("alert")).toBeNull();
+  opened();
+  expect(await screen.findByText("2A8A BFA8")).toBeTruthy();
+});
+
+it("opens the workspace when cancelling came too late", async () => {
+  const user = userEvent.setup();
+  render(<SnowblocksApp />);
+  await user.click(await button("Sign in with your browser"));
+  await user.click(await button("Cancel"));
+  readiness = {
+    status: "signed_in",
+    instance_id,
+    account_id: "fbcc382d-6a48-437e-83c0-f320faf88b44",
+    username: "alex",
+  };
+  answer!("connected");
+  expect(await screen.findByText("No workspaces yet")).toBeTruthy();
 });
 
 it("keeps setup in the browser and lets the person choose another instance", async () => {

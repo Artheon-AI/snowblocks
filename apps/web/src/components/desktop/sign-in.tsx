@@ -26,42 +26,46 @@ export function BrowserSignIn({
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState("");
   const waiting = useRef<string>(undefined);
-  const mounted = useRef(false);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
+  // Cancelling, leaving and starting again each make earlier answers late.
+  const latest = useRef(0);
+  useEffect(
+    () => () => {
+      latest.current++;
       if (waiting.current) void host.cancel(waiting.current);
-    };
-  }, []);
+    },
+    [],
+  );
 
   async function start() {
     if (pending) return;
+    const own = ++latest.current;
+    const late = () => own !== latest.current;
     setPending(true);
     setFailure("");
     try {
       const started = await host.begin(instanceId);
-      if (!mounted.current) return void host.cancel(started.id);
+      if (late()) return void host.cancel(started.id);
       waiting.current = started.id;
       setAttempt(started);
       const outcome = await host.finish(started.id);
-      // Another attempt may have replaced this one.
-      if (waiting.current !== started.id) return;
-      waiting.current = undefined;
-      if (!mounted.current) return;
-      setAttempt(undefined);
+      // The session may be saved just before the person cancels.
       if (outcome === "connected") changed();
-      else setFailure(messages[outcome]);
+      if (late()) return;
+      waiting.current = undefined;
+      setAttempt(undefined);
+      if (outcome !== "connected") setFailure(messages[outcome]);
     } catch (error) {
+      if (late()) return;
       if (error === "replaced") return refresh();
       setFailure(
         error === "browser" ? browserFailure : "Could not start signing in. Select Retry.",
       );
     } finally {
-      setPending(false);
+      if (!late()) setPending(false);
     }
   }
   function cancel(id: string) {
+    latest.current++;
     waiting.current = undefined;
     setAttempt(undefined);
     setPending(false);

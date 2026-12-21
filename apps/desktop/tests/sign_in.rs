@@ -5,11 +5,15 @@
 //! A person signs in through their browser. These checks play the browser and
 //! the instance, and watch what the native host accepts, sends and keeps.
 
-use std::sync::{Arc, Mutex};
+use std::any::Any;
+use std::collections::HashMap;
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::Duration;
 
 use axum::extract::{Request, State};
 use axum::response::{IntoResponse, Response};
 use axum::{Json, Router, body::to_bytes};
+use keyring_core::api::{Credential, CredentialApi, CredentialStoreApi};
 use keyring_core::{CredentialStore, Entry, mock};
 use serde_json::{Value, json};
 use snowblocks_desktop::{Host, HostError, Outcome};
@@ -23,7 +27,11 @@ struct Instance {
     id: Mutex<String>,
     authorize_url: Mutex<Option<String>>,
     redirect: Mutex<bool>,
-    ended: Mutex<bool>,
+    /// Every exchange issues its own session, starting with TOKEN.
+    issued: Mutex<Vec<String>>,
+    ended: Mutex<Vec<String>>,
+    /// The next request for this path waits after the instance has acted on it.
+    slow: Mutex<Option<(&'static str, Arc<Gate>)>>,
     /// Path, authorization header and body of every request, in order.
     seen: Mutex<Vec<(String, Option<String>, Value)>>,
 }
@@ -33,9 +41,153 @@ impl Instance {
         let seen = self.seen.lock().expect("requests");
         seen.iter().filter(|(_, proof, _)| proof.is_some()).count()
     }
+    fn issue(&self) -> String {
+        let mut issued = self.issued.lock().expect("issued");
+        let token = match issued.len() {
+            0 => TOKEN.to_owned(),
+            earlier => format!("{TOKEN}-{}", earlier + 1),
+        };
+        issued.push(token.clone());
+        token
+    }
+    fn end_all(&self) {
+        let issued = self.issued.lock().expect("issued").clone();
+        *self.ended.lock().expect("ended") = issued;
+    }
+    /// Sessions still usable on the instance, oldest first.
+    fn live(&self) -> Vec<String> {
+        let ended = self.ended.lock().expect("ended");
+        let mut issued = self.issued.lock().expect("issued").clone();
+        issued.retain(|token| !ended.contains(token));
+        issued
+    }
+    fn delay(&self, path: &'static str) -> Arc<Gate> {
+        let gate = Arc::new(Gate::default());
+        *self.slow.lock().expect("slow") = Some((path, gate.clone()));
+        gate
+    }
     fn paths(&self) -> Vec<String> {
         let seen = self.seen.lock().expect("requests");
         seen.iter().map(|(path, ..)| path.clone()).collect()
+    }
+}
+
+/// Holds one operation until the test lets it go.
+#[derive(Default)]
+struct Gate {
+    reached: tokio::sync::Notify,
+    open: tokio::sync::Notify,
+}
+
+impl Gate {
+    async fn hold(&self) {
+        self.reached.notify_one();
+        self.open.notified().await;
+    }
+    async fn reached(&self) {
+        tokio::time::timeout(Duration::from_secs(5), self.reached.notified())
+            .await
+            .expect("the delayed operation starts");
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Step {
+    Read,
+    Write,
+    Remove,
+}
+
+#[derive(Debug, Default)]
+struct Pause {
+    /// The operation to stop once, and whether it has stopped.
+    at: Mutex<(Option<Step>, bool)>,
+    changed: Condvar,
+}
+
+impl Pause {
+    fn pass(&self, step: Step) {
+        let mut at = self.at.lock().expect("pause");
+        if at.0 != Some(step) || at.1 {
+            return;
+        }
+        at.1 = true;
+        self.changed.notify_all();
+        while at.1 {
+            at = self.changed.wait(at).expect("pause");
+        }
+    }
+    fn at(&self, step: Step) {
+        *self.at.lock().expect("pause") = (Some(step), false);
+    }
+    async fn reached(&self) {
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while !self.at.lock().expect("pause").1 {
+                tokio::time::sleep(Duration::from_millis(2)).await;
+            }
+        })
+        .await
+        .expect("the vault operation starts");
+    }
+    fn resume(&self) {
+        *self.at.lock().expect("pause") = (None, false);
+        self.changed.notify_all();
+    }
+}
+
+/// A system vault that can take its time, as when it asks to be unlocked.
+#[derive(Debug)]
+struct SlowVault(Arc<CredentialStore>, Arc<Pause>);
+
+#[derive(Debug)]
+struct SlowEntry(Entry, Arc<Pause>);
+
+impl CredentialStoreApi for SlowVault {
+    fn vendor(&self) -> String {
+        self.0.vendor()
+    }
+    fn id(&self) -> String {
+        self.0.id()
+    }
+    fn build(
+        &self,
+        service: &str,
+        user: &str,
+        modifiers: Option<&HashMap<&str, &str>>,
+    ) -> keyring_core::Result<Entry> {
+        let entry = self.0.build(service, user, modifiers)?;
+        Ok(Entry::new_with_credential(Arc::new(SlowEntry(
+            entry,
+            self.1.clone(),
+        ))))
+    }
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+}
+
+impl CredentialApi for SlowEntry {
+    fn set_secret(&self, secret: &[u8]) -> keyring_core::Result<()> {
+        self.1.pass(Step::Write);
+        self.0.set_secret(secret)
+    }
+    fn get_secret(&self) -> keyring_core::Result<Vec<u8>> {
+        let found = self.0.get_secret();
+        self.1.pass(Step::Read);
+        found
+    }
+    fn delete_credential(&self) -> keyring_core::Result<()> {
+        self.1.pass(Step::Remove);
+        self.0.delete_credential()
+    }
+    fn get_credential(&self) -> keyring_core::Result<Option<Arc<Credential>>> {
+        Ok(None)
+    }
+    fn get_specifiers(&self) -> Option<(String, String)> {
+        self.0.get_specifiers()
+    }
+    fn as_any(&self) -> &dyn Any {
+        self
     }
 }
 
@@ -47,8 +199,11 @@ async fn answer(State(instance): State<Arc<Instance>>, request: Request) -> Resp
         .map(|v| v.to_str().expect("ASCII header").to_owned());
     let bytes = to_bytes(request.into_body(), 8192).await.expect("body");
     let body = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
-    let live = proof.as_deref() == Some("Bearer synthetic-native-session")
-        && !*instance.ended.lock().expect("ended");
+    let token = proof
+        .as_deref()
+        .and_then(|proof| proof.strip_prefix("Bearer "))
+        .map(ToOwned::to_owned);
+    let live = token.as_ref().is_some_and(|t| instance.live().contains(t));
     let had_proof = proof.is_some();
     instance
         .seen
@@ -63,7 +218,7 @@ async fn answer(State(instance): State<Arc<Instance>>, request: Request) -> Resp
         )
             .into_response();
     }
-    match path.as_str() {
+    let reply = match path.as_str() {
         "/api/readiness" if live => {
             Json(json!({"status":"signed_in","instance_id":id,"account_id":OTHER,"username":"a"}))
         }
@@ -74,10 +229,13 @@ async fn answer(State(instance): State<Arc<Instance>>, request: Request) -> Resp
             Json(json!({"instance_id":id,
                 "authorize_url": url.unwrap_or("http://127.0.0.1:5173/authorize".into())}))
         }
-        "/api/client-authorization/exchange" => Json(json!({"instance_id":id,"token":TOKEN})),
+        "/api/client-authorization/exchange" => {
+            Json(json!({"instance_id":id,"token":instance.issue()}))
+        }
         "/api/sessions" => Json(json!([{"id":"mine","current":true},{"id":"b","current":false}])),
         "/api/sessions/revoke" => {
-            *instance.ended.lock().expect("ended") = true;
+            let mut ended = instance.ended.lock().expect("ended");
+            ended.extend(token);
             return (
                 axum::http::StatusCode::NO_CONTENT,
                 [("set-cookie", "gone; Max-Age=0")],
@@ -85,8 +243,17 @@ async fn answer(State(instance): State<Arc<Instance>>, request: Request) -> Resp
                 .into_response();
         }
         _ => Json(json!({})),
+    };
+    let gate = instance
+        .slow
+        .lock()
+        .expect("slow")
+        .take_if(|(slow, _)| *slow == path)
+        .map(|(_, gate)| gate);
+    if let Some(gate) = gate {
+        gate.hold().await;
     }
-    .into_response()
+    reply.into_response()
 }
 
 struct Desk {
@@ -160,6 +327,13 @@ impl Desk {
         let body: Value = serde_json::from_str(&reply.body).expect("JSON");
         body["status"].as_str().expect("status").to_owned()
     }
+    /// What this run and the next one see.
+    async fn statuses(&self) -> [String; 2] {
+        [
+            self.status(&self.host).await,
+            self.status(&self.host()).await,
+        ]
+    }
     async fn signed_in(&self) {
         let started = self.host.begin_sign_in(ID).await.expect("start");
         assert_eq!(self.back(&[]).await.0, 303);
@@ -184,6 +358,16 @@ fn host(
 }
 
 async fn desk() -> Desk {
+    desk_with(mock::Store::new().expect("store")).await
+}
+
+async fn slow_desk() -> (Arc<Desk>, Arc<Pause>) {
+    let pause = Arc::new(Pause::default());
+    let vault = SlowVault(mock::Store::new().expect("store"), pause.clone());
+    (Arc::new(desk_with(Arc::new(vault)).await), pause)
+}
+
+async fn desk_with(store: Arc<CredentialStore>) -> Desk {
     let instance = Arc::new(Instance::default());
     ID.clone_into(&mut instance.id.lock().expect("id"));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
@@ -192,7 +376,6 @@ async fn desk() -> Desk {
     let address = format!("http://{}", listener.local_addr().expect("address"));
     let router = Router::new().fallback(answer).with_state(instance.clone());
     tokio::spawn(async move { axum::serve(listener, router).await });
-    let store: Arc<CredentialStore> = mock::Store::new().expect("store");
     let dir = std::env::temp_dir().join(format!(
         "snowblocks-desktop-test-{}-{}",
         std::process::id(),
@@ -370,9 +553,8 @@ async fn ending_the_session_forgets_the_credential() {
     assert_eq!(desk.status(&desk.host()).await, "claimed");
 
     // Revoked from another device: explain once, then forget.
-    *desk.instance.ended.lock().expect("ended") = false;
     desk.signed_in().await;
-    *desk.instance.ended.lock().expect("ended") = true;
+    desk.instance.end_all();
     assert_eq!(desk.status(&desk.host).await, "session_ended");
     assert_eq!(desk.status(&desk.host()).await, "claimed");
 }
@@ -498,4 +680,154 @@ async fn addresses_must_be_loopback_or_https_and_answer_as_snowblocks() {
         Some(desk.address.as_str()),
         "a failed attempt keeps the current connection"
     );
+}
+
+/// Approve in the browser without waiting for the answer page.
+fn approve(desk: &Arc<Desk>) -> tokio::task::JoinHandle<(u16, String)> {
+    let desk = desk.clone();
+    tokio::spawn(async move { desk.back(&[]).await })
+}
+
+fn check_status(desk: &Arc<Desk>) -> tokio::task::JoinHandle<String> {
+    let desk = desk.clone();
+    tokio::spawn(async move { desk.status(&desk.host).await })
+}
+
+/// Long enough for an operation that does not wait its turn to finish.
+async fn settle() {
+    tokio::time::sleep(Duration::from_millis(100)).await;
+}
+
+#[tokio::test]
+async fn a_late_answer_to_a_cancelled_sign_in_leaves_the_next_one_alone() {
+    let desk = Arc::new(desk().await);
+    let reply = desk.instance.delay("/api/client-authorization/exchange");
+    let first = desk.host.begin_sign_in(ID).await.expect("start");
+    let approved = approve(&desk);
+    reply.reached().await;
+    desk.host.cancel_sign_in(&first.id);
+
+    // The retry does not wait for the delayed answer.
+    desk.signed_in().await;
+    assert_eq!(desk.status(&desk.host).await, "signed_in");
+    reply.open.notify_one();
+    let (_, location) = approved.await.expect("answer page");
+    assert!(location.ends_with("?result=cancelled"));
+
+    assert_eq!(desk.statuses().await, ["signed_in", "signed_in"]);
+    assert_eq!(desk.instance.live(), [format!("{TOKEN}-2")]);
+}
+
+#[tokio::test]
+async fn cancelling_while_the_vault_saves_never_activates_the_session() {
+    let (desk, vault) = slow_desk().await;
+    let started = desk.host.begin_sign_in(ID).await.expect("start");
+    vault.at(Step::Write);
+    let approved = approve(&desk);
+    vault.reached().await;
+    desk.host.cancel_sign_in(&started.id);
+    let during = check_status(&desk);
+    settle().await;
+    vault.resume();
+    let (_, location) = approved.await.expect("answer page");
+    assert!(location.ends_with("?result=cancelled"));
+    assert_eq!(during.await.expect("status"), "claimed");
+    assert_eq!(desk.statuses().await, ["claimed", "claimed"]);
+    assert_eq!(desk.instance.live(), Vec::<String>::new());
+
+    // The same cancellation keeps a session this device already had.
+    desk.signed_in().await;
+    let kept = desk.instance.live();
+    let again = desk.host.begin_sign_in(ID).await.expect("start again");
+    vault.at(Step::Write);
+    let approved = approve(&desk);
+    vault.reached().await;
+    desk.host.cancel_sign_in(&again.id);
+    vault.resume();
+    approved.await.expect("answer page");
+    assert_eq!(desk.statuses().await, ["signed_in", "signed_in"]);
+    assert_eq!(desk.instance.live(), kept);
+}
+
+#[tokio::test]
+async fn a_slow_removal_of_an_ended_session_spares_a_new_sign_in() {
+    let (desk, vault) = slow_desk().await;
+    desk.signed_in().await;
+    desk.instance.end_all();
+    vault.at(Step::Remove);
+    let ended = check_status(&desk);
+    vault.reached().await;
+    let retry = tokio::spawn({
+        let desk = desk.clone();
+        async move { desk.signed_in().await }
+    });
+    settle().await;
+    vault.resume();
+    retry.await.expect("retry");
+    assert_eq!(ended.await.expect("status"), "session_ended");
+    assert_eq!(desk.statuses().await, ["signed_in", "signed_in"]);
+}
+
+#[tokio::test]
+async fn an_ended_session_the_vault_will_not_remove_is_not_used_again() {
+    let desk = desk().await;
+    desk.signed_in().await;
+    desk.instance.end_all();
+    let entry =
+        Entry::new_in_store(&desk.store, "test", &format!("{ID}@{}", desk.address)).expect("entry");
+    let credential: &mock::Cred = entry.as_any().downcast_ref().expect("mock credential");
+    credential.set_error(keyring_core::Error::NoStorageAccess("locked".into()));
+    assert_eq!(desk.status(&desk.host).await, "session_ended");
+    assert_eq!(desk.status(&desk.host).await, "claimed");
+}
+
+#[tokio::test]
+async fn signing_in_again_ends_the_session_it_replaces() {
+    let desk = desk().await;
+    desk.signed_in().await;
+    desk.signed_in().await;
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while desk.instance.live() != [format!("{TOKEN}-2")] {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("the replaced session ends");
+    assert_eq!(desk.statuses().await, ["signed_in", "signed_in"]);
+}
+
+#[tokio::test]
+async fn a_slow_start_does_not_retire_a_newer_sign_in() {
+    let desk = Arc::new(desk().await);
+    let page = desk.instance.delay("/api/client-authorization");
+    let first = tokio::spawn({
+        let host = desk.host.clone();
+        async move { host.begin_sign_in(ID).await }
+    });
+    page.reached().await;
+    let second = desk.host.begin_sign_in(ID).await.expect("start");
+    page.open.notify_one();
+    assert!(matches!(
+        first.await.expect("first start"),
+        Err(HostError::Moved)
+    ));
+    assert_eq!(desk.opened.lock().expect("opened").len(), 1);
+    assert_eq!(desk.back(&[]).await.0, 303);
+    assert_eq!(
+        desk.host.finish_sign_in(&second.id).await,
+        Outcome::Connected
+    );
+}
+
+#[tokio::test]
+async fn a_busy_vault_entry_does_not_hold_up_another_installation() {
+    let (desk, vault) = slow_desk().await;
+    vault.at(Step::Read);
+    let waiting = check_status(&desk);
+    vault.reached().await;
+    OTHER.clone_into(&mut desk.instance.id.lock().expect("id"));
+    let other = tokio::time::timeout(Duration::from_secs(5), desk.status(&desk.host)).await;
+    vault.resume();
+    assert_eq!(other.expect("no waiting"), "claimed");
+    waiting.await.expect("status");
 }

@@ -2,13 +2,12 @@
 //! out of the webview, attaches it to requests for the chosen instance and
 //! signs in through the system browser.
 
-use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use keyring_core::{CredentialStore, Entry, Error as VaultError};
+use keyring_core::CredentialStore;
 use reqwest::{Client, Method, Response, header, redirect};
 use serde::{Deserialize, Serialize, Serializer};
 use serde_json::{Value, json};
@@ -16,6 +15,7 @@ use thiserror::Error;
 use tracing::warn;
 
 use crate::address::{Address, authorize_page};
+use crate::credentials::{Credentials, Replaced};
 use crate::sign_in::{Attempt, Outcome, Started};
 
 const TIMEOUT: Duration = Duration::from_secs(15);
@@ -79,8 +79,7 @@ pub struct Host(Arc<Inner>);
 struct Inner {
     local: Client,
     remote: Client,
-    vault: Arc<CredentialStore>,
-    service: String,
+    credentials: Credentials,
     file: PathBuf,
     open: Box<Opener>,
     state: Mutex<State>,
@@ -89,10 +88,9 @@ struct Inner {
 #[derive(Default)]
 struct State {
     address: Option<Address>,
-    /// Credentials already read in this run. None marks one the person or the
-    /// system refused to unlock, so that we ask only once.
-    known: HashMap<String, Option<Arc<str>>>,
     attempt: Option<Attempt>,
+    /// Counts sign-ins begun, so a slow start cannot retire a newer one.
+    begun: u64,
 }
 
 fn client(local: bool) -> reqwest::Result<Client> {
@@ -186,8 +184,7 @@ impl Host {
         Ok(Self(Arc::new(Inner {
             local: client(true)?,
             remote: client(false)?,
-            vault,
-            service: service.to_owned(),
+            credentials: Credentials::new(vault, service),
             file,
             open: Box::new(open),
             state: Mutex::new(state),
@@ -230,6 +227,7 @@ impl Host {
         self.save(&address);
         let mut state = self.state();
         state.attempt = None;
+        state.begun += 1;
         state.address = Some(address.clone());
         Ok(address.to_string())
     }
@@ -324,7 +322,7 @@ impl Host {
             .filter(|id| is_uuid(id))
             .map(|id| entry_name(&address, &id));
         let token = match &name {
-            Some(name) => self.credential(name).await,
+            Some(name) => self.0.credentials.read(name).await,
             None => None,
         };
         let (Some(name), Some(token)) = (name, token) else {
@@ -345,58 +343,9 @@ impl Host {
             || (path == "/api/readiness"
                 && field(&reply, "status").as_deref() == Some("session_ended"))
         {
-            self.forget(&name, &token).await;
+            self.0.credentials.forget(&name, token).await;
         }
         Ok(reply)
-    }
-
-    async fn vault<T: Send + 'static>(
-        &self,
-        name: &str,
-        run: impl FnOnce(&Entry) -> keyring_core::Result<T> + Send + 'static,
-    ) -> keyring_core::Result<T> {
-        let inner = self.0.clone();
-        let name = name.to_owned();
-        // The system may ask the person to unlock the vault.
-        tokio::task::spawn_blocking(move || {
-            run(&Entry::new_in_store(&inner.vault, &inner.service, &name)?)
-        })
-        .await
-        .unwrap_or_else(|error| Err(VaultError::PlatformFailure(Box::new(error))))
-    }
-
-    async fn credential(&self, name: &str) -> Option<Arc<str>> {
-        if let Some(known) = self.state().known.get(name) {
-            return known.clone();
-        }
-        let found = match self.vault(name, Entry::get_password).await {
-            Ok(token) => Some(token.into()),
-            Err(VaultError::NoEntry) => return None,
-            Err(_) => {
-                warn!("Could not read this device's saved session. Sign in again.");
-                None
-            }
-        };
-        self.state()
-            .known
-            .entry(name.to_owned())
-            .or_insert(found)
-            .clone()
-    }
-
-    /// Leaves a newer credential alone if someone has just signed in again.
-    async fn forget(&self, name: &str, token: &Arc<str>) {
-        {
-            let mut state = self.state();
-            if state.known.get(name).and_then(Option::as_ref) != Some(token) {
-                return;
-            }
-            state.known.remove(name);
-        }
-        match self.vault(name, Entry::delete_credential).await {
-            Ok(()) | Err(VaultError::NoEntry) => {}
-            Err(_) => warn!("Could not remove an ended session from the system vault."),
-        }
     }
 
     /// Open the instance's own sign-in page and wait for its answer on a
@@ -404,16 +353,21 @@ impl Host {
     ///
     /// # Errors
     /// Fails if the instance changed, cannot be reached or names an
-    /// unacceptable page, or the system browser cannot open.
+    /// unacceptable page, if a newer attempt or connection took over, or if
+    /// the system browser cannot open.
     pub async fn begin_sign_in(&self, instance: &str) -> Result<Started, HostError> {
-        let address = self.current()?;
+        let (address, begun) = {
+            let mut state = self.state();
+            state.begun += 1;
+            (state.address.clone().ok_or(HostError::Moved)?, state.begun)
+        };
         let page = self.sign_in_page(&address, Some(instance)).await?;
         let (attempt, listener) = Attempt::prepare(instance, &page).await?;
         let started = attempt.started();
         let url = attempt.url().to_owned();
         {
             let mut state = self.state();
-            if state.address.as_ref() != Some(&address) {
+            if state.begun != begun {
                 return Err(HostError::Moved);
             }
             state.attempt = Some(attempt);
@@ -480,7 +434,8 @@ impl Host {
         self.launch(&url)
     }
 
-    /// Dropping the attempt closes its listener.
+    /// Dropping the attempt closes its listener. A session already saved for
+    /// it stays, and a `finish_sign_in` already waiting reports it as connected.
     pub fn cancel_sign_in(&self, id: &str) {
         let mut state = self.state();
         if state.attempt.as_ref().is_some_and(|a| a.is(id)) {
@@ -535,36 +490,35 @@ impl Host {
         let Some(token) = token.map(Arc::<str>::from) else {
             return Outcome::Failed;
         };
-        let name = entry_name(address, instance);
-        let secret = token.clone();
-        let saved = self
-            .vault(&name, move |entry| entry.set_password(&secret))
-            .await
-            .is_ok();
         // Cancellation may arrive while the instance or the vault is busy.
-        let waiting = {
-            let mut state = self.state();
-            let waiting = state.attempt.as_ref().is_some_and(|a| a.is(id));
-            if saved {
-                state.known.insert(name.clone(), Some(token.clone()));
+        let host = self.clone();
+        let attempt = id.to_owned();
+        let replaced = self
+            .0
+            .credentials
+            .replace(&entry_name(address, instance), token.clone(), move || {
+                host.is_waiting(&attempt)
+            })
+            .await;
+        let outcome = match replaced {
+            Replaced::Done(earlier) => {
+                if let Some(earlier) = earlier.filter(|earlier| *earlier != token) {
+                    let (host, address) = (self.clone(), address.clone());
+                    let instance = instance.to_owned();
+                    tokio::spawn(async move {
+                        host.end_session(&address, &instance, &earlier).await;
+                    });
+                }
+                return Outcome::Connected;
             }
-            waiting
+            Replaced::Refused if self.is_waiting(id) => Outcome::Storage,
+            Replaced::Refused | Replaced::Unwanted => Outcome::Cancelled,
         };
-        if saved && waiting {
-            return Outcome::Connected;
-        }
-        if saved {
-            self.forget(&name, &token).await;
-        }
         self.end_session(address, instance, &token).await;
-        if waiting {
-            Outcome::Storage
-        } else {
-            Outcome::Cancelled
-        }
+        outcome
     }
 
-    /// End a session this device was issued but did not keep.
+    /// End a session this device was issued but does not use.
     async fn end_session(&self, address: &Address, instance: &str, token: &str) {
         let post = |path: &'static str, body: Value| {
             self.send(
@@ -580,10 +534,11 @@ impl Host {
             )
         };
         let ended = async {
-            let account = field(
-                &post("/api/readiness", Value::Null).await.ok()?,
-                "account_id",
-            )?;
+            let readiness = post("/api/readiness", Value::Null).await.ok()?;
+            if field(&readiness, "status").as_deref() == Some("session_ended") {
+                return Some(());
+            }
+            let account = field(&readiness, "account_id")?;
             let actor = json!({ "instance_id": instance, "account_id": account });
             let sessions = post("/api/sessions", actor.clone()).await.ok()?;
             let sessions: Vec<Value> = serde_json::from_str(&sessions.body).ok()?;

@@ -1,6 +1,7 @@
 mod address;
 mod commands;
 mod config;
+mod credentials;
 mod host;
 mod sign_in;
 

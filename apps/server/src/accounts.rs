@@ -26,7 +26,7 @@ pub(super) fn digest(secret: &str) -> Vec<u8> {
 /// # Errors
 /// Fails if setup has closed, the database is unavailable or the file cannot be created.
 pub async fn issue_setup_code(config: &ServerConfig, path: &Path) -> Result<()> {
-    let instance = Instance::open(config.database_socket.as_deref())
+    let db = crate::instance::operator(config.database_socket.as_deref())
         .await
         .context("Check the local database socket and migration history")?;
     let code = secret()?;
@@ -35,8 +35,7 @@ pub async fn issue_setup_code(config: &ServerConfig, path: &Path) -> Result<()> 
         .create_new(true)
         .mode(0o600)
         .open(path)?;
-    let issued = instance
-        .db()
+    let issued = db
         .execute(
             "UPDATE installation SET setup_code_hash = $1,
                 setup_expires_at = clock_timestamp() + interval '10 minutes' WHERE NOT claimed",
@@ -253,10 +252,9 @@ pub async fn recover_admin(config: &ServerConfig, username: &str, password: Stri
         valid_password(&password),
         "Use 15–256 characters with at least one non-space character"
     );
-    let mut db = Instance::open(config.database_socket.as_deref())
+    let mut db = crate::instance::operator(config.database_socket.as_deref())
         .await
-        .context("Check the local database socket and migration history")?
-        .into_client()?;
+        .context("Check the local database socket and migration history")?;
     let hash = hash_password(password).await?;
     let txn = db.transaction().await?;
     let admin = txn.query_opt(

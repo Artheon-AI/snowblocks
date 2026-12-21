@@ -41,7 +41,11 @@ function issueCode(database: Postgres, name: string) {
 }
 
 const servers = new Set<ReturnType<typeof spawn>>();
-async function launch(database: Postgres, port = 0, afterSpawn?: (url: string) => Promise<void>) {
+async function launch(
+  database: Pick<Postgres, "socket">,
+  port = 0,
+  afterSpawn?: (url: string) => Promise<void>,
+) {
   const apiPort = port || (await freePort());
   const url = `http://127.0.0.1:${apiPort}`;
   const child = spawn(binary, [], {
@@ -264,7 +268,9 @@ async function claimThroughApi(database: Postgres, other: string) {
   assert.deepEqual(await interrupted.json(), { error: "unavailable" });
   assert.equal(await identity(running.url), instance_id);
   database.sql("ALTER TABLE sessions DROP CONSTRAINT interrupt_claim");
-  const results = await Promise.all([submit(), submit()]);
+  const peer = await launch(database);
+  const results = await Promise.all([submit(), claim(peer.url, request)]);
+  await peer.stop();
   assert.deepEqual(
     results.map((r) => r.status).sort((a, b) => a - b),
     [204, 409],
@@ -522,6 +528,23 @@ async function setupBusinesses(database: Postgres) {
   for (const field of ["account_id", "instance_id"]) {
     assert.equal((await create({ actor: { ...actor, [field]: crypto.randomUUID() } })).status, 401);
   }
+  database.sql(`CREATE FUNCTION stall_creation() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN PERFORM pg_sleep(20); RETURN NEW; END $$;
+    CREATE TRIGGER stalled BEFORE INSERT ON workspaces FOR EACH ROW EXECUTE FUNCTION stall_creation()`);
+  const blocked = create();
+  for (
+    let i = 0;
+    !database.sql(
+      "SELECT 1 FROM pg_stat_activity WHERE application_name='snowblocks-server' AND wait_event='PgSleep'",
+    );
+    i++
+  ) {
+    assert(i < 100, "Creation never reached the blocked statement");
+    await delay(30);
+  }
+  assert.equal((await fetch(running.url + "/api/readiness")).status, 200);
+  assert.equal((await blocked).status, 503);
+  database.sql("DROP TRIGGER stalled ON workspaces");
   database.sql("ALTER TABLE memberships ADD CONSTRAINT interrupt_owner CHECK(false)");
   assert.equal((await create()).status, 503);
   assert.deepEqual(await (await post(running.url, "workspaces", actor, cookie)).json(), {
@@ -1221,6 +1244,13 @@ try {
   a.stop();
   assert.equal((await fetch(recovered.url + "/api/readiness")).status, 503);
 
+  a.start();
+  assert.equal(await identity(recovered.url), "4a55d667-2648-4295-a0c9-c87edd1b7680");
+  a.reset();
+  const next = await launch(a);
+  await identity(next.url);
+  assert.equal((await fetch(recovered.url + "/api/readiness")).status, 503);
+  await next.stop();
   await recovered.stop();
   a.reset();
   await migrateAccount(a);
@@ -1250,6 +1280,20 @@ try {
   const mismatch = await fetch(incompatible.url + "/api/readiness");
   assert.equal(mismatch.status, 503);
   assert.deepEqual(await mismatch.json(), { status: "needs_attention" });
+  assert.match(incompatible.logs(), /migration history mismatch/);
+  b.sql("INSERT INTO schema_migrations VALUES(1000,'newer')");
+  for (const [socket, reason] of [
+    [b.socket, /newer schema/],
+    [b.socket + "/missing", /connection failed/],
+    ["relative", /absolute path/],
+  ] as const) {
+    const broken = await launch({ socket });
+    assert.deepEqual(await (await fetch(broken.url + "/api/readiness")).json(), {
+      status: "needs_attention",
+    });
+    assert.match(broken.logs(), reason);
+    await broken.stop();
+  }
 } finally {
   await Promise.all([...servers].map(stop));
   await browser?.close();

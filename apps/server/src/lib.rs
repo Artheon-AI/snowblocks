@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use axum::Router;
 use axum::extract::{MatchedPath, Request};
 use axum::middleware::{self, Next};
-use axum::response::Response;
+use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use http::{Method, header};
 use thiserror::Error;
@@ -88,7 +88,19 @@ async fn trace_request(request: Request, next: Next) -> Response {
         .get::<MatchedPath>()
         .map(MatchedPath::as_str);
     let span = tracing::info_span!("request", id, method = %request.method(), route);
-    let mut response = next.run(request).instrument(span.clone()).await;
+    let mut response = tokio::time::timeout(
+        std::time::Duration::from_secs(12),
+        next.run(request).instrument(span.clone()),
+    )
+    .await
+    .unwrap_or_else(|_| {
+        tracing::error!(parent:&span,"Request timed out");
+        (
+            [(header::CACHE_CONTROL, "no-store")],
+            sessions::Failure::Unavailable,
+        )
+            .into_response()
+    });
     response.headers_mut().insert("x-request-id", id.into());
     let status = response.status();
     if status.is_server_error() {
@@ -100,7 +112,7 @@ async fn trace_request(request: Request, next: Next) -> Response {
 }
 
 /// Builds the Axum router with structured request tracing and explicit origin policy.
-pub async fn router(config: &ServerConfig) -> Router {
+pub fn router(config: &ServerConfig) -> Router {
     let instance = instance::Database::start(config.database_socket.clone());
     let cors = CorsLayer::new()
         .allow_origin(AllowOrigin::list(config.allowed_origins.clone()))
@@ -165,6 +177,6 @@ pub async fn bind(config: &ServerConfig) -> Result<BoundServer, BindError> {
     Ok(BoundServer {
         listener,
         local_addr,
-        router: router(config).await,
+        router: router(config),
     })
 }

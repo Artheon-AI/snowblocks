@@ -1,10 +1,11 @@
 // PROTOTYPE ONLY. Dragging in the rail, by pointer.
 //
-// A press that travels a few pixels lifts the tile: a copy follows the pointer and the tile
-// itself dims to mark its slot. As the pointer moves, the other tiles part and the slot slides to
-// where the tile would land. Over the middle of a tile it may join, that tile swells instead. On
-// release the copy settles into the slot. Let go away from the rail, or press Escape, and
-// everything returns to where it was.
+// The rail stays as it is while a tile is dragged, the way Discord's does. A press that travels a
+// few pixels lifts a copy of the tile, which follows the pointer, and the tile itself dims in its
+// place. One line in the gap between two tiles marks where the tile would land. Over the middle of
+// a tile it may join, that tile takes a ring instead, and over an open folder its tray does. On
+// release the tiles change place once and the copy settles into its new slot. Let go away from
+// the rail, or press Escape, and the copy returns to where it came from.
 //
 // Nothing here is the browser's own drag and drop. That draws its own ghost, cannot be animated,
 // and is cancelled when the dragged element is redrawn, which is what the first drag used to do.
@@ -26,21 +27,35 @@ import type { Drop } from "./rail-model";
 const SLOP = 5;
 /** How close to the rail's top or foot the pointer starts to scroll it. */
 const EDGE = 44;
-const SETTLE = { duration: 220, easing: "cubic-bezier(0.23, 1, 0.32, 1)" };
+/** The space between two tiles. The line sits in the middle of it. */
+const GAP = 8;
+const SETTLE = { duration: 180, easing: "cubic-bezier(0.23, 1, 0.32, 1)" };
 const SLIDE = "rail-slide";
 
 type Dnd = {
   dragging: string | null;
   /** The tile the dragged one would join, if it is over one. */
   into: string | null;
+  /** The open folder the dragged tile would land in. */
+  tray: string | null;
   press: (id: string, event: ReactPointerEvent<HTMLElement>) => void;
 };
-const DndContext = createContext<Dnd>({ dragging: null, into: null, press: () => undefined });
+const DndContext = createContext<Dnd>({
+  dragging: null,
+  into: null,
+  tray: null,
+  press: () => undefined,
+});
 export const DndProvider = DndContext.Provider;
 
 /** Whether anything in the rail is being dragged. */
 export function useDragging(): boolean {
   return useContext(DndContext).dragging !== null;
+}
+
+/** Whether the dragged tile would land in this open folder. */
+export function useReceiving(folder: string): boolean {
+  return useContext(DndContext).tray === folder;
 }
 
 /** What makes a tile something to drag and something to drop on. `into` allows "drop onto". */
@@ -66,13 +81,21 @@ type Session = {
   source: HTMLElement;
   /** The copy under the pointer, once the press has become a drag. */
   ghost: HTMLElement | null;
+  /**
+   * The line that marks where the tile would land. Like the copy it is drawn straight onto the
+   * window, so it keeps exact step with a rail that scrolls under it and the list's faded edges
+   * do not fade it.
+   */
+  mark: HTMLElement | null;
   /** What a release would do now. */
   over: Drop | null;
-  /** The last place between tiles the pointer chose. The slot is drawn there. */
-  slot: Drop | null;
+  /** How far down the window the line is drawn now, if it is. */
+  line: number | null;
   frame: number;
 };
-type Landing = { ghost: HTMLElement; id: string };
+/** What a release would do, and how it is shown: a line at a height, or a lit folder tray. */
+type Aim = { drop: Drop; line: number | null; tray: string | null };
+type Landing = { ghost: HTMLElement; mark: HTMLElement | null; id: string };
 
 const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const tileOf = (box: HTMLElement, id: string) =>
@@ -129,44 +152,38 @@ function swallowClick() {
 }
 
 /**
- * The rail's drag. Give it the arrangement and how a drop changes one; it gives back the
- * arrangement to draw, which while dragging already shows the tile in the slot it would take.
+ * The rail's drag. Nothing in the rail moves until a tile is dropped: give this the arrangement
+ * on screen, so it can slide the tiles to their new places when a drop changes it.
  */
-export function useRailDrag<T>({
+export function useRailDrag({
   scroller,
   entries,
-  arrange,
+  moves,
   onDrop,
 }: {
   /** The element that scrolls and holds every tile. */
   scroller: RefObject<HTMLDivElement | null>;
-  entries: T;
-  arrange: (entries: T, dragged: string, to: Drop) => T;
+  /** The arrangement on screen. */
+  entries: unknown;
+  /** Whether a drop there would change the arrangement. A drop that would not shows no mark. */
+  moves: (dragged: string, to: Drop) => boolean;
   onDrop: (dragged: string, to: Drop) => void;
-}): { dnd: Dnd; shown: T } {
+}): Dnd {
   const [dragging, setDragging] = useState<string | null>(null);
   const [into, setInto] = useState<string | null>(null);
-  // The slot belongs to the arrangement it was chosen in. Once a drop changes the arrangement
-  // the slot is void, without anything having to clear it in the same instant.
-  const [slot, setSlot] = useState<{ drop: Drop; base: T } | null>(null);
+  const [tray, setTray] = useState<string | null>(null);
   const session = useRef<Session | null>(null);
   /** Set just before the rail is rearranged: where things stood, and a copy to settle after. */
-  const pending = useRef<{ was: Map<string, DOMRect>; land?: Landing } | null>(null);
+  const pending = useRef<{ was: Map<string, DOMRect>; land: Landing } | null>(null);
   const busy = useRef(false);
-  const live = useRef({ entries, onDrop });
+  const live = useRef({ moves, onDrop });
   useLayoutEffect(() => {
-    live.current = { entries, onDrop };
-  }, [entries, onDrop]);
-
-  const shown = useMemo(
-    () =>
-      dragging !== null && slot?.base === entries ? arrange(entries, dragging, slot.drop) : entries,
-    [arrange, dragging, entries, slot],
-  );
+    live.current = { moves, onDrop };
+  }, [moves, onDrop]);
 
   const control = useMemo(() => {
-    /** What the pointer is over: the nearest tile, and which part of it. */
-    const target = (s: Session): Drop | null => {
+    /** What a release would do with the pointer where it is, and how to show it. */
+    const target = (s: Session): Aim | null => {
       const box = scroller.current;
       if (!box) return null;
       const view = box.getBoundingClientRect();
@@ -185,35 +202,85 @@ export function useRailDrag<T>({
       }
       if (!best) return null;
       const id = best.tile.dataset.drag ?? "";
-      // Over its own slot, or inside the folder being dragged, the slot stays where it is.
-      if (id === s.id) return s.slot;
-      if (folder && best.tile.closest(`[data-folder="${CSS.escape(s.id)}"]`)) return s.slot;
-      const y = (s.y - best.box.top) / best.box.height;
-      const zone: Drop["zone"] =
-        best.tile.dataset.into !== undefined && !folder && y > 0.28 && y < 0.72
-          ? "into"
-          : y < 0.5
-            ? "before"
-            : "after";
-      return { target: id, zone };
+      const rect = best.box;
+      const at = (s.y - rect.top) / rect.height;
+      const above = (edge: number) => edge - GAP / 2;
+      const below = (edge: number) => edge + GAP / 2;
+
+      const open = best.tile.closest<HTMLElement>("[data-folder]");
+      if (open) {
+        const home = open.dataset.folder ?? "";
+        if (home === s.id) return null;
+        const edge = open.getBoundingClientRect();
+        // A folder goes beside another folder, and so does a block held past a folder's foot.
+        if (folder || s.y > edge.bottom) {
+          const before = folder && s.y < (edge.top + edge.bottom) / 2;
+          return {
+            drop: { target: home, zone: before ? "before" : "after" },
+            line: before ? above(edge.top) : below(edge.bottom),
+            tray: null,
+          };
+        }
+        // The folder's own tile: its top edge is the place above the folder, the rest of it is
+        // the folder.
+        if (id === home)
+          return at < 0.28
+            ? { drop: { target: home, zone: "before" }, line: above(edge.top), tray: null }
+            : { drop: { target: home, zone: "into" }, line: null, tray: home };
+        if (id === s.id) return null;
+        if (at < 0.5)
+          return { drop: { target: id, zone: "before" }, line: above(rect.top), tray: home };
+        // After the last block the line keeps inside the tray.
+        const last = [...open.querySelectorAll("[data-drag]")].at(-1) === best.tile;
+        return {
+          drop: { target: id, zone: "after" },
+          line: last ? rect.bottom + 2 : below(rect.bottom),
+          tray: home,
+        };
+      }
+
+      if (id === s.id) return null;
+      if (best.tile.dataset.into !== undefined && !folder && at > 0.28 && at < 0.72)
+        return { drop: { target: id, zone: "into" }, line: null, tray: null };
+      return at < 0.5
+        ? { drop: { target: id, zone: "before" }, line: above(rect.top), tray: null }
+        : { drop: { target: id, zone: "after" }, line: below(rect.bottom), tray: null };
     };
 
-    const aim = (s: Session) => {
+    /** Work out what a release would do and show it. `scrolling` is the rail moving, not the pointer. */
+    const aim = (s: Session, scrolling = false) => {
       const box = scroller.current;
-      const next = target(s);
-      if (sameDrop(next, s.over)) return;
-      s.over = next;
-      setInto(next?.zone === "into" ? next.target : null);
-      // Over a tile it may join, the slot keeps its place, so nothing shifts under the pointer.
-      if (next?.zone === "into" || sameDrop(next, s.slot)) return;
-      s.slot = next;
-      if (box) pending.current = { was: stand(box) };
-      setSlot(next ? { drop: next, base: live.current.entries } : null);
+      let next = target(s);
+      if (next && !live.current.moves(s.id, next.drop)) next = null;
+      const drop = next?.drop ?? null;
+      const moved = !sameDrop(drop, s.over);
+      s.over = drop;
+      if (moved) {
+        setInto(next?.drop.zone === "into" && next.tray === null ? next.drop.target : null);
+        setTray(next?.tray ?? null);
+      }
+      // A line that would fall outside the list's window is not drawn.
+      const view = box?.getBoundingClientRect();
+      const y =
+        view && next?.line != null && next.line >= view.top && next.line <= view.bottom
+          ? next.line
+          : null;
+      const mark = s.mark;
+      if (!mark || y === s.line) return;
+      // It glides from one gap to the next. It does not glide in from nowhere, and it keeps
+      // exact step with a rail that scrolls under it.
+      mark.toggleAttribute("data-glide", moved && !scrolling && s.line !== null && y !== null);
+      mark.toggleAttribute("data-on", y !== null);
+      if (y !== null) mark.style.transform = `translate3d(0, ${String(y)}px, 0)`;
+      s.line = y;
     };
 
     const follow = (s: Session) => {
       if (!s.ghost) return;
       s.ghost.style.transform = `translate3d(${String(s.x - s.startX)}px, ${String(s.y - s.startY)}px, 0)`;
+    };
+    const scrolled = () => {
+      if (session.current?.ghost) aim(session.current, true);
     };
 
     /** The press has become a drag: make the copy and lift it. */
@@ -238,13 +305,24 @@ export function useRailDrag<T>({
       copy.tabIndex = -1;
       plate.append(copy);
       ghost.append(plate);
-      document.body.append(ghost);
+      const mark = document.createElement("div");
+      mark.className = "rail-line";
+      mark.setAttribute("aria-hidden", "true");
+      const view = scroller.current?.getBoundingClientRect();
+      if (view)
+        Object.assign(mark.style, {
+          left: `${String(view.left + GAP)}px`,
+          width: `${String(view.width - GAP * 2)}px`,
+        });
+      document.body.append(mark, ghost);
       s.ghost = ghost;
+      s.mark = mark;
       // One frame at rest, so the lift is a movement and not a state.
       requestAnimationFrame(() => {
         ghost.dataset.up = "";
       });
       document.documentElement.classList.add("rail-dragging");
+      scroller.current?.addEventListener("scroll", scrolled, { passive: true });
       setDragging(s.id);
 
       // Near the top or the foot, the rail scrolls under the pointer.
@@ -266,7 +344,7 @@ export function useRailDrag<T>({
           if (speed !== 0) {
             const before = box.scrollTop;
             box.scrollTop += speed;
-            if (box.scrollTop !== before) aim(s);
+            if (box.scrollTop !== before) aim(s, true);
           }
         }
         s.frame = requestAnimationFrame(tick);
@@ -292,22 +370,25 @@ export function useRailDrag<T>({
       aim(s);
     };
 
-    /** Send the copy to `home`, where its tile will rest, then let the tile take over. */
-    const land = ({ ghost }: Landing, home: DOMRect | undefined) => {
+    /** Send the copy to `home`, where its tile rests, then let the tile take over. */
+    const land = ({ ghost, mark }: Landing, home: DOMRect | undefined) => {
       const done = () => {
         setDragging(null);
-        setSlot(null);
         busy.current = false;
+      };
+      const clear = () => {
+        ghost.remove();
+        mark?.remove();
       };
       if (!home || calm()) {
         done();
-        ghost.remove();
+        clear();
         return;
       }
       const finish = () => {
         // In one step, so the tile is whole again in the frame the copy goes.
         flushSync(done);
-        ghost.remove();
+        clear();
       };
       const x = home.left - Number.parseFloat(ghost.style.left);
       const y = home.top - Number.parseFloat(ghost.style.top);
@@ -323,18 +404,18 @@ export function useRailDrag<T>({
         .finished.then(finish, finish);
     };
 
-    /** After the rail is redrawn: slide what moved, and settle the copy if there is one. */
+    /** After a release: slide what changed place, and settle the copy on its tile. */
     const settle = () => {
       const box = scroller.current;
       const change = pending.current;
       pending.current = null;
-      if (!change || !box) return;
-      const landing = change.land;
+      if (!change) return;
       let home: DOMRect | undefined;
-      slide(box, change.was, () => {
-        if (landing) home = tileOf(box, landing.id)?.getBoundingClientRect();
-      });
-      if (landing) land(landing, home);
+      if (box)
+        slide(box, change.was, () => {
+          home = tileOf(box, change.land.id)?.getBoundingClientRect();
+        });
+      land(change.land, home);
     };
 
     const stop = () => {
@@ -343,6 +424,7 @@ export function useRailDrag<T>({
       window.removeEventListener("pointercancel", cancel);
       window.removeEventListener("keydown", key, true);
       window.removeEventListener("blur", cancel);
+      scroller.current?.removeEventListener("scroll", scrolled);
     };
 
     const end = (commit: boolean) => {
@@ -358,17 +440,20 @@ export function useRailDrag<T>({
       busy.current = true;
       const box = scroller.current;
       const to = commit ? s.over : null;
-      const landing = { ghost, id: s.id };
-      if (box) pending.current = { was: stand(box), land: landing };
+      // The line fades where it is while the copy settles.
+      s.mark?.removeAttribute("data-on");
+      pending.current = {
+        was: box ? stand(box) : new Map(),
+        land: { ghost, mark: s.mark, id: s.id },
+      };
       flushSync(() => {
         setInto(null);
+        setTray(null);
         if (to) live.current.onDrop(s.id, to);
-        else setSlot(null);
       });
       // A release that changes nothing redraws nothing, so the copy is still to be settled.
       window.setTimeout(() => {
-        if (pending.current?.land?.ghost === ghost) settle();
-        else if (!box) land(landing, undefined);
+        if (pending.current?.land.ghost === ghost) settle();
       }, 0);
     };
     const release = () => end(true);
@@ -392,8 +477,9 @@ export function useRailDrag<T>({
         y: event.clientY,
         source: event.currentTarget,
         ghost: null,
+        mark: null,
         over: null,
-        slot: null,
+        line: null,
         frame: 0,
       };
       window.addEventListener("pointermove", move);
@@ -406,14 +492,13 @@ export function useRailDrag<T>({
     return { press, settle };
   }, [scroller]);
 
-  // Runs when the arrangement on screen has changed: the slot moved, or a drop landed.
+  // Runs when a drop has changed the arrangement on screen.
   useLayoutEffect(() => {
     control.settle();
-  }, [shown, control]);
+  }, [entries, control]);
 
-  const dnd = useMemo<Dnd>(
-    () => ({ dragging, into, press: control.press }),
-    [dragging, into, control],
+  return useMemo<Dnd>(
+    () => ({ dragging, into, tray, press: control.press }),
+    [dragging, into, tray, control],
   );
-  return { dnd, shown };
 }

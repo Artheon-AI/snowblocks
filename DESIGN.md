@@ -317,7 +317,7 @@ A tab is 28px tall with a 5px corner and holds an icon, a name and a close butto
 
 A 40px square with a 6px corner, filled with one paint under a white glyph. It has a faint lit top edge and a shaded foot, like matte paint, and no gloss. The open block has a 2px ring of the window's colour and then a ring of ink. Under the pointer it brightens by 7%. A count sits on the lower right corner. A dot at the rail's edge marks a block with something unread, and a taller bar marks the open one.
 
-Blocks are reordered by dragging. A copy of the tile lifts under the pointer and the tile itself dims to 32% to mark its slot. The other tiles slide aside as the slot moves to where the tile would land. Over the middle of another block, that block grows to 110% inside a ring of the attention colour, and a release there makes a folder of the two. A release away from the rail, or Escape, puts everything back.
+Blocks are reordered by dragging, the way Discord reorders servers. The rail holds still while a block is dragged. A copy of the tile follows the pointer and the tile itself dims to 40% in its place. A 3px line of the attention colour, drawn in the gap between two tiles, marks where the block would land. The line is 56px wide, wider than a tile, so it shows either side of the copy held over it. Over the middle of another block, that block takes a ring of the attention colour and no line is drawn, and a release there makes a folder of the two. An open folder that would take the block shows a thin ring of the same colour around its tray. Where a release would change nothing, nothing is marked. On release the tiles change place once. A release away from the rail, or Escape, sends the copy back.
 
 ### Buttons
 
@@ -359,9 +359,9 @@ A menu is a popover with 7px corners and 4px padding. Its rows match list rows. 
 - A window or side sheet arrives in 200ms.
 - Anything leaves in 80ms.
 - A change is marked once with a wash that fades over 1200ms.
-- A dragged block lifts in 150ms to 106% over a shadow. Blocks that make room for it, and the block settling on release, take 220ms.
+- A dragged block lifts in 150ms to 104% over a shadow, let through to 90%. The line that marks its place fades in over 100ms and takes 100ms to glide from one gap to the next. On release the tiles that change place, and the copy settling, take 180ms. Nothing else moves during a drag.
 - Arriving uses `cubic-bezier(0.23, 1, 0.32, 1)`.
-- With reduced motion set, every movement becomes a short fade and the press becomes a change of brightness. A dragged block still follows the pointer, and the others change place at once.
+- With reduced motion set, every movement becomes a short fade and the press becomes a change of brightness. A dragged block still follows the pointer, the line jumps from gap to gap, and the tiles change place at once.
 
 ### Focus
 

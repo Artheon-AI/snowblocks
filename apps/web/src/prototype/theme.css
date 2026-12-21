@@ -827,19 +827,54 @@ html.proto-doc .tile-rail[data-on] {
 }
 
 /* ---- Dragging in the rail (shells/rail-drag.tsx).
- * A lifted tile dims to mark the slot it would take. It is whole again the instant the copy
- * under the pointer has settled on it, so the swap from copy to tile is never seen. */
+ * The rail holds still while a tile is dragged. The tile dims in its place, a copy of it follows
+ * the pointer, and one line in the gap between two tiles marks where it would land. The tile is
+ * whole again the instant the copy has settled on it, so the swap from copy to tile is never
+ * seen. */
 html.proto-doc [data-drag][data-lifted] {
-  opacity: 0.32;
+  opacity: 0.4;
   transition: opacity var(--dur-fast) linear;
 }
-/* A tile the dragged one may join. */
-html.proto-doc [data-drag][data-drop-into] {
-  transform: scale(1.1);
-  outline: 2px solid var(--acc);
+/* The line: wider than a tile, so it shows either side of the copy held over it. */
+html.proto-doc .rail-line {
+  position: fixed;
+  top: -1.5px;
+  z-index: 99;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--acc);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-instant) linear;
+}
+html.proto-doc .rail-line[data-on] {
+  opacity: 1;
+}
+html.proto-doc .rail-line[data-glide] {
+  transition:
+    opacity var(--dur-instant) linear,
+    transform var(--dur-instant) var(--ease-enter);
+}
+/* A tile the dragged one may join, and the tray of an open folder it would land in. */
+html.proto-doc.rail-dragging [data-drag] {
+  outline: 2px solid transparent;
+  outline-offset: 0;
+  transition:
+    transform var(--dur-fast) var(--ease-enter),
+    outline-color var(--dur-fast) linear,
+    outline-offset var(--dur-fast) var(--ease-enter);
+}
+html.proto-doc.rail-dragging [data-drag][data-drop-into] {
+  outline-color: var(--acc);
   outline-offset: 2px;
 }
-/* The copy under the pointer: a little larger than the tile, with a shadow under it. */
+html.proto-doc .rail-tray {
+  transition: box-shadow var(--dur-fast) linear;
+}
+html.proto-doc .rail-tray[data-receiving] {
+  box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--acc) 60%, transparent);
+}
+/* The copy under the pointer. It is let through a little, so the line reads under it too. */
 html.proto-doc .rail-ghost {
   position: fixed;
   z-index: 100;
@@ -849,10 +884,12 @@ html.proto-doc .rail-ghost > div {
   border-radius: var(--r-tile);
   transition:
     transform var(--dur-fast) var(--ease-enter),
+    opacity var(--dur-fast) linear,
     box-shadow var(--dur-fast) var(--ease-enter);
 }
 html.proto-doc .rail-ghost[data-up] > div {
-  transform: scale(1.06);
+  transform: scale(1.04);
+  opacity: 0.9;
   box-shadow: var(--sh-lift);
 }
 html.proto-doc.rail-dragging,
@@ -866,8 +903,10 @@ html.proto-doc.rail-dragging [data-flip] {
 }
 @media (prefers-reduced-motion: reduce) {
   html.proto-doc [data-drag],
+  html.proto-doc .rail-line,
+  html.proto-doc .rail-tray,
   html.proto-doc .rail-ghost > div {
-    transition: none;
+    transition: none !important;
   }
 }
 

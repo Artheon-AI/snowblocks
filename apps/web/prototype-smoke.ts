@@ -306,24 +306,49 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
     ],
   },
   {
-    name: "a block lifts on the first drag, the others make room, and Escape puts it back",
+    name: "a dragged block leaves the rail still, a line marks where it would land, and Escape puts it back",
     query: "at=home",
     steps: [
       async (page) => {
+        const before = await railOrder(page);
+        const above = before[before.indexOf("booking") - 1];
         const tile = await page.$('[data-block="booking"]');
         const box = await tile?.boundingBox();
-        if (!tile || !box) throw new Error("No tile for booking");
-        const before = await railOrder(page);
+        if (!tile || !box || !above) throw new Error("No tile for booking with one above it");
+        // Where every tile stands. The pressed tile gives a little under the pointer, so it is
+        // counted for its turn in the order and not for its edge.
+        const places = () =>
+          page.$$eval('nav[aria-label="Blocks"] [data-block]', (tiles) =>
+            tiles
+              .map((each) => {
+                const id = each.getAttribute("data-block") ?? "";
+                return id === "booking"
+                  ? id
+                  : `${id} ${String(Math.round(each.getBoundingClientRect().top))}`;
+              })
+              .join(", "),
+          );
+        const stood = await places();
         await page.mouse.move(box.x + 20, box.y + 20);
         await page.mouse.down();
-        await page.mouse.move(box.x + 24, box.y - 70, { steps: 6 });
+        // To the top edge of the tile above: a release here would put Booking before it.
+        await page.mouse.move(box.x + 24, box.y - 46, { steps: 6 });
         // A tile that is redrawn when its drag starts drops the drag. That was the first-drag bug.
         if (!(await tile.evaluate((element) => element.isConnected)))
           throw new Error("The tile was redrawn when its drag started");
         await page.locator(".rail-ghost").waitFor({ timeout: 2000 });
-        const during = await railOrder(page);
-        if (during.indexOf("booking") >= before.indexOf("booking"))
-          throw new Error(`The slot did not follow the pointer: ${during.join(", ")}`);
+        const line = page.locator(".rail-line[data-on]");
+        await line.waitFor({ timeout: 2000 });
+        // Nothing in the rail moves until the block is dropped. Only the line shows the place.
+        const during = await places();
+        if (during !== stood)
+          throw new Error(`The rail moved while a block was dragged: ${during}`);
+        const mark = await line.boundingBox();
+        const target = await page.locator(`[data-block="${above}"]`).boundingBox();
+        if (!mark || !target || Math.abs(mark.y + mark.height / 2 - (target.y - 4)) > 1.5)
+          throw new Error(`The line is not in the gap above ${above}`);
+        if (mark.width <= box.width)
+          throw new Error("The line is no wider than a tile, so the dragged tile hides it");
         await page.keyboard.press("Escape");
         await page.mouse.up();
         await page.locator(".rail-ghost").waitFor({ state: "detached", timeout: 2000 });
@@ -332,6 +357,8 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
           throw new Error(`Escape did not put the block back: ${after.join(", ")}`);
         if ((await page.locator("[data-lifted]").count()) > 0)
           throw new Error("The block stayed dimmed after the drag ended");
+        if ((await page.locator(".rail-line").count()) > 0)
+          throw new Error("The line stayed after the drag ended");
       },
     ],
   },

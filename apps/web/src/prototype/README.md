@@ -22,7 +22,7 @@ Station takes its look from a polar research station: matte steel, off-white and
 
 ## Decided
 
-- The rail is one list of tiles. A block's name shows on hover. Drag a block to reorder it: the others slide aside to show where it would land. Drag it onto the middle of another to make a folder.
+- The rail is one list of tiles. A block's name shows on hover. Drag a block to reorder it: the rail holds still and a line shows where it would land, as in Discord. Drag it onto the middle of another to make a folder.
 - A block lists its pages one under another. A block may file some under a plain heading, as Leads does with Sources. The list holds pages only. Nothing in it links to the Inbox.
 - The page list is always there. Drag its edge to resize it between a minimum and a maximum.
 - Tabs stand in the title bar and line up with nothing under them, as in Discord's and Wavebox's desktop apps. The open tab is a chip of the sheet's surface. A tab at rest is an icon and a name, and every tab is the same width until there are too many to fit.

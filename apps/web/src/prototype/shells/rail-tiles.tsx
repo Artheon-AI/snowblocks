@@ -59,7 +59,7 @@ import {
 import { Input } from "../ui/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import { Button } from "../ui/button";
-import { DndProvider, useDrag, useDragging, useRailDrag } from "./rail-drag";
+import { DndProvider, useDrag, useDragging, useRailDrag, useReceiving } from "./rail-drag";
 import {
   applyDrop,
   closeAllFolders,
@@ -173,7 +173,7 @@ function Row({
   hint?: string;
   active?: boolean;
   unread?: boolean;
-  /** Names the row, so it can slide to its new place when the rail is rearranged. */
+  /** Names the row, so it can slide to its new place when a drop rearranges the rail. */
   id?: string;
   /** Items of the right-click menu. */
   menu?: ReactNode;
@@ -401,6 +401,7 @@ function FolderRows({
   const { entries, save } = useContext(RailContext);
   const [editing, setEditing] = useState(false);
   const drag = useDrag(entry.id, { into: true });
+  const receiving = useReceiving(entry.id);
   const members = entry.blocks.flatMap((id) => {
     const block = blocks.find((candidate) => candidate.id === id);
     return block ? [block] : [];
@@ -489,7 +490,8 @@ function FolderRows({
     >
       <span
         aria-hidden
-        className="absolute inset-y-0 left-1/2 w-12 -translate-x-1/2 rounded-[calc(var(--r-tile)+4px)] fade-in"
+        data-receiving={receiving ? "" : undefined}
+        className="rail-tray absolute inset-y-0 left-1/2 w-12 -translate-x-1/2 rounded-[calc(var(--r-tile)+4px)] fade-in"
         style={tint(11)}
       />
       <Row label={entry.name} hint={`${entry.name}, close folder`} id={entry.id} menu={menu}>
@@ -614,8 +616,13 @@ export function Rail({
     (dragged: string, to: Drop) => saveRail(key, applyDrop(entries, dragged, to)),
     [key, entries],
   );
-  // While a tile is dragged, `shown` already has it in the slot it would take.
-  const { dnd, shown } = useRailDrag({ scroller, entries, arrange: applyDrop, onDrop });
+  // A drop that would leave the rail as it is shows no mark and does nothing.
+  const moves = useCallback(
+    (dragged: string, to: Drop) =>
+      JSON.stringify(applyDrop(entries, dragged, to)) !== JSON.stringify(entries),
+    [entries],
+  );
+  const dnd = useRailDrag({ scroller, entries, moves, onDrop });
   const arrangement = useMemo(
     () => ({ entries, save: (next: RailEntry[]) => saveRail(key, next) }),
     [entries, key],
@@ -675,7 +682,7 @@ export function Rail({
               className="hover-scrollbar min-h-0 flex-1 overflow-x-hidden overflow-y-auto [mask-image:linear-gradient(to_bottom,transparent,black_0.5rem,black_calc(100%-1.25rem),transparent)]"
             >
               <div className="flex w-[4.5rem] flex-col items-center gap-2 pt-2 pb-3">
-                <RailEntries entries={shown} blocks={blocks} />
+                <RailEntries entries={entries} blocks={blocks} />
                 {blocks.length > 0 && <Rule />}
                 <Row label="Add a block" id="add">
                   <button

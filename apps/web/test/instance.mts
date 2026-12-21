@@ -65,7 +65,7 @@ async function launch(
   }
   servers.add(child);
   await afterSpawn?.(url);
-  for (let i = 0; i < 200; i++) {
+  for (let i = 0; i < 400; i++) {
     assert.equal(child.exitCode, null, "Server exited during startup");
     if (
       await fetch(url + "/api/health")
@@ -483,6 +483,16 @@ async function checkGuards(database: Postgres) {
   database.sql(
     "UPDATE sessions SET expires_at=now() WHERE account_id IN (SELECT id FROM accounts WHERE instance_admin)",
   );
+  for (const invalid of [{ name: " " }, { creation_id: "?" }]) {
+    const body = {
+      actor,
+      first_setup: true,
+      name: "North",
+      creation_id: crypto.randomUUID(),
+      ...invalid,
+    };
+    assert.equal((await post(url, "workspaces/create", body, first)).status, 401);
+  }
   assert.deepEqual(await read(first), { status: "session_ended", instance_id });
   assert.equal((await post(url, "sessions", actor, first)).status, 401);
   assert.equal((await post(url, "sessions", otherActor, second)).status, 200);

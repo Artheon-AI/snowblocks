@@ -40,22 +40,21 @@ impl Instance {
 
 impl Database {
     pub(crate) fn start(socket: Option<PathBuf>) -> Self {
+        let Some(socket) = socket else {
+            return Self(Arc::new(OnceLock::from(None)));
+        };
         let database = Self::default();
         let state = database.clone();
         tokio::spawn(async move {
-            let pool = if let Some(socket) = socket {
-                initialize(&socket).await.map(|(client, id)| {
-                    let mut first = Some(client);
-                    Pool {
-                        socket,
-                        id,
-                        attempts: Arc::default(),
-                        slots: std::array::from_fn(|_| Arc::new(Mutex::new(first.take()))),
-                    }
-                })
-            } else {
-                None
-            };
+            let pool = initialize(&socket).await.map(|(client, id)| {
+                let mut first = Some(client);
+                Pool {
+                    socket,
+                    id,
+                    attempts: Arc::default(),
+                    slots: std::array::from_fn(|_| Arc::new(Mutex::new(first.take()))),
+                }
+            });
             let _ = state.0.set(pool);
         });
         database

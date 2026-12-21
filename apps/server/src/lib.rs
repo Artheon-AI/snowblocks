@@ -94,7 +94,7 @@ async fn trace_request(request: Request, next: Next) -> Response {
     )
     .await
     .unwrap_or_else(|_| {
-        tracing::error!(parent:&span,"Request timed out");
+        tracing::error!(parent: &span, "Request timed out");
         (
             [(header::CACHE_CONTROL, "no-store")],
             sessions::Failure::Unavailable,

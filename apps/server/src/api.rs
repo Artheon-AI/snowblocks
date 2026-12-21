@@ -3,6 +3,7 @@ use crate::clients::{
     self, ApproveClient, ClientAuthorization, ClientCode, ClientSession, ExchangeClientCode,
 };
 use crate::instance::Instance;
+use crate::members::{self, ChangeRole, Member, RemoveMember};
 use crate::origin::Site;
 use crate::sessions::{self, AccountContext, Failure, Revoke, Session, SignIn};
 use crate::workspaces::{self, CreateWorkspace, Directory, Role, Workspace, WorkspaceContext};
@@ -357,9 +358,103 @@ pub async fn open_workspace(
     let result = async {
         let (instance, input) = request(database.acquire().await, &headers, &body)?;
         let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
-        workspaces::open(&instance, input, token, &workspace_id)
-            .await
-            .map(Json)
+        let input = WorkspaceContext::at(input, &workspace_id)?;
+        workspaces::open(&instance, input, token).await.map(Json)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/workspaces/{workspace_id}/members",
+    params(("workspace_id" = String, Path)),
+    operation_id = "listMembers",
+    tag = "workspaces",
+    request_body = WorkspaceContext,
+    responses(
+        (status = 200, description = "Members, for the Owner and Admins.", body = [Member]),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 403, body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+pub async fn list_members(
+    axum::extract::Path(workspace_id): axum::extract::Path<String>,
+    State(database): State<crate::instance::Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(database.acquire().await, &headers, &body)?;
+        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        let input = WorkspaceContext::at(input, &workspace_id)?;
+        members::list(&instance, input, token).await.map(Json)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/workspaces/{workspace_id}/members/role",
+    params(("workspace_id" = String, Path)),
+    operation_id = "changeMemberRole",
+    tag = "workspaces",
+    request_body = ChangeRole,
+    responses(
+        (status = 204, description = "The member has the requested role."),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 403, body = Failure),
+        (status = 409, description = "The member left or their role changed. Read the list again.", body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+pub async fn change_member_role(
+    axum::extract::Path(workspace_id): axum::extract::Path<String>,
+    State(database): State<crate::instance::Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(database.acquire().await, &headers, &body)?;
+        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        members::change_role(&instance, input, token, &workspace_id).await?;
+        Ok::<_, Failure>(StatusCode::NO_CONTENT)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/workspaces/{workspace_id}/members/remove",
+    params(("workspace_id" = String, Path)),
+    operation_id = "removeMember",
+    tag = "workspaces",
+    request_body = RemoveMember,
+    responses(
+        (status = 204, description = "That membership ended."),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 403, body = Failure),
+        (status = 409, description = "That membership already ended. Read the list again.", body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+pub async fn remove_member(
+    axum::extract::Path(workspace_id): axum::extract::Path<String>,
+    State(database): State<crate::instance::Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(database.acquire().await, &headers, &body)?;
+        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        members::remove(&instance, input, token, &workspace_id).await?;
+        Ok::<_, Failure>(StatusCode::NO_CONTENT)
     }
     .await;
     ([(header::CACHE_CONTROL, "no-store")], result)
@@ -536,6 +631,9 @@ pub async fn exchange_client_code(
         create_workspace,
         open_workspace,
         list_workspaces,
+        list_members,
+        change_member_role,
+        remove_member,
         get_client_authorization,
         approve_client,
         exchange_client_code
@@ -556,6 +654,9 @@ pub async fn exchange_client_code(
         Directory,
         Role,
         Workspace,
+        Member,
+        ChangeRole,
+        RemoveMember,
         ClientAuthorization,
         ApproveClient,
         ClientCode,

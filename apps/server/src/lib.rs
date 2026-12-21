@@ -3,6 +3,7 @@ mod api;
 mod clients;
 mod config;
 mod instance;
+mod members;
 mod origin;
 mod sessions;
 mod web;
@@ -151,6 +152,18 @@ pub fn router(config: &ServerConfig) -> Router {
         .route(
             "/api/workspaces/{workspace_id}/open",
             post(api::open_workspace),
+        )
+        .route(
+            "/api/workspaces/{workspace_id}/members",
+            post(api::list_members),
+        )
+        .route(
+            "/api/workspaces/{workspace_id}/members/role",
+            post(api::change_member_role),
+        )
+        .route(
+            "/api/workspaces/{workspace_id}/members/remove",
+            post(api::remove_member),
         )
         .route(
             "/api/client-authorization/approve",

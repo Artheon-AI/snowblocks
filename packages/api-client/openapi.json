@@ -590,6 +590,243 @@
         }
       }
     },
+    "/api/workspaces/{workspace_id}/members": {
+      "post": {
+        "tags": [
+          "workspaces"
+        ],
+        "operationId": "listMembers",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspaceContext"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Members, for the Owner and Admins.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Member"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces/{workspace_id}/members/remove": {
+      "post": {
+        "tags": [
+          "workspaces"
+        ],
+        "operationId": "removeMember",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoveMember"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "That membership ended."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "That membership already ended. Read the list again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces/{workspace_id}/members/role": {
+      "post": {
+        "tags": [
+          "workspaces"
+        ],
+        "operationId": "changeMemberRole",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeRole"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The member has the requested role."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The member left or their role changed. Read the list again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workspaces/{workspace_id}/open": {
       "post": {
         "tags": [
@@ -704,6 +941,32 @@
             "format": "int32",
             "description": "The client's temporary listener on 127.0.0.1.",
             "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "ChangeRole": {
+        "type": "object",
+        "required": [
+          "workspace",
+          "membership_id",
+          "from",
+          "to"
+        ],
+        "properties": {
+          "from": {
+            "$ref": "#/components/schemas/Role",
+            "description": "The role shown when the person chose another one."
+          },
+          "membership_id": {
+            "type": "string",
+            "description": "The member to change, not the person asking."
+          },
+          "to": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceContext"
           }
         },
         "additionalProperties": false
@@ -1085,6 +1348,38 @@
           "ok"
         ]
       },
+      "Member": {
+        "type": "object",
+        "required": [
+          "membership_id",
+          "username",
+          "role",
+          "current",
+          "assignable_roles"
+        ],
+        "properties": {
+          "assignable_roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Role"
+            },
+            "description": "Roles the person asking may give this member. Empty means they can\nneither change this member's role nor remove them."
+          },
+          "current": {
+            "type": "boolean",
+            "description": "The person asking."
+          },
+          "membership_id": {
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "username": {
+            "type": "string"
+          }
+        }
+      },
       "Readiness": {
         "oneOf": [
           {
@@ -1223,6 +1518,23 @@
           }
         ]
       },
+      "RemoveMember": {
+        "type": "object",
+        "required": [
+          "workspace",
+          "membership_id"
+        ],
+        "properties": {
+          "membership_id": {
+            "type": "string",
+            "description": "The member to remove, not the person asking."
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceContext"
+          }
+        },
+        "additionalProperties": false
+      },
       "Revoke": {
         "type": "object",
         "required": [
@@ -1297,10 +1609,15 @@
         "type": "object",
         "required": [
           "workspace_id",
+          "membership_id",
           "name",
           "role"
         ],
         "properties": {
+          "membership_id": {
+            "type": "string",
+            "description": "The account's current stay in this workspace. Rejoining issues another."
+          },
           "name": {
             "type": "string"
           },
@@ -1314,13 +1631,18 @@
       },
       "WorkspaceContext": {
         "type": "object",
+        "description": "Where an operation applies. Every workspace operation carries it, so a\nrequest prepared during an earlier membership is refused after rejoining.",
         "required": [
           "actor",
-          "workspace_id"
+          "workspace_id",
+          "membership_id"
         ],
         "properties": {
           "actor": {
             "$ref": "#/components/schemas/AccountContext"
+          },
+          "membership_id": {
+            "type": "string"
           },
           "workspace_id": {
             "type": "string"

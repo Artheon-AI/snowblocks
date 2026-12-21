@@ -1,7 +1,7 @@
 // Follows a phone browser through an HTTPS proxy to instances on loopback.
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer, type IncomingMessage } from "node:http";
 import { request as secureRequest } from "node:https";
 import { connect } from "node:net";
@@ -202,6 +202,31 @@ async function openSettings(page: Page, scope?: string) {
   if (scope) await page.getByRole("button", { name: scope, exact: true }).tap();
 }
 
+/** Secure sign-in needs HTTPS in WebKit, so its Team journey runs here. */
+async function manageTeam(page: Page, host: Hosted) {
+  host.database.sql(readFileSync("apps/server/tests/fixtures/team.sql", "utf8"));
+  await openSettings(page, "Workspace");
+  await page.getByRole("combobox", { name: "Role of cam" }).tap();
+  await page.getByRole("option", { name: "Viewer" }).tap();
+  await page.getByText("cam is now a Viewer.").waitFor();
+  await checkPhone(page);
+  await capture(page, "team-430");
+  await page.getByRole("button", { name: "Remove dev", exact: true }).tap();
+  const question = page.getByRole("alertdialog", { name: "Remove dev from North?" });
+  await question.waitFor();
+  await checkPhone(page);
+  await capture(page, "team-remove-430");
+  await question.getByRole("button", { name: "Remove", exact: true }).tap();
+  await page.getByText("dev no longer has access to North.").waitFor();
+  assert.equal(
+    host.database.sql(`SELECT string_agg(a.username || ' ' || m.role, ', ' ORDER BY a.username)
+      FROM memberships m JOIN accounts a ON a.id=m.account_id`),
+    "alex owner, cam viewer",
+  );
+  await page.getByRole("button", { name: "Close settings" }).tap();
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
+}
+
 /** Playwright pages never lose focus, so report the change browsers would. */
 async function setVisible(page: Page, visible: boolean) {
   await page.evaluate(
@@ -382,6 +407,8 @@ try {
   assert.equal(page.url(), home);
   await capture(page, "home-430");
 
+  await manageTeam(page, north);
+
   // The same browser signs in to a second instance on its own.
   const second = await context.newPage();
   await claimOnPhone(second, south, "South");
@@ -465,5 +492,5 @@ try {
   await cleanup();
 }
 console.log(
-  `Remote checks passed (${engine.name()}). Claim, reopen, resume, separate instances, wrong address, disconnection and streaming through HTTPS verified.`,
+  `Remote checks passed (${engine.name()}). Claim, reopen, resume, separate instances, wrong address, team roles and removal, disconnection and streaming through HTTPS verified.`,
 );

@@ -183,6 +183,13 @@ describe("Workspace links", () => {
   const account_id = "fbcc382d-6a48-437e-83c0-f320faf88b44";
   const workspace_id = "6996da09-2518-42ce-ab65-2e60e89d2fe5";
 
+  const listed = {
+    workspace_id,
+    membership_id: "0d0f7a52-3c39-4a43-9a7e-1d1ee0a7c8b1",
+    name: "North",
+    role: "viewer",
+  };
+
   function visit(instance: string, workspace: string) {
     const requests: { path: string; body: unknown }[] = [];
     const origin = window.location.origin;
@@ -195,6 +202,8 @@ describe("Workspace links", () => {
           return jsonResponse({ status: "signed_in", instance_id, account_id, username: "alex" });
         if (path === "/api/sessions") return jsonResponse([]);
         requests.push({ path, body: await request.json() });
+        if (path === "/api/workspaces")
+          return jsonResponse({ can_create: false, workspaces: [listed] });
         return jsonResponse({ error: "forbidden" }, 403);
       },
     });
@@ -220,13 +229,21 @@ describe("Workspace links", () => {
     },
   );
 
-  it("binds a direct link to the current account and refuses a denied destination", async () => {
+  it("binds a direct link to the current account and membership and refuses a denied destination", async () => {
     const requests = visit(instance_id, workspace_id);
     expect(await screen.findByText("Workspace unavailable")).toBeTruthy();
     expect(requests).toEqual([
       {
+        path: "/api/workspaces",
+        body: { instance_id, account_id },
+      },
+      {
         path: `/api/workspaces/${workspace_id}/open`,
-        body: { actor: { instance_id, account_id }, workspace_id },
+        body: {
+          actor: { instance_id, account_id },
+          workspace_id,
+          membership_id: listed.membership_id,
+        },
       },
     ]);
   });

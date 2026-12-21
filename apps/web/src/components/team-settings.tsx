@@ -1,0 +1,371 @@
+import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
+import { useQuery } from "@tanstack/react-query";
+import { useRef, useState } from "react";
+
+import { privateRequest } from "@/components/account";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+
+type Member = components["schemas"]["Member"];
+type Role = components["schemas"]["Role"];
+type TeamProps = {
+  client: SnowblocksApiClient;
+  actor: components["schemas"]["AccountContext"];
+  workspace: components["schemas"]["Workspace"];
+  /** The session ended. */
+  signedOut: () => void;
+  /** This person's own access may have changed. */
+  recheck: () => void;
+};
+
+const roleNames: Record<Role, string> = {
+  owner: "Owner",
+  admin: "Admin",
+  editor: "Editor",
+  viewer: "Viewer",
+};
+const withArticle = (role: Role) => (role === "viewer" ? "a " : "an ") + roleNames[role];
+
+export function managesTeam(role: Role) {
+  return role === "owner" || role === "admin";
+}
+
+export function TeamSettings(props: TeamProps) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  return (
+    <section aria-labelledby="team" className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1">
+        <h2 ref={heading} id="team" tabIndex={-1} className="type-title w-fit text-lg">
+          Team
+        </h2>
+        <p className="text-pretty text-text-2">
+          The Owner and Admins manage members. Only the Owner can appoint or remove Admins.
+        </p>
+      </div>
+      {managesTeam(props.workspace.role) ? (
+        // Unmounting drops the list, so names don't outlive the right to see them.
+        <Members {...props} focusHeading={() => heading.current} />
+      ) : (
+        <p className="surface-card rounded-xl p-4 text-text-2">
+          Only the Owner and Admins can see and manage members.
+        </p>
+      )}
+    </section>
+  );
+}
+
+function Members({
+  client,
+  actor,
+  workspace,
+  signedOut,
+  recheck,
+  focusHeading,
+}: TeamProps & { focusHeading: () => HTMLElement | null }) {
+  const { workspace_id, membership_id } = workspace;
+  const context = { actor, workspace_id, membership_id };
+  const path = { workspace_id };
+  const [pending, setPending] = useState<string>();
+  const [notice, setNotice] = useState<{ failed: boolean; text: string }>();
+  const [removing, setRemoving] = useState<Member>();
+  const [unconfirmed, setUnconfirmed] = useState(false);
+  const removed = useRef(false);
+  const team = useQuery({
+    queryKey: ["members", context],
+    gcTime: 0,
+    networkMode: "always",
+    refetchOnWindowFocus: true,
+    refetchInterval: 30000,
+    queryFn: async ({ signal }) => {
+      const { response, data } = await client.POST("/api/workspaces/{workspace_id}/members", {
+        ...privateRequest,
+        signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+        params: { path },
+        body: context,
+      });
+      if (response.status === 401 && !signal.aborted) signedOut();
+      if (response.status === 403) {
+        if (!signal.aborted) recheck();
+        // Replace the list already on screen.
+        return null;
+      }
+      if (!data) throw new Error("Team unavailable");
+      return data;
+    },
+  });
+
+  /** Send one change, then show what the instance has now rather than what was asked. */
+  async function send(member: Member, request: () => Promise<{ response: Response }>) {
+    setPending(member.membership_id);
+    setNotice(undefined);
+    setUnconfirmed(false);
+    let status = 0;
+    try {
+      status = (await request()).response.status;
+    } catch {
+      // The change may have been saved. The list read next decides.
+    }
+    if (status === 401) signedOut();
+    if (status === 403) recheck();
+    const { data, isError } = await team.refetch();
+    setPending(undefined);
+    return { status, members: isError ? undefined : (data ?? undefined) };
+  }
+
+  async function changeRole(member: Member, to: Role) {
+    if (pending || to === member.role) return;
+    const { status, members } = await send(member, () =>
+      client.POST("/api/workspaces/{workspace_id}/members/role", {
+        ...privateRequest,
+        signal: AbortSignal.timeout(15000),
+        params: { path },
+        body: { workspace: context, membership_id: member.membership_id, from: member.role, to },
+      }),
+    );
+    const now = members?.find((m) => m.membership_id === member.membership_id);
+    if (status === 204 || now?.role === to)
+      setNotice({ failed: false, text: `${member.username} is now ${withArticle(to)}.` });
+    else setNotice({ failed: true, text: refusal(member, status) });
+  }
+
+  async function remove(member: Member) {
+    if (pending) return;
+    const { status, members } = await send(member, () =>
+      client.POST("/api/workspaces/{workspace_id}/members/remove", {
+        ...privateRequest,
+        signal: AbortSignal.timeout(15000),
+        params: { path },
+        body: { workspace: context, membership_id: member.membership_id },
+      }),
+    );
+    // Someone who left and rejoined has another membership under the same name.
+    const gone = members && !members.some((m) => m.username === member.username);
+    if (status === 204 || gone) {
+      removed.current = true;
+      setNotice({
+        failed: false,
+        text: `${member.username} no longer has access to ${workspace.name}.`,
+      });
+    } else if (status === 403 || status === 409) {
+      setNotice({ failed: true, text: refusal(member, status) });
+    } else {
+      setUnconfirmed(true);
+      return;
+    }
+    setRemoving(undefined);
+  }
+
+  return (
+    <div className="surface-card rounded-xl px-4">
+      {team.isPending ? (
+        <div className="flex flex-col py-1">
+          <p role="status" className="sr-only">
+            Loading the team…
+          </p>
+          {[0, 1, 2].map((index) => (
+            <div key={index} aria-hidden className="flex min-h-12 items-center gap-3">
+              <span className="skeleton size-7 rounded-full" />
+              <span className="skeleton h-3 w-28 rounded-xs" />
+              <span className="skeleton ml-auto h-3 w-16 rounded-xs" />
+            </div>
+          ))}
+        </div>
+      ) : (
+        team.data && (
+          <ul className="divide-y divide-hair">
+            {team.data.map((member) => (
+              <MemberRow
+                key={member.membership_id}
+                member={member}
+                saving={!removing && pending === member.membership_id}
+                locked={!!pending}
+                changeRole={(role) => void changeRole(member, role)}
+                remove={() => {
+                  removed.current = false;
+                  setUnconfirmed(false);
+                  setNotice(undefined);
+                  setRemoving(member);
+                }}
+              />
+            ))}
+          </ul>
+        )
+      )}
+      {!team.isPending && !team.data && !team.isError && (
+        <p role="status" className="py-4 text-text-2">
+          Checking your access…
+        </p>
+      )}
+      {team.isError && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-hair py-3 not-first:border-t">
+          <p role="alert">
+            {team.data
+              ? "Could not check the team. This list may be out of date."
+              : "Could not load the team."}
+          </p>
+          <Button
+            className="max-sm:h-11"
+            variant="outline"
+            disabled={team.isFetching}
+            focusableWhenDisabled
+            onClick={() => void team.refetch()}
+          >
+            Retry
+          </Button>
+        </div>
+      )}
+      {/* Stays in sight while a long team scrolls. */}
+      <div
+        role={notice?.failed ? "alert" : "status"}
+        className="sticky bottom-0 -mx-4 rounded-b-xl bg-card px-4"
+      >
+        {notice && (
+          <p
+            className={
+              "border-t border-hair py-3 text-pretty wrap-anywhere " +
+              (notice.failed ? "text-destructive" : "text-text-2")
+            }
+          >
+            {notice.text}
+          </p>
+        )}
+      </div>
+      <AlertDialog
+        open={!!removing}
+        onOpenChange={(open) => {
+          if (!open && !pending) setRemoving(undefined);
+        }}
+      >
+        {removing && (
+          <AlertDialogContent finalFocus={() => (removed.current ? focusHeading() : true)}>
+            <AlertDialogTitle>
+              Remove {removing.username} from {workspace.name}?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              They lose access to this workspace. Their account and other workspaces stay as they
+              are.
+            </AlertDialogDescription>
+            {unconfirmed && (
+              <p role="alert" className="text-destructive wrap-anywhere">
+                Could not confirm that {removing.username} was removed. Try again.
+              </p>
+            )}
+            <div className="mt-2 flex justify-end gap-2">
+              <AlertDialogCancel
+                disabled={!!pending}
+                render={<Button variant="outline" className="max-sm:h-11 max-sm:flex-1" />}
+              >
+                Cancel
+              </AlertDialogCancel>
+              <Button
+                variant="destructive"
+                className="max-sm:h-11 max-sm:flex-1"
+                disabled={!!pending}
+                focusableWhenDisabled
+                onClick={() => void remove(removing)}
+              >
+                {pending ? "Removing…" : "Remove"}
+              </Button>
+            </div>
+          </AlertDialogContent>
+        )}
+      </AlertDialog>
+    </div>
+  );
+}
+
+function refusal({ username }: Member, status: number) {
+  if (status === 403) return `You can no longer change ${username}’s access.`;
+  if (status === 409)
+    return `${username}’s access changed since you loaded this list. Check it and try again.`;
+  return `Could not confirm the change for ${username}. Try again.`;
+}
+
+function MemberRow({
+  member,
+  saving,
+  locked,
+  changeRole,
+  remove,
+}: {
+  member: Member;
+  saving: boolean;
+  locked: boolean;
+  changeRole: (role: Role) => void;
+  remove: () => void;
+}) {
+  const { username, role, current, assignable_roles } = member;
+  return (
+    <li className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2 py-2.5">
+      <span
+        aria-hidden
+        className="grid size-7 shrink-0 place-items-center rounded-full bg-(--wash-press) text-xs font-medium uppercase"
+      >
+        {Array.from(username)[0]}
+      </span>
+      <p className="flex min-w-0 flex-1 items-baseline gap-2">
+        <span className="truncate font-medium" title={username}>
+          {username}
+        </span>
+        {current && <span className="shrink-0 text-text-2">You</span>}
+      </p>
+      {assignable_roles.length ? (
+        // Controls move under the name on a phone and keep their full size.
+        <div className="flex items-center gap-2 max-sm:w-full max-sm:pl-10">
+          <Select
+            items={roleNames}
+            value={role}
+            readOnly={locked}
+            onValueChange={(next) => {
+              if (next) changeRole(next);
+            }}
+          >
+            <SelectTrigger
+              aria-label={"Role of " + username}
+              aria-busy={saving}
+              className="max-sm:flex-1"
+            >
+              {saving ? "Saving…" : <SelectValue />}
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                {assignable_roles.map((option) => (
+                  <SelectItem key={option} value={option}>
+                    {roleNames[option]}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="max-sm:h-11"
+            aria-label={"Remove " + username}
+            disabled={locked}
+            focusableWhenDisabled
+            onClick={remove}
+          >
+            Remove
+          </Button>
+        </div>
+      ) : (
+        <span className="shrink-0 text-text-2">{roleNames[role]}</span>
+      )}
+    </li>
+  );
+}

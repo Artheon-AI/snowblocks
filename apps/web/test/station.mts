@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import type { Page } from "playwright";
 
-async function capture(page: Page, name: string) {
+export async function capture(page: Page, name: string) {
   const directory = process.env.SNOWBLOCKS_SCREENSHOTS;
   if (directory) {
     await page.evaluate(() => document.fonts.ready.then(() => undefined));

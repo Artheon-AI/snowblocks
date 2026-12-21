@@ -87,7 +87,10 @@ export function HelpPage({ shortcuts }: { shortcuts: boolean }) {
             Search by name to open a page or find a setting. On a phone, open navigation at the top
             left to see Home and your account.
           </p>
-          <p>Open Settings to review active sessions and sign out a device.</p>
+          <p>
+            Open Settings to review active sessions and sign out a device. The Owner and Admins
+            manage members under Workspace.
+          </p>
         </div>
       )}
     </article>

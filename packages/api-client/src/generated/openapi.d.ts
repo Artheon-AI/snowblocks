@@ -180,6 +180,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["listMembers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/members/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["removeMember"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/members/role": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["changeMemberRole"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/open": {
         parameters: {
             query?: never;
@@ -213,6 +261,14 @@ export interface components {
              * @description The client's temporary listener on 127.0.0.1.
              */
             port: number;
+        };
+        ChangeRole: {
+            /** @description The role shown when the person chose another one. */
+            from: components["schemas"]["Role"];
+            /** @description The member to change, not the person asking. */
+            membership_id: string;
+            to: components["schemas"]["Role"];
+            workspace: components["schemas"]["WorkspaceContext"];
         };
         Claim: {
             code: string;
@@ -308,6 +364,18 @@ export interface components {
          * @enum {string}
          */
         HealthStatus: "ok";
+        Member: {
+            /**
+             * @description Roles the person asking may give this member. Empty means they can
+             *     neither change this member's role nor remove them.
+             */
+            assignable_roles: components["schemas"]["Role"][];
+            /** @description The person asking. */
+            current: boolean;
+            membership_id: string;
+            role: components["schemas"]["Role"];
+            username: string;
+        };
         Readiness: {
             instance_id: string;
             /** @enum {string} */
@@ -339,6 +407,11 @@ export interface components {
             /** @enum {string} */
             status: "needs_attention";
         };
+        RemoveMember: {
+            /** @description The member to remove, not the person asking. */
+            membership_id: string;
+            workspace: components["schemas"]["WorkspaceContext"];
+        };
         Revoke: {
             actor: components["schemas"]["AccountContext"];
             session_id: string;
@@ -357,12 +430,19 @@ export interface components {
             username: string;
         };
         Workspace: {
+            /** @description The account's current stay in this workspace. Rejoining issues another. */
+            membership_id: string;
             name: string;
             role: components["schemas"]["Role"];
             workspace_id: string;
         };
+        /**
+         * @description Where an operation applies. Every workspace operation carries it, so a
+         *     request prepared during an earlier membership is refused after rejoining.
+         */
         WorkspaceContext: {
             actor: components["schemas"]["AccountContext"];
+            membership_id: string;
             workspace_id: string;
         };
     };
@@ -868,6 +948,194 @@ export interface operations {
                 };
             };
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    listMembers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceContext"];
+            };
+        };
+        responses: {
+            /** @description Members, for the Owner and Admins. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Member"][];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    removeMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoveMember"];
+            };
+        };
+        responses: {
+            /** @description That membership ended. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description That membership already ended. Read the list again. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    changeMemberRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeRole"];
+            };
+        };
+        responses: {
+            /** @description The member has the requested role. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The member left or their role changed. Read the list again. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -8,12 +8,14 @@ import {
   Server,
   Settings,
   UserRound,
+  UsersRound,
   X,
   type LucideIcon,
 } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import type WorkspaceSwitcher from "@/components/workspace-switcher";
+import { managesTeam } from "@/components/team-settings";
 import { onlyThisComputer } from "@/lib/address";
 import { useDesktop, useInstanceHost } from "@/lib/desktop";
 import type { Navigation } from "./navigation";
@@ -39,6 +41,7 @@ export function SettingsWindow({
   setScope,
   username,
   sessions,
+  team,
   nav,
   switcher,
 }: {
@@ -46,6 +49,7 @@ export function SettingsWindow({
   setScope: (scope: Scope) => void;
   username: string;
   sessions: ReactNode;
+  team: ReactNode;
   nav: Navigation;
   switcher: Switcher;
 }) {
@@ -132,19 +136,22 @@ export function SettingsWindow({
               </div>
             </>
           ) : scope === "Workspace" ? (
-            <section className="flex flex-col gap-3">
-              <h2 className="type-title text-lg">Workspace details</h2>
-              <dl className="surface-card divide-y divide-hair rounded-xl px-4">
-                <div className="flex justify-between gap-4 py-3">
-                  <dt>Name</dt>
-                  <dd className="text-right font-medium wrap-anywhere">{current.name}</dd>
-                </div>
-                <div className="flex justify-between gap-4 py-3">
-                  <dt>Your role</dt>
-                  <dd className="font-medium capitalize">{current.role}</dd>
-                </div>
-              </dl>
-            </section>
+            <>
+              <section className="flex flex-col gap-3">
+                <h2 className="type-title text-lg">Workspace details</h2>
+                <dl className="surface-card divide-y divide-hair rounded-xl px-4">
+                  <div className="flex justify-between gap-4 py-3">
+                    <dt>Name</dt>
+                    <dd className="text-right font-medium wrap-anywhere">{current.name}</dd>
+                  </div>
+                  <div className="flex justify-between gap-4 py-3">
+                    <dt>Your role</dt>
+                    <dd className="font-medium capitalize">{current.role}</dd>
+                  </div>
+                </dl>
+              </section>
+              {team}
+            </>
           ) : (
             <section className="flex flex-col gap-3">
               <h2 className="type-title text-lg">Snowblocks instance</h2>
@@ -238,6 +245,13 @@ export function SearchWindow({
         run: () => switcher.enter(w),
       })),
   ];
+  if (managesTeam(switcher.current.role))
+    items.push({
+      title: "Team settings",
+      description: "Members and their roles",
+      icon: UsersRound,
+      run: () => settings("Workspace"),
+    });
   if (switcher.canCreate)
     items.push({
       title: "New workspace",

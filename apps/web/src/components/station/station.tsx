@@ -18,8 +18,9 @@ type Props = Parameters<typeof WorkspaceSwitcher>[0] & {
   username: string;
   lastKey: string;
   sessions: ReactNode;
+  team: ReactNode;
 };
-export default function Station({ lastKey, actor, username, sessions, ...switcher }: Props) {
+export default function Station({ lastKey, actor, username, sessions, team, ...switcher }: Props) {
   const { current } = switcher;
   useEffect(
     () => saveId("localStorage", lastKey, current.workspace_id),
@@ -49,6 +50,8 @@ export default function Station({ lastKey, actor, username, sessions, ...switche
   function settings(next: Scope = "You") {
     setScope(next);
     open("settings");
+    // The role shown there and the controls it allows may have changed.
+    switcher.refresh();
   }
   const rail = { nav, username, pick, settings: () => settings(), close };
   useLayoutEffect(() => {
@@ -183,7 +186,7 @@ export default function Station({ lastKey, actor, username, sessions, ...switche
               )}
             </Dialog.Popup>
           ) : windowName === "settings" ? (
-            <SettingsWindow {...{ scope, setScope, username, sessions, nav, switcher }} />
+            <SettingsWindow {...{ scope, setScope, username, sessions, team, nav, switcher }} />
           ) : (
             <SearchWindow {...{ nav, switcher, settings, close }} />
           )}

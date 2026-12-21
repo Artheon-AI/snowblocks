@@ -38,6 +38,9 @@ const roleNames: Record<Role, string> = {
   editor: "Editor",
   viewer: "Viewer",
 };
+/** A finished request. What it says on screen depends on the latest list. */
+type Outcome = { member: Member; to: Role | "removed"; status: number; at: number };
+
 const withArticle = (role: Role) => (role === "viewer" ? "a " : "an ") + roleNames[role];
 
 export function managesTeam(role: Role) {
@@ -80,7 +83,7 @@ function Members({
   const context = { actor, workspace_id, membership_id };
   const path = { workspace_id };
   const [pending, setPending] = useState<string>();
-  const [notice, setNotice] = useState<{ failed: boolean; text: string }>();
+  const [outcome, setOutcome] = useState<Outcome>();
   const [removing, setRemoving] = useState<Member>();
   const [unconfirmed, setUnconfirmed] = useState(false);
   const removed = useRef(false);
@@ -108,10 +111,14 @@ function Members({
     },
   });
 
+  // A list read before the reply cannot confirm or contradict it.
+  const latest = outcome && team.dataUpdatedAt >= outcome.at ? team.data : undefined;
+  const notice = outcome && describe(outcome, workspace.name, latest ?? undefined);
+
   /** Send one change, then show what the instance has now rather than what was asked. */
   async function send(member: Member, request: () => Promise<{ response: Response }>) {
     setPending(member.membership_id);
-    setNotice(undefined);
+    setOutcome(undefined);
     setUnconfirmed(false);
     let status = 0;
     try {
@@ -121,14 +128,15 @@ function Members({
     }
     if (status === 401) signedOut();
     if (status === 403) recheck();
+    const at = Date.now();
     const { data, isError } = await team.refetch();
     setPending(undefined);
-    return { status, members: isError ? undefined : (data ?? undefined) };
+    return { status, at, members: isError ? undefined : (data ?? undefined) };
   }
 
   async function changeRole(member: Member, to: Role) {
     if (pending || to === member.role) return;
-    const { status, members } = await send(member, () =>
+    const { status, at } = await send(member, () =>
       client.POST("/api/workspaces/{workspace_id}/members/role", {
         ...privateRequest,
         signal: AbortSignal.timeout(15000),
@@ -136,15 +144,12 @@ function Members({
         body: { workspace: context, membership_id: member.membership_id, from: member.role, to },
       }),
     );
-    const now = members?.find((m) => m.membership_id === member.membership_id);
-    if (status === 204 || now?.role === to)
-      setNotice({ failed: false, text: `${member.username} is now ${withArticle(to)}.` });
-    else setNotice({ failed: true, text: refusal(member, status) });
+    setOutcome({ member, to, status, at });
   }
 
   async function remove(member: Member) {
     if (pending) return;
-    const { status, members } = await send(member, () =>
+    const { status, at, members } = await send(member, () =>
       client.POST("/api/workspaces/{workspace_id}/members/remove", {
         ...privateRequest,
         signal: AbortSignal.timeout(15000),
@@ -152,20 +157,13 @@ function Members({
         body: { workspace: context, membership_id: member.membership_id },
       }),
     );
-    // Someone who left and rejoined has another membership under the same name.
-    const gone = members && !members.some((m) => m.username === member.username);
-    if (status === 204 || gone) {
-      removed.current = true;
-      setNotice({
-        failed: false,
-        text: `${member.username} no longer has access to ${workspace.name}.`,
-      });
-    } else if (status === 403 || status === 409) {
-      setNotice({ failed: true, text: refusal(member, status) });
-    } else {
+    const gone = members && !isMember(members, member);
+    if (status !== 204 && status !== 403 && status !== 409 && !gone) {
       setUnconfirmed(true);
       return;
     }
+    removed.current = status === 204 || !!gone;
+    setOutcome({ member, to: "removed", status, at });
     setRemoving(undefined);
   }
 
@@ -197,7 +195,7 @@ function Members({
                 remove={() => {
                   removed.current = false;
                   setUnconfirmed(false);
-                  setNotice(undefined);
+                  setOutcome(undefined);
                   setRemoving(member);
                 }}
               />
@@ -286,6 +284,33 @@ function Members({
       </AlertDialog>
     </div>
   );
+}
+
+// Someone who left and rejoined has another membership under the same name.
+const isMember = (members: Member[], { username }: Member) =>
+  members.some((m) => m.username === username);
+
+/** Say nothing once the list shows that a saved change has been overtaken. */
+function describe(
+  { member, to, status }: Outcome,
+  workspace: string,
+  members: Member[] | undefined,
+): { failed: boolean; text: string } | undefined {
+  const saved = status === 204;
+  const holds = !members
+    ? saved
+    : to === "removed"
+      ? !isMember(members, member)
+      : members.some((m) => m.membership_id === member.membership_id && m.role === to);
+  if (holds)
+    return {
+      failed: false,
+      text:
+        to === "removed"
+          ? `${member.username} no longer has access to ${workspace}.`
+          : `${member.username} is now ${withArticle(to)}.`,
+    };
+  return saved ? undefined : { failed: true, text: refusal(member, status) };
 }
 
 function refusal({ username }: Member, status: number) {

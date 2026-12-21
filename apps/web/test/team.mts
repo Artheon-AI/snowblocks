@@ -535,7 +535,8 @@ export async function browserTeam(database: Postgres, browser: Browser) {
   await alex.page.keyboard.press("ArrowDown");
   await alex.page.keyboard.press("Enter");
   await alex.says("cam is now a Viewer.");
-  assert(await alex.role("cam").evaluate((el) => el === document.activeElement));
+  // Focus returns once the list of roles has closed.
+  await alex.role("cam").and(alex.page.locator(":focus")).waitFor();
   await cam.settings();
   await cam.page.getByText("viewer", { exact: true }).waitFor();
   await cam.says("Only the Owner and Admins can see and manage members.");
@@ -562,6 +563,53 @@ export async function browserTeam(database: Postgres, browser: Browser) {
   await alex.says("Could not confirm the change for cam. Try again.");
   assert.equal(await alex.role("cam").innerText(), "Editor");
   await capture(alex.page, "team-unconfirmed");
+
+  // Dev puts the role back before Alex's reply arrives. The message agrees with the list.
+  const devNorth = await (await signIn(running.url, instance_id, "dev")).enter("North");
+  const setCam = async (to: string) =>
+    expect(await devNorth.change((await members(devNorth)).cam!, to), 204);
+  const nowViewer = alex.page.getByText("cam is now a Viewer.");
+  /** Hold a saved change's reply until `meanwhile` is done, then wait for the list to settle. */
+  async function overtaken(url: string, meanwhile: () => unknown, act: () => Promise<void>) {
+    await alex.page.route(
+      url,
+      async (route) => {
+        const reply = await route.fetch();
+        assert.equal(reply.status(), 204);
+        await meanwhile();
+        await route.fulfill({ response: reply });
+      },
+      { times: 1 },
+    );
+    const list = alex.page.waitForResponse((response) => response.url().endsWith("/members"));
+    await act();
+    await list;
+    await alex.page.locator('[role="combobox"][aria-busy="true"]').waitFor({ state: "detached" });
+  }
+  await overtaken(
+    "**/members/role",
+    () => setCam("editor"),
+    () => choose(alex, "cam", "Viewer"),
+  );
+  assert.equal(await alex.role("cam").innerText(), "Editor");
+  assert.equal(await nowViewer.count(), 0, "The message contradicts the list");
+  // A list that arrives later can also overtake a message.
+  await choose(alex, "cam", "Viewer");
+  await nowViewer.waitFor();
+  await setCam("editor");
+  await alex.page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await alex.role("cam").filter({ hasText: "Editor" }).waitFor();
+  assert.equal(await nowViewer.count(), 0, "The message outlived the role");
+  // The change is saved and the list cannot be read. The old list does not hide the result.
+  await alex.page.route("**/members", (route) => route.abort(), { times: 1 });
+  await choose(alex, "cam", "Viewer");
+  await nowViewer.waitFor();
+  await alex.says("Could not check the team. This list may be out of date.");
+  await setCam("editor");
+  await alex.page.getByRole("button", { name: "Retry" }).tap();
+  await alex.page.getByRole("button", { name: "Retry" }).waitFor({ state: "hidden" });
+  assert.equal(await alex.role("cam").innerText(), "Editor");
+  assert.equal(await nowViewer.count(), 0, "The message outlived the retry");
 
   // An Admin sees a shorter list of roles, and no controls for Owner or Admins.
   await dev.settings();
@@ -688,6 +736,27 @@ export async function browserTeam(database: Postgres, browser: Browser) {
   await dev.says(/Ask the Owner or an Admin/);
   await fits(dev.page);
   await capture(dev.page, "access-ended-320");
+
+  // Cam rejoins before the reply to a removal arrives.
+  await alex.settings();
+  await overtaken(
+    "**/members/remove",
+    () =>
+      database.sql(`INSERT INTO memberships (workspace_id, account_id, role)
+        SELECT w.id, a.id, 'viewer' FROM workspaces w, accounts a
+        WHERE w.name='North' AND a.username='cam'`),
+    async () => {
+      await alex.page.getByRole("button", { name: "Remove cam", exact: true }).tap();
+      await removal.getByRole("button", { name: "Remove", exact: true }).tap();
+    },
+  );
+  await removal.waitFor({ state: "hidden" });
+  assert.equal(await alex.role("cam").innerText(), "Viewer");
+  assert.equal(
+    await alex.page.getByText("cam no longer has access to North.").count(),
+    0,
+    "The message contradicts the list",
+  );
   for (const person of [alex, cam, dev]) await person.context.close();
 
   // The Owner manages a long team from either phone width, in either theme.

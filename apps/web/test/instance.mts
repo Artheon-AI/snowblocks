@@ -857,7 +857,12 @@ async function claimThroughBrowser(database: Postgres, chromiumBrowser: Browser)
       assert.equal(page.url(), origin + "/");
       assert(
         await page.evaluate(
-          () => !document.cookie && !localStorage.length && !sessionStorage.length,
+          (id) =>
+            !document.cookie &&
+            !sessionStorage.length &&
+            localStorage.length === 1 &&
+            localStorage.getItem("snowblocks:instance") === id,
+          instance_id,
         ),
       );
       return { ...contender, status };
@@ -1040,7 +1045,14 @@ async function browserSessions(database: Postgres, browser: Browser) {
     assert(!(await page.innerText("main")).includes("alpine"));
     assert(!(await page.innerText("main")).includes("first workspace"));
     assert(
-      await page.evaluate(() => !document.cookie && !localStorage.length && !sessionStorage.length),
+      await page.evaluate(
+        (id) =>
+          !document.cookie &&
+          !sessionStorage.length &&
+          localStorage.length === 1 &&
+          localStorage.getItem("snowblocks:instance") === id,
+        instance_id,
+      ),
     );
   }
   database.sql("UPDATE sessions SET expires_at=now()");
@@ -1291,7 +1303,16 @@ try {
   const fresh = await launch(a, original.port);
   assert.notEqual(await identity(fresh.url), first);
   assert.equal(await identity(other.url), second);
-  if (pageA) await retry(pageA, "Ready for first setup");
+  if (pageA) {
+    await retry(pageA, "This address now serves a different instance");
+    assert.equal(await pageA.locator("input").count(), 0);
+    await pageA.reload();
+    await pageA.getByRole("button", { name: "Use this instance" }).press("Enter");
+    await pageA.getByText("Ready for first setup").waitFor();
+    await pageA.reload();
+    await pageA.getByLabel("Setup code").waitFor();
+    await pageA.getByRole("button", { name: "Retry" }).focus();
+  }
   await fresh.stop();
   a.reset();
   const failed = await interruptMigration(a, original.port);
@@ -1315,12 +1336,30 @@ try {
   await failed.stop();
   const recovered = await launch(a, original.port);
   assert.equal(await identity(recovered.url), "4a55d667-2648-4295-a0c9-c87edd1b7680");
-  if (pageA) await retry(pageA, "Ready for first setup");
+  if (pageA) {
+    const instance_id = await identity(recovered.url);
+    sessionCookie(
+      await claim(recovered.url, {
+        instance_id,
+        code: issueCode(a, "replacement"),
+        username: "fresh",
+        password: workspacePassword,
+      }),
+    );
+    await retry(pageA, "This address now serves a different instance");
+    assert.equal(await pageA.getByRole("button", { name: "Sign in" }).count(), 0);
+    await pageA.getByRole("button", { name: "Use this instance" }).press("Enter");
+    await pageA.getByRole("button", { name: "Sign in" }).waitFor();
+  }
   a.stop();
   assert.equal((await fetch(recovered.url + "/api/readiness")).status, 503);
 
   a.start();
-  assert.equal(await identity(recovered.url), "4a55d667-2648-4295-a0c9-c87edd1b7680");
+  const same = await fetch(recovered.url + "/api/readiness");
+  assert.deepEqual(await same.json(), {
+    status: pageA ? "claimed" : "setup_required",
+    instance_id: "4a55d667-2648-4295-a0c9-c87edd1b7680",
+  });
   a.reset();
   const next = await launch(a);
   await identity(next.url);

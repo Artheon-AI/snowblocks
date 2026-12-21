@@ -4,6 +4,7 @@ import {
   HealthCheckError,
   uuid,
   type SnowblocksApiClient,
+  type Readiness,
 } from "@snowblocks/api-client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
@@ -33,6 +34,16 @@ function describeFailure(error: unknown): string {
       return "The health check timed out. Check the server and retry.";
     case "aborted":
       return "The health check was interrupted. Retry to send a fresh request.";
+  }
+}
+
+const connectionKey = "snowblocks:instance";
+
+function rememberedInstance() {
+  try {
+    return localStorage.getItem(connectionKey);
+  } catch {
+    return null;
   }
 }
 
@@ -66,14 +77,36 @@ export function InstanceStatusScreen({
     accountChannel.current?.postMessage("refresh");
     reset();
   }
-  const query = useQuery({
+  const confirmed = useRef<string | null>(null);
+  function confirmInstance(id: string) {
+    confirmed.current = id;
+    try {
+      localStorage.setItem(connectionKey, id);
+    } catch {
+      /* Keep the confirmation for this page when storage is disabled. */
+    }
+  }
+
+  const query = useQuery<Readiness | { status: "replacement"; instance_id: string } | null>({
     gcTime: 0,
     refetchInterval: (query) => (query.state.data?.status === "starting" ? 500 : false),
     queryKey: ["instance-status", apiBaseUrl],
     queryFn: async ({ signal }) => {
       const options = { client: apiClient, signal };
       await getHealth(options);
-      return getReadiness(options).catch(() => null);
+      const result = await getReadiness(options).catch(() => null);
+      if (
+        !signal.aborted &&
+        apiBaseUrl === window.location.origin &&
+        result &&
+        "instance_id" in result
+      ) {
+        confirmed.current ??= rememberedInstance();
+        if (!confirmed.current) confirmInstance(result.instance_id);
+        if (confirmed.current !== result.instance_id)
+          return { status: "replacement", instance_id: result.instance_id };
+      }
+      return result;
     },
     networkMode: "always",
   });
@@ -141,6 +174,23 @@ export function InstanceStatusScreen({
               <p>Starting instance</p>
             ) : invalidDestination ? (
               <Unavailable />
+            ) : state?.status === "replacement" ? (
+              <div className="flex flex-col gap-3">
+                <h2 className="type-title text-lg">This address now serves a different instance</h2>
+                <p className="text-text-2">
+                  Check the new instance ID with the operator before continuing.
+                </p>
+                <code className="text-sm break-all">{state.instance_id}</code>
+                <Button
+                  className="max-sm:h-11"
+                  onClick={() => {
+                    confirmInstance(state.instance_id);
+                    reset();
+                  }}
+                >
+                  Use this instance
+                </Button>
+              </div>
             ) : state?.status === "resume_setup" || state?.status === "signed_in" ? (
               <div className="flex flex-col gap-1">
                 <p className="wrap-anywhere text-text-2">

@@ -4,7 +4,8 @@ use argon2::{
 };
 use serde::{Deserialize, Serialize};
 use std::{
-    sync::Mutex,
+    collections::VecDeque,
+    sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 use utoipa::ToSchema;
@@ -36,25 +37,38 @@ pub(crate) enum Failure {
     Unavailable,
 }
 
-// One service per installation. Count attempts before looking up an account.
-// The global window also bounds memory if every username is different.
+// Reserve before verification so parallel guesses share the same limit.
+// Each reservation has its own identity, even for the same username.
 #[derive(Default)]
-pub(crate) struct Attempts(Mutex<Vec<(Instant, String)>>);
+pub(crate) struct Attempts(Mutex<VecDeque<(Instant, Arc<str>)>>);
 
 impl Attempts {
-    fn record(&self, username: &str) -> Result<(), Failure> {
+    fn reserve(&self, username: &str) -> Result<(Arc<str>, bool), Failure> {
         let mut attempts = self.0.lock().map_err(|_| Unavailable)?;
         attempts.retain(|(at, _)| at.elapsed() < Duration::from_secs(60));
-        if attempts.len() >= 60
-            || attempts
-                .iter()
-                .filter(|(_, name)| name.eq_ignore_ascii_case(username))
-                .count()
-                >= 6
+        if attempts
+            .iter()
+            .filter(|(_, name)| name.eq_ignore_ascii_case(username))
+            .count()
+            >= 6
         {
             return Err(Failure::RateLimited);
         }
-        attempts.push((Instant::now(), username.to_owned()));
+        let throttled = attempts.len() >= 60;
+        let attempt = Arc::<str>::from(username);
+        // Cap memory even if callers disconnect during the delay.
+        if attempts.len() >= 256 {
+            attempts.pop_front();
+        }
+        attempts.push_back((Instant::now(), attempt.clone()));
+        Ok((attempt, throttled))
+    }
+
+    fn verified(&self, attempt: &Arc<str>) -> Result<(), Failure> {
+        self.0
+            .lock()
+            .map_err(|_| Unavailable)?
+            .retain(|(_, other)| !Arc::ptr_eq(attempt, other));
         Ok(())
     }
 }
@@ -68,7 +82,6 @@ pub(crate) async fn sign_in(
     if input.instance_id != instance.id || !crate::accounts::valid_username(&input.username) {
         return Err(InvalidCredentials);
     }
-    instance.attempts.record(&input.username)?;
     let slot = crate::accounts::HASH_SLOTS
         .try_acquire()
         .map_err(|_| Failure::RateLimited)?;
@@ -80,6 +93,12 @@ pub(crate) async fn sign_in(
         )
         .await
         .map_err(|_| Unavailable)?;
+    let (attempt, throttled) = instance.attempts.reserve(&input.username)?;
+    // Above the spray threshold pace the four hash slots to one check per
+    // second in aggregate. Other usernames can still sign in on loopback.
+    if throttled {
+        tokio::time::sleep(Duration::from_secs(4)).await;
+    }
     let hash: Option<String> = account.as_ref().map(|row| row.get(1));
     let verified = tokio::task::spawn_blocking(move || {
         let _slot = slot;
@@ -101,12 +120,19 @@ pub(crate) async fn sign_in(
     let Some(account) = account.filter(|_| verified) else {
         return Err(InvalidCredentials);
     };
+    instance.attempts.verified(&attempt)?;
     let token = secret().map_err(|_| Unavailable)?;
     // Lock and recheck the verified credential. Recovery takes the same lock
     // before removing every session, including a login that committed first.
     let inserted = db
         .execute(
-            "INSERT INTO sessions(account_id, token_hash, expires_at, device)
+            "WITH expired AS (
+                DELETE FROM sessions WHERE id IN (
+                    SELECT id FROM sessions WHERE expires_at <= now()
+                    ORDER BY expires_at LIMIT 64 FOR UPDATE SKIP LOCKED
+                )
+             )
+             INSERT INTO sessions(account_id, token_hash, expires_at, device)
              SELECT id, $3, now() + interval '30 days', $4 FROM accounts
              WHERE id::text=$1 AND password_hash=$2 AND NOT EXISTS (
                  SELECT FROM sessions WHERE token_hash=$5 AND expires_at > now()

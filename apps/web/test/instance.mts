@@ -486,6 +486,9 @@ async function checkGuards(database: Postgres) {
   assert.deepEqual(await read(first), { status: "session_ended", instance_id });
   assert.equal((await post(url, "sessions", actor, first)).status, 401);
   assert.equal((await post(url, "sessions", otherActor, second)).status, 200);
+  for (let i = 0; i < 7; i++) sessionCookie(await post(url, "sign-in", member));
+  assert.equal(database.sql("SELECT count(*) FROM sessions WHERE expires_at<=now()"), "0");
+  assert.deepEqual(await read(first), { status: "session_ended", instance_id });
   for (const username of ["FIR", "unknown"]) {
     const response = await post(url, "sign-in", {
       ...credentials,
@@ -502,6 +505,11 @@ async function checkGuards(database: Postgres) {
   );
   assert(attempts.some((r) => r.status === 429));
   assert(attempts.every((r) => !r.headers.has("set-cookie")));
+  // Requests rejected for lack of a hashing slot never checked a password.
+  const failed = attempts.filter((r) => r.status === 401).length;
+  for (let i = failed; i < 5; i++) {
+    assert.equal((await post(url, "sign-in", { ...credentials, password: "wrong" })).status, 401);
+  }
   // The account limit still applies after parallel hashing slots are free.
   assert.equal((await post(url, "sign-in", { ...credentials, username: "FiR" })).status, 429);
   sessionCookie(await post(url, "sign-in", member));

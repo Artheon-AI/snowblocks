@@ -12,6 +12,7 @@ import { useCallback, useEffect, useRef } from "react";
 
 import { SessionSettings, SignIn } from "@/components/account";
 import { ClaimForm } from "@/components/claim-form";
+import { cookieHelp } from "@/lib/session-cookie";
 import { Button } from "@/components/ui/button";
 import { WorkspaceAccess, Unavailable } from "@/components/workspace-access";
 
@@ -73,7 +74,9 @@ export function InstanceStatusScreen({
     };
   }, [reset, apiBaseUrl]);
 
-  function changed() {
+  const expectedSession = useRef<string | undefined>(undefined);
+  function changed(message?: string) {
+    expectedSession.current = message;
     accountChannel.current?.postMessage("refresh");
     reset();
   }
@@ -87,7 +90,9 @@ export function InstanceStatusScreen({
     }
   }
 
-  const query = useQuery<Readiness | { status: "replacement"; instance_id: string } | null>({
+  const query = useQuery<
+    (Readiness & { notice?: string }) | { status: "replacement"; instance_id: string } | null
+  >({
     gcTime: 0,
     refetchInterval: (query) => (query.state.data?.status === "starting" ? 500 : false),
     queryKey: ["instance-status", apiBaseUrl],
@@ -105,6 +110,10 @@ export function InstanceStatusScreen({
         if (!confirmed.current) confirmInstance(result.instance_id);
         if (confirmed.current !== result.instance_id)
           return { status: "replacement", instance_id: result.instance_id };
+        const notice = expectedSession.current;
+        expectedSession.current = undefined;
+        if (notice && (result.status === "claimed" || result.status === "session_ended"))
+          return { ...result, notice };
       }
       return result;
     },
@@ -200,15 +209,23 @@ export function InstanceStatusScreen({
               </div>
             ) : state?.status === "claimed" || state?.status === "session_ended" ? (
               <div className="flex flex-col gap-1">
-                <h2 className="type-title text-lg">
-                  {state.status === "claimed"
-                    ? "Instance already claimed"
-                    : "Your session ended. Sign in again."}
-                </h2>
-                <p className="text-text-2">
-                  Use your account on this instance. Contact the operator if you need help signing
-                  in.
-                </p>
+                {state.notice ? (
+                  <p role="alert" className="text-destructive">
+                    {state.notice}
+                  </p>
+                ) : (
+                  <>
+                    <h2 className="type-title text-lg">
+                      {state.status === "claimed"
+                        ? "Instance already claimed"
+                        : "Your session ended. Sign in again."}
+                    </h2>
+                    <p className="text-text-2">
+                      Use your account on this instance. Contact the operator if you need help
+                      signing in.
+                    </p>
+                  </>
+                )}
               </div>
             ) : state?.status === "setup_required" ? (
               <p className="flex items-center gap-2 font-medium">
@@ -255,7 +272,13 @@ export function InstanceStatusScreen({
                 key={state.instance_id}
                 client={apiClient}
                 instanceId={state.instance_id}
-                changed={changed}
+                changed={(issued) =>
+                  changed(
+                    issued
+                      ? `The browser didn’t keep your session. ${cookieHelp}`
+                      : "Access changed. Sign in again.",
+                  )
+                }
               />
             ) : (
               <p>Open the web client in your browser to sign in.</p>
@@ -268,7 +291,13 @@ export function InstanceStatusScreen({
                 key={state.instance_id}
                 client={apiClient}
                 instanceId={state.instance_id}
-                refresh={changed}
+                refresh={(issued) =>
+                  changed(
+                    issued
+                      ? `The administrator was created, but the browser didn’t keep your session. ${cookieHelp} Then sign in.`
+                      : undefined,
+                  )
+                }
               />
             ))}
         </section>

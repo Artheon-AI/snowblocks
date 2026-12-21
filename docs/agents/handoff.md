@@ -20,7 +20,7 @@ Use this procedure once all implementation phases for a spec are integrated on t
 
 1. Run `just verify` and confirm a clean checkout after it finishes (`git status` shows no tracked modifications).
 2. Run affected targeted checks:
-   - `just test-instance` and `just test-instance-browser` for instance, operator, account or workspace changes. These include the PostgreSQL launcher checks and require local server tools.
+   - `just test-instance` and `just test-instance-browser` for instance, operator, account or workspace changes. These include the PostgreSQL launcher checks and require local server tools. For secure-cookie changes also run `just test-instance-webkit` with Playwright WebKit installed.
    - `just test-browser` when web or browser behavior is affected.
    - `just desktop-check` on available native platforms when desktop, web, API client, workspace, toolchain, or CI files changed.
    - Selective local browser or desktop UI checks when visual or native runtime behavior changed.

@@ -134,6 +134,10 @@ test-instance: build-rust test-launcher
 test-instance-browser: build-rust web-build test-launcher
     node apps/web/test/instance.mts --browser
 
+# Exercise secure-cookie handling in Playwright WebKit on HTTP loopback.
+test-instance-webkit: build-rust web-build
+    node apps/web/test/instance.mts --webkit
+
 # Run Vitest Browser Mode checks in headless Chromium (requires `bun run --cwd apps/web playwright install --only-shell chromium`).
 test-browser:
     bun run test:browser

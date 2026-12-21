@@ -2,6 +2,7 @@ import { Input } from "@base-ui/react/input";
 import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
 import { useState, type SubmitEvent } from "react";
 
+import { acceptsSecureCookies, cookieHelp } from "@/lib/session-cookie";
 import { Button } from "@/components/ui/button";
 
 type Failure = components["schemas"]["ClaimError"]["error"];
@@ -52,14 +53,18 @@ export function ClaimForm({
 }: {
   client: SnowblocksApiClient;
   instanceId: string;
-  refresh: () => void;
+  refresh: (issued: boolean) => void;
 }) {
-  const [failure, setFailure] = useState<Failure>();
+  const [failure, setFailure] = useState<Failure | "cookies">();
   const [pending, setPending] = useState(false);
 
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
+    if (!acceptsSecureCookies()) {
+      setFailure("cookies");
+      return;
+    }
     const form = event.currentTarget;
     const values = new FormData(form);
     function value(name: string) {
@@ -84,7 +89,7 @@ export function ClaimForm({
       });
       if (response.status === 204 || response.status === 409) {
         form.reset();
-        refresh();
+        refresh(response.status === 204);
         return;
       }
       const invalid = fields.find((field) => error?.error === `invalid_${field.name}`);
@@ -146,6 +151,11 @@ export function ClaimForm({
           </div>
         );
       })}
+      {failure === "cookies" && (
+        <p role="alert" className="text-destructive">
+          Setup code unused. {cookieHelp}
+        </p>
+      )}
       {failure === "unavailable" && (
         <p role="alert" className="text-destructive">
           Could not confirm setup. Check your connection and select Retry to check the instance.

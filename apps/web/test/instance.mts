@@ -6,7 +6,7 @@ import { createServer } from "node:net";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
+import { webkit, chromium, type Browser, type BrowserContext, type Page } from "playwright";
 import { preview, type PreviewServer } from "vite";
 
 import { Postgres } from "../../../scripts/postgres.ts";
@@ -1245,6 +1245,90 @@ async function browserWorkspaces(database: Postgres, browser: Browser, width: nu
   await running.stop();
 }
 
+async function checkBrowserCookies(database: Postgres, browser: Browser) {
+  const running = await launch(database);
+  const instance_id = await identity(running.url);
+  const code = issueCode(database, "cookie-" + browser.browserType().name());
+  const credentials = { instance_id, username: "spruce", password: workspacePassword };
+  const origin = await webOrigin("127.0.0.1", running.url);
+  const page = await browser.newPage({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 320, height: 540 },
+    colorScheme: "dark",
+  });
+  page.setDefaultTimeout(5000);
+  const chromiumTest = browser.browserType() === chromium;
+  if (chromiumTest) {
+    await page.addInitScript(() =>
+      Object.defineProperty(document, "cookie", {
+        get: () => "",
+        set: () => {},
+        configurable: true,
+      }),
+    );
+  }
+  await page.goto(origin);
+  async function submitClaim() {
+    await page.getByLabel("Setup code").fill(code);
+    await page.getByLabel("Username").fill(credentials.username);
+    await page.getByLabel("Password").fill(credentials.password);
+    await page.getByRole("button", { name: "Create administrator" }).tap();
+  }
+  await submitClaim();
+  const guidance = page.getByText(/secure cookies/i);
+  await guidance.waitFor();
+  await checkPhone(page);
+  assert.equal(await identity(running.url), instance_id);
+  if (chromiumTest) {
+    await page.evaluate(() => Reflect.deleteProperty(document, "cookie"));
+    // The browser may accept a probe but drop Set-Cookie on the actual response.
+    await page.route("**/api/claim", async (route) => {
+      const response = await claim(running.url, route.request().postDataJSON());
+      assert.equal(response.status, 204);
+      await route.fulfill({ status: 204 });
+    });
+    await submitClaim();
+    await page.getByText(/administrator was created/i).waitFor();
+    await guidance.waitFor();
+  } else {
+    sessionCookie(await claim(running.url, { ...credentials, code }));
+  }
+  await page.close();
+  for (const hostname of ["localhost", "127.0.0.1"]) {
+    const login = await browser.newPage({ colorScheme: "light" });
+    login.setDefaultTimeout(6000);
+    await login.goto(await webOrigin(hostname, running.url));
+    async function signInWithoutCookie() {
+      const button = login.getByRole("button", { name: "Sign in" });
+      await button.click();
+      await login.getByLabel("Username").fill(credentials.username);
+      await login.getByLabel("Password").fill(credentials.password);
+      await button.click();
+    }
+    if (chromiumTest) {
+      await login.route(
+        "**/api/sign-in",
+        async (route) => route.fulfill({ status: 409, json: { error: "access_changed" } }),
+        { times: 1 },
+      );
+      await signInWithoutCookie();
+      await login.getByText(/Access changed/).waitFor();
+      await login.route("**/api/sign-in", async (route) => {
+        const response = await post(running.url, "sign-in", route.request().postDataJSON());
+        assert.equal(response.status, 204);
+        await route.fulfill({ status: 204 });
+      });
+    }
+    await signInWithoutCookie();
+    await login.getByText(/secure cookies/i).waitFor();
+    assert(!(await login.innerText("main")).includes(credentials.username));
+    assert.equal(await login.getByText("This device").count(), 0);
+    await login.close();
+  }
+  await running.stop();
+}
+
 async function retry(page: Page, message: string) {
   const ready = page.waitForResponse((response) => response.url().endsWith("/api/readiness"));
   await page.keyboard.press("Enter");
@@ -1278,6 +1362,19 @@ try {
   assert.throws(() => local.reset(), /persistent/);
   a.start();
   b.start();
+  if (process.argv.includes("--webkit")) {
+    const engine = await webkit.launch();
+    try {
+      await checkBrowserCookies(a, engine);
+    } finally {
+      await engine.close();
+    }
+    a.reset();
+  }
+  if (browser) {
+    await checkBrowserCookies(a, browser);
+    a.reset();
+  }
   if (browser)
     for (const width of [320, 430]) {
       await browserWorkspaces(a, browser, width);
@@ -1416,5 +1513,5 @@ try {
 }
 
 console.log(
-  `Instance checks passed (${browser ? "API and Chromium" : "API"}). Isolation, migration recovery, private setup, concurrent claims, sign-in, isolated revocation, administrator recovery, expiry, attempt limits, workspace retries, membership isolation and cleanup verified.`,
+  `Instance checks passed (${browser ? "API and Chromium" : process.argv.includes("--webkit") ? "API and WebKit" : "API"}). Isolation, migration recovery, private setup, concurrent claims, sign-in, isolated revocation, administrator recovery, expiry, attempt limits, workspace retries, membership isolation and cleanup verified.`,
 );

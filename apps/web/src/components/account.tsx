@@ -3,6 +3,7 @@ import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
 import { useQuery } from "@tanstack/react-query";
 import { useState, type SubmitEvent } from "react";
 
+import { acceptsSecureCookies, cookieHelp } from "@/lib/session-cookie";
 import { Button } from "@/components/ui/button";
 
 type Session = components["schemas"]["Session"];
@@ -23,7 +24,15 @@ function changeSession<T>(run: () => Promise<T>) {
   });
 }
 
-export function SignIn({ client, instanceId, changed }: AccountProps & { instanceId: string }) {
+export function SignIn({
+  client,
+  instanceId,
+  changed,
+}: {
+  client: SnowblocksApiClient;
+  instanceId: string;
+  changed: (issued: boolean) => void;
+}) {
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState("");
@@ -37,6 +46,10 @@ export function SignIn({ client, instanceId, changed }: AccountProps & { instanc
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
+    if (!acceptsSecureCookies()) {
+      setFailure(cookieHelp);
+      return;
+    }
     const form = event.currentTarget;
     const values = new FormData(form);
     const username = values.get("username");
@@ -54,7 +67,7 @@ export function SignIn({ client, instanceId, changed }: AccountProps & { instanc
       );
       if (response.status === 204 || response.status === 409) {
         form.reset();
-        changed();
+        changed(response.status === 204);
       } else if (response.status === 401) {
         setFailure("Check your username and password.");
         const input = form.elements.namedItem("password");

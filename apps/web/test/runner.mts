@@ -6,6 +6,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  rmdirSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -13,6 +14,8 @@ import {
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+
+import { Postgres } from "../../../scripts/postgres.ts";
 
 // Interrupting the checks must leave nothing behind, and the instance checks must
 // start only what they use. This drives the real runners.
@@ -86,6 +89,46 @@ async function startNoBrowser() {
 async function interruptAll() {
   await interrupt("SIGINT", 0);
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) await interrupt(signal, 3);
+}
+
+/** Nothing can clean up after kill -9, so the next run does. It touches nobody else's databases. */
+async function killedRun() {
+  const running = Postgres.disposable();
+  const unknown = mkdtempSync("/tmp/snowblocks-");
+  const persistent = Postgres.local();
+  try {
+    running.start();
+    const { group, closed, output } = start(["--only=live"]);
+    let socket = "";
+    for (let i = 0; !members(group, "snowblocks-server").length; i++) {
+      assert(i < 300, "The journey never started\n" + output());
+      await delay(50);
+      socket = output().match(/\/tmp\/snowblocks-\w+/)?.[0] ?? "";
+    }
+    assert(existsSync(path.join(socket, "data/postmaster.pid")));
+    process.kill(-group, "SIGKILL");
+    await closed;
+    // Its owner's ID may belong to another process by now.
+    const reused = mkdtempSync("/tmp/snowblocks-");
+    writeFileSync(
+      path.join(reused, "disposable-owner"),
+      JSON.stringify({ pid: process.pid, started: "Mon Dec 21 19:55:03 2020" }),
+    );
+
+    const next = start(["--browser", "--only=block-edits"]);
+    assert.equal(await next.closed, 0, next.output());
+    const left = [socket, reused].filter(
+      (name) => existsSync(name) || processes().some((line) => line.includes(name)),
+    );
+    assert.deepEqual(left, [], "The next run left a killed run's databases behind");
+    assert.equal(running.sql("SELECT 1"), "1");
+    assert(existsSync(unknown), "A folder without an owner was removed");
+    assert(existsSync(persistent.socket), "A persistent instance lost its socket");
+  } finally {
+    running.close();
+    persistent.close();
+    rmdirSync(unknown);
+  }
 }
 
 type Desktop = { base: string; identifier: string; output: string };
@@ -171,9 +214,10 @@ const outcomes = await Promise.allSettled(
     ? [interruptDesktopChecks(), interruptTrial()]
     : [refuseTwoBrowsers(), startNoBrowser(), interruptAll()],
 );
+if (!desktop) await killedRun();
 for (const outcome of outcomes) if (outcome.status === "rejected") throw outcome.reason;
 console.log(
   desktop
     ? "Runner checks passed. Interrupting the desktop checks and the trial leaves nothing behind."
-    : "Runner checks passed. Interruption, cleanup and browser use verified.",
+    : "Runner checks passed. Interruption, cleanup, killed runs and browser use verified.",
 );

@@ -24,16 +24,14 @@ A copied data directory only starts with the same major version of PostgreSQL th
    - workspaces that were deleted since, with their blocks, rails and members. Nobody is told that one is back
    - the first setup, if the copy is older than the claim. Then whoever has a new setup code can claim the instance, so keep it private until you have.
 
-   This lists every workspace of the copy with its Owner and its members. Run it before you start Snowblocks, and compare it with what people know:
+   This lists every workspace of the copy with its Owner and then its other members, one person and their role to a line. Run it before you start Snowblocks, and compare it with what people know:
 
    ```sql
-   SELECT w.name, w.id, a.username AS owner,
-          (SELECT count(*) FROM memberships m WHERE m.workspace_id = w.id) AS members,
-          w.created_at::date AS created
+   SELECT w.name, w.id, w.created_at::date AS created, a.username, m.role
    FROM workspaces w
-   JOIN memberships o ON o.workspace_id = w.id AND o.role = 'owner'
-   JOIN accounts a ON a.id = o.account_id
-   ORDER BY w.name, w.created_at;
+   JOIN memberships m ON m.workspace_id = w.id
+   JOIN accounts a ON a.id = m.account_id
+   ORDER BY w.name, w.created_at, w.id, m.role <> 'owner', a.username;
    ```
 
    Usually it is enough to ask each Owner who is one again to repeat in **Settings → Workspace** what they did before: transfer ownership, or delete the workspace. If a former Owner must not get in again, settle it before you start Snowblocks. A transfer is these two changes, in this order and together. PostgreSQL refuses to save anything that leaves a workspace with no Owner or with two:

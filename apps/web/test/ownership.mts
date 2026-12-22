@@ -465,7 +465,11 @@ export async function checkInterruptedOwnership(database: Postgres) {
   database.sql(clean!);
   const listed = database.sql(look!).split("\n");
   for (const { id, owner } of [kept, gone])
-    assert(listed.some((row) => row.startsWith(`${owner.workspace.name}|${id}|alex|3|`)));
+    assert.deepEqual(
+      listed.filter((row) => row.includes(id)).map((row) => row.split("|").slice(-2).join(":")),
+      ["alex:owner", "cam:editor", "dev:admin"],
+      `Not everyone in ${owner.workspace.name} is listed`,
+    );
   server = await launch(database, port);
   // Whatever someone repeats from before the restore, they have to sign in for it again.
   await expect(await gone.owner.erase(id), 401);

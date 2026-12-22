@@ -1171,7 +1171,13 @@ export async function compareOpening(
 ) {
   const device = await deviceOf(context, origin);
   const runs = { cold: [] as Opening[], warm: [] as Opening[] };
-  type Opening = { requests: string[]; bytes: number; rail_ms: number; page_ms: number };
+  type Opening = {
+    requests: string[];
+    bytes: number;
+    loading: boolean;
+    rail_ms: number;
+    page_ms: number;
+  };
   for (let i = 0; i <= rounds * 2; i++) {
     const kind = i % 2 ? "warm" : "cold";
     if (kind === "cold") await device.clear();
@@ -1180,7 +1186,12 @@ export async function compareOpening(
     await prepare(page);
     await page.addInitScript((rail) => {
       const shown: Record<string, number> = {};
-      Object.assign(globalThis, { shown });
+      const loading = { shown: false };
+      Object.assign(globalThis, { shown, loading });
+      new MutationObserver(() => {
+        const status = document.querySelector('[role="status"]')?.textContent;
+        if (status === "Opening workspace…") loading.shown = true;
+      }).observe(document, { childList: true, subtree: true });
       const look = () => {
         if (document.querySelectorAll("nav [data-drag]").length >= rail)
           shown["rail"] ??= performance.now();
@@ -1198,9 +1209,15 @@ export async function compareOpening(
         return Object.keys(shown).length === 2 && shown;
       })
     ).jsonValue()) as { rail: number; page: number };
+    const loading = await page.evaluate(
+      () => (globalThis as unknown as { loading: { shown: boolean } }).loading.shown,
+    );
     const { requests, bytes } = traffic();
     // The first one also fills the browser's own cache.
-    if (i > 0) runs[kind].push({ requests, bytes, rail_ms: shown.rail, page_ms: shown.page });
+    if (i > 0) {
+      const { rail: rail_ms, page: page_ms } = shown;
+      runs[kind].push({ requests, bytes, loading, rail_ms, page_ms });
+    }
     await setVisible(page, false);
     for (let waited = 0; !(await device.found())[0]?.list; waited += 20) {
       assert(waited < 4000, "The workspace was not kept");
@@ -1215,7 +1232,7 @@ export async function compareOpening(
     bytes: median(all.map((one) => one.bytes)),
     rail_ms: Math.round(median(all.map((one) => one.rail_ms))),
     page_ms: Math.round(median(all.map((one) => one.page_ms))),
-    quickest_ms: Math.round(Math.min(...all.map((one) => one.page_ms))),
+    direct: all.filter((one) => !one.loading).length,
   });
   return { cold: summary(runs.cold), warm: summary(runs.warm), sequence: runs };
 }
@@ -1267,8 +1284,9 @@ export async function browserOpening(database: Postgres, browser: Browser) {
       if (process.env.SNOWBLOCKS_SEQUENCE) console.log(JSON.stringify(sequence));
       console.log(JSON.stringify({ check: "opening-web", blocks: size, connection, ...result }));
       assert.deepEqual([result.cold.lists, result.warm.lists], [1, 0]);
-      // React leaves a fallback on the screen for 300 ms, so there may be none on the way.
-      if (connection === "fast") assert(result.warm.quickest_ms < 300, "The page waited");
+      // React leaves a loading screen up for 300 ms, so code that is here must not show one.
+      // A slow computer may have it a moment later than the instance's answer, but not always.
+      if (connection === "fast") assert(result.warm.direct > 0, "The page waited");
     }
     await context.close();
   }

@@ -347,11 +347,13 @@ export async function checkLive(database: Postgres) {
   // Nor from asking for changes, which only a few do at the same moment.
   await promptly(batch(ask(viewer, position, false)), "An answer while others wait");
   // They can all come at once, as after a restart, and nobody is turned away.
+  // Each opens a connection. On macOS the system resets those beyond 128 that the server
+  // has not accepted yet, so there are fewer. The database has eight for all of them.
   const { workspace, context } = viewer;
   await Promise.all([
-    ...Array.from({ length: 60 }, () => viewer.send("blocks", { workspace: context })),
-    ...Array.from({ length: 60 }, () => ask(viewer, position, false)),
-    ...Array.from({ length: 60 }, () => viewer.open()),
+    ...Array.from({ length: 35 }, () => viewer.send("blocks", { workspace: context })),
+    ...Array.from({ length: 35 }, () => ask(viewer, position, false)),
+    ...Array.from({ length: 35 }, () => viewer.open()),
   ]).then((replies) =>
     assert.deepEqual(
       replies.filter((r) => !r.ok).map((r) => r.status),

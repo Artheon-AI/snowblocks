@@ -22,6 +22,8 @@ just setup
 just verify
 ```
 
+The `eval` line works for one terminal. Repeat it in each new one, also before `just setup-code`.
+
 You can also put compatible tools on `PATH` and run `SNOWBLOCKS_SKIP_MISE=1 just setup`. Use the pinned versions or newer patches in the same Rust and Cargo utility minor versions, and the same major version for Bun, Just and Node.
 
 `just setup` checks prerequisites, resolves the full Cargo workspace with the committed lockfile, installs frozen Bun dependencies and creates `.env` from [.env.example](.env.example). It preserves existing settings on repeat runs and leaves Mise trust and shell configuration to you.

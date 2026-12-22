@@ -157,7 +157,7 @@ export async function checkPasswords(database: Postgres) {
   const crossSite = await post(
     url,
     "account/password",
-    { actor: cam.actor, current: workspacePassword, password: fresh },
+    { actor: cam.actor, current: workspacePassword, password: fresh, form: draw() },
     cam.cookie,
     "https://evil.example",
   );

@@ -433,7 +433,8 @@ export async function checkConnections<Run extends Host>(databases: Postgres[], 
     const kept = async () => (await device.found()).some(({ key }) => key[0] === two.instance_id);
     assert(await kept());
     const change = async (current: string, password: string) => {
-      const body = { actor: two.actor, current, password };
+      const form = crypto.randomUUID().replaceAll("-", "");
+      const body = { actor: two.actor, current, password, form };
       const reply = await post(two.running.url, "account/password", body, two.cookie);
       assert.equal(reply.status, 204);
     };

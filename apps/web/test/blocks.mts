@@ -468,7 +468,8 @@ export async function visit(
   };
   const tile = (name: string) =>
     page.getByRole("button", { name: new RegExp(`^${name}, opens .+ outside Snowblocks$`) });
-  const heading = (name: string) => page.getByRole("heading", { name, exact: true }).waitFor();
+  const heading = (name: string | RegExp) =>
+    page.getByRole("heading", { name, exact: true }).waitFor();
   const says = (text: string | RegExp) => page.getByText(text).waitFor();
   const recheck = () => page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
   return { page, context, phone, button, menu, tile, heading, says, recheck };
@@ -719,12 +720,12 @@ export async function browserBlocks(database: Postgres, browser: Browser) {
 
   // A list that cannot be checked keeps what it had and says so.
   const restore = await cutOff(page);
-  await alex.says(/This address may be out of date/);
+  await alex.says(/What you see may be out of date/);
   await capture(page, "block-stale");
   await restore(() =>
     page.getByRole("tabpanel").getByRole("button", { name: "Retry" }).press("Enter"),
   );
-  await page.getByText(/This address may be out of date/).waitFor({ state: "detached" });
+  await page.getByText(/What you see may be out of date/).waitFor({ state: "detached" });
 
   // A block from nowhere is named as missing. Nothing else takes its place.
   await page.goto(address + "?page=block-" + crypto.randomUUID());
@@ -733,7 +734,9 @@ export async function browserBlocks(database: Postgres, browser: Browser) {
   await alex.button("Go Home").press("Enter");
   await alex.heading("Welcome back, alex");
 
-  // Dev loses the right to add while the form is open.
+  // Dev loses the right to add while the form is open, and learns of it by adding.
+  await dev.page.route("**/blocks/changes", () => {});
+  await dev.page.reload();
   await dev.menu();
   await dev.button("Add a block").tap();
   await dev.page.getByLabel("Name", { exact: true }).fill("Late");

@@ -9,7 +9,7 @@ use crate::{
     accounts::digest,
     instance::Instance,
     sessions::Failure,
-    workspaces::{WorkspaceContext, valid_name, valid_operation},
+    workspaces::{Role, WorkspaceContext, valid_name, valid_operation},
 };
 
 /// The colour of a block's tile.
@@ -136,6 +136,9 @@ pub(crate) struct FollowBlocks {
     after: i64,
     /// Whether to wait a few seconds for a change if there is none yet.
     pub(crate) wait: bool,
+    /// The role the client shows. A reader who has another one is told at once.
+    /// Without it, only a role that changes during the wait ends it.
+    pub(crate) role: Option<Role>,
 }
 
 /// Everything this reader may see of the changes after one position, up to and
@@ -145,6 +148,8 @@ pub(crate) struct FollowBlocks {
 pub(crate) struct BlockChanges {
     after: i64,
     position: i64,
+    /// The role this reader has now. Nobody else is told when it changes.
+    pub(crate) role: Role,
     /// In the order they were committed.
     pub(crate) changes: Vec<BlockChange>,
 }
@@ -162,7 +167,8 @@ pub(crate) async fn changes(
     let rows = instance
         .db()
         .query(
-            "SELECT w.sync_position, c.position, c.operation_id, c.block::text, c.removed::text
+            "SELECT w.sync_position, c.position, c.operation_id, c.block::text, c.removed::text,
+                    actor.role
              FROM active_membership($1,$2,$3,$4,$5) actor
              LEFT JOIN workspaces w ON w.id = actor.workspace_id
              LEFT JOIN changes c ON c.workspace_id = w.id AND c.position > $6
@@ -188,6 +194,7 @@ pub(crate) async fn changes(
     Ok(BlockChanges {
         after: *after,
         position,
+        role: Role::read(first.get(5))?,
         changes: rows
             .iter()
             .filter(|_| !recorded.is_empty())

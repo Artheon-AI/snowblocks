@@ -413,7 +413,7 @@ pub async fn list_blocks(
     tag = "blocks",
     request_body = FollowBlocks,
     responses(
-        (status = 200, description = "Every change since, or none after a quiet wait. Ask again from the new position.", body = BlockChanges),
+        (status = 200, description = "Every change since and the reader's role, or nothing new after a quiet wait. Ask again from the new position.", body = BlockChanges),
         (status = 400, body = Failure),
         (status = 401, body = Failure),
         (status = 403, body = Failure),
@@ -430,6 +430,7 @@ pub async fn follow_blocks(
     let result = async {
         let mut waiting = database.live.wait();
         let mut last = false;
+        let mut shown = None;
         loop {
             // Hold the turn and the connection only while reading. Whether this
             // reader may still have the answer is checked every time.
@@ -440,7 +441,8 @@ pub async fn follow_blocks(
             input.workspace = input.workspace.at(&workspace_id)?;
             let news = blocks::changes(&instance, &input, token).await?;
             drop((instance, turn));
-            if last || !input.wait || !news.changes.is_empty() {
+            let role = *shown.get_or_insert(input.role.unwrap_or(news.role));
+            if last || !input.wait || !news.changes.is_empty() || news.role != role {
                 return Ok::<_, Failure>(Json(news));
             }
             let WorkspaceContext { actor, .. } = &input.workspace;

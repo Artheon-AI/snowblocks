@@ -28,14 +28,14 @@ import { launch, post, setVisible, webOrigin } from "./support.mts";
 import { expect, fits, seedTeam, signIn } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
-export type Batch = { after: number; position: number; changes: Change[] };
+export type Batch = { after: number; position: number; role: string; changes: Change[] };
 type Person = Awaited<ReturnType<typeof signIn>>;
 
 /** Long enough for a slow computer, and well under the time a quiet request waits. */
 const prompt = 2000;
 
-const ask = (place: Place, after: number, wait = true) =>
-  place.send("blocks/changes", { workspace: place.context, after, wait });
+const ask = (place: Place, after: number, wait = true, role?: string) =>
+  place.send("blocks/changes", { workspace: place.context, after, wait, role });
 const batch = async (response: Response | Promise<Response>) =>
   JSON.parse(await expect(await response, 200)) as Batch;
 
@@ -106,7 +106,10 @@ export async function checkLive(database: Postgres) {
     assert.equal(missed.position, current.position);
     assert.deepEqual(follow(list, missed.changes), current);
   }
-  const nothing = { after: current.position, position: current.position, changes: [] };
+  const nothing = {
+    ...{ after: current.position, position: current.position },
+    ...{ role: "editor", changes: [] },
+  };
   assert.deepEqual(await batch(ask(camNorth, current.position, false)), nothing);
 
   // A position this workspace never had, or whose history has a hole, gets no guess.
@@ -139,7 +142,12 @@ export async function checkLive(database: Postgres) {
     await delay(5 * i);
     const change = await added(await edit(north, saved.blocks[0]!, { name: `Name ${String(i)}` }));
     delays.push(await promptly(waiting, "A commit"));
-    assert.deepEqual(await waiting, { after, position: after + 1, changes: [change] });
+    assert.deepEqual(await waiting, {
+      after,
+      position: after + 1,
+      role: "editor",
+      changes: [change],
+    });
   }
   const latest = async () => (await read(north)).blocks[0]!;
   const rename = async (name: string) => added(await edit(north, await latest(), { name }));
@@ -210,7 +218,7 @@ export async function checkLive(database: Postgres) {
   await promptly(northOnly.ended, "A commit after one elsewhere");
   assert(!northOnly.bytes().includes("Orchard ledger"));
   assert.deepEqual(JSON.parse(northOnly.bytes().split("\r\n\r\n")[1]!), {
-    ...{ after, position: after + 1, changes: [next] },
+    ...{ after, position: after + 1, role: "editor", changes: [next] },
   });
   // Bea works there and was told.
   assert.equal((await elsewhere).changes.length, 1);
@@ -291,13 +299,30 @@ export async function checkLive(database: Postgres) {
         assert(!bytes.includes(secret), `${name}: the reader still got ${secret}`);
     database.sql(`DELETE FROM memberships WHERE ${inNorth}; ${join}`);
   }
-  // Another role reads the same blocks, so nothing ends.
+  // Another role reads the same blocks. Cam hears of it at once, wherever they wait,
+  // and nobody else does.
   const viewer = await (await person("cam")).enter("North");
-  const demoted = batch(ask(viewer, await now()));
+  const teammate = await (await person("dev")).enter("North");
+  const since = await now();
+  const demoted = batch(ask(viewer, since));
+  const others = tap(url, await person("dev"), teammate, since);
+  await delay(100);
+  const quiet = others.bytes();
   database.sql(`UPDATE memberships SET role='viewer' WHERE ${inNorth}`);
-  await stillWaiting(demoted, 200);
+  await promptly(demoted, "Another role");
+  assert.deepEqual(await demoted, { after: since, position: since, role: "viewer", changes: [] });
+  await stillWaiting(others.ended, 300);
+  assert.equal(others.bytes(), quiet, "A teammate was told that something happened to Cam");
+  // It can change between two questions, so each says which role the page shows.
+  const late = batch(ask(viewer, since, true, "editor"));
+  await promptly(late, "A role that changed before the question");
+  assert.equal((await late).role, "viewer");
+  // Once the page knows it, the next question waits as before.
+  const seenBy = batch(ask(viewer, since, true, "viewer"));
+  await stillWaiting(seenBy, 200);
   const seen = await rename("Seen by a Viewer");
-  assert.deepEqual((await demoted).changes, [seen]);
+  assert.deepEqual((await seenBy).changes, [seen]);
+  await others.ended;
 
   // Many people wait without keeping anyone else from the database.
   const position = await now();
@@ -319,7 +344,7 @@ export async function checkLive(database: Postgres) {
 
   // With nothing to say, the answer still comes within the time a proxy allows.
   const { reply, at, ms } = await hushed;
-  assert.deepEqual(reply, { after: at, position: at, changes: [] });
+  assert.deepEqual(reply, { after: at, position: at, role: "owner", changes: [] });
   assert(ms > 5000 && ms < 10000, `A quiet reader waited ${String(ms)} ms`);
 
   // Stopping does not wait for them, and the next run continues the same history.
@@ -543,6 +568,7 @@ export async function browserLive(database: Postgres, browser: Browser) {
         assert(!(await shown()).includes("Guessed"), "The page showed a change it could not place");
       };
       const guess = (reply: Batch, by: number) => ({
+        role: reply.role,
         after: reply.after + by,
         position: reply.position + by,
         changes: reply.changes.map((c) => ({
@@ -583,7 +609,7 @@ export async function browserLive(database: Postgres, browser: Browser) {
         if (!hidden) hidden = 1;
         await route.fulfill({
           json: {
-            after: reply.after + before,
+            ...{ role: reply.role, after: reply.after + before },
             position: reply.position + hidden,
             changes: reply.changes.map((c) => ({ ...c, position: c.position + hidden })),
           },
@@ -630,17 +656,17 @@ export async function browserLive(database: Postgres, browser: Browser) {
       return cam;
     },
 
-    // The connection goes. The page says that it may be out of date, tries less and
-    // less often, and finds what it missed on its own.
+    // The instance cannot keep up. The page says that it may be out of date, tries less
+    // and less often, and finds what it missed on its own.
     interrupted: async () => {
       const block = await create("Away");
       const cam = await start(block);
       const { page } = cam;
-      const stale = page.getByText(/This address may be out of date/);
+      const stale = page.getByText(/What you see may be out of date/);
       const tries: number[] = [];
       await page.route(/\/blocks(\/changes)?$/, (route) => {
         tries.push(performance.now());
-        return route.abort();
+        return route.fulfill({ status: 503, json: { error: "unavailable" } });
       });
       // Ends the request that was already waiting.
       await rename(block.block_id, "Away once");
@@ -664,6 +690,89 @@ export async function browserLive(database: Postgres, browser: Browser) {
       await promptly(cam.heading("Back"), "Recovery");
       await stale.waitFor({ state: "detached" });
       await timed("recovered", block, "Back again", () => cam.heading("Back again"));
+      return cam;
+    },
+
+    // Nothing answers for longer than any check takes to fail. The workspace stays, and
+    // is current again soon after the connection returns, without anyone doing anything.
+    "a lost connection": async () => {
+      const block = await create("Offline");
+      const cam = await start(block, { width: 320, height: 568 });
+      const { page } = cam;
+      await page.clock.install();
+      await page.reload();
+      await cam.heading("Offline");
+      const stale = page.getByText(/What you see may be out of date/);
+      const tries: number[] = [];
+      await page.route("**/api/**", (route) => {
+        tries.push(performance.now());
+        return route.abort();
+      });
+      await rename(block.block_id, "Offline once");
+      await stale.waitFor();
+      for (let i = 0; i < 3; i++) {
+        await page.clock.fastForward(35000);
+        await page.waitForTimeout(100);
+        await cam.heading(i ? "Offline once" : /^Offline/);
+        assert.equal(await page.getByText("Connection lost").count(), 0);
+      }
+      await fits(page);
+      await capture(page, "live-offline-320");
+      const before = tries.length;
+      await page.getByRole("tabpanel").getByRole("button", { name: "Retry" }).tap();
+      await page.waitForTimeout(100);
+      assert(tries.length > before, "Retry did not try again");
+      await rename(block.block_id, "Online");
+      await page.waitForTimeout(3000);
+      const tried = tries.length;
+      await page.waitForTimeout(3000);
+      assert(tries.length - tried <= 12, `Tried ${String(tries.length - tried)} times in 3 s`);
+      await page.unroute("**/api/**");
+      await promptly(cam.heading("Online"), "Coming back", 2500);
+      await stale.waitFor({ state: "detached", timeout: 1000 });
+      return cam;
+    },
+
+    // The list could not be read for a while. That says nothing about the changes, so
+    // one failure after it is not taken for the last of many.
+    "one more failure": async () => {
+      const block = await create("Patient");
+      const cam = await start(block);
+      const { page } = cam;
+      await page.clock.install();
+      await page.reload();
+      await cam.heading("Patient");
+      let lists = 0;
+      let feeds = 0;
+      let broken = false;
+      const busy = { status: 503, json: { error: "unavailable" } };
+      await page.route("**/blocks", (route) =>
+        ++lists <= 6 ? route.fulfill(busy) : route.continue(),
+      );
+      await page.route("**/blocks/changes", (route) =>
+        ++feeds <= 2 || broken ? route.fulfill(busy) : route.continue(),
+      );
+      await setVisible(page, false);
+      await setVisible(page, true);
+      while (lists < 6) {
+        await page.clock.fastForward(40000);
+        await page.waitForTimeout(30);
+      }
+      while (feeds < 2) {
+        await page.clock.fastForward(1000);
+        await page.waitForTimeout(30);
+      }
+      await rename(block.block_id, "Patient no more");
+      await promptly(cam.heading("Patient no more"), "The next question", 4000);
+      // Lists that arrive do not make a feed that keeps failing worth asking so often.
+      broken = true;
+      feeds = 2;
+      await rename(block.block_id, "Patient again");
+      for (let second = 0; second < 40; second++) {
+        await page.clock.fastForward(1000);
+        await page.waitForTimeout(30);
+      }
+      assert(feeds > 3 && feeds < 12, `Asked ${String(feeds - 2)} times in 40 seconds`);
       return cam;
     },
 
@@ -782,12 +891,12 @@ export async function browserLive(database: Postgres, browser: Browser) {
         [cam, "430"],
         [dark, "320"],
       ] as const) {
-        await phone.says(/This address may be out of date/);
+        await phone.says(/What you see may be out of date/);
         await fits(phone.page);
         await capture(phone.page, `live-interrupted-${size}`);
       }
       await restore(() => cam.page.getByRole("button", { name: "Retry" }).tap({ force: true }));
-      await cam.page.getByText(/This address may be out of date/).waitFor({ state: "detached" });
+      await cam.page.getByText(/What you see may be out of date/).waitFor({ state: "detached" });
       await timed("phone", block, "Phone twice", () => cam.heading("Phone twice"));
       await leave(dark);
       return cam;
@@ -795,10 +904,52 @@ export async function browserLive(database: Postgres, browser: Browser) {
   };
   /** These end Cam's access or change the history everyone reads, so each runs alone. */
   const alone: typeof cases = {
+    // The instance is restored from a backup that is older than what this page did. What
+    // it was told since is no longer so, for the block it renamed and the one it removed.
+    "an earlier backup": async () => {
+      const kept = await create("Kept");
+      const back = await create("Removed later");
+      const dev = await start(kept, wide, false, "dev");
+      const { page } = dev;
+      const tables = ["blocks", "changes", "workspaces"];
+      database.sql(tables.map((t) => `CREATE TABLE old_${t} AS SELECT * FROM ${t};`).join(""));
+      await dev.button("Edit").press("Enter");
+      await page.getByLabel("Name", { exact: true }).fill("After the backup");
+      await page.keyboard.press("Enter");
+      await dev.heading("After the backup");
+      await page.getByRole("dialog").waitFor({ state: "hidden" });
+      await dev.tile("Removed later").press("Enter");
+      await dev.heading("Removed later");
+      await dev.button("Remove").press("Enter");
+      await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).press("Enter");
+      await dev.tile("Removed later").waitFor({ state: "detached" });
+      await page.waitForTimeout(300);
+      database.sql(`SET session_replication_role=replica; BEGIN;
+        DELETE FROM blocks; DELETE FROM changes;
+        INSERT INTO blocks SELECT * FROM old_blocks;
+        INSERT INTO changes SELECT * FROM old_changes;
+        UPDATE workspaces w SET sync_position=o.sync_position FROM old_workspaces o WHERE o.id=w.id;
+        COMMIT; ${tables.map((t) => `DROP TABLE old_${t};`).join("")}`);
+      await setVisible(page, false);
+      await setVisible(page, true);
+      await promptly(dev.tile("Removed later").waitFor(), "The block that is there again");
+      await promptly(dev.tile("Kept").waitFor(), "The name that is saved");
+      assert.equal(await dev.tile("After the backup").count(), 0);
+      // What the page does next starts from there.
+      await dev.tile("Kept").press("Enter");
+      await dev.button("Edit").press("Enter");
+      await page.getByLabel("Name", { exact: true }).fill("Started again");
+      await page.keyboard.press("Enter");
+      await dev.heading("Started again");
+      await page.getByRole("dialog").waitFor({ state: "hidden" });
+      const saved = (await read(north)).blocks.find((b) => b.block_id === kept.block_id)!;
+      assert.equal(saved.name, "Started again");
+      assert(await dev.tile(back.name).isVisible());
+      return dev;
+    },
     "access ends": async () => {
       const block = await create("Private");
       const cam = await start(block);
-      await cam.following().catch(() => {});
       database.sql(`DELETE FROM memberships m USING accounts a, workspaces w WHERE a.id=m.account_id
         AND w.id=m.workspace_id AND w.name='North' AND a.username='cam'`);
       const ms = await promptly(

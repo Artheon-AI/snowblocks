@@ -69,7 +69,8 @@ async function network(page: Page) {
     async deliver(change: Change) {
       const route = await request("feed", 150);
       const { position } = change;
-      await route?.fulfill({ json: { after: position - 1, position, changes: [change] } });
+      const { role } = (route?.request().postDataJSON() ?? {}) as { role?: string };
+      await route?.fulfill({ json: { after: position - 1, position, role, changes: [change] } });
       return !!route;
     },
     /** From now on nothing is held, and what waited goes to the instance. */
@@ -213,6 +214,8 @@ export async function browserPending(database: Postgres, browser: Browser) {
       icon: (label: string) =>
         page.getByRole("radio", { name: label, exact: true }).check({ force: true }),
       notice: page.getByRole("region", { name: /^Changes to / }),
+      /** Also behind an open window, where no screen reader finds them. */
+      notices: page.locator("[data-notices] section"),
       progress: page.locator("#sheet").getByText(/^(Saving…|Not confirmed)$/),
       open: async () => {
         await form.waitFor({ state: "hidden" });
@@ -612,7 +615,9 @@ export async function browserPending(database: Postgres, browser: Browser) {
       await dev.sendOff();
       const sent = await net.edit(false);
       await dev.button("Remove").press("Enter");
-      const question = page.getByRole("alertdialog", { name: "Remove Stricter from North?" });
+      const question = page.getByRole("alertdialog");
+      // It names what is saved, not what Dev hopes for.
+      await question.getByRole("heading", { name: "Remove Strict from North?" }).waitFor();
       await question.getByText("Your changes to it are still being saved.").waitFor();
       const sure = question.getByRole("button", { name: "Remove" });
       await sure.focus();
@@ -620,6 +625,7 @@ export async function browserPending(database: Postgres, browser: Browser) {
       assert.equal(await sure.getAttribute("aria-disabled"), "true");
       await sent.answer();
       await question.getByText("still being saved").waitFor({ state: "detached" });
+      await question.getByRole("heading", { name: "Remove Stricter from North?" }).waitFor();
       assert.equal((await find(block_id))!.name, "Stricter");
       await sure.press("Enter");
       await dev.heading("Welcome back, dev");
@@ -640,9 +646,9 @@ export async function browserPending(database: Postgres, browser: Browser) {
       await expect(await remove(north, (await find(block_id))!), 200);
       await dev.heading("Block unavailable");
       assert.equal(await sent.answer(), 404);
-      await dev.notice.getByText("The block was removed.").waitFor();
+      await dev.notice.getByText("You can still copy your changes.").waitFor();
       await dev.button("Review").press("Enter");
-      await dev.says("Your changes were not saved. You can still copy them.");
+      await dev.says("You can still copy your changes.");
       assert.equal(await dev.name.inputValue(), "Doomed too");
       await dev.button("Close").press("Enter");
       await dev.notice.waitFor({ state: "detached" });
@@ -661,6 +667,25 @@ export async function browserPending(database: Postgres, browser: Browser) {
       await delay(200);
       assert((await frames()).every((frame) => !frame.rail));
       assert.equal(await dev.notice.count(), 0);
+
+      // Nobody knows whether this one was saved, and with the block gone nobody needs
+      // to. What Dev typed can still be copied.
+      const third = await create("Doomed");
+      await page.goto(linkTo(north, third.block_id));
+      await dev.heading("Doomed");
+      await dev.open();
+      await dev.name.fill("Doomed for good");
+      await dev.sendOff();
+      await (await net.edit(false)).lose();
+      await dev.notice.getByText(/^Could not confirm/).waitFor();
+      await expect(await remove(north, (await find(third.block_id))!), 200);
+      await dev.heading("Block unavailable");
+      await dev.notice.getByText("You can still copy your changes.").waitFor();
+      assert.equal(await dev.notice.getByText(/Could not confirm/).count(), 0);
+      await dev.button("Review").press("Enter");
+      assert.equal(await dev.name.inputValue(), "Doomed for good");
+      await dev.button("Close").press("Enter");
+      await dev.notice.waitFor({ state: "detached" });
       return dev;
     },
     // Dev is in South when an edit in North is refused, and learns it on return.
@@ -690,6 +715,328 @@ export async function browserPending(database: Postgres, browser: Browser) {
       await dev.notice.getByText("Your changes to Elsewhere too were not saved").waitFor();
       await dev.button("Review").press("Enter");
       assert.equal(await dev.name.inputValue(), "Written in North");
+      return dev;
+    },
+    // A teammate was faster, but what they saved has not arrived. Until it does the form
+    // cannot say that the edit was refused, so closing it gives nothing up.
+    "closed before the refusal shows": async () => {
+      const { block_id } = await create("Hasty");
+      const dev = await start(linkTo(north, block_id), "Hasty");
+      const { net, page } = dev;
+      net.hold("edit");
+      await net.silence();
+      await dev.open();
+      await dev.name.fill("Long considered name");
+      await teammate(block_id, { name: "Hastier" });
+      net.hold("list");
+      await dev.form.getByRole("button", { name: "Save" }).press("Enter");
+      assert.equal(await (await net.edit(false)).answer(), 409);
+      await delay(200);
+      await dev.form.getByRole("button", { name: "Saving…" }).waitFor();
+      await page.keyboard.press("Escape");
+      await dev.form.waitFor({ state: "hidden" });
+      await net.open("list");
+      await dev.notice.getByText("Your changes to Hastier were not saved").waitFor();
+      await dev.button("Review").press("Enter");
+      assert.equal(await dev.name.inputValue(), "Long considered name");
+      // Now the form says so. Closing it gives the edit up.
+      await page.locator('[data-conflict="name"]').getByText("Hastier").waitFor();
+      await page.keyboard.press("Escape");
+      await dev.form.waitFor({ state: "hidden" });
+      await delay(200);
+      assert.equal(await dev.notices.count(), 0);
+      return dev;
+    },
+    // Nobody knows about the first of two edits. The form of the second says so and can
+    // ask again. Giving up the first does not hold up the second either.
+    "behind an unanswered edit": async () => {
+      const { block_id } = await create("Queue");
+      const dev = await start(linkTo(north, block_id), "Queue");
+      const { net, page } = dev;
+      const submit = dev.form.getByRole("button", { name: "Save" });
+      const again = dev.form.getByRole("button", { name: "Try again" });
+      net.hold("edit");
+      await net.silence();
+      await dev.open();
+      await dev.name.fill("Queue one");
+      await dev.sendOff();
+      const first = await net.edit(false);
+      await dev.open();
+      await dev.name.fill("Queue two");
+      await submit.press("Enter");
+      await dev.form.getByRole("button", { name: "Saving…" }).waitFor();
+      await first.lose();
+      await dev.form
+        .getByRole("alert")
+        .getByText(/your earlier changes to this block/)
+        .waitFor();
+      await capture(page, "pending-behind");
+      await page.setViewportSize({ width: 320, height: 568 });
+      await page.emulateMedia({ colorScheme: "dark" });
+      await fits(page);
+      await capture(page, "pending-behind-320");
+      await page.setViewportSize({ width: 1200, height: 768 });
+      // With the keyboard, from where it was left.
+      await dev.focused(again);
+      await page.keyboard.press("Enter");
+      const repeated = await net.edit();
+      assert.equal(repeated.operation_id, first.operation_id);
+      await repeated.answer();
+      await (await net.edit()).answer();
+      await dev.form.waitFor({ state: "hidden" });
+      assert.equal((await find(block_id))!.name, "Queue two");
+      assert.equal(await dev.notices.count(), 0);
+
+      // The first never arrives, or it was saved after all. Dev stops asking either way.
+      for (const saved of [false, true]) {
+        await dev.open();
+        await dev.name.fill("Given up");
+        await dev.sendOff();
+        const lost = await net.edit(saved);
+        await dev.open();
+        const last = saved ? "Queue four" : "Queue three";
+        await dev.name.fill(last);
+        await dev.sendOff();
+        await lost.lose();
+        await dev.button("Dismiss").press("Enter");
+        let sent = await net.edit();
+        if (saved) {
+          assert.equal(sent.change, undefined, "Nothing was in the way");
+          await sent.answer();
+          sent = await net.edit();
+        }
+        await sent.answer();
+        await dev.progress.waitFor({ state: "detached" });
+        await dev.heading(last);
+        await delay(200);
+        assert.equal(await dev.notices.count(), 0, "Someone else is blamed");
+        assert.equal((await find(block_id))!.name, last);
+      }
+      return dev;
+    },
+    // Dev returns to a refused edit while a second one is unanswered, and then while a
+    // second one is refused as well. The form and the notices never tell two stories.
+    "two edits in question": async () => {
+      const { block_id } = await create("Double");
+      const dev = await start(linkTo(north, block_id), "Double");
+      const { net, page } = dev;
+      net.hold("edit");
+      /** A name that a teammate was faster with, and an icon that is on its way. */
+      const two = async (theirs: string) => {
+        await net.silence();
+        await dev.open();
+        await dev.name.fill("Dev’s double");
+        await dev.sendOff();
+        const refused = await net.edit(false);
+        await dev.open();
+        await dev.icon("Contacts");
+        await dev.sendOff();
+        await teammate(block_id, { name: theirs, glyph: "globe" });
+        await teammate(block_id, { glyph: null });
+        assert.equal(await refused.answer(), 409);
+        await dev.notice.getByText(/were not saved/).waitFor();
+        return net.edit(false);
+      };
+      let second = await two("Theirs");
+      await second.lose();
+      await dev.notice.getByText(/^Could not confirm/).waitFor();
+      await dev.button("Review").press("Enter");
+      await dev.button("Keep my name").press("Enter");
+      await dev.name.press("Enter");
+      // Saving also asks again about the edit in front.
+      const repeated = await net.edit();
+      assert.equal(repeated.operation_id, second.operation_id);
+      await dev.form.getByRole("button", { name: "Saving…" }).waitFor();
+      await repeated.answer();
+      await (await net.edit()).answer();
+      await dev.form.waitFor({ state: "hidden" });
+      assert.equal(await dev.notices.count(), 0);
+      const { name, glyph } = (await find(block_id))!;
+      assert.deepEqual([name, glyph], ["Dev’s double", "contacts"]);
+
+      await teammate(block_id, { name: "Double", glyph: null });
+      await net.open("feed");
+      await dev.heading("Double");
+      second = await two("Theirs again");
+      await dev.button("Review").press("Enter");
+      const conflict = (field: string) => page.locator(`[data-conflict="${field}"]`);
+      await conflict("name").waitFor();
+      await teammate(block_id, { glyph: "mail" });
+      assert.equal(await second.answer(), 409);
+      await conflict("glyph").getByText("Mail").waitFor();
+      await delay(200);
+      assert.equal(await dev.notices.count(), 0, "A notice repeats what the form says");
+      await dev.button("Use saved name").press("Enter");
+      await dev.button("Use saved icon").press("Enter");
+      await dev.form.getByRole("button", { name: "Save" }).press("Enter");
+      await dev.form.waitFor({ state: "hidden" });
+      await delay(200);
+      assert.equal(await dev.notices.count(), 0, "What Dev gave up came back");
+      assert.equal(await net.request("edit", 200), undefined);
+      return dev;
+    },
+    // Dev removes a block while nobody knows about the last edit to it. The question
+    // names what is saved, and that edit is settled first.
+    "a removal after an unanswered edit": async () => {
+      const { block_id } = await create("Certain");
+      const dev = await start(linkTo(north, block_id), "Certain");
+      const { net, page } = dev;
+      net.hold("edit");
+      await net.silence();
+      await dev.open();
+      await dev.name.fill("Uncertain");
+      await page.getByLabel("Web address").fill("uncertain.example");
+      await dev.sendOff();
+      const lost = await net.edit();
+      await lost.lose();
+      await dev.notice.waitFor();
+      await dev.button("Remove").press("Enter");
+      const question = page.getByRole("alertdialog");
+      await question.getByRole("heading", { name: "Remove Certain from North?" }).waitFor();
+      await question.getByText(/Could not confirm your last changes to it/).waitFor();
+      assert(!(await question.innerText()).toLowerCase().includes("uncertain"));
+      const sure = question.getByRole("button", { name: "Remove", exact: true });
+      assert.equal(await sure.getAttribute("aria-disabled"), "true");
+      await capture(page, "remove-unsettled");
+      await page.setViewportSize({ width: 320, height: 568 });
+      await page.emulateMedia({ colorScheme: "dark" });
+      await fits(page);
+      await capture(page, "remove-unsettled-320");
+      await page.setViewportSize({ width: 1200, height: 768 });
+      await question.getByRole("button", { name: "Try changes again" }).press("Enter");
+      const repeated = await net.edit();
+      assert.equal(repeated.operation_id, lost.operation_id);
+      await question.getByText("still being saved").waitFor();
+      // The button that had the keyboard is gone. The question still has it.
+      await dev.focused(question.or(question.locator("*")));
+      await repeated.answer();
+      await question.getByRole("heading", { name: "Remove Uncertain from North?" }).waitFor();
+      assert.equal(await question.getByText(/changed/).count(), 0, "Someone else is blamed");
+      await sure.press("Enter");
+      await dev.heading("Welcome back, dev");
+      await delay(200);
+      assert.equal(await dev.notices.count(), 0);
+      assert.equal(await find(block_id), undefined);
+      return dev;
+    },
+    // A notice for one block never lies over a window about something else, and is still
+    // there afterwards.
+    "windows over a notice": async () => {
+      let last: Awaited<ReturnType<typeof start>> | undefined;
+      for (const [width, height, dark] of [
+        [320, 568, true],
+        [430, 800, false],
+        [1200, 768, false],
+      ] as const) {
+        await last?.context.close();
+        const one = await create("Noticed");
+        await create(`Windowed ${String(width)}`);
+        const dev = (last = await start(linkTo(north, one.block_id), "Noticed", {
+          viewport: { width, height },
+          dark,
+        }));
+        const { net, page } = dev;
+        net.hold("edit");
+        await dev.open();
+        await dev.name.fill("Noticed too");
+        await dev.sendOff();
+        await (await net.edit(false)).lose();
+        await dev.notice.waitFor();
+        await dev.menu();
+        await dev.tile(`Windowed ${String(width)}`).press("Enter");
+        await dev.heading(`Windowed ${String(width)}`);
+        const search = page.getByRole("button", { name: /^Search/ }).filter({ visible: true });
+        for (const [what, open] of [
+          ["edit", () => dev.button("Edit").press("Enter")],
+          ["remove", () => dev.button("Remove").press("Enter")],
+          ["settings", () => page.keyboard.press("Control+,")],
+          ["search", () => search.first().press("Enter")],
+        ] as const) {
+          await delay(100);
+          await open();
+          const window = page.getByRole(what === "remove" ? "alertdialog" : "dialog");
+          await window.waitFor();
+          if (what === "settings") await page.getByText("This device", { exact: true }).waitFor();
+          const buttons = await window.locator("button:visible").all();
+          assert(buttons.length || what === "search");
+          for (const button of buttons) {
+            await button.scrollIntoViewIfNeeded();
+            const over = await button.evaluate((el) => {
+              const { x, y, width, height } = el.getBoundingClientRect();
+              const top = document.elementFromPoint(x + width / 2, y + height / 2);
+              return top?.closest("[data-notices]") ? "a notice" : el.contains(top) || !!top;
+            });
+            assert.notEqual(over, "a notice", `${what} at ${String(width)}`);
+          }
+          // Nor over the rest of the window.
+          const covered = await window.evaluate((el) => {
+            const at = el.getBoundingClientRect();
+            const notice = document.querySelector("[data-notices] section")!;
+            const { x, y, width, height } = notice.getBoundingClientRect();
+            const top = document.elementFromPoint(x + width / 2, y + height / 2);
+            return [!!top?.closest("[data-notices]"), at.width > 0];
+          });
+          assert.deepEqual(covered, [false, true], `A notice over ${what} at ${String(width)}`);
+          await capture(page, `notice-${what}-${String(width)}`);
+          await page.keyboard.press("Escape");
+          await window.waitFor({ state: "hidden" });
+        }
+        await dev.notice.getByText("Could not confirm your changes to Noticed too").waitFor();
+        await dev.button("Try again").click({ trial: true });
+      }
+      return last!;
+    },
+    // Dev signs out while an answer is on its way, and Alex signs in at the same
+    // browser. The answer was for Dev. It ends neither Alex's session nor their form.
+    "an answer for someone else": async () => {
+      const { block_id } = await create("Handover");
+      const dev = await start(linkTo(north, block_id), "Handover");
+      const { net, page } = dev;
+      net.hold("edit");
+      await dev.open();
+      await dev.name.fill("Written by Dev");
+      await dev.sendOff();
+      const sent = await net.request("edit");
+      const switchTo = async (username: string) => {
+        await page.getByRole("button", { name: "Sign out this device" }).press("Enter");
+        await dev.button("Sign in").click();
+        await page.getByLabel("Username").fill(username);
+        await page.getByLabel("Password", { exact: true }).fill(workspacePassword);
+        await dev.button("Sign in").click();
+        await dev.heading("Handover");
+      };
+      const typed = async () => {
+        await dev.open();
+        await dev.name.fill("Typed by the next person");
+      };
+      const kept = async () => {
+        await delay(300);
+        assert.equal(await dev.name.inputValue({ timeout: 100 }), "Typed by the next person");
+        await page.keyboard.press("Escape");
+        await dev.form.waitFor({ state: "hidden" });
+      };
+      const late = { status: 401, json: { error: "unauthorized" } };
+      await delay(100);
+      await page.keyboard.press("Control+,");
+      await switchTo("alex");
+      await typed();
+      await sent!.fulfill(late);
+      await kept();
+
+      // The same for a change to the team.
+      let change: Route | undefined;
+      await page.route("**/members/role", (route) => void (change = route));
+      await delay(100);
+      await page.keyboard.press("Control+,");
+      await dev.button("Workspace").press("Enter");
+      await page.getByRole("combobox", { name: "Role of cam" }).press("Enter");
+      await page.getByRole("option", { name: "Viewer" }).press("Enter");
+      await page.getByRole("combobox", { name: "Role of cam" }).getByText("Saving…").waitFor();
+      await dev.button("You").press("Enter");
+      await switchTo("dev");
+      await typed();
+      await change!.fulfill(late);
+      await kept();
       return dev;
     },
     phones: async () => {

@@ -84,13 +84,13 @@ Adding is safe to repeat. If the reply is lost, **Try again** repeats the same o
 
 ### Edit or remove a block
 
-The Owner and Admins find **Edit** and **Remove** on the block's page. A block keeps its link and its place when it is renamed. If two people change different fields, both changes are saved. If they change the same field, the second person sees the saved value beside their own and chooses which to keep. What they typed also stays when the block is removed, their role changes or the connection drops while the form is open. A change whose answer never arrived is shown as unconfirmed until the instance settles it, and trying again never makes it twice.
+The Owner and Admins find **Edit** and **Remove** on the block's page. A block keeps its link and its place when it is renamed. If two people change different fields, both changes are saved. If they change the same field, the second person sees the saved value beside their own and chooses which to keep. What they typed also stays when the block is removed, their role changes or the connection drops while the form is open. A change whose answer never arrived is shown as unconfirmed until the instance settles it, and trying again never makes it twice. Later changes to that block wait behind it and are saved once it is settled, and so does removing the block.
 
 Removing a block takes it away from everyone in the workspace. The app it opened and its data stay as they are. An old link to the block says it is unavailable. [011_block_edits.sql](apps/server/migrations/011_block_edits.sql) records how conflicts are found and how a client learns about a removal.
 
 ### See changes as they happen
 
-What someone adds, edits or removes appears on everyone's open pages without a reload, usually within a second. So does the end of someone's access or session. When the connection drops, the page keeps what it had, tries again less and less often, and says that it may be out of date. Pages nobody is looking at stop asking and catch up when they are shown again.
+What someone adds, edits or removes appears on everyone's open pages without a reload, usually within a second. So does a new role, or the end of someone's access or session. When the connection drops, the page keeps what it had, says that it may be out of date and keeps trying, so it is current again a second or two after the instance can be reached. An instance that answers with errors is asked less and less often. Pages nobody is looking at stop asking and catch up when they are shown again.
 
 A page reads the list of blocks with its position, and then asks for the changes after that position. If a change could be missing in between, it reads the whole list again. PostgreSQL wakes the waiting requests as soon as a change commits, see [013_live_changes.sql](apps/server/migrations/013_live_changes.sql). Each one then checks the session and the membership again before it answers. A waiting request holds no database connection.
 
@@ -148,7 +148,7 @@ On the phone:
 1. Open the address and sign in with the printed credentials. Switch between North and East.
 2. Close the browser and reopen the address. The session is still there.
 3. Switch to another app for a minute and come back. Then lock and unlock the phone.
-4. Leave the private network. Snowblocks reports the lost connection. Rejoin and select **Retry**.
+4. Leave the private network. Snowblocks says that what you see may be out of date. Rejoin, and it catches up by itself.
 5. Stop the trial with Ctrl-C and select **Retry**. The proxy answers without Snowblocks.
 
 ### Recover administrator access

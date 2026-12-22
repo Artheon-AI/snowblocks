@@ -13,7 +13,15 @@ import { managesTeam } from "@/components/team-settings";
 import { Button } from "@/components/ui/button";
 import { address, Alert, BlockFields, BlockWindow, focusField } from "./block-form";
 import { BlockMark, glyphs, paints, type WorkspaceBlocks } from "./blocks";
-import type { Block, Details, Field } from "./pending";
+import {
+  inForm,
+  inFront,
+  isNews,
+  type Block,
+  type Details,
+  type Field,
+  type Seen,
+} from "./pending";
 
 const labels: Record<Field, string> = {
   name: "name",
@@ -59,12 +67,11 @@ export function EditBlock({
   const live = list.blocks?.find((b) => b.block_id === opened.block_id);
   const [saved, setSaved] = useState(opened);
   if (live && live !== saved) setSaved(live);
-  const edit =
-    list.edits.find((e) => e.id === editing) ??
-    // It joined a later one to this block that was refused as well.
-    list.edits.find((e) => editing && e.state === "refused" && e.block_id === opened.block_id);
+  const edit = inForm(list.edits, editing);
+  /** The edit that needs an answer first. This one waits behind it, or is it. */
+  const front = edit && inFront(list.edits, edit);
   const [mine, setMine] = useState<Partial<Details>>(edit?.set ?? {});
-  const [seen, setSeen] = useState<Partial<Details>>(edit?.saw ?? {});
+  const [seen, setSeen] = useState<Seen>(edit?.saw ?? {});
   const refusal = edit?.state === "refused" ? edit : undefined;
   const [taken, setTaken] = useState(refusal);
   if (refusal && refusal !== taken) {
@@ -78,13 +85,9 @@ export function EditBlock({
   const differs = touched.filter((f) => stored(f, mine[f]!) !== saved[f]);
   const allowed = managesTeam(workspace.role);
   const problem = refusal?.problem;
-  const unknown = edit?.state === "unknown";
-  const news = differs.filter((field) => saved[field] !== seen[field]);
-  const pending =
-    edit?.state === "waiting" ||
-    edit?.state === "sending" ||
-    // Someone was faster. What they saved is on its way.
-    (problem === "block_changed" && !news.length && list.checking);
+  const unknown = front?.state === "unknown";
+  const news = differs.filter((field) => isNews(field, saved, seen));
+  const pending = front?.state === "waiting" || front?.state === "sending";
   const removed = !pending && !!list.blocks && !live;
   const over = !allowed || removed;
   // Until the instance answers, a different value may be this person's own.
@@ -107,14 +110,14 @@ export function EditBlock({
   }, [finished]);
 
   function change<F extends Field>(field: F, value: Details[F]) {
-    if (!(field in mine)) setSeen({ ...seen, [field]: saved[field] });
+    if (!(field in mine)) setSeen({ ...seen, [field]: [saved[field]] });
     setMine({ ...mine, [field]: value });
   }
   function decide(field: Field, keep: boolean) {
     // The buttons go away, so hand on their focus first.
     if (form.current) focusField(form.current, field);
     flushSync(() => {
-      if (keep) return setSeen({ ...seen, [field]: saved[field] });
+      if (keep) return setSeen({ ...seen, [field]: [saved[field]] });
       const { [field]: _, ...rest } = mine;
       setMine(rest);
     });
@@ -129,19 +132,13 @@ export function EditBlock({
       form.current?.querySelector<HTMLElement>("[data-conflict] button")?.focus();
       return;
     }
-    if (unknown) return list.retry(edit.id);
+    if (unknown) return list.retry(front.id);
     if (!differs.length) return close();
-    const only = (value: (field: Field) => unknown): Partial<Details> =>
+    const only = (value: (field: Field) => unknown) =>
       Object.fromEntries(differs.map((f) => [f, value(f)]));
-    const set = only((f) => stored(f, mine[f]!));
-    setEditing(
-      list.edit(
-        saved,
-        set,
-        only((f) => seen[f]),
-        edit?.id,
-      ),
-    );
+    const set: Partial<Details> = only((f) => stored(f, mine[f]!));
+    const saw: Seen = only((f) => seen[f]);
+    setEditing(list.edit(saved, set, saw, edit?.id));
   }
 
   const lost = differs.length > 0 && !unknown;
@@ -173,21 +170,27 @@ export function EditBlock({
         {over ? (
           !pending &&
           (lost ? (
-            <Alert>Your changes were not saved. You can still copy them.</Alert>
+            <Alert>
+              {removed
+                ? "You can still copy your changes."
+                : "Your changes were not saved. You can still copy them."}
+            </Alert>
           ) : (
             unknown && <Alert>Could not confirm whether your changes were saved.</Alert>
           ))
         ) : unknown ? (
           <Alert>
-            Could not confirm that your changes were saved. Try again. It won’t undo anything newer.
+            {front === edit
+              ? "Could not confirm that your changes were saved. Try again. It won’t undo anything newer."
+              : "Could not confirm that your earlier changes to this block were saved. Try again. These are saved after them."}
           </Alert>
         ) : problem === "block_changed" ? (
           differs.length > 0 &&
           !conflicts.length && (
             <Alert>
               {list.failed
-                ? "Someone changed this block and the saved values could not be loaded. Try again."
-                : "Someone changed this block before yours was saved. Check it and save again."}
+                ? "This block changed and the saved values could not be loaded. Try again."
+                : "This block changed before yours was saved. Check it and save again."}
             </Alert>
           )
         ) : (
@@ -224,7 +227,7 @@ export function EditBlock({
   );
 }
 
-/** Someone saved another value for a field this person is changing. */
+/** Another value was saved for a field this person is changing. */
 function Conflict({
   field,
   saved,
@@ -248,7 +251,7 @@ function Conflict({
       className="-mt-2 flex scroll-mt-24 flex-col gap-2 rounded-lg border border-hair-2 bg-(--wash) p-2.5"
     >
       <p className="text-pretty text-text-2">
-        Someone saved another {labels[field]} while you were editing:
+        Another {labels[field]} was saved while you were editing:
       </p>
       <p className="flex items-center gap-2 font-medium wrap-anywhere">
         {(field === "glyph" || field === "paint") && <BlockMark block={saved} />}

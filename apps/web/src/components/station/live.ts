@@ -68,9 +68,16 @@ async function inTurn<T>(ask: (wait: boolean) => Promise<T>): Promise<T> {
 
 /** Between two questions when the answer comes at once and holds nothing new. */
 const PAUSE = 1000;
-/** Doubles with every failure. Spread out, so that people do not all return at once. */
-const retryAfter = (failures: number) =>
-  Math.min(30000, 1000 * 2 ** (failures - 1)) * (0.75 + Math.random() / 2);
+/** The instance, or something in front of it, answered without what was asked for. */
+export class Struggling extends Error {}
+/**
+ * Doubles with every failure, up to 30 seconds for an instance that cannot keep up.
+ * When nobody answers there is nothing to spare, so the page is back soon after the
+ * connection. Spread out, so that people do not all return at once.
+ */
+const retryAfter = (failures: number, error: unknown) =>
+  Math.min(error instanceof Struggling ? 30000 : 1500, 1000 * 2 ** (failures - 1)) *
+  (0.75 + Math.random() / 2);
 
 /**
  * Keep the snapshot under `queryKey` up to date for as long as someone can see the
@@ -85,8 +92,8 @@ export function useLive({
   applied,
 }: {
   queryKey: readonly unknown[];
-  /** Read the complete list, or join a read on its way. Says whether it arrived. */
-  read: () => Promise<boolean>;
+  /** Read the complete list, or join a read on its way. */
+  read: () => Promise<void>;
   /** The changes after a position. "refused" if the instance cannot continue from it. */
   ask: (after: number, wait: boolean, signal: AbortSignal) => Promise<Batch | "refused">;
   /** These changes are in the snapshot now. Called before anyone can see it. */
@@ -114,34 +121,47 @@ export function useLive({
     window.addEventListener("online", online);
 
     async function follow() {
-      let failures = 0;
+      // In a row, and apart. A list that arrives does not mean that changes do.
+      let unread = 0;
+      let unheard = 0;
       let uncertain = false;
       while (!signal.aborted) {
         const state = cache.getQueryState<Snapshot>(key);
         if (uncertain || !state?.data || state.status === "error") {
-          uncertain = !(await onRead());
-          if (uncertain && !signal.aborted) await pause(retryAfter(++failures));
+          try {
+            await onRead();
+            uncertain = false;
+            unread = 0;
+          } catch (error) {
+            uncertain = true;
+            if (!signal.aborted) await pause(retryAfter(++unread, error));
+          }
           continue;
         }
         const { position } = state.data;
         const started = performance.now();
-        const reply = await inTurn((wait) => onAsk(position, wait, signal)).catch(() => undefined);
+        const reply = await inTurn((wait) => onAsk(position, wait, signal)).catch(
+          (error: unknown) => ({ error }),
+        );
         // This page has moved on, and the answer belongs to where it was.
         if (signal.aborted) return;
         const known = cache.getQueryData<Snapshot>(key);
-        const next = known && typeof reply === "object" && advance(known, reply);
-        if (next && typeof reply === "object") {
+        const heard = reply !== "refused" && !("error" in reply) ? reply : undefined;
+        const next = known && heard && advance(known, heard);
+        if (next) {
           cache.setQueryData(key, next);
-          onApplied(reply.changes);
-          failures = 0;
+          onApplied(heard.changes);
+          unheard = 0;
           const left = PAUSE - (performance.now() - started);
-          if (!reply.changes.length && left > 0) await pause(left);
+          if (!heard.changes.length && left > 0) await pause(left);
           continue;
         }
         uncertain = true;
-        failures++;
+        unheard++;
+        const failed = reply !== "refused" && "error" in reply;
         // A gap needs a new list straight away, unless that did not help before.
-        if (!reply || failures > 1) await pause(retryAfter(failures));
+        if (failed || unheard > 1)
+          await pause(retryAfter(unheard, failed ? reply.error : new Struggling()));
       }
     }
     void follow();

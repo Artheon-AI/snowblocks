@@ -812,7 +812,7 @@
         },
         "responses": {
           "200": {
-            "description": "Every change since, or none after a quiet wait. Ask again from the new position.",
+            "description": "Every change since and the reader's role, or nothing new after a quiet wait. Ask again from the new position.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1538,6 +1538,7 @@
         "required": [
           "after",
           "position",
+          "role",
           "changes"
         ],
         "properties": {
@@ -1555,6 +1556,10 @@
           "position": {
             "type": "integer",
             "format": "int64"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role",
+            "description": "The role this reader has now. Nobody else is told when it changes."
           }
         }
       },
@@ -2130,6 +2135,17 @@
             "type": "integer",
             "format": "int64",
             "description": "The position of what the client has."
+          },
+          "role": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Role",
+                "description": "The role the client shows. A reader who has another one is told at once.\nWithout it, only a role that changes during the wait ends it."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "wait": {
             "type": "boolean",

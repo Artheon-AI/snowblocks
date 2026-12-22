@@ -1,5 +1,5 @@
 //! Wakes the readers that wait for changes. PostgreSQL says when something was
-//! committed, see `migrations/013_live_changes.sql`. That is only a hint. What a
+//! committed, see `migrations/013_live_changes.sql` and later. That is only a hint. What a
 //! reader gets, and whether it may still have it, is decided by reading again.
 use std::future::poll_fn;
 use std::path::PathBuf;
@@ -58,15 +58,22 @@ impl Live {
         self.stopping.send_replace(true);
     }
 
-    /// Pass on what PostgreSQL announces, for as long as the server runs.
+    /// Pass on what PostgreSQL announces, until the server stops.
     pub(crate) async fn listen(&self, socket: PathBuf) {
-        loop {
-            if self.follow(&socket).await.is_err() {
-                tracing::debug!(
-                    "Not hearing of commits. Waiting readers look again by themselves."
-                );
+        let mut stopping = self.stopping.subscribe();
+        let listening = async {
+            loop {
+                if self.follow(&socket).await.is_err() {
+                    tracing::debug!(
+                        "Not hearing of commits. Waiting readers look again by themselves."
+                    );
+                }
+                sleep(Duration::from_secs(1)).await;
             }
-            sleep(Duration::from_secs(1)).await;
+        };
+        tokio::select! {
+            () = listening => {}
+            _ = stopping.wait_for(|stopping| *stopping) => {}
         }
     }
 

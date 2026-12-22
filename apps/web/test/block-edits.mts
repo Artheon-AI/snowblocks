@@ -496,7 +496,7 @@ export async function browserBlockEdits(database: Postgres, browser: Browser) {
   const restore = await cutOff(page);
   await name.press("Enter");
   await closed();
-  await alex.says(/This address may be out of date/);
+  await alex.says(/What you see may be out of date/);
   await alex.heading("Customers");
   assert.deepEqual(await labels(), ["Customers", "Wiki"]);
   assert.deepEqual([(await saved()).name, (await saved()).paint], ["Customers", "red"]);
@@ -591,6 +591,7 @@ export async function browserBlockEdits(database: Postgres, browser: Browser) {
   assert.deepEqual(await afterNewer(), ["Newer", "Wiki"]);
 
   // Dev loses the right to edit with changes in the form. They can still be copied.
+  // The form says so at once, before Dev tries to save.
   await dev.recheck();
   await dev.heading("Newer");
   await dev.button("Edit").tap();
@@ -600,7 +601,6 @@ export async function browserBlockEdits(database: Postgres, browser: Browser) {
   >[0][];
   const devMember = members.find((m) => m.username === "dev")!;
   await expect(await north.change(devMember, "viewer"), 204);
-  await dev.button("Save").tap();
   await dev.says("Only the Owner and Admins can edit blocks in North.");
   await dev.says("Your changes were not saved. You can still copy them.");
   assert.equal(await dev.page.getByLabel("Name", { exact: true }).inputValue(), "Dev’s name");
@@ -627,7 +627,7 @@ export async function browserBlockEdits(database: Postgres, browser: Browser) {
   await button("Remove").press("Enter");
   await unseen({ name: "Payroll" }, async () => {
     await confirm.getByRole("button", { name: "Remove" }).press("Enter");
-    await confirm.getByText(/Someone changed this block since you opened this/).waitFor();
+    await confirm.getByText(/This block changed since you opened this/).waitFor();
   });
   await confirm.getByRole("heading", { name: "Remove Payroll from North?" }).waitFor();
   assert.equal((await saved()).name, "Payroll");
@@ -638,7 +638,7 @@ export async function browserBlockEdits(database: Postgres, browser: Browser) {
   await focused(button("Remove"));
   await button("Remove").press("Enter");
   await confirm.getByRole("heading", { name: "Remove Payroll from North?" }).waitFor();
-  assert.equal(await confirm.getByText(/Someone changed/).count(), 0);
+  assert.equal(await confirm.getByText(/This block changed/).count(), 0);
   await elsewhere({ name: "Wages" });
   await confirm.getByText(/It is now Wages/).waitFor();
   await confirm.getByRole("button", { name: "Remove anyway" }).waitFor();
@@ -690,7 +690,7 @@ export async function browserBlockEdits(database: Postgres, browser: Browser) {
 
   await dev.recheck();
   await dev.says("Payroll was removed from North.");
-  await dev.says("Your changes were not saved. You can still copy them.");
+  await dev.says("You can still copy your changes.");
   assert.equal(await dev.page.getByLabel("Name", { exact: true }).inputValue(), "Dev’s name");
   await fits(dev.page);
   await capture(dev.page, "edit-removed-320");
@@ -858,6 +858,8 @@ export async function browserBlockRecovery(database: Postgres, browser: Browser)
       await dev.button("Add a block").press("Enter");
       await dev.name.fill("Once");
       await dev.page.getByLabel("Web address").fill("once.example");
+      // The feed would tell the page about the role first.
+      await cutOff(dev.page);
       await dev.lose("add", true);
       await dev.button("Add block").click();
       await dev.says(/Could not confirm that Once was added/);
@@ -904,6 +906,7 @@ export async function browserBlockRecovery(database: Postgres, browser: Browser)
       const block = await create("Contested");
       const dev = await start(block);
       await dev.button("Remove").press("Enter");
+      await cutOff(dev.page);
       await dev.lose("remove", false);
       await dev.confirm.getByRole("button", { name: "Remove" }).press("Enter");
       await dev.says(/Could not confirm that Contested was removed/);
@@ -951,7 +954,7 @@ export async function browserBlockRecovery(database: Postgres, browser: Browser)
       await added(await edit(north, block, { name: "Changed" }));
       await dev.page.unroute("**/api/**");
       await again.press("Enter");
-      await dev.says(/Someone changed this block since you opened this/);
+      await dev.says(/This block changed since you opened this/);
       await dev.confirm.getByRole("heading", { name: "Remove Changed from North?" }).waitFor();
       assert.equal(dev.operations[0], dev.operations[1], "Trying again asked something else");
       assert(await saved(block.block_id), "Removed before the change was shown");

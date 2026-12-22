@@ -385,6 +385,8 @@ export interface components {
             changes: components["schemas"]["BlockChange"][];
             /** Format: int64 */
             position: number;
+            /** @description The role this reader has now. Nobody else is told when it changes. */
+            role: components["schemas"]["Role"];
         };
         /** @description New values for some fields of a block. The others stay as they are. */
         BlockFields: {
@@ -533,6 +535,7 @@ export interface components {
              * @description The position of what the client has.
              */
             after: number;
+            role?: components["schemas"]["Role"] | null;
             /** @description Whether to wait a few seconds for a change if there is none yet. */
             wait: boolean;
             workspace: components["schemas"]["WorkspaceContext"];
@@ -1339,7 +1342,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Every change since, or none after a quiet wait. Ask again from the new position. */
+            /** @description Every change since and the reader's role, or nothing new after a quiet wait. Ask again from the new position. */
             200: {
                 headers: {
                     [name: string]: unknown;

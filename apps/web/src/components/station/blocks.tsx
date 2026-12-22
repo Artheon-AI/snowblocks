@@ -39,23 +39,18 @@ import { privateRequest } from "@/components/account";
 import { OutsideLink } from "@/components/desktop/outside";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useDesktop } from "@/lib/desktop";
+import { useWhileShown } from "@/lib/while-shown";
 import { cn } from "@/lib/utils";
-import { newest, useLive, type Snapshot } from "./live";
+import { newest, Struggling, useLive, type Snapshot } from "./live";
 import { blockIn, type Place } from "./navigation";
 import {
-  confirm,
-  enqueue,
-  fits,
+  blockQueue,
   noWork,
-  proven,
-  refuse,
   saved,
   shown,
   workKey,
   type Block,
   type Change,
-  type Details,
-  type Edit,
   type Problem,
   type Shown,
   type Work,
@@ -96,17 +91,13 @@ export const glyphs: Record<Glyph, { label: string; icon: LucideIcon }> = {
   globe: { label: "Globe", icon: Globe },
 };
 
-/** How long an edit takes before the page says that it is still being saved. */
-const SLOW = 300;
 type Reply = { data?: Change; error?: { error?: Problem }; response: Response };
 
 export function useBlocks({
   client,
   actor,
   workspace,
-  signedOut,
-  recheck,
-  denied,
+  ...access
 }: {
   client: SnowblocksApiClient;
   actor: components["schemas"]["AccountContext"];
@@ -117,8 +108,17 @@ export function useBlocks({
   recheck: () => void;
   /** This membership ended. */
   denied: () => void;
+  /** The instance answered this membership, also after it could not be reached. */
+  reached: () => void;
 }) {
-  const { workspace_id, membership_id } = workspace;
+  // An answer can arrive after this page is gone. It then says nothing about the
+  // account or the membership that is on screen now.
+  const whileShown = useWhileShown();
+  const signedOut = () => whileShown(access.signedOut);
+  const recheck = () => whileShown(access.recheck);
+  const denied = () => whileShown(access.denied);
+  const reached = () => whileShown(access.reached);
+  const { workspace_id, membership_id, role } = workspace;
   const context = { actor, workspace_id, membership_id };
   const cache = useQueryClient();
   const queryKey = ["blocks", context];
@@ -139,22 +139,29 @@ export function useBlocks({
     structuralSharing: newest,
     queryFn: async ({ signal }): Promise<Snapshot> => {
       const asked = cache.getQueryData<Snapshot>(queryKey)?.position;
+      const arrived = queue.asking();
       const { response, data, error } = await client.POST("/api/workspaces/{workspace_id}/blocks", {
         ...privateRequest,
         signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
         params: { path: { workspace_id } },
         body: context,
       });
-      if (response.status === 401 && !signal.aborted) signedOut();
+      if (signal.aborted) throw signal.reason;
+      if (response.status === 401) signedOut();
       // Every role may read the list. Only the instance gives a reason.
-      if (error?.error === "forbidden" && !signal.aborted) denied();
-      if (!data) throw new Error("Blocks unavailable");
+      if (error?.error === "forbidden") denied();
+      if (!data) throw new Struggling();
+      reached();
+      arrived(data);
       return { ...data, asked };
     },
   });
   const retryNow = useLive({
     queryKey,
-    read: async () => !(await list.refetch({ cancelRefetch: false })).isError,
+    read: async () => {
+      const { isError, error } = await list.refetch({ cancelRefetch: false });
+      if (isError) throw error;
+    },
     ask: async (after, wait, leaving) => {
       const { response, data, error } = await client.POST(
         "/api/workspaces/{workspace_id}/blocks/changes",
@@ -163,48 +170,31 @@ export function useBlocks({
           // The instance answers within 8 seconds. After sleep it never may.
           signal: AbortSignal.any([leaving, AbortSignal.timeout(14000)]),
           params: { path: { workspace_id } },
-          body: { workspace: context, after, wait },
+          body: { workspace: context, after, wait, role },
         },
       );
-      if (!leaving.aborted && response.status === 401) signedOut();
-      if (!leaving.aborted && error?.error === "forbidden") denied();
+      if (leaving.aborted) throw leaving.reason;
+      if (response.status === 401) signedOut();
+      if (error?.error === "forbidden") denied();
       if (error?.error === "history_unavailable") return "refused";
-      if (!data) throw new Error("Changes unavailable");
+      if (!data) throw new Struggling();
+      reached();
+      if (data.role !== role) recheck();
       return data;
     },
-    applied: (changes) => changes.forEach(settle),
+    applied: (changes) => changes.forEach(queue.heard),
   });
   function refresh() {
     void list.refetch();
     retryNow();
-  }
-  const now = () => cache.getQueryData<Work>(ownKey) ?? noWork;
-  /** Late answers change nothing once this work was dropped with the access to it. */
-  const update = (change: (work: Work) => Work) =>
-    cache.setQueryData<Work>(ownKey, (known) => known && change(known));
-  const patch = (id: string, changes: Partial<Edit>) =>
-    update((all) => ({
-      ...all,
-      edits: all.edits.map((e) => (e.id === id ? { ...e, ...changes } : e)),
-    }));
-
-  /** An operation is known to be saved. The next edit to the same block can go. */
-  function settle(change: Change) {
-    const position = cache.getQueryData<Snapshot>(queryKey)?.position ?? 0;
-    const own = now().edits.find((e) => e.id === change.operation_id);
-    update((all) => confirm(all, change, position));
-    if (own) next(own.block_id);
-  }
-  function gone(id: string) {
-    update((all) => ({ ...all, confirmed: { ...all.confirmed, [id]: null } }));
   }
   /** Send one change. The feed brings what it did, so nothing is read again for it. */
   async function send(request: Promise<Reply>): Promise<Change | Problem> {
     try {
       const { data, error, response } = await request;
       if (data) {
-        settle(data);
         // The instance can be reached again, if it could not before.
+        reached();
         retryNow();
         return data;
       }
@@ -212,132 +202,89 @@ export function useBlocks({
       if (error?.error === "forbidden") recheck();
       // A proxy can answer for a request the instance went on to finish. Only
       // the instance gives a reason.
-      return (response.status < 500 && error?.error) || "unknown";
+      if (response.status < 500 && error?.error) return error.error;
     } catch {
-      return "unknown";
+      // Nobody answered.
     }
-  }
-  /** Learn what is saved now, because nobody can decide without it. */
-  const reread = () => cache.refetchQueries({ queryKey, exact: true });
-
-  function next(block_id: string) {
-    const edit = now().edits.find((e) => e.block_id === block_id && e.state !== "refused");
-    if (edit?.state === "waiting") void start(edit);
-  }
-  async function start(edit: Edit) {
-    const { id, block_id } = edit;
-    const known = cache.getQueryData<Snapshot>(queryKey);
-    const block = saved(known ?? { position: 0, blocks: [] }, now()).find(
-      (b) => b.block_id === block_id,
-    );
-    // The edits before this one changed the block too. Compare with what they left
-    // and not with the version they started from, but never pass over anyone else.
-    if (block ? fits(edit, block) : !known) {
-      patch(id, { state: "sending", ...(block && { version: block.version }) });
-      return attempt(id);
-    }
-    update((all) => refuse(all, id, block ? "block_changed" : "block_unavailable"));
-    next(block_id);
-  }
-  async function attempt(id: string) {
-    const edit = now().edits.find((e) => e.id === id);
-    if (!edit) return;
-    const { block_id, version, set, retried } = edit;
-    const slow = setTimeout(() => patch(id, { slow: true }), SLOW);
-    const outcome = await send(
-      client.POST("/api/workspaces/{workspace_id}/blocks/edit", {
-        ...options(),
-        body: { workspace: context, operation_id: id, block_id, version, set },
-      }),
-    );
-    clearTimeout(slow);
-    // Saved, or the feed said so before this answer came.
-    if (typeof outcome !== "string" || !now().edits.some((e) => e.id === id)) return;
-    // Authority is checked before anything else, so a retry refused for lack of it
-    // says nothing about the attempt before.
-    const refusedRetry = retried && (outcome === "unauthorized" || outcome === "forbidden");
-    if (outcome === "unknown" || refusedRetry) {
-      patch(id, { state: "unknown" });
-      // The feed may already have the answer.
-      return retryNow();
-    }
-    update((all) => refuse(all, id, outcome));
-    if (outcome === "block_unavailable") gone(block_id);
-    if (outcome === "block_changed") await reread();
-    next(block_id);
+    // The feed may already have the answer.
+    retryNow();
+    return "unknown";
   }
   const options = () => ({
     ...privateRequest,
     signal: AbortSignal.timeout(15000),
     params: { path: { workspace_id } },
   });
-  const { data } = list;
-  const [blocks, edits, done] = useMemo(() => {
-    if (!data) return [undefined, work.edits, []];
-    const now = saved(data, work);
-    const done = work.edits.filter((e) => proven(e, now));
-    const edits = done.length ? work.edits.filter((e) => !done.includes(e)) : work.edits;
-    return [shown(now, edits), edits, done];
-  }, [data, work]);
-  const finish = useEffectEvent(() => {
-    update((all) => ({ ...all, edits: all.edits.filter((e) => !done.some((d) => d.id === e.id)) }));
-    for (const { block_id } of done) next(block_id);
+  /** Nobody can decide about a refusal without what is saved now. */
+  const reread = () => cache.refetchQueries({ queryKey, exact: true });
+  const queue = blockQueue({
+    work: () => cache.getQueryData<Work>(ownKey),
+    // Late answers change nothing once this work was dropped with the access to it.
+    update: (change) => cache.setQueryData<Work>(ownKey, (known) => known && change(known)),
+    snapshot: () => cache.getQueryData<Snapshot>(queryKey),
+    send: ({ id, block_id, version, set }) =>
+      send(
+        client.POST("/api/workspaces/{workspace_id}/blocks/edit", {
+          ...options(),
+          body: { workspace: context, operation_id: id, block_id, version, set },
+        }),
+      ),
+    reread,
   });
+  const { data } = list;
+  const now = useMemo(() => data && saved(data, work), [data, work]);
+  const blocks = useMemo(() => now && shown(now, work.edits), [now, work.edits]);
+  const { look } = queue;
+  const onList = useEffectEvent(look);
   useLayoutEffect(() => {
-    if (done.length) finish();
-  }, [done]);
+    if (data) onList();
+  }, [data]);
 
   async function simple(request: Promise<Reply>, block_id?: string) {
     const outcome = await send(request);
-    if (outcome === "block_unavailable" && block_id) gone(block_id);
+    if (typeof outcome !== "string") queue.heard(outcome);
+    if (outcome === "block_unavailable" && block_id) queue.gone(block_id);
     if (outcome === "block_changed") await reread();
-    if (outcome === "unknown") retryNow();
     return outcome;
   }
   return {
     context,
+    /** The blocks as every view shows them, with this person's unfinished edits. */
     blocks,
+    /** The same blocks as they are known to be saved. */
+    saved: now,
     /** Edits that are not known to be saved, oldest first. */
-    edits,
+    edits: work.edits,
     /** Whether there is no such block. A list that could not be read again may lack a new one. */
     gone: (id: string) =>
       work.confirmed[id] === null ||
       (!!blocks && !list.isError && !blocks.some((b) => b.block_id === id)),
     /** Whether someone removed it, which is certain and for good. */
     removed: (id: string) => work.confirmed[id] === null,
-    failed: list.isError,
+    // A page without a list keeps saying so while it tries again.
+    failed: list.isError || (list.isPending && list.errorUpdateCount > 0),
     checking: list.isFetching,
     refresh,
     add: (body: components["schemas"]["AddBlock"]) =>
       simple(client.POST("/api/workspaces/{workspace_id}/blocks/add", { ...options(), body })),
     /**
-     * Change some fields of a block, on every screen at once. Returns the name of
-     * the edit, which stays in `edits` until it is saved or given up.
+     * Change some fields of a block, on every screen at once. The edit stays in
+     * `edits` until it is saved or given up.
      */
-    edit(before: Block, set: Partial<Details>, saw: Partial<Details>, replaces?: string) {
-      const id = crypto.randomUUID();
-      const { block_id, version } = before;
-      const edit: Edit = { id, block_id, before, version, set, saw, state: "waiting" };
-      update((all) => enqueue(all, edit, replaces));
-      next(block_id);
-      return id;
-    },
+    edit: queue.edit,
     /** Repeat an edit whose outcome is unknown. It is saved once at most. */
-    retry(id: string) {
-      patch(id, { state: "sending", retried: true });
-      void attempt(id);
-    },
+    retry: queue.retry,
     /** Give up an edit that was refused, or stop asking about one. */
-    discard(id: string) {
-      const edit = now().edits.find((e) => e.id === id);
-      update((all) => ({ ...all, edits: all.edits.filter((e) => e.id !== id) }));
-      if (edit) next(edit.block_id);
-    },
-    remove: (body: components["schemas"]["RemoveBlock"]) =>
-      simple(
+    discard: queue.discard,
+    remove: async (body: components["schemas"]["RemoveBlock"]) => {
+      const { block_id } = body;
+      const outcome = await simple(
         client.POST("/api/workspaces/{workspace_id}/blocks/remove", { ...options(), body }),
-        body.block_id,
-      ),
+        block_id,
+      );
+      if (typeof outcome !== "string") queue.removed(block_id);
+      return outcome;
+    },
   };
 }
 export type WorkspaceBlocks = ReturnType<typeof useBlocks>;
@@ -557,14 +504,6 @@ export function BlockPage({
             <Trash2 aria-hidden />
             Remove
           </Button>
-        </div>
-      )}
-      {list.failed && (
-        <div role="alert" className="flex flex-col items-center gap-3">
-          <p className="text-pretty">
-            Could not check this workspace’s blocks. This address may be out of date.
-          </p>
-          {retry}
         </div>
       )}
     </Centred>

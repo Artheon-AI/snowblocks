@@ -13,7 +13,7 @@ import { continueHere, focusClicked } from "@/lib/focus";
 
 import { AddBlock } from "./add-block";
 import { BlockPage, Centred, useBlocks, useHeldFocus } from "./blocks";
-import type { Block, Edit } from "./pending";
+import { inForm, type Block, type Edit } from "./pending";
 import { EditBlock } from "./edit-block";
 import { RemoveBlock } from "./remove-block";
 import { SearchWindow, SettingsWindow, type Scope } from "./windows";
@@ -33,8 +33,10 @@ type Props = Parameters<typeof WorkspaceSwitcher>[0] & {
   team: ReactNode;
   /** The instance no longer lets this membership read the workspace. */
   denied: () => void;
-  /** Whether this page holds something the person typed or has not finished. */
-  holdInput: (holding: boolean) => void;
+  /** The instance answered this membership. */
+  reached: () => void;
+  /** Access could not be checked again since this workspace was opened. */
+  unchecked: boolean;
 };
 export default function Station({
   client,
@@ -44,8 +46,9 @@ export default function Station({
   username,
   sessions,
   team,
-  holdInput,
   denied,
+  reached,
+  unchecked,
   ...switcher
 }: Props) {
   const { current } = switcher;
@@ -54,7 +57,10 @@ export default function Station({
     [lastKey, current.workspace_id],
   );
   const recheck = switcher.refresh;
-  const list = useBlocks({ client, actor, workspace: current, signedOut, recheck, denied });
+  const list = useBlocks({
+    ...{ client, actor, workspace: current },
+    ...{ signedOut, recheck, denied, reached },
+  });
   const nav = useNavigation(actor, current.workspace_id, list);
   const home = nav.tab.place === "home";
   const block = blockIn(nav.tab.place);
@@ -85,12 +91,13 @@ export default function Station({
     // Access to the other workspaces it lists may have changed.
     switcher.refresh();
   }
+  /** The edit that the form is about. Its notice would say the same beside it. */
+  const reviewed = visible && windowName === "edit" ? inForm(list.edits, editing) : undefined;
   function close() {
     setVisible(false);
     // Whoever closes the form after reading that it was refused gives it up. An
     // edit that is still on its way goes on.
-    const edit = windowName === "edit" && list.edits.find((e) => e.id === editing);
-    if (edit && edit.state === "refused") list.discard(edit.id);
+    if (reviewed?.state === "refused") list.discard(reviewed.id);
   }
   /** Note what to return to. A window opened from another one replaces it. */
   function openedBy(control: Element | null) {
@@ -107,15 +114,11 @@ export default function Station({
   }
   const manages = managesTeam(current.role);
   const asking = visible && windowName === "remove";
-  const live = list.blocks?.find((b) => b.block_id === target?.block_id);
+  // Nobody removes a name or an address that may not exist.
+  const live = list.saved?.find((b) => b.block_id === target?.block_id);
   // Once the block is gone, by whoever, nothing is left to ask. This is for good.
   if (asking && !sending && list.blocks && !live) setVisible(false);
   const form = asking || (visible && (windowName === "add" || windowName === "edit"));
-  useEffect(() => {
-    if (!form) return;
-    holdInput(true);
-    return () => holdInput(false);
-  }, [form, holdInput]);
   // By the time a removal is confirmed they may be on another page.
   const leave = useRef<(id: string) => void>(undefined);
   useLayoutEffect(() => {
@@ -146,11 +149,12 @@ export default function Station({
       }
     : undefined;
   const manage = (name: "edit" | "remove") => {
-    const shown = manages && list.blocks?.find((b) => b.block_id === block);
-    if (!shown) return undefined;
+    const blocks = name === "remove" ? list.saved : list.blocks;
+    const found = manages && blocks?.find((b) => b.block_id === block);
+    if (!found) return undefined;
     return () => {
       opener.current = document.activeElement;
-      setTarget(shown);
+      setTarget(found);
       // One that needs a decision comes first.
       const unfinished = list.edits.find(
         (e) => e.block_id === block && (e.state === "refused" || e.state === "unknown"),
@@ -213,8 +217,10 @@ export default function Station({
       window.removeEventListener("keydown", keydown);
     };
   });
+  const stale = unchecked || (list.failed && !!list.blocks);
   return (
-    <main className="flex h-dvh flex-col bg-frame" onClickCapture={focusClicked}>
+    // Windows lie over everything in here, whatever layer it has.
+    <main className="isolate flex h-dvh flex-col bg-frame" onClickCapture={focusClicked}>
       <TitleBar nav={nav} blocks={list.blocks} search={search} />
       <div className="flex min-h-0 flex-1" onFocus={onFocus}>
         <div className="hidden sm:flex">
@@ -267,6 +273,24 @@ export default function Station({
                 <Search className="size-4" />
               </button>
             </header>
+            {stale && (
+              <div className="flex shrink-0 items-center justify-between gap-3 border-b border-hair bg-(--wash) py-1.5 pr-2 pl-4">
+                <p role="alert" className="flex min-w-0 items-center gap-2.5 text-pretty">
+                  <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-mark-amber" />
+                  Could not check for changes. What you see may be out of date.
+                </p>
+                <Button
+                  variant="outline"
+                  className="shrink-0 max-sm:h-11"
+                  onClick={() => {
+                    list.refresh();
+                    recheck();
+                  }}
+                >
+                  Retry
+                </Button>
+              </div>
+            )}
             {nav.unavailable ? (
               <Centred role="alert">
                 <h2 className="type-title text-lg">Page unavailable</h2>
@@ -294,12 +318,7 @@ export default function Station({
             )}
           </div>
         </div>
-        <UnsavedEdits
-          list={list}
-          workspace={current}
-          review={review}
-          reviewed={visible && windowName === "edit" ? editing : undefined}
-        />
+        <UnsavedEdits list={list} workspace={current} review={review} reviewed={reviewed} />
       </div>
       <Dialog.Root
         open={visible && !asking}

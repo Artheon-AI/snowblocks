@@ -567,8 +567,17 @@ export async function browserTeam(database: Postgres, browser: Browser) {
   await choose(alex, "cam", "Editor");
   await alex.says("cam is now an Editor.");
   await alex.page.route("**/members/role", (route) => route.abort(), { times: 1 });
+  // Screen readers announce only what appears in a region that was there before.
+  const regions = await alex.page.evaluateHandle(() => [
+    ...Array.from(document.querySelectorAll('[role="alert"]')),
+  ]);
   await choose(alex, "cam", "Viewer");
   await alex.says("Could not confirm the change for cam. Try again.");
+  const text = "Could not confirm the change for cam";
+  assert(
+    await regions.evaluate((all, said) => all.some((r) => r.textContent?.includes(said)), text),
+    "The failure appeared in a new region",
+  );
   assert.equal(await alex.role("cam").innerText(), "Editor");
   await capture(alex.page, "team-unconfirmed");
 
@@ -716,9 +725,9 @@ export async function browserTeam(database: Postgres, browser: Browser) {
   // Dev loses the Admin role with Team settings open. The names disappear.
   await choose(alex, "dev", "Editor");
   await alex.says("dev is now an Editor.");
-  await dev.role("cam").or(team).first().waitFor();
-  await dev.page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
-  await dev.says("Only the Owner and Admins can see and manage members.");
+  await dev.page
+    .getByText("Only the Owner and Admins can see and manage members.")
+    .waitFor({ timeout: 2000 });
   assert(!(await dev.page.innerText("body")).includes("alex"));
   await capture(dev.page, "team-downgraded-320");
 

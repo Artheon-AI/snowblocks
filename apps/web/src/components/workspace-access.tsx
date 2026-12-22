@@ -5,9 +5,7 @@ import { Link, Navigate, useNavigate } from "@tanstack/react-router";
 import {
   lazy,
   Suspense,
-  useCallback,
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -100,7 +98,6 @@ export function WorkspaceAccess({
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
   const opened = useRef<string>(undefined);
-  const [holding, setHolding] = useState(false);
   const cache = useQueryClient();
   const queryKey = ["workspaces", actor, workspaceId];
   const access = useQuery({
@@ -108,6 +105,7 @@ export function WorkspaceAccess({
     gcTime: 0,
     networkMode: "always",
     refetchOnWindowFocus: true,
+    refetchOnReconnect: "always",
     refetchInterval: 30000,
     queryFn: async ({ signal }): Promise<Access> => {
       const options = {
@@ -158,19 +156,6 @@ export function WorkspaceAccess({
         (ended) => !memberships.some((w) => w.membership_id === ended.membership_id),
       );
   }, [cache, memberships]);
-  const lost = useRef(false);
-  useLayoutEffect(() => {
-    lost.current = access.isError;
-  });
-  const { refetch } = access;
-  const holdInput = useCallback(
-    (next: boolean) => {
-      setHolding(next);
-      // Saving may have been what showed that the connection is back.
-      if (!next && lost.current) void refetch();
-    },
-    [refetch],
-  );
   /** The instance refused this membership. That is final, whatever the next check can reach. */
   function lose() {
     cache.setQueryData<Access>(
@@ -183,7 +168,7 @@ export function WorkspaceAccess({
         },
     );
     // Replaces any check that began before.
-    void refetch();
+    void access.refetch();
   }
   function enter(workspace: Workspace) {
     void navigate({
@@ -212,10 +197,9 @@ export function WorkspaceAccess({
         </p>
       </StatusPanel>
     );
-  // An interruption hides the workspace until access is checked again, but never
-  // throws away a form someone is filling in. It says when it cannot save. Access
-  // that ended stays ended.
-  if (access.isError && !access.data?.denied && !(holding && access.data?.current))
+  // An open workspace stays during an interruption and says that it may be out of
+  // date. Access that ended stays ended. Without either there is nothing to show.
+  if (access.isError && !access.data?.denied && !access.data?.current)
     return (
       <main className="flex min-h-dvh flex-col bg-frame p-(--inset)">
         <WindowBar />
@@ -262,7 +246,10 @@ export function WorkspaceAccess({
           {...{ client, actor, username, current, workspaces, sessions, enter, lastKey }}
           signedOut={refresh}
           denied={lose}
-          holdInput={holdInput}
+          unchecked={access.isError}
+          reached={() => {
+            if (access.isError) void access.refetch();
+          }}
           canCreate={can_create}
           create={() => setCreating(true)}
           refresh={() => void access.refetch()}

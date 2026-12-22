@@ -11,7 +11,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Alert } from "./block-form";
 import { hostOf, useHeldFocus, useOperation, type WorkspaceBlocks } from "./blocks";
-import type { Block } from "./pending";
+import { inFront, type Block } from "./pending";
 
 /** Asks before a block is removed. It is there only while there is something to ask. */
 export function RemoveBlock({
@@ -23,7 +23,7 @@ export function RemoveBlock({
   setPending,
   finalFocus,
 }: {
-  /** The block as it is now. */
+  /** The block as it is saved now. */
   block: Block;
   workspace: components["schemas"]["Workspace"];
   list: WorkspaceBlocks;
@@ -33,23 +33,25 @@ export function RemoveBlock({
   setPending: (pending: boolean) => void;
   finalFocus: () => HTMLElement | false | null;
 }) {
+  // Their own edit goes first. Until it is settled nobody knows which block this is.
+  const own = list.edits.find((e) => e.block_id === block.block_id && e.state !== "refused");
+  const unsettled = own && inFront(list.edits, own);
   // The block they agreed to remove. Another one is shown to them first.
-  const [asked, setAsked] = useState(block);
-  const same = (["name", "destination", "paint", "glyph"] as const).every(
-    (field) => block[field] === asked[field],
-  );
+  const [asked, setAsked] = useState(unsettled ? undefined : block);
+  if (unsettled ? asked : !asked) setAsked(unsettled ? undefined : block);
+  const same =
+    !asked ||
+    (["name", "destination", "paint", "glyph"] as const).every(
+      (field) => block[field] === asked[field],
+    );
   const { problem, run } = useOperation(list.remove, setPending);
   const popup = useRef<HTMLDivElement>(null);
   const onFocus = useHeldFocus(popup);
   const allowed = managesTeam(workspace.role);
   const changed = !pending && problem !== "unknown" && !same;
-  // Their own edit goes first. Until it is answered nobody knows which block this is.
-  const saving = list.edits.some(
-    (e) => e.block_id === block.block_id && (e.state === "waiting" || e.state === "sending"),
-  );
 
   async function remove() {
-    if (pending || saving) return;
+    if (pending || unsettled) return;
     const outcome = await run(() => {
       setAsked(block);
       return {
@@ -72,7 +74,22 @@ export function RemoveBlock({
           ? `It disappears for everyone in ${workspace.name}. The app at ${hostOf(block)} and its data stay as they are.`
           : `Only the Owner and Admins can remove blocks from ${workspace.name}.`}
       </AlertDialogDescription>
-      {saving && <p className="text-text-2">Your changes to it are still being saved.</p>}
+      {allowed && unsettled?.state === "unknown" ? (
+        <>
+          <Alert>
+            Could not confirm your last changes to it. Try them again before you remove it.
+          </Alert>
+          <Button
+            variant="outline"
+            className="self-start max-sm:h-11"
+            onClick={() => list.retry(unsettled.id)}
+          >
+            Try changes again
+          </Button>
+        </>
+      ) : (
+        unsettled && <p className="text-text-2">Your changes to it are still being saved.</p>
+      )}
       {problem === "unknown" ? (
         <Alert>
           Could not confirm that {block.name} was removed.{allowed && " Try again."}
@@ -81,16 +98,15 @@ export function RemoveBlock({
         allowed &&
         (changed ? (
           <Alert>
-            Someone changed this block since you opened this. It is now {block.name} at{" "}
-            {block.destination}
+            This block changed since you opened this. It is now {block.name} at {block.destination}
           </Alert>
         ) : (
           problem && (
             <Alert>
               {problem === "block_changed"
                 ? list.failed
-                  ? "Someone changed this block and it could not be loaded. Try again."
-                  : "Someone changed this block meanwhile. Try again."
+                  ? "This block changed and could not be loaded. Try again."
+                  : "This block changed meanwhile. Try again."
                 : `${workspace.name} did not accept this. Check your access and try again.`}
             </Alert>
           )
@@ -107,7 +123,7 @@ export function RemoveBlock({
           <Button
             variant="destructive"
             className="max-sm:h-11 max-sm:flex-1"
-            disabled={pending || saving}
+            disabled={pending || !!unsettled}
             focusableWhenDisabled
             onClick={() => void remove()}
           >

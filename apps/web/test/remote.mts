@@ -569,11 +569,15 @@ try {
   await setVisible(page, false);
   await north.halt();
   await setVisible(page, true);
-  await page.getByRole("heading", { name: "Connection lost" }).waitFor();
+  await page.getByText(/What you see may be out of date/).waitFor();
+  await heading(page, "Welcome back, alex").waitFor();
   await checkPhone(page);
   await capture(page, "lost-430");
   const retry = page.getByRole("button", { name: "Retry" });
   await retry.tap();
+  await heading(page, "Welcome back, alex").waitFor();
+  // Another window says that the account changed. Nothing is shown until that is checked.
+  await page.evaluate(() => new BroadcastChannel("snowblocks:account").postMessage("refresh"));
   await page.getByText("Instance unavailable").waitFor();
   await page.getByText(/HTTP 502/).waitFor();
   assert(!(await page.innerText("body")).includes("North"));

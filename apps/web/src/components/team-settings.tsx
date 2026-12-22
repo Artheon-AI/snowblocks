@@ -11,6 +11,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { useWhileShown } from "@/lib/while-shown";
 import {
   Select,
   SelectContent,
@@ -79,6 +80,7 @@ function Members({
   recheck,
   focusHeading,
 }: TeamProps & { focusHeading: () => HTMLElement | null }) {
+  const whileShown = useWhileShown();
   const { workspace_id, membership_id } = workspace;
   const context = { actor, workspace_id, membership_id };
   const path = { workspace_id };
@@ -100,9 +102,9 @@ function Members({
         params: { path },
         body: context,
       });
-      if (response.status === 401 && !signal.aborted) signedOut();
+      if (response.status === 401 && !signal.aborted) whileShown(signedOut);
       if (response.status === 403) {
-        if (!signal.aborted) recheck();
+        if (!signal.aborted) whileShown(recheck);
         // Replace the list already on screen.
         return null;
       }
@@ -126,8 +128,8 @@ function Members({
     } catch {
       // The change may have been saved. The list read next decides.
     }
-    if (status === 401) signedOut();
-    if (status === 403) recheck();
+    if (status === 401) whileShown(signedOut);
+    if (status === 403) whileShown(recheck);
     const at = Date.now();
     const { data, isError } = await team.refetch();
     setPending(undefined);
@@ -231,20 +233,22 @@ function Members({
         </div>
       )}
       {/* Stays in sight while a long team scrolls. */}
-      <div
-        role={notice?.failed ? "alert" : "status"}
-        className="sticky bottom-0 -mx-4 rounded-b-xl bg-card px-4"
-      >
-        {notice && (
-          <p
-            className={
-              "border-t border-hair py-3 text-pretty wrap-anywhere " +
-              (notice.failed ? "text-destructive" : "text-text-2")
-            }
-          >
-            {notice.text}
-          </p>
-        )}
+      <div className="sticky bottom-0 -mx-4 rounded-b-xl bg-card px-4">
+        {/* Both are always there, so that screen readers announce what appears in them. */}
+        {(["status", "alert"] as const).map((role) => (
+          <div key={role} role={role}>
+            {notice && notice.failed === (role === "alert") && (
+              <p
+                className={
+                  "border-t border-hair py-3 text-pretty wrap-anywhere " +
+                  (notice.failed ? "text-destructive" : "text-text-2")
+                }
+              >
+                {notice.text}
+              </p>
+            )}
+          </div>
+        ))}
       </div>
       <AlertDialog
         open={!!removing}

@@ -21,14 +21,14 @@ export function UnsavedEdits({
   /** Open the form with what they typed. */
   review: (edit: Edit) => void;
   /** Already in the form. */
-  reviewed: string | undefined;
+  reviewed: Edit | undefined;
 }) {
   const allowed = managesTeam(workspace.role);
   const nameOf = ({ block_id, before }: Edit) =>
     (list.blocks?.find((b) => b.block_id === block_id) ?? before).name;
   const waiting = list.edits.find((e) => e.slow && e.state === "sending" && !e.retried);
   const stuck = list.edits.filter(
-    (e) => (e.state === "refused" || e.state === "unknown" || e.retried) && e.id !== reviewed,
+    (e) => (e.state === "refused" || e.state === "unknown" || e.retried) && e !== reviewed,
   );
   return (
     <>
@@ -52,19 +52,21 @@ export function UnsavedEdits({
             >
               <div className="flex flex-col gap-0.5">
                 <p className="font-medium wrap-anywhere">
-                  {refused
-                    ? `Your changes to ${name} were not saved`
-                    : `Could not confirm your changes to ${name}`}
+                  {removed
+                    ? `${name} was removed`
+                    : refused
+                      ? `Your changes to ${name} were not saved`
+                      : `Could not confirm your changes to ${name}`}
                 </p>
                 <p className="text-pretty text-text-2">
                   {removed
-                    ? "The block was removed."
+                    ? "You can still copy your changes."
                     : !allowed
                       ? "Only the Owner and Admins can edit blocks."
                       : !refused
                         ? "Try again. It won’t undo anything newer."
                         : edit.problem === "block_changed"
-                          ? "Someone else changed the block first."
+                          ? "The block changed before this was saved."
                           : "What you typed is still here."}
                 </p>
               </div>

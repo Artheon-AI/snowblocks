@@ -5,6 +5,7 @@ import { privateRequest } from "@/components/account";
 import { CheckCode } from "@/components/desktop/sign-in";
 import { StatusPanel } from "@/components/status-panel";
 import { Button } from "@/components/ui/button";
+import { useWhileShown } from "@/lib/while-shown";
 
 export type ClientRequest = { instance: string; challenge: string; state: string; port: number };
 
@@ -45,6 +46,7 @@ export function ApproveClient({
   username: string;
   refresh: () => void;
 }) {
+  const whileShown = useWhileShown();
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
   async function allow() {
@@ -57,7 +59,7 @@ export function ApproveClient({
         signal: AbortSignal.timeout(15000),
         body: { actor, challenge: request.challenge, port: request.port },
       });
-      if (response.status === 401) return refresh();
+      if (response.status === 401) return whileShown(refresh);
       if (!data) throw new Error("Approval unavailable");
       returnToApp(request, { code: data.code });
     } catch {

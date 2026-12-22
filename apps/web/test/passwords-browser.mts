@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import type { Browser, Page } from "playwright";
 
-import { visitors } from "./invitations.mts";
+import { invitee, inviter, visitors } from "./invitations.mts";
 import { startMailServer } from "./mail-server.mts";
 import { mailSettings } from "./mail.mts";
-import { arriving, asking, forgive, fresh, later } from "./passwords.mts";
+import { arriving, asking, draw, forgive, fresh, later, recover, settled } from "./passwords.mts";
 import { capture, captureAll } from "./station.mts";
 import { launch, workspacePassword } from "./support.mts";
 import { expect, fits, signIn, touchable } from "./team.mts";
@@ -134,7 +134,7 @@ export async function browserPasswords(database: Postgres, browser: Browser) {
   await alex.page.setViewportSize({ width: 1200, height: 900 });
   await (await type(alex.page, "Your own password", "a guess")).press("Enter");
   await making.getByText("This isn’t your current password.").waitFor();
-  await loseReply(alex.page, "accounts/reset");
+  await loseReply(alex.page, "accounts/reset", 200);
   await (await type(alex.page, "Your own password", workspacePassword)).press("Enter");
   await making.getByText("Could not confirm the link. Try again.").waitFor();
   await alex.button("Make link").press("Enter");
@@ -215,7 +215,7 @@ export async function browserPasswords(database: Postgres, browser: Browser) {
   // Cam sees who made links, and so does whoever answers for the team.
   await settings(phone, "You");
   await phone.says("A new password was set with a link");
-  assert.equal(await phone.page.getByText("alex made a link to set a new password").count(), 2);
+  await phone.says(/^alex made a link to set a new password.*, 2 times that day$/);
   await phone.page.getByRole("heading", { name: "Recent changes" }).scrollIntoViewIfNeeded();
   await fits(phone.page);
   await capture(phone.page, "password-history-320-dark");
@@ -233,6 +233,41 @@ export async function browserPasswords(database: Postgres, browser: Browser) {
   await alex.button("Make link for bea").waitFor();
   await focused(alex.page, "heading", "Accounts");
   assert.equal(await alex.page.getByLabel("Link for bea", { exact: true }).count(), 0);
+
+  // Taking back the link of one person leaves the one that was just made for another.
+  const make = async (name: string) => {
+    await alex.button(`Make link for ${name}`).press("Enter");
+    await (await type(alex.page, "Your own password", workspacePassword)).press("Enter");
+    await focused(alex.page, "button", "Copy link");
+  };
+  forgive(database);
+  await make("bea");
+  await make("dev");
+  await alex.button("Cancel link for bea").press("Enter");
+  await alex.button("Make link for bea").waitFor();
+  assert.equal(await alex.page.getByLabel("Link for dev", { exact: true }).count(), 1);
+  // Another administrator makes a newer one for dev, so the one on this page is worth nothing.
+  const operator = await ask.enter("operator");
+  const dev = await ask.enter("dev");
+  await expect(await ask.makeLink(operator, dev.actor.account_id, draw()), 200);
+  await alex.page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await alex.says("Someone made a newer link for dev, so yours no longer works.");
+  assert.equal(await alex.page.getByLabel("Link for dev", { exact: true }).count(), 0);
+  await alex.page.getByText("Someone made a newer link").scrollIntoViewIfNeeded();
+  await captureAll(alex.page, "accounts-replaced");
+  await alex.page.setViewportSize({ width: 1200, height: 900 });
+
+  // Nobody made a link when an administrator's password was replaced beside the server.
+  assert.equal(recover(database, "alex", fresh), 0);
+  const helper = await come("dev", 430, 800);
+  await settings(helper, "Workspace");
+  await helper.says(/^Password replaced on .* on the computer that runs Snowblocks$/);
+  assert.equal(
+    await helper.page.getByText(/with a link from null|with a link from\s*$/).count(),
+    0,
+  );
+  await helper.page.getByText("Password replaced on").scrollIntoViewIfNeeded();
+  await captureAll(helper.page, "team-recovered");
   for (const one of [link, latest]) await forgets(one.split(".").at(-1)!, phone, other, alex);
   await again.stop();
 }
@@ -296,6 +331,7 @@ export async function browserReset(database: Postgres, browser: Browser) {
   await phone.button("Send link").tap();
   const { link, html } = await arriving(post, 2, home);
   assert.equal(post.taken.length, 3);
+  await settled(database);
   await phone.page.goto(first);
   await phone.titled("This link no longer works");
 
@@ -344,5 +380,90 @@ export async function browserReset(database: Postgres, browser: Browser) {
     await capture(page, `reset-message-${width}-${colorScheme}`);
     await context.close();
   }
+  await post.close();
+}
+
+/** What someone reads when the instance, the mail server or a limit is in the way. */
+export async function browserHeldUp(database: Postgres, browser: Browser) {
+  const post = await startMailServer();
+  const { SNOWBLOCKS_PUBLIC_ORIGIN: _, ...hosting } = mailSettings(database, post);
+  const place = await visitors(database, browser, "held-up-browser", hosting);
+  const { running, instance_id, origin } = place;
+  const { come, settings } = await crowd(place);
+  const [cam, phone] = await Promise.all([
+    come("cam", 1200, 900),
+    place.open(320, 640, "dark"),
+  ] as const);
+
+  // An address is no username. Nothing says that an email is on its way.
+  await phone.page.goto(origin + "/reset");
+  await phone.page.getByLabel("Username").fill("cam@example.com");
+  await phone.button("Send link").tap();
+  await phone.says("Enter your username, not an email address.");
+  await focused(phone.page, "textbox", "Username");
+  await phone.look("reset-address-320-dark");
+
+  // The mail server puts it off. The page says so, and when it is tried again.
+  const home = "cam@example.com";
+  const add = async () => {
+    await cam.button(/^(Add|Change) email address$/).press("Enter");
+    await type(cam.page, "Email address", home);
+    await (await type(cam.page, "Current password", workspacePassword)).press("Enter");
+  };
+  post.plan("rcpt", "450 4.2.0 Later");
+  await settings(cam, "You");
+  await add();
+  await cam.says(/^The mail server is busy\. Trying again at .+\.$/);
+  assert.equal(await cam.page.getByText("Sending a code to").count(), 0);
+  await cam.page.getByText("The mail server is busy").scrollIntoViewIfNeeded();
+  await captureAll(cam.page, "email-held-up");
+  await cam.page.setViewportSize({ width: 1200, height: 900 });
+  database.sql("UPDATE invitation_emails SET due_at = now(); NOTIFY snowblocks, 'email'");
+  const { code } = await arriving(post, 0, home);
+  await settled(database);
+
+  // The last wrong code takes the form away, and why stays on the page.
+  const wrong = code === "00000000" ? "00000001" : "00000000";
+  for (let i = 0; i < 5; i++) {
+    if (i) await cam.says("This isn’t the code. Use the one from the latest email.");
+    await (await type(cam.page, `Code for ${home}`, wrong)).press("Enter");
+  }
+  await cam.page.getByLabel(`Code for ${home}`).waitFor({ state: "detached" });
+  await cam.says("This code expired or was tried too often. Get a new one.");
+  await cam.page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await cam.page.waitForResponse("**/api/account");
+  await cam.says("This code expired or was tried too often. Get a new one.");
+  await cam.page.getByText("This code expired").scrollIntoViewIfNeeded();
+  await captureAll(cam.page, "email-code-over");
+  await cam.page.setViewportSize({ width: 1200, height: 900 });
+  await add();
+  await arriving(post, 1, home);
+  await cam.page.getByLabel(`Code for ${home}`).waitFor();
+  assert.equal(
+    await cam.page.getByText("This code expired or was tried too often. Get a new one.").count(),
+    0,
+  );
+
+  // An invitation that was tried twenty times is over for a day, and says what works.
+  const owner = inviter(await (await signIn(running.url, instance_id, "alex")).enter("North"));
+  const { secret } = await owner.link("viewer");
+  const { join } = invitee(running.url, instance_id);
+  for (let i = 0; i < 20; i++) {
+    await expect(await join(secret, "cam"), 409);
+    database.sql("UPDATE attempts SET at = at - interval '2 minutes' WHERE kind = 'join'");
+  }
+  await phone.page.goto(place.link(secret));
+  await phone.button("Create account and join").waitFor();
+  await phone.page.getByLabel("Username").fill("erin");
+  await phone.page.getByLabel("Password", { exact: true }).fill(workspacePassword);
+  await phone
+    .button(/^Create account/)
+    .last()
+    .tap();
+  await phone.says("This link was tried too often today.");
+  await phone.says("Ask whoever invited you for a new link, which works at once");
+  await phone.look("join-today-320-dark");
+
+  await running.stop();
   await post.close();
 }

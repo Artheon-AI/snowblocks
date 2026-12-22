@@ -16,7 +16,8 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::{
-    accounts::{HASH_SLOTS, digest, hash_password, secret as draw, valid_password, valid_username},
+    accounts::{digest, secret as draw, valid_password, valid_username},
+    hashing::KNOWN,
     instance::{Database, Instance},
     limits::{self, NAMES_FOR_AN_INVITATION},
     mail::{EmailProblem, MailSetting, valid_address},
@@ -693,7 +694,9 @@ pub(crate) async fn join(
     };
     match row.get(1) {
         "pending" => {}
-        "accepted" => return repeated(instance, input, current.as_deref(), device).await,
+        "accepted" => {
+            return repeated(database, instance, input, current.as_deref(), device).await;
+        }
         state => return Err(refusal(state)),
     }
     if !valid_username(&input.username) {
@@ -702,12 +705,21 @@ pub(crate) async fn join(
     if !valid_password(&input.password, &input.username) {
         return Err(Failure::InvalidPassword);
     }
+    let place = KNOWN.enter()?;
     let attempt = limits::reserve(&instance, NAMES_FOR_AN_INVITATION, row.get(0)).await?;
     // Someone else can use the connection while this one works on the password.
     drop(instance);
-    let password_hash = hash_password(input.password.clone())
-        .await
-        .map_err(|_| Failure::Unavailable)?;
+    let password_hash = match place.hash(input.password.clone()).await {
+        Ok(hash) => hash,
+        // Nobody looked at the name.
+        Err(failure) => {
+            attempt
+                .settle(database, Ok(true), Failure::Unavailable)
+                .await?;
+            return Err(failure);
+        }
+    };
+    drop(place);
     let token = draw().map_err(|_| Failure::Unavailable)?;
     let instance = database.acquire().await.ok_or(Failure::Unavailable)?;
     let row = instance
@@ -732,7 +744,7 @@ pub(crate) async fn join(
             welcome(instance, &input.username, input.secret, token).await
         }
         // The same form was sent twice, and the other one was faster.
-        "accepted" => repeated(instance, input, current.as_deref(), device).await,
+        "accepted" => repeated(database, instance, input, current.as_deref(), device).await,
         state => Err(refusal(state)),
     }
 }
@@ -742,6 +754,7 @@ pub(crate) async fn join(
 /// link was used, before anyone looks at the name or the password. It is no sign-in, so it
 /// is counted for the invitation and leaves the attempts of that account alone.
 async fn repeated(
+    database: &Database,
     instance: Instance,
     input: JoinWithInvitation,
     current: Option<&str>,
@@ -764,13 +777,15 @@ async fn repeated(
         .map_err(|_| Failure::Unavailable)?
         .filter(|row| row.get(3))
         .ok_or(Failure::InvitationUsed)?;
+    let place = KNOWN.enter()?;
     let attempt = limits::reserve(&instance, NAMES_FOR_AN_INVITATION, account.get(0)).await?;
-    let slot = HASH_SLOTS.try_acquire().map_err(|_| Failure::RateLimited)?;
+    drop(instance);
     let hash: String = account.get(2);
-    if !sessions::check_password(slot, Some(hash.clone()), input.password).await? {
-        return Err(Failure::InvitationUsed);
-    }
-    attempt.forget(&instance).await?;
+    let checked = place.matches(Some(hash.clone()), input.password).await;
+    drop(place);
+    let instance = attempt
+        .settle(database, checked, Failure::InvitationUsed)
+        .await?;
     let token = sessions::begin(&instance, account.get(1), &hash, current, device).await?;
     welcome(instance, &input.username, input.secret, token).await
 }

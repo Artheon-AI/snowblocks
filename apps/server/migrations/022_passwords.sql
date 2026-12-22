@@ -26,16 +26,27 @@ CREATE TABLE password_resets (
     CHECK ((ended IS NULL) = (ended_at IS NULL)),
     CHECK ((made_by IS NULL) = (secret_hash IS NULL))
 );
--- One of each kind. Anyone who knows a username can ask for an email, so that does not end
--- the link an administrator made. A new link from an administrator ends both.
-CREATE UNIQUE INDEX open_resets ON password_resets (account_id, (made_by IS NULL))
-    WHERE ended IS NULL;
+-- Anyone who knows a username can ask for an email, so that does not end the link an
+-- administrator made. A new link from an administrator ends every other.
+CREATE UNIQUE INDEX open_resets ON password_resets (account_id)
+    WHERE ended IS NULL AND made_by IS NOT NULL;
 CREATE INDEX resets_of_account ON password_resets (account_id, created_at);
 
-CREATE FUNCTION reset_state(r password_resets) RETURNS text LANGUAGE sql VOLATILE AS $$
-    SELECT CASE WHEN r.ended IS NOT NULL THEN r.ended
-        WHEN r.expires_at <= clock_timestamp() THEN 'expired' ELSE 'open' END
+-- Requests for a link by email that nobody has looked at yet. Saved the same way whether or
+-- not there is such an account. `subject` is a digest, as in `attempts` below.
+CREATE TABLE reset_requests (
+    id bigint PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
+    subject bytea NOT NULL,
+    at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+CREATE FUNCTION announce_reset_request() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM pg_notify('snowblocks', 'forgot');
+    RETURN NULL;
+END
 $$;
+CREATE TRIGGER announce AFTER INSERT ON reset_requests
+    FOR EACH ROW EXECUTE FUNCTION announce_reset_request();
 
 -- An address that someone says is theirs, until they type the code that was sent there.
 CREATE TABLE address_codes (
@@ -55,6 +66,8 @@ CREATE TABLE account_events (
     what text NOT NULL CHECK (what IN ('password_changed', 'password_reset',
         'password_recovered', 'link_sent', 'link_made', 'link_cancelled', 'email_confirmed',
         'email_removed')),
+    -- The form that changed the password, so that it is known when it is sent again.
+    form_hash bytea,
     by uuid REFERENCES accounts ON DELETE SET NULL,
     at timestamptz NOT NULL DEFAULT clock_timestamp()
 );
@@ -74,9 +87,10 @@ CREATE INDEX attempts_to_forget ON attempts (forget_at);
 
 -- Take one attempt before anything is checked, so that attempts at the same moment share the
 -- limit. No `attempt` if there were too many. Whoever turns out to be right deletes it.
--- `crowded` says that there were many of this kind for all subjects together.
+-- `today` says that it takes until tomorrow, and `crowded` that there were many of this kind
+-- for all subjects together.
 CREATE FUNCTION reserve_attempt(about text, whom bytea, per_minute integer, per_day integer,
-                                OUT attempt uuid, OUT crowded boolean)
+                                OUT attempt uuid, OUT crowded boolean, OUT today boolean)
 LANGUAGE plpgsql AS $$
 BEGIN
     PERFORM pg_advisory_xact_lock(hashtext('snowblocks.attempts'),
@@ -86,10 +100,10 @@ BEGIN
         ORDER BY o.forget_at LIMIT 64 FOR UPDATE SKIP LOCKED);
     SELECT count(*) >= 60 INTO crowded FROM attempts a
     WHERE a.kind = about AND a.at > clock_timestamp() - interval '1 minute';
-    IF (SELECT count(*) FROM attempts a WHERE a.kind = about AND a.subject = whom
-            AND a.at > clock_timestamp() - interval '1 minute') >= per_minute
-        OR (SELECT count(*) FROM attempts a WHERE a.kind = about AND a.subject = whom
-            AND a.at > clock_timestamp() - interval '1 day') >= per_day THEN
+    today := coalesce((SELECT count(*) FROM attempts a WHERE a.kind = about AND a.subject = whom
+        AND a.at > clock_timestamp() - interval '1 day') >= per_day, false);
+    IF today OR (SELECT count(*) FROM attempts a WHERE a.kind = about AND a.subject = whom
+            AND a.at > clock_timestamp() - interval '1 minute') >= per_minute THEN
         RETURN;
     END IF;
     INSERT INTO attempts (kind, subject, forget_at)
@@ -121,6 +135,16 @@ ALTER TABLE invitation_emails
     ADD CHECK ((kind = 'code') = (code_id IS NOT NULL));
 CREATE INDEX emails_of_account ON invitation_emails (account_id) WHERE account_id IS NOT NULL;
 CREATE INDEX emails_of_reset ON invitation_emails (reset_id) WHERE reset_id IS NOT NULL;
+
+-- A link by email works until a newer one was sent. One that could not be sent ends nothing.
+CREATE FUNCTION reset_state(r password_resets) RETURNS text LANGUAGE sql VOLATILE AS $$
+    SELECT CASE WHEN r.ended IS NOT NULL THEN r.ended
+        WHEN r.made_by IS NULL AND EXISTS (SELECT FROM password_resets n
+            JOIN invitation_emails e ON e.reset_id = n.id
+            WHERE n.account_id = r.account_id AND n.created_at > r.created_at
+                AND delivery_state(e) IN ('accepted', 'unknown')) THEN 'replaced'
+        WHEN r.expires_at <= clock_timestamp() THEN 'expired' ELSE 'open' END
+$$;
 
 -- As in 019_invitation_emails.sql. A notice without a name would wake everyone.
 CREATE OR REPLACE FUNCTION announce_email() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -223,17 +247,28 @@ $$;
 
 -- As in 019_invitation_emails.sql. What was about an account goes after a day, and what
 -- strangers can cause goes after a month.
+--
+-- Everyone else holds an account, then its links and codes, and their emails last. This works
+-- on many accounts at once and holds none of them, so it takes links and codes before emails
+-- too, and leaves whatever someone else holds for the next time.
 CREATE OR REPLACE FUNCTION forget_recipients() RETURNS void LANGUAGE sql AS $$
-    UPDATE invitation_emails e SET recipient = NULL FROM invitations i
-    WHERE e.recipient IS NOT NULL AND i.id = e.invitation_id
-        AND i.expires_at < clock_timestamp() - interval '7 days';
-    DELETE FROM invitation_emails e WHERE e.account_id IS NOT NULL
-        AND e.created_at < clock_timestamp() - interval '1 day';
-    DELETE FROM address_codes c WHERE c.expires_at < clock_timestamp();
-    DELETE FROM password_resets r WHERE r.expires_at < clock_timestamp() - interval '30 days';
+    DELETE FROM password_resets WHERE id IN (SELECT r.id FROM password_resets r
+        WHERE r.expires_at < clock_timestamp() - interval '30 days' FOR UPDATE SKIP LOCKED);
+    DELETE FROM address_codes WHERE id IN (SELECT c.id FROM address_codes c
+        WHERE c.expires_at < clock_timestamp() FOR UPDATE SKIP LOCKED);
+    UPDATE invitation_emails SET recipient = NULL WHERE id IN (SELECT e.id
+        FROM invitation_emails e JOIN invitations i ON i.id = e.invitation_id
+        WHERE e.recipient IS NOT NULL AND i.expires_at < clock_timestamp() - interval '7 days'
+        FOR UPDATE OF e SKIP LOCKED);
+    DELETE FROM invitation_emails WHERE id IN (SELECT e.id FROM invitation_emails e
+        WHERE e.account_id IS NOT NULL AND e.created_at < clock_timestamp() - interval '1 day'
+        FOR UPDATE SKIP LOCKED);
     DELETE FROM account_events v WHERE v.what = 'link_sent'
         AND v.at < clock_timestamp() - interval '30 days';
-    DELETE FROM attempts a WHERE a.forget_at <= clock_timestamp()
+    DELETE FROM attempts WHERE id IN (SELECT a.id FROM attempts a
+        WHERE a.forget_at <= clock_timestamp() FOR UPDATE SKIP LOCKED);
+    DELETE FROM reset_requests WHERE id IN (SELECT q.id FROM reset_requests q
+        WHERE q.at < clock_timestamp() - interval '1 hour' FOR UPDATE SKIP LOCKED)
 $$;
 
 -- An email that has nothing left to open keeps no address, and does not leave any more.
@@ -272,7 +307,7 @@ $$;
 -- someone in ends with the old password: every session but `kept`, the approval of a desktop
 -- app that `kept` gave and nobody used, every open link and a code that is still on its way.
 CREATE FUNCTION set_password(person uuid, new_hash text, kept uuid, happened text, actor uuid,
-                             can_send boolean)
+                             form bytea, can_send boolean)
 RETURNS void LANGUAGE plpgsql AS $$
 BEGIN
     UPDATE accounts a SET password_hash = new_hash WHERE a.id = person;
@@ -281,7 +316,8 @@ BEGIN
     UPDATE password_resets r SET ended = 'replaced', ended_at = clock_timestamp()
     WHERE r.account_id = person AND r.ended IS NULL;
     DELETE FROM address_codes c WHERE c.account_id = person;
-    INSERT INTO account_events (account_id, what, by) VALUES (person, happened, actor);
+    INSERT INTO account_events (account_id, what, by, form_hash)
+    VALUES (person, happened, actor, form);
     PERFORM tell_account(person, CASE happened WHEN 'password_changed' THEN happened
         ELSE 'password_reset' END, can_send);
 END
@@ -296,16 +332,25 @@ BEGIN
         SELECT actor.account_id FROM active_session(token, intended_instance, intended_account)
             actor)
     FOR NO KEY UPDATE;
-    -- Read again after waiting.
-    SELECT s.account_id, s.id INTO person, session FROM sessions s
+    -- Read again after waiting, with everything that `active_session` asks for.
+    SELECT s.account_id, s.id INTO person, session FROM sessions s, installation i
     WHERE s.token_hash = token AND s.account_id::text = intended_account
-        AND s.expires_at > clock_timestamp() FOR SHARE;
+        AND i.id::text = intended_instance AND s.expires_at > clock_timestamp()
+    FOR SHARE OF s;
 END
+$$;
+
+-- Whether the password in place is the one that this form set.
+CREATE FUNCTION changed_with(person uuid, form bytea) RETURNS boolean LANGUAGE sql VOLATILE AS $$
+    SELECT coalesce((SELECT v.form_hash = form FROM account_events v
+        WHERE v.account_id = person
+            AND v.what IN ('password_changed', 'password_reset', 'password_recovered')
+        ORDER BY v.id DESC LIMIT 1), false)
 $$;
 
 -- `seen_hash` is what the current password was checked against.
 CREATE FUNCTION change_password(token bytea, intended_instance text, intended_account text,
-                                seen_hash text, new_hash text, can_send boolean)
+                                seen_hash text, form bytea, new_hash text, can_send boolean)
 RETURNS text LANGUAGE plpgsql AS $$
 DECLARE
     held record;
@@ -313,11 +358,15 @@ BEGIN
     held := hold_account(token, intended_instance, intended_account);
     IF held.person IS NULL THEN
         RETURN 'unauthorized';
+    ELSIF changed_with(held.person, form) THEN
+        -- The same request was sent twice, and the other one was faster.
+        RETURN 'ok';
     ELSIF NOT EXISTS (SELECT FROM accounts a
             WHERE a.id = held.person AND a.password_hash = seen_hash) THEN
         RETURN 'changed';
     END IF;
-    PERFORM set_password(held.person, new_hash, held.session, 'password_changed', NULL, can_send);
+    PERFORM set_password(held.person, new_hash, held.session, 'password_changed', NULL, form,
+        can_send);
     RETURN 'ok';
 END
 $$;
@@ -333,7 +382,7 @@ BEGIN
     IF person IS NULL THEN
         RETURN false;
     END IF;
-    PERFORM set_password(person, new_hash, NULL, 'password_recovered', NULL, can_send);
+    PERFORM set_password(person, new_hash, NULL, 'password_recovered', NULL, NULL, can_send);
     RETURN true;
 END
 $$;
@@ -341,7 +390,7 @@ $$;
 -- Send a link to someone who says that they forgot their password. Whoever asked hears
 -- nothing of what this finds. The pause and the most a day keep a stranger who knows a name
 -- from filling its owner's mailbox.
-CREATE FUNCTION request_reset(name text, pause interval, per_day bigint) RETURNS void
+CREATE FUNCTION request_reset(name bytea, pause interval, per_day bigint) RETURNS void
 LANGUAGE plpgsql AS $$
 DECLARE
     person uuid;
@@ -349,7 +398,7 @@ DECLARE
     made uuid;
 BEGIN
     SELECT a.id, a.email INTO person, address FROM accounts a
-    WHERE lower(a.username) = lower(name) AND a.email IS NOT NULL
+    WHERE sha256(convert_to(lower(a.username), 'UTF8')) = name AND a.email IS NOT NULL
         AND a.email_confirmed_at IS NOT NULL
     FOR NO KEY UPDATE;
     IF person IS NULL
@@ -360,13 +409,38 @@ BEGIN
             AND r.created_at > clock_timestamp() - interval '1 day') >= per_day THEN
         RETURN;
     END IF;
+    -- One that waits to be sent does not leave any more. One that was sent works until this
+    -- one was sent too, see `reset_state`.
     UPDATE password_resets r SET ended = 'replaced', ended_at = clock_timestamp()
-    WHERE r.account_id = person AND r.made_by IS NULL AND r.ended IS NULL;
+    WHERE r.account_id = person AND r.made_by IS NULL AND r.ended IS NULL
+        AND NOT EXISTS (SELECT FROM invitation_emails e
+            WHERE e.reset_id = r.id AND e.state IN ('handed_over', 'accepted', 'unknown'));
     INSERT INTO password_resets (account_id, expires_at)
     VALUES (person, clock_timestamp() + interval '1 hour') RETURNING id INTO made;
     INSERT INTO invitation_emails (kind, account_id, reset_id, recipient)
     VALUES ('reset', person, made, address);
     INSERT INTO account_events (account_id, what) VALUES (person, 'link_sent');
+END
+$$;
+
+-- Look up the name that waits longest. False if none does. Whoever asked an hour ago has
+-- given up or asked again.
+CREATE FUNCTION next_reset_request(pause interval, per_day bigint) RETURNS boolean
+LANGUAGE plpgsql AS $$
+DECLARE
+    whom bytea;
+BEGIN
+    SELECT q.subject INTO whom FROM reset_requests q
+    WHERE q.at > clock_timestamp() - interval '1 hour'
+    ORDER BY q.id LIMIT 1 FOR UPDATE SKIP LOCKED;
+    IF whom IS NULL THEN
+        RETURN false;
+    END IF;
+    -- Asking many times is asking once.
+    DELETE FROM reset_requests WHERE id IN (SELECT q.id FROM reset_requests q
+        WHERE q.subject = whom FOR UPDATE SKIP LOCKED);
+    PERFORM request_reset(whom, pause, per_day);
+    RETURN true;
 END
 $$;
 
@@ -401,29 +475,33 @@ BEGIN
     END IF;
     UPDATE password_resets r SET ended = 'used', ended_at = clock_timestamp(), form_hash = form
     WHERE r.id = held.id;
-    PERFORM set_password(held.account_id, new_hash, NULL, 'password_reset', held.made_by, can_send);
+    PERFORM set_password(held.account_id, new_hash, NULL, 'password_reset', held.made_by, NULL,
+        can_send);
     RETURN 'ok';
 END
 $$;
 
 -- An instance administrator makes a link for someone who cannot get in, or cancels it
 -- without a `secret`. Administrators do not do that to each other or to themselves.
+-- `seen_hash` is what the administrator's own password was checked against.
 CREATE FUNCTION manage_reset(token bytea, intended_instance text, intended_account text,
-                             target text, secret bytea, can_send boolean, OUT outcome text)
+                             target text, secret bytea, seen_hash text, can_send boolean,
+                             OUT outcome text, OUT link uuid)
 LANGUAGE plpgsql AS $$
 DECLARE
-    administrator uuid;
+    administrator uuid := (hold_account(token, intended_instance, intended_account)).person;
     person uuid;
     made password_resets;
 BEGIN
-    SELECT s.account_id INTO administrator
-    FROM active_session(token, intended_instance, intended_account) actor
-    JOIN sessions s ON s.id = actor.id FOR SHARE OF s;
     IF administrator IS NULL THEN
         outcome := 'unauthorized';
         RETURN;
     ELSIF NOT (SELECT a.instance_admin FROM accounts a WHERE a.id = administrator) THEN
         outcome := 'forbidden';
+        RETURN;
+    ELSIF secret IS NOT NULL AND NOT EXISTS (SELECT FROM accounts a
+            WHERE a.id = administrator AND a.password_hash = seen_hash) THEN
+        outcome := 'changed';
         RETURN;
     END IF;
     SELECT a.id INTO person FROM accounts a
@@ -445,6 +523,7 @@ BEGIN
     -- A retry after a lost reply finds the link it made, whatever became of it since.
     SELECT * INTO made FROM password_resets r WHERE r.secret_hash = secret;
     IF FOUND THEN
+        link := made.id;
         outcome := CASE WHEN made.account_id <> person OR made.made_by <> administrator
             THEN 'reused' WHEN reset_state(made) = 'open' THEN 'ok' ELSE 'changed' END;
         RETURN;
@@ -452,7 +531,8 @@ BEGIN
     UPDATE password_resets r SET ended = 'replaced', ended_at = clock_timestamp()
     WHERE r.account_id = person AND r.ended IS NULL;
     INSERT INTO password_resets (account_id, made_by, secret_hash, expires_at)
-    VALUES (person, administrator, secret, clock_timestamp() + interval '1 day');
+    VALUES (person, administrator, secret, clock_timestamp() + interval '1 day')
+    RETURNING id INTO link;
     INSERT INTO account_events (account_id, what, by) VALUES (person, 'link_made', administrator);
     PERFORM tell_account(person, 'link_made', can_send);
     outcome := 'ok';
@@ -498,9 +578,10 @@ BEGIN
         RETURN 'cannot_send';
     END IF;
     SELECT * INTO waiting FROM address_codes c WHERE c.account_id = own.id;
-    -- The same request again, or an impatient person.
+    -- The same request again, or an impatient person. Not someone who saw that it failed.
     IF waiting.address = address AND waiting.created_at > clock_timestamp() - interval '1 minute'
-    THEN
+        AND EXISTS (SELECT FROM invitation_emails e WHERE e.code_id = waiting.id
+            AND delivery_state(e) IN ('queued', 'sending', 'accepted')) THEN
         RETURN 'ok';
     END IF;
     allowed := reserve_attempt('code', convert_to(own.id::text, 'UTF8'), 3, 10);

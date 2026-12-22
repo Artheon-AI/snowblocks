@@ -98,7 +98,12 @@ pub(crate) async fn run(database: Database) {
     let sender = server.map(|server| Sender::new(database.clone(), outbox.clone(), server.clone()));
     let work = async {
         if let Some(sender) = &sender {
-            tokio::join!(sender.greet(), sender.work(), tidy(&database));
+            tokio::join!(
+                sender.greet(),
+                sender.work(),
+                crate::passwords::look_up(&database),
+                tidy(&database)
+            );
         } else {
             tidy(&database).await;
         }

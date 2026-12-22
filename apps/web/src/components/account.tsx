@@ -5,6 +5,7 @@ import { Link } from "@tanstack/react-router";
 import { useState, type SubmitEvent } from "react";
 
 import { acceptsSecureCookies, cookieHelp } from "@/lib/session-cookie";
+import { heldUp } from "@/components/field";
 import { Button } from "@/components/ui/button";
 import { useLosing } from "@/lib/unsaved";
 import { useWhileShown } from "@/lib/while-shown";
@@ -94,7 +95,7 @@ export function SignIn({
     setPending(true);
     setFailure("");
     try {
-      const { response } = await changeSession(instanceId, () =>
+      const { response, error } = await changeSession(instanceId, () =>
         client.POST("/api/sign-in", {
           ...privateRequest,
           signal: AbortSignal.timeout(15000),
@@ -108,8 +109,8 @@ export function SignIn({
         setFailure("Check your username and password.");
         const input = form.elements.namedItem("password");
         if (input instanceof HTMLInputElement) input.select();
-      } else if (response.status === 429) {
-        setFailure("Too many attempts. Wait a minute and try again.");
+      } else if (error && heldUp[error.error]) {
+        setFailure(heldUp[error.error]!);
       } else throw new Error();
     } catch {
       setFailure("Could not confirm that you signed in. Try again.");

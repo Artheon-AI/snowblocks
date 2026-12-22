@@ -1,12 +1,12 @@
 import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type SubmitEvent } from "react";
 
 import { privateRequest } from "@/components/account";
 import { ask } from "@/components/account-settings";
 import { CopyLink } from "@/components/copy-link";
 import { LaunchFailure, useLaunch } from "@/components/desktop/outside";
-import { Field, tooMany, Whose } from "@/components/field";
+import { Field, heldUp, Whose } from "@/components/field";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -97,13 +97,15 @@ function List({
   const [cancelling, setCancelling] = useState<string>();
   const [failed, setFailed] = useState<Account>();
   /** The link that was just made. It is nowhere else, and gone with this window. */
-  const [made, setMade] = useState<{ account: Account; link: string }>();
+  const [made, setMade] = useState<{ account: Account; link: string; id: string }>();
   const opener = useRef<Element>(null);
   /** The question ended with a new link. */
   const renewed = useRef(false);
   const copyButton = useRef<HTMLButtonElement>(null);
+  const cache = useQueryClient();
+  const queryKey = ["accounts", actor];
   const list = useQuery({
-    queryKey: ["accounts", actor],
+    queryKey,
     gcTime: 0,
     networkMode: "always",
     refetchOnWindowFocus: true,
@@ -137,17 +139,20 @@ function List({
       () => whileShown(signedOut),
     );
     if (refused) setFailed(account);
-    else setMade(undefined);
+    // The link of someone else is still the only one they have.
+    else setMade((made) => (made?.account.account_id === account.account_id ? undefined : made));
     await list.refetch();
     setCancelling(undefined);
   }
   const { data } = list;
   const latest = (account: Account) =>
     data?.accounts.find((one) => one.account_id === account.account_id);
+  const now = made && latest(made.account)?.link_id;
+  const replaced = made && now && now !== made.id;
   return (
     <div className="surface-card rounded-xl px-4">
-      {/* Gone once the link is: used, cancelled or over. */}
-      {made && latest(made.account)?.link_until && (
+      {/* Gone once this link is: used, cancelled, replaced or over. */}
+      {made && latest(made.account)?.link_id === made.id && (
         <div className="border-b border-hair">
           <CopyLink
             key={made.link}
@@ -161,6 +166,13 @@ function List({
           />
         </div>
       )}
+      <div role="status">
+        {replaced && (
+          <p className="border-b border-hair py-3 text-pretty wrap-anywhere">
+            Someone made a newer link for {made.account.username}, so yours no longer works.
+          </p>
+        )}
+      </div>
       {list.isPending && (
         <div className="flex min-h-14 items-center">
           <p role="status" className="sr-only">
@@ -269,12 +281,23 @@ function List({
               replaces={!!latest(asking)?.link_until}
               signedOut={() => whileShown(signedOut)}
               recheck={() => whileShown(recheck)}
-              made={async (secret) => {
-                await list.refetch();
+              made={async (secret, id) => {
+                setMade(undefined);
+                // The list may not come. It says whether this is still the latest one if it does.
+                cache.setQueryData<typeof data>(queryKey, (old) => {
+                  const until = new Date(Date.now() + 24 * 3600_000).toISOString();
+                  const accounts = old?.accounts.map((one) =>
+                    one.account_id === asking.account_id
+                      ? { ...one, link_id: id, link_until: until }
+                      : one,
+                  );
+                  return old && accounts && { ...old, accounts };
+                });
+                const now = (await list.refetch()).data;
                 setPending(false);
-                renewed.current = true;
+                renewed.current = !!now?.accounts.some((one) => one.link_id === id);
                 setMade({
-                  account: asking,
+                  ...{ account: asking, id },
                   link: linkTo(data.reset_address, actor.instance_id, secret),
                 });
                 setAsking(undefined);
@@ -343,7 +366,7 @@ function MakeLink({
   replaces: boolean;
   pending: boolean;
   setPending: (pending: boolean) => void;
-  made: (secret: string) => Promise<void>;
+  made: (secret: string, id: string) => Promise<void>;
 }) {
   useOpenForm(true);
   const [problem, setProblem] = useState<Problem>();
@@ -356,24 +379,25 @@ function MakeLink({
     if (!field.value) return field.focus();
     setPending(true);
     setProblem(undefined);
-    const refused = await ask(
-      () =>
-        client.POST("/api/accounts/reset", {
-          ...privateRequest,
-          signal: AbortSignal.timeout(15000),
-          body: {
-            ...{ actor, account_id: account.account_id },
-            ...{ password: field.value, secret: secret.current },
-          },
-        }),
-      signedOut,
-    );
-    if (!refused) return made(secret.current);
+    let id: string | undefined;
+    const refused = await ask(async () => {
+      const answer = await client.POST("/api/accounts/reset", {
+        ...privateRequest,
+        signal: AbortSignal.timeout(15000),
+        body: {
+          ...{ actor, account_id: account.account_id },
+          ...{ password: field.value, secret: secret.current },
+        },
+      });
+      id = answer.data?.link_id;
+      return answer;
+    }, signedOut);
+    if (!refused && id) return made(secret.current, id);
     if (refused === "forbidden") recheck();
     // Something ended that link meanwhile, so the next one is another.
     if (refused === "access_changed") secret.current = drawSecret();
     setPending(false);
-    setProblem(refused);
+    setProblem(refused ?? "unknown");
     if (refused === "wrong_password") field.select();
   }
   return (
@@ -398,13 +422,12 @@ function MakeLink({
       </div>
       {problem && problem !== "wrong_password" && (
         <p role="alert" className="text-pretty text-destructive">
-          {problem === "rate_limited"
-            ? tooMany
-            : problem === "forbidden"
+          {heldUp[problem] ??
+            (problem === "forbidden"
               ? "You can no longer make a link for this account."
               : problem === "access_changed"
-                ? "This account changed meanwhile. Try again."
-                : "Could not confirm the link. Try again. It isn’t made twice."}
+                ? "Something changed meanwhile, perhaps your own password. Try again."
+                : "Could not confirm the link. Try again. It isn’t made twice.")}
         </p>
       )}
       <div className="mt-2 flex justify-end gap-2">

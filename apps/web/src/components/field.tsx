@@ -60,4 +60,8 @@ export function Whose({ username }: { username: string }) {
 export const passwordHint = "Use 15 to 256 characters.";
 export const passwordHelp =
   "Use 15 to 256 characters. Avoid common passwords, your username and repeated patterns.";
-export const tooMany = "Too many attempts. Wait a minute and try again.";
+/** Why the instance did not get to it. Nothing happened then. */
+export const heldUp: Partial<Record<string, string>> = {
+  rate_limited: "Too many attempts. Wait a minute and try again.",
+  busy: "This instance is busy and changed nothing. Try again in a moment.",
+};

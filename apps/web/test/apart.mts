@@ -417,7 +417,8 @@ export async function apart(
     await enter("new password");
     const password = "synthetic workspace passphrase";
     const { actor, cookie } = cam.account;
-    const body = { actor, current: password, password: "a passphrase only for here" };
+    const next = "a passphrase only for here";
+    const body = { actor, current: password, password: next, form: "0123456789abcdef".repeat(2) };
     await expect(await post(url, "account/password", body, cookie), 204);
     for (const c of [cam, bea]) {
       await c.heading("Your session ended. Sign in again.");

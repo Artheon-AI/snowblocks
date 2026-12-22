@@ -4,8 +4,8 @@ import { useRef, useState, type ReactNode, type SubmitEvent } from "react";
 
 import { privateRequest, SessionSettings } from "@/components/account";
 import { LaunchFailure, useLaunch } from "@/components/desktop/outside";
-import { Field, passwordHelp, passwordHint, tooMany, Whose } from "@/components/field";
-import { DeliveryText, failures } from "@/components/invitations";
+import { Field, heldUp, passwordHelp, passwordHint, Whose } from "@/components/field";
+import { DeliveryText, failures, waits } from "@/components/invitations";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -14,9 +14,10 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { day } from "@/lib/dates";
+import { day, time } from "@/lib/dates";
 import { host, useDesktop } from "@/lib/desktop";
 import { useHandOn } from "@/lib/focus";
+import { drawSecret } from "@/lib/invitation";
 import { useOpenForm } from "@/lib/unsaved";
 import { useWhileShown } from "@/lib/while-shown";
 
@@ -79,6 +80,8 @@ export function AccountSettings({
   /** A question stays until its answer is known. */
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState("");
+  /** The last code they typed is worth nothing any more, and its form is gone. */
+  const [codeOver, setCodeOver] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const opener = useRef<Element>(null);
   const details = useQuery<Details>({
@@ -104,6 +107,7 @@ export function AccountSettings({
   const open = (what: Asking) => {
     opener.current = document.activeElement;
     setNotice("");
+    setCodeOver(false);
     setAsking(what);
   };
   const done = async (text: string) => {
@@ -140,7 +144,7 @@ export function AccountSettings({
           )}
           {data ? (
             <Email
-              {...{ client, actor, open, signedOut, setNotice }}
+              {...{ client, actor, open, signedOut, setNotice, setCodeOver }}
               details={data}
               here={!desktop}
               leave={() => heading.current?.focus()}
@@ -181,6 +185,11 @@ export function AccountSettings({
           {notice && (
             <p className="border-t border-hair py-3 text-pretty wrap-anywhere">{notice}</p>
           )}
+          {codeOver && data && !data.waiting && (
+            <p className="border-t border-hair py-3 text-pretty">
+              <DeliveryText text={codeProblem("code_expired")} trouble />
+            </p>
+          )}
         </div>
       </div>
       <SessionSettings {...{ client, actor, changed, refresh }} />
@@ -190,9 +199,12 @@ export function AccountSettings({
             Recent changes
           </h3>
           <ul className="flex flex-col gap-2.5">
-            {data.events.map(({ what, by, at }) => (
+            {data.events.map(({ what, by, at, times }) => (
               <li key={what + at}>
-                <p className="text-pretty wrap-anywhere">{happened[what](by)}</p>
+                <p className="text-pretty wrap-anywhere">
+                  {happened[what](by)}
+                  {times > 1 && `, ${times} times that day`}
+                </p>
                 <p className="text-xs text-text-2">{day(at)}</p>
               </li>
             ))}
@@ -274,7 +286,7 @@ function InBrowser({ connection }: { connection: string | undefined }) {
 }
 
 /** What happens with the code, in the words that invitations use. */
-function sent({ state, problem, address }: Waiting) {
+function sent({ state, problem, address, next_attempt }: Waiting, canSend: boolean) {
   if (state === "failed" || state === "dropped")
     return {
       text: `No code was sent. ${failures[problem ?? "unreachable"]}`,
@@ -289,6 +301,15 @@ function sent({ state, problem, address }: Waiting) {
       text: "The connection broke while sending, so the code may or may not arrive.",
       trouble: true,
     };
+  if (!canSend)
+    return { text: "Not sent yet. This instance doesn’t send email now.", trouble: true };
+  if (state === "queued" && (problem === "busy" || problem === "unreachable"))
+    return {
+      text: next_attempt
+        ? `${waits[problem]} Trying again at ${time(next_attempt)}.`
+        : `No code was sent. ${failures[problem]}`,
+      trouble: true,
+    };
   return { text: `Sending a code to ${address}…` };
 }
 
@@ -300,12 +321,14 @@ function Email({
   open,
   signedOut,
   setNotice,
+  setCodeOver,
   leave,
   reload,
 }: {
   client: SnowblocksApiClient;
   actor: Actor;
   details: Details;
+  setCodeOver: (over: boolean) => void;
   /** Whether they can change it here. */
   here: boolean;
   open: (what: Asking) => void;
@@ -382,7 +405,7 @@ function Email({
       {here && waiting && (
         <Code
           key={waiting.code_id}
-          {...{ client, actor, waiting, signedOut, leave, setNotice, reload }}
+          {...{ client, actor, waiting, signedOut, leave, setNotice, setCodeOver, reload }}
           again={sending === "on" ? () => open("address") : undefined}
         />
       )}
@@ -398,11 +421,13 @@ function Code({
   signedOut,
   leave,
   setNotice,
+  setCodeOver,
   reload,
 }: {
   client: SnowblocksApiClient;
   actor: Actor;
   waiting: Waiting;
+  setCodeOver: (over: boolean) => void;
   again: (() => void) | undefined;
   signedOut: () => void;
   leave: () => void;
@@ -432,11 +457,12 @@ function Code({
     );
     if (!refused) setNotice(`${waiting.address} is confirmed.`);
     else field.select();
+    setCodeOver(refused === "code_expired");
     setProblem(refused);
     await reload();
     setPending(false);
   }
-  const { text, trouble = false } = sent(waiting);
+  const { text, trouble = false } = sent(waiting, !!again);
   return (
     <form
       ref={part}
@@ -483,8 +509,7 @@ function Code({
 function codeProblem(problem: Problem) {
   if (problem === "invalid_code") return "This isn’t the code. Use the one from the latest email.";
   if (problem === "code_expired") return "This code expired or was tried too often. Get a new one.";
-  if (problem === "rate_limited") return tooMany;
-  return "Could not confirm the address. Try again.";
+  return heldUp[problem] ?? "Could not confirm the address. Try again.";
 }
 
 const questions = {
@@ -536,6 +561,8 @@ function Question({
   useOpenForm(true);
   const { title, text, confirm, doing, done: after } = questions[act];
   const [problem, setProblem] = useState<Problem>();
+  /** Drawn once for what is in the form, so that sending the same again is known as that. */
+  const form = useRef<string>(undefined);
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
@@ -543,6 +570,7 @@ function Question({
       event.currentTarget.elements.namedItem(name) as HTMLInputElement | null;
     const [current, next, email] = [field("current")!, field("password"), field("email")];
     if (!current.value) return current.focus();
+    form.current ??= drawSecret();
     setPending(true);
     setProblem(undefined);
     const options = { ...privateRequest, signal: AbortSignal.timeout(15000) };
@@ -551,7 +579,10 @@ function Question({
         next
           ? client.POST("/api/account/password", {
               ...options,
-              body: { actor, current: current.value, password: next.value },
+              body: {
+                ...{ actor, current: current.value, password: next.value },
+                form: form.current!,
+              },
             })
           : client.POST("/api/account/email", {
               ...options,
@@ -572,7 +603,13 @@ function Question({
   }
   const known = ["wrong_password", "invalid_password", "invalid_email"];
   return (
-    <form method="post" noValidate className="contents" onSubmit={(event) => void submit(event)}>
+    <form
+      method="post"
+      noValidate
+      className="contents"
+      onChange={() => (form.current = undefined)}
+      onSubmit={(event) => void submit(event)}
+    >
       <AlertDialogTitle>{title}</AlertDialogTitle>
       <AlertDialogDescription>{text}</AlertDialogDescription>
       <Whose username={username} />
@@ -639,7 +676,7 @@ function Question({
   );
 }
 function refusal(act: Asking, problem: Problem) {
-  if (problem === "rate_limited") return tooMany;
+  if (heldUp[problem]) return heldUp[problem];
   if (problem === "email_limit") return "You asked for too many codes. Wait a while and try again.";
   if (problem === "email_off") return "This instance doesn’t send email now.";
   if (act === "password")

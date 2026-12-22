@@ -3,13 +3,17 @@ use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::Path;
 
 use anyhow::{Context, Result, ensure};
-use argon2::{Argon2, password_hash::PasswordHasher};
 use email_address::{EmailAddress, Options};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
 
-use crate::{ServerConfig, instance::Instance};
+use crate::{
+    ServerConfig,
+    hashing::KNOWN,
+    instance::{Database, Instance},
+    sessions::Failure,
+};
 
 pub(super) fn secret() -> Result<String> {
     let mut bytes = [0; 16];
@@ -80,7 +84,18 @@ pub(crate) enum ClaimError {
     InvalidPassword,
     InvalidEmail,
     Claimed,
+    /// Too much password work waits already.
+    Busy,
     Unavailable,
+}
+
+impl From<Failure> for ClaimError {
+    fn from(failure: Failure) -> Self {
+        match failure {
+            Failure::Busy => Self::Busy,
+            _ => Self::Unavailable,
+        }
+    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -176,15 +191,16 @@ impl Claim {
 }
 
 pub(crate) async fn claim(
-    instance: &Instance,
+    database: &Database,
+    instance: Instance,
     mut input: Claim,
     device: &str,
-) -> Result<String, ClaimError> {
+) -> Result<(Instance, String), ClaimError> {
     use ClaimError::{Claimed, InvalidCode, Unavailable};
-    let db = instance.db();
     let code = digest(input.code.trim());
     // Avoid expensive password work until a live operator code matches.
-    let row = db
+    let row = instance
+        .db()
         .query_opt(
             "SELECT claimed, setup_code_hash = $1 AND setup_expires_at > now()
              FROM installation WHERE id::text = $2",
@@ -203,13 +219,16 @@ pub(crate) async fn claim(
     }
     input.email = input.email.filter(|v| !v.is_empty());
     input.validate()?;
-    let password_hash = hash_password(input.password)
-        .await
-        .map_err(|_| Unavailable)?;
+    let place = KNOWN.enter()?;
+    // Someone else can use the connection while this one works on the password.
+    drop(instance);
+    let password_hash = place.hash(input.password).await?;
+    let instance = database.acquire().await.ok_or(Unavailable)?;
     let token = secret().map_err(|_| Unavailable)?;
     // The conditional update locks the singleton and rechecks the proof after
     // concurrent issuance or claim. Both inserts depend on its returned row.
-    let inserted = db
+    let inserted = instance
+        .db()
         .execute(
             include_str!("claim.sql"),
             &[
@@ -225,17 +244,14 @@ pub(crate) async fn claim(
         .await
         .map_err(|_| Unavailable)?;
     if inserted == 1 {
-        return Ok(token);
+        return Ok((instance, token));
     }
-    match readiness(instance, None).await {
+    match readiness(&instance, None).await {
         Ok(Readiness::Claimed { .. }) => Err(Claimed),
         Ok(_) => Err(InvalidCode),
         Err(_) => Err(Unavailable),
     }
 }
-
-// Cap memory use even when requests are cancelled during Argon2 work.
-pub(super) static HASH_SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
 
 /// What people reach for when they have to make a password longer. Longest first.
 const OBVIOUS: [&str; 22] = [
@@ -264,7 +280,9 @@ const OBVIOUS: [&str; 22] = [
 ];
 
 /// Long enough, and not made of what everyone tries first. NIST SP 800-63B-4 asks for 15
-/// characters where a password is all there is, and for no rules about which ones.
+/// characters where a password is all there is, for a list of obvious ones to refuse, and
+/// against rules such as one digit and one capital. What is left without the obvious parts
+/// has to be six characters, and there have to be six different ones.
 pub(super) fn valid_password(password: &str, username: &str) -> bool {
     if !(15..=256).contains(&password.chars().count()) {
         return false;
@@ -283,19 +301,6 @@ pub(super) fn valid_password(password: &str, username: &str) -> bool {
     rest.chars().filter(counts).count() >= 6 && different.len() >= 6
 }
 
-pub(super) async fn hash_password(password: String) -> Result<String> {
-    let slot = HASH_SLOTS.try_acquire()?;
-    tokio::task::spawn_blocking(move || {
-        let _slot = slot;
-        Argon2::default()
-            .hash_password(password.as_bytes())
-            .map(|hash| hash.to_string())
-    })
-    .await?
-    .ok()
-    .context("Password hashing failed")
-}
-
 /// Reset one existing administrator via the operator's private database socket.
 ///
 /// # Errors
@@ -309,7 +314,10 @@ pub async fn recover_admin(config: &ServerConfig, username: &str, password: Stri
     let db = crate::instance::operator(config.database_socket.as_deref())
         .await
         .context("Check the local database socket and migration history")?;
-    let hash = hash_password(password).await?;
+    let hash = async { KNOWN.enter()?.hash(password).await }
+        .await
+        .ok()
+        .context("Password hashing failed")?;
     // The server that is running sends the email, if there is one to send.
     let can_send = matches!(config.mail, crate::mail::MailSetting::On(_));
     let recovered: bool = db

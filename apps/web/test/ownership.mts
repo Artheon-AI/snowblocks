@@ -458,7 +458,7 @@ export async function checkInterruptedOwnership(database: Postgres) {
   await server.stop();
   database.restore();
   const guide = readFileSync("docs/restore.md", "utf8");
-  const [clean, look, transfer] = Array.from(
+  const [clean, , look, transfer] = Array.from(
     guide.matchAll(/```sql\n([^`]+)```/g),
     (match) => match[1]!,
   );

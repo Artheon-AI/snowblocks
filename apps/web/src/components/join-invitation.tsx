@@ -6,6 +6,7 @@ import { useRef, useState, type ReactNode, type SubmitEvent } from "react";
 
 import { changeSession, privateRequest, SignIn, signOutHere } from "@/components/account";
 import { AccountFields, accountFields } from "@/components/claim-form";
+import { heldUp } from "@/components/field";
 import { Losing } from "@/components/losing";
 import { StatusPanel } from "@/components/status-panel";
 import { Button } from "@/components/ui/button";
@@ -50,6 +51,8 @@ const refusals: Partial<Record<Problem, { title: string; text: string; signedIn?
     text: "Wait a minute, then select Retry.",
   },
 };
+const noMoreToday =
+  "This link was tried too often today. Ask whoever invited you for a new link, which works at once, or try again tomorrow.";
 /** What the instance said about the link. A refusal is an answer too. */
 type Known = Preview | { status: "refused"; error: Problem };
 
@@ -397,7 +400,8 @@ function Join({
   }
   /** What someone hears when a request ended without joining them. */
   async function settle(error: Problem | undefined) {
-    if (error === "rate_limited") setFailure("Too many attempts. Wait a minute and try again.");
+    if (error && heldUp[error]) setFailure(heldUp[error]);
+    else if (error === "too_many_today") setFailure(noMoreToday);
     else if (error && refusals[error]) await know({ status: "refused", error });
     else {
       setUnconfirmed(true);

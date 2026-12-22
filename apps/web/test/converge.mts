@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 
-import type { Browser, BrowserContext, Page, Route } from "playwright";
+import type { Browser, BrowserContext, Page, Request, Route } from "playwright";
 
 import { add, added, crm, visit, type Block, type Change, type Place } from "./blocks.mts";
 import { deviceOf, type Device } from "./device.mts";
@@ -302,8 +302,17 @@ async function network(page: Page, chance: Random, tally: Tally) {
     // The page gave the request up meanwhile, or the instance is away.
     await pass(route, kind).catch(() => route.abort().catch(() => {}));
   });
+  /** What this page asked for and has no answer to. The feed is always one of them. */
+  const open = new Set<Request>();
+  page.on("request", (request) => {
+    if (/\/blocks(\/add|\/edit|\/remove)?$|\/layout$/.test(new URL(request.url()).pathname))
+      open.add(request);
+  });
+  const over = (request: Request) => void open.delete(request);
+  page.on("requestfinished", over).on("requestfailed", over);
   return {
     heard,
+    isWaiting: () => open.size > 0,
     calm() {
       calm = true;
       for (const done of waiting) done();
@@ -949,10 +958,24 @@ export async function converging(database: Postgres, browser: Browser) {
           : `position ${String(kept.position)}`;
       });
     };
+    // Someone can remove a block while a change to it is on its way. The page shows what is
+    // saved then, and can only say that the change was not once it has the answer.
+    const answered = async (c: Client) => {
+      for (let i = 0; i < 2; i++) {
+        if (c.net.isWaiting()) return "a request";
+        const left = await c.page.evaluate(tidy);
+        if (left) return left;
+        await delay(20);
+      }
+      return "";
+    };
     await Promise.all(
       Object.values(clients)
         .filter((c) => !isGone(c))
-        .map(compare),
+        .map(async (c) => {
+          await until(`${c.who} waits for an answer`, 10000, () => answered(c));
+          await compare(c);
+        }),
     );
 
     // What the instance recorded, against what each person saw and asked for. After a

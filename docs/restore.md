@@ -25,7 +25,13 @@ A copied data directory only starts with the same major version of PostgreSQL th
    WHERE e.what LIKE 'password_%' AND e.at > 'TIME_OF_THE_COPY';
    ```
 
-   Tell these people to sign in with their earlier password and to change it at once under **Settings → You**. If an earlier password is one that someone else knew, make a link for its owner under **Settings → Snowblocks instance** and hand that over instead.
+   Tell these people to sign in with their earlier password and to change it at once under **Settings → You**. If an earlier password is one that someone else knew, end it before you start Snowblocks. It would work until its owner sets another one, also while a link for them is open:
+
+   ```sql
+   UPDATE accounts SET password_hash = '' WHERE username = 'THEIR_USERNAME';
+   ```
+
+   Then no password opens the account. Start Snowblocks, make a link for its owner under **Settings → Snowblocks instance** and hand it over. Nobody can make a link for an instance administrator. Replace their password with `just recover-admin`, also before you start Snowblocks. It needs only the database.
 
    The first line also removes the codes that desktop apps were about to exchange (`client_grants`). Everyone signs in again. Leave out a line if the copy comes from an earlier build and does not have that table or column yet. Without the line about `invitations`, whoever still has an old link could join once more until it expires. Invite again whoever has not joined yet. A link made after the copy is unknown to it and does not work either.
 

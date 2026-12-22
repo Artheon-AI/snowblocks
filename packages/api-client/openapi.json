@@ -374,8 +374,15 @@
           "required": true
         },
         "responses": {
-          "204": {
-            "description": "The link works, and earlier ones do not."
+          "200": {
+            "description": "The link works, and earlier ones do not.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MadeReset"
+                }
+              }
+            }
           },
           "400": {
             "content": {
@@ -556,6 +563,16 @@
           },
           "422": {
             "description": "Check the account fields.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Others are waiting. Try again.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1070,6 +1087,16 @@
           },
           "409": {
             "description": "This instance sends no email.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "No username looks like this.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3186,6 +3213,13 @@
           "instance_admin": {
             "type": "boolean"
           },
+          "link_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Tells that link from the next one, and opens nothing."
+          },
           "link_until": {
             "type": [
               "string",
@@ -3237,7 +3271,7 @@
             "items": {
               "$ref": "#/components/schemas/AccountEvent"
             },
-            "description": "The last ones, newest first."
+            "description": "All of the last 30 days and at least the last ten, newest first. What the same person\ndid several times on one day is one of them, so nobody can push out anything."
           },
           "sending": {
             "$ref": "#/components/schemas/EmailSetup",
@@ -3259,11 +3293,13 @@
         "type": "object",
         "required": [
           "what",
-          "at"
+          "at",
+          "times"
         ],
         "properties": {
           "at": {
-            "type": "string"
+            "type": "string",
+            "description": "The last time on that day."
           },
           "by": {
             "type": [
@@ -3271,6 +3307,11 @@
               "null"
             ],
             "description": "The username of the instance administrator who did it, if it was one."
+          },
+          "times": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How often it happened on that day."
           },
           "what": {
             "$ref": "#/components/schemas/Happened"
@@ -3630,7 +3671,8 @@
         "required": [
           "actor",
           "current",
-          "password"
+          "password",
+          "form"
         ],
         "properties": {
           "actor": {
@@ -3638,6 +3680,10 @@
           },
           "current": {
             "type": "string"
+          },
+          "form": {
+            "type": "string",
+            "description": "128 random bits in lowercase hexadecimal, drawn by the client for this one form and\nrepeated when it is sent again. Only with them is a request known as the one before."
           },
           "password": {
             "type": "string"
@@ -3783,6 +3829,20 @@
                 "type": "string",
                 "enum": [
                   "claimed"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "busy"
                 ]
               }
             }
@@ -4591,6 +4651,34 @@
               "error": {
                 "type": "string",
                 "enum": [
+                  "too_many_today"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "busy"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
                   "unavailable"
                 ]
               }
@@ -5065,6 +5153,18 @@
           }
         ],
         "description": "A block by its ID, or a folder of blocks."
+      },
+      "MadeReset": {
+        "type": "object",
+        "description": "The link that was made.",
+        "required": [
+          "link_id"
+        ],
+        "properties": {
+          "link_id": {
+            "type": "string"
+          }
+        }
       },
       "MakeReset": {
         "type": "object",
@@ -5692,6 +5792,13 @@
           "code_id": {
             "type": "string",
             "description": "Tells one code from the next."
+          },
+          "next_attempt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When it is tried again, if it failed before and the code still works then."
           },
           "problem": {
             "oneOf": [

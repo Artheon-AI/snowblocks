@@ -1,16 +1,20 @@
 //! Change a password, reset a forgotten one and say which address is someone's own.
 //! `docs/adr/0004-accounts-and-sign-in.md` says why, and `migrations/022_passwords.sql` does
 //! what has to happen together.
+use std::time::Duration;
+
 use serde::{Deserialize, Serialize};
+use tokio::time::sleep;
 use utoipa::ToSchema;
 
 use crate::{
-    accounts::{HASH_SLOTS, digest, hash_password, valid_password, valid_username},
+    accounts::{digest, valid_password, valid_username},
+    hashing::KNOWN,
     instance::{Database, Instance},
     invitations::{EmailSetup, EmailState, is_secret},
-    limits::{self, PASSWORDS_OF_A_PERSON},
+    limits::{self, PASSWORDS_OF_A_PERSON, PASSWORDS_WITH_A_LINK},
     mail::{EmailProblem, valid_address},
-    sessions::{AccountContext, Failure, check_password},
+    sessions::{AccountContext, Failure},
 };
 
 /// How long after one link another one can be asked for by email, in seconds.
@@ -20,7 +24,7 @@ const MOST_LINKS: i64 = 10;
 /// Wrong tries before a code is worth nothing.
 const MOST_TRIES: i32 = 5;
 /// The most requests for a link by email that wait for their turn.
-static ASKING: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(32);
+const MOST_WAITING: i64 = 1000;
 
 /// Someone who is signed in, and the password their session was checked against.
 struct Person {
@@ -51,36 +55,23 @@ async fn person(
     })
 }
 
-type Slot = tokio::sync::SemaphorePermit<'static>;
-
-/// Taken before an attempt is counted, so that only passwords that are checked count.
-fn slot() -> Result<Slot, Failure> {
-    HASH_SLOTS.try_acquire().map_err(|_| Failure::RateLimited)
-}
-
-async fn matches(slot: Slot, hash: &str, password: &str) -> Result<bool, Failure> {
-    check_password(slot, Some(hash.to_owned()), password.to_owned()).await
-}
-
-async fn hashed(password: String) -> Result<String, Failure> {
-    hash_password(password)
-        .await
-        .map_err(|_| Failure::Unavailable)
-}
-
-/// Whoever sits at an open session has to know the password as well.
+/// Whoever sits at an open session has to know the password as well. Gives the connection to
+/// others meanwhile.
 async fn confirm(
-    instance: &Instance,
+    database: &Database,
+    instance: Instance,
     actor: &AccountContext,
     person: &Person,
-    password: &str,
-) -> Result<(), Failure> {
-    let slot = slot()?;
-    let attempt = limits::reserve(instance, PASSWORDS_OF_A_PERSON, &actor.account_id).await?;
-    if !matches(slot, &person.password_hash, password).await? {
-        return Err(Failure::WrongPassword);
-    }
-    attempt.forget(instance).await
+    password: String,
+) -> Result<Instance, Failure> {
+    let place = KNOWN.enter()?;
+    let attempt = limits::reserve(&instance, PASSWORDS_OF_A_PERSON, &actor.account_id).await?;
+    drop(instance);
+    let hash = Some(person.password_hash.clone());
+    let checked = place.matches(hash, password).await;
+    attempt
+        .settle(database, checked, Failure::WrongPassword)
+        .await
 }
 
 fn outcome(state: &str) -> Result<(), Failure> {
@@ -103,53 +94,67 @@ pub(crate) struct ChangePassword {
     actor: AccountContext,
     current: String,
     password: String,
+    /// 128 random bits in lowercase hexadecimal, drawn by the client for this one form and
+    /// repeated when it is sent again. Only with them is a request known as the one before.
+    form: String,
 }
 
 /// Every other session of the account ends. A request that is repeated after its answer got
-/// lost finds the new password in place and says so.
+/// lost hears that it happened, for as long as its password is the one in place.
 pub(crate) async fn change(
-    instance: &Instance,
+    database: &Database,
+    instance: Instance,
     input: ChangePassword,
     token: &str,
 ) -> Result<(), Failure> {
     let actor = &input.actor;
-    // The second time is for the same request, sent again while the first was at work.
-    for _ in 0..2 {
-        let person = person(instance, actor, token).await?;
-        if !valid_password(&input.password, &person.username) {
-            return Err(Failure::InvalidPassword);
-        }
-        let first = slot()?;
-        let attempt = limits::reserve(instance, PASSWORDS_OF_A_PERSON, &actor.account_id).await?;
-        if !matches(first, &person.password_hash, &input.current).await? {
-            if matches(slot()?, &person.password_hash, &input.password).await? {
-                return attempt.forget(instance).await;
-            }
-            return Err(Failure::WrongPassword);
-        }
-        attempt.forget(instance).await?;
-        let hash = hashed(input.password.clone()).await?;
-        let row = instance
-            .db()
-            .query_one(
-                "SELECT change_password($1,$2,$3,$4,$5,$6)",
-                &[
-                    &digest(token),
-                    &actor.instance_id,
-                    &actor.account_id,
-                    &person.password_hash,
-                    &hash,
-                    &instance.outbox.can_send(),
-                ],
-            )
-            .await
-            .map_err(|_| Failure::Unavailable)?;
-        match row.get(0) {
-            "changed" => {}
-            state => return outcome(state),
-        }
+    let person = person(&instance, actor, token).await?;
+    if !is_secret(&input.form) {
+        return Err(Failure::InvalidRequest);
     }
-    Err(Failure::AccessChanged)
+    let form = digest(&input.form);
+    let repeated: bool = instance
+        .db()
+        .query_one(
+            "SELECT changed_with($1::text::uuid, $2)",
+            &[&actor.account_id, &form],
+        )
+        .await
+        .map_err(|_| Failure::Unavailable)?
+        .get(0);
+    if repeated {
+        return Ok(());
+    }
+    if !valid_password(&input.password, &person.username) {
+        return Err(Failure::InvalidPassword);
+    }
+    let instance = confirm(database, instance, actor, &person, input.current).await?;
+    let place = KNOWN.enter()?;
+    drop(instance);
+    let hash = place.hash(input.password).await?;
+    drop(place);
+    let instance = database.acquire().await.ok_or(Failure::Unavailable)?;
+    let row = instance
+        .db()
+        .query_one(
+            "SELECT change_password($1,$2,$3,$4,$5,$6,$7)",
+            &[
+                &digest(token),
+                &actor.instance_id,
+                &actor.account_id,
+                &person.password_hash,
+                &form,
+                &hash,
+                &instance.outbox.can_send(),
+            ],
+        )
+        .await
+        .map_err(|_| Failure::Unavailable)?;
+    match row.get(0) {
+        // What they entered is not the current one any more.
+        "changed" => Err(Failure::WrongPassword),
+        state => outcome(state),
+    }
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -159,42 +164,74 @@ pub(crate) struct ForgotPassword {
     username: String,
 }
 
-/// Ask for a link by email. The answer is given before anyone looks for the account, so
-/// neither what it says nor how long it takes depends on whether there is one, or on whether
-/// it has an address.
-pub(crate) fn forgot(
-    database: &Database,
-    instance: Instance,
-    input: ForgotPassword,
-) -> Result<(), Failure> {
-    if input.instance_id != instance.id || !valid_username(&input.username) {
+/// Ask for a link by email. All that happens before the answer is that the request is saved,
+/// the same way for every name. `look_up` finds out later whether there is such an account
+/// and whether it has an address, so neither what this says nor how long it takes tells.
+pub(crate) async fn forgot(instance: &Instance, input: ForgotPassword) -> Result<(), Failure> {
+    if input.instance_id != instance.id {
         return Err(Failure::InvalidRequest);
     }
     if !instance.outbox.can_send() {
         return Err(Failure::EmailOff);
     }
-    drop(instance);
-    let turn = ASKING.try_acquire().map_err(|_| Failure::RateLimited)?;
-    let database = database.clone();
-    tokio::spawn(async move {
-        let _turn = turn;
-        let saved = async {
-            database
-                .acquire()
-                .await?
-                .db()
-                .execute(
-                    "SELECT request_reset($1, make_interval(secs => $2), $3)",
-                    &[&input.username, &PAUSE, &MOST_LINKS],
-                )
-                .await
-                .ok()
-        };
-        if saved.await.is_none() {
-            tracing::error!("Could not save a request for a link to reset a password.");
+    if !valid_username(&input.username) {
+        return Err(Failure::InvalidUsername);
+    }
+    let name = digest(&input.username.to_ascii_lowercase());
+    let saved = instance
+        .db()
+        .execute(
+            "INSERT INTO reset_requests (subject)
+             SELECT $1 WHERE (SELECT count(*) FROM reset_requests) < $2",
+            &[&name, &MOST_WAITING],
+        )
+        .await
+        .map_err(|_| Failure::Unavailable)?;
+    if saved == 1 {
+        Ok(())
+    } else {
+        Err(Failure::Busy)
+    }
+}
+
+/// Look up the names that people asked for a link with, one after another and on a single
+/// connection, until the server stops. What waits then is still there afterwards.
+pub(crate) async fn look_up(database: &Database) {
+    let live = &database.live;
+    while !live.is_stopping() {
+        // Listen before looking, so that nothing is saved in between unnoticed.
+        let mut news = live.wait();
+        match look_up_next(database).await {
+            Some(true) => continue,
+            Some(false) => {
+                news.hint(["forgot", "forgot"]).await;
+            }
+            None => {
+                tracing::error!("Could not look up who asked for a link. Trying again.");
+                sleep(Duration::from_secs(5)).await;
+            }
         }
-    });
-    Ok(())
+        // Whoever asks again and again causes one look at a time.
+        tokio::select! {
+            () = sleep(Duration::from_secs(1)) => {}
+            () = live.stopped() => return,
+        }
+    }
+}
+
+/// False if nobody waits.
+async fn look_up_next(database: &Database) -> Option<bool> {
+    let row = database
+        .acquire()
+        .await?
+        .db()
+        .query_one(
+            "SELECT next_reset_request(make_interval(secs => $1), $2)",
+            &[&PAUSE, &MOST_LINKS],
+        )
+        .await
+        .ok()?;
+    Some(row.get(0))
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -301,10 +338,16 @@ pub(crate) async fn reset(
     if !valid_password(&input.password, &found.preview.username) {
         return Err(Failure::InvalidPassword);
     }
+    let place = KNOWN.enter()?;
+    let attempt = limits::reserve(&instance, PASSWORDS_WITH_A_LINK, &input.secret).await?;
     // Someone else can use the connection while this one works on the password.
     drop(instance);
-    let hash = hashed(input.password).await?;
-    let instance = database.acquire().await.ok_or(Failure::Unavailable)?;
+    let hash = place.hash(input.password).await;
+    drop(place);
+    let instance = attempt
+        .settle(database, Ok(true), Failure::Unavailable)
+        .await?;
+    let hash = hash?;
     let row = instance
         .db()
         .query_one(
@@ -362,7 +405,10 @@ pub(crate) struct AccountEvent {
     what: Happened,
     /// The username of the instance administrator who did it, if it was one.
     by: Option<String>,
+    /// The last time on that day.
     at: String,
+    /// How often it happened on that day.
+    times: i64,
 }
 
 /// An address that waits for the code that was sent there.
@@ -373,6 +419,8 @@ pub(crate) struct WaitingAddress {
     code_id: String,
     state: EmailState,
     problem: Option<EmailProblem>,
+    /// When it is tried again, if it failed before and the code still works then.
+    next_attempt: Option<String>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -383,7 +431,8 @@ pub(crate) struct AccountDetails {
     waiting: Option<WaitingAddress>,
     /// Whether this instance sends email.
     sending: EmailSetup,
-    /// The last ones, newest first.
+    /// All of the last 30 days and at least the last ten, newest first. What the same person
+    /// did several times on one day is one of them, so nobody can push out anything.
     events: Vec<AccountEvent>,
 }
 
@@ -398,15 +447,22 @@ pub(crate) async fn details(
         .query(
             "SELECT a.email, a.email_confirmed_at IS NOT NULL, c.address, c.id::text,
                     delivery_state(e), e.problem, v.what, maker.username,
-                    to_char(v.at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')
+                    to_char(v.at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'),
+                    v.times,
+                    CASE WHEN e.state = 'queued' AND e.problem IS NOT NULL
+                        AND e.due_at < c.expires_at THEN
+                        to_char(e.due_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') END
              FROM active_session($1,$2,$3) actor JOIN accounts a ON a.id = actor.account_id
              LEFT JOIN address_codes c ON c.account_id = a.id
                 AND c.expires_at > clock_timestamp()
              LEFT JOIN invitation_emails e ON e.code_id = c.id
-             LEFT JOIN LATERAL (SELECT * FROM account_events o WHERE o.account_id = a.id
-                ORDER BY o.id DESC LIMIT 10) v ON true
+             LEFT JOIN LATERAL (SELECT o.what, o.by, max(o.at) AS at, max(o.id) AS last,
+                    count(*) AS times, row_number() OVER (ORDER BY max(o.id) DESC) AS place
+                FROM account_events o WHERE o.account_id = a.id
+                GROUP BY o.what, o.by, (o.at AT TIME ZONE 'UTC')::date) v
+                ON v.place <= 10 OR v.at > now() - interval '30 days'
              LEFT JOIN accounts maker ON maker.id = v.by
-             ORDER BY v.id DESC",
+             ORDER BY v.last DESC",
             &[&digest(token), &actor.instance_id, &actor.account_id],
         )
         .await
@@ -424,6 +480,7 @@ pub(crate) async fn details(
                 code_id: first.get(3),
                 state: EmailState::read(state)?,
                 problem: first.get::<_, Option<&str>>(5).and_then(EmailProblem::read),
+                next_attempt: first.get(10),
             }),
             _ => None,
         },
@@ -436,6 +493,7 @@ pub(crate) async fn details(
                     what,
                     by: row.get(7),
                     at: row.get(8),
+                    times: row.get(9),
                 }))
             })
             .collect::<Result<_, _>>()?,
@@ -455,16 +513,17 @@ pub(crate) struct SetEmail {
 /// Send a code to an address, or remove the one there is. Until the code is typed, the
 /// address counts for nothing and an earlier one stays.
 pub(crate) async fn set_email(
-    instance: &Instance,
+    database: &Database,
+    instance: Instance,
     input: SetEmail,
     token: &str,
 ) -> Result<(), Failure> {
     let actor = &input.actor;
-    let person = person(instance, actor, token).await?;
+    let person = person(&instance, actor, token).await?;
     if input.email.as_deref().is_some_and(|e| !valid_address(e)) {
         return Err(Failure::InvalidEmail);
     }
-    confirm(instance, actor, &person, &input.password).await?;
+    let instance = confirm(database, instance, actor, &person, input.password).await?;
     let row = instance
         .db()
         .query_one(
@@ -534,6 +593,8 @@ pub(crate) struct Account {
     email_confirmed: bool,
     /// Until when a link works that an administrator made for them.
     link_until: Option<String>,
+    /// Tells that link from the next one, and opens nothing.
+    link_id: Option<String>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -556,7 +617,8 @@ pub(crate) async fn list(
         .db()
         .query(
             "SELECT a.id::text, a.username, a.instance_admin, a.email_confirmed_at IS NOT NULL,
-                    to_char(r.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')
+                    to_char(r.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'),
+                    r.id::text
              FROM active_session($1,$2,$3) actor
              JOIN accounts own ON own.id = actor.account_id AND own.instance_admin
              CROSS JOIN accounts a
@@ -581,6 +643,7 @@ pub(crate) async fn list(
                 instance_admin: row.get(2),
                 email_confirmed: row.get(3),
                 link_until: row.get(4),
+                link_id: row.get(5),
             })
             .collect(),
     })
@@ -606,46 +669,60 @@ pub(crate) struct CancelReset {
     account_id: String,
 }
 
+/// The link that was made.
+#[derive(Serialize, ToSchema)]
+pub(crate) struct MadeReset {
+    link_id: String,
+}
+
+/// Make a link with a secret and the hash that the administrator's password was checked
+/// against, or cancel the one there is.
 async fn manage(
     instance: &Instance,
     actor: &AccountContext,
     token: &str,
     target: &str,
-    secret: Option<&str>,
-) -> Result<(), Failure> {
+    making: Option<(&str, &str)>,
+) -> Result<Option<String>, Failure> {
     let row = instance
         .db()
         .query_one(
-            "SELECT outcome FROM manage_reset($1,$2,$3,$4,$5,$6)",
+            "SELECT outcome, link::text FROM manage_reset($1,$2,$3,$4,$5,$6,$7)",
             &[
                 &digest(token),
                 &actor.instance_id,
                 &actor.account_id,
                 &target,
-                &secret.map(digest),
+                &making.map(|(secret, _)| digest(secret)),
+                &making.map(|(_, seen_hash)| seen_hash),
                 &instance.outbox.can_send(),
             ],
         )
         .await
         .map_err(|_| Failure::Unavailable)?;
-    outcome(row.get(0))
+    outcome(row.get(0)).map(|()| row.get(1))
 }
 
 pub(crate) async fn make_link(
-    instance: &Instance,
+    database: &Database,
+    instance: Instance,
     input: MakeReset,
     token: &str,
-) -> Result<(), Failure> {
-    let person = person(instance, &input.actor, token).await?;
+) -> Result<MadeReset, Failure> {
+    let person = person(&instance, &input.actor, token).await?;
     if !person.instance_admin {
         return Err(Failure::Forbidden);
     }
     if !is_secret(&input.secret) {
         return Err(Failure::InvalidRequest);
     }
-    confirm(instance, &input.actor, &person, &input.password).await?;
     let (actor, target) = (&input.actor, &input.account_id);
-    manage(instance, actor, token, target, Some(&input.secret)).await
+    let instance = confirm(database, instance, actor, &person, input.password).await?;
+    let making = Some((&*input.secret, &*person.password_hash));
+    let link_id = manage(&instance, actor, token, target, making)
+        .await?
+        .ok_or(Failure::Unavailable)?;
+    Ok(MadeReset { link_id })
 }
 
 pub(crate) async fn cancel_link(
@@ -653,5 +730,6 @@ pub(crate) async fn cancel_link(
     input: CancelReset,
     token: &str,
 ) -> Result<(), Failure> {
-    manage(instance, &input.actor, token, &input.account_id, None).await
+    manage(instance, &input.actor, token, &input.account_id, None).await?;
+    Ok(())
 }

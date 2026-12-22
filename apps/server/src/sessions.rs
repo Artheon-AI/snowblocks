@@ -1,15 +1,11 @@
-use argon2::{
-    Argon2,
-    password_hash::{PasswordHasher, PasswordVerifier},
-};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
-use tokio::sync::SemaphorePermit;
 use utoipa::ToSchema;
 
 use crate::{
     accounts::{digest, secret},
-    instance::Instance,
+    hashing::STRANGERS,
+    instance::{Database, Instance},
     limits::{self, PASSWORDS_FOR_A_NAME},
 };
 use Failure::{InvalidCredentials, Unavailable};
@@ -67,24 +63,34 @@ pub(crate) enum Failure {
     /// A newer link was made, this one was cancelled, or the password changed since.
     ResetReplaced,
     ResetExpired,
+    /// Too many attempts at this in the last minute.
     RateLimited,
+    /// Too many attempts at this in the last day.
+    TooManyToday,
+    /// Too many others wait for the same work. It says nothing about whoever asks.
+    Busy,
     Unavailable,
 }
 
+/// How long each sign-in waits while many names are tried. Together with the places in
+/// `hashing::STRANGERS` this bounds how many passwords strangers can test in a second.
+/// Everyone waits by themselves, so that a few of them do not hold up the others.
+const PACE: Duration = Duration::from_secs(4);
+
 pub(crate) async fn sign_in(
-    instance: &Instance,
+    database: &Database,
+    instance: Instance,
     input: SignIn,
     current: Option<&str>,
     device: &str,
-) -> Result<String, Failure> {
+) -> Result<(Instance, String), Failure> {
     if input.instance_id != instance.id || !crate::accounts::valid_username(&input.username) {
         return Err(InvalidCredentials);
     }
-    let slot = crate::accounts::HASH_SLOTS
-        .try_acquire()
-        .map_err(|_| Failure::RateLimited)?;
-    let db = instance.db();
-    let account = db
+    // Taken before the attempt is counted, so that only passwords that are checked count.
+    let place = STRANGERS.enter()?;
+    let account = instance
+        .db()
         .query_opt(
             "SELECT id::text, password_hash FROM accounts WHERE lower(username) = lower($1)",
             &[&input.username],
@@ -92,46 +98,26 @@ pub(crate) async fn sign_in(
         .await
         .map_err(|_| Unavailable)?;
     let attempt = limits::reserve(
-        instance,
+        &instance,
         PASSWORDS_FOR_A_NAME,
         &input.username.to_ascii_lowercase(),
     )
     .await?;
-    // Above the spray threshold pace the four hash slots to one check per
-    // second in aggregate. Other usernames can still sign in on loopback.
+    // Others can use the connection while this one waits and works.
+    drop(instance);
     if attempt.crowded {
-        tokio::time::sleep(Duration::from_secs(4)).await;
+        tokio::time::sleep(PACE).await;
     }
     let hash = account.as_ref().map(|row| row.get(1));
-    let verified = check_password(slot, hash, input.password).await?;
-    let Some(account) = account.filter(|_| verified) else {
-        return Err(InvalidCredentials);
-    };
-    attempt.forget(instance).await?;
-    begin(instance, account.get(0), account.get(1), current, device).await
-}
-
-/// Whether a password belongs to a stored hash. Without one it takes as long to say no.
-pub(crate) async fn check_password(
-    slot: SemaphorePermit<'static>,
-    hash: Option<String>,
-    password: String,
-) -> Result<bool, Failure> {
-    tokio::task::spawn_blocking(move || {
-        let _slot = slot;
-        let argon = Argon2::default();
-        if let Some(hash) = hash
-            .as_deref()
-            .and_then(|value| argon2::password_hash::phc::PasswordHash::new(value).ok())
-        {
-            return argon.verify_password(password.as_bytes(), &hash).is_ok();
-        }
-        // Give unknown usernames the same password work and public result.
-        let _ = argon.hash_password(password.as_bytes());
-        false
-    })
-    .await
-    .map_err(|_| Unavailable)
+    let checked = place.matches(hash, input.password).await;
+    drop(place);
+    let instance = attempt
+        .settle(database, checked, InvalidCredentials)
+        .await?;
+    // Without an account no password is right.
+    let account = account.ok_or(InvalidCredentials)?;
+    let token = begin(&instance, account.get(0), account.get(1), current, device).await?;
+    Ok((instance, token))
 }
 
 /// A session for an account whose password was right a moment ago.

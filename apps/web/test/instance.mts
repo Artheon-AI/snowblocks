@@ -47,7 +47,8 @@ import {
   checkLiveEndings,
   checkOwnership,
 } from "./ownership.mts";
-import { browserPasswords, browserReset } from "./passwords-browser.mts";
+import { browserHeldUp, browserPasswords, browserReset } from "./passwords-browser.mts";
+import { checkAttempts, checkFlood, checkResetRequests } from "./password-limits.mts";
 import {
   checkInterruptedPasswords,
   checkPasswordEmails,
@@ -1850,6 +1851,7 @@ const browserJourneys: Record<string, Journey> = {
   "departure-browser": async (a, _, open) => browserDeparture(a, await open()),
   "passwords-browser": async (a, _, open) => browserPasswords(a, await open()),
   "reset-browser": async (a, _, open) => browserReset(a, await open()),
+  "held-up-browser": async (a, _, open) => browserHeldUp(a, await open()),
   "mail-browser": async (a, _, open) => browserMail(a, await open()),
   "mail-trouble-browser": async (a, _, open) => browserMailTrouble(a, await open()),
   "founder-browser": async (a, _, open) => browserFounder(a, await open()),
@@ -1934,6 +1936,9 @@ const journeys: Record<string, Journey> = {
   "live-endings": (a) => checkLiveEndings(a),
   passwords: (a) => checkPasswords(a),
   "passwords-interrupted": (a) => checkInterruptedPasswords(a),
+  "password-flood": (a) => checkFlood(a),
+  "password-attempts": (a) => checkAttempts(a),
+  "password-requests": (a) => checkResetRequests(a),
   "password-emails": (a) => checkPasswordEmails(a),
   "password-mail-trouble": (a) => checkPasswordMailTrouble(a),
   "passwords-upgrade": (a, b) => upgradePasswords(a, b),

@@ -24,9 +24,11 @@ Everyone stays signed in, and every password, invitation and session works as be
 | Anyone else | An instance administrator selects **Make link** beside their name under **Settings → Snowblocks instance**, in a browser, and gives them the link. It works once, for 24 hours |
 | An instance administrator without a confirmed address | [Recover it](../README.md#recover-administrator-access) on the computer that runs Snowblocks |
 
-Send a link only to the person it is for, in a way you already use with them. Call them if you are not sure that they asked: whoever has the link can set the password. A newer link ends the one before, and **Cancel link** ends it at once.
+Send a link only to the person it is for, in a way you already use with them. Call them if you are not sure that they asked: whoever has the link can set the password. A newer link that you make ends the one before, and **Cancel link** ends it at once. A link by email works until a newer one was handed to the mail server, so one that could not be sent takes nothing away.
 
-The page says the same for every username, so it does not tell you that a name is wrong. If no email arrives, check that the person has a confirmed address, then look for **The mail server is ready** in the log. A new link can be asked for after five minutes, and at most ten times a day.
+The page says the same for every username, so it does not tell you that a name is wrong. It only refuses what cannot be a username, such as an email address. The request is saved before the page answers and looked up afterwards, so a restart does not lose it. After an hour it is dropped.
+
+If no email arrives, check that the person has a confirmed address, then look for **The mail server is ready** in the log. A new link can be asked for after five minutes, and at most ten times a day.
 
 ## What ends which session
 
@@ -43,7 +45,7 @@ A page that is open hears of it at once, and says that the session ended. A chan
 
 An instance administrator can make and cancel a link for anyone who is not an administrator. They need their own password for making one. They cannot see or choose a password, see an address, or do any of this to another administrator.
 
-They could use a link they made. Nothing can prevent that, so it is never hidden. The person finds it under **Recent changes** in their settings, and gets an email if they confirmed an address. The Owner and Admins of their workspaces see beside their name for 30 days that a new password was set with a link, and from whom.
+They could use a link they made. Nothing can prevent that, so it is never hidden. The person finds it for 30 days under **Recent changes** in their settings, and gets an email if they confirmed an address. What happened several times in a day is one line with a count, so nothing can push it out of the list. The Owner and Admins of their workspaces see beside their name for 30 days that a new password was set with a link, and from whom, or that it was replaced on the computer that runs Snowblocks.
 
 The Owner and Admins of a workspace cannot do anything to an account. They can remove someone from the workspace.
 
@@ -66,7 +68,10 @@ ORDER BY e.at DESC LIMIT 100;
 1. Close the way they got in.
 2. Stop Snowblocks and run the statements of step 3 in [Go back to a copy](restore.md). They sign out everyone and end every open link.
 3. If they had the files of the server too, replace the password of the mail server.
-4. Start Snowblocks. Set a new password for yourself first, then ask everyone to do so.
+4. Replace the password of every instance administrator with `just recover-admin`. Do it before you start Snowblocks, because a password that was guessed works again from then on. It needs only the database.
+5. Start Snowblocks and ask everyone to change their password.
+6. Ask everyone to confirm their email address again. Until they do, no link goes there.
+7. Invite again whoever has not joined yet. The invitations that were open have ended.
 
 ## Limits
 
@@ -76,11 +81,23 @@ These are counted in the database, so a restart forgets none of them.
 | --- | --- |
 | Signing in to one username | 6 failed attempts in a minute, whoever makes them |
 | Entering the current password when signed in | 6 failed attempts in a minute for that person |
+| Setting a password with one link that works | 6 failed attempts in a minute |
+| Signing up with one invitation | 6 failed attempts in a minute, 20 in a day. A new invitation works at once |
 | Links by email for one account | One in 5 minutes, 10 in a day |
 | A code for an email address | 5 tries and 30 minutes for each. 3 codes in a minute, 10 in a day |
-| Links and codes that are not real | 30 in a minute for the whole instance |
+| Links that are not real | 30 in a minute for the whole instance |
 
 A stranger can therefore keep someone from signing in for as long as they keep trying the name, and can use up the links for a day. Sessions that are open go on working, and an administrator can still make a link. Put a limit by network address into your HTTPS proxy if that happens.
+
+Checking a password takes memory and processor time on purpose, so only four are checked at once: two for sign-ins, and two for people who have shown a session, a link, an invitation or a setup code that works. In each group up to 64 wait, for at most four seconds. Whoever does not get their turn reads that the instance is busy, nothing happened, and the attempt does not count. Many sign-ins cannot keep someone from changing a password or using a link.
+
+After 60 failed attempts to sign in within a minute, whatever the names, every sign-in waits four seconds longer. Strangers can then test at most 16 passwords in a second. If they send more than that, others who sign in read that the instance is busy too. Your proxy has to stop them.
+
+### What a stranger can still learn
+
+The answer to **Forgot your password?** is the same for every name and takes the same time, because nobody has looked for the account yet. The lookup follows one name at a time, at least a second apart. A name that gets an email makes the instance work a little more in that second. Someone who measures very often and very exactly on a quiet instance might notice that. It says at most that an account has a confirmed address.
+
+Whoever has a working invitation can find out whether a username is taken, 20 times a day.
 
 ## Try it with real email
 

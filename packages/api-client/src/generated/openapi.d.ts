@@ -692,6 +692,8 @@ export interface components {
             account_id: string;
             email_confirmed: boolean;
             instance_admin: boolean;
+            /** @description Tells that link from the next one, and opens nothing. */
+            link_id?: string | null;
             /** @description Until when a link works that an administrator made for them. */
             link_until?: string | null;
             username: string;
@@ -704,16 +706,25 @@ export interface components {
             email?: string | null;
             /** @description Whether its owner proved that it is theirs. Links go nowhere else. */
             email_confirmed: boolean;
-            /** @description The last ones, newest first. */
+            /**
+             * @description All of the last 30 days and at least the last ten, newest first. What the same person
+             *     did several times on one day is one of them, so nobody can push out anything.
+             */
             events: components["schemas"]["AccountEvent"][];
             /** @description Whether this instance sends email. */
             sending: components["schemas"]["EmailSetup"];
             waiting?: components["schemas"]["WaitingAddress"] | null;
         };
         AccountEvent: {
+            /** @description The last time on that day. */
             at: string;
             /** @description The username of the instance administrator who did it, if it was one. */
             by?: string | null;
+            /**
+             * Format: int64
+             * @description How often it happened on that day.
+             */
+            times: number;
             what: components["schemas"]["Happened"];
         };
         Accounts: {
@@ -857,6 +868,11 @@ export interface components {
         ChangePassword: {
             actor: components["schemas"]["AccountContext"];
             current: string;
+            /**
+             * @description 128 random bits in lowercase hexadecimal, drawn by the client for this one form and
+             *     repeated when it is sent again. Only with them is a request known as the one before.
+             */
+            form: string;
             password: string;
         };
         ChangeRole: {
@@ -892,6 +908,9 @@ export interface components {
         } | {
             /** @enum {string} */
             error: "claimed";
+        } | {
+            /** @enum {string} */
+            error: "busy";
         } | {
             /** @enum {string} */
             error: "unavailable";
@@ -1097,6 +1116,12 @@ export interface components {
             error: "rate_limited";
         } | {
             /** @enum {string} */
+            error: "too_many_today";
+        } | {
+            /** @enum {string} */
+            error: "busy";
+        } | {
+            /** @enum {string} */
             error: "unavailable";
         };
         Folder: {
@@ -1234,6 +1259,10 @@ export interface components {
             block: string;
         } | {
             folder: components["schemas"]["Folder"];
+        };
+        /** @description The link that was made. */
+        MadeReset: {
+            link_id: string;
         };
         MakeReset: {
             /** @description Whose password the link sets. */
@@ -1425,6 +1454,8 @@ export interface components {
             address: string;
             /** @description Tells one code from the next. */
             code_id: string;
+            /** @description When it is tried again, if it failed before and the code still works then. */
+            next_attempt?: string | null;
             problem?: components["schemas"]["EmailProblem"] | null;
             state: components["schemas"]["EmailState"];
         };
@@ -1775,11 +1806,13 @@ export interface operations {
         };
         responses: {
             /** @description The link works, and earlier ones do not. */
-            204: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["MadeReset"];
+                };
             };
             400: {
                 headers: {
@@ -1944,6 +1977,15 @@ export interface operations {
             };
             /** @description Check the account fields. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimError"];
+                };
+            };
+            /** @description Others are waiting. Try again. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2395,6 +2437,15 @@ export interface operations {
             };
             /** @description This instance sends no email. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description No username looks like this. */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

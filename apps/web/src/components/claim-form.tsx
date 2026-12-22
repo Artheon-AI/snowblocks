@@ -3,6 +3,7 @@ import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
 import { useState, type ReactNode, type SubmitEvent } from "react";
 
 import { acceptsSecureCookies, cookieHelp } from "@/lib/session-cookie";
+import { heldUp } from "@/components/field";
 import { Button } from "@/components/ui/button";
 
 type Failure = components["schemas"]["ClaimError"]["error"];
@@ -154,7 +155,7 @@ export function ClaimForm({
         const input = form.elements.namedItem(invalid.name);
         if (input instanceof HTMLInputElement) input.select();
       } else {
-        setFailure("unavailable");
+        setFailure(error?.error === "busy" ? "busy" : "unavailable");
       }
     } catch {
       setFailure("unavailable");
@@ -178,6 +179,11 @@ export function ClaimForm({
       {failure === "cookies" && (
         <p role="alert" className="text-destructive">
           Your setup code wasn’t sent. {cookieHelp}
+        </p>
+      )}
+      {failure === "busy" && (
+        <p role="alert" className="text-destructive">
+          {heldUp.busy}
         </p>
       )}
       {failure === "unavailable" && (

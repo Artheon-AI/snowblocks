@@ -3,7 +3,11 @@
 //!
 //! Nothing here counts by network address. Behind a proxy everyone has the same one, and a
 //! header that says otherwise can say anything.
-use crate::{accounts::digest, instance::Instance, sessions::Failure};
+use crate::{
+    accounts::digest,
+    instance::{Database, Instance},
+    sessions::Failure,
+};
 
 pub(crate) struct Limit {
     kind: &'static str,
@@ -22,6 +26,12 @@ pub(crate) const PASSWORDS_FOR_A_NAME: Limit = Limit {
 /// stranger cannot keep them from changing a password.
 pub(crate) const PASSWORDS_OF_A_PERSON: Limit = Limit {
     kind: "confirm",
+    per_minute: 6,
+    per_day: None,
+};
+/// For a link that sets a password, so that whoever has one cannot keep the others waiting.
+pub(crate) const PASSWORDS_WITH_A_LINK: Limit = Limit {
+    kind: "reset",
     per_minute: 6,
     per_day: None,
 };
@@ -56,7 +66,7 @@ pub(crate) async fn reserve(
     let row = instance
         .db()
         .query_one(
-            "SELECT attempt::text, crowded FROM reserve_attempt($1,$2,$3,$4)",
+            "SELECT attempt::text, crowded, today FROM reserve_attempt($1,$2,$3,$4)",
             &[
                 &limit.kind,
                 &digest(subject),
@@ -67,15 +77,33 @@ pub(crate) async fn reserve(
         .await
         .map_err(|_| Failure::Unavailable)?;
     Ok(Attempt {
-        id: row
-            .get::<_, Option<String>>(0)
-            .ok_or(Failure::RateLimited)?,
+        id: row.get::<_, Option<String>>(0).ok_or(if row.get(2) {
+            Failure::TooManyToday
+        } else {
+            Failure::RateLimited
+        })?,
         crowded: row.get(1),
     })
 }
 
 impl Attempt {
-    /// It was right, so it does not count.
+    /// Go on once the password was checked. An attempt stays counted if it was `wrong`, and
+    /// not if it was right or nobody got to check it.
+    pub(crate) async fn settle(
+        self,
+        database: &Database,
+        checked: Result<bool, Failure>,
+        wrong: Failure,
+    ) -> Result<Instance, Failure> {
+        if let Ok(false) = checked {
+            return Err(wrong);
+        }
+        let instance = database.acquire().await.ok_or(Failure::Unavailable)?;
+        self.forget(&instance).await?;
+        checked.map(|_| instance)
+    }
+
+    /// It does not count.
     pub(crate) async fn forget(self, instance: &Instance) -> Result<(), Failure> {
         instance
             .db()

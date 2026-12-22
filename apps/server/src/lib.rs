@@ -4,6 +4,7 @@ mod blocks;
 mod clients;
 mod config;
 mod deliveries;
+mod hashing;
 mod instance;
 mod invitations;
 mod layouts;

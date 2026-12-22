@@ -4,7 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useRef, useState, type SubmitEvent } from "react";
 
 import { privateRequest, SignIn } from "@/components/account";
-import { Field, passwordHelp, passwordHint, tooMany, Whose } from "@/components/field";
+import { Field, heldUp, passwordHelp, passwordHint, Whose } from "@/components/field";
 import { focusField, Leave, Page } from "@/components/join-invitation";
 import { Losing } from "@/components/losing";
 import { Button } from "@/components/ui/button";
@@ -91,7 +91,7 @@ export function ResetPage(props: ResetProps) {
 function Ask({ client, instanceId }: ResetProps) {
   const instanceHost = useInstanceHost();
   const [pending, setPending] = useState(false);
-  const [state, setState] = useState<"asked" | "off" | "limited" | "unknown">();
+  const [state, setState] = useState<"asked" | "off" | Problem | "unknown">();
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
@@ -108,7 +108,10 @@ function Ask({ client, instanceId }: ResetProps) {
       });
       if (response.status === 204) setState("asked");
       else if (error?.error === "email_off") setState("off");
-      else setState(error?.error === "rate_limited" ? "limited" : "unknown");
+      else {
+        setState(error?.error ?? "unknown");
+        if (error?.error === "invalid_username") field.select();
+      }
     } catch {
       setState("unknown");
     } finally {
@@ -174,10 +177,14 @@ function Ask({ client, instanceId }: ResetProps) {
           ref={focusField}
           autoComplete="username"
           readOnly={pending}
+          error={
+            state === "invalid_username" &&
+            "Enter your username, not an email address. It has only letters, digits, dots, hyphens and underscores."
+          }
         />
-        {state && (
+        {state && state !== "invalid_username" && (
           <p role="alert" className="text-pretty text-destructive">
-            {state === "limited" ? tooMany : "Could not send your request. Try again."}
+            {heldUp[state] ?? "Could not send your request. Try again."}
           </p>
         )}
         <Button type="submit" className="max-sm:h-11" disabled={pending} focusableWhenDisabled>
@@ -227,7 +234,7 @@ function SetPassword({
   const cache = useQueryClient();
   const whileShown = useWhileShown();
   const [pending, setPending] = useState(false);
-  const [failure, setFailure] = useState<"invalid" | "limited" | "unknown">();
+  const [failure, setFailure] = useState<Problem | "unknown">();
   /** Drawn once for what is in the form, so that sending the same again is known as that. */
   const form = useRef<string>(undefined);
   const queryKey = ["reset", id];
@@ -282,9 +289,9 @@ function SetPassword({
       setPending(false);
     }
     if (problem === "invalid_password") {
-      setFailure("invalid");
+      setFailure(problem);
       field.select();
-    } else if (problem === "rate_limited") setFailure("limited");
+    } else if (problem && heldUp[problem]) setFailure(problem);
     else if (problem && refusals[problem]) {
       // Asking again could fail, so what this answer says is on the page already.
       await cache.cancelQueries({ queryKey });
@@ -359,18 +366,17 @@ function SetPassword({
           autoComplete="new-password"
           readOnly={pending}
           hint={passwordHint}
-          error={failure === "invalid" && passwordHelp}
+          error={failure === "invalid_password" && passwordHelp}
         />
         <p className="text-pretty text-text-2">
           Every browser and app signed in as {username} is signed out. Changes that aren’t saved
           there yet are lost.
         </p>
         {person === username && <Losing cache={cache} />}
-        {failure && failure !== "invalid" && (
+        {failure && failure !== "invalid_password" && (
           <p role="alert" className="text-pretty text-destructive">
-            {failure === "limited"
-              ? tooMany
-              : "Could not confirm the new password. Try again. You can’t do it twice."}
+            {heldUp[failure] ??
+              "Could not confirm the new password. Try again. You can’t do it twice."}
           </p>
         )}
         <Button type="submit" className="max-sm:h-11" disabled={pending} focusableWhenDisabled>

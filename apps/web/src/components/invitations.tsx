@@ -714,7 +714,7 @@ function describe({ state, accepted_by, invited_by, expires_at }: Latest) {
 }
 
 type Delivery = { text: string; trouble?: boolean };
-const waits = {
+export const waits = {
   busy: "The mail server is busy.",
   unreachable: "Couldn’t reach the mail server.",
 };

@@ -22,17 +22,17 @@ import { expect, seedTeam, signIn, waitForLock } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
 export const draw = () => randomBytes(16).toString("hex");
-const refused = (error: string) => ({ error });
+export const refused = (error: string) => ({ error });
 export const fresh = "a quite different passphrase";
 const verifier = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
 const challenge = createHash("sha256").update(verifier).digest("hex");
-type Person = { cookie: string; actor: { instance_id: string; account_id: string } };
+export type Person = { cookie: string; actor: { instance_id: string; account_id: string } };
 type Details = {
   email: string | null;
   email_confirmed: boolean;
   waiting: { address: string; code_id: string; state: string; problem: string | null } | null;
   sending: string;
-  events: { what: string; by: string | null; at: string }[];
+  events: { what: string; by: string | null; at: string; times: number }[];
 };
 type Account = {
   account_id: string;
@@ -40,6 +40,7 @@ type Account = {
   instance_admin: boolean;
   email_confirmed: boolean;
   link_until: string | null;
+  link_id: string | null;
 };
 
 /** What the operator of the host does for an administrator. */
@@ -73,8 +74,9 @@ export function asking(url: string, instance_id: string) {
       (await post(url, "sessions", actor, cookie)).status === 200,
     details: async ({ cookie, actor }: Person) =>
       JSON.parse(await expect(await post(url, "account", actor, cookie), 200)) as Details,
-    change: (person: Person, current: string, password: string) =>
-      own("account/password", person, { current, password }),
+    /** `form` is what one page repeats when it sends the same form again. */
+    change: (person: Person, current: string, password: string, form = draw()) =>
+      own("account/password", person, { current, password, form }),
     setEmail: (person: Person, email: string | null, password = workspacePassword) =>
       own("account/email", person, { email, password }),
     confirm: (person: Person, code: string) => own("account/email/confirm", person, { code }),
@@ -89,7 +91,7 @@ export function asking(url: string, instance_id: string) {
       post(url, "password/reset", { instance_id, secret, form, password }),
   };
 }
-const what = ({ events }: Details) => events.map((event) => event.what);
+export const what = ({ events }: Details) => events.map((event) => event.what);
 
 /** Attempts of the last minute, without waiting for it to pass. */
 export const forgive = (database: Postgres) => database.sql("DELETE FROM attempts");
@@ -101,7 +103,7 @@ export const later = (database: Postgres, by = "10 minutes") =>
 function nothingKept(database: Postgres, said: string, secrets: string[]) {
   const written = said + readFileSync(path.join(database.socket, "data/server.log"), "utf8");
   const tables = ["accounts", "sessions", "password_resets", "address_codes", "account_events"];
-  const stored = [...tables, "attempts", "invitation_emails"]
+  const stored = [...tables, "attempts", "reset_requests", "invitation_emails"]
     .map((table) => database.sql(`SELECT string_agg(t::text, ' ') FROM ${table} t`))
     .join(" ");
   for (const secret of secrets)
@@ -109,8 +111,12 @@ function nothingKept(database: Postgres, said: string, secrets: string[]) {
       assert(!(written + stored).includes(form), "A secret was kept");
   return written;
 }
-const holds = (on: string) => `CREATE FUNCTION hold() RETURNS trigger LANGUAGE plpgsql AS $$
-  BEGIN PERFORM pg_sleep(1); RETURN NULL; END $$;
+/** Whoever does this holds what they have for a while before they go on. */
+export const holds = (
+  on: string,
+  seconds = 1,
+) => `CREATE FUNCTION hold() RETURNS trigger LANGUAGE plpgsql AS $$
+  BEGIN PERFORM pg_sleep(${String(seconds)}); RETURN NULL; END $$;
   CREATE TRIGGER hold AFTER ${on} FOR EACH ROW EXECUTE FUNCTION hold()`;
 
 /** Change a password, and let an administrator make a link, on an instance without email. */
@@ -159,7 +165,8 @@ export async function checkPasswords(database: Postgres) {
   assert((await ask.works(cam)) && (await ask.works(phone)) && (await inApp()));
 
   // Every other session ends at once, also the app and the one nobody let in yet.
-  await expect(await ask.change(cam, workspacePassword, fresh), 204);
+  const sameForm = draw();
+  await expect(await ask.change(cam, workspacePassword, fresh, sameForm), 204);
   assert(await ask.works(cam), "The session that changed it ended");
   assert(!(await ask.works(phone)), "Another browser is still signed in");
   assert(!(await inApp()), "The desktop app is still signed in");
@@ -169,7 +176,7 @@ export async function checkPasswords(database: Postgres) {
   assert.deepEqual(what(await ask.details(cam)), ["password_changed"]);
   // Sent again after its answer got lost, it says so and signs nobody else out.
   const again = await ask.enter("cam", fresh);
-  await expect(await ask.change(cam, workspacePassword, fresh), 204);
+  await expect(await ask.change(cam, workspacePassword, fresh, sameForm), 204);
   assert(await ask.works(again), "A repeated change signed someone out");
   assert.deepEqual(what(await ask.details(cam)), ["password_changed"]);
 
@@ -255,11 +262,11 @@ export async function checkPasswords(database: Postgres) {
   assert.equal((await account("cam")).link_until, null);
 
   const [first, second] = [draw(), draw()];
-  for (let i = 0; i < 2; i++) await expect(await ask.makeLink(alex, account_id, first), 204);
+  for (let i = 0; i < 2; i++) await expect(await ask.makeLink(alex, account_id, first), 200);
   assert(Date.parse((await account("cam")).link_until!) > Date.now() + 23 * 3600_000);
   assert.equal((JSON.parse(await expect(await ask.look(first), 200)) as Account).username, "cam");
   assert(await ask.works(winner), "Making a link signed someone out");
-  await expect(await ask.makeLink(alex, account_id, second), 204);
+  await expect(await ask.makeLink(alex, account_id, second), 200);
   await expect(await ask.look(first), 410, refused("reset_replaced"));
   await expect(await ask.reset(first), 410, refused("reset_replaced"));
   await expect(await ask.makeLink(alex, account_id, first), 409, refused("access_changed"));
@@ -291,11 +298,10 @@ export async function checkPasswords(database: Postgres) {
   // The person sees who made the links, and so do those who answer for the workspace.
   const { events } = await ask.details(back);
   assert.deepEqual(
-    events.slice(0, 3).map(({ what, by }) => [what, by]),
+    events.slice(0, 2).map(({ what, by, times }) => [what, by, times]),
     [
-      ["password_reset", "alex"],
-      ["link_made", "alex"],
-      ["link_made", "alex"],
+      ["password_reset", "alex", 1],
+      ["link_made", "alex", 2],
     ],
   );
   const team = async (username: string) => {
@@ -311,21 +317,21 @@ export async function checkPasswords(database: Postgres) {
 
   // Cancelled, expired, and one that a change of the password overtook.
   const third = draw();
-  await expect(await ask.makeLink(alex, account_id, third), 204);
+  await expect(await ask.makeLink(alex, account_id, third), 200);
   for (let i = 0; i < 2; i++) await expect(await ask.cancelLink(alex, account_id), 204);
   await expect(await ask.reset(third), 410, refused("reset_replaced"));
   const fourth = draw();
-  await expect(await ask.makeLink(alex, account_id, fourth), 204);
+  await expect(await ask.makeLink(alex, account_id, fourth), 200);
   database.sql("UPDATE password_resets SET expires_at = now() WHERE ended IS NULL");
   await expect(await ask.reset(fourth), 410, refused("reset_expired"));
   const fifth = draw();
-  await expect(await ask.makeLink(alex, account_id, fifth), 204);
+  await expect(await ask.makeLink(alex, account_id, fifth), 200);
   await expect(await ask.change(back, `${other} ${won}`, workspacePassword), 204);
   await expect(await ask.reset(fifth), 410, refused("reset_replaced"));
 
   // A link is for one thing. What is no link says nothing else, and a flood ends early.
   const sixth = draw();
-  await expect(await ask.makeLink(alex, account_id, sixth), 204);
+  await expect(await ask.makeLink(alex, account_id, sixth), 200);
   const join = invitee(url, instance_id);
   await expect(await join.preview(sixth), 404, refused("invitation_unknown"));
   const invitation = draw();
@@ -375,11 +381,12 @@ export async function checkInterruptedPasswords(database: Postgres) {
   const secret = draw();
   const form = draw();
   const cam = await ask.enter("cam");
-  await expect(await ask.makeLink(alex, cam.actor.account_id, secret), 204);
+  await expect(await ask.makeLink(alex, cam.actor.account_id, secret), 200);
   for (const [i, act] of (
-    [(to) => ask.change(cam, workspacePassword, to), (to) => ask.reset(secret, to, form)] as ((
-      to: string,
-    ) => Promise<Response>)[]
+    [
+      (to) => ask.change(cam, workspacePassword, to, form),
+      (to) => ask.reset(secret, to, form),
+    ] as ((to: string) => Promise<Response>)[]
   ).entries()) {
     if (i === 1) {
       // The change ended the link, so there has to be a new one.
@@ -411,7 +418,7 @@ export async function checkInterruptedPasswords(database: Postgres) {
 }
 
 /** An instance that sends email, with cam's address confirmed the way a person does it. */
-async function mailing(database: Postgres, name: string) {
+export async function mailing(database: Postgres, name: string) {
   const mailbox = await startMailServer();
   const settings = mailSettings(database, mailbox);
   const { running, instance_id } = await seedTeam(database, name, undefined, settings);
@@ -454,7 +461,7 @@ export async function arriving(mailbox: MailServer, count: number, to: string) {
   return readMessage(message.data);
 }
 /** The server wrote down what became of every message. */
-async function settled(database: Postgres) {
+export async function settled(database: Postgres) {
   for (let i = 0; i < 100; i++) {
     if (
       database.sql(`SELECT count(*) FROM invitation_emails
@@ -465,7 +472,15 @@ async function settled(database: Postgres) {
   }
   assert.fail("A message was never settled");
 }
-const secretIn = (link: string) => link.split(".").at(-1)!;
+/** Everyone who asked for a link was looked up, and what that sends had time to leave. */
+export async function lookedUp(database: Postgres) {
+  for (let i = 0; i < 100; i++) {
+    if (database.sql("SELECT count(*) FROM reset_requests") === "0") return delay(500);
+    await delay(50);
+  }
+  assert.fail("Nobody looked up who asked for a link");
+}
+export const secretIn = (link: string) => link.split(".").at(-1)!;
 
 /** Say which address is one's own, and reset a password with a link that is sent there. */
 export async function checkPasswordEmails(database: Postgres) {
@@ -475,7 +490,7 @@ export async function checkPasswordEmails(database: Postgres) {
   const alex = await ask.enter("alex");
   const cam = await ask.enter("cam");
   const quiet = async (count: number, why: string) => {
-    await delay(500);
+    await lookedUp(database);
     assert.equal(taken.length, count, why);
   };
 
@@ -546,6 +561,7 @@ export async function checkPasswordEmails(database: Postgres) {
   count = taken.length;
   await expect(await ask.forgot("cam"), 204);
   const newer = secretIn((await arriving(mailbox, count, home)).link);
+  await settled(database);
   await expect(await ask.look(old), 410, refused("reset_replaced"));
   await expect(await ask.reset(old), 410, refused("reset_replaced"));
 
@@ -562,8 +578,8 @@ export async function checkPasswordEmails(database: Postgres) {
   await expect(await ask.reset(newer), 410, refused("reset_used"));
   await expect(await ask.login("cam"), 401);
   const back = await ask.enter("cam", fresh);
-  assert.deepEqual(what(await ask.details(back)).slice(0, 4), [
-    ...["password_reset", "link_sent", "link_sent", "email_confirmed"],
+  assert.deepEqual(what(await ask.details(back)).slice(0, 3), [
+    ...["password_reset", "link_sent", "email_confirmed"],
   ]);
 
   // An hour later a link is over. No more than ten in a day, however patient someone is.
@@ -606,7 +622,7 @@ export async function checkPasswordEmails(database: Postgres) {
   await settled(database);
   count = taken.length;
   const handed = draw();
-  await expect(await ask.makeLink(alex, cam.actor.account_id, handed), 204);
+  await expect(await ask.makeLink(alex, cam.actor.account_id, handed), 200);
   const warned = await arriving(mailbox, count, work);
   assert.equal(warned.subject, "A link to reset your password was made on Snowblocks");
   assert(!warned.text.includes(handed));
@@ -817,7 +833,7 @@ export async function upgradePasswords(database: Postgres, other: Postgres) {
     ["alex@example.com", false, 0],
   );
   await expect(await ask.forgot("alex"), 204);
-  await delay(500);
+  await lookedUp(database);
   assert.equal(mailbox.taken.length, 1);
   const cam = await ask.enter("cam");
   await expect(await ask.change(cam, workspacePassword, fresh), 204);
@@ -830,7 +846,7 @@ export async function upgradePasswords(database: Postgres, other: Postgres) {
   await settled(database);
   await expect(await ask.confirm(cam, code), 204);
   const handed = draw();
-  await expect(await ask.makeLink(alex, cam.actor.account_id, handed), 204);
+  await expect(await ask.makeLink(alex, cam.actor.account_id, handed), 200);
   await arriving(mailbox, 2, "cam@example.com");
   await settled(database);
   await running.stop();
@@ -840,15 +856,36 @@ export async function upgradePasswords(database: Postgres, other: Postgres) {
   await running.stop();
   database.restore();
   const guide = readFileSync("docs/restore.md", "utf8");
-  database.sql(/```sql\n([^`]+)```/.exec(guide)![1]!);
+  const [clear, lock] = [...guide.matchAll(/```sql\n([^`]+)```/g)].map((match) => match[1]!);
+  database.sql(clear!);
+  // Someone else knew dev's password, and alex is an administrator.
+  assert(lock?.includes("password_hash = ''"));
+  database.sql(lock!.replace("THEIR_USERNAME", "dev"));
+  assert.equal(recover(database, "alex", fresh), 0);
   running = await launch(database, port, undefined, 5173, settings);
   for (const person of [alex, cam]) assert(!(await ask.works(person)), "A session came back");
   await expect(await ask.reset(handed), 410, refused("reset_replaced"));
   const count = mailbox.taken.length;
   await expect(await ask.forgot("cam"), 204);
-  await delay(500);
+  await lookedUp(database);
   assert.equal(mailbox.taken.length, count, "A link went to an address from the copy");
   sessionCookie(await ask.login("cam"));
+  for (const [name, password] of [
+    ["dev", workspacePassword],
+    ["dev", ""],
+    ["alex", workspacePassword],
+  ])
+    await expect(await ask.login(name!, password), 401);
+  const admin = await ask.enter("alex", fresh);
+  const { accounts } = JSON.parse(await expect(await ask.accounts(admin), 200)) as {
+    accounts: Account[];
+  };
+  const { account_id } = accounts.find((one) => one.username === "dev")!;
+  const forDev = draw();
+  await expect(await ask.makeLink(admin, account_id, forDev, fresh), 200);
+  await expect(await ask.login("dev"), 401);
+  await expect(await ask.reset(forDev), 204);
+  sessionCookie(await ask.login("dev", fresh));
   await running.stop();
   await mailbox.close();
 }

@@ -19,8 +19,8 @@ use crate::origin::Site;
 use crate::ownership::{self, EndWorkspace, TransferOwnership};
 use crate::passwords::{
     self, Account, AccountDetails, AccountEvent, Accounts, CancelReset, ChangePassword,
-    ConfirmEmail, ForgotPassword, Happened, MakeReset, OpenReset, ResetPassword, ResetPreview,
-    SetEmail, WaitingAddress,
+    ConfirmEmail, ForgotPassword, Happened, MadeReset, MakeReset, OpenReset, ResetPassword,
+    ResetPreview, SetEmail, WaitingAddress,
 };
 use crate::sessions::{self, AccountContext, Failure, Revoke, Session, SignIn};
 use crate::workspaces::{self, CreateWorkspace, Directory, Role, Workspace, WorkspaceContext};
@@ -137,6 +137,7 @@ impl IntoResponse for ClaimError {
             Self::InvalidRequest => StatusCode::BAD_REQUEST,
             Self::InvalidCode => StatusCode::FORBIDDEN,
             Self::Claimed => StatusCode::CONFLICT,
+            Self::Busy => StatusCode::TOO_MANY_REQUESTS,
             Self::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
             _ => StatusCode::UNPROCESSABLE_ENTITY,
         };
@@ -152,16 +153,16 @@ fn json_request(headers: &HeaderMap) -> bool {
 }
 
 async fn submit(
-    instance: Option<Instance>,
+    database: &crate::instance::Database,
     headers: &HeaderMap,
     body: &[u8],
 ) -> Result<Response, ClaimError> {
     if !json_request(headers) {
         return Err(ClaimError::InvalidRequest);
     }
-    let instance = instance.ok_or(ClaimError::Unavailable)?;
+    let instance = database.acquire().await.ok_or(ClaimError::Unavailable)?;
     let input = serde_json::from_slice(body).map_err(|_| ClaimError::InvalidRequest)?;
-    let token = accounts::claim(&instance, input, &device(headers)).await?;
+    let (instance, token) = accounts::claim(database, instance, input, &device(headers)).await?;
     Ok(issued(&instance, &token))
 }
 
@@ -186,6 +187,7 @@ fn issued(instance: &Instance, token: &str) -> Response {
         (status = 403, description = "Invalid or expired setup code.", body = ClaimError),
         (status = 409, description = "Instance already claimed.", body = ClaimError),
         (status = 422, description = "Check the account fields.", body = ClaimError),
+        (status = 429, description = "Others are waiting. Try again.", body = ClaimError),
         (status = 503, description = "Setup unavailable.", body = ClaimError)
     )
 )]
@@ -196,7 +198,7 @@ pub async fn claim_instance(
 ) -> impl IntoResponse {
     (
         [(header::CACHE_CONTROL, "no-store")],
-        submit(database.acquire().await, &headers, &body).await,
+        submit(&database, &headers, &body).await,
     )
 }
 
@@ -246,7 +248,7 @@ impl IntoResponse for Failure {
             | Self::WrongPassword
             | Self::InvalidCode => StatusCode::UNPROCESSABLE_ENTITY,
             Self::Forbidden => StatusCode::FORBIDDEN,
-            Self::RateLimited => StatusCode::TOO_MANY_REQUESTS,
+            Self::RateLimited | Self::TooManyToday | Self::Busy => StatusCode::TOO_MANY_REQUESTS,
             Self::AccessChanged
             | Self::OwnerMustTransfer
             | Self::OperationReused
@@ -312,13 +314,10 @@ pub async fn sign_in(
 ) -> impl IntoResponse {
     let result = async {
         let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = sessions::sign_in(
-            &instance,
-            input,
-            session_token(&instance, &headers),
-            &device(&headers),
-        )
-        .await?;
+        let current = session_token(&instance, &headers);
+        let device = device(&headers);
+        let (instance, token) =
+            sessions::sign_in(&database, instance, input, current, &device).await?;
         Ok::<_, Failure>(issued(&instance, &token))
     }
     .await;
@@ -1300,7 +1299,7 @@ pub async fn change_password(
     let result = async {
         let (instance, input) = request(database.acquire().await, &headers, &body)?;
         let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
-        passwords::change(&instance, input, token).await?;
+        passwords::change(&database, instance, input, token).await?;
         Ok::<_, Failure>(StatusCode::NO_CONTENT)
     }
     .await;
@@ -1331,7 +1330,7 @@ pub async fn set_email(
     let result = async {
         let (instance, input) = request(database.acquire().await, &headers, &body)?;
         let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
-        passwords::set_email(&instance, input, token).await?;
+        passwords::set_email(&database, instance, input, token).await?;
         Ok::<_, Failure>(StatusCode::NO_CONTENT)
     }
     .await;
@@ -1408,7 +1407,7 @@ pub async fn list_accounts(
     tag = "accounts",
     request_body = MakeReset,
     responses(
-        (status = 204, description = "The link works, and earlier ones do not."),
+        (status = 200, description = "The link works, and earlier ones do not.", body = MadeReset),
         (status = 400, body = Failure),
         (status = 401, body = Failure),
         (status = 403, description = "Only for an instance administrator, and not about another one.", body = Failure),
@@ -1426,8 +1425,9 @@ pub async fn make_reset_link(
     let result = async {
         let (instance, input) = request(database.acquire().await, &headers, &body)?;
         let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
-        passwords::make_link(&instance, input, token).await?;
-        Ok::<_, Failure>(StatusCode::NO_CONTENT)
+        passwords::make_link(&database, instance, input, token)
+            .await
+            .map(Json)
     }
     .await;
     ([(header::CACHE_CONTROL, "no-store")], result)
@@ -1473,6 +1473,7 @@ pub async fn cancel_reset_link(
         (status = 400, body = Failure),
         (status = 403, description = "Not available to a native client.", body = Failure),
         (status = 409, description = "This instance sends no email.", body = Failure),
+        (status = 422, description = "No username looks like this.", body = Failure),
         (status = 429, body = Failure),
         (status = 503, body = Failure)
     )
@@ -1484,7 +1485,7 @@ pub async fn forgot_password(
 ) -> impl IntoResponse {
     let result = async {
         let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        passwords::forgot(&database, instance, input)?;
+        passwords::forgot(&instance, input).await?;
         Ok::<_, Failure>(StatusCode::NO_CONTENT)
     }
     .await;
@@ -1673,6 +1674,7 @@ pub async fn reset_password(
         Accounts,
         Account,
         MakeReset,
+        MadeReset,
         CancelReset,
         ForgotPassword,
         OpenReset,

@@ -41,6 +41,7 @@ import { privateRequest } from "@/components/account";
 import { OutsideLink } from "@/components/desktop/outside";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useDesktop } from "@/lib/desktop";
+import { knownRefusal } from "@/lib/refusal";
 import { useWhileShown } from "@/lib/while-shown";
 import { cn } from "@/lib/utils";
 import { FolderSubmenu, MenuSurface, MoveItems, type Arrange } from "./arrange";
@@ -231,7 +232,8 @@ export function useBlocks({
   /** Send one change. The feed brings what it did, so nothing is read again for it. */
   async function send(request: () => Promise<Reply>): Promise<Change | Problem> {
     try {
-      const { data, error, response } = await request();
+      const answer = await request();
+      const { data, error, response } = answer;
       if (data) {
         // The instance can be reached again, if it could not before.
         reached();
@@ -240,9 +242,8 @@ export function useBlocks({
       }
       if (response.status === 401) signedOut();
       if (error?.error === "forbidden") recheck();
-      // A proxy can answer for a request the instance went on to finish. Only
-      // the instance gives a reason.
-      if (response.status < 500 && error?.error) return error.error;
+      const refused = knownRefusal(answer);
+      if (refused) return refused;
     } catch {
       // Nobody answered.
     }

@@ -27,6 +27,7 @@ import { TeamSettings } from "@/components/team-settings";
 import { readId, saveId } from "@/lib/browser-id";
 import { forget, lookUp } from "@/lib/kept";
 import { continueHere } from "@/lib/focus";
+import { knownRefusal } from "@/lib/refusal";
 import { useOpenForm } from "@/lib/unsaved";
 import { useWhileShown } from "@/lib/while-shown";
 import { Button } from "@/components/ui/button";
@@ -379,13 +380,12 @@ export function WorkspaceAccess({
       },
     };
     try {
-      const { response, error } = await (act === "leave"
+      const answer = await (act === "leave"
         ? client.POST("/api/workspaces/{workspace_id}/leave", options)
         : client.POST("/api/workspaces/{workspace_id}/delete", options));
-      if (response.status === 204) return "done";
-      if (response.status === 401) return "signed_out";
-      // Only the instance gives a reason. Something in front of it may have answered.
-      if (response.status < 500 && error?.error) return "refused";
+      if (answer.response.status === 204) return "done";
+      if (answer.response.status === 401) return "signed_out";
+      if (knownRefusal(answer)) return "refused";
     } catch {
       // Nobody answered. It may be done.
     }

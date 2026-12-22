@@ -517,6 +517,13 @@ async function checkJoining(
   await button("Use another address").waitFor();
   await capture(page, "desktop-join-elsewhere");
   assert.deepEqual(asked, [], "The secret went to an instance it is not for");
+  // The app has no Back button. The page itself leads to another link, and out.
+  await button("Use another link").press("Enter");
+  await paste.fill(link(first.instance_id));
+  await paste.press("Enter");
+  await heading("Join East");
+  await page.getByText("Signed in as " + username).waitFor();
+  await button("Sign out and use another account").waitFor();
   await page.getByRole("link", { name: "Back to Snowblocks" }).click();
   await button(/Switch workspace/).click();
   await page.getByRole("menuitem", { name: "Join a workspace" }).click();
@@ -530,7 +537,8 @@ async function checkJoining(
   // Only a browser may get a session with an invitation.
   await assert.rejects(
     host().request(first.running.url, "/api/invitations/join", {
-      ...{ instance_id: first.instance_id, secret, username: "erin", password: workspacePassword },
+      ...{ instance_id: first.instance_id, secret, form: secret },
+      ...{ username: "erin", password: workspacePassword },
     }),
     /block/,
   );

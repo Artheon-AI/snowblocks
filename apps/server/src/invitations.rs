@@ -8,7 +8,7 @@
 //! What a link tells whoever holds it:
 //! - While it works: the workspace, the role, who invited them and until when. Someone who
 //!   is asked to join has to know what.
-//! - Once it is spent: only why. Whoever knows 128 random bits was given them, so a reason
+//! - Once it is spent: only why, whatever else someone sends along. Whoever knows 128 random bits was given them, so a reason
 //!   helps an honest holder and tells a guesser nothing. A link that was sent to the wrong
 //!   person stops naming the workspace when it is revoked.
 //! - Anything else, or a link of another instance: that there is no such invitation.
@@ -16,10 +16,10 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::{
-    accounts::{digest, hash_password, secret as draw, valid_password, valid_username},
+    accounts::{HASH_SLOTS, digest, hash_password, secret as draw, valid_password, valid_username},
     instance::{Database, Instance},
     mail::{EmailProblem, MailSetting, valid_address},
-    sessions::{self, AccountContext, Failure, SignIn},
+    sessions::{self, AccountContext, Failure},
     workspaces::{Role, Workspace, WorkspaceContext, valid_operation},
 };
 
@@ -94,6 +94,18 @@ pub(crate) struct InvitationEmail {
     problem: Option<EmailProblem>,
     /// When it is tried again, if it failed before.
     next_attempt: Option<String>,
+    /// What is known of the emails before this one that may have arrived. Their links work
+    /// for as long as the invitation does.
+    earlier: Option<EarlierEmail>,
+}
+
+#[derive(Clone, Copy, Serialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum EarlierEmail {
+    /// The mail server took all of them.
+    Accepted,
+    /// Nobody knows whether it took one of them.
+    Unknown,
 }
 
 /// Whether invitations can be sent by email.
@@ -117,6 +129,8 @@ pub(crate) struct Invitations {
     /// replaced is left out, because its successor is here.
     #[serde(rename = "invitations")]
     list: Vec<Invitation>,
+    /// The IDs of those that were replaced in the last week, for a page that still shows one.
+    replaced: Vec<String>,
 }
 
 const COLUMNS: &str = "i.id::text, i.role, maker.username,
@@ -129,7 +143,10 @@ const COLUMNS: &str = "i.id::text, i.role, maker.username,
     last.problem,
     CASE WHEN last.state = 'queued' AND last.problem IS NOT NULL THEN
         to_char(last.due_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') END
-        AS next_attempt";
+        AS next_attempt,
+    (SELECT max(delivery_state(e)) FROM invitation_emails e
+     WHERE e.invitation_id = i.id AND e.turn < last.turn
+        AND delivery_state(e) IN ('accepted', 'unknown')) AS earlier";
 const LAST_EMAIL: &str = "LEFT JOIN invitation_emails last ON last.id = (
     SELECT e.id FROM invitation_emails e WHERE e.invitation_id = i.id
     ORDER BY e.turn DESC LIMIT 1)";
@@ -171,6 +188,11 @@ fn invitation(row: &tokio_postgres::Row) -> Result<Invitation, Failure> {
                         .get::<_, Option<&str>>("problem")
                         .and_then(EmailProblem::read),
                     next_attempt: row.get("next_attempt"),
+                    earlier: match row.get("earlier") {
+                        None => None,
+                        Some("accepted") => Some(EarlierEmail::Accepted),
+                        Some(_) => Some(EarlierEmail::Unknown),
+                    },
                 })
             })
             .transpose()?,
@@ -188,7 +210,10 @@ pub(crate) async fn list(
         .db()
         .query(
             &format!(
-                "SELECT {COLUMNS}, assignable_roles(actor.role, 'viewer') AS assignable
+                "SELECT {COLUMNS}, assignable_roles(actor.role, 'viewer') AS assignable,
+                    ARRAY(SELECT r.id::text FROM invitations r
+                        WHERE r.workspace_id = actor.workspace_id AND r.ended = 'replaced'
+                            AND r.ended_at > now() - interval '7 days') AS replaced
                  FROM active_membership($1,$2,$3,$4,$5) actor
                  LEFT JOIN LATERAL (
                     (SELECT * FROM invitations o WHERE o.workspace_id = actor.workspace_id
@@ -232,6 +257,7 @@ pub(crate) async fn list(
             .into_iter()
             .map(Role::read)
             .collect::<Result<_, _>>()?,
+        replaced: first.get("replaced"),
         list: rows
             .iter()
             .filter(|row| row.get::<_, Option<&str>>(0).is_some())
@@ -618,6 +644,9 @@ pub(crate) async fn accept(
 pub(crate) struct JoinWithInvitation {
     instance_id: String,
     secret: String,
+    /// 128 random bits in lowercase hexadecimal, drawn by the client for this one form and
+    /// repeated when it is sent again. Only with them does a used link answer that form.
+    form: String,
     username: String,
     password: String,
 }
@@ -641,6 +670,9 @@ pub(crate) async fn join(
     // Avoid password work until there is an invitation, as in `accounts::claim`.
     if input.instance_id != instance.id || !is_secret(&input.secret) {
         return Err(unknown(&instance));
+    }
+    if !is_secret(&input.form) {
+        return Err(Failure::InvalidRequest);
     }
     let row = instance
         .db()
@@ -674,9 +706,10 @@ pub(crate) async fn join(
     let row = instance
         .db()
         .query_one(
-            "SELECT join_with_invitation($1,$2,$3,$4,$5,$6)",
+            "SELECT join_with_invitation($1,$2,$3,$4,$5,$6,$7)",
             &[
                 &secret,
+                &digest(&input.form),
                 &input.username,
                 &password_hash,
                 &digest(&token),
@@ -698,43 +731,41 @@ pub(crate) async fn join(
 }
 
 /// The answer to a sign-up can get lost after it was saved, and the person sends the form
-/// again. They have an account then, so this signs them in, with the same limits.
+/// again. They have an account then, so this signs them in. Everyone else hears that the
+/// link was used, before anyone looks at the name or the password. It is no sign-in, so it
+/// is counted for the invitation and leaves the attempts of that account alone.
 async fn repeated(
     instance: Instance,
-    JoinWithInvitation {
-        instance_id,
-        secret,
-        username,
-        password,
-    }: JoinWithInvitation,
+    input: JoinWithInvitation,
     current: Option<&str>,
     device: &str,
 ) -> Result<Welcome, Failure> {
-    let theirs = instance
+    let account = instance
         .db()
         .query_opt(
-            "SELECT FROM invitations i JOIN accounts a ON a.id = i.accepted_by
+            "SELECT i.id::text, a.id::text, a.password_hash, lower(a.username) = lower($3)
+             FROM invitations i JOIN accounts a ON a.id = i.accepted_by
              JOIN memberships m ON m.id = i.membership_id
-             WHERE i.id = invitation_behind($1) AND lower(a.username) = lower($2)",
-            &[&digest(&secret), &username],
+             WHERE i.id = invitation_behind($1) AND i.form_hash = $2",
+            &[
+                &digest(&input.secret),
+                &digest(&input.form),
+                &input.username,
+            ],
         )
         .await
-        .map_err(|_| Failure::Unavailable)?;
-    if theirs.is_none() {
+        .map_err(|_| Failure::Unavailable)?
+        .filter(|row| row.get(3))
+        .ok_or(Failure::InvitationUsed)?;
+    let (attempt, _) = instance.guests.reserve(account.get(0), MOST_NAMES)?;
+    let slot = HASH_SLOTS.try_acquire().map_err(|_| Failure::RateLimited)?;
+    let hash: String = account.get(2);
+    if !sessions::check_password(slot, Some(hash.clone()), input.password).await? {
         return Err(Failure::InvitationUsed);
     }
-    let login = SignIn {
-        instance_id,
-        username: username.clone(),
-        password,
-    };
-    let token = sessions::sign_in(&instance, login, current, device)
-        .await
-        .map_err(|failure| match failure {
-            Failure::InvalidCredentials => Failure::InvitationUsed,
-            other => other,
-        })?;
-    welcome(instance, &username, secret, token).await
+    instance.guests.verified(&attempt)?;
+    let token = sessions::begin(&instance, account.get(1), &hash, current, device).await?;
+    welcome(instance, &input.username, input.secret, token).await
 }
 
 /// The workspace of someone who has just got their session.

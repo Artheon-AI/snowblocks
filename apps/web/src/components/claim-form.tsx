@@ -86,7 +86,7 @@ export function AccountFields({
           readOnly={pending}
           aria-invalid={invalid}
           aria-describedby={help ? name + "-help" : undefined}
-          className="surface-field h-11 min-w-0 rounded-lg px-2.5 text-base outline-offset-1 focus-visible:outline-2 aria-invalid:border-destructive sm:h-9 sm:text-sm"
+          className="surface-field h-11 min-w-0 rounded-lg px-2.5 outline-offset-1 focus-visible:outline-2 aria-invalid:border-destructive sm:h-9"
         />
         {help && (
           <p

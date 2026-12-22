@@ -4,6 +4,7 @@
 //! address. A log line has the step and the number of the reply.
 use std::error::Error as _;
 use std::fmt;
+use std::net::Ipv6Addr;
 use std::time::Duration;
 
 use email_address::{EmailAddress, Options};
@@ -105,7 +106,9 @@ impl MailServer {
             .ok_or("SNOWBLOCKS_SMTP_HOST is missing")?
             .trim()
             .to_owned();
-        if host.contains(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':'))) {
+        let named = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '-');
+        // Colons belong to an IPv6 address, and to nothing else that is a host.
+        if !host.chars().all(named) && host.parse::<Ipv6Addr>().is_err() {
             return Err("SNOWBLOCKS_SMTP_HOST must be a host name without a port or scheme");
         }
         let encryption = match get("SNOWBLOCKS_SMTP_TLS").as_deref() {

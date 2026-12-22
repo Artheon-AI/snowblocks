@@ -16,18 +16,18 @@ export type Invitation = {
   /** Tells one that was opened later from this one, without naming the secret. */
   id: number;
 };
-const shape = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.([0-9a-f]{32})$/;
+const shape = /\/join#([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.([0-9a-f]{32})/i;
 let count = 0;
 
-function read(fragment: string): Invitation | undefined {
-  const [, instance, secret] = shape.exec(fragment.replace(/^#/, "").trim()) ?? [];
-  return instance && secret ? { instance, secret, id: ++count } : undefined;
-}
-
-/** The invitation in a link that someone pasted, whatever is around it. */
-export function readLink(text: string) {
-  const fragment = /\/join#([0-9a-f.-]+)/i.exec(text)?.[1];
-  return fragment === undefined ? undefined : read(fragment.toLowerCase());
+/**
+ * The invitation in an address or in a message that someone pasted. The code has a fixed
+ * length, so whatever follows is left out: a full stop, a bracket, or the name under a
+ * message, when the line break between them got lost on the way.
+ */
+export function readLink(text: string): Invitation | undefined {
+  const [, instance, secret] = shape.exec(text) ?? [];
+  if (!instance || !secret) return undefined;
+  return { instance: instance.toLowerCase(), secret: secret.toLowerCase(), id: ++count };
 }
 
 export const linkTo = (address: string, instance: string, secret: string) =>
@@ -42,7 +42,7 @@ export const drawSecret = () =>
 let held: Invitation | "broken" | undefined;
 const listeners = new Set<() => void>();
 
-/** Remember one invitation until it is accepted or given up. */
+/** Remember one invitation while someone decides about it, on the page that shows it. */
 export function hold(invitation: typeof held) {
   held = invitation;
   for (const changed of listeners) changed();
@@ -56,14 +56,16 @@ export const useHeldInvitation = () => useSyncExternalStore(subscribe, () => hel
 
 /** Take the invitation out of the address, before anything else can see it there. */
 function take() {
-  const { pathname, hash } = window.location;
+  const { pathname, hash, href } = window.location;
   if (pathname !== "/join" || !hash) return;
   history.replaceState(history.state, "", pathname);
-  hold(read(hash) ?? "broken");
+  hold(readLink(href) ?? "broken");
 }
 
 /** Also notices a second link that is opened in the same tab, which loads no new page. */
 export function takeInvitations() {
   take();
   window.addEventListener("hashchange", take);
+  // A browser may keep the whole page for its Back button.
+  window.addEventListener("pagehide", () => hold(undefined));
 }

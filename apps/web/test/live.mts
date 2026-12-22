@@ -308,7 +308,12 @@ export async function checkLive(database: Postgres) {
     database.sql(`DELETE FROM memberships WHERE ${inNorth}; ${join}`);
   }
   // Another role reads the same blocks. Cam hears of it at once, wherever they wait,
-  // and nobody else does.
+  // and no Editor or Viewer does. Managers do, see `checkLivePeople`.
+  const devIs = (role: string) =>
+    database.sql(`UPDATE memberships m SET role = '${role}' FROM accounts a, workspaces w
+      WHERE a.id = m.account_id AND w.id = m.workspace_id
+        AND a.username = 'dev' AND w.name = 'North'`);
+  devIs("editor");
   const viewer = await (await person("cam")).enter("North");
   const teammate = await (await person("dev")).enter("North");
   const since = await now();
@@ -331,6 +336,7 @@ export async function checkLive(database: Postgres) {
   const seen = await rename("Seen by a Viewer");
   assert.deepEqual((await seenBy).changes, [seen]);
   await others.ended;
+  devIs("admin");
 
   // Many people wait without keeping anyone else from the database.
   const position = await now();
@@ -669,6 +675,8 @@ export async function browserLive(database: Postgres, browser: Browser) {
       const cam = await start(block);
       const { page } = cam;
       const stale = page.getByText(/What you see may be out of date/);
+      // Between its first questions the page asks nothing, and would not hear of a change.
+      await cam.waiting(() => rename(block.block_id, "Away soon"));
       const tries: number[] = [];
       await page.route(/\/blocks(\/changes)?$/, (route) => {
         tries.push(performance.now());

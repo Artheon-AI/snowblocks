@@ -29,6 +29,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/017_told_changes.sql"),
     include_str!("../migrations/018_invitations.sql"),
     include_str!("../migrations/019_invitation_emails.sql"),
+    include_str!("../migrations/020_what_a_link_still_opens.sql"),
 ];
 
 /// How many operations use the database at once, each with a connection of its own.

@@ -684,6 +684,8 @@ export interface components {
             can_create: boolean;
             workspaces: components["schemas"]["Workspace"][];
         };
+        /** @enum {string} */
+        EarlierEmail: "accepted" | "unknown";
         EditBlock: {
             block_id: string;
             /** @description Chosen by the client for this one edit and repeated on every retry. */
@@ -865,6 +867,7 @@ export interface components {
             state: components["schemas"]["InvitationState"];
         };
         InvitationEmail: {
+            earlier?: components["schemas"]["EarlierEmail"] | null;
             email_id: string;
             /** @description When it is tried again, if it failed before. */
             next_attempt?: string | null;
@@ -896,10 +899,17 @@ export interface components {
             invitations: components["schemas"]["Invitation"][];
             /** @description Where people open a link. The client adds the instance and the secret after `#`. */
             join_address: string;
+            /** @description The IDs of those that were replaced in the last week, for a page that still shows one. */
+            replaced: string[];
             /** @description The roles the person asking may invite. */
             roles: components["schemas"]["Role"][];
         };
         JoinWithInvitation: {
+            /**
+             * @description 128 random bits in lowercase hexadecimal, drawn by the client for this one form and
+             *     repeated when it is sent again. Only with them does a used link answer that form.
+             */
+            form: string;
             instance_id: string;
             password: string;
             secret: string;

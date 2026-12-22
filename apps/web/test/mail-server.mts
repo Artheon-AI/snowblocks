@@ -16,10 +16,14 @@ type Taken = { from: string; to: string[]; data: string };
 
 export const mailAccount = { username: "post", password: "synthetic mail passphrase" };
 
-/** A mail server for these checks. It keeps what it is given, and passes nothing on. */
+/**
+ * A mail server for these checks. It passes nothing on, and keeps what it took. `given` also
+ * has the messages that it was handed and refused.
+ */
 export async function startMailServer({ tls = "none" as "none" | "starttls" | "tls" } = {}) {
   const { key, cert } = certificate(["localhost"]);
   const taken: Taken[] = [];
+  const given: Taken[] = [];
   const steps: string[] = [];
   const sockets = new Set<Socket>();
   const planned = new Map<Step, Answer[]>();
@@ -129,6 +133,7 @@ export async function startMailServer({ tls = "none" as "none" | "starttls" | "t
             else {
               expects = "command";
               const whole = { ...mail, data: text.replace(/^\./gm, "") };
+              given.push(whole);
               await answer("content", "250 2.0.0 Queued", () => taken.push(whole));
             }
           }
@@ -153,7 +158,7 @@ export async function startMailServer({ tls = "none" as "none" | "starttls" | "t
     }
   };
   return {
-    ...{ port: address.port, taken, steps, cert, until },
+    ...{ port: address.port, taken, given, steps, cert, until },
     connections: () => connections,
     /** What the next conversations get to hear at this step, one answer for each. */
     plan(step: Step, ...answers: Answer[]) {

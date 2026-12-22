@@ -83,8 +83,12 @@ export function invitee(url: string, instance_id: string) {
       ),
     accept: (secret: string, { actor, cookie }: Person) =>
       post(url, "invitations/accept", { actor, secret }, cookie),
-    join: (secret: string, username: string, password = workspacePassword, cookie = "") =>
-      post(url, "invitations/join", { instance_id, secret, username, password }, cookie),
+    /** `form` is what one page repeats when it sends the same form again. */
+    join: (
+      ...[secret, username, password = workspacePassword, cookie = "", form = drawSecret()]: [
+        ...[secret: string, username: string, password?: string, cookie?: string, form?: string],
+      ]
+    ) => post(url, "invitations/join", { instance_id, secret, form, username, password }, cookie),
   };
 }
 const joined = async (response: Response) => JSON.parse(await expect(response, 200)) as Joined;
@@ -178,7 +182,11 @@ export async function checkInvitations(database: Postgres) {
     await join(second.secret, "erin", workspacePassword, cam.cookie),
     ...([409, refused("access_changed")] as const),
   );
-  const welcome = await join(second.secret, "erin");
+  const form = drawSecret();
+  secrets.push(form);
+  const sendAgain = (name = "erin", password = workspacePassword) =>
+    join(second.secret, name, password, "", form);
+  const welcome = await sendAgain();
   const cookie = welcome.headers.get("set-cookie")!;
   assert.match(cookie, /^__Host-snowblocks-.*HttpOnly; Secure; SameSite=Strict/);
   const erin = await joined(welcome);
@@ -189,13 +197,33 @@ export async function checkInvitations(database: Postgres) {
   ).json();
   assert.equal(mine.status, "signed_in");
   assert.equal(mine.username, "erin");
-  // The reply was lost, so the same form is sent again. Only its owner gets in that way.
-  assert.deepEqual(await joined(await join(second.secret, "erin")), erin);
-  await expect(
-    await join(second.secret, "erin", "another synthetic passphrase"),
-    ...([410, refused("invitation_used")] as const),
-  );
-  await expect(await join(second.secret, "frank"), 410, refused("invitation_used"));
+  // Whoever else has the link hears that it was used, and nothing about by whom. The right
+  // name and even the right password get the same answer as any other, as fast and as often
+  // as someone asks, and none of that counts as an attempt to sign in as erin.
+  const used = refused("invitation_used");
+  const soonest: Record<string, number> = {};
+  for (const [name, password] of [
+    ["frank", "a wrong synthetic guess"],
+    ["erin", "a wrong synthetic guess"],
+    ["erin", workspacePassword],
+  ] as const)
+    for (let i = 0; i < 8; i++) {
+      const started = performance.now();
+      await expect(await join(second.secret, name, password), 410, used);
+      const took = performance.now() - started;
+      soonest[name + password] = Math.min(took, soonest[name + password] ?? Infinity);
+    }
+  assert(Math.max(...Object.values(soonest)) < 50, "The answer took as long as a password does");
+  // The reply was lost, so the same page sends the same form again and gets in. Nobody can
+  // try passwords with it for long, and erin can still sign in.
+  assert.deepEqual(await joined(await sendAgain()), erin);
+  await expect(await sendAgain("frank"), 410, used);
+  // Joining and coming back were the first two of the six times that a link takes a password.
+  const guesses = [];
+  for (let i = 0; i < 5; i++)
+    guesses.push((await sendAgain("erin", "another synthetic passphrase")).status);
+  assert.deepEqual(guesses, [410, 410, 410, 410, 429]);
+  await person("erin");
   assert.equal(accounts(), before + 1);
 
   // Each role against the API directly. Editors, Viewers and outsiders learn nothing.
@@ -340,7 +368,10 @@ export async function checkInvitations(database: Postgres) {
     await native(
       url,
       "invitations/join",
-      { ...body, instance_id, username: "frank", password: workspacePassword },
+      {
+        ...{ ...body, instance_id, form: drawSecret() },
+        ...{ username: "frank", password: workspacePassword },
+      },
       code,
     ),
     ...([403, forbidden] as const),
@@ -351,9 +382,9 @@ export async function checkInvitations(database: Postgres) {
   assert.equal(status, 429);
   await expect(await preview(third.secret), 200);
   // So do the names someone tries with one link.
-  for (let i = 0; i < 10 && status !== 409; i++) status = (await join(third.secret, "bea")).status;
-  for (let i = 0; i < 10 && status === 409; i++) status = (await join(third.secret, "bea")).status;
-  assert.equal(status, 429);
+  const names = [];
+  for (let i = 0; i < 7; i++) names.push((await join(third.secret, "bea")).status);
+  assert.deepEqual(names, [...Array.from({ length: 6 }, () => 409), 429]);
 
   // Only so many can be open at a time. One that ends makes room.
   const pending = (await owner.all()).invitations.filter((i) => i.state === "pending");
@@ -424,6 +455,13 @@ export async function checkLivePeople(database: Postgres) {
   await administering.next();
   const guest = await person("guest");
   await told(() => accept(secret, guest), "Someone who joins");
+  // Another role shows in the lists of every manager, and in what its owner's links are
+  // worth. Whoever may not see the team hears nothing of it.
+  const members = JSON.parse(await expect(await north.list(), 200)) as Parameters<
+    Place["change"]
+  >[0][];
+  const joiner = members.find((m) => m.username === "guest")!;
+  await told(() => north.change(joiner, "editor"), "Another role");
   const spare = await owner.link();
   await managing.next();
   await administering.next();
@@ -493,7 +531,10 @@ async function races(database: Postgres, url: string, instance_id: string) {
   );
   assert.equal(accounts(), before + 1);
   const doubled = await owner.link();
-  const pair = await Promise.all([1, 2].map(() => join(doubled.secret, "ivan")));
+  const form = drawSecret();
+  const pair = await Promise.all(
+    [1, 2].map(() => join(doubled.secret, "ivan", workspacePassword, "", form)),
+  );
   const [a, b] = await Promise.all(pair.map(joined));
   assert.deepEqual(a, b);
   assert.equal(accounts(), before + 2);
@@ -601,10 +642,11 @@ export async function checkInterruptedInvitations(database: Postgres) {
   const owner = inviter(await alex.enter("North"));
   const [one, two] = [await owner.link(), await owner.link("viewer")];
   const holds = invitee(running.url, instance_id);
+  const kate = [two.secret, "kate", workspacePassword, "", drawSecret()] as const;
   database.sql(`CREATE FUNCTION hold() RETURNS trigger LANGUAGE plpgsql AS $$
     BEGIN PERFORM pg_sleep(0.6); RETURN NULL; END $$;
     CREATE TRIGGER hold AFTER INSERT ON memberships FOR EACH ROW EXECUTE FUNCTION hold()`);
-  const cut = [holds.accept(one.secret, guest), holds.join(two.secret, "kate")].map((answer) =>
+  const cut = [holds.accept(one.secret, guest), holds.join(...kate)].map((answer) =>
     answer.then(
       (r) => r.status,
       () => 0,
@@ -618,7 +660,7 @@ export async function checkInterruptedInvitations(database: Postgres) {
   const { accept, join, preview } = invitee(again.url, instance_id);
   const [guests, kates] = [
     await joined(await accept(one.secret, guest)),
-    await joined(await join(two.secret, "kate")),
+    await joined(await join(...kate)),
   ];
   assert.deepEqual([guests.workspace.role, kates.workspace.role], ["editor", "viewer"]);
   for (const { secret } of [one, two])
@@ -866,7 +908,7 @@ export async function browserInvitations(database: Postgres, browser: Browser) {
   const second = await field.inputValue();
   assert.notEqual(second, first);
   await alex.button("Copy link").and(alex.page.locator(":focus")).waitFor();
-  const late = await open(430, 800);
+  const late = await open(430, 800, "dark");
   await late.page.goto(first);
   await late.titled("This invitation was replaced by a newer one");
   assert(!(await late.page.innerText("body")).includes("North"));
@@ -882,10 +924,61 @@ export async function browserInvitations(database: Postgres, browser: Browser) {
   await alex.says("Your new link: Revoked");
   await late.page.getByLabel("Username").fill("frank");
   await late.page.getByLabel("Password", { exact: true }).fill(workspacePassword);
+  await late.page.route("**/invitations/preview", (route) => route.abort());
   await late.button("Create account and join").tap();
+  // The answer to that is enough, although nothing can be asked after it.
   await late.titled("This invitation was withdrawn");
-  await late.look("join-revoked-430");
+  await late.look("join-revoked-430-dark");
   assert.equal(database.sql("SELECT count(*) FROM accounts WHERE username = 'frank'"), "0");
+
+  // Another manager does it while the link is on screen, and while someone is asked.
+  const heading = alex.page
+    .getByRole("heading", { name: "Invitations" })
+    .and(alex.page.locator(":focus"));
+  const newest = async () => (await owner.all()).invitations[0]!;
+  await alex.button("Create link").tap();
+  await alex.button("Copy link").and(alex.page.locator(":focus")).waitFor();
+  await expect(await owner.replace(await newest()), 200);
+  await alex.says("Your new link: Replaced by a newer invitation");
+  assert.equal(await alex.button("Copy link").count(), 0);
+  await heading.waitFor();
+  for (const [button, title, said, end] of [
+    [
+      /^Revoke Editor/,
+      "There is nothing left to revoke",
+      "Replaced by a newer invitation.",
+      "replace",
+    ],
+    [/^New link for Editor/, "You can’t make a new link from this one", "Revoked.", "revoke"],
+  ] as const) {
+    await alex.button(button).first().press("Enter");
+    await alex.page.getByRole("alertdialog").waitFor();
+    assert((await owner[end](await newest())).ok);
+    const over = alex.page.getByRole("alertdialog", { name: title });
+    await over.getByText(said).waitFor();
+    assert.deepEqual(await over.getByRole("button").allInnerTexts(), ["Close"]);
+    await alex.button("Close").and(alex.page.locator(":focus")).waitFor();
+    await capture(alex.page, `invite-over-${end}`);
+    await alex.page.keyboard.press("Enter");
+    await over.waitFor({ state: "hidden" });
+    await heading.waitFor();
+  }
+  // Nobody hears that it was revoked. The list does, so there is nothing to try again.
+  await alex.button("Create link").tap();
+  await alex.button("Done").tap();
+  await alex.page.route(
+    "**/invitations/revoke",
+    async (route) => {
+      assert.equal((await route.fetch()).status(), 204);
+      await route.abort();
+    },
+    { times: 1 },
+  );
+  await alex.button(/^Revoke Editor/).tap();
+  await alex.button("Revoke").tap();
+  await alex.page.getByRole("alertdialog").getByText("Revoked.").waitFor();
+  await alex.button("Close").tap();
+  assert.equal(await alex.page.getByText(/Try again/).count(), 0);
 
   // An Admin on a phone sees an invitation to become Admin, and cannot touch it.
   await owner.link("admin");
@@ -906,6 +999,32 @@ export async function browserInvitations(database: Postgres, browser: Browser) {
   await dev.page.getByRole("heading", { name: "Invitations" }).scrollIntoViewIfNeeded();
   await fits(dev.page);
   await capture(dev.page, "invite-admin-320");
+
+  // An Admin becomes an Editor. The Owner sees what that ends, as soon as other changes.
+  const devNorth = await (await signIn(running.url, instance_id, "dev")).enter("North");
+  await inviter(devNorth).link("editor");
+  const theirs = alex.page.getByRole("listitem").filter({ hasText: "invited by dev" });
+  await theirs.getByText(/^Works until/).waitFor();
+  const members = JSON.parse(await expect(await north.list(), 200)) as Parameters<
+    Place["change"]
+  >[0][];
+  await expect(
+    await north.change(
+      members.find((m) => m.username === "dev")!,
+      "editor",
+    ),
+    204,
+  );
+  await theirs.getByText("Doesn’t work, because dev can’t invite").waitFor({ timeout: 4000 });
+  const demoted = alex.page.getByRole("combobox", { name: "Role of dev" });
+  await demoted.filter({ hasText: "Editor" }).waitFor({ timeout: 4000 });
+  // An invitation runs out, and nothing else happens. The page says so.
+  const viewer = alex.page.getByRole("listitem").filter({ hasText: "Viewer" });
+  database.sql(`UPDATE invitations SET expires_at = now() + interval '1 second'
+    WHERE role = 'viewer' AND ended IS NULL`);
+  await viewer.getByText("Expired").waitFor({ timeout: 12_000 });
+  await alex.page.getByRole("list", { name: "Invitations" }).scrollIntoViewIfNeeded();
+  await capture(alex.page, "invite-states");
 }
 
 /** People who have an account already, and links that do not work. */
@@ -934,9 +1053,60 @@ export async function browserJoining(database: Postgres, browser: Browser) {
   await guest.button("Continue").tap();
   await guest.titled("This invitation is for another Snowblocks");
   await guest.look("join-elsewhere-430");
-  await guest.page.getByRole("link", { name: "Back to Snowblocks" }).tap();
-  await guest.button("Join a workspace").tap();
-  await paste.fill(`Hi, here is your link: ${link(secret)} See you there!`);
+  // Whatever the page knows about a link, someone can take another one, or leave it behind.
+  const leave = guest.page.getByRole("link", { name: "Back to Snowblocks" });
+  const elsewhere = async () => {
+    await guest.says("Signed in as guest");
+    await guest.button("Sign out and use another account").waitFor();
+    await guest.button("Use another link").tap();
+    await paste.and(guest.page.locator(":focus")).waitFor();
+    assert.equal(await guest.button("Use another link").count(), 0);
+  };
+  await elsewhere();
+  // Only the link counts in what they paste, also when a line break before a name got lost.
+  for (const text of [
+    `Hi, here is your link: ${link(secret)} See you there!`,
+    ...[
+      `${link(secret)}.`,
+      `(<${link(secret)}>)`,
+      `${link(secret)}Bea`,
+      link(secret).toUpperCase(),
+    ],
+  ]) {
+    await paste.fill(text.replace("/JOIN#", "/join#"));
+    await guest.button("Continue").tap();
+    await guest.titled("Join North");
+    await elsewhere();
+  }
+  // Leaving forgets it, by the link here and with the button of the browser.
+  for (const back of [() => leave.tap(), () => guest.page.goBack()]) {
+    await paste.fill(link(secret));
+    await guest.button("Continue").tap();
+    await guest.titled("Join North");
+    await back();
+    await guest.button("Join a workspace").tap();
+    await guest.titled("Join a workspace");
+    await paste.waitFor();
+  }
+  // A browser may keep the page of someone who goes to another site, and show it again.
+  await paste.fill(link(secret));
+  await guest.button("Continue").tap();
+  await guest.titled("Join North");
+  await guest.page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pagehide")));
+  await guest.titled("Join a workspace");
+  // Nor does anyone have to stay with one that cannot be checked or does not work.
+  await guest.page.route("**/invitations/preview", (route) => route.abort());
+  await paste.fill(link(secret));
+  await guest.button("Continue").tap();
+  await guest.titled("Could not check the invitation");
+  await guest.look("join-unchecked-430");
+  await elsewhere();
+  await guest.page.unroute("**/invitations/preview");
+  await paste.fill(link(drawSecret()));
+  await guest.button("Continue").tap();
+  await guest.titled("This invitation link isn’t valid");
+  await elsewhere();
+  await paste.fill(link(secret));
   await guest.button("Continue").tap();
   await guest.titled("Join North");
   await guest.says("Signed in as guest");
@@ -946,7 +1116,17 @@ export async function browserJoining(database: Postgres, browser: Browser) {
   await guest.button("Sign out and use another account").tap();
   await guest.titled("Create your account");
   await guest.button("I already have an account").tap();
+  // The answer to signing in is lost. What it says to do is there to do.
+  await guest.page.route(
+    "**/sign-in",
+    async (route) => {
+      await route.abort();
+    },
+    { times: 1 },
+  );
   await guest.signIn("bea");
+  await guest.says("Could not confirm that you signed in. Try again.");
+  await guest.button("Sign in").tap();
   await guest.button("Join as bea").waitFor();
   assert.equal(guest.page.url(), origin + "/join");
   assert.deepEqual(
@@ -986,6 +1166,29 @@ export async function browserJoining(database: Postgres, browser: Browser) {
   await guest.page.goto(link(secret));
   await guest.titled("You’re already in North");
   await guest.look("join-member-430");
+  // The link is still good for the other account, which can take it from here.
+  const spare = await owner.link();
+  await guest.page.goto(link(spare.secret));
+  await guest.titled("You’re already in North");
+  await guest.says("Signed in as bea");
+  await guest.button("Sign out and use another account").tap();
+  await guest.titled("Create your account");
+  await guest.button("I already have an account").tap();
+  await guest.signIn("guest");
+  await guest.button("Join as guest").waitFor();
+  // It is withdrawn meanwhile. That answer is shown, although no other one comes.
+  await guest.page.route("**/invitations/preview", (route) => route.abort());
+  await expect(await owner.revoke(spare.invitation), 204);
+  await guest.button("Join as guest").tap();
+  await guest.titled("This invitation was withdrawn");
+  await guest.page.unroute("**/invitations/preview");
+  await guest.page.goto(link(secret));
+  await guest.titled("This invitation was already used");
+  await guest.says("If you used it with another account, sign out and use that one.");
+  await guest.look("join-used-430");
+  await guest.button("Sign out and use another account").tap();
+  await guest.signIn("bea");
+  await guest.titled("You’re already in North");
   await guest.button("Open North").tap();
   await guest.titled("North");
 

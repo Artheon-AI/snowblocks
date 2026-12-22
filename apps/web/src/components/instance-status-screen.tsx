@@ -10,7 +10,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useRef } from "react";
 
-import { JoinPage } from "@/components/join-invitation";
+import { JoinPage, Leave } from "@/components/join-invitation";
 import { StatusPanel } from "@/components/status-panel";
 import { SessionSettings, SignIn } from "@/components/account";
 import { ApproveClient, type ClientRequest } from "@/components/approve-client";
@@ -391,6 +391,7 @@ export function InstanceStatusScreen({
             }
           />
         ))}
+      {joining && <Leave />}
     </StatusPanel>
   );
 }

@@ -113,8 +113,8 @@ In **Settings → Workspace** managers follow each email without a reload:
 | --- | --- |
 | **Waiting to be sent**, **Sending…** | Nothing to do. If the mail server is busy or cannot be reached, the server tries five times over about two and a half hours |
 | **Accepted by the mail server** | It took the message. Whether it arrived is not known here |
-| **Not sent** | The reason, and **Send again** or **Change address** |
-| **The connection broke while sending** | It may or may not arrive. The server never sends this one again by itself. **Send again** does, and if both arrive either one works, once |
+| **Not sent** | The reason, and **Send again** or **Change address**. Its link does not work. An address with a mistake can be changed while the server still tries |
+| **The connection broke while sending** | It may or may not arrive. The server never sends this one again by itself. **Send again** does, and if both arrive either one works, once. The page keeps saying so, whatever becomes of the next one |
 
 An invitation that was used, revoked or replaced, or that ran out, is not sent any more. A workspace can ask for 50 emails in 24 hours. The address is shown only to the Owner and Admins. It is erased as soon as the invitation is used, revoked or replaced, or a week after it ran out. Logs have a number for each email, never the address, the link or the answer of the mail server. [019_invitation_emails.sql](apps/server/migrations/019_invitation_emails.sql) explains why no link is stored either, and what is known after a crash.
 

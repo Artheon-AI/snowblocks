@@ -29,6 +29,7 @@ import {
   browserMailTrouble,
   checkMail,
   checkMailCrashes,
+  checkMailHandovers,
   checkMailRaces,
   checkMailRefusals,
   checkMailRestore,
@@ -1866,16 +1867,13 @@ const journeys: Record<string, Journey> = {
     a.reset();
     await upgradeTeam(a);
   },
-  invitations: async (a) => {
-    await checkInvitations(a);
-    a.reset();
-    await checkInterruptedInvitations(a);
-    a.reset();
-    await checkLivePeople(a);
-  },
+  invitations: (a) => checkInvitations(a),
+  "invitations-interrupted": (a) => checkInterruptedInvitations(a),
+  "live-people": (a) => checkLivePeople(a),
   mail: (a) => checkMail(a),
   "mail-refusals": (a) => checkMailRefusals(a),
   "mail-crashes": (a) => checkMailCrashes(a),
+  "mail-handovers": (a) => checkMailHandovers(a),
   "mail-races": (a) => checkMailRaces(a),
   "mail-setup": async (a) => {
     await checkMailSetup(a);
@@ -1968,7 +1966,8 @@ async function runAll() {
     }
   }
   // macOS allows 32 PostgreSQL servers at once by default. A journey uses one or two.
-  const lanes = Math.min(6, Math.max(2, Math.floor(availableParallelism() / 2.5)));
+  // The first one, which mostly waits, has a lane of its own.
+  const lanes = 1 + Math.min(6, Math.max(2, Math.floor(availableParallelism() / 2.5)));
   await Promise.all(Array.from({ length: lanes }, next));
   assert(!failed.length, `Failed: ${failed.join(", ")}. Repeat one with --only=NAME.`);
 }

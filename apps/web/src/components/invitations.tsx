@@ -30,6 +30,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { onlyThisComputer } from "@/lib/address";
+import { continueHere } from "@/lib/focus";
 import { drawSecret, linkTo } from "@/lib/invitation";
 import { roleNames, withArticle } from "@/lib/roles";
 import { useWhileShown } from "@/lib/while-shown";
@@ -49,14 +50,40 @@ type Attempt = {
   email?: string;
   replaces?: string;
 };
+/** An invitation as this page knows it now. The list leaves out those that were replaced. */
+type Latest = Omit<Invitation, "state"> & { state: Invitation["state"] | "replaced" };
+/** What someone can do with one. `mail` replaces it like `replace`, and sends the new one. */
+type Act = "again" | "mail" | "replace" | "revoke";
 /** What someone asked for that did not happen, as far as anyone knows. */
-type Failed = { act: "create" | "replace" | "revoke" | "resend"; email: boolean; problem: Problem };
-/** `mail` replaces an invitation too, and sends the new one. */
-type Asking = { act: "replace" | "mail" | "revoke"; invitation: Invitation };
+type Failed = {
+  act: Act | "create";
+  /** The invitation as it was then. */
+  about?: Invitation | undefined;
+  email: boolean;
+  problem: Problem;
+};
+type Asking = { act: Exclude<Act, "again">; invitation: Invitation };
 
 const day = (at: string) =>
   new Date(at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
 const time = (at: string) => new Date(at).toLocaleTimeString([], { timeStyle: "short" });
+
+/** What can be done with an invitation now. Every control and message goes by this. */
+function offers({ state, manageable, email }: Latest, canSend: boolean): Record<Act, boolean> {
+  const open = manageable && state !== "replaced";
+  const pending = state === "pending";
+  const unsent = email?.state === "failed" || email?.state === "unknown";
+  // While the server still tries an address, only one that made trouble may be wrong.
+  const correctable = unsent || email?.state === "accepted" || !!email?.problem;
+  return {
+    // An address that was refused stays refused, and what was accepted is not sent twice.
+    again: open && canSend && pending && unsent && email.problem !== "address",
+    mail:
+      open && canSend && !!email?.recipient && (state === "expired" || (pending && correctable)),
+    replace: open,
+    revoke: open && state !== "expired",
+  };
+}
 
 export function Invitations({ client, actor, workspace, operates, signedOut, recheck }: TeamProps) {
   const whileShown = useWhileShown();
@@ -76,8 +103,10 @@ export function Invitations({ client, actor, workspace, operates, signedOut, rec
   const unanswered = useRef<Attempt>(undefined);
   /** One operation for each email that failed, however often someone presses. */
   const resending = useRef({ email_id: "", operation_id: "" });
-  /** The question is over because what it was about is, and its button went too. */
-  const settled = useRef<"gone" | "renewed">(undefined);
+  /** What asked the question. It can be gone when the question is. */
+  const opener = useRef<Element>(null);
+  /** The question ended with a new link, which takes the keyboard. */
+  const renewed = useRef(false);
   const copyButton = useRef<HTMLButtonElement>(null);
 
   const list = useQuery({
@@ -107,6 +136,7 @@ export function Invitations({ client, actor, workspace, operates, signedOut, rec
   /** Send one change, and read what is there now before saying how it went. */
   async function send<T>(
     act: Failed["act"],
+    about: Invitation | undefined,
     doing: NonNullable<typeof pending>,
     request: () => Promise<Answer<T>>,
   ) {
@@ -125,12 +155,13 @@ export function Invitations({ client, actor, workspace, operates, signedOut, rec
     if (answer?.response.ok) return { data: answer.data };
     // Only the instance gives a reason. Something in front of it may have answered.
     const known = answer && answer.response.status < 500 ? answer.error?.error : undefined;
-    setFailed({ act, email: doing === "email", problem: known ?? "unknown" });
+    setFailed({ act, about, email: doing === "email", problem: known ?? "unknown" });
     return { problem: known ?? ("unknown" as const) };
   }
-  async function invite(wanted: Role, address?: string, replaces?: string) {
+  async function invite(wanted: Role, address?: string, earlier?: Invitation) {
     if (pending || !list.data) return;
     const { join_address } = list.data;
+    const replaces = earlier?.invitation_id;
     const last = unanswered.current;
     // A repeated question has the same answer. Another question is a new one.
     if (last?.role !== wanted || last.replaces !== replaces || last.email !== address)
@@ -148,7 +179,8 @@ export function Invitations({ client, actor, workspace, operates, signedOut, rec
       params: { path },
     };
     const doing = address === undefined ? "link" : "email";
-    const { data, problem } = await send<Invitation>(replaces ? "replace" : "create", doing, () =>
+    const act = !earlier ? "create" : address === undefined ? "replace" : "mail";
+    const { data, problem } = await send<Invitation>(act, earlier, doing, () =>
       replaces
         ? client.POST("/api/workspaces/{workspace_id}/invitations/replace", {
             ...options,
@@ -170,13 +202,14 @@ export function Invitations({ client, actor, workspace, operates, signedOut, rec
     event.preventDefault();
     if ((await invite(chosen, email.trim())) === "invalid_email") emailField.current?.focus();
   }
-  async function sendAgain({ invitation_id, email: last }: Invitation) {
+  async function sendAgain(invitation: Invitation) {
+    const { invitation_id, email: last } = invitation;
     if (pending || !last) return;
     const { email_id } = last;
     if (resending.current.email_id !== email_id)
       resending.current = { email_id, operation_id: crypto.randomUUID() };
     const { operation_id } = resending.current;
-    await send("resend", "other", () =>
+    await send("again", invitation, "other", () =>
       client.POST("/api/workspaces/{workspace_id}/invitations/resend", {
         ...privateRequest,
         signal: AbortSignal.timeout(15000),
@@ -191,9 +224,9 @@ export function Invitations({ client, actor, workspace, operates, signedOut, rec
     const { invitation_id } = invitation;
     const problem =
       act !== "revoke"
-        ? await invite(invitation.role, address, invitation_id)
+        ? await invite(invitation.role, address, invitation)
         : (
-            await send(act, "other", () =>
+            await send(act, invitation, "other", () =>
               client.POST("/api/workspaces/{workspace_id}/invitations/revoke", {
                 ...privateRequest,
                 signal: AbortSignal.timeout(15000),
@@ -204,15 +237,26 @@ export function Invitations({ client, actor, workspace, operates, signedOut, rec
           ).problem;
     // They can ask again in the same place, or correct what they typed there.
     if (problem === "unknown" || problem === "invalid_email") return problem;
-    settled.current = act !== "revoke" && !problem ? "renewed" : "gone";
+    renewed.current = act !== "revoke" && !problem;
     setAsking(undefined);
   }
 
   const { data } = list;
   const invitations = data?.invitations ?? [];
-  // What the list says now decides whether the link on screen still works.
-  const fresh = made && invitations.find((i) => i.invitation_id === made.invitation.invitation_id);
-  const isOpen = made && (!fresh || fresh.state === "pending");
+  /** What is known now about an invitation that something here still shows. */
+  function latest(shown: Invitation): Latest {
+    const { invitation_id: id } = shown;
+    const listed = invitations.find((one) => one.invitation_id === id);
+    // One in neither list was made just now, and the list could not be read since.
+    return listed ?? (data?.replaced.includes(id) ? { ...shown, state: "replaced" } : shown);
+  }
+  /** Whether an open outcome is still open. What the list says since then settles it. */
+  function stands({ act, about, problem }: Failed) {
+    if (problem !== "unknown" || act === "create" || !about) return true;
+    const now = latest(about);
+    return offers(now, canSend)[act] && now.email?.email_id === about.email?.email_id;
+  }
+  const fresh = made && latest(made.invitation);
   const local = data && onlyThisComputer(data.join_address);
   const canSend = data?.email === "on";
   const roles = data?.roles ?? [];
@@ -257,11 +301,11 @@ export function Invitations({ client, actor, workspace, operates, signedOut, rec
                   </span>
                 </p>
               )}
-              {made && isOpen ? (
+              {made && fresh?.state === "pending" ? (
                 <NewLink
                   key={made.invitation.invitation_id}
                   {...made}
-                  delivery={describeEmail(fresh ?? made.invitation, canSend)}
+                  delivery={describeEmail(fresh, canSend)}
                   copyButton={copyButton}
                   leave={() => heading.current?.focus()}
                   done={() => setMade(undefined)}
@@ -353,7 +397,8 @@ export function Invitations({ client, actor, workspace, operates, signedOut, rec
                       leave={() => heading.current?.focus()}
                       sendAgain={() => void sendAgain(invitation)}
                       ask={(act) => {
-                        settled.current = undefined;
+                        opener.current = document.activeElement;
+                        renewed.current = false;
                         setFailed(undefined);
                         setAsking({ act, invitation });
                       }}
@@ -392,14 +437,14 @@ export function Invitations({ client, actor, workspace, operates, signedOut, rec
           </div>
         )}
         <div role="status">
-          {fresh && !isOpen && (
+          {fresh && fresh.state !== "pending" && (
             <p className="border-t border-hair py-3 text-pretty wrap-anywhere text-text-2">
-              {made?.invitation.email ? "Your invitation" : "Your new link"}: {describe(fresh)}
+              {made.invitation.email ? "Your invitation" : "Your new link"}: {describe(fresh)}
             </p>
           )}
         </div>
         <div role="alert">
-          {failed && !asking && failed.problem !== "invalid_email" && (
+          {failed && !asking && failed.problem !== "invalid_email" && stands(failed) && (
             <p className="border-t border-hair py-3 text-pretty text-destructive">
               {refusal(failed)}
             </p>
@@ -415,14 +460,17 @@ export function Invitations({ client, actor, workspace, operates, signedOut, rec
         {asking && (
           <AlertDialogContent
             finalFocus={() => {
-              if (!settled.current) return true;
-              if (settled.current === "gone") return heading.current;
               // The new link can appear in the same moment, and then takes the keyboard.
-              return copyButton.current ?? false;
+              if (renewed.current) return copyButton.current ?? false;
+              return opener.current?.isConnected
+                ? (opener.current as HTMLElement)
+                : heading.current;
             }}
           >
             <Question
               {...asking}
+              now={latest(asking.invitation)}
+              canSend={canSend}
               pending={!!pending}
               failed={failed}
               confirm={confirm}
@@ -436,19 +484,55 @@ export function Invitations({ client, actor, workspace, operates, signedOut, rec
 }
 
 const questions = {
-  replace: { title: "Make a new link?", confirm: "Make new link", doing: "Creating…" },
-  mail: { title: "Send a new invitation?", confirm: "Send email", doing: "Sending…" },
-  revoke: { title: "Revoke this invitation?", confirm: "Revoke", doing: "Revoking…" },
+  replace: {
+    ...{ title: "Make a new link?", confirm: "Make new link", doing: "Creating…" },
+    over: "You can’t make a new link from this one",
+  },
+  mail: {
+    ...{ title: "Send a new invitation?", confirm: "Send email", doing: "Sending…" },
+    over: "You can’t send this one anew",
+  },
+  revoke: {
+    ...{ title: "Revoke this invitation?", confirm: "Revoke", doing: "Revoking…" },
+    over: "There is nothing left to revoke",
+  },
 };
+
+/** What someone loses who has a link of this invitation already. */
+function ends({ state, email }: Latest) {
+  if (state === "expired") return "The earlier link has expired.";
+  if (!email?.recipient) return "The earlier link stops working at once.";
+  const { recipient, state: last, earlier } = email;
+  if (earlier === "unknown" || last === "unknown" || last === "sending")
+    return `An email to ${recipient} may have arrived. Its link stops working at once, like any you copied.`;
+  if (earlier || last === "accepted")
+    return `The mail server accepted an email to ${recipient}. Its link stops working at once, like any you copied.`;
+  if (last === "queued")
+    return `The email to ${recipient} won’t be sent, and a link you copied stops working at once.`;
+  return `No email was sent to ${recipient}. A link you copied stops working at once.`;
+}
+
+/** Why a question has no answer any more. */
+function over(now: Latest, canSend: boolean) {
+  if (now.state !== "pending") return `${describe(now)}.`;
+  if (!now.manageable) return "Your access changed.";
+  if (!canSend)
+    return "This instance doesn’t send email now. Make a new link and send it yourself.";
+  return "Its email changed since you asked. Check the list.";
+}
 
 /** Asks before a link that someone may already have stops working. */
 function Question({
   act,
   invitation,
+  now,
+  canSend,
   pending,
   failed,
   confirm,
 }: Asking & {
+  now: Latest;
+  canSend: boolean;
   pending: boolean;
   failed: Failed | undefined;
   confirm: (address?: string) => Promise<Problem | undefined>;
@@ -461,13 +545,29 @@ function Question({
     const problem = await confirm(act === "mail" ? address.trim() : undefined);
     if (problem === "invalid_email") field.current?.focus();
   }
+  // Whoever made a new one without hearing of it repeats that here, and gets its link.
+  const repeats = failed?.problem === "unknown" && act !== "revoke";
+  if (!pending && !repeats && !offers(now, canSend)[act])
+    return (
+      <>
+        <AlertDialogTitle>{question.over}</AlertDialogTitle>
+        <AlertDialogDescription role="alert">{over(now, canSend)}</AlertDialogDescription>
+        <AlertDialogCancel
+          ref={continueHere}
+          render={<Button variant="outline" className="mt-2 self-end max-sm:h-11 max-sm:w-full" />}
+        >
+          Close
+        </AlertDialogCancel>
+      </>
+    );
   return (
     <form noValidate className="contents" onSubmit={(event) => void submit(event)}>
       <AlertDialogTitle>{question.title}</AlertDialogTitle>
-      <AlertDialogDescription>
+      <AlertDialogDescription className="wrap-anywhere">
+        {ends(now)}{" "}
         {act === "revoke"
-          ? "Its link stops working at once. Nobody who joined loses access."
-          : `The earlier link stops working. The new one also invites ${withArticle(invitation.role)} and works for 7 days.`}
+          ? "Nobody who joined loses access."
+          : `The new link also invites ${withArticle(invitation.role)} and works for 7 days.`}
       </AlertDialogDescription>
       {act === "mail" && (
         <EmailField
@@ -565,14 +665,15 @@ function refusal({ act, email, problem }: Failed) {
   if (problem === "access_changed")
     return "This invitation was used or changed since you saw it. Check the list.";
   if (act === "revoke") return "Could not confirm that the invitation was revoked. Try again.";
-  return email || act === "resend"
+  return email || act === "again"
     ? "Could not confirm the email. Try again. It won’t be sent twice."
     : "Could not confirm the new link. Try again. It won’t be made twice.";
 }
 
-function describe({ state, accepted_by, invited_by, expires_at }: Invitation) {
+function describe({ state, accepted_by, invited_by, expires_at }: Latest) {
   if (state === "accepted") return `Accepted by ${accepted_by ?? "someone"}`;
   if (state === "revoked") return "Revoked";
+  if (state === "replaced") return "Replaced by a newer invitation";
   if (state === "expired") return "Expired";
   if (state === "suspended")
     return `Doesn’t work, because ${invited_by} can’t invite this role now`;
@@ -582,16 +683,27 @@ function describe({ state, accepted_by, invited_by, expires_at }: Invitation) {
 type Delivery = { text: string; trouble?: boolean };
 const waits = { busy: "The mail server is busy.", unreachable: "Couldn’t reach the mail server." };
 const failures = {
-  address: "Not sent. The mail server refused this address.",
-  refused: "Not sent. The mail server refused the message.",
+  address: "The mail server refused this address.",
+  refused: "The mail server refused the message.",
   settings:
-    "Not sent. The mail server refused this instance. Whoever runs it has to check its mail settings.",
-  busy: "Not sent. The mail server stayed busy.",
-  unreachable: "Not sent. Couldn’t reach the mail server.",
+    "The mail server refused this instance. Whoever runs it has to check its mail settings.",
+  busy: "The mail server stayed busy.",
+  unreachable: "Couldn’t reach the mail server.",
+};
+const earlierOnes = {
+  accepted: "The mail server accepted an earlier one, and its link works.",
+  unknown: "An earlier one may have arrived, and its link works.",
 };
 
-/** What is known about the email of an invitation that still works. */
-function describeEmail({ state, email }: Invitation, canSend: boolean): Delivery | undefined {
+/** What is known about the emails of an invitation that still works, the last one first. */
+function describeEmail(invitation: Latest, canSend: boolean): Delivery | undefined {
+  const last = describeLast(invitation, canSend);
+  const earlier = invitation.email?.earlier;
+  if (!last || !earlier) return last;
+  return { ...last, text: `${last.text} ${earlierOnes[earlier]}` };
+}
+
+function describeLast({ state, email }: Latest, canSend: boolean): Delivery | undefined {
   if (state !== "pending" || !email) return undefined;
   const { problem, next_attempt } = email;
   switch (email.state) {
@@ -600,7 +712,7 @@ function describeEmail({ state, email }: Invitation, canSend: boolean): Delivery
         return { text: "Not sent yet. This instance doesn’t send email now.", trouble: true };
       if (next_attempt && (problem === "busy" || problem === "unreachable"))
         return { text: `${waits[problem]} Trying again at ${time(next_attempt)}.`, trouble: true };
-      return { text: "Waiting to be sent" };
+      return { text: "Waiting to be sent." };
     case "sending":
       return { text: "Sending…" };
     case "accepted":
@@ -613,7 +725,10 @@ function describeEmail({ state, email }: Invitation, canSend: boolean): Delivery
         trouble: true,
       };
     case "failed":
-      return { text: failures[problem ?? "unreachable"], trouble: true };
+      return {
+        text: `${email.earlier ? "The last email wasn’t sent." : "Not sent."} ${failures[problem ?? "unreachable"]}`,
+        trouble: true,
+      };
     case "dropped":
       return undefined;
   }
@@ -703,9 +818,8 @@ function NewLink({
           <p className="font-medium wrap-anywhere">
             Invitation for {email.recipient ?? withArticle(role)}
           </p>
-          <p role="status" className="text-pretty text-text-2">
-            {delivery && <DeliveryText {...delivery} />}
-          </p>
+          {/* The row below announces it. */}
+          <p className="text-pretty text-text-2">{delivery && <DeliveryText {...delivery} />}</p>
         </div>
       )}
       <label className="flex flex-col gap-1.5 font-medium">
@@ -781,7 +895,7 @@ function Row({
   sendAgain: () => void;
   ask: (act: Asking["act"]) => void;
 }) {
-  const { role, invited_by, created_at, state, manageable, email } = invitation;
+  const { role, invited_by, created_at, state, email } = invitation;
   const recipient = email?.recipient;
   const label = `${roleNames[role]} invitation ${recipient ? `for ${recipient} ` : ""}by ${invited_by} from ${day(created_at)}`;
   const row = useRef<HTMLLIElement>(null);
@@ -792,11 +906,8 @@ function Row({
     disabled: locked,
     leave: () => text.current?.focus(),
   };
-  // An address that was refused stays refused, and what was accepted is not sent twice.
-  const failed = email?.state === "failed" || email?.state === "unknown";
-  const again = failed && email.problem !== "address" && state === "pending";
-  const renews = recipient && (state === "expired" || (state === "pending" && delivery && !again));
-  const settled = email?.state === "accepted" || email?.state === "failed" || state === "expired";
+  const can = offers(invitation, canSend);
+  const mail = state === "expired" || email?.state === "accepted" ? "New email" : "Change address";
   return (
     <li ref={row} className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2 py-2.5">
       <div ref={text} tabIndex={-1} className="min-w-0 flex-1 basis-56 outline-none">
@@ -806,27 +917,29 @@ function Row({
             {recipient && `${roleNames[role]}, `}invited by {invited_by}
           </span>
         </p>
-        {delivery && (
-          <p className="text-xs text-pretty wrap-anywhere text-text-2">
-            <DeliveryText {...delivery} />
+        {email && (
+          // It stays while the text changes, so that each change is announced, with its name.
+          <p role="status" className="text-xs text-pretty wrap-anywhere text-text-2">
+            {delivery && (
+              <>
+                <span className="sr-only">Email to {recipient}: </span>
+                <DeliveryText {...delivery} />
+              </>
+            )}
           </p>
         )}
         <p className="text-xs text-pretty wrap-anywhere text-text-2">{describe(invitation)}</p>
       </div>
-      {manageable && (
+      {can.replace && (
         <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
-          {canSend && again && (
+          {can.again && (
             <RowButton {...button} aria-label={`Send again: ${label}`} onClick={sendAgain}>
               Send again
             </RowButton>
           )}
-          {canSend && renews && settled && (
-            <RowButton
-              {...button}
-              aria-label={`${email.problem === "address" ? "Change address" : "New email"}: ${label}`}
-              onClick={() => ask("mail")}
-            >
-              {email.problem === "address" ? "Change address" : "New email"}
+          {can.mail && (
+            <RowButton {...button} aria-label={`${mail}: ${label}`} onClick={() => ask("mail")}>
+              {mail}
             </RowButton>
           )}
           <RowButton
@@ -836,7 +949,7 @@ function Row({
           >
             New link
           </RowButton>
-          {state !== "expired" && (
+          {can.revoke && (
             <RowButton
               {...button}
               variant="ghost"

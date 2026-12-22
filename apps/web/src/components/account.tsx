@@ -99,7 +99,7 @@ export function SignIn({
         setFailure("Too many attempts. Wait a minute and try again.");
       } else throw new Error();
     } catch {
-      setFailure("Could not confirm sign-in. Select Retry to check this instance.");
+      setFailure("Could not confirm that you signed in. Try again.");
     } finally {
       setPending(false);
     }
@@ -123,7 +123,7 @@ export function SignIn({
             spellCheck={false}
             required
             readOnly={pending}
-            className="surface-field h-11 min-w-0 rounded-lg px-2.5 text-base font-normal outline-offset-1 focus-visible:outline-2 sm:h-9 sm:text-sm"
+            className="surface-field h-11 min-w-0 rounded-lg px-2.5 font-normal outline-offset-1 focus-visible:outline-2 sm:h-9"
           />
         </label>
       ))}

@@ -61,7 +61,11 @@ struct Claimed {
 /// Work until the server stops. Whatever is unfinished then is still known afterwards.
 pub(crate) async fn run(database: Database) {
     while database.starting() {
-        sleep(Duration::from_millis(100)).await;
+        tokio::select! {
+            () = sleep(Duration::from_millis(100)) => {}
+            // Nothing was sent, and the database may take long.
+            () = database.live.stopped() => return,
+        }
     }
     let outbox = database.outbox.clone();
     let server = match &outbox.setting {

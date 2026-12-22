@@ -2799,6 +2799,13 @@
           }
         }
       },
+      "EarlierEmail": {
+        "type": "string",
+        "enum": [
+          "accepted",
+          "unknown"
+        ]
+      },
       "EditBlock": {
         "type": "object",
         "required": [
@@ -3511,6 +3518,17 @@
           "state"
         ],
         "properties": {
+          "earlier": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EarlierEmail",
+                "description": "What is known of the emails before this one that may have arrived. Their links work\nfor as long as the invitation does."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "email_id": {
             "type": "string"
           },
@@ -3613,7 +3631,8 @@
           "join_address",
           "email",
           "roles",
-          "invitations"
+          "invitations",
+          "replaced"
         ],
         "properties": {
           "email": {
@@ -3630,6 +3649,13 @@
             "type": "string",
             "description": "Where people open a link. The client adds the instance and the secret after `#`."
           },
+          "replaced": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The IDs of those that were replaced in the last week, for a page that still shows one."
+          },
           "roles": {
             "type": "array",
             "items": {
@@ -3644,10 +3670,15 @@
         "required": [
           "instance_id",
           "secret",
+          "form",
           "username",
           "password"
         ],
         "properties": {
+          "form": {
+            "type": "string",
+            "description": "128 random bits in lowercase hexadecimal, drawn by the client for this one form and\nrepeated when it is sent again. Only with them does a used link answer that form."
+          },
           "instance_id": {
             "type": "string"
           },

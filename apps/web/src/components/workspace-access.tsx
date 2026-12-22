@@ -477,7 +477,7 @@ function CreateWorkspace({
           readOnly={pending}
           aria-invalid={error === "name"}
           aria-describedby="workspace-hint"
-          className="surface-field h-11 min-w-0 rounded-lg px-2.5 text-base font-normal outline-offset-1 focus-visible:outline-2 sm:h-9 sm:text-sm"
+          className="surface-field h-11 min-w-0 rounded-lg px-2.5 font-normal outline-offset-1 focus-visible:outline-2 sm:h-9"
         />
       </label>
       <p id="workspace-hint" className="-mt-2 text-sm text-text-2">

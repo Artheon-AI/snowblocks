@@ -363,7 +363,7 @@ export function SearchWindow({
             choose(undefined);
           }}
           placeholder={"Search " + current.name}
-          className="h-full min-w-0 flex-1 text-base outline-none placeholder:text-text-3 max-sm:text-[1rem]"
+          className="h-full min-w-0 flex-1 text-base outline-none placeholder:text-text-3"
           onKeyDown={keydown}
         />
         <button

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -8,7 +9,15 @@ import type { Browser, Page } from "playwright";
 
 import { invitee, inviter, visitors } from "./invitations.mts";
 import { mailAccount, readMessage, startMailServer, type MailServer } from "./mail-server.mts";
-import { launch, servers, stop, workspacePassword, type Hosting } from "./support.mts";
+import {
+  binary,
+  freePort,
+  launch,
+  servers,
+  stop,
+  workspacePassword,
+  type Hosting,
+} from "./support.mts";
 import { capture } from "./station.mts";
 import { expect, fits, seedTeam, signIn } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
@@ -21,6 +30,7 @@ type Email = {
   state: string;
   problem: string | null;
   next_attempt: string | null;
+  earlier: string | null;
 };
 type Invitation = { invitation_id: string; state: string; role: string; email: Email | null };
 
@@ -122,10 +132,14 @@ async function mailing(
       logs.push(running.logs);
       return running;
     },
-    /** Do not wait for the pause after a failure, or for a server that died. */
-    hurry: () =>
+    /**
+     * Do not wait for the pause after a failure, or for a server that died. A server looks
+     * by itself after a while, and at once when it is told that there is something.
+     */
+    hurry: (tell = true) =>
       database.sql(`UPDATE invitation_emails SET due_at = now() WHERE state = 'queued';
-        UPDATE invitation_emails SET claimed_until = now() WHERE claimed_until IS NOT NULL`),
+        UPDATE invitation_emails SET claimed_until = now() WHERE claimed_until IS NOT NULL;
+        ${tell ? "NOTIFY snowblocks, 'email'" : ""}`),
     /** Nothing more arrives, although the server had the time. */
     async quiet(count: number) {
       await delay(500);
@@ -457,6 +471,11 @@ export async function checkMailRefusals(database: Postgres) {
     const { email } = await owner.reaches(await invite(), "failed");
     assert.deepEqual([email?.problem, email?.next_attempt], [problem, null], answer);
   }
+  // Someone at the mail server may have read what it refused. That link opens nothing.
+  const dead = async (message: { data: string } | undefined) =>
+    expect(await preview(linkOf(message!)), 404, refused("invitation_unknown"));
+  assert.equal(post.given.length, 1);
+  await dead(post.given[0]);
   place.hurry();
   await place.quiet(0);
   // These pass. Nobody has to do anything, and one message arrives in the end.
@@ -485,9 +504,11 @@ export async function checkMailRefusals(database: Postgres) {
     assert.deepEqual([email?.state, email?.problem], ["queued", problem], `${step} ${answer}`);
     const pause = Date.parse(email!.next_attempt!) - Date.now();
     assert(pause > 50_000 && pause <= 60_000, `It waits for ${pause} ms`);
+    if (step === "content") await dead(post.given.at(-1));
     place.hurry();
     await owner.reaches(invited, "accepted");
     assert.equal(taken.length, count + 1);
+    await expect(await preview(linkOf(taken.at(-1)!)), 200);
   }
   // It gives up in the end, after pauses that grow.
   post.plan("rcpt", ...Array.from({ length: 5 }, () => "450 4.2.0 Later" as const));
@@ -522,11 +543,19 @@ export async function checkMailRefusals(database: Postgres) {
     place.hurry();
     const arrived = answer === "vanish" ? 1 : 0;
     await place.quiet(count + arrived);
+    const [first] = post.given.slice(-1);
+    await expect(await preview(linkOf(first!)), 200);
     const again = (await owner.all()).invitations.find(
       (i) => i.invitation_id === invited.invitation_id,
     )!;
+    // What becomes of the next one changes nothing about that, and managers hear of both.
+    post.plan("rcpt", "550 5.1.1 No such user");
     await expect(await owner.again(again), 200);
-    await owner.reaches(invited, "accepted");
+    const both = await owner.reaches(invited, "failed");
+    assert.deepEqual([again.email?.earlier, both.email?.earlier], [null, "unknown"]);
+    await expect(await preview(linkOf(first!)), 200);
+    await expect(await owner.again(both), 200);
+    assert.equal((await owner.reaches(invited, "accepted")).email?.earlier, "unknown");
     assert.equal(taken.length, count + arrived + 1);
     const links = taken.slice(count).map(linkOf);
     assert.equal(new Set(links).size, links.length);
@@ -590,11 +619,9 @@ export async function checkMailStalls(a: Postgres, b: Postgres) {
   await after.finish([], ["next@example.com"]);
 }
 
-/** The server dies at each point, and what it was doing is known afterwards. */
-export async function checkMailCrashes(database: Postgres) {
+/** An instance whose server dies while it sends. */
+async function crashing(database: Postgres) {
   const place = await mailing(database, "crashes");
-  const { post, owner, preview, join } = place;
-  const { taken } = post;
   let sent = 0;
   const address = () => `crash${++sent}@example.com`;
   const row = (invitation: Invitation) =>
@@ -611,10 +638,26 @@ export async function checkMailCrashes(database: Postgres) {
       )
         return;
   };
-  const die = async () => {
-    place.server().kill();
-    await gone();
+  return {
+    ...{ ...place, address, row },
+    die: async () => {
+      place.server().kill();
+      await gone();
+    },
+    /** End as every check does, with the addresses that were used. */
+    finish: (secrets: string[] = []) =>
+      place.finish(
+        secrets,
+        Array.from({ length: sent }, (_, i) => `crash${i + 1}@example.com`),
+      ),
   };
+}
+
+/** The server dies before the message is handed over, and the next one sends it. */
+export async function checkMailCrashes(database: Postgres) {
+  const place = await crashing(database);
+  const { post, owner, address, row, die } = place;
+  const { taken } = post;
 
   // While it is saved: there is an invitation with its email, or neither of them. The
   // sender hears nothing, asks again, and one message leaves.
@@ -654,12 +697,22 @@ export async function checkMailCrashes(database: Postgres) {
     // Nobody takes it from a server that may still be alive.
     await owner.reaches(invited, "sending");
     await place.quiet(count);
-    place.hurry();
+    // Once the next server finds it by itself.
+    place.hurry(step !== "connect");
     await owner.reaches(invited, "accepted", 15);
     assert.equal(taken.length, count + 1);
     assert.equal(row(invited), "accepted 2");
   }
-  // From then on nobody knows, whether the mail server has it or not.
+  await place.finish([request.secret]);
+}
+
+/** The server dies or stops later, and what became of the message is known afterwards. */
+export async function checkMailHandovers(database: Postgres) {
+  const place = await crashing(database);
+  const { post, owner, preview, join, address, row, die } = place;
+  const { taken } = post;
+
+  // Once it is handed over nobody knows, whether the mail server has it or not.
   for (const step of ["data", "content"] as const) {
     const count: number = taken.length;
     const { arrived, release } = post.hold(step);
@@ -711,6 +764,12 @@ export async function checkMailCrashes(database: Postgres) {
   await place.restart();
   place.hurry();
   assert.equal((await owner.reaches(doomed, "failed", 15)).email?.problem, "unreachable");
+  // However an attempt ended, its link is gone unless its message may have left.
+  assert.equal(
+    database.sql(`SELECT string_agg(DISTINCT state, ' ' ORDER BY state) FROM invitation_emails
+      WHERE invitation_behind(secret_hash) IS NOT NULL`),
+    "handed_over",
+  );
 
   // One that is told to stop does not wait for a mail server, and leaves nothing unsure
   // that it can put back.
@@ -745,10 +804,7 @@ export async function checkMailCrashes(database: Postgres) {
   await place.server().stop();
   await place.restart();
   await owner.reaches(waiting, "accepted");
-  await place.finish(
-    [request.secret],
-    Array.from({ length: sent }, (_, i) => `crash${i + 1}@example.com`),
-  );
+  await place.finish();
 }
 
 /** An invitation ends while its message waits or leaves, and two servers share the work. */
@@ -859,6 +915,36 @@ export async function checkMailRaces(database: Postgres) {
     "0",
   );
 
+  // The answer comes so late that a manager was told nobody knows, and asks again in the
+  // same moment. Only the newer one is tried from then on.
+  database.sql(`CREATE FUNCTION hold() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN PERFORM pg_sleep(0.6); RETURN NULL; END $$;
+    CREATE TRIGGER hold AFTER INSERT ON invitation_emails
+    FOR EACH ROW EXECUTE FUNCTION hold()`);
+  const late = post.hold("content");
+  post.plan("content", "451 4.3.0 Later");
+  const { invitation: overtaken } = await invite();
+  await late.arrived;
+  place.hurry();
+  const lost = await owner.reaches(overtaken, "unknown");
+  const before = taken.length;
+  const asked = owner.again(lost);
+  await post.until(
+    () => database.sql("SELECT 1 FROM pg_stat_activity WHERE wait_event = 'PgSleep'") === "1",
+    "the newer request",
+  );
+  late.release();
+  await expect(await asked, 200);
+  database.sql("DROP FUNCTION hold CASCADE");
+  await owner.reaches(overtaken, "accepted");
+  const states = () =>
+    database.sql(`SELECT string_agg(state, ' ' ORDER BY turn) FROM invitation_emails
+      WHERE invitation_id = '${overtaken.invitation_id}'`);
+  await post.until(() => !states().includes("handed_over"), "the late answer");
+  place.hurry();
+  await place.quiet(before + 1);
+  assert.equal(states(), "failed accepted");
+
   // Two servers on one database, and whatever is there to send leaves once.
   const peer = await launch(database, 0, undefined, 5173, place.settings);
   await ready(peer, post);
@@ -915,6 +1001,7 @@ export async function checkMailSetup(database: Postgres) {
     [senderless, "SNOWBLOCKS_SMTP_FROM is missing"],
     [nameless, "belong together"],
     [{ ...settings, SNOWBLOCKS_SMTP_HOST: "smtp://mail.test" }, "without a port or scheme"],
+    [{ ...settings, SNOWBLOCKS_SMTP_HOST: "localhost:587" }, "without a port or scheme"],
     [{ ...settings, SNOWBLOCKS_SMTP_HOST: "mail.example.test" }, "a mail server on this computer"],
     [{ ...settings, SNOWBLOCKS_SMTP_PORT: "0" }, "SNOWBLOCKS_SMTP_PORT must be"],
     [{ ...settings, SNOWBLOCKS_SMTP_TLS: "maybe" }, "SNOWBLOCKS_SMTP_TLS must be"],
@@ -941,6 +1028,12 @@ export async function checkMailSetup(database: Postgres) {
   await start(settings, "on", "The mail server is ready");
   await expect(await owner.again(refusedMail), 200);
   assert.equal((await owner.reaches(refusedMail, "accepted")).state, "pending");
+
+  // An IPv6 address has colons and no port. Nothing listens there.
+  await start(
+    { ...settings, SNOWBLOCKS_SMTP_HOST: "::1" },
+    ...(["on", 'problem="unreachable"'] as const),
+  );
 
   // Certificates count, whichever way the connection gets encrypted.
   const servers = [];
@@ -984,6 +1077,37 @@ export async function checkMailSetup(database: Postgres) {
       assert(!said.includes(secret), "A log has a setting");
   for (const server of servers) await server.close();
   await place.finish([], ["later@example.com"]);
+  await stopsWhileStarting(database);
+}
+
+/** A server that is still waiting for its database stops when it is told to. */
+async function stopsWhileStarting(database: Postgres) {
+  const [pid] = readFileSync(path.join(database.socket, "data/postmaster.pid"), "utf8").split("\n");
+  const port = await freePort();
+  // It lets everyone connect and answers nobody.
+  process.kill(Number(pid), "SIGSTOP");
+  const child = spawn(binary, [], {
+    env: {
+      ...{ PATH: process.env.PATH, SNOWBLOCKS_DATABASE_SOCKET: database.socket },
+      ...{ SNOWBLOCKS_HOST: "127.0.0.1", SNOWBLOCKS_PORT: String(port) },
+    },
+    stdio: "ignore",
+  });
+  servers.add(child);
+  try {
+    let status = "";
+    for (let i = 0; status !== "starting" && i < 100; i++) {
+      await delay(50);
+      const answer = await fetch(`http://127.0.0.1:${port}/api/readiness`).catch(() => undefined);
+      status = answer ? ((await answer.json()) as { status: string }).status : "";
+    }
+    assert.equal(status, "starting");
+    const started = performance.now();
+    await stop(child);
+    assert(performance.now() - started < 3000, "It waited for the database before it stopped");
+  } finally {
+    process.kill(Number(pid), "SIGCONT");
+  }
 }
 
 /** A copy of the database does not send what was sent since, once the guide was followed. */
@@ -1163,6 +1287,24 @@ export async function browserMail(database: Postgres, browser: Browser) {
   await post.close();
 }
 
+/** What a screen reader would say by itself from now on: each region that changed, whole. */
+async function announced(page: Page) {
+  await page.evaluate(() => {
+    const said: string[] = [];
+    Object.assign(window, { said });
+    new MutationObserver((changes) => {
+      const regions = new Set(
+        changes.map(({ target }) =>
+          (target instanceof Element ? target : target.parentElement)?.closest("[role=status]"),
+        ),
+      );
+      // A region that is new with its text is not a change of it.
+      for (const region of regions) if (region?.textContent) said.push(region.textContent);
+    }).observe(document.body, { ...{ childList: true, subtree: true, characterData: true } });
+  });
+  return () => page.evaluate(() => (window as unknown as { said: string[] }).said);
+}
+
 /** What managers read about each delivery, and the one thing they do next. */
 export async function browserMailTrouble(database: Postgres, browser: Browser) {
   const post = await startMailServer();
@@ -1214,6 +1356,7 @@ export async function browserMailTrouble(database: Postgres, browser: Browser) {
   assert.equal(await dev.item("erni@example.com").count(), 0);
 
   // Two managers want to send the same one again, and the answer to the first is lost.
+  const heard = await announced(alex.page);
   post.plan("mail", "550 5.7.1 Not from you");
   await owner.invite("frank@example.com");
   const again = [alex, dev].map(({ item }) =>
@@ -1233,20 +1376,31 @@ export async function browserMailTrouble(database: Postgres, browser: Browser) {
   await alex.page.route(
     "**/invitations/resend",
     async (route) => {
+      assert.equal((await route.fetch()).status(), 200);
+      await alex.item("frank@example.com").getByText("Accepted by the mail server.").waitFor();
       await route.abort();
     },
     { times: 1 },
   );
-  await again[0]!.press("Enter");
-  await alex.says("Could not confirm the email. Try again. It won’t be sent twice.");
+  // It was sent and nobody heard. The list settles that, so there is nothing to try again.
+  const settled = alex.page.waitForResponse("**/invitations");
   await again[0]!.press("Enter");
   await alex.item("frank@example.com").getByText("Accepted by the mail server.").waitFor();
+  await settled;
+  await alex.button("Create link").and(alex.page.locator(":not([aria-disabled=true])")).waitFor();
+  assert.equal(await alex.page.getByText(/Try again/).count(), 0);
   const focused = () => alex.page.evaluate(() => document.activeElement?.textContent ?? "");
   assert.match(await focused(), /^frank@example\.com/);
   release();
   await dev.says("This invitation was used or changed since you saw it. Check the list.");
   await delay(300);
   assert.equal(post.taken.length, count + 1);
+
+  // Each step was announced once, with whose email it is and nothing else of the list.
+  const steps = (await heard()).filter((text) => text.includes("frank@example.com"));
+  assert.match(steps.at(-1)!, /^Email to frank@example\.com: Accepted by the mail server\./);
+  assert.equal(steps.length, new Set(steps).size, steps.join("\n"));
+  assert(steps.every((text) => !text.includes("erin@") && !text.includes("Works until")));
 
   // The rest of what can be known.
   post.plan("content", "vanish");
@@ -1255,9 +1409,25 @@ export async function browserMailTrouble(database: Postgres, browser: Browser) {
     .item("gail@example.com")
     .getByText(/The connection broke while sending/)
     .waitFor();
-  await alex
-    .item("gail@example.com")
-    .getByRole("button", { name: /^Send again/ })
+  // The next one is refused. The one before it may still have arrived, and every message
+  // about it says so.
+  post.plan("rcpt", "550 5.1.1 No such user");
+  const gail = alex.item("gail@example.com");
+  await gail.getByRole("button", { name: /^Send again/ }).press("Enter");
+  await gail
+    .getByText(
+      "The last email wasn’t sent. The mail server refused this address. An earlier one may",
+    )
+    .waitFor();
+  await gail.getByRole("button", { name: /^Change address/ }).press("Enter");
+  const ending = alex.page.getByRole("alertdialog");
+  await ending.getByText("An email to gail@example.com may have arrived. Its link stops").waitFor();
+  await capture(alex.page, "mail-ends");
+  await alex.button("Cancel").press("Enter");
+  await ending.waitFor({ state: "hidden" });
+  await gail
+    .getByRole("button", { name: /^Change address/ })
+    .and(alex.page.locator(":focus"))
     .waitFor();
   post.plan("rcpt", "450 4.2.0 Later");
   const waiting = await owner.invite("hugo@example.com");
@@ -1265,7 +1435,6 @@ export async function browserMailTrouble(database: Postgres, browser: Browser) {
     .item("hugo@example.com")
     .getByText(/The mail server is busy\. Trying again at/)
     .waitFor();
-  assert.equal(await alex.item("hugo@example.com").getByRole("button").count(), 2);
   await owner.reaches(waiting, "queued");
   await alex.page.getByRole("list", { name: "Invitations" }).scrollIntoViewIfNeeded();
   await capture(alex.page, "mail-states");
@@ -1273,6 +1442,40 @@ export async function browserMailTrouble(database: Postgres, browser: Browser) {
   await capture(alex.page, "mail-states-dark");
   await alex.page.emulateMedia({ colorScheme: "light" });
   await fits(alex.page);
+  await touchable(dev.page, "mail-states-320-dark");
+  // The address has a mistake, and nobody has to wait until the server gives up on it.
+  await alex
+    .item("hugo@example.com")
+    .getByRole("button", { name: /^Change address/ })
+    .press("Enter");
+  await ending.getByText("The email to hugo@example.com won’t be sent").waitFor();
+  await ending.getByLabel("Email address").fill("hugh@example.com");
+  const held = post.hold("content");
+  await alex.page.keyboard.press("Enter");
+  await ending.waitFor({ state: "hidden" });
+  await alex.says("Invitation for hugh@example.com");
+  await alex.item("hugh@example.com").getByText("Sending…").waitFor();
+  held.release();
+  await alex.item("hugh@example.com").getByText("Accepted by the mail server.").waitFor();
+  // The panel shows the same and does not say it again.
+  assert.deepEqual(
+    (await heard()).filter((text) => text.startsWith("Accepted")),
+    [],
+  );
+  // Another manager revokes it while the panel is open.
+  const hugh = (await owner.all()).invitations.find(
+    (i) => i.email?.recipient === "hugh@example.com",
+  )!;
+  await expect(await owner.revoke(hugh), 204);
+  await alex.says("Your invitation: Revoked");
+  assert.equal(await alex.button("Copy link").count(), 0);
+  assert.equal(await alex.item("hugo@example.com").count(), 0);
+  post.plan("rcpt", "450 4.2.0 Later");
+  await owner.invite("ivan@example.com");
+  await alex
+    .item("ivan@example.com")
+    .getByText(/Trying again at/)
+    .waitFor();
 
   // Mail is turned off. Links still work, and who can change it hears how.
   const restart = async (settings: Hosting) => {
@@ -1286,7 +1489,7 @@ export async function browserMailTrouble(database: Postgres, browser: Browser) {
   };
   await restart({});
   await alex.says(/This instance doesn’t send email\. Whoever runs it can turn that on/);
-  await alex.item("hugo@example.com").getByText("Not sent yet.").waitFor();
+  await alex.item("ivan@example.com").getByText("Not sent yet.").waitFor();
   assert.equal(await alex.page.getByLabel("Email address").count(), 0);
   assert.equal(await alex.button(/^(Send|New email|Change)/).count(), 0);
   await dev.page.getByLabel("Email address").waitFor({ state: "detached" });

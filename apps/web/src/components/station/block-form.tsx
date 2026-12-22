@@ -16,7 +16,7 @@ export function address(typed: string) {
 }
 
 export const field =
-  "surface-field h-11 min-w-0 rounded-lg px-2.5 text-[1rem] font-normal outline-offset-1 focus-visible:outline-2 aria-invalid:border-destructive sm:h-8 sm:text-sm";
+  "surface-field h-11 min-w-0 rounded-lg px-2.5 font-normal outline-offset-1 focus-visible:outline-2 aria-invalid:border-destructive sm:h-8";
 export const option =
   "grid h-11 cursor-pointer place-items-center rounded-lg text-icon hover:bg-(--wash-on) has-checked:bg-(--wash-press) has-checked:text-foreground has-focus-visible:outline-2 has-disabled:cursor-default sm:h-8 [&_svg]:size-4";
 const options =

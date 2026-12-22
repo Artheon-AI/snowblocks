@@ -465,8 +465,19 @@ function receivedBy(page: Page) {
   return async () => (await Promise.all(bodies)).join("\n");
 }
 
+/** Nothing is wider than the screen, and a phone does not zoom into a field on it. */
 export async function fits(page: Page) {
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  const small = await page.evaluate(() =>
+    window.innerWidth < 640
+      ? Array.from(document.querySelectorAll("input, textarea"))
+          .filter(
+            (field) => field.checkVisibility() && parseFloat(getComputedStyle(field).fontSize) < 16,
+          )
+          .map((field) => field.closest("label")?.textContent ?? field.outerHTML)
+      : [],
+  );
+  assert.deepEqual(small, [], "A phone zooms into these fields");
 }
 
 /** Controls a thumb has to hit, in the topmost window. */
@@ -644,11 +655,15 @@ export async function browserTeam(database: Postgres, browser: Browser) {
   await alex.role("cam").filter({ hasText: "Editor" }).waitFor();
   assert.equal(await nowViewer.count(), 0, "The message outlived the role");
   // The change is saved and the list cannot be read. The old list does not hide the result.
-  await alex.page.route("**/members", (route) => route.abort(), { times: 1 });
+  await alex.page.route("**/members", (route) => route.abort());
   await choose(alex, "cam", "Viewer");
   await nowViewer.waitFor();
   await alex.says("Could not check the team. This list may be out of date.");
+  // The page hears of the next change too, and cannot read the list then either.
+  const unread = alex.page.waitForEvent("requestfailed", (r) => r.url().endsWith("/members"));
   await setCam("editor");
+  await unread;
+  await alex.page.unroute("**/members");
   await alex.page.getByRole("button", { name: "Retry" }).tap();
   await alex.page.getByRole("button", { name: "Retry" }).waitFor({ state: "hidden" });
   assert.equal(await alex.role("cam").innerText(), "Editor");

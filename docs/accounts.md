@@ -1,0 +1,91 @@
+# Look after accounts
+
+Every Snowblocks instance has its own accounts. Someone with an account at two instances has two passwords, and what happens to one changes nothing about the other. [ADR 4](adr/0004-accounts-and-sign-in.md) says why it works like this.
+
+## Set it up
+
+People can do everything here without email. With it they can help themselves:
+
+1. Set up a mail server as in [Send email](../README.md#send-email), and `SNOWBLOCKS_PUBLIC_ORIGIN`, because links lead there.
+2. Add your own address under **Settings → You** and type the code that arrives. **Do this first if you are the only administrator.** Otherwise only the computer that runs Snowblocks gets you back in.
+3. Ask everyone else to do the same. **Settings → Snowblocks instance → Accounts** says who has a confirmed address. It never shows the address.
+
+An address counts only after its owner typed the code. That goes for the one that was entered at the first setup too.
+
+## After an update from an earlier version
+
+Everyone stays signed in, and every password, invitation and session works as before. Nobody has a confirmed address yet, so ask people to confirm one. The database moves forward by itself, and an earlier build refuses to start on it.
+
+## Someone forgot their password
+
+| Who | What to do |
+| --- | --- |
+| Anyone with a confirmed address | Select **Forgot your password?** on the sign-in page. The link works once, for an hour |
+| Anyone else | An instance administrator selects **Make link** beside their name under **Settings → Snowblocks instance**, in a browser, and gives them the link. It works once, for 24 hours |
+| An instance administrator without a confirmed address | [Recover it](../README.md#recover-administrator-access) on the computer that runs Snowblocks |
+
+Send a link only to the person it is for, in a way you already use with them. Call them if you are not sure that they asked: whoever has the link can set the password. A newer link ends the one before, and **Cancel link** ends it at once.
+
+The page says the same for every username, so it does not tell you that a name is wrong. If no email arrives, check that the person has a confirmed address, then look for **The mail server is ready** in the log. A new link can be asked for after five minutes, and at most ten times a day.
+
+## What ends which session
+
+| What happened | What ends |
+| --- | --- |
+| Someone changes their password | Every other session of theirs, in browsers and desktop apps, and every link to set a new one. The device they used stays signed in |
+| A new password is set with a link | Every session of theirs |
+| `just recover-admin` | Every session of that administrator |
+| An administrator makes or cancels a link | Nothing |
+
+A page that is open hears of it at once, and says that the session ended. A change that was not saved there yet is lost.
+
+## What an administrator can and cannot do
+
+An instance administrator can make and cancel a link for anyone who is not an administrator. They need their own password for making one. They cannot see or choose a password, see an address, or do any of this to another administrator.
+
+They could use a link they made. Nothing can prevent that, so it is never hidden. The person finds it under **Recent changes** in their settings, and gets an email if they confirmed an address. The Owner and Admins of their workspaces see beside their name for 30 days that a new password was set with a link, and from whom.
+
+The Owner and Admins of a workspace cannot do anything to an account. They can remove someone from the workspace.
+
+## You suspect that someone got in
+
+**One account.** Its owner changes the password under **Settings → You**. If they cannot sign in, make them a link. Either signs out whoever else is there. Then they check that the email address is still theirs, because a link goes there, and look at **Recent changes**. Removing an address sends a message to it. Check in each workspace whether invitations are open that nobody knows, and revoke them.
+
+**An administrator's account.** Do the same, with `just recover-admin` if necessary. Then cancel every link under **Accounts** that you did not make, and look at what was done with the account:
+
+```sql
+SELECT e.at, a.username, e.what, b.username AS by
+FROM account_events e
+JOIN accounts a ON a.id = e.account_id
+LEFT JOIN accounts b ON b.id = e.by
+ORDER BY e.at DESC LIMIT 100;
+```
+
+**The whole instance, or a copy of its database.** Someone who has the database can try to guess passwords from it, for as long as they like. It has no password, link, code or session in a form that works by itself.
+
+1. Close the way they got in.
+2. Stop Snowblocks and run the statements of step 3 in [Go back to a copy](restore.md). They sign out everyone and end every open link.
+3. If they had the files of the server too, replace the password of the mail server.
+4. Start Snowblocks. Set a new password for yourself first, then ask everyone to do so.
+
+## Limits
+
+These are counted in the database, so a restart forgets none of them.
+
+| What | How often |
+| --- | --- |
+| Signing in to one username | 6 failed attempts in a minute, whoever makes them |
+| Entering the current password when signed in | 6 failed attempts in a minute for that person |
+| Links by email for one account | One in 5 minutes, 10 in a day |
+| A code for an email address | 5 tries and 30 minutes for each. 3 codes in a minute, 10 in a day |
+| Links and codes that are not real | 30 in a minute for the whole instance |
+
+A stranger can therefore keep someone from signing in for as long as they keep trying the name, and can use up the links for a day. Sessions that are open go on working, and an administrator can still make a link. Put a limit by network address into your HTTPS proxy if that happens.
+
+## Try it with real email
+
+1. Set up the mail server and restart. The log says **The mail server is ready**.
+2. Under **Settings → You**, add your address. Type the code from the message.
+3. In another browser select **Forgot your password?** and enter your username. Open the link from the message and set a new password.
+4. The first browser says that its session ended. Sign in with the new password. A message says that your password changed.
+5. Open the link again. It says that it was already used.

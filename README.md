@@ -82,9 +82,9 @@ An instance at a loopback address works only on that computer, and Get started s
 
 ### Sign in and manage sessions
 
-Open the instance address in a browser and select **Sign in**. Use the username and password for that instance. Usernames are case-insensitive. Under **You → Active sessions**, check the device and local sign-in time. Select **Sign out** beside one session to end it on the server. To switch accounts, sign out **This device** first. Tabs on this origin share that session. An ended session requires signing in again. If the server is unreachable, restore the connection and select **Retry**.
+Open the instance address in a browser and select **Sign in**. Use the username and password for that instance. Usernames are case-insensitive. Change your password under **Settings → You**, which signs you out everywhere else. If you forgot it, select **Forgot your password?**. [Look after accounts](docs/accounts.md) explains how that works with and without email, what an administrator can do, and what to do if someone got in. Under **You → Active sessions**, check the device and local sign-in time. Select **Sign out** beside one session to end it on the server. To switch accounts, sign out **This device** first. Tabs on this origin share that session. An ended session requires signing in again. If the server is unreachable, restore the connection and select **Retry**.
 
-The local server accepts JSON requests to `POST /api/sign-in`, `POST /api/sessions` and `POST /api/sessions/revoke`. Use the same origin for the browser and API. Send the intended instance and account IDs for authenticated operations. The session list contains public IDs, never the cookie secret. Browser and device labels are estimates from the client. The server limits each username to six failed or pending checks in a rolling minute. Successful checks release their slots. After 60 failed or pending checks across the instance, each of the four password slots waits four seconds before checking another password. Sign-in also removes up to 64 expired sessions. These counters reset on server restart.
+The local server accepts JSON requests to `POST /api/sign-in`, `POST /api/sessions` and `POST /api/sessions/revoke`. Use the same origin for the browser and API. Send the intended instance and account IDs for authenticated operations. The session list contains public IDs, never the cookie secret. Browser and device labels are estimates from the client. The server limits each username to six failed or pending checks in a rolling minute. Successful checks release their slots. After 60 failed or pending checks across the instance, each of the four password slots waits four seconds before checking another password. Sign-in also removes up to 64 expired sessions. PostgreSQL keeps these counts, so a restart does not forget them.
 
 ### Invite someone
 
@@ -94,20 +94,20 @@ Whoever has a link can use it, once and within seven days, so send it only to th
 
 The link is shown when it is made and never again. **New link** replaces one that got lost, and **Revoke** ends it. An invitation also stops working when whoever made it leaves the workspace or may no longer give that role. A workspace can have 50 open invitations.
 
-If the instance can [send email](#send-invitations-by-email), **Send email** sends the invitation to one address as well. The server does that by itself, so the page can be closed right away. The email has a link of its own, and the link on screen works beside it. Whichever is used first spends the invitation. An address limits nobody: whoever holds a link can join with it, and Snowblocks neither checks the address nor connects it to an account.
+If the instance can [send email](#send-email), **Send email** sends the invitation to one address as well. The server does that by itself, so the page can be closed right away. The email has a link of its own, and the link on screen works beside it. Whichever is used first spends the invitation. An address limits nobody: whoever holds a link can join with it, and Snowblocks neither checks the address nor connects it to an account.
 
 A link uses the instance's own address. If that is a loopback address, only this computer can open it, and Settings says so. See [Open an instance from a phone](#open-an-instance-from-a-phone). In the desktop app, choose **Join a workspace** on the first screen, in the workspace menu or in search, and paste the link. If it is for another instance, the page names the address and nothing is sent there or anywhere else until you choose to go there. The app then compares the installation ID before it sends the secret. Someone without an account opens it in a browser instead.
 
 The secret is in the part of the link that a browser does not send, so it reaches no proxy, log or link preview by being opened. The instance stores only a digest of it. [018_invitations.sql](apps/server/migrations/018_invitations.sql) records what happens when several things happen to one invitation at once.
 
-### Send invitations by email
+### Send email
 
-Snowblocks sends invitations through a mail server you already have. Without one everything else works, and people copy links. Set these where the server runs, for example in `.env`, and restart it:
+Snowblocks sends invitations, links to set a new password, codes that confirm an address, and messages about changes to an account. They go through a mail server you already have. Without one everything else works, and people copy links. Set these where the server runs, for example in `.env`, and restart it:
 
 | Setting | Meaning |
 | --- | --- |
 | `SNOWBLOCKS_SMTP_HOST` | Host name of the mail server. Required |
-| `SNOWBLOCKS_SMTP_FROM` | The address invitations come from, such as `snowblocks@example.com`. Required. The mail server has to let you send from it |
+| `SNOWBLOCKS_SMTP_FROM` | The address emails come from, such as `snowblocks@example.com`. Required. The mail server has to let you send from it |
 | `SNOWBLOCKS_SMTP_USERNAME` and `SNOWBLOCKS_SMTP_PASSWORD_FILE` | The sign-in, both or neither. The second is the path of a file with nothing but the password. Make it readable only for the user that runs Snowblocks (`chmod 600`) |
 | `SNOWBLOCKS_SMTP_TLS` | `starttls` (default), `tls`, or `none`, which only works with a mail server on this computer |
 | `SNOWBLOCKS_SMTP_PORT` | By default 587 for `starttls`, 465 for `tls` and 25 for `none` |
@@ -221,9 +221,9 @@ On the phone:
 
 ### Recover administrator access
 
-With the instance running, use `just recover-admin` on its host in the same checkout. Check the target first if you set `SNOWBLOCKS_DATABASE_SOCKET`. Access to that private PostgreSQL socket gives operator authority. Enter the existing administrator username and a new password twice at the hidden password prompts. Use 15–256 characters with at least one non-space character.
+With the instance running, use `just recover-admin` on its host in the same checkout. Check the target first if you set `SNOWBLOCKS_DATABASE_SOCKET`. Access to that private PostgreSQL socket gives operator authority. Enter the existing administrator username and a new password twice at the hidden password prompts. Use 15–256 characters, and no common password, repeated pattern or the username.
 
-The reset replaces the password and ends every session for that administrator in one transaction. Other accounts and installations keep their credentials and sessions. Recovery creates no accounts or workspace memberships. Sign in again with the new password. No email service is required.
+The reset replaces the password and ends every session for that administrator in one transaction. Other accounts and installations keep their credentials and sessions. Recovery creates no accounts or workspace memberships. Sign in again with the new password. No email service is required. An administrator with a confirmed address can also use **Forgot your password?**.
 
 ### Run the standalone server and CLI health check
 

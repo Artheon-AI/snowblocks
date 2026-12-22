@@ -751,6 +751,15 @@ async fn only_the_chosen_instance_and_its_own_browser_address_are_used() {
         "sign-in",
         "claim",
         "invitations/join",
+        "account/password",
+        "account/email",
+        "account/email/confirm",
+        "accounts",
+        "accounts/reset",
+        "accounts/reset/cancel",
+        "password/forgot",
+        "password/link",
+        "password/reset",
     ];
     for path in secret.iter().flat_map(|name| {
         let encoded = name.replacen('-', "%2d", 1).replacen('l', "%6c", 1);
@@ -827,11 +836,20 @@ async fn every_operation_is_either_forwarded_or_kept_from_the_page() {
     assert_eq!(
         kept,
         [
+            "/api/account/email",
+            "/api/account/email/confirm",
+            "/api/account/password",
+            "/api/accounts",
+            "/api/accounts/reset",
+            "/api/accounts/reset/cancel",
             "/api/claim",
             "/api/client-authorization",
             "/api/client-authorization/approve",
             "/api/client-authorization/exchange",
             "/api/invitations/join",
+            "/api/password/forgot",
+            "/api/password/link",
+            "/api/password/reset",
             "/api/sign-in",
         ]
     );

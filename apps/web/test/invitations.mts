@@ -875,7 +875,7 @@ export async function browserInvitations(database: Postgres, browser: Browser) {
   await username.fill("cam");
   await password.fill("short");
   await join.tap();
-  await erin.says("Use 15 to 256 characters, including");
+  await erin.says("Use 15 to 256 characters. Avoid");
   await password.fill(workspacePassword);
   await join.tap();
   await erin.says("Someone here has this username.");

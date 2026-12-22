@@ -47,7 +47,7 @@ const happened: Record<
   (by: string | null | undefined) => string
 > = {
   password_changed: () => "You changed your password",
-  password_reset: () => "A new password was set with a link",
+  password_reset: (by) => `A new password was set with a link${by ? ` from ${by}` : ""}`,
   password_recovered: () => "Your password was replaced on the computer that runs Snowblocks",
   link_sent: () => "Someone asked for a link by email to set a new password",
   link_made: (by) => `${by ?? "An administrator"} made a link to set a new password`,

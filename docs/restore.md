@@ -27,9 +27,9 @@ A copied data directory only starts with the same major version of PostgreSQL th
 
    Tell these people to sign in with their earlier password and to change it at once under **Settings → You**. If an earlier password is one that someone else knew, make a link for its owner under **Settings → Snowblocks instance** and hand that over instead.
 
-   The first line also removes the codes that desktop apps were about to exchange (`client_grants`). Everyone signs in again. The last line is only for a copy that has invitations, which a build before them did not make. Without it, whoever still has an old link could join once more until it expires. Invite again whoever has not joined yet. A link made after the copy is unknown to it and does not work either.
+   The first line also removes the codes that desktop apps were about to exchange (`client_grants`). Everyone signs in again. Leave out a line if the copy comes from an earlier build and does not have that table or column yet. Without the line about `invitations`, whoever still has an old link could join once more until it expires. Invite again whoever has not joined yet. A link made after the copy is unknown to it and does not work either.
 
-   The last line also stops emails. A copy can hold an invitation that was waiting to be sent when the copy was made and has left since. Once its invitation is revoked it is not sent, and the address is erased. If you start Snowblocks without this line, it sends such an email again, with a link that works. The limit on emails in 24 hours also goes back to what the copy counted.
+   That line also stops emails. A copy can hold an invitation that was waiting to be sent when the copy was made and has left since. Once its invitation is revoked it is not sent, and the address is erased. If you start Snowblocks without it, it sends such an email again, with a link that works. The limit on emails in 24 hours also goes back to what the copy counted.
 4. **Start Snowblocks and check who has access.** The copy also brings back what these were when it was made:
    - passwords, including one that was replaced since because someone else knew it
    - memberships that were ended and roles that were lowered since. Whoever joined after the copy was made is gone, with the account they created to join

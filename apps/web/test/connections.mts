@@ -12,7 +12,7 @@ import { add, added, crm } from "./blocks.mts";
 import { deviceOf } from "./device.mts";
 import { inviter } from "./invitations.mts";
 import { capture, captureAll } from "./station.mts";
-import { launch, post, type Session } from "./support.mts";
+import { launch, post, workspacePassword } from "./support.mts";
 import { fits, type signIn } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
@@ -428,19 +428,16 @@ export async function checkConnections<Run extends Host>(databases: Postgres[], 
     await tools.approve(page);
     await switcher(gateOne).waitFor();
 
-    // The other one ends their session while it is not on screen. Nothing of it stays.
+    // They change their password at the other one while it is not on screen. Nothing of it stays.
     const device = await deviceOf(context, one.origin);
     const kept = async () => (await device.found()).some(({ key }) => key[0] === two.instance_id);
     assert(await kept());
-    const sessions = await post(two.running.url, "sessions", two.actor, two.cookie);
-    for (const { id, device: name } of (await sessions.json()) as Session[])
-      if (name.startsWith("Snowblocks desktop"))
-        await post(
-          two.running.url,
-          "sessions/revoke",
-          { actor: two.actor, session_id: id },
-          two.cookie,
-        );
+    const change = async (current: string, password: string) => {
+      const body = { actor: two.actor, current, password };
+      const reply = await post(two.running.url, "account/password", body, two.cookie);
+      assert.equal(reply.status, 204);
+    };
+    await change(workspacePassword, "a passphrase for the other one");
     await switcher(gateOne).click();
     await row(`${gateNew.host} Signed out`).waitFor();
     assert.equal(await row(/North/).count(), 1);
@@ -449,10 +446,21 @@ export async function checkConnections<Run extends Host>(databases: Postgres[], 
       assert(i < 40, "The copy of its workspace stayed");
       await delay(50);
     }
+    await change("a passphrase for the other one", workspacePassword);
     await tools.connect(host, browser, gateNew.url);
 
     // Signing out of one leaves the other, and the connection stays.
     await page.keyboard.press("Control+,");
+    // The app says how the account is, and never asks for a password.
+    await page.getByText("Change them in your browser, under Settings and You.").waitFor();
+    await page.getByText("Without a confirmed address, only an administrator").waitFor();
+    await button("Open in browser").waitFor();
+    assert.equal(await page.locator("input[type=password]").count(), 0);
+    await capture(page, "several-account");
+    await button("Snowblocks instance").click();
+    await page.getByText("Do this in your browser, under Settings").waitFor();
+    await capture(page, "several-accounts");
+    await button("You").click();
     await button("Sign out this device").click();
     await button("Sign in with your browser").waitFor();
     assert(!tools.vault(three.instance_id, gateOne.url));

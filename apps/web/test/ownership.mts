@@ -928,7 +928,7 @@ export async function browserDeparture(database: Postgres, browser: Browser) {
   arrive();
   await delay(500);
   assert.equal(await dev.page.getByRole("dialog").count(), 0);
-  assert.doesNotMatch(await dev.page.innerText("body"), /North|CRM|Sent|Typed|confirm|saved/);
+  assert.doesNotMatch(await dev.page.innerText("body"), /North|CRM|Sent|Typed|not confirm|saved/);
   await dev.says(/Ask the Owner or an Admin/);
   await dev.look("access-ended-without-any-430");
   assert.equal((await devDevice.found()).length, 0, "The device still has North");

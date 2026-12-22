@@ -9,6 +9,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import { webkit, chromium, type Browser, type BrowserContext, type Page } from "playwright";
 
+import { browserBlockEdits, checkBlockEdits } from "./block-edits.mts";
 import { browserBlocks, checkBlocks } from "./blocks.mts";
 import { desktopStation, phoneStation } from "./station.mts";
 import { browserTeam, checkTeam, upgradeTeam } from "./team.mts";
@@ -1732,6 +1733,7 @@ const browserJourneys: Record<string, Journey> = {
   "workspaces-430": (a, _, browser) => browserWorkspaces(a, browser, 430),
   "team-browser": (a, _, browser) => browserTeam(a, browser),
   "blocks-browser": (a, _, browser) => browserBlocks(a, browser),
+  "block-edits-browser": (a, _, browser) => browserBlockEdits(a, browser),
 };
 const journeys: Record<string, Journey> = {
   ...(mode === "browser" ? browserJourneys : {}),
@@ -1765,6 +1767,7 @@ const journeys: Record<string, Journey> = {
     await upgradeTeam(a);
   },
   blocks: (a) => checkBlocks(a),
+  "block-edits": (a) => checkBlockEdits(a),
   ...(mode === "api" ? {} : { cookies: (a, _, browser) => checkBrowserCookies(a, browser) }),
 };
 
@@ -1845,6 +1848,6 @@ if (only) await runJourney(only);
 else {
   await runAll();
   console.log(
-    `Instance checks passed (${{ api: "API", browser: "API and Chromium", webkit: "API and WebKit" }[mode]}). Isolation, migration recovery, private setup, concurrent claims, sign-in, isolated revocation, administrator recovery, expiry, attempt limits, workspace retries, membership isolation, team roles and removal, retry-safe blocks in commit order, and cleanup verified.`,
+    `Instance checks passed (${{ api: "API", browser: "API and Chromium", webkit: "API and WebKit" }[mode]}). Isolation, migration recovery, private setup, concurrent claims, sign-in, isolated revocation, administrator recovery, expiry, attempt limits, workspace retries, membership isolation, team roles and removal, retry-safe blocks in commit order, conflicting edits and removals, and cleanup verified.`,
   );
 }

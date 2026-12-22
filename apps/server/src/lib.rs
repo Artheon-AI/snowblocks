@@ -163,6 +163,14 @@ pub fn router(config: &ServerConfig) -> Router {
             post(api::add_block),
         )
         .route(
+            "/api/workspaces/{workspace_id}/blocks/edit",
+            post(api::edit_block),
+        )
+        .route(
+            "/api/workspaces/{workspace_id}/blocks/remove",
+            post(api::remove_block),
+        )
+        .route(
             "/api/workspaces/{workspace_id}/members",
             post(api::list_members),
         )

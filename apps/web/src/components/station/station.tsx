@@ -9,7 +9,9 @@ import { managesTeam } from "@/components/team-settings";
 import { saveId } from "@/lib/browser-id";
 
 import { AddBlock } from "./add-block";
-import { BlockPage, useBlocks } from "./blocks";
+import { BlockPage, useBlocks, useHeldFocus, type Block } from "./blocks";
+import { EditBlock } from "./edit-block";
+import { RemoveBlock } from "./remove-block";
 import { SearchWindow, SettingsWindow, type Scope } from "./windows";
 import { Rail, PhoneTabs } from "./rail";
 import { TitleBar } from "./title-bar";
@@ -24,6 +26,8 @@ type Props = Parameters<typeof WorkspaceSwitcher>[0] & {
   lastKey: string;
   sessions: ReactNode;
   team: ReactNode;
+  /** Whether this page holds something the person typed. */
+  holdInput: (holding: boolean) => void;
 };
 export default function Station({
   client,
@@ -33,6 +37,7 @@ export default function Station({
   username,
   sessions,
   team,
+  holdInput,
   ...switcher
 }: Props) {
   const { current } = switcher;
@@ -46,8 +51,12 @@ export default function Station({
   const help = !home && !block;
   const recheck = switcher.refresh;
   const list = useBlocks({ client, actor, workspace: current, signedOut, recheck });
-  const [adding, setAdding] = useState(false);
-  const [windowName, setWindow] = useState<"search" | "settings" | "drawer" | "add">("drawer");
+  const [sending, setSending] = useState(false);
+  const [changing, setChanging] = useState<Block>();
+  const [removing, setRemoving] = useState<Block>();
+  const [windowName, setWindow] = useState<"search" | "settings" | "drawer" | "add" | "edit">(
+    "drawer",
+  );
   const [visible, setVisible] = useState(false);
   function open(name: typeof windowName) {
     setWindow(name);
@@ -72,7 +81,38 @@ export default function Station({
     // The role shown there and the controls it allows may have changed.
     switcher.refresh();
   }
-  const add = managesTeam(current.role) ? () => open("add") : undefined;
+  const manages = managesTeam(current.role);
+  const add = manages ? () => open("add") : undefined;
+  const form = visible && (windowName === "add" || windowName === "edit");
+  useEffect(() => {
+    if (!form) return;
+    holdInput(true);
+    return () => holdInput(false);
+  }, [form, holdInput]);
+  const { keepBlocks } = nav;
+  useEffect(() => {
+    if (list.blocks && !list.failed) keepBlocks(list.blocks.map((b) => b.block_id));
+  });
+  // By the time a removal is confirmed they may be on another page.
+  const leave = useRef<(id: string) => void>(undefined);
+  useLayoutEffect(() => {
+    leave.current = (id) => {
+      if (id === block) pick("home");
+    };
+  });
+  const sheet = useRef<HTMLDivElement>(null);
+  const onFocus = useHeldFocus(sheet);
+  const opener = useRef<Element>(null);
+  /** Return to the button that opened a window, or to the page once that is gone. */
+  const finalFocus = () => (opener.current?.isConnected ? true : sheet.current);
+  const manage = (start: (block: Block) => void) => {
+    const shown = manages && list.blocks?.find((b) => b.block_id === block);
+    if (!shown) return undefined;
+    return () => {
+      opener.current = document.activeElement;
+      start(shown);
+    };
+  };
   const rail = { nav, username, pick, settings: () => settings(), list, add, close };
   useLayoutEffect(() => {
     const root = document.documentElement;
@@ -88,7 +128,7 @@ export default function Station({
         visible ||
         event.defaultPrevented ||
         event.isComposing ||
-        document.querySelector('[role="menu"]') ||
+        document.querySelector('[role="menu"], [role="alertdialog"]') ||
         event.target instanceof HTMLInputElement
       )
         return;
@@ -122,9 +162,12 @@ export default function Station({
         </div>
         <div
           id="sheet"
+          ref={sheet}
+          tabIndex={-1}
+          onFocus={onFocus}
           role="tabpanel"
           aria-labelledby={"tab-" + nav.active}
-          className="flex min-w-0 flex-1 overflow-hidden bg-panel sm:surface-panel sm:mr-(--inset) sm:mb-(--inset) sm:rounded-panel"
+          className="flex min-w-0 flex-1 overflow-hidden bg-panel outline-none sm:surface-panel sm:mr-(--inset) sm:mb-(--inset) sm:rounded-panel"
         >
           {help && (
             <div className="hidden sm:flex">
@@ -168,7 +211,17 @@ export default function Station({
                 </button>
               </div>
             ) : block ? (
-              <BlockPage key={block} id={block} list={list} home={() => pick("home")} />
+              <BlockPage
+                key={block}
+                id={block}
+                list={list}
+                home={() => pick("home")}
+                edit={manage((shown) => {
+                  setChanging(shown);
+                  open("edit");
+                })}
+                remove={manage(setRemoving)}
+              />
             ) : home ? (
               <HomePage username={username} name={current.name} search={search} />
             ) : (
@@ -179,8 +232,10 @@ export default function Station({
       </div>
       <Dialog.Root
         open={visible}
+        // A stray click must not throw away what someone typed.
+        disablePointerDismissal={form}
         onOpenChange={(value) => {
-          if (!value && !adding) close();
+          if (!value && !sending) close();
         }}
       >
         <Dialog.Portal>
@@ -209,11 +264,19 @@ export default function Station({
             </Dialog.Popup>
           ) : windowName === "add" ? (
             <AddBlock
-              {...{ client, list, signedOut, recheck, close }}
+              {...{ list, close }}
               workspace={current}
               added={(id) => pick(blockPlace(id))}
-              pending={adding}
-              setPending={setAdding}
+              pending={sending}
+              setPending={setSending}
+            />
+          ) : windowName === "edit" && changing ? (
+            <EditBlock
+              {...{ list, close, finalFocus }}
+              opened={changing}
+              workspace={current}
+              pending={sending}
+              setPending={setSending}
             />
           ) : windowName === "settings" ? (
             <SettingsWindow {...{ scope, setScope, username, sessions, team, nav, switcher }} />
@@ -222,6 +285,16 @@ export default function Station({
           )}
         </Dialog.Portal>
       </Dialog.Root>
+      <RemoveBlock
+        {...{ list, finalFocus }}
+        opened={removing}
+        workspace={current}
+        close={() => setRemoving(undefined)}
+        removed={(id) => {
+          setRemoving(undefined);
+          leave.current?.(id);
+        }}
+      />
     </main>
   );
 }

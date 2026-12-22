@@ -1,7 +1,7 @@
 //! The external apps saved in one workspace, and the ordered changes to them.
 //! `migrations/010_blocks.sql` explains how a list and its position agree.
-use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::{Value, json};
 use url::Url;
 use utoipa::ToSchema;
 
@@ -77,7 +77,16 @@ pub(crate) struct Blocks {
 pub(crate) struct BlockChange {
     position: i64,
     operation_id: String,
-    block: Block,
+    #[serde(flatten)]
+    effect: Effect,
+}
+
+/// The block as the change left it, or the ID of the one it removed.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Effect {
+    Block(Block),
+    Removed(String),
 }
 
 fn block(record: &str) -> Result<Block, Failure> {
@@ -143,45 +152,169 @@ fn destination(value: &str) -> Option<String> {
         .then_some(address)
 }
 
+/// The name and the destination as they will be stored.
+fn details(
+    name: Option<&str>,
+    address: Option<&str>,
+) -> Result<(Option<String>, Option<String>), Failure> {
+    if name.is_some_and(|name| !valid_name(name)) {
+        return Err(Failure::InvalidName);
+    }
+    let destination = address
+        .map(|address| destination(address).ok_or(Failure::InvalidDestination))
+        .transpose()?;
+    Ok((name.map(|name| name.trim().to_owned()), destination))
+}
+
 pub(crate) async fn add(
     instance: &Instance,
     input: AddBlock,
     token: &str,
     route: &str,
 ) -> Result<BlockChange, Failure> {
-    let workspace = input.workspace.at(route)?;
-    let checked = if !valid_operation(&input.operation_id) {
-        Err(Failure::InvalidRequest)
-    } else if !valid_name(&input.name) {
-        Err(Failure::InvalidName)
-    } else {
-        destination(&input.destination).ok_or(Failure::InvalidDestination)
-    };
-    let destination = match checked {
-        Ok(destination) => destination,
-        Err(error) => {
+    let request =
+        details(Some(&input.name), Some(&input.destination)).map(|(name, destination)| {
+            json!({ "add": {
+                "name": name,
+                "destination": destination,
+                "paint": input.paint,
+                "glyph": input.glyph,
+            }})
+        });
+    change(
+        instance,
+        &input.workspace.at(route)?,
+        token,
+        input.operation_id,
+        request,
+    )
+    .await
+}
+
+/// New values for some fields of a block. The others stay as they are.
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct BlockFields {
+    name: Option<String>,
+    destination: Option<String>,
+    paint: Option<Paint>,
+    /// Null clears the icon. Leaving it out keeps the one it has.
+    #[serde(default, deserialize_with = "given")]
+    #[schema(value_type = Option<Glyph>)]
+    glyph: Option<Value>,
+}
+
+fn given<'de, D: Deserializer<'de>>(value: D) -> Result<Option<Value>, D::Error> {
+    Option::<Glyph>::deserialize(value).map(|glyph| Some(json!(glyph)))
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct EditBlock {
+    workspace: WorkspaceContext,
+    /// Chosen by the client for this one edit and repeated on every retry.
+    operation_id: String,
+    block_id: String,
+    /// The version the person saw. A field someone else changed since then is
+    /// never overwritten. Changes to other fields are kept together.
+    version: i64,
+    set: BlockFields,
+}
+
+pub(crate) async fn edit(
+    instance: &Instance,
+    input: EditBlock,
+    token: &str,
+    route: &str,
+) -> Result<BlockChange, Failure> {
+    let fields = input.set;
+    let request = details(fields.name.as_deref(), fields.destination.as_deref()).and_then(
+        |(name, destination)| {
+            let set: serde_json::Map<String, Value> = [
+                ("name", name.map(|name| json!(name))),
+                ("destination", destination.map(|address| json!(address))),
+                ("paint", fields.paint.map(|paint| json!(paint))),
+                ("glyph", fields.glyph),
+            ]
+            .into_iter()
+            .filter_map(|(field, value)| Some((field.to_owned(), value?)))
+            .collect();
+            if set.is_empty() {
+                return Err(Failure::InvalidRequest);
+            }
+            Ok(json!({ "edit": {
+                "block_id": input.block_id,
+                "version": input.version,
+                "set": set,
+            }}))
+        },
+    );
+    change(
+        instance,
+        &input.workspace.at(route)?,
+        token,
+        input.operation_id,
+        request,
+    )
+    .await
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RemoveBlock {
+    workspace: WorkspaceContext,
+    /// Chosen by the client for this one removal and repeated on every retry.
+    operation_id: String,
+    block_id: String,
+    /// The version the person agreed to remove.
+    version: i64,
+}
+
+/// Remove the block from the workspace. The app it opens is never contacted.
+pub(crate) async fn remove(
+    instance: &Instance,
+    input: RemoveBlock,
+    token: &str,
+    route: &str,
+) -> Result<BlockChange, Failure> {
+    let request = json!({ "remove": { "block_id": input.block_id, "version": input.version } });
+    change(
+        instance,
+        &input.workspace.at(route)?,
+        token,
+        input.operation_id,
+        Ok(request),
+    )
+    .await
+}
+
+/// Commit one change, or find what this operation did before.
+async fn change(
+    instance: &Instance,
+    workspace: &WorkspaceContext,
+    token: &str,
+    operation_id: String,
+    request: Result<Value, Failure>,
+) -> Result<BlockChange, Failure> {
+    let request = match request {
+        Ok(request) if valid_operation(&operation_id) => request,
+        refused => {
             // Invalid fields must not mask an ended session or a lost role.
             workspace.manager(instance, token).await?;
-            return Err(error);
+            return Err(refused.err().unwrap_or(Failure::InvalidRequest));
         }
     };
-    let request = json!({ "add": {
-        "name": input.name.trim(),
-        "destination": destination,
-        "paint": input.paint,
-        "glyph": input.glyph,
-    }});
     let row = instance
         .db()
         .query_one(
-            "SELECT * FROM add_block($1,$2,$3,$4,$5,$6,$7::text::jsonb)",
+            "SELECT * FROM change_block($1,$2,$3,$4,$5,$6,$7::text::jsonb)",
             &[
                 &digest(token),
                 &workspace.actor.instance_id,
                 &workspace.actor.account_id,
                 &workspace.workspace_id,
                 &workspace.membership_id,
-                &input.operation_id,
+                &operation_id,
                 &request.to_string(),
             ],
         )
@@ -190,12 +323,17 @@ pub(crate) async fn add(
     match row.get("outcome") {
         "ok" => Ok(BlockChange {
             position: row.get("change_position"),
-            operation_id: input.operation_id,
-            block: block(row.get("block"))?,
+            operation_id,
+            effect: match row.get("removed") {
+                Some(id) => Effect::Removed(id),
+                None => Effect::Block(block(row.get("block"))?),
+            },
         }),
         "unauthorized" => Err(Failure::Unauthorized),
         "forbidden" => Err(Failure::Forbidden),
         "reused" => Err(Failure::OperationReused),
+        "missing" => Err(Failure::BlockUnavailable),
+        "changed" => Err(Failure::BlockChanged),
         _ => Err(Failure::Unavailable),
     }
 }

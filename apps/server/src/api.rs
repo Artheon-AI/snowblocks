@@ -1,5 +1,8 @@
 use crate::accounts::{self, Claim, ClaimError, Readiness};
-use crate::blocks::{self, AddBlock, Block, BlockChange, Blocks, Glyph, Paint};
+use crate::blocks::{
+    self, AddBlock, Block, BlockChange, BlockFields, Blocks, EditBlock, Effect, Glyph, Paint,
+    RemoveBlock,
+};
 use crate::clients::{
     self, ApproveClient, ClientAuthorization, ClientCode, ClientSession, ExchangeClientCode,
 };
@@ -225,7 +228,10 @@ impl IntoResponse for Failure {
             Self::InvalidName | Self::InvalidDestination => StatusCode::UNPROCESSABLE_ENTITY,
             Self::Forbidden => StatusCode::FORBIDDEN,
             Self::RateLimited => StatusCode::TOO_MANY_REQUESTS,
-            Self::AccessChanged | Self::OperationReused => StatusCode::CONFLICT,
+            Self::AccessChanged | Self::OperationReused | Self::BlockChanged => {
+                StatusCode::CONFLICT
+            }
+            Self::BlockUnavailable => StatusCode::NOT_FOUND,
             Self::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
         };
         (status, Json(self)).into_response()
@@ -424,6 +430,75 @@ pub async fn add_block(
         let (instance, input) = request(database.acquire().await, &headers, &body)?;
         let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
         blocks::add(&instance, input, token, &workspace_id)
+            .await
+            .map(Json)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/workspaces/{workspace_id}/blocks/edit",
+    params(("workspace_id" = String, Path)),
+    operation_id = "editBlock",
+    tag = "blocks",
+    request_body = EditBlock,
+    responses(
+        (status = 200, description = "What this operation did, also when it is repeated.", body = BlockChange),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 403, body = Failure),
+        (status = 404, description = "This workspace has no such block.", body = Failure),
+        (status = 409, description = "Someone saved another value for the same field, or the operation ID already stands for something else. Read the blocks again.", body = Failure),
+        (status = 422, description = "Check the name and the destination.", body = Failure),
+        (status = 503, description = "The outcome is unknown. Repeat the same operation.", body = Failure)
+    )
+)]
+pub async fn edit_block(
+    axum::extract::Path(workspace_id): axum::extract::Path<String>,
+    State(database): State<crate::instance::Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(database.acquire().await, &headers, &body)?;
+        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        blocks::edit(&instance, input, token, &workspace_id)
+            .await
+            .map(Json)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/workspaces/{workspace_id}/blocks/remove",
+    params(("workspace_id" = String, Path)),
+    operation_id = "removeBlock",
+    tag = "blocks",
+    request_body = RemoveBlock,
+    responses(
+        (status = 200, description = "What this operation did, also when it is repeated.", body = BlockChange),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 403, body = Failure),
+        (status = 404, description = "This workspace has no such block.", body = Failure),
+        (status = 409, description = "The block changed since this version, or the operation ID already stands for something else. Read the blocks again.", body = Failure),
+        (status = 503, description = "The outcome is unknown. Repeat the same operation.", body = Failure)
+    )
+)]
+pub async fn remove_block(
+    axum::extract::Path(workspace_id): axum::extract::Path<String>,
+    State(database): State<crate::instance::Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(database.acquire().await, &headers, &body)?;
+        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        blocks::remove(&instance, input, token, &workspace_id)
             .await
             .map(Json)
     }
@@ -699,6 +774,8 @@ pub async fn exchange_client_code(
         list_workspaces,
         list_blocks,
         add_block,
+        edit_block,
+        remove_block,
         list_members,
         change_member_role,
         remove_member,
@@ -727,7 +804,11 @@ pub async fn exchange_client_code(
         Paint,
         Glyph,
         AddBlock,
+        EditBlock,
+        BlockFields,
+        RemoveBlock,
         BlockChange,
+        Effect,
         Member,
         ChangeRole,
         RemoveMember,

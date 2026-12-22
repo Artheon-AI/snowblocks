@@ -80,6 +80,26 @@ function visit(layout: Layout, place: Place) {
   });
 }
 
+/** Forget places that no longer exist. The open tab stays, so its page can say so. */
+function prune(layout: Layout, gone: (place: Place) => boolean) {
+  const trail = (places: Place[], from: Place) =>
+    places.filter((place, i) => {
+      if (gone(place)) return false;
+      // Two visits can meet once the place between them is gone.
+      return place !== (places.slice(0, i).findLast((other) => !gone(other)) ?? from);
+    });
+  return {
+    ...layout,
+    tabs: layout.tabs
+      .filter((tab) => tab.id === layout.active || !gone(tab.place))
+      .map((tab) => ({
+        ...tab,
+        back: trail(tab.back, tab.place),
+        forward: trail(tab.forward, tab.place),
+      })),
+  };
+}
+
 export function useNavigation(actor: Actor, workspace: string) {
   const key = keyFor(actor, workspace);
   const navigate = useNavigate();
@@ -140,9 +160,23 @@ export function useNavigation(actor: Actor, workspace: string) {
     const active = tab.id === id ? tabs[Math.min(index, tabs.length - 1)]!.id : tab.id;
     commit({ ...layout, tabs, active });
   }
+  /** Drop references to blocks this workspace no longer has. */
+  function keepBlocks(ids: string[]) {
+    const gone = (place: Place) => {
+      const id = blockIn(place);
+      return id !== undefined && !ids.includes(id);
+    };
+    const held = layout.tabs.flatMap((item) => [
+      ...(item.id === layout.active ? [] : [item.place]),
+      ...item.back,
+      ...item.forward,
+    ]);
+    if (held.some(gone)) setLayout(prune(layout, gone));
+  }
   return {
     ...layout,
     tab,
+    keepBlocks,
     unavailable: !isPlace(linked),
     go,
     step,

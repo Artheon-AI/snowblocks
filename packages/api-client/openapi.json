@@ -763,6 +763,210 @@
         }
       }
     },
+    "/api/workspaces/{workspace_id}/blocks/edit": {
+      "post": {
+        "tags": [
+          "blocks"
+        ],
+        "operationId": "editBlock",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditBlock"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What this operation did, also when it is repeated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlockChange"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "This workspace has no such block.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Someone saved another value for the same field, or the operation ID already stands for something else. Read the blocks again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Check the name and the destination.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The outcome is unknown. Repeat the same operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces/{workspace_id}/blocks/remove": {
+      "post": {
+        "tags": [
+          "blocks"
+        ],
+        "operationId": "removeBlock",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoveBlock"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What this operation did, also when it is repeated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlockChange"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "This workspace has no such block.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The block changed since this version, or the operation ID already stands for something else. Read the blocks again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The outcome is unknown. Repeat the same operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workspaces/{workspace_id}/members": {
       "post": {
         "tags": [
@@ -1198,25 +1402,68 @@
         }
       },
       "BlockChange": {
-        "type": "object",
-        "description": "What one operation did. A retry returns the original, so a client that has\nalready covered this position must keep what it has.",
-        "required": [
-          "position",
-          "operation_id",
-          "block"
-        ],
-        "properties": {
-          "block": {
-            "$ref": "#/components/schemas/Block"
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Effect"
           },
-          "operation_id": {
-            "type": "string"
-          },
-          "position": {
-            "type": "integer",
-            "format": "int64"
+          {
+            "type": "object",
+            "required": [
+              "position",
+              "operation_id"
+            ],
+            "properties": {
+              "operation_id": {
+                "type": "string"
+              },
+              "position": {
+                "type": "integer",
+                "format": "int64"
+              }
+            }
           }
-        }
+        ],
+        "description": "What one operation did. A retry returns the original, so a client that has\nalready covered this position must keep what it has."
+      },
+      "BlockFields": {
+        "type": "object",
+        "description": "New values for some fields of a block. The others stay as they are.",
+        "properties": {
+          "destination": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "glyph": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Glyph",
+                "description": "Null clears the icon. Leaving it out keeps the one it has."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "paint": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Paint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
       },
       "Blocks": {
         "type": "object",
@@ -1481,6 +1728,64 @@
           }
         }
       },
+      "EditBlock": {
+        "type": "object",
+        "required": [
+          "workspace",
+          "operation_id",
+          "block_id",
+          "version",
+          "set"
+        ],
+        "properties": {
+          "block_id": {
+            "type": "string"
+          },
+          "operation_id": {
+            "type": "string",
+            "description": "Chosen by the client for this one edit and repeated on every retry."
+          },
+          "set": {
+            "$ref": "#/components/schemas/BlockFields"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The version the person saw. A field someone else changed since then is\nnever overwritten. Changes to other fields are kept together."
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceContext"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Effect": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "block"
+            ],
+            "properties": {
+              "block": {
+                "$ref": "#/components/schemas/Block"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "removed"
+            ],
+            "properties": {
+              "removed": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "description": "The block as the change left it, or the ID of the one it removed."
+      },
       "ExchangeClientCode": {
         "type": "object",
         "required": [
@@ -1617,6 +1922,34 @@
                 "type": "string",
                 "enum": [
                   "operation_reused"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "block_changed"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "block_unavailable"
                 ]
               }
             }
@@ -1877,6 +2210,33 @@
             }
           }
         ]
+      },
+      "RemoveBlock": {
+        "type": "object",
+        "required": [
+          "workspace",
+          "operation_id",
+          "block_id",
+          "version"
+        ],
+        "properties": {
+          "block_id": {
+            "type": "string"
+          },
+          "operation_id": {
+            "type": "string",
+            "description": "Chosen by the client for this one removal and repeated on every retry."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The version the person agreed to remove."
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceContext"
+          }
+        },
+        "additionalProperties": false
       },
       "RemoveMember": {
         "type": "object",

@@ -16,12 +16,21 @@ import {
   Mail,
   Megaphone,
   MessageCircle,
+  Pencil,
   Phone,
   ShoppingCart,
+  Trash2,
   Wallet,
   type LucideIcon,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FocusEvent,
+  type ReactNode,
+  type RefObject,
+} from "react";
 
 import { privateRequest } from "@/components/account";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -35,6 +44,8 @@ export type Glyph = components["schemas"]["Glyph"];
 export type Paint = components["schemas"]["Paint"];
 type Snapshot = components["schemas"]["Blocks"];
 type Change = components["schemas"]["BlockChange"];
+/** Why a change did not finish. After "unknown" it may have been saved. */
+export type Problem = components["schemas"]["Failure"]["error"] | "unknown";
 
 export const paints: Record<Paint, string> = {
   blue: "Blue",
@@ -68,11 +79,22 @@ export const glyphs: Record<Glyph, { label: string; icon: LucideIcon }> = {
 };
 
 /**
- * Add one confirmed change to a list. A change the list already covers is old
+ * Apply one confirmed change to a list. A change the list already covers is old
  * news, and one further ahead means others are missing, so both leave it alone.
  */
-function follow(list: Snapshot, { position, block }: Change): Snapshot {
-  return position === list.position + 1 ? { position, blocks: [...list.blocks, block] } : list;
+function follow(list: Snapshot, change: Change): Snapshot {
+  const { position } = change;
+  if (position !== list.position + 1) return list;
+  if ("removed" in change)
+    return { position, blocks: list.blocks.filter((b) => b.block_id !== change.removed) };
+  const { block } = change;
+  const known = list.blocks.some((b) => b.block_id === block.block_id);
+  return {
+    position,
+    blocks: known
+      ? list.blocks.map((b) => (b.block_id === block.block_id ? block : b))
+      : [...list.blocks, block],
+  };
 }
 
 export function useBlocks({
@@ -117,24 +139,95 @@ export function useBlocks({
       return data;
     },
   });
+  /** Show a change this client just made, then read the list again. */
+  async function include(change: Change) {
+    const before = cache.getQueryData<Snapshot>(queryKey);
+    const after = before && follow(before, change);
+    if (after) cache.setQueryData(queryKey, after);
+    // Replaces any read that began before the change.
+    const latest = list.refetch();
+    if (!after || after.position < change.position) await latest;
+  }
+  async function settle(
+    request: Promise<{ data?: Change; error?: { error?: Problem }; response: Response }>,
+  ): Promise<Change | Problem> {
+    let problem: Problem;
+    try {
+      const { data, error, response } = await request;
+      if (data) {
+        await include(data);
+        return data;
+      }
+      // A proxy can answer for a request the instance went on to finish. Only
+      // the instance gives a reason.
+      problem = (response.status < 500 && error?.error) || "unknown";
+    } catch {
+      problem = "unknown";
+    }
+    if (problem === "unauthorized") signedOut();
+    else if (problem === "forbidden") recheck();
+    // The list says what is saved now. A conflict needs it before anyone can decide.
+    else if (problem === "block_changed") await list.refetch();
+    else if (problem !== "invalid_name" && problem !== "invalid_destination") void list.refetch();
+    return problem;
+  }
+  const options = () => ({
+    ...privateRequest,
+    signal: AbortSignal.timeout(15000),
+    params: { path: { workspace_id } },
+  });
   return {
     context,
     blocks: list.data?.blocks,
     failed: list.isError,
     checking: list.isFetching,
     refresh: () => void list.refetch(),
-    /** Show a change this client just made, then read the list again. */
-    include: async (change: Change) => {
-      const before = cache.getQueryData<Snapshot>(queryKey);
-      const after = before && follow(before, change);
-      if (after) cache.setQueryData(queryKey, after);
-      // Replaces any read that began before the change.
-      const latest = list.refetch();
-      if (!after || after.position < change.position) await latest;
-    },
+    add: (body: components["schemas"]["AddBlock"]) =>
+      settle(client.POST("/api/workspaces/{workspace_id}/blocks/add", { ...options(), body })),
+    edit: (body: components["schemas"]["EditBlock"]) =>
+      settle(client.POST("/api/workspaces/{workspace_id}/blocks/edit", { ...options(), body })),
+    remove: (body: components["schemas"]["RemoveBlock"]) =>
+      settle(client.POST("/api/workspaces/{workspace_id}/blocks/remove", { ...options(), body })),
   };
 }
 export type WorkspaceBlocks = ReturnType<typeof useBlocks>;
+
+/**
+ * Send one change a person asked for. While its outcome is unknown, trying again
+ * repeats the same operation, whatever has changed on screen since.
+ */
+export function useOperation<Body>(
+  send: (body: Body) => Promise<Change | Problem>,
+  setPending: (pending: boolean) => void,
+) {
+  const unanswered = useRef<Body>(undefined);
+  const [problem, setProblem] = useState<Problem>();
+  return {
+    problem,
+    run: async (prepare: () => Body) => {
+      const body = (unanswered.current ??= prepare());
+      setPending(true);
+      setProblem(undefined);
+      const outcome = await send(body);
+      setPending(false);
+      if (outcome !== "unknown") unanswered.current = undefined;
+      if (typeof outcome === "string") setProblem(outcome);
+      return outcome;
+    },
+  };
+}
+
+/** Give the keyboard to `container` when the control inside it that had it goes away. */
+export function useHeldFocus(container: RefObject<HTMLElement | null>) {
+  const last = useRef<Element>(null);
+  useLayoutEffect(() => {
+    if (last.current?.isConnected === false && document.activeElement === document.body)
+      container.current?.focus();
+  });
+  return (event: FocusEvent) => {
+    last.current = event.target;
+  };
+}
 
 export function BlockMark({
   block: { name, paint, glyph },
@@ -203,10 +296,15 @@ export function BlockPage({
   id,
   list,
   home,
+  edit,
+  remove,
 }: {
   id: string;
   list: WorkspaceBlocks;
   home: () => void;
+  /** Missing for people who cannot change blocks. */
+  edit: (() => void) | undefined;
+  remove: (() => void) | undefined;
 }) {
   const desktop = useDesktop();
   const block = list.blocks?.find((b) => b.block_id === id);
@@ -245,7 +343,8 @@ export function BlockPage({
         <div className="flex flex-col gap-1.5">
           <h2 className="type-title text-lg">Block unavailable</h2>
           <p className="text-pretty text-text-2">
-            This workspace has no block at this address. It may belong to another workspace.
+            This workspace has no block at this address. It may have been removed, or belong to
+            another workspace.
           </p>
         </div>
         <Button variant="outline" className="max-sm:h-11" onClick={home}>
@@ -274,6 +373,18 @@ export function BlockPage({
         Opens {desktop ? "in your browser" : "in a new tab"}, outside Snowblocks. Check the address
         and the account you use there.
       </p>
+      {edit && remove && (
+        <div className="flex gap-1">
+          <Button variant="ghost" className="max-sm:h-11" onClick={edit}>
+            <Pencil aria-hidden />
+            Edit
+          </Button>
+          <Button variant="ghost" className="max-sm:h-11" onClick={remove}>
+            <Trash2 aria-hidden />
+            Remove
+          </Button>
+        </div>
+      )}
       {list.failed && (
         <div role="alert" className="flex flex-col items-center gap-3">
           <p className="text-pretty">

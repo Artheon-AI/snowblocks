@@ -12,7 +12,7 @@ import { launch, post, webOrigin, workspacePassword } from "./support.mts";
 import { expect, fits, seedTeam, signIn, touchable } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
-type Block = {
+export type Block = {
   block_id: string;
   version: number;
   name: string;
@@ -20,35 +20,51 @@ type Block = {
   paint: string;
   glyph: string | null;
 };
-type Snapshot = { position: number; blocks: Block[] };
-type Change = { position: number; operation_id: string; block: Block };
-type Place = Awaited<ReturnType<Awaited<ReturnType<typeof signIn>>["enter"]>>;
+export type Snapshot = { position: number; blocks: Block[] };
+type Numbered = { position: number; operation_id: string };
+export type Saved = Numbered & { block: Block };
+export type Removed = Numbered & { removed: string };
+export type Change = Saved | Removed;
+export type Place = Awaited<ReturnType<Awaited<ReturnType<typeof signIn>>["enter"]>>;
 
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-const crm = { name: "CRM", destination: "https://crm.example/", paint: "blue", glyph: null };
+export const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+export const crm = { name: "CRM", destination: "https://crm.example/", paint: "blue", glyph: null };
 
-async function read(place: Place) {
-  const snapshot = JSON.parse(
-    await expect(await place.send("blocks", place.context), 200),
-  ) as Snapshot;
-  // Every change here adds one block, so the count says which changes the list holds.
-  assert.equal(snapshot.blocks.length, snapshot.position, "The list is from another moment");
-  return snapshot;
+/** Read a list, and prove that it holds exactly the changes its position says. */
+export function reader(database: Postgres) {
+  return async (place: Place) => {
+    const snapshot = JSON.parse(
+      await expect(await place.send("blocks", place.context), 200),
+    ) as Snapshot;
+    const recorded = JSON.parse(
+      database.sql(`SELECT coalesce(json_agg(json_strip_nulls(json_build_object('position', position,
+          'operation_id', operation_id, 'removed', removed))::jsonb
+          || CASE WHEN block IS NULL THEN '{}' ELSE jsonb_build_object('block', block) END), '[]')
+        FROM changes WHERE workspace_id='${place.context.workspace_id}'
+          AND position <= ${String(snapshot.position)}`),
+    ) as Change[];
+    const nothing = { position: 0, blocks: [] };
+    assert.deepEqual(snapshot, follow(nothing, recorded), "The list is from another moment");
+    return snapshot;
+  };
 }
-function add(place: Place, input: object, operation_id: string = crypto.randomUUID()) {
+export function add(place: Place, input: object, operation_id: string = crypto.randomUUID()) {
   return place.send("blocks/add", { workspace: place.context, operation_id, ...input });
 }
-async function added(response: Response) {
-  return JSON.parse(await expect(response, 200)) as Change;
+export async function added(response: Response) {
+  return JSON.parse(await expect(response, 200)) as Saved;
 }
 /** What a client holding `snapshot` shows after following the changes it does not cover. */
-function follow(snapshot: Snapshot, changes: Change[]): Snapshot {
+export function follow(snapshot: Snapshot, changes: Change[]): Snapshot {
   let { position, blocks } = snapshot;
   for (const change of changes.toSorted((a, b) => a.position - b.position)) {
     if (change.position <= position) continue;
     assert.equal(change.position, position + 1, "A change is missing between two positions");
     position = change.position;
-    blocks = [...blocks.filter((b) => b.block_id !== change.block.block_id), change.block];
+    if ("removed" in change) blocks = blocks.filter((b) => b.block_id !== change.removed);
+    else if (blocks.some((b) => b.block_id === change.block.block_id))
+      blocks = blocks.map((b) => (b.block_id === change.block.block_id ? change.block : b));
+    else blocks = [...blocks, change.block];
   }
   return { position, blocks };
 }
@@ -57,14 +73,15 @@ function follow(snapshot: Snapshot, changes: Change[]): Snapshot {
  * Commit two overlapping writes, `first` starting before `second`, while someone
  * keeps reading. Every list anyone saw must lead to the same result.
  */
-async function overlap(
+export async function overlap(
   database: Postgres,
-  reader: Place,
+  watcher: Place,
   stage: string,
   first: () => Promise<Response>,
   second: () => Promise<Response>,
 ) {
-  const seen = [await read(reader)];
+  const read = reader(database);
+  const seen = [await read(watcher)];
   database.sql(stage);
   const earlier = first();
   await sleeping(database);
@@ -72,14 +89,14 @@ async function overlap(
   let done = false;
   const replies = Promise.all([earlier, later]).finally(() => (done = true));
   while (!done) {
-    seen.push(await read(reader));
+    seen.push(await read(watcher));
     await delay(40);
   }
   const responses = await replies;
-  const clean = await read(reader);
+  const clean = await read(watcher);
   const changes: Change[] = [];
   for (const response of responses)
-    if (response.status === 200) changes.push(await added(response));
+    if (response.status === 200) changes.push(JSON.parse(await expect(response, 200)) as Change);
   assert(seen.length > 3, "Nobody read during the overlap");
   for (const snapshot of seen)
     assert.deepEqual(follow(snapshot, changes), clean, "A list and its position disagree");
@@ -98,7 +115,16 @@ async function sleeping(database: Postgres) {
   }
 }
 
+/** Hold a matching change after it took its position and before it commits. */
+export const hold = (matching: string, then = "") => `CREATE OR REPLACE FUNCTION hold()
+  RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+    IF ${matching} THEN PERFORM pg_sleep(1); ${then} END IF;
+    RETURN NEW;
+  END $$;
+  CREATE OR REPLACE TRIGGER hold BEFORE INSERT ON changes FOR EACH ROW EXECUTE FUNCTION hold()`;
+
 export async function checkBlocks(database: Postgres) {
+  const read = reader(database);
   const { running, instance_id } = await seedTeam(database, "blocks");
   const { url } = running;
   const person = (username: string) => signIn(url, instance_id, username);
@@ -227,14 +253,9 @@ export async function checkBlocks(database: Postgres) {
   assert.deepEqual(settled.blocks, [saved.block, wiki.block, replies[0]!.block]);
   assert.equal(settled.position, 3);
 
-  // Hold a write after it took its position and before it commits. Whichever
-  // person goes first, nobody can see the second position without the first.
-  const hold = (then: string) => `CREATE OR REPLACE FUNCTION hold() RETURNS trigger
-    LANGUAGE plpgsql AS $$ BEGIN
-      IF NEW.block->>'name' = 'Held' THEN PERFORM pg_sleep(1); ${then} END IF;
-      RETURN NEW;
-    END $$;
-    CREATE OR REPLACE TRIGGER hold BEFORE INSERT ON changes FOR EACH ROW EXECUTE FUNCTION hold()`;
+  // Whichever person's write is held first, nobody can see the second position
+  // without the first.
+  const named = "NEW.block->>'name' = 'Held'";
   const held = { ...crm, name: "Held" };
   const quick = { ...crm, name: "Quick" };
   for (const [a, b] of [
@@ -244,7 +265,7 @@ export async function checkBlocks(database: Postgres) {
     const { before, changes, responses } = await overlap(
       database,
       camNorth,
-      hold(""),
+      hold(named),
       () => add(a, held),
       () => add(b, quick),
     );
@@ -263,7 +284,7 @@ export async function checkBlocks(database: Postgres) {
   const aborted = await overlap(
     database,
     camNorth,
-    hold("RAISE EXCEPTION 'synthetic failure';"),
+    hold(named, "RAISE EXCEPTION 'synthetic failure';"),
     () => add(north, held, abandoned),
     () => add(devNorth, quick),
   );
@@ -374,7 +395,7 @@ export async function checkBlocks(database: Postgres) {
 }
 
 /** A site of our own, standing in for the app a block leads to. */
-async function site() {
+export async function site() {
   const visits: { url: string; referer: string | undefined }[] = [];
   const server = createServer((request, response) => {
     if (request.url !== "/favicon.ico")
@@ -388,7 +409,48 @@ async function site() {
   return { url: `http://127.0.0.1:${address.port}/`, visits, close: () => server.close() };
 }
 
+/** Sign in to a workspace address and wait for the workspace called `workspace`. */
+export async function visit(
+  browser: Browser,
+  address: string,
+  workspace: string,
+  username: string,
+  viewport: { width: number; height: number },
+  dark = false,
+) {
+  const phone = viewport.width < 640;
+  const context = await browser.newContext({
+    viewport,
+    isMobile: phone,
+    hasTouch: true,
+    reducedMotion: "reduce",
+    colorScheme: dark ? "dark" : "light",
+  });
+  const page = await context.newPage();
+  page.setDefaultTimeout(7000);
+  await page.goto(address);
+  const signInButton = page.getByRole("button", { name: "Sign in", exact: true });
+  await signInButton.tap();
+  await page.getByLabel("Username").fill(username);
+  await page.getByLabel("Password", { exact: true }).fill(workspacePassword);
+  await signInButton.tap();
+  await page.getByRole("heading", { name: workspace, exact: true }).waitFor();
+  const button = (name: string | RegExp) =>
+    page.getByRole("button", { name, exact: typeof name === "string" });
+  const menu = async () => {
+    if (phone) await button("Open navigation").tap();
+  };
+  const tile = (name: string) =>
+    page.getByRole("button", { name: new RegExp(`^${name}, opens .+ outside Snowblocks$`) });
+  const heading = (name: string) => page.getByRole("heading", { name, exact: true }).waitFor();
+  const says = (text: string | RegExp) => page.getByText(text).waitFor();
+  const recheck = () => page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  return { page, context, phone, button, menu, tile, heading, says, recheck };
+}
+export type Visitor = Awaited<ReturnType<typeof visit>>;
+
 export async function browserBlocks(database: Postgres, browser: Browser) {
+  const read = reader(database);
   const { running, instance_id } = await seedTeam(database, "blocks-browser");
   const origin = await webOrigin("127.0.0.1", running.url);
   const outside = await site();
@@ -396,37 +458,8 @@ export async function browserBlocks(database: Postgres, browser: Browser) {
   const devNorth = await (await signIn(running.url, instance_id, "dev")).enter("North");
   const address = `${origin}/instances/${instance_id}/workspaces/${north.context.workspace_id}`;
 
-  async function open(username: string, viewport: { width: number; height: number }, dark = false) {
-    const phone = viewport.width < 640;
-    const context = await browser.newContext({
-      viewport,
-      isMobile: phone,
-      hasTouch: true,
-      reducedMotion: "reduce",
-      colorScheme: dark ? "dark" : "light",
-    });
-    const page = await context.newPage();
-    page.setDefaultTimeout(7000);
-    await page.goto(address);
-    const signInButton = page.getByRole("button", { name: "Sign in", exact: true });
-    await signInButton.tap();
-    await page.getByLabel("Username").fill(username);
-    await page.getByLabel("Password", { exact: true }).fill(workspacePassword);
-    await signInButton.tap();
-    await page.getByRole("heading", { name: "North", exact: true }).waitFor();
-    const button = (name: string | RegExp) =>
-      page.getByRole("button", { name, exact: typeof name === "string" });
-    const menu = async () => {
-      if (phone) await button("Open navigation").tap();
-    };
-    const tile = (name: string) =>
-      page.getByRole("button", { name: new RegExp(`^${name}, opens .+ outside Snowblocks$`) });
-    const heading = (name: string) => page.getByRole("heading", { name, exact: true }).waitFor();
-    const says = (text: string | RegExp) => page.getByText(text).waitFor();
-    const recheck = () => page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
-    return { page, context, phone, button, menu, tile, heading, says, recheck };
-  }
-  type Visitor = Awaited<ReturnType<typeof open>>;
+  const open = (username: string, viewport: { width: number; height: number }, dark = false) =>
+    visit(browser, address, "North", username, viewport, dark);
   /** Follow the link a person chooses, and nothing before it. */
   async function launchFrom({ page, context, phone }: Visitor, name: string) {
     const before = outside.visits.length;
@@ -512,7 +545,7 @@ export async function browserBlocks(database: Postgres, browser: Browser) {
       "**/blocks/add",
       async (route) => {
         assert.equal((await route.fetch()).status(), 200);
-        operations.push((route.request().postDataJSON() as Change).operation_id);
+        operations.push((route.request().postDataJSON() as Saved).operation_id);
         await (reply === "drop" ? route.abort() : route.fulfill({ status: 502, body: "" }));
       },
       { times: 1 },
@@ -528,7 +561,7 @@ export async function browserBlocks(database: Postgres, browser: Browser) {
   await alex.says(/Could not confirm that CRM was added/);
   const retried = page.waitForRequest("**/blocks/add");
   await submit.click();
-  operations.push(((await retried).postDataJSON() as Change).operation_id);
+  operations.push(((await retried).postDataJSON() as Saved).operation_id);
   await alex.heading("CRM");
   await dialog.waitFor({ state: "hidden" });
   assert.equal(new Set(operations).size, 1, "Trying again started another operation");
@@ -667,7 +700,11 @@ export async function browserBlocks(database: Postgres, browser: Browser) {
   );
   await dev.button("Add block").tap();
   await dev.says("Only the Owner and Admins can add blocks to North.");
-  assert.equal(await dev.page.getByLabel("Web address").count(), 0);
+  // What Dev typed stays, to copy elsewhere.
+  await dev.says("This block was not added. You can still copy it.");
+  assert.equal(await dev.page.getByLabel("Name", { exact: true }).inputValue(), "Late");
+  assert.equal(await dev.page.getByLabel("Web address").getAttribute("readonly"), "");
+  assert.equal(await dev.button("Add block").count(), 0);
   await capture(dev.page, "block-refused-320");
   await dev.button("Close").tap();
   await dev.menu();

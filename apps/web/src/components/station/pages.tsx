@@ -77,7 +77,7 @@ export function HelpPage({ shortcuts }: { shortcuts: boolean }) {
           </p>
           <p>
             Choose a block to see where it leads, then open it in your browser. The Owner and Admins
-            add blocks for everyone.
+            add, edit and remove blocks for everyone.
           </p>
           <p>
             Open Settings to review active sessions and sign out a device. The Owner and Admins

@@ -296,7 +296,7 @@ export function placeLook(
   };
 }
 
-function Centred({ children, ...props }: { children: ReactNode; role?: "alert" }) {
+export function Centred({ children, ...props }: { children: ReactNode; role?: "alert" }) {
   return (
     <div className="flex min-h-0 flex-1 overflow-y-auto">
       <div

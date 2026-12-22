@@ -2,7 +2,7 @@ import { BookOpen, Home, Keyboard } from "lucide-react";
 
 /** Pages every workspace has. Blocks are places too, described by their own records. */
 export const places = {
-  home: { title: "Home", icon: Home, description: "Search this workspace or switch workspaces." },
+  home: { title: "Home", icon: Home, description: "Search, and the places you opened last." },
   help: {
     title: "Getting around",
     icon: BookOpen,

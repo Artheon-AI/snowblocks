@@ -227,6 +227,41 @@ async function manageTeam(page: Page, host: Hosted) {
   await page.getByRole("dialog").waitFor({ state: "hidden" });
 }
 
+/** Save a block, then find it again from Home, search and a reload. Returns its address. */
+async function findBlock(page: Page, home: string) {
+  const navigation = page.getByRole("button", { name: "Open navigation" });
+  await navigation.tap();
+  await page.getByRole("button", { name: "Add a block" }).tap();
+  await page.getByLabel("Name", { exact: true }).fill("CRM");
+  await page.getByLabel("Web address").fill("crm.example");
+  await page.getByRole("button", { name: "Add block", exact: true }).tap();
+  await heading(page, "CRM").waitFor();
+  const link = page.url();
+  await navigation.tap();
+  await page
+    .getByRole("dialog", { name: "Navigation" })
+    .getByRole("button", { name: "Home", exact: true })
+    .tap();
+  const card = page
+    .getByRole("region", { name: "Recently visited" })
+    .getByRole("button", { name: "CRM crm.example" });
+  await card.waitFor();
+  await page.reload();
+  await card.waitFor();
+  await checkPhone(page);
+  await capture(page, "recent-430");
+  await page.locator("header").getByRole("button", { name: "Search" }).tap();
+  await page.getByRole("combobox").fill("crm");
+  await checkPhone(page);
+  await capture(page, "search-430");
+  await page.getByRole("option", { name: "CRM" }).tap();
+  await heading(page, "CRM").waitFor();
+  assert.equal(page.url(), link);
+  await page.goto(home);
+  await heading(page, "Welcome back, alex").waitFor();
+  return link;
+}
+
 /** Playwright pages never lose focus, so report the change browsers would. */
 async function setVisible(page: Page, visible: boolean) {
   await page.evaluate(
@@ -414,6 +449,7 @@ try {
   await capture(page, "home-430");
 
   await manageTeam(page, north);
+  const link = await findBlock(page, home);
 
   // The same browser signs in to a second instance on its own.
   const second = await context.newPage();
@@ -462,7 +498,10 @@ try {
   await heading(page, "Welcome back, alex").waitFor();
   assert.equal(page.url(), home);
 
-  // Resuming rechecks access before showing the workspace again.
+  // Resuming rechecks access before showing the workspace again. The person
+  // returns to the block they were sent, whatever their tabs held.
+  await page.goto(link);
+  await heading(page, "CRM").waitFor();
   await setVisible(page, false);
   north.database.sql("UPDATE sessions SET expires_at = now()");
   await setVisible(page, true);
@@ -476,8 +515,10 @@ try {
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await capture(page, "sign-in-320");
   await signIn.tap();
+  await heading(page, "CRM").waitFor();
+  assert.equal(page.url(), link);
+  await page.goto(home);
   await heading(page, "Welcome back, alex").waitFor();
-  assert.equal(page.url(), home);
   // Back from another site restores the page the browser kept.
   await page.goto("about:blank");
   await page.goBack();
@@ -492,11 +533,17 @@ try {
   const token = cookie.value;
   await Promise.all([north.halt(), south.halt()]);
   const logs = north.logs + south.logs;
-  for (const value of [token, workspacePassword, "snowblocks.test", home.split("/").at(-1)!])
+  for (const value of [
+    token,
+    workspacePassword,
+    "snowblocks.test",
+    "crm.example",
+    home.split("/").at(-1)!,
+  ])
     assert(!logs.includes(value), "Private value in diagnostics");
 } finally {
   await cleanup();
 }
 console.log(
-  `Remote checks passed (${engine.name()}). Claim, reopen, resume, separate instances, wrong address, team roles and removal, disconnection and streaming through HTTPS verified.`,
+  `Remote checks passed (${engine.name()}). Claim, reopen, resume, separate instances, wrong address, team roles and removal, finding a block again, disconnection and streaming through HTTPS verified.`,
 );

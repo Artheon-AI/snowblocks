@@ -36,10 +36,17 @@ type AccessProps = {
   refresh: () => void;
 };
 
+/** The page that had the keyboard is gone, so it continues from here. */
+function continueHere(heading: HTMLElement | null) {
+  if (document.activeElement === document.body) heading?.focus();
+}
+
 export function Unavailable() {
   return (
     <div role="alert">
-      <h2 className="type-title text-lg">Workspace unavailable</h2>
+      <h2 ref={continueHere} tabIndex={-1} className="type-title text-lg outline-none">
+        Workspace unavailable
+      </h2>
       <Link to="/" className="inline-flex min-h-11 items-center underline">
         Return to this instance
       </Link>
@@ -58,7 +65,9 @@ function AccessEnded({
   return (
     <section className="flex flex-col gap-3">
       <div role="alert" className="flex flex-col gap-1">
-        <h2 className="type-title text-lg">Your access to this workspace ended</h2>
+        <h2 ref={continueHere} tabIndex={-1} className="type-title text-lg outline-none">
+          Your access to this workspace ended
+        </h2>
         <p className="text-pretty text-text-2">
           {workspaces.length
             ? "Your account still works. Open one of your workspaces to continue."

@@ -1,16 +1,24 @@
 import { Search } from "lucide-react";
 import { useRef } from "react";
-import type { Navigation } from "./navigation";
+import { Button } from "@/components/ui/button";
+import { hostOf, placeLook, type WorkspaceBlocks } from "./blocks";
+import { blockIn, type Navigation } from "./navigation";
 import { places } from "./places";
 
 export function HomePage({
   username,
   name,
   search,
+  recent,
+  list,
+  pick,
 }: {
   username: string;
   name: string;
   search: () => void;
+  recent: Navigation["recent"];
+  list: WorkspaceBlocks;
+  pick: Navigation["go"];
 }) {
   return (
     <div className="@container min-h-0 flex-1 overflow-y-auto">
@@ -35,10 +43,79 @@ export function HomePage({
               </kbd>
             </button>
           </div>
-          <p className="text-center text-text-3">No recent places yet.</p>
+          <Recent {...{ recent, list, pick }} />
         </div>
       </div>
     </div>
+  );
+}
+/** What this person opened last here. Each place is described by its own record. */
+function Recent({
+  recent,
+  list,
+  pick,
+}: Pick<Parameters<typeof HomePage>[0], "recent" | "list" | "pick">) {
+  const cards = recent.flatMap((place) => {
+    const id = blockIn(place);
+    if (id === undefined) return [{ place, note: "Help" }];
+    if (list.gone(id)) return [];
+    const block = list.blocks?.find((b) => b.block_id === id);
+    return [{ place, note: block && hostOf(block) }];
+  });
+  if (!cards.length) return <p className="text-center text-text-3">No recent places yet.</p>;
+  // A block that is not in the list yet is still on its way, or could not be read.
+  const missing = cards.some((card) => card.note === undefined);
+  const known = list.failed ? cards.filter((card) => card.note !== undefined) : cards;
+  return (
+    <section aria-labelledby="recent" className="flex flex-col gap-2">
+      <h3 id="recent" className="px-1 text-xs font-medium text-text-3">
+        Recently visited
+      </h3>
+      {missing && !list.failed && (
+        <p role="status" className="sr-only">
+          Loading recent places…
+        </p>
+      )}
+      {known.length > 0 && (
+        <ul className="grid grid-cols-2 gap-2 @xl:grid-cols-3">
+          {known.map(({ place, note }) => {
+            if (note === undefined)
+              return <li key={place} aria-hidden className="skeleton h-22 rounded-xl" />;
+            const { title, icon } = placeLook(place, list.blocks);
+            return (
+              // Two columns on a phone, so four cards.
+              <li key={place} className="nth-[n+5]:@max-xl:hidden">
+                <button
+                  type="button"
+                  onClick={(event) => pick(place, event.metaKey || event.ctrlKey)}
+                  className="press flex h-22 w-full flex-col justify-between rounded-xl bg-(--wash) p-3 text-left hover:bg-(--wash-on) [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-icon"
+                >
+                  {icon}
+                  <span className="flex w-full min-w-0 flex-col gap-0.5">
+                    <span className="truncate font-medium">{title}</span>
+                    <span className="truncate text-xs text-text-2">{note}</span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {missing && list.failed && (
+        <div role="alert" className="flex flex-wrap items-center gap-3 px-1 text-text-2">
+          <p>Could not load your recent blocks.</p>
+          <Button
+            variant="outline"
+            className="max-sm:h-11"
+            disabled={list.checking}
+            focusableWhenDisabled
+            onClick={list.refresh}
+          >
+            Retry
+          </Button>
+        </div>
+      )}
+    </section>
   );
 }
 export function HelpPage({ shortcuts }: { shortcuts: boolean }) {
@@ -72,7 +149,8 @@ export function HelpPage({ shortcuts }: { shortcuts: boolean }) {
             theme on this device.
           </p>
           <p>
-            Search by name to open a page or find a setting. On a phone, open navigation at the top
+            Search by name to open a block or a page, find a setting or switch workspaces. Home
+            keeps the places you opened last on this device. On a phone, open navigation at the top
             left to see Home, your blocks and your account.
           </p>
           <p>

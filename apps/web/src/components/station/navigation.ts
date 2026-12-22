@@ -6,7 +6,14 @@ type Actor = components["schemas"]["AccountContext"];
 export type Place = "home" | "help" | "shortcuts" | `block-${string}`;
 export type Theme = "light" | "dark" | "system";
 type Tab = { id: string; place: Place; back: Place[]; forward: Place[] };
-type Layout = { tabs: Tab[]; active: string; width: number; theme: Theme };
+type Layout = {
+  tabs: Tab[];
+  active: string;
+  /** Places opened last, newest first. Their names are looked up when shown. */
+  recent: Place[];
+  width: number;
+  theme: Theme;
+};
 const memory = new Map<string, Layout>();
 
 function isPlace(value: unknown): value is Place {
@@ -34,6 +41,13 @@ function newTab(place: Place): Tab {
 function activeTab(layout: Layout) {
   return layout.tabs.find((tab) => tab.id === layout.active)!;
 }
+/** Home lists the recent places, so it is not one of them. */
+function remember(layout: Layout): Layout {
+  const { place } = activeTab(layout);
+  if (place === "home" || layout.recent[0] === place) return layout;
+  const others = layout.recent.filter((other) => other !== place);
+  return { ...layout, recent: [place, ...others].slice(0, 6) };
+}
 function keyFor(actor: Actor, workspace: string) {
   return `snowblocks:layout:${actor.instance_id}:${actor.account_id}:${workspace}`;
 }
@@ -53,12 +67,18 @@ function restore(key: string): Layout {
       saved.width <= 360 &&
       ["light", "dark", "system"].includes(saved.theme)
     )
-      return saved;
+      return {
+        ...saved,
+        // Layouts saved before there were recent places have none.
+        recent: Array.isArray(saved.recent)
+          ? [...new Set(saved.recent.filter(isPlace))].slice(0, 6)
+          : [],
+      };
   } catch {
     /* Storage may be disabled or damaged. */
   }
   const tab = newTab("home");
-  return { tabs: [tab], active: tab.id, width: 240, theme: "system" };
+  return { tabs: [tab], active: tab.id, recent: [], width: 240, theme: "system" };
 }
 function searchFor(place: Place) {
   return place === "home" ? {} : { page: place };
@@ -90,6 +110,7 @@ function prune(layout: Layout, gone: (place: Place) => boolean) {
     });
   return {
     ...layout,
+    recent: layout.recent.filter((place) => !gone(place)),
     tabs: layout.tabs
       .filter((tab) => tab.id === layout.active || !gone(tab.place))
       .map((tab) => ({
@@ -115,11 +136,11 @@ export function useNavigation(actor: Actor, workspace: string) {
   const [previous, setPrevious] = useState(linked);
   const [layout, setLayout] = useState(() => {
     const saved = restore(key);
-    return isPlace(linked) ? visit(saved, linked) : saved;
+    return isPlace(linked) ? remember(visit(saved, linked)) : saved;
   });
   if (route !== null && previous !== linked) {
     setPrevious(linked);
-    if (isPlace(linked)) setLayout(visit(layout, linked));
+    if (isPlace(linked)) setLayout(remember(visit(layout, linked)));
   }
   useLayoutEffect(() => {
     try {
@@ -131,7 +152,7 @@ export function useNavigation(actor: Actor, workspace: string) {
   }, [key, layout]);
   const tab = activeTab(layout);
   function commit(next: Layout) {
-    setLayout(next);
+    setLayout(remember(next));
     const place = activeTab(next).place;
     if (place !== linked) void navigate({ to: ".", search: searchFor(place) });
   }
@@ -166,11 +187,14 @@ export function useNavigation(actor: Actor, workspace: string) {
       const id = blockIn(place);
       return id !== undefined && missing(id);
     };
-    const held = layout.tabs.flatMap((item) => [
-      ...(item.id === layout.active ? [] : [item.place]),
-      ...item.back,
-      ...item.forward,
-    ]);
+    const held = [
+      ...layout.recent,
+      ...layout.tabs.flatMap((item) => [
+        ...(item.id === layout.active ? [] : [item.place]),
+        ...item.back,
+        ...item.forward,
+      ]),
+    ];
     if (held.some(gone)) setLayout(prune(layout, gone));
   }
   return {

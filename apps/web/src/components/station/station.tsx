@@ -6,11 +6,12 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { cn } from "@/lib/utils";
 import WorkspaceSwitcher from "@/components/workspace-switcher";
 import { managesTeam } from "@/components/team-settings";
+import { Button } from "@/components/ui/button";
 import { AlertDialog } from "@/components/ui/alert-dialog";
 import { saveId } from "@/lib/browser-id";
 
 import { AddBlock } from "./add-block";
-import { BlockPage, useBlocks, useHeldFocus, type Block } from "./blocks";
+import { BlockPage, Centred, useBlocks, useHeldFocus, type Block } from "./blocks";
 import { EditBlock } from "./edit-block";
 import { RemoveBlock } from "./remove-block";
 import { SearchWindow, SettingsWindow, type Scope } from "./windows";
@@ -74,7 +75,10 @@ export default function Station({
     nav.go(place, separate);
   };
   function search() {
+    opener.current = document.activeElement;
     open("search");
+    // Access to the other workspaces it lists may have changed.
+    switcher.refresh();
   }
   function close() {
     setVisible(false);
@@ -109,11 +113,14 @@ export default function Station({
   const onFocus = useHeldFocus(sheet);
   const opener = useRef<Element>(null);
   /** Return to the button that opened a window, or to the page once that is gone. */
-  const finalFocus = () => (opener.current?.isConnected ? true : sheet.current);
+  const finalFocus = () =>
+    opener.current?.isConnected && opener.current !== document.body ? true : sheet.current;
   const add = manages
     ? () => {
-        // On a phone the button is in the drawer, which the form replaces.
-        opener.current = visible ? menu.current : document.activeElement;
+        // On a phone the button is in the drawer, which the form replaces. Search
+        // is replaced too, and has noted what opened it.
+        if (!visible) opener.current = document.activeElement;
+        else if (windowName === "drawer") opener.current = menu.current;
         open("add");
       }
     : undefined;
@@ -217,12 +224,12 @@ export default function Station({
               </button>
             </header>
             {nav.unavailable ? (
-              <div role="alert" className="m-auto">
-                <p>Page unavailable</p>
-                <button className="underline" type="button" onClick={() => pick("home")}>
+              <Centred role="alert">
+                <h2 className="type-title text-lg">Page unavailable</h2>
+                <Button variant="outline" className="max-sm:h-11" onClick={() => pick("home")}>
                   Go Home
-                </button>
-              </div>
+                </Button>
+              </Centred>
             ) : block ? (
               <BlockPage
                 key={block}
@@ -233,7 +240,11 @@ export default function Station({
                 remove={manage("remove")}
               />
             ) : home ? (
-              <HomePage username={username} name={current.name} search={search} />
+              <HomePage
+                {...{ username, search, list, pick }}
+                name={current.name}
+                recent={nav.recent}
+              />
             ) : (
               <HelpPage shortcuts={nav.tab.place === "shortcuts"} />
             )}
@@ -291,7 +302,10 @@ export default function Station({
           ) : windowName === "settings" ? (
             <SettingsWindow {...{ scope, setScope, username, sessions, team, nav, switcher }} />
           ) : (
-            <SearchWindow {...{ nav, switcher, settings, close }} />
+            <SearchWindow
+              {...{ list, switcher, settings, pick, add, finalFocus }}
+              recent={nav.recent}
+            />
           )}
         </Dialog.Portal>
       </Dialog.Root>

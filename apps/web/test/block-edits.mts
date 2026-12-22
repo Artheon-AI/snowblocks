@@ -32,7 +32,7 @@ const forbidden = { error: "forbidden" };
 const reused = { error: "operation_reused" };
 
 /** Change some fields of the block a person is looking at. */
-function edit(
+export function edit(
   place: Place,
   { block_id, version }: Pick<Block, "block_id" | "version">,
   set: object,
@@ -46,7 +46,7 @@ function edit(
     set,
   });
 }
-function remove(
+export function remove(
   place: Place,
   { block_id, version }: Pick<Block, "block_id" | "version">,
   operation_id: string = crypto.randomUUID(),
@@ -58,7 +58,7 @@ function remove(
     version,
   });
 }
-async function removed(response: Response) {
+export async function removed(response: Response) {
   return JSON.parse(await expect(response, 200)) as Removed;
 }
 

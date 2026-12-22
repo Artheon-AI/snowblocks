@@ -11,6 +11,7 @@ import { webkit, chromium, type Browser, type BrowserContext, type Page } from "
 
 import { browserBlockEdits, browserBlockRecovery, checkBlockEdits } from "./block-edits.mts";
 import { browserBlocks, checkBlocks } from "./blocks.mts";
+import { browserFind } from "./find.mts";
 import { desktopStation, phoneStation } from "./station.mts";
 import { browserTeam, checkTeam, upgradeTeam } from "./team.mts";
 import {
@@ -1341,7 +1342,11 @@ async function browserWorkspaces(database: Postgres, browser: Browser, width: nu
   const north = page.url();
   await phoneStation(page, width);
   assert(north.startsWith(origin + "/instances/" + instance_id + "/workspaces/"));
-  await page.getByText("No recent places yet.").waitFor();
+  // With storage blocked, nothing outlives the reload.
+  const recent = page
+    .getByRole("region", { name: "Recently visited" })
+    .getByRole("button", { name: "Keyboard shortcuts" });
+  await (width === 430 ? page.getByText("No recent places yet.") : recent).waitFor();
   await page.getByRole("button", { name: "Open navigation" }).tap();
   const drawer = page.getByRole("dialog", { name: "Navigation" });
   await drawer.getByRole("button", { name: "Help" }).tap();
@@ -1742,6 +1747,7 @@ const browserJourneys: Record<string, Journey> = {
   "blocks-browser": async (a, _, open) => browserBlocks(a, await open()),
   "block-edits-browser": async (a, _, open) => browserBlockEdits(a, await open()),
   "block-recovery-browser": async (a, _, open) => browserBlockRecovery(a, await open()),
+  "find-browser": async (a, _, open) => browserFind(a, await open()),
 };
 const journeys: Record<string, Journey> = {
   ...(mode === "browser" ? browserJourneys : {}),
@@ -1866,6 +1872,6 @@ if (only) await runJourney(only);
 else {
   await runAll();
   console.log(
-    `Instance checks passed (${{ api: "API", browser: "API and Chromium", webkit: "API and WebKit" }[mode]}). Isolation, migration recovery, private setup, concurrent claims, sign-in, isolated revocation, administrator recovery, expiry, attempt limits, workspace retries, membership isolation, team roles and removal, retry-safe blocks in commit order, conflicting edits and removals, and cleanup verified.`,
+    `Instance checks passed (${{ api: "API", browser: "API and Chromium, with finding blocks again", webkit: "API and WebKit" }[mode]}). Isolation, migration recovery, private setup, concurrent claims, sign-in, isolated revocation, administrator recovery, expiry, attempt limits, workspace retries, membership isolation, team roles and removal, retry-safe blocks in commit order, conflicting edits and removals, and cleanup verified.`,
   );
 }

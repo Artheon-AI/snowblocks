@@ -12,13 +12,14 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import type WorkspaceSwitcher from "@/components/workspace-switcher";
 import { managesTeam } from "@/components/team-settings";
 import { onlyThisComputer } from "@/lib/address";
 import { useDesktop, useInstanceHost } from "@/lib/desktop";
-import type { Navigation } from "./navigation";
+import { BlockMark, hostOf, placeLook, type Block, type WorkspaceBlocks } from "./blocks";
+import { blockPlace, type Navigation, type Place } from "./navigation";
 import { places } from "./places";
 
 type Switcher = Parameters<typeof WorkspaceSwitcher>[0];
@@ -194,121 +195,169 @@ export function SettingsWindow({
   );
 }
 type Result = {
+  id: string;
   title: string;
-  description: string;
-  icon: LucideIcon;
+  /** What tells it apart from another result with the same title. */
+  note?: string;
+  /** What kind of thing it is. */
+  kind: string;
+  description: ReactNode;
+  icon: ReactNode;
   run: (newTab: boolean) => void;
-  place?: boolean;
+  place?: Place;
 };
 export function SearchWindow({
-  nav,
+  recent,
+  list,
   switcher,
   settings,
-  close,
+  pick,
+  add,
+  finalFocus,
 }: {
-  nav: Navigation;
+  recent: Navigation["recent"];
+  list: WorkspaceBlocks;
   switcher: Switcher;
   settings: (scope: Scope) => void;
-  close: () => void;
+  pick: Navigation["go"];
+  /** Missing for people who cannot add blocks. */
+  add: (() => void) | undefined;
+  finalFocus: () => HTMLElement | true | null;
 }) {
   const [preview, setPreview] = useState(true);
   const [query, setQuery] = useState("");
-  const [index, select] = useState(0);
+  /** The result the person moved to. Until they do, it is the first one. */
+  const [chosen, choose] = useState<string>();
   const input = useRef<HTMLInputElement>(null);
-  const list = useRef<HTMLDivElement>(null);
+  const options = useRef<HTMLDivElement>(null);
+  const { current } = switcher;
+  const command = (title: string, description: string, Icon: LucideIcon, run: () => void) => ({
+    id: title.replaceAll(" ", "-"),
+    title,
+    description,
+    kind: "Command",
+    icon: <Icon aria-hidden />,
+    run,
+  });
+  const go = (place: Place) => ({
+    id: place,
+    place,
+    run: (newTab: boolean) => pick(place, newTab),
+  });
   const items: Result[] = [
-    ...(["home", "help", "shortcuts"] as const).map((place) => ({
-      ...places[place],
-      place: true,
-      run: (newTab: boolean) => {
-        close();
-        nav.go(place, newTab);
-      },
+    ...(list.blocks ?? []).map((block) => ({
+      ...go(blockPlace(block.block_id)),
+      title: block.name,
+      note: hostOf(block),
+      kind: "Block",
+      description: <BlockPreview block={block} />,
+      icon: <BlockMark block={block} />,
     })),
-    ...(["You", "Workspace", "Snowblocks instance"] as const).map((scope) => ({
-      title: scope === "You" ? "Personal settings" : scope + " settings",
-      description:
+    ...(["home", "help", "shortcuts"] as const).map((place) => ({
+      ...go(place),
+      ...placeLook(place, undefined),
+      kind: "Page",
+      description: places[place].description,
+    })),
+    ...switcher.workspaces
+      .filter((w) => w.workspace_id !== current.workspace_id)
+      .map((w) => ({
+        id: w.workspace_id,
+        title: w.name,
+        kind: "Workspace",
+        description: "Switch to this workspace",
+        icon: <Building2 aria-hidden />,
+        run: () => switcher.enter(w),
+      })),
+    ...(add && list.blocks
+      ? [command("Add a block", "Save an app this team uses, for everyone here", Plus, add)]
+      : []),
+    ...(["You", "Workspace", "Snowblocks instance"] as const).map((scope) =>
+      command(
+        scope === "You" ? "Personal settings" : scope + " settings",
         scope === "You"
           ? "Theme and active sessions"
           : scope === "Workspace"
             ? "Workspace name and your role"
             : "Instance address and account",
-      icon: scopes[scope],
-      run: () => settings(scope),
-    })),
-    ...switcher.workspaces
-      .filter((w) => w.workspace_id !== switcher.current.workspace_id)
-      .map((w) => ({
-        title: w.name,
-        description: "Switch workspace",
-        icon: Building2,
-        run: () => switcher.enter(w),
-      })),
+        scopes[scope],
+        () => settings(scope),
+      ),
+    ),
+    ...(managesTeam(current.role)
+      ? [
+          command("Team settings", "Members and their roles", UsersRound, () =>
+            settings("Workspace"),
+          ),
+        ]
+      : []),
+    ...(switcher.canCreate
+      ? [command("New workspace", "Create a workspace on this instance", Plus, switcher.create)]
+      : []),
   ];
-  if (managesTeam(switcher.current.role))
-    items.push({
-      title: "Team settings",
-      description: "Members and their roles",
-      icon: UsersRound,
-      run: () => settings("Workspace"),
-    });
-  if (switcher.canCreate)
-    items.push({
-      title: "New workspace",
-      description: "Create a workspace on this instance",
-      icon: Plus,
-      run: switcher.create,
-    });
   const term = query.trim().toLowerCase();
-  const results = items
-    .filter((item) => (item.title + " " + item.description).toLowerCase().includes(term))
-    .sort(
-      (a, b) =>
-        Number(b.title.toLowerCase().includes(term)) - Number(a.title.toLowerCase().includes(term)),
-    );
-  const selected = results[index];
+  const has = (text: ReactNode) => typeof text === "string" && text.toLowerCase().includes(term);
+  const visited = term
+    ? []
+    : recent.flatMap((place) => items.find((item) => item.place === place) ?? []);
+  const others = items
+    .filter(
+      (item) => !visited.includes(item) && [item.title, item.note, item.description].some(has),
+    )
+    .sort((a, b) => Number(has(b.title)) - Number(has(a.title)));
+  const results = [...visited, ...others];
+  const groups = [
+    { label: "Recent", items: visited },
+    { label: visited.length ? "Everything else" : undefined, items: others },
+  ];
+  // When the chosen result goes away, Enter must not open another one in its place.
+  const selected =
+    chosen === undefined ? results[0] : results.find((result) => result.id === chosen);
+  const { failed, checking } = list;
   useLayoutEffect(() => {
-    list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
-  }, [index, query]);
+    options.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
+  }, [chosen, query]);
+  function keydown(event: KeyboardEvent<HTMLInputElement>) {
+    // Safari ends a composition before the key that ended it, and marks only that key.
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if (event.key === "Enter") {
+      event.preventDefault();
+      selected?.run(event.metaKey || event.ctrlKey);
+    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const down = event.key === "ArrowDown";
+      const from = selected ? results.indexOf(selected) : down ? -1 : 0;
+      choose(results.at((from + (down ? 1 : -1)) % results.length)?.id);
+    }
+  }
   return (
     <Dialog.Popup
       initialFocus={input}
+      finalFocus={finalFocus}
       className={
         frame + " top-0 sm:top-[14%] sm:max-h-[80dvh] sm:w-[calc(100vw-3rem)] sm:max-w-4xl"
       }
     >
       <Dialog.Title className="sr-only">Search</Dialog.Title>
       <div className="flex h-12 shrink-0 items-center gap-3 border-b border-hair pr-2 pl-4">
-        <Search className="size-4 shrink-0 text-icon" />
+        <Search aria-hidden className="size-4 shrink-0 text-icon" />
         <Input
           role="combobox"
           aria-label="Search"
           aria-controls="places"
           aria-expanded="true"
           aria-autocomplete="list"
-          aria-activedescendant={selected ? "result-" + String(index) : undefined}
+          aria-activedescendant={selected && "result-" + selected.id}
           autoComplete="off"
           ref={input}
           value={query}
           onChange={(event) => {
             setQuery(event.target.value);
-            select(0);
+            choose(undefined);
           }}
-          placeholder={"Search " + switcher.current.name}
+          placeholder={"Search " + current.name}
           className="h-full min-w-0 flex-1 text-base outline-none placeholder:text-text-3 max-sm:text-[1rem]"
-          onKeyDown={(event) => {
-            if (event.nativeEvent.isComposing || !results.length) return;
-            if (event.key === "Enter") {
-              event.preventDefault();
-              selected?.run(event.metaKey || event.ctrlKey);
-            }
-            if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-              event.preventDefault();
-              select(
-                (index + (event.key === "ArrowDown" ? 1 : -1) + results.length) % results.length,
-              );
-            }
-          }}
+          onKeyDown={keydown}
         />
         <button
           type="button"
@@ -324,43 +373,87 @@ export function SearchWindow({
         </div>
       </div>
       <div className="flex h-[min(56dvh,24rem)] min-h-0">
-        <div
-          role="listbox"
-          aria-label="Places and commands"
-          id="places"
-          ref={list}
-          className="min-w-0 flex-1 overflow-y-auto p-2"
-        >
-          {results.map(({ title, icon: Icon, run }, i) => (
-            <button
-              type="button"
-              tabIndex={-1}
-              role="option"
-              aria-selected={i === index}
-              key={title + String(i)}
-              id={"result-" + String(i)}
-              onPointerMove={(event) => {
-                if (event.pointerType === "mouse") select(i);
-              }}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={(event) => run(event.metaKey || event.ctrlKey)}
-              className="flex h-11 w-full items-center gap-2.5 rounded-lg px-2 text-left aria-selected:bg-(--wash-on) sm:h-9"
-            >
-              <Icon className="size-4 shrink-0 text-icon" />
-              <span className="truncate">{title}</span>
-            </button>
-          ))}
-          {!results.length && (
-            <p role="status" className="p-6 text-center text-text-2">
-              No matches
+        <div className="min-w-0 flex-1 overflow-y-auto p-2">
+          <div role="listbox" aria-label="Places and commands" id="places" ref={options}>
+            {groups.map(
+              ({ label, items: group }, i) =>
+                group.length > 0 && (
+                  <div key={i} role="group" aria-label={label}>
+                    {label && (
+                      <p aria-hidden className="px-2 pt-2 pb-1 text-xs font-medium text-text-3">
+                        {label}
+                      </p>
+                    )}
+                    {group.map(({ id, title, note, kind, icon, run }) => (
+                      <button
+                        type="button"
+                        tabIndex={-1}
+                        role="option"
+                        aria-selected={id === selected?.id}
+                        key={id}
+                        id={"result-" + id}
+                        onPointerMove={(event) => {
+                          if (event.pointerType === "mouse") choose(id);
+                        }}
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={(event) => run(event.metaKey || event.ctrlKey)}
+                        className="flex h-11 w-full items-center gap-2.5 rounded-lg px-2 text-left aria-selected:bg-(--wash-on) sm:h-9 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-icon"
+                      >
+                        {icon}
+                        <span className="min-w-0 truncate">{title}</span>
+                        {note && (
+                          <span className="max-w-1/2 shrink-0 truncate text-text-2">{note}</span>
+                        )}
+                        <span className="ml-auto shrink-0 pl-2 text-xs text-text-2 max-sm:hidden">
+                          {kind}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                ),
+            )}
+          </div>
+          {failed ? (
+            <div role="alert" className="flex flex-wrap items-center gap-3 p-2 text-text-2">
+              <p>
+                {list.blocks
+                  ? "Could not check this workspace’s blocks. Some may be missing or out of date."
+                  : "Could not load this workspace’s blocks."}
+              </p>
+              <Button
+                variant="outline"
+                className="max-sm:h-11"
+                disabled={checking}
+                focusableWhenDisabled
+                onClick={() => {
+                  // The button goes away once this works, so hand on its focus first.
+                  input.current?.focus();
+                  list.refresh();
+                }}
+              >
+                Retry
+              </Button>
+            </div>
+          ) : !list.blocks ? (
+            <p role="status" className="p-2 text-text-2">
+              Loading blocks…
             </p>
+          ) : (
+            !results.length && (
+              <p role="status" className="p-6 text-center text-text-2">
+                No matches
+              </p>
+            )
           )}
         </div>
         {preview && selected && (
-          <aside className="hidden w-80 max-w-[42%] flex-col gap-3 overflow-y-auto border-l border-hair bg-(--wash) p-4 sm:flex">
-            <selected.icon className="size-4 text-icon" />
+          <aside
+            aria-label="Preview"
+            className="hidden w-80 max-w-[42%] flex-col gap-3 overflow-y-auto border-l border-hair bg-(--wash) p-4 sm:flex [&>span]:size-8 [&>span]:rounded-lg [&>span]:text-base [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-icon"
+          >
+            {selected.icon}
             <h2 className="type-title text-base wrap-anywhere">{selected.title}</h2>
-            <p className="text-text-2">{selected.description}</p>
+            <div className="flex flex-col gap-3 text-text-2">{selected.description}</div>
           </aside>
         )}
       </div>
@@ -378,5 +471,16 @@ export function SearchWindow({
         )}
       </div>
     </Dialog.Popup>
+  );
+}
+/** Where a block leads, without going there. */
+function BlockPreview({ block }: { block: Block }) {
+  return (
+    <>
+      <p className="font-mono text-xs wrap-anywhere">{block.destination}</p>
+      <p className="text-xs text-pretty">
+        Shows this block in Snowblocks. Its app opens only when you choose Open there.
+      </p>
+    </>
   );
 }

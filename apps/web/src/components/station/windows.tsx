@@ -18,6 +18,7 @@ import type WorkspaceSwitcher from "@/components/workspace-switcher";
 import { managesTeam } from "@/components/team-settings";
 import { onlyThisComputer } from "@/lib/address";
 import { useDesktop, useInstanceHost } from "@/lib/desktop";
+import { modifier } from "@/lib/keys";
 import { BlockMark, hostOf, placeLook, type Block, type WorkspaceBlocks } from "./blocks";
 import { blockPlace, type Navigation, type Place } from "./navigation";
 import { places } from "./places";
@@ -469,7 +470,7 @@ export function SearchWindow({
         </span>
         {selected?.place && (
           <span>
-            <kbd>⌘ ↵</kbd> New tab
+            <kbd>{modifier()} ↵</kbd> New tab
           </span>
         )}
       </div>

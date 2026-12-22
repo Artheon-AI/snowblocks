@@ -169,6 +169,24 @@ export async function browserFind(database: Postgres, browser: Browser) {
       return alex;
     },
 
+    "the keys this computer has": async () => {
+      const alex = await start("alex");
+      for (const [platform, search, tab] of [
+        ["Win32", "Ctrl K", "Ctrl ↵"],
+        ["MacIntel", "⌘ K", "⌘ ↵"],
+      ] as const) {
+        await alex.context.addInitScript(
+          `Object.defineProperty(navigator, "platform", { value: "${platform}", configurable: true })`,
+        );
+        await alex.page.reload();
+        await alex.button("Search North").getByText(search, { exact: true }).waitFor();
+        await alex.searchFor("CRM");
+        await alex.window.getByText(tab, { exact: true }).waitFor();
+        await alex.page.keyboard.press("Escape");
+      }
+      return alex;
+    },
+
     "each window keeps its own tabs": async () => {
       const alex = await start("alex");
       await alex.tile("CRM").press("Enter");

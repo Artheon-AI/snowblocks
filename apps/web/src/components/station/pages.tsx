@@ -1,6 +1,7 @@
 import { Search } from "lucide-react";
 import { useRef } from "react";
 import { Button } from "@/components/ui/button";
+import { modifier } from "@/lib/keys";
 import { hostOf, placeLook, type WorkspaceBlocks } from "./blocks";
 import { blockIn, type Navigation } from "./navigation";
 import { places } from "./places";
@@ -39,7 +40,7 @@ export function HomePage({
                 aria-hidden
                 className="rounded-sm border border-hair bg-(--wash) px-1 font-mono text-xs max-sm:hidden"
               >
-                ⌘K
+                {modifier()} K
               </kbd>
             </button>
           </div>

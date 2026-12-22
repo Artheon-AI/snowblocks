@@ -685,9 +685,7 @@ export async function browserBlockEdits(database: Postgres, browser: Browser) {
   await alex.heading("Welcome back, alex");
   const afterRemoval = await watchRail(page);
   oldList.release();
-  const asked = page.waitForResponse((r) => r.url().endsWith("/blocks/changes"));
-  await alex.recheck();
-  await asked;
+  await alex.recheckAnswered();
   assert.deepEqual(await afterRemoval(), ["Wiki"]);
   // The button that asked is gone, so the keyboard continues from the top of the page.
   await focused(page.locator("#sheet").getByRole("button").first());
@@ -792,9 +790,7 @@ export async function browserBlockEdits(database: Postgres, browser: Browser) {
     late.release();
     await finished;
     await delay(100);
-    const asked = page.waitForResponse((r) => r.url().endsWith("/blocks/changes"));
-    await alex.recheck();
-    await asked;
+    await alex.recheckAnswered();
     assert.deepEqual(await rail(), ["CRM"]);
     assert.equal(page.url(), inSouthUrl);
     assert.equal(await page.getByRole("heading", { name: "CRM" }).count(), 1);

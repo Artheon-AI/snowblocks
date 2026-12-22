@@ -495,7 +495,18 @@ export async function visit(
       for (const event of ["visibilitychange", "focus"]) window.dispatchEvent(new Event(event));
     });
   };
-  return { page, context, phone, button, menu, tile, heading, says, recheck };
+  /**
+   * The same, until the instance has answered. A page that was reading its list just then
+   * goes on to wait for news, and the instance answers that within 8 seconds.
+   */
+  const recheckAnswered = async () => {
+    const answered = page.waitForResponse((r) => r.url().endsWith("/blocks/changes"), {
+      timeout: 12000,
+    });
+    await recheck();
+    await answered;
+  };
+  return { page, context, phone, button, menu, tile, heading, says, recheck, recheckAnswered };
 }
 export type Visitor = Awaited<ReturnType<typeof visit>>;
 
@@ -826,9 +837,7 @@ export async function browserBlocks(database: Postgres, browser: Browser) {
   const settled = page.waitForEvent("requestfinished", (r) => r.url().endsWith("/blocks/add"));
   answer();
   await settled;
-  const asked = page.waitForResponse((r) => r.url().endsWith("/blocks/changes"));
-  await alex.recheck();
-  await asked;
+  await alex.recheckAnswered();
   await addButton.waitFor();
   assert.equal(await page.getByRole("button", { name: /outside Snowblocks$/ }).count(), 0);
   assert(!page.url().includes("page=block-"));

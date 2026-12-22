@@ -26,6 +26,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/015_layouts.sql"),
     include_str!("../migrations/016_histories.sql"),
     include_str!("../migrations/017_told_changes.sql"),
+    include_str!("../migrations/018_invitations.sql"),
 ];
 
 /// How many operations use the database at once, each with a connection of its own.
@@ -44,6 +45,7 @@ struct Pool {
     socket: PathBuf,
     id: String,
     attempts: Arc<crate::sessions::Attempts>,
+    guests: Arc<crate::sessions::Attempts>,
     slots: [Arc<Mutex<Option<Client>>>; CONNECTIONS],
     /// One for each slot, handed out in the order in which they were asked for.
     turns: Arc<Semaphore>,
@@ -52,6 +54,9 @@ struct Pool {
 pub(crate) struct Instance {
     db: OwnedMappedMutexGuard<Option<Client>, Client>,
     pub(crate) attempts: Arc<crate::sessions::Attempts>,
+    /// What people tried who have no account yet. Apart from `attempts`, so that it
+    /// slows nobody down who signs in.
+    pub(crate) guests: Arc<crate::sessions::Attempts>,
     pub(crate) id: String,
     /// Dropped after the slot, so whoever has the next turn finds that one free.
     _turn: OwnedSemaphorePermit,
@@ -80,6 +85,7 @@ impl Database {
                     socket: socket.clone(),
                     id,
                     attempts: Arc::default(),
+                    guests: Arc::default(),
                     slots: std::array::from_fn(|_| Arc::new(Mutex::new(first.take()))),
                     turns: Arc::new(Semaphore::new(CONNECTIONS)),
                 }
@@ -117,6 +123,7 @@ impl Database {
         Some(Instance {
             db,
             attempts: pool.attempts.clone(),
+            guests: pool.guests.clone(),
             id: pool.id.clone(),
             _turn: turn,
         })

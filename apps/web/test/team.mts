@@ -654,7 +654,7 @@ export async function browserTeam(database: Postgres, browser: Browser) {
   await fits(dev.page);
   await touchable(dev.page, "dialog");
   await capture(dev.page, "team-admin-320");
-  assert.equal(await dev.page.getByRole("combobox").count(), 1);
+  assert.equal(await dev.page.getByRole("combobox", { name: /^Role of/ }).count(), 1);
   assert.equal(await dev.page.getByRole("button", { name: /^Remove / }).count(), 1);
   await dev.role("cam").tap();
   await dev.page.getByRole("option", { name: "Viewer" }).waitFor();
@@ -678,7 +678,7 @@ export async function browserTeam(database: Postgres, browser: Browser) {
   await confirm.tap();
   await question.waitFor({ state: "hidden" });
   await dev.says("You can no longer change cam’s access.");
-  assert.equal(await dev.page.getByRole("combobox").count(), 0);
+  assert.equal(await dev.page.getByRole("combobox", { name: /^Role of/ }).count(), 0);
   await choose(alex, "cam", "Editor");
   await alex.says("cam is now an Editor.");
   await dev.page.keyboard.press("Escape");
@@ -712,7 +712,7 @@ export async function browserTeam(database: Postgres, browser: Browser) {
   await capture(cam.page, "access-ended-430-dark");
   await other.getByRole("button", { name: /Switch workspace/ }).tap();
   await other.getByRole("menuitem", { name: /South.*Editor/i }).waitFor();
-  assert.equal(await other.getByRole("menuitem").count(), 1);
+  assert.equal(await other.getByRole("menuitem").count(), 2);
   await other.close();
 
   // Rejoining does not revive the open page. Cam opens the new membership.

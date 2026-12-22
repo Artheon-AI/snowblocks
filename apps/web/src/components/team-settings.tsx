@@ -11,6 +11,8 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Invitations } from "@/components/invitations";
+import { roleNames, withArticle } from "@/lib/roles";
 import { useWhileShown } from "@/lib/while-shown";
 import {
   Select,
@@ -23,7 +25,7 @@ import {
 
 type Member = components["schemas"]["Member"];
 type Role = components["schemas"]["Role"];
-type TeamProps = {
+export type TeamProps = {
   client: SnowblocksApiClient;
   actor: components["schemas"]["AccountContext"];
   workspace: components["schemas"]["Workspace"];
@@ -33,16 +35,8 @@ type TeamProps = {
   recheck: () => void;
 };
 
-const roleNames: Record<Role, string> = {
-  owner: "Owner",
-  admin: "Admin",
-  editor: "Editor",
-  viewer: "Viewer",
-};
 /** A finished request. What it says on screen depends on the latest list. */
 type Outcome = { member: Member; to: Role | "removed"; status: number; at: number };
-
-const withArticle = (role: Role) => (role === "viewer" ? "a " : "an ") + roleNames[role];
 
 export function managesTeam(role: Role) {
   return role === "owner" || role === "admin";
@@ -50,25 +44,29 @@ export function managesTeam(role: Role) {
 
 export function TeamSettings(props: TeamProps) {
   const heading = useRef<HTMLHeadingElement>(null);
+  const manages = managesTeam(props.workspace.role);
   return (
-    <section aria-labelledby="team" className="flex flex-col gap-3">
-      <div className="flex flex-col gap-1">
-        <h2 ref={heading} id="team" tabIndex={-1} className="type-title w-fit text-lg">
-          Team
-        </h2>
-        <p className="text-pretty text-text-2">
-          The Owner and Admins manage members. Only the Owner can appoint or remove Admins.
-        </p>
-      </div>
-      {managesTeam(props.workspace.role) ? (
-        // Unmounting drops the list, so names don't outlive the right to see them.
-        <Members {...props} focusHeading={() => heading.current} />
-      ) : (
-        <p className="surface-card rounded-xl p-4 text-text-2">
-          Only the Owner and Admins can see and manage members.
-        </p>
-      )}
-    </section>
+    <>
+      <section aria-labelledby="team" className="flex flex-col gap-3">
+        <div className="flex flex-col gap-1">
+          <h2 ref={heading} id="team" tabIndex={-1} className="type-title w-fit text-lg">
+            Team
+          </h2>
+          <p className="text-pretty text-text-2">
+            The Owner and Admins manage members. Only the Owner can appoint or remove Admins.
+          </p>
+        </div>
+        {manages ? (
+          // Unmounting drops the list, so names don't outlive the right to see them.
+          <Members {...props} focusHeading={() => heading.current} />
+        ) : (
+          <p className="surface-card rounded-xl p-4 text-text-2">
+            Only the Owner and Admins can see and manage members.
+          </p>
+        )}
+      </section>
+      {manages && <Invitations {...props} />}
+    </>
   );
 }
 

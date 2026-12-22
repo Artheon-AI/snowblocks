@@ -237,11 +237,11 @@ pub(crate) async fn claim(
 // Cap memory use even when requests are cancelled during Argon2 work.
 pub(super) static HASH_SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
 
-fn valid_password(password: &str) -> bool {
+pub(super) fn valid_password(password: &str) -> bool {
     (15..=256).contains(&password.chars().count()) && !password.trim().is_empty()
 }
 
-async fn hash_password(password: String) -> Result<String> {
+pub(super) async fn hash_password(password: String) -> Result<String> {
     let slot = HASH_SLOTS.try_acquire()?;
     tokio::task::spawn_blocking(move || {
         let _slot = slot;

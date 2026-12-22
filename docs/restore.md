@@ -6,17 +6,18 @@ A copied data directory only starts with the same major version of PostgreSQL th
 
 1. **Stop Snowblocks** before you replace anything, and never run it on the old database and the copy at the same time. Both would claim to be the same instance.
 2. **Replace the whole database**, every table together. Blocks, layouts, positions and the changes behind them are only right with each other.
-3. **End every session and clear an unused setup code** in the copy before you start Snowblocks. A copy brings back sessions that were signed out or revoked after it was made, and a code for the first setup that someone may still have:
+3. **End every session, clear an unused setup code and revoke open invitations** in the copy before you start Snowblocks. A copy brings back sessions that were signed out or revoked after it was made, a code for the first setup that someone may still have, and invitation links that were used, replaced or revoked since:
 
    ```sql
    DELETE FROM sessions;
    UPDATE installation SET setup_code_hash = NULL, setup_expires_at = NULL;
+   UPDATE invitations SET ended = 'revoked', ended_at = now() WHERE ended IS NULL;
    ```
 
-   The first line also removes the codes that desktop apps were about to exchange (`client_grants`). Everyone signs in again.
+   The first line also removes the codes that desktop apps were about to exchange (`client_grants`). Everyone signs in again. The last line is only for a copy that has invitations, which a build before them did not make. Without it, whoever still has an old link could join once more until it expires. Invite again whoever has not joined yet. A link made after the copy is unknown to it and does not work either.
 4. **Start Snowblocks and check who has access.** The copy also brings back what these were when it was made:
    - passwords, including one that was replaced since because someone else knew it
-   - memberships that were ended and roles that were lowered since
+   - memberships that were ended and roles that were lowered since. Whoever joined after the copy was made is gone, with the account they created to join
    - the first setup, if the copy is older than the claim. Then whoever has a new setup code can claim the instance, so keep it private until you have.
 
 ## What needs no reset

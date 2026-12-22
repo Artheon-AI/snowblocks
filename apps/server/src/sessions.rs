@@ -19,9 +19,9 @@ use Failure::{InvalidCredentials, Unavailable};
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct SignIn {
-    instance_id: String,
-    username: String,
-    password: String,
+    pub(crate) instance_id: String,
+    pub(crate) username: String,
+    pub(crate) password: String,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -40,6 +40,16 @@ pub(crate) enum Failure {
     LayoutChanged,
     HistoryUnavailable,
     Restored,
+    InvalidUsername,
+    InvalidPassword,
+    UsernameTaken,
+    InvitationUnknown,
+    InvitationUsed,
+    InvitationRevoked,
+    InvitationReplaced,
+    InvitationExpired,
+    /// The workspace has as many open invitations as it can have.
+    InvitationLimit,
     RateLimited,
     Unavailable,
 }
@@ -50,14 +60,16 @@ pub(crate) enum Failure {
 pub(crate) struct Attempts(Mutex<VecDeque<(Instant, Arc<str>)>>);
 
 impl Attempts {
-    fn reserve(&self, username: &str) -> Result<(Arc<str>, bool), Failure> {
+    /// Refuse a name that was reserved `most` times in the last minute. Also says whether
+    /// there were many attempts for all names together.
+    pub(crate) fn reserve(&self, username: &str, most: usize) -> Result<(Arc<str>, bool), Failure> {
         let mut attempts = self.0.lock().map_err(|_| Unavailable)?;
         attempts.retain(|(at, _)| at.elapsed() < Duration::from_secs(60));
         if attempts
             .iter()
             .filter(|(_, name)| name.eq_ignore_ascii_case(username))
             .count()
-            >= 6
+            >= most
         {
             return Err(Failure::RateLimited);
         }
@@ -71,7 +83,7 @@ impl Attempts {
         Ok((attempt, throttled))
     }
 
-    fn verified(&self, attempt: &Arc<str>) -> Result<(), Failure> {
+    pub(crate) fn verified(&self, attempt: &Arc<str>) -> Result<(), Failure> {
         self.0
             .lock()
             .map_err(|_| Unavailable)?
@@ -100,7 +112,7 @@ pub(crate) async fn sign_in(
         )
         .await
         .map_err(|_| Unavailable)?;
-    let (attempt, throttled) = instance.attempts.reserve(&input.username)?;
+    let (attempt, throttled) = instance.attempts.reserve(&input.username, 6)?;
     // Above the spray threshold pace the four hash slots to one check per
     // second in aggregate. Other usernames can still sign in on loopback.
     if throttled {

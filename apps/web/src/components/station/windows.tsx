@@ -2,6 +2,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import { Input } from "@base-ui/react/input";
 import {
   Building2,
+  Link2,
   PanelRight,
   Plus,
   Search,
@@ -291,11 +292,12 @@ export function SearchWindow({
     ),
     ...(managesTeam(current.role)
       ? [
-          command("Team settings", "Members and their roles", UsersRound, () =>
+          command("Team settings", "Members, their roles and invitations", UsersRound, () =>
             settings("Workspace"),
           ),
         ]
       : []),
+    command("Join a workspace", "Use an invitation link you were sent", Link2, switcher.join),
     ...(switcher.canCreate
       ? [command("New workspace", "Create a workspace on this instance", Plus, switcher.create)]
       : []),

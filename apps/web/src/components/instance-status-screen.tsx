@@ -10,6 +10,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useRef } from "react";
 
+import { JoinPage } from "@/components/join-invitation";
 import { StatusPanel } from "@/components/status-panel";
 import { SessionSettings, SignIn } from "@/components/account";
 import { ApproveClient, type ClientRequest } from "@/components/approve-client";
@@ -30,6 +31,8 @@ export type InstanceStatusScreenProps = {
   destination?: { instanceId: string; workspaceId: string };
   /** A native app waiting for approval of its own session. */
   request?: ClientRequest;
+  /** Someone came to join a workspace, with the link in memory. */
+  joining?: boolean;
 };
 
 function describeFailure(error: unknown, local: boolean): string {
@@ -63,6 +66,7 @@ export function InstanceStatusScreen({
   apiClient,
   destination,
   request,
+  joining = false,
 }: InstanceStatusScreenProps) {
   const desktop = useDesktop();
   const local = onlyThisComputer(apiBaseUrl);
@@ -198,6 +202,29 @@ export function InstanceStatusScreen({
         </div>
       </StatusPanel>
     );
+  if (
+    joining &&
+    state &&
+    "instance_id" in state &&
+    state.status !== "replacement" &&
+    state.status !== "setup_required" &&
+    !("notice" in state && state.notice)
+  ) {
+    const { instance_id } = state;
+    return (
+      <JoinPage
+        client={apiClient}
+        instanceId={instance_id}
+        person={
+          "account_id" in state
+            ? { actor: { instance_id, account_id: state.account_id }, username: state.username }
+            : undefined
+        }
+        changed={changed}
+        refresh={reset}
+      />
+    );
+  }
   if (state?.status === "signed_in" || state?.status === "resume_setup") {
     const actor = { instance_id: state.instance_id, account_id: state.account_id };
     if (request)

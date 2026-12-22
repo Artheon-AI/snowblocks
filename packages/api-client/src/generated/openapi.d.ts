@@ -84,6 +84,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/invitations/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["acceptInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/invitations/join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["joinWithInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/invitations/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["previewInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/readiness": {
         parameters: {
             query?: never;
@@ -260,6 +308,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["listInvitations"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/invitations/create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/invitations/replace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["replaceInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/invitations/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["revokeInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/layout": {
         parameters: {
             query?: never;
@@ -344,6 +456,10 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AcceptInvitation: {
+            actor: components["schemas"]["AccountContext"];
+            secret: string;
+        };
         AccountContext: {
             account_id: string;
             instance_id: string;
@@ -437,6 +553,12 @@ export interface components {
             changes: components["schemas"]["BlockChange"][];
             /** @description Names `position` in this history, for `seen`. */
             mark: string;
+            /**
+             * @description Another value than before means that the list of this reader's workspaces changed,
+             *     or who is in the team or invited, if they may see that. They then read them
+             *     again. It says nothing else, and nothing at all to someone who may not see a team.
+             */
+            people: string;
             /** Format: int64 */
             position: number;
             /** @description The role this reader has now. Nobody else is told when it changes. */
@@ -458,6 +580,8 @@ export interface components {
             layout: components["schemas"]["Layout"];
             /** @description Names this position in this history, for `seen`. */
             mark: string;
+            /** @description What `BlockChanges` calls `people`, at the same moment. */
+            people: string;
             /**
              * Format: int64
              * @description Both contain exactly the changes up to and including this one.
@@ -517,6 +641,17 @@ export interface components {
         ClientSession: {
             instance_id: string;
             token: string;
+        };
+        CreateInvitation: {
+            /** @description Chosen by the client for this one invitation and repeated on every retry. */
+            operation_id: string;
+            role: components["schemas"]["Role"];
+            /**
+             * @description 128 random bits in lowercase hexadecimal, drawn by the client for this link and
+             *     repeated on every retry. Only a digest is kept, and no answer contains it.
+             */
+            secret: string;
+            workspace: components["schemas"]["WorkspaceContext"];
         };
         CreateWorkspace: {
             actor: components["schemas"]["AccountContext"];
@@ -603,6 +738,33 @@ export interface components {
             error: "restored";
         } | {
             /** @enum {string} */
+            error: "invalid_username";
+        } | {
+            /** @enum {string} */
+            error: "invalid_password";
+        } | {
+            /** @enum {string} */
+            error: "username_taken";
+        } | {
+            /** @enum {string} */
+            error: "invitation_unknown";
+        } | {
+            /** @enum {string} */
+            error: "invitation_used";
+        } | {
+            /** @enum {string} */
+            error: "invitation_revoked";
+        } | {
+            /** @enum {string} */
+            error: "invitation_replaced";
+        } | {
+            /** @enum {string} */
+            error: "invitation_expired";
+        } | {
+            /** @enum {string} */
+            error: "invitation_limit";
+        } | {
+            /** @enum {string} */
             error: "rate_limited";
         } | {
             /** @enum {string} */
@@ -622,6 +784,8 @@ export interface components {
              * @description The position of what the client has. It is one of `seen`, or before one.
              */
             after: number;
+            /** @description The last `people` the client was told, which works in the same way. */
+            people?: string | null;
             role?: components["schemas"]["Role"] | null;
             /** @description Every point that what the client has relies on. */
             seen: components["schemas"]["Point"][];
@@ -645,6 +809,57 @@ export interface components {
          * @enum {string}
          */
         HealthStatus: "ok";
+        /** @description An invitation as managers see it. Its link was only ever shown to whoever made it. */
+        Invitation: {
+            accepted_by?: string | null;
+            created_at: string;
+            expires_at: string;
+            invitation_id: string;
+            invited_by: string;
+            /** @description Whether the person asking may revoke or replace it now. */
+            manageable: boolean;
+            role: components["schemas"]["Role"];
+            state: components["schemas"]["InvitationState"];
+        };
+        InvitationPreview: {
+            expires_at: string;
+            invited_by: string;
+            role: components["schemas"]["Role"];
+            /** @enum {string} */
+            status: "open";
+            workspace_name: string;
+        } | {
+            /** @enum {string} */
+            status: "member";
+            workspace: components["schemas"]["Workspace"];
+        };
+        /** @enum {string} */
+        InvitationState: "pending" | "accepted" | "revoked" | "expired" | "suspended";
+        Invitations: {
+            /**
+             * @description The open ones and those that ended in the last week, newest first. One that was
+             *     replaced is left out, because its successor is here.
+             */
+            invitations: components["schemas"]["Invitation"][];
+            /** @description Where people open a link. The client adds the instance and the secret after `#`. */
+            join_address: string;
+            /** @description The roles the person asking may invite. */
+            roles: components["schemas"]["Role"][];
+        };
+        JoinWithInvitation: {
+            instance_id: string;
+            password: string;
+            secret: string;
+            username: string;
+        };
+        Joined: {
+            /**
+             * @description False for someone who was a member already. They keep their role, and the
+             *     invitation still works for someone else.
+             */
+            joined: boolean;
+            workspace: components["schemas"]["Workspace"];
+        };
         /** @description An arrangement as it is saved. */
         Layout: {
             changed: {
@@ -688,6 +903,11 @@ export interface components {
             mark: string;
             /** Format: int64 */
             position: number;
+        };
+        PreviewInvitation: {
+            actor?: components["schemas"]["AccountContext"] | null;
+            instance_id: string;
+            secret: string;
         };
         ReadBlocks: {
             /** @description Every point that what the client has relies on. None for a client with nothing. */
@@ -743,9 +963,21 @@ export interface components {
             membership_id: string;
             workspace: components["schemas"]["WorkspaceContext"];
         };
+        ReplaceInvitation: {
+            /** @description Its link stops working. The new one has the same role and a new expiry. */
+            invitation_id: string;
+            operation_id: string;
+            /** @description The secret of the new link, as in `CreateInvitation`. */
+            secret: string;
+            workspace: components["schemas"]["WorkspaceContext"];
+        };
         Revoke: {
             actor: components["schemas"]["AccountContext"];
             session_id: string;
+        };
+        RevokeInvitation: {
+            invitation_id: string;
+            workspace: components["schemas"]["WorkspaceContext"];
         };
         /** @enum {string} */
         Role: "owner" | "admin" | "editor" | "viewer";
@@ -1000,6 +1232,248 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthResponse"];
+                };
+            };
+        };
+    };
+    acceptInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptInvitation"];
+            };
+        };
+        responses: {
+            /** @description The membership this account has in the workspace, also when it is repeated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Joined"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description No such invitation on this instance. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The invitation was used, revoked, replaced or has expired. */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    joinWithInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JoinWithInvitation"];
+            };
+        };
+        responses: {
+            /** @description Account made, joined and signed in, also when the same person repeats it. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Joined"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Not available to a native client. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description No such invitation on this instance. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The username is taken, or this browser is already signed in. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The invitation was used, revoked, replaced or has expired. */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Check the username and the password. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    previewInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewInvitation"];
+            };
+        };
+        responses: {
+            /** @description Where the invitation leads. Asking changes nothing. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationPreview"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description `actor` is not signed in here. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description No such invitation on this instance. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The invitation was used, revoked, replaced or has expired. */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
                 };
             };
         };
@@ -1670,6 +2144,263 @@ export interface operations {
                 };
             };
             /** @description The outcome is unknown. Repeat the same operation. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    listInvitations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceContext"];
+            };
+        };
+        responses: {
+            /** @description Open and lately ended invitations, for the Owner and Admins. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Invitations"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    createInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateInvitation"];
+            };
+        };
+        responses: {
+            /** @description The invitation this operation made, also when it is repeated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Invitation"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The operation ID or the secret already stands for something else, or too many invitations are open. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    replaceInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplaceInvitation"];
+            };
+        };
+        responses: {
+            /** @description The new invitation, also when the operation is repeated. The earlier link stopped working. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Invitation"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The invitation already ended, the operation ID or the secret stands for something else, or too many invitations are open. Read the list again. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    revokeInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevokeInvitation"];
+            };
+        };
+        responses: {
+            /** @description The link does not work any more. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The invitation was used or replaced. Read the list again. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
             503: {
                 headers: {
                     [name: string]: unknown;

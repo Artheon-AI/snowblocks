@@ -26,6 +26,7 @@ import { chromium, type Browser, type BrowserContext } from "playwright";
 import { edit, remove } from "./block-edits.mts";
 import { add, added, crm, site } from "./blocks.mts";
 import { deviceOf, record } from "./device.mts";
+import { inviter } from "./invitations.mts";
 import { rename, settle } from "./rename.mts";
 import { compareOpening } from "./reopen.mts";
 import { capture } from "./station.mts";
@@ -485,6 +486,59 @@ async function checkReopening(
   };
 }
 
+/** A pasted link works in the app for its own instance, and one of another is explained. */
+async function checkJoining(
+  database: Postgres,
+  first: Awaited<ReturnType<typeof instance>>,
+  browser: Browser,
+  host: () => Host,
+) {
+  database.sql(`WITH dev AS (SELECT id FROM accounts WHERE username = 'dev'),
+    east AS (INSERT INTO workspaces (name, created_by, creation_id, first_setup)
+      SELECT 'East', id, gen_random_uuid(), false FROM dev RETURNING id)
+    INSERT INTO memberships (workspace_id, account_id, role)
+    SELECT east.id, dev.id, 'owner' FROM east, dev`);
+  const dev = await signIn(first.running.url, first.instance_id, "dev");
+  const { secret } = await inviter(await dev.enter("East")).link("viewer");
+  const link = (instance: string) => `${first.origin}/join#${instance}.${secret}`;
+  const context = await browser.newContext(wide);
+  const asked: string[] = [];
+  const page = await openApp(context, first.origin, host, ({ path: pathname }) => {
+    if (String(pathname).startsWith("/api/invitations/")) asked.push(String(pathname));
+  });
+  const button = (name: string | RegExp) => page.getByRole("button", { name });
+  const heading = (name: string) => page.getByRole("heading", { name, exact: true }).waitFor();
+  await button(/Switch workspace/).click();
+  await page.getByRole("menuitem", { name: "Join a workspace" }).click();
+  const paste = page.getByLabel("Invitation link");
+  await paste.fill(link(crypto.randomUUID()));
+  await paste.press("Enter");
+  await heading("This invitation is for another Snowblocks");
+  await button("Use another address").waitFor();
+  await capture(page, "desktop-join-elsewhere");
+  assert.deepEqual(asked, [], "The secret went to an instance it is not for");
+  await page.getByRole("link", { name: "Back to Snowblocks" }).click();
+  await button(/Switch workspace/).click();
+  await page.getByRole("menuitem", { name: "Join a workspace" }).click();
+  await paste.fill(link(first.instance_id));
+  await paste.press("Enter");
+  await heading("Join East");
+  await capture(page, "desktop-join");
+  await button("Join as " + username).press("Enter");
+  await heading("East");
+  assert.equal(asked.at(-1), "/api/invitations/accept");
+  // Only a browser may get a session with an invitation.
+  await assert.rejects(
+    host().request(first.running.url, "/api/invitations/join", {
+      ...{ instance_id: first.instance_id, secret, username: "erin", password: workspacePassword },
+    }),
+    /block/,
+  );
+  assert(!(await page.content()).includes(secret));
+  assert(!(host().output + first.running.logs()).includes(secret));
+  await context.close();
+}
+
 /** Rename in the app on this host and follow it to a browser. */
 async function checkRename(database: Postgres, browser: Browser) {
   const host = new Host();
@@ -662,6 +716,8 @@ async function check(a: Postgres, b: Postgres) {
         host = new Host();
       },
     );
+
+    await checkJoining(a, first, browser, () => host);
 
     // Another instance never receives this one's session.
     const second = await instance(b);
@@ -890,5 +946,5 @@ try {
   cleanup();
 }
 console.log(
-  "Desktop checks passed: decline, cancel, late and lost replies, approval, relaunch, opening a block, a failed launch, live renames, an instance that is not ready, refused addresses, instance isolation, revocation, rename in the app seen in a browser and cleanup.",
+  "Desktop checks passed: decline, cancel, late and lost replies, approval, relaunch, opening a block, a failed launch, live renames, joining with a pasted link, an instance that is not ready, refused addresses, instance isolation, revocation, rename in the app seen in a browser and cleanup.",
 );

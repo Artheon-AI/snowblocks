@@ -100,7 +100,11 @@ export async function launch(
     ) {
       const readiness = await fetch(url + "/api/readiness");
       if (((await readiness.json()) as { status: string }).status !== "starting")
-        return { url, port: apiPort, logs: () => logs, stop: () => stop(child) };
+        return {
+          ...{ url, port: apiPort, logs: () => logs, stop: () => stop(child) },
+          /** Without letting it finish anything. */
+          kill: () => child.kill("SIGKILL"),
+        };
     }
     await delay(50);
   }

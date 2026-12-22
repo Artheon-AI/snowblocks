@@ -120,6 +120,8 @@ pub(crate) struct Blocks {
     #[serde(rename = "blocks")]
     list: Vec<Block>,
     layout: Layout,
+    /// What `BlockChanges` calls `people`, at the same moment.
+    people: String,
 }
 
 /// What one operation did. A retry returns the original, so a client that has
@@ -175,7 +177,8 @@ pub(crate) async fn list(
             "SELECT w.sync_position, l.version, l.entries::text, l.changed::text,
                     ARRAY(SELECT block_record(b)::text FROM blocks b
                           WHERE b.workspace_id = w.id ORDER BY b.added_at),
-                    mark_at(w.id, w.sync_position), NOT holds(w.id, $6::text::jsonb, 0)
+                    mark_at(w.id, w.sync_position), NOT holds(w.id, $6::text::jsonb, 0),
+                    people_mark(w.id, actor.membership_id, actor.role)
              FROM active_membership($1,$2,$3,$4,$5) actor
              LEFT JOIN workspaces w ON w.id = actor.workspace_id
              LEFT JOIN layouts l ON l.membership_id = actor.membership_id",
@@ -201,6 +204,7 @@ pub(crate) async fn list(
             .map(block)
             .collect::<Result<_, _>>()?,
         layout: Layout::read(row.get(1), row.get(2), row.get(3))?,
+        people: row.get(7),
     })
 }
 
@@ -219,6 +223,8 @@ pub(crate) struct FollowBlocks {
     /// The role the client shows. A reader who has another one is told at once.
     /// Without it, only a role that changes during the wait ends it.
     pub(crate) role: Option<Role>,
+    /// The last `people` the client was told, which works in the same way.
+    pub(crate) people: Option<String>,
 }
 
 /// Everything this reader may see of the changes after one position, up to and
@@ -232,6 +238,10 @@ pub(crate) struct BlockChanges {
     mark: String,
     /// The role this reader has now. Nobody else is told when it changes.
     pub(crate) role: Role,
+    /// Another value than before means that the list of this reader's workspaces changed,
+    /// or who is in the team or invited, if they may see that. They then read them
+    /// again. It says nothing else, and nothing at all to someone who may not see a team.
+    pub(crate) people: String,
     /// In the order they were committed.
     pub(crate) changes: Vec<BlockChange>,
 }
@@ -257,11 +267,12 @@ pub(crate) async fn changes(
             "SELECT w.sync_position, c.position, c.operation_id, c.block::text, c.removed::text,
                     actor.role, c.arranged IS NOT NULL,
                     l.version, l.entries::text, l.changed::text, c.mark::text AS mark,
-                    history.latest, history.continues, history.recorded
+                    history.latest, history.continues, history.recorded, history.people
              FROM active_membership($1,$2,$3,$4,$5) actor
              LEFT JOIN workspaces w ON w.id = actor.workspace_id
              -- Once, and not for every change.
              CROSS JOIN LATERAL (SELECT mark_at(w.id, w.sync_position) AS latest,
+                people_mark(w.id, actor.membership_id, actor.role) AS people,
                 holds(w.id, $7::text::jsonb, $6) AS continues,
                 (SELECT count(*) FROM changes r WHERE r.workspace_id = w.id
                     AND r.position > $6 AND r.position <= $6 + $9) AS recorded
@@ -311,6 +322,9 @@ pub(crate) async fn changes(
             .get::<_, Option<_>>("latest")
             .ok_or(Failure::Unavailable)?,
         role: Role::read(first.get(5))?,
+        people: first
+            .get::<_, Option<_>>("people")
+            .ok_or(Failure::Unavailable)?,
         changes: told
             .into_iter()
             .map(|row| {

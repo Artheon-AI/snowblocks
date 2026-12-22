@@ -4,6 +4,7 @@ mod blocks;
 mod clients;
 mod config;
 mod instance;
+mod invitations;
 mod layouts;
 mod live;
 mod members;
@@ -132,6 +133,39 @@ async fn trace_request(request: Request, next: Next) -> Response {
     response
 }
 
+/// Who belongs to a workspace, and who is invited.
+fn team() -> Router<instance::Database> {
+    Router::new()
+        .route(
+            "/api/workspaces/{workspace_id}/members",
+            post(api::list_members),
+        )
+        .route(
+            "/api/workspaces/{workspace_id}/members/role",
+            post(api::change_member_role),
+        )
+        .route(
+            "/api/workspaces/{workspace_id}/members/remove",
+            post(api::remove_member),
+        )
+        .route(
+            "/api/workspaces/{workspace_id}/invitations",
+            post(api::list_invitations),
+        )
+        .route(
+            "/api/workspaces/{workspace_id}/invitations/create",
+            post(api::create_invitation),
+        )
+        .route(
+            "/api/workspaces/{workspace_id}/invitations/replace",
+            post(api::replace_invitation),
+        )
+        .route(
+            "/api/workspaces/{workspace_id}/invitations/revoke",
+            post(api::revoke_invitation),
+        )
+}
+
 /// Builds the Axum router with structured request tracing and explicit origin policy.
 fn router(config: &ServerConfig, instance: instance::Database) -> Router {
     let cors = CorsLayer::new()
@@ -165,10 +199,13 @@ fn router(config: &ServerConfig, instance: instance::Database) -> Router {
             "/api/client-authorization/exchange",
             post(api::exchange_client_code),
         )
+        .route("/api/invitations/join", post(api::join_with_invitation))
         // Applies to the routes above, which issue a session or a code for one.
         .route_layer(middleware::from_fn(|request, next| {
             origin::no_native_credential(sessions::Failure::Forbidden, request, next)
         }))
+        .route("/api/invitations/preview", post(api::preview_invitation))
+        .route("/api/invitations/accept", post(api::accept_invitation))
         .route("/api/sessions", post(api::list_sessions))
         .route("/api/sessions/revoke", post(api::revoke_session))
         .route("/api/workspaces", post(api::list_workspaces))
@@ -202,18 +239,7 @@ fn router(config: &ServerConfig, instance: instance::Database) -> Router {
             // The largest layout that `layouts.rs` accepts, with every ID and name in it.
             post(api::arrange_blocks).layer(axum::extract::DefaultBodyLimit::max(256 * 1024)),
         )
-        .route(
-            "/api/workspaces/{workspace_id}/members",
-            post(api::list_members),
-        )
-        .route(
-            "/api/workspaces/{workspace_id}/members/role",
-            post(api::change_member_role),
-        )
-        .route(
-            "/api/workspaces/{workspace_id}/members/remove",
-            post(api::remove_member),
-        )
+        .merge(team())
         .route_layer(middleware::from_fn(|request, next| {
             origin::same_origin(sessions::Failure::InvalidRequest, request, next)
         }));

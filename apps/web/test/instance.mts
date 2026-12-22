@@ -12,6 +12,13 @@ import { webkit, chromium, type Browser, type BrowserContext, type Page } from "
 import { browserBlockEdits, browserBlockRecovery, checkBlockEdits } from "./block-edits.mts";
 import { browserBlocks, checkBlocks } from "./blocks.mts";
 import { browserFind } from "./find.mts";
+import {
+  browserInvitations,
+  browserJoining,
+  checkInterruptedInvitations,
+  checkInvitations,
+  checkLivePeople,
+} from "./invitations.mts";
 import { browserArrange } from "./arrange.mts";
 import { checkLayout } from "./layout.mts";
 import { browserLive, checkLive } from "./live.mts";
@@ -1490,7 +1497,7 @@ async function browserWorkspaces(database: Postgres, browser: Browser, width: nu
   }
   await switcher.tap();
   await page.getByRole("menuitem", { name: /North/ }).waitFor();
-  assert.equal(await page.getByRole("menuitem").count(), 3);
+  assert.equal(await page.getByRole("menuitem").count(), 4);
   await checkPhone(page);
   await page.getByRole("menuitem", { name: /North/ }).tap();
   await current("North").waitFor();
@@ -1530,7 +1537,7 @@ async function browserWorkspaces(database: Postgres, browser: Browser, width: nu
       await member.getByRole("heading", { name: "Welcome back, bea" }).waitFor();
       await member.getByRole("button", { name: "Switch workspace" }).tap();
       await member.getByRole("menuitem", { name: /South.*Viewer/i }).waitFor();
-      assert.equal(await member.getByRole("menuitem").count(), 1);
+      assert.equal(await member.getByRole("menuitem").count(), 2);
       await member.getByRole("menuitem", { name: /South/ }).tap();
       await member.getByRole("heading", { name: "South" }).waitFor();
       assert.equal(member.url(), south);
@@ -1793,6 +1800,8 @@ const browserJourneys: Record<string, Journey> = {
   "arrange-browser": async (a, _, open) => browserArrange(a, await open()),
   "find-browser": async (a, _, open) => browserFind(a, await open()),
   "team-browser": async (a, _, open) => browserTeam(a, await open()),
+  "invitations-browser": async (a, _, open) => browserInvitations(a, await open()),
+  "joining-browser": async (a, _, open) => browserJoining(a, await open()),
   "reopen-killed": (a) => browserKilled(a),
   "reopen-combined": (a) => browserKilledAndRestored(a),
   "block-recovery-browser": async (a, _, open) => browserBlockRecovery(a, await open()),
@@ -1841,6 +1850,13 @@ const journeys: Record<string, Journey> = {
     await checkTeam(a);
     a.reset();
     await upgradeTeam(a);
+  },
+  invitations: async (a) => {
+    await checkInvitations(a);
+    a.reset();
+    await checkInterruptedInvitations(a);
+    a.reset();
+    await checkLivePeople(a);
   },
   blocks: (a) => checkBlocks(a),
   "block-edits": (a) => checkBlockEdits(a),
@@ -1937,6 +1953,6 @@ if (only) await runJourney(only);
 else {
   await runAll();
   console.log(
-    `Instance checks passed (${{ api: "API", browser: "API and Chromium, with finding blocks again", webkit: "API and WebKit" }[mode]}). Isolation, migration recovery, private setup, concurrent claims, sign-in, isolated revocation, administrator recovery, expiry, attempt limits, workspace retries, membership isolation, team roles and removal, retry-safe blocks in commit order, conflicting edits and removals, live changes, pending edits, restored histories, reopening from what a device kept, and cleanup verified.`,
+    `Instance checks passed (${{ api: "API", browser: "API and Chromium, with finding blocks again", webkit: "API and WebKit" }[mode]}). Isolation, migration recovery, private setup, concurrent claims, sign-in, isolated revocation, administrator recovery, expiry, attempt limits, workspace retries, membership isolation, team roles and removal, one-use invitations, retry-safe blocks in commit order, conflicting edits and removals, live changes, pending edits, restored histories, reopening from what a device kept, and cleanup verified.`,
   );
 }

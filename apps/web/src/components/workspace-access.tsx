@@ -331,6 +331,7 @@ export function WorkspaceAccess({
             if (access.isError) void access.refetch();
           }}
           canCreate={can_create}
+          join={() => void navigate({ to: "/join" })}
           create={() => {
             // The page knows more by now, and reads it again when it is back.
             device.current.first = undefined;
@@ -378,9 +379,12 @@ export function WorkspaceAccess({
       <h2 ref={continueHere} tabIndex={-1} className="type-title text-lg outline-none">
         No workspaces yet
       </h2>
-      <p className="text-text-2">Open an invitation link to join a workspace with this account.</p>
+      <p className="text-text-2">Ask a colleague for an invitation link, then use it here.</p>
+      <Button className="max-sm:h-11" onClick={() => void navigate({ to: "/join" })}>
+        Join a workspace
+      </Button>
       {can_create && (
-        <Button className="max-sm:h-11" onClick={() => setCreating(true)}>
+        <Button variant="outline" className="max-sm:h-11" onClick={() => setCreating(true)}>
           New workspace
         </Button>
       )}

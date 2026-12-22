@@ -146,15 +146,29 @@ fn is_allowed(method: &Method, path: &str) -> bool {
         return matches!(segments[..], ["health" | "readiness"]);
     }
     match segments[..] {
-        ["sessions" | "workspaces"] | ["sessions", "revoke"] | ["workspaces", "create"] => true,
-        ["workspaces", id, "open" | "blocks" | "layout" | "members"]
+        ["sessions" | "workspaces"]
+        | ["sessions", "revoke"]
+        | ["workspaces", "create"]
+        // Joining with a new account gives out a session, so that needs a browser.
+        | ["invitations", "preview" | "accept"] => true,
+        [
+            "workspaces",
+            id,
+            "open" | "blocks" | "layout" | "members" | "invitations",
+        ]
         | [
             "workspaces",
             id,
             "blocks",
             "changes" | "add" | "edit" | "remove",
         ]
-        | ["workspaces", id, "members", "role" | "remove"] => is_uuid(id),
+        | ["workspaces", id, "members", "role" | "remove"]
+        | [
+            "workspaces",
+            id,
+            "invitations",
+            "create" | "replace" | "revoke",
+        ] => is_uuid(id),
         _ => false,
     }
 }

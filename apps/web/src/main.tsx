@@ -3,7 +3,10 @@ import { createRoot } from "react-dom/client";
 
 import { SnowblocksApp } from "@/app";
 import { desktopPlatform } from "@/lib/desktop";
+import { takeInvitations } from "@/lib/invitation";
 import "@/styles/globals.css";
+
+takeInvitations();
 
 const platform = desktopPlatform();
 if (platform) document.documentElement.dataset.desktop = platform;

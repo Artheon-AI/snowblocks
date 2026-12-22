@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 
 import type { Browser, Page } from "playwright";
@@ -16,6 +17,7 @@ import {
   type Snapshot,
   type Visitor,
 } from "./blocks.mts";
+import { invitee, inviter } from "./invitations.mts";
 import { promptly } from "./live.mts";
 import { network } from "./pending.mts";
 import { capture } from "./station.mts";
@@ -157,8 +159,10 @@ export async function checkHistories(database: Postgres, copy: Postgres) {
   // The dump. Everything after it is lost.
   const kept = crypto.randomUUID();
   const renamed = await added(await edit(north, block, { name: "In the dump" }, kept));
+  const { secret, invitation } = await inviter(north).link();
   copy.start();
   copy.loadFrom(database);
+  await expect(await inviter(north).revoke(invitation), 204);
   const gone = crypto.randomUUID();
   const goneToo = crypto.randomUUID();
   const goneLayout = crypto.randomUUID();
@@ -216,8 +220,13 @@ export async function checkHistories(database: Postgres, copy: Postgres) {
   for (const logs of [running.logs(), again.logs()])
     for (const secret of ["Lost", "In the dump", "Stale", mark, old.mark, "crm.example"])
       assert(!logs.includes(secret), `The log mentions ${secret}`);
-  // What an operator does by hand, as `docs/restore.md` says. A copy revives sessions.
-  copy.sql("DELETE FROM sessions");
+  // What an operator does by hand, as `docs/restore.md` says. A copy revives sessions,
+  // and a link that was revoked since.
+  const { preview } = invitee(again.url, instance_id);
+  await expect(await preview(secret), 200);
+  const guide = readFileSync("docs/restore.md", "utf8");
+  copy.sql(/```sql\n([^`]+)```/.exec(guide)![1]!);
+  await expect(await preview(secret), 410, { error: "invitation_revoked" });
   await expect(await changes(dev, renamed.position, [point(renamed)]), 401);
   await again.stop();
 }

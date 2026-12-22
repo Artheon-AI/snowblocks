@@ -112,7 +112,7 @@ export function ClaimForm({
   instanceId: string;
   refresh: (issued: boolean) => void;
 }) {
-  const [failure, setFailure] = useState<Failure | "cookies">();
+  const [failure, setFailure] = useState<Failure | "cookies" | "rate_limited">();
   const [pending, setPending] = useState(false);
 
   async function submit(event: SubmitEvent<HTMLFormElement>) {
@@ -155,7 +155,9 @@ export function ClaimForm({
         const input = form.elements.namedItem(invalid.name);
         if (input instanceof HTMLInputElement) input.select();
       } else {
-        setFailure(error?.error === "busy" ? "busy" : "unavailable");
+        // A proxy in front of the instance may be the one that limits attempts.
+        const why: string | undefined = error?.error;
+        setFailure(why === "busy" || why === "rate_limited" ? why : "unavailable");
       }
     } catch {
       setFailure("unavailable");
@@ -181,9 +183,9 @@ export function ClaimForm({
           Your setup code wasn’t sent. {cookieHelp}
         </p>
       )}
-      {failure === "busy" && (
+      {(failure === "busy" || failure === "rate_limited") && (
         <p role="alert" className="text-destructive">
-          {heldUp.busy}
+          {heldUp[failure]}
         </p>
       )}
       {failure === "unavailable" && (

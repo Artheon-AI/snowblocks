@@ -21,7 +21,7 @@ Everyone stays signed in, and every password, invitation and session works as be
 | Who | What to do |
 | --- | --- |
 | Anyone with a confirmed address | Select **Forgot your password?** on the sign-in page. The link works once, for an hour |
-| Anyone else | An instance administrator selects **Make link** beside their name under **Settings → Snowblocks instance**, in a browser, and gives them the link. It works once, for 24 hours |
+| Anyone else | An instance administrator selects **Make link** beside their name under **Settings → Snowblocks instance**, in a browser, and gives them the link. It works once, for 24 hours. An administrator without a workspace finds **Accounts** on the page that opens after they sign in |
 | An instance administrator without a confirmed address | [Recover it](../README.md#recover-administrator-access) on the computer that runs Snowblocks |
 
 Send a link only to the person it is for, in a way you already use with them. Call them if you are not sure that they asked: whoever has the link can set the password. A newer link that you make ends the one before, and **Cancel link** ends it at once. A link by email works until a newer one was handed to the mail server, so one that could not be sent takes nothing away.
@@ -134,7 +134,7 @@ handle_errors 429 {
 
 ### What a stranger can still learn
 
-The answer to **Forgot your password?** is the same for every name and takes the same time, because nobody has looked for the account yet. The lookup follows one name at a time, at least a second apart. A name that gets an email makes the instance work a little more in that second. Someone who measures very often and very exactly on a quiet instance might notice that. It says at most that an account has a confirmed address.
+The answer to **Forgot your password?** is the same for every name and takes the same time, because nobody has looked for the account yet. The instance looks the names up afterwards, one after another. Once none is left, it pauses for at least a second before it looks again. A name that gets an email makes it work a little more in that moment. Someone who measures very often and very exactly on a quiet instance might notice that. It says at most that an account has a confirmed address.
 
 Whoever has a working invitation can find out whether a username is taken, 20 times a day.
 

@@ -444,7 +444,10 @@ export function WorkspaceAccess({
       replace: asked,
     });
   }
+  /** The accounts here, for whoever helps people who are locked out. */
+  const helping = { client, actor, username, signedOut: refresh };
   function landing(content: ReactNode) {
+    const helps = access.data?.can_create && !access.data.workspaces.length;
     return (
       <StatusPanel header={header}>
         <p className="wrap-anywhere text-text-2">
@@ -453,6 +456,7 @@ export function WorkspaceAccess({
         </p>
         {content}
         {sessions}
+        {helps && <Accounts {...helping} landing recheck={() => void access.refetch()} />}
       </StatusPanel>
     );
   }
@@ -568,19 +572,7 @@ export function WorkspaceAccess({
             setCreating(true);
           }}
           refresh={() => void access.refetch()}
-          accounts={
-            can_create && (
-              <Accounts
-                {...{
-                  client,
-                  actor,
-                  username,
-                  signedOut: refresh,
-                  recheck: people.recheck,
-                }}
-              />
-            )
-          }
+          accounts={can_create && <Accounts {...helping} recheck={people.recheck} />}
           team={
             <>
               <TeamSettings {...people} />

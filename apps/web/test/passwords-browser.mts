@@ -467,3 +467,84 @@ export async function browserHeldUp(database: Postgres, browser: Browser) {
   await running.stop();
   await post.close();
 }
+
+/** An instance administrator without a workspace has no Settings, and helps from the first page. */
+export async function browserHelper(database: Postgres, browser: Browser) {
+  const place = await visitors(database, browser, "helper-browser");
+  const { running, instance_id, origin, forgets } = place;
+  const { address, enter } = await crowd(place);
+  database.sql(`INSERT INTO memberships (workspace_id, account_id, role)
+    SELECT w.id, a.id, 'viewer' FROM workspaces w, accounts a
+    WHERE w.name = 'North' AND a.username IN ('operator', 'guest')`);
+  const [operator, guest, phone] = await Promise.all([
+    ...[place.open(1200, 900), place.open(1200, 900), place.open(320, 640, "dark")],
+  ] as const);
+  const people = [
+    [operator, "operator"],
+    [guest, "guest"],
+  ] as const;
+  for (const [visitor, name] of people) {
+    await visitor.page.goto(address);
+    await visitor.button("Sign in").tap();
+    await visitor.signIn(name);
+    await visitor.titled("North");
+  }
+  const accounts = (visitor: Visitor) =>
+    visitor.page.getByRole("heading", { name: "Accounts", exact: true });
+
+  // Their only workspace ends while they look at it.
+  const north = await (await signIn(running.url, instance_id, "alex")).enter("North");
+  const members = JSON.parse(await expect(await north.list(), 200)) as Parameters<
+    typeof north.remove
+  >[0][];
+  for (const [visitor, name] of people) {
+    await expect(await north.remove(members.find((m) => m.username === name)!), 204);
+    await visitor.titled("Your access to this workspace ended");
+    await visitor.button("Change password").waitFor();
+  }
+  await operator.button("Make link for cam").waitFor();
+  await captureAll(operator.page, "helper-ended");
+  for (const visitor of [operator, guest]) {
+    await visitor.page.goto(origin);
+    await visitor.titled("No workspaces yet");
+    await visitor.button("Change password").waitFor();
+  }
+  await operator.button("Make link for cam").waitFor();
+  await captureAll(operator.page, "helper");
+
+  await operator.button("Make link for cam").press("Enter");
+  await captureAll(operator.page, "helper-make");
+  await (await type(operator.page, "Your own password", workspacePassword)).press("Enter");
+  await focused(operator.page, "button", "Copy link");
+  const link = await operator.page.getByLabel("Link for cam", { exact: true }).inputValue();
+  // No picture shows a link that works.
+  await operator.page.addStyleTag({ content: "input[readonly] { -webkit-text-security: disc }" });
+  await captureAll(operator.page, "helper-link");
+  await operator.page.setViewportSize({ width: 320, height: 640 });
+  await touchable(operator.page, "region");
+  await operator.button("Done").press("Enter");
+  await focused(operator.page, "heading", "Accounts");
+
+  await phone.page.goto(link);
+  await phone.titled("Set a new password");
+  await phone.page.getByLabel("New password", { exact: true }).fill(fresh);
+  await phone.button("Set password").tap();
+  await phone.titled("Your new password is set");
+  await enter(phone, "cam", fresh);
+  await phone.titled("North");
+  await operator.page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await operator.button("Make link for cam").waitFor();
+
+  // Nobody else sees any of it.
+  assert.equal(await accounts(operator).count(), 1);
+  assert.equal(await accounts(guest).count(), 0);
+  await forgets(link.split(".").at(-1)!, phone, operator);
+
+  // People still have accounts after the last workspace of the instance was deleted.
+  database.sql("DELETE FROM workspaces");
+  await operator.page.reload();
+  await operator.titled("Set up your first workspace");
+  await operator.button("Make link for cam").waitFor();
+  await captureAll(operator.page, "helper-none");
+  await running.stop();
+}

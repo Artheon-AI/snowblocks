@@ -161,6 +161,29 @@ describe("Snowblocks local instance status screen", () => {
     expect(await screen.findByText("Ready for first setup", {}, { timeout: 3000 })).toBeTruthy();
   });
 
+  it("says to wait when the proxy limits attempts to set up", async () => {
+    const user = userEvent.setup();
+    const targetUrl = "http://127.0.0.1:4143";
+    const apiClient = createSnowblocksClient(targetUrl, {
+      fetch: async (input) => {
+        const { url } = new Request(input);
+        if (url.endsWith("/api/health")) return jsonResponse({ status: "ok" });
+        // What `docs/accounts.md` lets a proxy answer.
+        if (url.endsWith("/api/claim")) return jsonResponse({ error: "rate_limited" }, 429);
+        return jsonResponse({
+          status: "setup_required",
+          instance_id: "156c4f4a-53d7-4601-8702-c82cee7818ba",
+        });
+      },
+    });
+    render(<SnowblocksApp apiBaseUrl={targetUrl} apiClient={apiClient} initialPath="/" />);
+    await user.type(await screen.findByLabelText("Setup code"), "synthetic-code");
+    await user.click(screen.getByRole("button", { name: "Create administrator" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Too many attempts. Wait a minute and try again.",
+    );
+  });
+
   it("always talks to its own origin in a browser", async () => {
     const requests: string[] = [];
     vi.stubGlobal("fetch", async (input: Request) => {

@@ -47,7 +47,12 @@ import {
   checkLiveEndings,
   checkOwnership,
 } from "./ownership.mts";
-import { browserHeldUp, browserPasswords, browserReset } from "./passwords-browser.mts";
+import {
+  browserHeldUp,
+  browserHelper,
+  browserPasswords,
+  browserReset,
+} from "./passwords-browser.mts";
 import { checkAttempts, checkFlood, checkResetRequests } from "./password-limits.mts";
 import {
   checkInterruptedPasswords,
@@ -1208,7 +1213,8 @@ async function signIn(
     return;
   }
   await page.getByText("This device").waitFor();
-  await page.getByText(username, { exact: true }).waitFor();
+  // Their own name is in the list of accounts too, if they are an administrator.
+  await page.getByText(username, { exact: true }).first().waitFor();
 }
 
 async function browserSessions(database: Postgres, browser: Browser) {
@@ -1852,6 +1858,7 @@ const browserJourneys: Record<string, Journey> = {
   "passwords-browser": async (a, _, open) => browserPasswords(a, await open()),
   "reset-browser": async (a, _, open) => browserReset(a, await open()),
   "held-up-browser": async (a, _, open) => browserHeldUp(a, await open()),
+  "helper-browser": async (a, _, open) => browserHelper(a, await open()),
   "mail-browser": async (a, _, open) => browserMail(a, await open()),
   "mail-trouble-browser": async (a, _, open) => browserMailTrouble(a, await open()),
   "founder-browser": async (a, _, open) => browserFounder(a, await open()),

@@ -33,6 +33,8 @@ type AccountsProps = {
   signedOut: () => void;
   /** This person's own access may have changed. */
   recheck: () => void;
+  /** On the first page, for an administrator without a workspace and so without Settings. */
+  landing?: boolean;
 };
 
 /** Everyone with an account here, for whoever helps them when they forget their password. */
@@ -56,7 +58,7 @@ export function Accounts(props: AccountsProps) {
         </p>
       </div>
       {desktop ? (
-        <InBrowser connection={desktop.connection?.id} />
+        <InBrowser connection={desktop.connection?.id} landing={props.landing} />
       ) : (
         <List {...props} leave={() => heading.current?.focus()} />
       )}
@@ -65,12 +67,20 @@ export function Accounts(props: AccountsProps) {
 }
 
 /** Making a link needs a password, and this app never shows a field for one. */
-function InBrowser({ connection }: { connection: string | undefined }) {
+function InBrowser({
+  connection,
+  landing,
+}: {
+  connection: string | undefined;
+  landing: boolean | undefined;
+}) {
   const { failure, launch } = useLaunch();
   return (
     <div className="surface-card flex flex-wrap items-center justify-between gap-3 rounded-xl p-4">
       <div className="min-w-0 flex-1 basis-52 text-pretty text-text-2">
-        Do this in your browser, under Settings and Snowblocks instance.
+        {landing
+          ? "Do this in your browser, on the page that opens."
+          : "Do this in your browser, under Settings and Snowblocks instance."}
         <LaunchFailure error={failure} />
       </div>
       {connection && (

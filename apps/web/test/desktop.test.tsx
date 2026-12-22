@@ -1,5 +1,5 @@
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it } from "vitest";
 
@@ -33,6 +33,8 @@ let current: string | null;
 /** Who answers at an address, if that is not the instance above. */
 let installed: Record<string, string>;
 let listed: boolean;
+/** Whether they are an administrator of the instance. */
+let operates: boolean;
 let readiness: Record<string, string>;
 let answer: ((outcome: string) => void) | undefined;
 let failure: Record<string, string>;
@@ -48,6 +50,7 @@ beforeEach(() => {
   current = office.id;
   installed = {};
   listed = false;
+  operates = false;
   readiness = { status: "claimed", instance_id };
   answer = undefined;
   failure = {};
@@ -115,7 +118,7 @@ beforeEach(() => {
     // oxlint-disable-next-line prefer-promise-reject-errors
     if (args.path!.endsWith("/blocks/edit")) return Promise.reject("unreachable");
     if (args.path === "/api/workspaces")
-      return reply({ can_create: false, workspaces: listed ? [north] : [] });
+      return reply({ can_create: operates, workspaces: listed ? [north] : [] });
     if (args.path === `/api/workspaces/${north.workspace_id}/open`) return reply(north);
     if (args.path === `/api/workspaces/${north.workspace_id}/blocks`)
       return reply({
@@ -338,6 +341,20 @@ it("opens the workspace when cancelling came too late", async () => {
   };
   answer!("connected");
   expect(await screen.findByText("No workspaces yet")).toBeTruthy();
+});
+
+it("sends an administrator without a workspace to the browser to help someone", async () => {
+  readiness = { status: "signed_in", instance_id, ...alex };
+  operates = true;
+  const user = userEvent.setup();
+  render(<SnowblocksApp />);
+  expect(await screen.findByText("No workspaces yet")).toBeTruthy();
+  const accounts = within(await screen.findByRole("region", { name: "Accounts" }));
+  // Without a workspace there is no Settings to go to.
+  expect(accounts.queryByText(/Settings/)).toBeNull();
+  await user.click(accounts.getByRole("button", { name: "Open in browser" }));
+  expect(made("open_instance").map((call) => call.payload)).toEqual([{ connection: office.id }]);
+  expect(document.querySelector("input")).toBeNull();
 });
 
 it("keeps setup in the browser and lets the person choose another instance", async () => {

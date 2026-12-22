@@ -404,7 +404,7 @@ export async function browserReopen(database: Postgres, browser: Browser) {
     },
 
     "no other business and nothing private": async () => {
-      const w = await world("Copied", "Ledger");
+      const w = await world("Copied", "Ledger", "Payroll");
       const other = await world("Untouched", "Forecast");
       const dev = await start(w, "Ledger");
       dev.net.hold("edit");
@@ -418,8 +418,10 @@ export async function browserReopen(database: Postgres, browser: Browser) {
       await dev.page.keyboard.press("Control+,");
       await dev.button("Workspace").press("Enter");
       await dev.page.getByText("bea", { exact: true }).waitFor();
-      await added(await edit(w.alex, w.here["Ledger"]!, { paint: "red" }));
-      await dev.page.waitForResponse((r) => /\/changes$/.test(r.url()));
+      await added(await edit(w.alex, w.here["Payroll"]!, { name: "Payslips" }));
+      // Behind the open window. Whatever a page has not shown yet it leaves for the next time.
+      await dev.page.locator('[aria-label^="Payslips, opens "]').waitFor({ state: "attached" });
+      await delay(100);
       await setVisible(dev.page, false);
       await device.kept(idOf(w), position + 1);
       const all = await device.everything();

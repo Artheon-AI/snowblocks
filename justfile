@@ -161,6 +161,7 @@ remote-trial *args: build-rust web-build
 # Prove desktop sign-in with the real system keychain and Chromium approval (macOS, needs the desktop SDK).
 test-desktop: build-rust web-build
     cargo build --locked --package snowblocks-desktop --example host
+    node apps/web/test/runner.mts --desktop
     node apps/web/test/desktop.mts
 
 # Open the real desktop app on synthetic data in its own profile. Ctrl-C removes everything it created.

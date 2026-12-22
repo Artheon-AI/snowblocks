@@ -9,6 +9,7 @@ import { managesTeam } from "@/components/team-settings";
 import { Button } from "@/components/ui/button";
 import { AlertDialog } from "@/components/ui/alert-dialog";
 import { saveId } from "@/lib/browser-id";
+import { continueHere, focusClicked } from "@/lib/focus";
 
 import { AddBlock } from "./add-block";
 import { BlockPage, Centred, useBlocks, useHeldFocus, type Block } from "./blocks";
@@ -50,12 +51,12 @@ export default function Station({
     () => saveId("localStorage", lastKey, current.workspace_id),
     [lastKey, current.workspace_id],
   );
-  const nav = useNavigation(actor, current.workspace_id);
+  const recheck = switcher.refresh;
+  const list = useBlocks({ client, actor, workspace: current, signedOut, recheck, denied });
+  const nav = useNavigation(actor, current.workspace_id, list);
   const home = nav.tab.place === "home";
   const block = blockIn(nav.tab.place);
   const help = !home && !block;
-  const recheck = switcher.refresh;
-  const list = useBlocks({ client, actor, workspace: current, signedOut, recheck, denied });
   const [sending, setSending] = useState(false);
   /** The block being edited or removed, as it was when the person asked. */
   const [target, setTarget] = useState<Block>();
@@ -75,7 +76,7 @@ export default function Station({
     nav.go(place, separate);
   };
   function search() {
-    opener.current = document.activeElement;
+    openedBy(document.activeElement);
     open("search");
     // Access to the other workspaces it lists may have changed.
     switcher.refresh();
@@ -83,7 +84,14 @@ export default function Station({
   function close() {
     setVisible(false);
   }
-  function settings(next: Scope = "You") {
+  /** Note what to return to. A window opened from another one replaces it. */
+  function openedBy(control: Element | null) {
+    if (!visible) opener.current = control;
+    // On a phone the button is in the drawer, which goes away.
+    else if (windowName === "drawer") opener.current = menu.current;
+  }
+  function settings(next: Scope = "You", control = document.activeElement) {
+    openedBy(control);
     setScope(next);
     open("settings");
     // The role shown there and the controls it allows may have changed.
@@ -100,8 +108,6 @@ export default function Station({
     holdInput(true);
     return () => holdInput(false);
   }, [form, holdInput]);
-  const { forgetBlocks } = nav;
-  useEffect(() => forgetBlocks(list.gone));
   // By the time a removal is confirmed they may be on another page.
   const leave = useRef<(id: string) => void>(undefined);
   useLayoutEffect(() => {
@@ -113,14 +119,15 @@ export default function Station({
   const onFocus = useHeldFocus(sheet);
   const opener = useRef<Element>(null);
   /** Return to the button that opened a window, or to the page once that is gone. */
-  const finalFocus = () =>
-    opener.current?.isConnected && opener.current !== document.body ? true : sheet.current;
+  const finalFocus = () => {
+    const from = opener.current;
+    return from instanceof HTMLElement && from.isConnected && from !== document.body
+      ? from
+      : sheet.current;
+  };
   const add = manages
     ? () => {
-        // On a phone the button is in the drawer, which the form replaces. Search
-        // is replaced too, and has noted what opened it.
-        if (!visible) opener.current = document.activeElement;
-        else if (windowName === "drawer") opener.current = menu.current;
+        openedBy(document.activeElement);
         open("add");
       }
     : undefined;
@@ -133,7 +140,15 @@ export default function Station({
       open(name);
     };
   };
-  const rail = { nav, username, pick, settings: () => settings(), list, add, close };
+  const rail = {
+    nav,
+    username,
+    pick,
+    settings: (from: Element | null) => settings("You", from),
+    list,
+    add,
+    close,
+  };
   useLayoutEffect(() => {
     const root = document.documentElement;
     if (nav.theme !== "system") root.dataset.theme = nav.theme;
@@ -174,7 +189,7 @@ export default function Station({
     };
   });
   return (
-    <main className="flex h-dvh flex-col bg-frame">
+    <main className="flex h-dvh flex-col bg-frame" onClickCapture={focusClicked}>
       <TitleBar nav={nav} blocks={list.blocks} search={search} />
       <div className="flex min-h-0 flex-1">
         <div className="hidden sm:flex">
@@ -211,7 +226,12 @@ export default function Station({
               >
                 <Menu className="size-4" />
               </button>
-              <h1 aria-label={current.name} className="min-w-0">
+              <h1
+                ref={continueHere}
+                tabIndex={-1}
+                aria-label={current.name}
+                className="min-w-0 outline-none"
+              >
                 <WorkspaceSwitcher {...switcher} />
               </h1>
               <button
@@ -300,7 +320,9 @@ export default function Station({
               setPending={setSending}
             />
           ) : windowName === "settings" ? (
-            <SettingsWindow {...{ scope, setScope, username, sessions, team, nav, switcher }} />
+            <SettingsWindow
+              {...{ scope, setScope, username, sessions, team, nav, switcher, finalFocus }}
+            />
           ) : (
             <SearchWindow
               {...{ list, switcher, settings, pick, add, finalFocus }}

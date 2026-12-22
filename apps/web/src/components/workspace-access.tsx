@@ -14,10 +14,11 @@ import {
 } from "react";
 
 import { StatusPanel, WindowBar } from "@/components/status-panel";
-import { resumeSearch } from "@/components/station/navigation";
+import { resume } from "@/components/station/navigation";
 import { privateRequest } from "@/components/account";
 import { TeamSettings } from "@/components/team-settings";
 import { readId, saveId } from "@/lib/browser-id";
+import { continueHere } from "@/lib/focus";
 import { Button } from "@/components/ui/button";
 
 const Station = lazy(() => import("@/components/station/station"));
@@ -35,11 +36,6 @@ type AccessProps = {
   firstSetup: boolean;
   refresh: () => void;
 };
-
-/** The page that had the keyboard is gone, so it continues from here. */
-function continueHere(heading: HTMLElement | null) {
-  if (document.activeElement === document.body) heading?.focus();
-}
 
 export function Unavailable() {
   return (
@@ -182,7 +178,7 @@ export function WorkspaceAccess({
     void navigate({
       to: "/instances/$instanceId/workspaces/$workspaceId",
       params: { instanceId: actor.instance_id, workspaceId: workspace.workspace_id },
-      search: resumeSearch(actor, workspace.workspace_id),
+      ...resume(actor, workspace.workspace_id),
     });
   }
   function landing(content: ReactNode) {
@@ -277,7 +273,7 @@ export function WorkspaceAccess({
     return (
       <Navigate
         replace
-        search={resumeSearch(actor, target.workspace_id)}
+        {...resume(actor, target.workspace_id)}
         to="/instances/$instanceId/workspaces/$workspaceId"
         params={{ instanceId: actor.instance_id, workspaceId: target.workspace_id }}
       />
@@ -296,7 +292,9 @@ export function WorkspaceAccess({
   }
   return landing(
     <section className="flex flex-col gap-2">
-      <h2 className="type-title text-lg">No workspaces yet</h2>
+      <h2 ref={continueHere} tabIndex={-1} className="type-title text-lg outline-none">
+        No workspaces yet
+      </h2>
       <p className="text-text-2">Open an invitation link to join a workspace with this account.</p>
       {can_create && (
         <Button className="max-sm:h-11" onClick={() => setCreating(true)}>

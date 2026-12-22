@@ -9,7 +9,7 @@ import { networkInterfaces, tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-import { chromium, webkit, type BrowserContext, type Page } from "playwright";
+import { chromium, webkit, type BrowserContext, type Locator, type Page } from "playwright";
 
 import {
   claim,
@@ -262,6 +262,47 @@ async function findBlock(page: Page, home: string) {
   return link;
 }
 
+/** Whatever goes away, the keyboard stays with what opened it or the page's heading. */
+async function keepKeyboard(context: BrowserContext, home: string) {
+  const page = await context.newPage();
+  await page.setViewportSize({ width: 1200, height: 768 });
+  await page.goto(home);
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const focused = (what: Locator) => what.and(page.locator(":focus")).waitFor();
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  // Safari leaves a clicked button without focus.
+  await button("Settings").click();
+  await settings.waitFor();
+  await page.keyboard.press("Escape");
+  await focused(button("Settings"));
+  await button("alex, account menu").click();
+  await page.getByRole("menuitem", { name: "Manage sessions" }).click();
+  await settings.waitFor();
+  await page.keyboard.press("Escape");
+  await settings.waitFor({ state: "hidden" });
+  await focused(button("alex, account menu"));
+
+  const search = async (text: string) => {
+    await delay(100);
+    await page.keyboard.press("Control+k");
+    await page.getByRole("combobox").fill(text);
+    await page.getByRole("option", { name: text, selected: true }).waitFor();
+    await page.keyboard.press("Enter");
+  };
+  const name = page.getByLabel("Workspace name");
+  await search("New workspace");
+  await name.waitFor();
+  await button("Cancel").click();
+  await focused(heading(page, "North"));
+  await search("New workspace");
+  await name.fill("East");
+  await page.keyboard.press("Enter");
+  await focused(heading(page, "East"));
+  await search("North");
+  await focused(heading(page, "North"));
+  await page.close();
+}
+
 /** Playwright pages never lose focus, so report the change browsers would. */
 async function setVisible(page: Page, visible: boolean) {
   await page.evaluate(
@@ -450,6 +491,7 @@ try {
 
   await manageTeam(page, north);
   const link = await findBlock(page, home);
+  await keepKeyboard(context, home);
 
   // The same browser signs in to a second instance on its own.
   const second = await context.newPage();

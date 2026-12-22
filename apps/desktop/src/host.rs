@@ -73,6 +73,14 @@ struct Saved {
     address: String,
 }
 
+/// What came of asking for a session with an approved code.
+enum Redeemed {
+    Issued(String),
+    Refused,
+    /// No usable reply, so whether a session exists is unknown.
+    Unanswered,
+}
+
 type Opener = dyn Fn(&str) -> io::Result<()> + Send + Sync;
 
 /// Shared by every window and command. Cloning keeps the same connection.
@@ -126,17 +134,24 @@ fn is_uuid(value: &str) -> bool {
         })
 }
 
-/// The webview reaches the instance's ordinary API. Operations that would
-/// hand a credential to a page stay out of its reach.
-fn is_allowed_path(path: &str) -> bool {
-    path.strip_prefix("/api/").is_some_and(|rest| {
-        !rest.is_empty()
-            && rest
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'/'))
-            && !["claim", "sign-in"].contains(&rest)
-            && !rest.starts_with("client-authorization")
-    })
+/// The operations the webview may ask for, spelled exactly one way. Everything
+/// else is refused, above all what would hand a credential to a page. A new
+/// operation is added here on purpose.
+fn is_allowed(method: &Method, path: &str) -> bool {
+    let Some(path) = path.strip_prefix("/api/") else {
+        return false;
+    };
+    let segments: Vec<_> = path.split('/').collect();
+    if *method == Method::GET {
+        return matches!(segments[..], ["health" | "readiness"]);
+    }
+    match segments[..] {
+        ["sessions" | "workspaces"] | ["sessions", "revoke"] | ["workspaces", "create"] => true,
+        ["workspaces", id, "open" | "blocks" | "members"]
+        | ["workspaces", id, "blocks", "add" | "edit" | "remove"]
+        | ["workspaces", id, "members", "role" | "remove"] => is_uuid(id),
+        _ => false,
+    }
 }
 
 async fn read(mut response: Response) -> Result<Reply, HostError> {
@@ -293,11 +308,14 @@ impl Host {
 
     /// Forward one API operation for the webview.
     ///
-    /// Asks the address who it is before attaching a credential. A new
-    /// installation there has no entry in the vault, so it receives nothing.
+    /// Asks the address who it is before attaching a credential. Unless it
+    /// answers as an installation this device is signed in to, private
+    /// operations stay here. The instance could only refuse them, and that
+    /// refusal would read as the end of a session.
     ///
     /// # Errors
     /// Refuses other destinations and operations that issue credentials.
+    /// `Unavailable` means that nothing was sent, so trying again is safe.
     pub async fn request(
         &self,
         intended: &str,
@@ -310,7 +328,7 @@ impl Host {
             "POST" => Method::POST,
             _ => return Err(HostError::Blocked),
         };
-        if !is_allowed_path(path) {
+        if !is_allowed(&method, path) {
             return Err(HostError::Blocked);
         }
         let address = self.current()?;
@@ -331,10 +349,11 @@ impl Host {
             None => None,
         };
         let (Some(name), Some(token)) = (name, token) else {
-            if path == "/api/readiness" {
-                return Ok(readiness);
-            }
-            return self.send(&address, method, path, body, None).await;
+            return if path == "/api/readiness" {
+                Ok(readiness)
+            } else {
+                Err(HostError::Unavailable)
+            };
         };
         let response = self
             .send_raw(&address, method, path, body, Some(&token))
@@ -492,23 +511,22 @@ impl Host {
         instance: &str,
         request: Value,
     ) -> Outcome {
-        let reply = self
-            .send(
-                address,
-                Method::POST,
-                "/api/client-authorization/exchange",
-                Some(request.to_string()),
-                None,
-            )
-            .await;
-        let token = match reply {
-            Ok(reply)
-                if reply.status == 200
-                    && field(&reply, "instance_id").as_deref() == Some(instance) =>
-            {
-                field(&reply, "token")
+        let token = match self.redeem(address, instance, &request).await {
+            Redeemed::Unanswered => {
+                // The instance may have issued a session. Asking again ends that
+                // one, or issues the first if it never heard the question.
+                warn!("The instance did not answer a sign-in. Asking once more.");
+                self.redeem(address, instance, &request).await
             }
-            _ => None,
+            answered => answered,
+        };
+        let token = match token {
+            Redeemed::Issued(token) => Some(token),
+            Redeemed::Refused => None,
+            Redeemed::Unanswered => {
+                warn!("Could not finish a sign-in. Check Active sessions in your browser.");
+                None
+            }
         };
         let Some(token) = token.map(Arc::<str>::from) else {
             return Outcome::Failed;
@@ -541,7 +559,23 @@ impl Host {
         outcome
     }
 
-    /// End a session this device was issued but does not use.
+    async fn redeem(&self, address: &Address, instance: &str, request: &Value) -> Redeemed {
+        let path = "/api/client-authorization/exchange";
+        let body = Some(request.to_string());
+        match self.send(address, Method::POST, path, body, None).await {
+            Ok(reply) if (400..500).contains(&reply.status) => Redeemed::Refused,
+            Ok(reply)
+                if reply.status == 200
+                    && field(&reply, "instance_id").as_deref() == Some(instance) =>
+            {
+                field(&reply, "token").map_or(Redeemed::Unanswered, Redeemed::Issued)
+            }
+            _ => Redeemed::Unanswered,
+        }
+    }
+
+    /// End a session this device was issued but does not use. The address may
+    /// serve another installation by now, which must not receive it.
     async fn end_session(&self, address: &Address, instance: &str, token: &str) {
         let post = |path: &'static str, body: Value| {
             self.send(
@@ -557,6 +591,14 @@ impl Host {
             )
         };
         let ended = async {
+            let path = "/api/readiness";
+            let serving = self
+                .send(address, Method::GET, path, None, None)
+                .await
+                .ok()?;
+            if field(&serving, "instance_id").as_deref() != Some(instance) {
+                return None;
+            }
             let readiness = post("/api/readiness", Value::Null).await.ok()?;
             if field(&readiness, "status").as_deref() == Some("session_ended") {
                 return Some(());

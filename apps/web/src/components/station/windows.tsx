@@ -45,6 +45,7 @@ export function SettingsWindow({
   team,
   nav,
   switcher,
+  finalFocus,
 }: {
   scope: Scope;
   setScope: (scope: Scope) => void;
@@ -53,12 +54,14 @@ export function SettingsWindow({
   team: ReactNode;
   nav: Navigation;
   switcher: Switcher;
+  finalFocus: () => HTMLElement | null;
 }) {
   const { current, canCreate, create } = switcher;
   const desktop = useDesktop();
   const instanceHost = useInstanceHost();
   return (
     <Dialog.Popup
+      finalFocus={finalFocus}
       className={
         frame +
         " top-1/2 h-dvh -translate-y-1/2 sm:h-[min(88dvh,52rem)] sm:max-w-[min(72rem,calc(100vw-5rem))]"
@@ -222,11 +225,11 @@ export function SearchWindow({
   pick: Navigation["go"];
   /** Missing for people who cannot add blocks. */
   add: (() => void) | undefined;
-  finalFocus: () => HTMLElement | true | null;
+  finalFocus: () => HTMLElement | null;
 }) {
   const [preview, setPreview] = useState(true);
   const [query, setQuery] = useState("");
-  /** The result the person moved to. Until they do, it is the first one. */
+  /** The highlighted result: the first one at hand until the person moves. */
   const [chosen, choose] = useState<string>();
   const input = useRef<HTMLInputElement>(null);
   const options = useRef<HTMLDivElement>(null);
@@ -310,9 +313,9 @@ export function SearchWindow({
     { label: "Recent", items: visited },
     { label: visited.length ? "Everything else" : undefined, items: others },
   ];
-  // When the chosen result goes away, Enter must not open another one in its place.
-  const selected =
-    chosen === undefined ? results[0] : results.find((result) => result.id === chosen);
+  // When the highlighted result goes away, Enter must not open another one in its place.
+  if (chosen === undefined && results[0]) choose(results[0].id);
+  const selected = results.find((result) => result.id === chosen);
   const { failed, checking } = list;
   useLayoutEffect(() => {
     options.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });

@@ -129,6 +129,7 @@ export function InstanceStatusScreen({
     ready &&
     ready.status !== "needs_attention" &&
     ready.status !== "starting" &&
+    ready.status !== "replacement" &&
     (destination.instanceId !== ready.instance_id || !uuid.test(destination.workspaceId));
   const state = invalidDestination ? null : ready;
   const failed = !ready || ready.status === "needs_attention";

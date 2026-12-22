@@ -617,18 +617,22 @@ async function checkClientAuthorization(database: Postgres, other: string) {
     ).status,
     403,
   );
-  const issued = await exchange(code);
-  assert.equal(issued.status, 200);
-  assert.equal(issued.headers.get("cache-control"), "no-store");
-  assert(!issued.headers.has("set-cookie"));
-  const session = (await issued.json()) as { token: string };
-  assert.deepEqual(session, { instance_id, token: session.token });
-  const { token } = session;
-  assert.match(token, /^[0-9a-f]{32}$/);
-  assert.equal((await exchange(code)).status, 403);
+  const redeem = async (approved: string) => {
+    const response = await exchange(approved);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert(!response.headers.has("set-cookie"));
+    const session = (await response.json()) as { token: string };
+    assert.deepEqual(session, { instance_id, token: session.token });
+    assert.match(session.token, /^[0-9a-f]{32}$/);
+    return session.token;
+  };
+  const token = await redeem(code);
+  const works = async (proof: string) => (await native(url, "sessions", actor, proof)).status;
 
   // Any wrong binding spends the code. Expiry and replacement end it too.
-  for (const changes of [{ verifier: verifier.replace("0", "1") }, { port: 49322 }]) {
+  const wrong = [{ verifier: verifier.replace("0", "1") }, { port: 49322 }];
+  for (const changes of wrong) {
     const attempt = await grant();
     assert.equal((await exchange(attempt, changes)).status, 403);
     assert.equal((await exchange(attempt)).status, 403);
@@ -637,14 +641,45 @@ async function checkClientAuthorization(database: Postgres, other: string) {
   database.sql("UPDATE client_grants SET expires_at=now()");
   assert.equal((await exchange(expired)).status, 403);
   const replaced = await grant();
-  const racing = await grant();
+  const extra = await redeem(await grant());
   assert.equal((await exchange(replaced)).status, 403);
+
+  // The client that never saw its session asks again, which ends that session
+  // and no other. Someone who only has the code changes nothing.
+  for (const changes of wrong) assert.equal((await exchange(code, changes)).status, 403);
+  assert.equal(await works(token), 200);
+  const lost = await grant();
+  const unseen = await redeem(lost);
+  assert.equal((await exchange(lost)).status, 403);
+  assert.equal(await works(unseen), 401);
+  assert.equal((await exchange(lost)).status, 403);
+  const racing = await grant();
   const race = await Promise.all([exchange(racing), exchange(racing)]);
   assert.deepEqual(
     race.map((r) => r.status).sort((a, b) => a - b),
     [200, 403],
   );
-  const extra = ((await race.find((r) => r.ok)!.json()) as { token: string }).token;
+  const raced = ((await race.find((r) => r.ok)!.json()) as { token: string }).token;
+  assert.equal(await works(raced), 401);
+  for (const proof of [token, extra]) assert.equal(await works(proof), 200);
+
+  // A native session cannot approve another client or start a new session,
+  // even beside a browser's cookie or in place of one.
+  const spare = await grant();
+  for (const [operation, body] of [
+    ["client-authorization/approve", approval],
+    ["client-authorization/exchange", { instance_id, code: spare, verifier, port: 49321 }],
+    ["sign-in", credentials],
+    ["claim", { ...credentials, code: "synthetic-code" }],
+  ] as const)
+    for (const extraHeaders of [{}, { cookie }]) {
+      const refused = await native(url, operation, body, token, extraHeaders);
+      assert.equal(refused.status, 403, operation);
+      assert.equal(refused.headers.get("cache-control"), "no-store");
+      assert(!refused.headers.has("set-cookie"));
+    }
+  assert.equal((await approve({}, `__Host-snowblocks-${instance_id}=${token}`)).status, 401);
+  assert.equal((await exchange(spare, { port: 49322 })).status, 403);
 
   // The native session reads the same account and is revoked on its own.
   const ready = (await (
@@ -688,7 +723,7 @@ async function checkClientAuthorization(database: Postgres, other: string) {
   assert.equal((await native(url, "sessions", actor, extra)).status, 401);
   await running.stop();
   const logs = running.logs() + readFileSync(path.join(database.socket, "data/server.log"), "utf8");
-  for (const value of [token, extra, code, verifier, challenge, credentials.password])
+  for (const value of [token, extra, unseen, code, verifier, challenge, credentials.password])
     assert(!logs.includes(value), "Private authorization data in diagnostics");
 }
 

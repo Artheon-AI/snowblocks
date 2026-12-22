@@ -140,7 +140,12 @@ it("cancels, reports each failure and lets the person try again", async () => {
   const user = userEvent.setup();
   render(<SnowblocksApp />);
   await user.click(await button("Sign in with your browser"));
+  // The button that had the keyboard is gone, so the next step has it.
+  expect(document.activeElement).toBe(
+    await screen.findByRole("heading", { name: "Continue in your browser" }),
+  );
   await user.click(await button("Cancel"));
+  expect(document.activeElement).toBe(await button("Sign in with your browser"));
   expect(made("cancel_sign_in")[0]?.payload).toEqual({ id: "attempt" });
   answer!("cancelled");
   for (const [outcome, message] of [
@@ -154,11 +159,19 @@ it("cancels, reports each failure and lets the person try again", async () => {
     answer!(outcome);
     await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(message));
   }
-  failure.begin_sign_in = "browser";
+  for (const [code, message] of [
+    ["browser", /^could not open your browser/i],
+    ["unreachable", /^could not reach the instance/i],
+  ] as const) {
+    failure.begin_sign_in = code;
+    await user.click(await button("Sign in with your browser"));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(message));
+  }
+  delete failure.begin_sign_in;
   await user.click(await button("Sign in with your browser"));
-  await waitFor(() =>
-    expect(screen.getByRole("alert").textContent).toMatch(/could not open your browser/i),
-  );
+  failure.reopen_sign_in = "moved";
+  await user.click(await button("Open browser again"));
+  expect((await screen.findByRole("alert")).textContent).toMatch(/^this sign-in ended/i);
 });
 
 it("ignores a cancelled sign-in that ends while the next one opens", async () => {
@@ -199,8 +212,13 @@ it("keeps setup in the browser and lets the person choose another instance", asy
   readiness = { status: "setup_required", instance_id };
   const user = userEvent.setup();
   render(<SnowblocksApp />);
+  failure.open_instance = "unreachable";
   await user.click(await button("Open in browser"));
-  expect(made("open_instance")).toHaveLength(1);
+  expect((await screen.findByRole("alert")).textContent).toMatch(/^could not reach the instance/i);
+  delete failure.open_instance;
+  await user.click(await button("Open in browser"));
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(made("open_instance")).toHaveLength(2);
   expect(document.querySelector("input")).toBeNull();
   await user.click(await button("Use another address"));
   await user.clear(await screen.findByLabelText("Instance address"));

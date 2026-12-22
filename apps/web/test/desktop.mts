@@ -44,9 +44,23 @@ import { Postgres } from "../../../scripts/postgres.ts";
 
 assert.equal(process.platform, "darwin", "This check uses the macOS keychain.");
 const profile = "trial" + crypto.randomUUID().replaceAll("-", "").slice(0, 12);
-const base = realpathSync(mkdtempSync(path.join(tmpdir(), "snowblocks-desktop-")));
-const username = "alex";
 const app = process.argv.includes("--app");
+/** Names this run's Keychain entries, and the files the real app keeps. */
+const identifier = `ai.artheon.snowblocks.${app ? "" : "test."}${profile}`;
+const username = "alex";
+/** Whether a person has the trial, so that Ctrl-C is how it ends. */
+let ready = false;
+// Keep listening, or a second Ctrl-C would end the cleanup halfway. Nothing is
+// made before this, and nothing more is made once it runs, since it never waits.
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"])
+  process.on(signal, () => {
+    cleanup();
+    if (app) console.log("Desktop trial data removed.");
+    process.exit(ready ? 0 : 1);
+  });
+const base = realpathSync(mkdtempSync(path.join(tmpdir(), "snowblocks-desktop-")));
+const [a, b] = [Postgres.disposable(), Postgres.disposable()];
+console.log(`Databases in ${a.socket} ${b.socket}, files in ${base}, profile ${identifier}`);
 
 // Stands in for the system browser. It writes down each page it is asked to open,
 // and refuses while the file `no-browser` exists.
@@ -121,12 +135,12 @@ class Host {
   }
 }
 
-function savedCredentials(service: string) {
-  return (
-    spawnSync("security", ["find-generic-password", "-s", service], { stdio: "ignore" }).status ===
-    0
-  );
+function keychain(command: string) {
+  // A process group of its own, so that Ctrl-C cannot cut the cleanup short.
+  const options = { stdio: "ignore", detached: true } as const;
+  return spawnSync("security", [command, "-s", identifier], options).status === 0;
 }
+const savedCredentials = () => keychain("find-generic-password");
 
 /** A claimed instance with the shared synthetic team, and its web client for approvals. */
 async function instance(database: Postgres) {
@@ -142,24 +156,30 @@ async function instance(database: Postgres) {
   };
 }
 
-/** Reaches the instance through a connection that holds back the first session it issues. */
-async function slowFirstExchange(target: string) {
+/**
+ * Reaches the instance through a proxy that merges repeated slashes, as some do.
+ * The first answer to a sign-in code is held back until `release`, or never comes.
+ */
+async function proxied(target: string, first: "held" | "lost") {
   let arrived = () => {};
   let release = () => {};
   const issued = new Promise<void>((resolve) => (arrived = resolve));
   const held = new Promise<void>((resolve) => (release = resolve));
-  let first = true;
+  const asked: string[] = [];
   const server = createServer((incoming, outgoing) => {
-    const { method, headers, url } = incoming;
-    const upstream = forward(target + url!, { method, headers }, (reply) => {
+    const { method, headers } = incoming;
+    const url = incoming.url!.replaceAll(/\/{2,}/g, "/");
+    asked.push(url);
+    const upstream = forward(target + url, { method, headers }, (reply) => {
       const send = () => {
         outgoing.writeHead(reply.statusCode!, reply.headers);
         reply.pipe(outgoing);
       };
-      if (!first || !url!.endsWith("/exchange")) return send();
-      first = false;
+      if (!url.endsWith("/exchange") || asked.filter((other) => other === url).length > 1)
+        return send();
       arrived();
-      void held.then(send);
+      if (first === "lost") outgoing.destroy();
+      else void held.then(send);
     });
     upstream.on("error", () => outgoing.destroy());
     incoming.pipe(upstream);
@@ -169,6 +189,7 @@ async function slowFirstExchange(target: string) {
   assert(address && typeof address !== "string");
   return {
     address: `http://127.0.0.1:${address.port}`,
+    asked,
     issued,
     release,
     close() {
@@ -211,7 +232,12 @@ async function connect(host: Host, browser: Browser, address: string, instance: 
  * The app's own interface, talking to the real host as its webview does. Only
  * the window is missing.
  */
-async function openApp(context: BrowserContext, origin: string, host: () => Host) {
+async function openApp(
+  context: BrowserContext,
+  address: string,
+  host: () => Host,
+  seen: (args: Record<string, unknown>, reply: Reply) => void = () => {},
+) {
   const commands: Record<string, string> = {
     begin_sign_in: "begin",
     cancel_sign_in: "cancel",
@@ -222,7 +248,9 @@ async function openApp(context: BrowserContext, origin: string, host: () => Host
     async (command: string, { id, ...args }: Record<string, unknown> = {}) => {
       try {
         const op = commands[command] ?? command;
-        return { value: await host().call(op, { ...args, attempt: id }) };
+        const value = await host().call(op, { ...args, attempt: id });
+        if (op === "request") seen(args, value as Reply);
+        return { value };
       } catch (error) {
         return { error: (error as Error).message };
       }
@@ -245,12 +273,21 @@ async function openApp(context: BrowserContext, origin: string, host: () => Host
   });
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
-  await page.goto(origin);
+  await page.goto(address);
   return page;
 }
 
+function response(reply: Reply) {
+  const headers = new Headers({ "content-type": reply.content_type ?? "" });
+  if (reply.request_id) headers.set("x-request-id", reply.request_id);
+  return new Response(reply.body, { status: reply.status, headers });
+}
+
+const wide = { viewport: { width: 1200, height: 768 }, reducedMotion: "reduce" } as const;
+
 /** Only choosing Open leaves the app, and the person hears about it when nothing opens. */
 async function checkOpening(
+  database: Postgres,
   first: Awaited<ReturnType<typeof instance>>,
   browser: Browser,
   host: () => Host,
@@ -259,10 +296,7 @@ async function checkOpening(
   const outside = await site();
   const north = await first.enter("North");
   const { block } = await added(await add(north, { ...crm, destination: outside.url }));
-  const context = await browser.newContext({
-    viewport: { width: 1200, height: 768 },
-    reducedMotion: "reduce",
-  });
+  const context = await browser.newContext(wide);
   const page = await openApp(context, first.origin, host);
   const before = opened();
   const heading = (name: string) => page.getByRole("heading", { name, exact: true }).waitFor();
@@ -303,31 +337,71 @@ async function checkOpening(
   assert.deepEqual(opened(), [...before, outside.url]);
   const saved = await (await north.send("blocks", north.context)).json();
   assert.deepEqual((saved as { blocks: unknown[] }).blocks, [block]);
+
+  // The instance answers but cannot say who it is, so it gets no session. That is
+  // no sign-out, and a form keeps what someone typed.
+  const field = page.getByLabel("Name", { exact: true });
+  await page.getByRole("button", { name: "Edit", exact: true }).press("Enter");
+  await field.fill("Customers");
+  database.sql("ALTER TABLE installation RENAME TO unreadable");
+  await field.press("Enter");
+  await page.getByText(/Could not confirm that your changes were saved/).waitFor();
+  await capture(page, "desktop-unavailable");
+  // The app checks on its own too, and may not take that for a sign-out.
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await delay(300);
+  assert.equal(await field.inputValue(), "Customers");
+  database.sql("ALTER TABLE unreadable RENAME TO installation");
+  await page.getByRole("button", { name: "Try again", exact: true }).press("Enter");
+  await heading("Customers");
+  assert.equal(await host().status(first.running.url), "signed_in");
   await context.close();
   outside.close();
 }
 
-/** Rename from this host and follow it to a browser. */
+/** Rename in the app on this host and follow it to a browser. */
 async function checkRename(database: Postgres, browser: Browser) {
   const host = new Host();
-  const connectDesktop = async ({ url, instance_id }: { url: string; instance_id: string }) => {
-    await connect(host, browser, url, instance_id);
-    return async (request: Request) => {
-      const reply = await host.call<Reply>("request", {
-        address: url,
-        method: request.method,
-        path: new URL(request.url).pathname,
-        body: await request.text(),
-      });
-      const headers = new Headers({ "content-type": reply.content_type ?? "" });
-      if (reply.request_id) headers.set("x-request-id", reply.request_id);
-      return new Response(reply.body, { status: reply.status, headers });
-    };
-  };
+  const context = await browser.newContext(wide);
   try {
     const webPort = await freePort();
-    settle(await rename(database, browser, { connect: connectDesktop, webPort }));
+    const report = await rename(database, browser, {
+      webPort,
+      programs: { host: "examples/host" },
+      connect: async ({ url, instance_id, record }) => {
+        await connect(host, browser, url, instance_id);
+        const ask = (method: string, pathname: string, body: string) =>
+          host.call<Reply>("request", { address: url, method, path: pathname, body });
+        return {
+          send: async (request) =>
+            response(
+              await ask(request.method, new URL(request.url).pathname, await request.text()),
+            ),
+          rename: async (link, from, to) => {
+            const page = await openApp(
+              context,
+              link,
+              () => host,
+              ({ method, path: pathname }, reply) =>
+                record(String(method), url + String(pathname), response(reply)),
+            );
+            await page.getByRole("heading", { name: from, exact: true }).waitFor();
+            await page.getByRole("button", { name: "Edit", exact: true }).press("Enter");
+            const field = page.getByLabel("Name", { exact: true });
+            await field.fill(to);
+            await field.press("Enter");
+            await page.getByRole("dialog").waitFor({ state: "hidden" });
+            await page.getByRole("heading", { name: to, exact: true }).waitFor();
+            await page.close();
+          },
+        };
+      },
+    });
+    settle(report);
+    assert.match(String((report.build as { host?: string }).host), /^[0-9a-f]{12}$/);
+    assert.equal(report.clients.owner, "desktop");
   } finally {
+    await context.close();
     host.quit();
   }
 }
@@ -335,7 +409,6 @@ async function checkRename(database: Postgres, browser: Browser) {
 async function check(a: Postgres, b: Postgres) {
   const first = await instance(a);
   const address = first.running.url;
-  const service = "ai.artheon.snowblocks.test." + profile;
   const browser = await chromium.launch();
   let host = new Host();
   try {
@@ -355,7 +428,7 @@ async function check(a: Postgres, b: Postgres) {
     const ending = host.call("finish", { attempt: cancelled.id });
     await host.call("cancel", { attempt: cancelled.id });
     assert.equal(await ending, "cancelled");
-    assert(!savedCredentials(service));
+    assert(!savedCredentials());
 
     // A cancelled sign-in whose session arrives last changes nothing.
     const desktops = async () => {
@@ -364,7 +437,7 @@ async function check(a: Postgres, b: Postgres) {
         (session) => session.device === "Snowblocks desktop on Mac",
       );
     };
-    const slow = await slowFirstExchange(address);
+    const slow = await proxied(address, "held");
     try {
       await host.call("connect", { address: slow.address });
       const early = await host.call<Started>("begin", { instance: first.instance_id });
@@ -389,6 +462,16 @@ async function check(a: Postgres, b: Postgres) {
       host.quit();
       host = new Host();
       assert.equal(await host.status(slow.address), "signed_in");
+      // Only the browser may approve an app or trade a code for a session,
+      // however the proxy would read the address.
+      const before = slow.asked.length;
+      for (const operation of ["client-authorization/approve", "client-authorization/exchange"])
+        for (const spelled of [`/api//${operation}`, `//api/${operation}`, `/api/./${operation}`])
+          await assert.rejects(
+            host.request(slow.address, spelled, { actor: first.actor }),
+            /block/,
+          );
+      assert.equal(slow.asked.length, before);
       const [current, ...others] = await desktops();
       assert(current);
       assert.deepEqual(others, [], "The cancelled session must end");
@@ -396,11 +479,28 @@ async function check(a: Postgres, b: Postgres) {
       const reply = await host.request(slow.address, "/api/sessions/revoke", signOut);
       assert.equal(reply.status, 204);
       assert.equal(await host.status(slow.address), "claimed");
-      assert(!savedCredentials(service));
-      await host.call("connect", { address });
+      assert(!savedCredentials());
     } finally {
       slow.release();
       slow.close();
+    }
+
+    // When the session never arrives, the person hears so and none is left behind.
+    const losing = await proxied(address, "lost");
+    try {
+      await host.call("connect", { address: losing.address });
+      const lost = await host.call<Started>("begin", { instance: first.instance_id });
+      const { page, allow } = await approve(context, lost);
+      await allow.click();
+      assert.equal(await host.call("finish", { attempt: lost.id }), "failed");
+      await page.close();
+      const exchanges = losing.asked.filter((url) => url.endsWith("/exchange"));
+      assert.equal(exchanges.length, 2, "The host asks once more");
+      assert.deepEqual(await desktops(), []);
+      assert(!savedCredentials());
+      await host.call("connect", { address });
+    } finally {
+      losing.close();
     }
 
     const started = await host.call<Started>("begin", { instance: first.instance_id });
@@ -410,7 +510,7 @@ async function check(a: Postgres, b: Postgres) {
     await page.getByText("You’re signed in").waitFor();
     assert.equal(await host.call("finish", { attempt: started.id }), "connected");
     assert.equal(await host.status(address), "signed_in");
-    assert(savedCredentials(service));
+    assert(savedCredentials());
     await assert.rejects(fetch((await callback).url()), "A used link must be dead");
 
     // A relaunch keeps the instance and the session.
@@ -425,6 +525,7 @@ async function check(a: Postgres, b: Postgres) {
     ]);
 
     await checkOpening(
+      a,
       first,
       browser,
       () => host,
@@ -455,7 +556,7 @@ async function check(a: Postgres, b: Postgres) {
     assert.equal(revoked.status, 204);
     assert.equal(await host.status(address), "session_ended");
     assert.equal(await host.status(address), "claimed");
-    assert(!savedCredentials(service));
+    assert(!savedCredentials());
     host.quit();
     assert.equal((await fetch(address + "/api/health")).status, 200);
 
@@ -472,31 +573,74 @@ async function check(a: Postgres, b: Postgres) {
   }
 }
 
-/** Remove only what this profile created. */
-function cleanProfile(identifier: string) {
-  while (
-    spawnSync("security", ["delete-generic-password", "-s", identifier], { stdio: "ignore" })
-      .status === 0
-  );
-  assert(!savedCredentials(identifier));
+/** Processes that name this run's folder: the host or the app, and its browser. */
+function ours() {
+  const options = { encoding: "utf8", detached: true } as const;
+  return spawnSync("ps", ["-Awwo", "pid=,command="], options)
+    .stdout.split("\n")
+    .filter((line) => line.includes(base))
+    .map((line) => Number.parseInt(line, 10));
+}
+
+/** Remove everything this run made and nothing else. Doing it twice is harmless. */
+function cleanup() {
+  const failures: unknown[] = [];
+  const attempt = (remove: () => void) => {
+    try {
+      remove();
+    } catch (error) {
+      failures.push(error);
+    }
+  };
+  for (const child of servers) child.kill();
+  // Until they are gone they could still write what is removed below.
+  attempt(() => {
+    for (let tries = 0, pids = ours(); pids.length; pids = ours()) {
+      assert(tries++ < 100, "A process of this run does not stop");
+      for (const pid of pids) {
+        try {
+          process.kill(pid, "SIGKILL");
+        } catch {
+          // It has just ended.
+        }
+      }
+    }
+  });
+  for (const database of [a, b])
+    attempt(() => {
+      database.close();
+      assert(!existsSync(database.socket));
+    });
+  const alone = { stdio: "ignore", detached: true } as const;
+  if (app) spawnSync(register, ["-u", bundled], alone);
+  attempt(() => {
+    while (keychain("delete-generic-password"));
+    assert(!savedCredentials());
+  });
   const library = path.join(homedir(), "Library");
-  for (const folder of ["Application Support", "Caches", "WebKit", "HTTPStorages", "Logs"])
-    rmSync(path.join(library, folder, identifier), { recursive: true, force: true });
   // WebKit files this profile's store under the program, by the UUID the app derives.
   const id = createHash("sha256").update(identifier).digest("hex").slice(0, 32);
   const uuid = id.replace(/^(.{8})(.{4})(.{4})(.{4})/, "$1-$2-$3-$4-");
-  rmSync(path.join(library, "WebKit/snowblocks-desktop/WebsiteDataStore", uuid), {
-    recursive: true,
-    force: true,
-  });
+  for (const folder of [
+    ...["Application Support", "Caches", "WebKit", "HTTPStorages", "Logs"].map((name) =>
+      path.join(library, name, identifier),
+    ),
+    path.join(library, "WebKit/snowblocks-desktop/WebsiteDataStore", uuid),
+    base,
+  ])
+    attempt(() => rmSync(folder, { recursive: true, force: true }));
+  for (const failure of failures) console.error(failure);
+  if (failures.length) process.exitCode = 1;
 }
 
 const register =
   "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister";
 
+const bundled = path.join(base, "Snowblocks Trial.app");
+
 /** Computer Use and accessibility tools find apps by bundle, not by bare program. */
-function bundle(identifier: string) {
-  const root = path.join(base, "Snowblocks Trial.app");
+function bundle() {
+  const root = bundled;
   const program = path.join(root, "Contents/MacOS/snowblocks-desktop");
   mkdirSync(path.dirname(program), { recursive: true });
   copyFileSync(path.join(debugDir, "snowblocks-desktop"), program);
@@ -516,7 +660,7 @@ function bundle(identifier: string) {
     `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>${entries.join("")}<key>NSHighResolutionCapable</key><true/></dict></plist>`,
   );
   assert.equal(spawnSync(register, ["-f", root]).status, 0);
-  return { root, program };
+  return program;
 }
 
 /**
@@ -524,10 +668,9 @@ function bundle(identifier: string) {
  * it prints before "Ready" is stable, one `label  value` per line.
  */
 async function trial(database: Postgres) {
-  const identifier = "ai.artheon.snowblocks." + profile;
   const live = await instance(database);
   const outside = await site();
-  const native = bundle(identifier);
+  const native = bundle();
   const system = process.argv.includes("--system-browser");
   const context = system
     ? undefined
@@ -542,8 +685,6 @@ async function trial(database: Postgres) {
   const env: NodeJS.ProcessEnv = { ...process.env, SNOWBLOCKS_DESKTOP_PROFILE: profile };
   for (const key of ["SNOWBLOCKS_HOST", "SNOWBLOCKS_PORT", "SNOWBLOCKS_API_URL"]) delete env[key];
   if (!system) env.SNOWBLOCKS_DESKTOP_BROWSER = program;
-  let done = false;
-  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.once(signal, () => (done = true));
   const { revision, modified, ...programs } = build({ app: "snowblocks-desktop" });
   console.log(
     [
@@ -559,7 +700,7 @@ async function trial(database: Postgres) {
       "  Teammates         cam edits North and South, bea views South, dev administers North",
       `  Sample app        ${outside.url}`,
       `  Profile           ${identifier}`,
-      `  App               ${native.root}`,
+      `  App               ${bundled}`,
       ...(system ? [] : [`  Break browser     touch '${noBrowser}', and delete it to repair`]),
       "Ready",
       "  Relaunch          close the window, then press Enter here (or send SIGUSR2)",
@@ -571,10 +712,11 @@ async function trial(database: Postgres) {
   let child: ReturnType<typeof spawn> | undefined;
   const open = () => {
     if (child && child.exitCode === null && child.signalCode === null) return;
-    child = spawn(native.program, [], { env, stdio: "inherit" });
+    child = spawn(native, [], { env, stdio: "inherit" });
     console.log(`Desktop app started, process ${String(child.pid)}`);
   };
   let restart = false;
+  ready = true;
   open();
   process.on("SIGUSR2", open);
   process.on("SIGUSR1", () => (restart = true));
@@ -585,36 +727,27 @@ async function trial(database: Postgres) {
     });
   let { running } = live;
   let seen = 0;
-  try {
-    while (!done) {
-      const links = opened();
-      for (const link of links.slice(seen)) {
-        console.log(`Browser page ${String(++seen)} opened`);
-        const page = await context!.newPage();
-        await page.goto(link).catch(() => console.log("The test browser could not open a link"));
-      }
-      if (restart) {
-        restart = false;
-        await running.stop();
-        running = await launch(database, running.port, undefined, live.webPort);
-        console.log("Server restarted");
-      }
-      await delay(200);
+  if (system)
+    process.on("exit", () =>
+      console.log("In your own browser, sign out of " + live.origin + " or clear its site data."),
+    );
+  while (true) {
+    const links = opened();
+    for (const link of links.slice(seen)) {
+      console.log(`Browser page ${String(++seen)} opened`);
+      const page = await context!.newPage();
+      await page.goto(link).catch(() => console.log("The test browser could not open a link"));
     }
-  } finally {
-    if (child) await stop(child);
-    await context?.close().catch(() => {});
-    outside.close();
-    process.stdin.pause();
-    spawnSync(register, ["-u", native.root]);
-    cleanProfile(identifier);
-    if (system)
-      console.log("In your own browser, sign out of " + live.origin + " or clear its site data.");
+    if (restart) {
+      restart = false;
+      await running.stop();
+      running = await launch(database, running.port, undefined, live.webPort);
+      console.log("Server restarted");
+    }
+    await delay(200);
   }
 }
 
-const a = Postgres.disposable();
-const b = Postgres.disposable();
 try {
   a.start();
   if (app) await trial(a);
@@ -625,15 +758,8 @@ try {
 } finally {
   await Promise.all([...servers].map(stop));
   await stopPreviews();
-  for (const database of [a, b]) {
-    database.close();
-    assert(!existsSync(database.socket));
-  }
-  cleanProfile("ai.artheon.snowblocks.test." + profile);
-  rmSync(base, { recursive: true, force: true });
+  cleanup();
 }
 console.log(
-  app
-    ? "Desktop trial data removed."
-    : "Desktop checks passed: decline, cancel, late reply, approval, relaunch, opening a block, a failed launch, instance isolation, revocation, rename seen in a browser and cleanup.",
+  "Desktop checks passed: decline, cancel, late and lost replies, approval, relaunch, opening a block, a failed launch, an instance that is not ready, refused addresses, instance isolation, revocation, rename in the app seen in a browser and cleanup.",
 );

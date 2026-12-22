@@ -132,3 +132,17 @@ pub(crate) async fn same_origin(
         ([(header::CACHE_CONTROL, "no-store")], refusal).into_response()
     }
 }
+
+/// Guards the routes that issue a credential. They are for a signed-in browser,
+/// or for someone without a session, so a native client's own is refused.
+pub(crate) async fn no_native_credential(
+    refusal: impl IntoResponse,
+    request: Request,
+    next: Next,
+) -> Response {
+    if request.headers().contains_key(header::AUTHORIZATION) {
+        ([(header::CACHE_CONTROL, "no-store")], refusal).into_response()
+    } else {
+        next.run(request).await
+    }
+}

@@ -262,6 +262,7 @@ fn request<T: serde::de::DeserializeOwned>(
         (status = 204, description = "Browser session issued."),
         (status = 400, body = Failure),
         (status = 401, body = Failure),
+        (status = 403, description = "Not available to a native client.", body = Failure),
         (status = 409, body = Failure),
         (status = 429, body = Failure),
         (status = 503, body = Failure)
@@ -706,6 +707,7 @@ pub async fn get_client_authorization(
         (status = 200, body = ClientCode),
         (status = 400, body = Failure),
         (status = 401, body = Failure),
+        (status = 403, description = "Only a browser session may approve a client.", body = Failure),
         (status = 503, body = Failure)
     )
 )]
@@ -732,7 +734,7 @@ pub async fn approve_client(
     responses(
         (status = 200, description = "Session for the native client that started the request.", body = ClientSession),
         (status = 400, body = Failure),
-        (status = 403, body = Failure),
+        (status = 403, description = "The code is spent or was not issued to this client. Repeating a proven code also ends its session.", body = Failure),
         (status = 503, body = Failure)
     )
 )]

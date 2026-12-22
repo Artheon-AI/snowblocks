@@ -211,7 +211,7 @@ just test-desktop
 just desktop-trial
 ```
 
-`just test-desktop` signs the native host in through Chromium against disposable instances and the real Keychain. It covers declining, cancelling, relaunch, a different instance and revocation. It also runs the app's interface against that host to open a block, with a browser that works and one that does not, and renames a block from the desktop session as in [Follow one rename](#follow-one-rename). It needs the desktop prerequisites, PostgreSQL and Playwright Chromium.
+`just test-desktop` signs the native host in through Chromium against disposable instances and the real Keychain. It covers declining, cancelling, a lost reply, relaunch, a different instance and revocation. It also runs the app's interface against that host to open a block, with a browser that works and one that does not, to keep an open form while the instance is not ready, and to rename a block in the app's own form as in [Follow one rename](#follow-one-rename). First it interrupts itself and the trial, with a stand-in for the app, and proves that nothing stays behind. It needs the desktop prerequisites, PostgreSQL and Playwright Chromium.
 
 `just desktop-trial` opens the real app in a separate profile on the same synthetic team as the automated checks. It prints the build, the address, synthetic credentials, a local sample app to use as a block, and a command that makes the browser fail. It opens approval pages in a disposable Chromium window. Install that browser first with `bun run --cwd apps/web playwright install chromium`. Pass `--system-browser` to use your default browser instead, then sign out there afterwards. Close the app and press Enter to relaunch it. Type `r` and Enter to restart the server at the same address. `--light` shows only this app in light. `--headless` hides the disposable browser. Ctrl-C deletes that profile's Keychain items, settings and webview data and the test instance. Your usual app data stays untouched.
 
@@ -223,14 +223,15 @@ just desktop-trial
 just test-rename
 ```
 
-One person renames a block, a second sees it in a browser after a reload and again after the server restarts, and a third who works elsewhere is refused with the exact IDs. The other workspace stays as it was. The command then changes the expected address and who may enter the workspace, and passes only if the journey fails each time. It needs PostgreSQL and Playwright Chromium, starts everything it uses on free ports and removes it afterwards, also after Ctrl-C. `just test-instance-browser` includes it.
+One person renames a block, a second sees it in a browser after a reload and again after the server restarts, and a third who works elsewhere is refused with the exact IDs. The other workspace stays as it was. The command then changes the expected address, hides the blocks and changes who may enter the workspace, and passes only if the journey fails each time and blames the right request. It needs PostgreSQL and Playwright Chromium, starts everything it uses on free ports and removes it afterwards, also after Ctrl-C. `just test-instance-browser` includes it.
 
 The line starting with `{"check":"rename"` is the report, for scripts to read. The exit status is zero only if every run did what it should.
 
 - `outcome` is `passed` or `failed`.
-- `build` has the Git revision, whether the checkout was modified, and a digest of the server and web client that ran.
+- `build` has the Git revision, whether the checkout was modified, and a digest of the server and web client that ran, and of the native host on the desktop.
+- `clients` says how each client reached the instance: `browser`, `desktop` or `script`.
 - `requests` lists each request with its step, client (`owner`, `member` or `outsider`), operation, status, error code and `request_id`. Request IDs start again when the server restarts, so `server` counts its runs.
-- `failed` has the step, the kind of error, the line in [rename.mts](apps/web/test/rename.mts) and what the server logged about the last request.
+- `failed` has the step, the kind of error, the line in [rename.mts](apps/web/test/rename.mts) the request that failed and what the server logged about it.
 
 The report leaves out names, addresses, record IDs, tokens and cookies. Set `SNOWBLOCKS_SCREENSHOTS` to a directory to keep a picture of a failure as well.
 

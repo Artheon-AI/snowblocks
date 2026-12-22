@@ -125,9 +125,21 @@ export async function browserFind(database: Postgres, browser: Browser) {
       const seven = ["Keyboard shortcuts", "Billing", "Chat", "Docs", "Mail", "Wiki"];
       assert.deepEqual(await alex.recent(), seven);
       await capture(alex.page, "find-home");
+      // The theme on offer is the other one, also when the system changes meanwhile.
+      const theme = (name: string) => alex.page.getByRole("menuitem", { name }).waitFor();
+      await alex.button("alex, account menu").press("Enter");
+      await theme("Dark theme");
       await alex.page.emulateMedia({ colorScheme: "dark" });
+      await theme("Light theme");
+      await alex.page.keyboard.press("Escape");
       await capture(alex.page, "find-home-dark");
       await alex.page.emulateMedia({ colorScheme: "light" });
+      // An address that leads nowhere takes no place away.
+      await alex.go(linkTo(crypto.randomUUID()));
+      await alex.heading("Block unavailable");
+      await alex.button("Go Home").press("Enter");
+      await alex.cards.first().waitFor();
+      assert.deepEqual(await alex.recent(), seven);
       // Going back to one moves it to the front.
       await alex.cards.filter({ hasText: "Mail" }).press("Enter");
       await alex.heading("Mail");
@@ -154,6 +166,122 @@ export async function browserFind(database: Postgres, browser: Browser) {
       // Another workspace has its own.
       await again.go(southUrl);
       await page.getByText("No recent places yet.").waitFor();
+      return alex;
+    },
+
+    "each window keeps its own tabs": async () => {
+      const alex = await start("alex");
+      await alex.tile("CRM").press("Enter");
+      await alex.heading("CRM");
+      // Another window starts from what was used last, then goes its own way.
+      const two = alex.on(await alex.context.newPage());
+      const at = (window: typeof two, name: string) =>
+        window.page.getByRole("heading", { name, exact: true }).waitFor();
+      const open = (window: typeof two, name: string, modifiers: ["ControlOrMeta"] | [] = []) =>
+        window.page
+          .getByRole("button", { name: new RegExp(`^${name}, opens `) })
+          .click({ modifiers });
+      await two.go(origin);
+      await at(two, "CRM");
+      await open(two, "Mail", ["ControlOrMeta"]);
+      await at(two, "Mail");
+      await two.page.getByRole("button", { name: "alex, account menu" }).click();
+      await two.page.getByRole("menuitem", { name: "Dark theme" }).click();
+      await open(alex, "Docs");
+      await at(alex, "Docs");
+      for (const reload of [false, true]) {
+        if (reload) await Promise.all([alex.page.reload(), two.page.reload()]);
+        await at(alex, "Docs");
+        await at(two, "Mail");
+        assert.deepEqual(await alex.tabs(), ["Docs"]);
+        assert.deepEqual(await two.tabs(), ["CRM", "Mail"]);
+        // What belongs to the device is the same in both.
+        for (const { page } of [alex, two])
+          await page.waitForFunction(() => document.documentElement.dataset.theme === "dark");
+      }
+      await two.page.getByRole("button", { name: "Home", exact: true }).click();
+      await two.cards.first().waitFor();
+      assert.deepEqual(new Set(await two.recent()), new Set(["Docs", "Mail", "CRM"]));
+      // Closing the window used last and opening the app again brings its tabs back.
+      await alex.page.close();
+      await two.page.close();
+      const again = alex.on(await alex.context.newPage());
+      await again.go(origin);
+      await at(again, "Welcome back, alex");
+      assert.deepEqual(await again.tabs(), ["CRM", "Home"]);
+      await again.page.getByRole("button", { name: "Back", exact: true }).click();
+      await at(again, "Mail");
+
+      // A layout saved by an earlier version listed only the places.
+      await again.page.evaluate(
+        (places) => {
+          const key = Object.keys(localStorage).find((k) => k.startsWith("snowblocks:layout:"))!;
+          const tab = { id: "one", place: places[0], back: places.slice(1), forward: ["help"] };
+          const saved = { tabs: [tab], active: "one", recent: places, width: 300, theme: "light" };
+          localStorage.setItem(key, JSON.stringify(saved));
+          sessionStorage.clear();
+        },
+        ["Wiki", "Chat"].map((name) => `block-${blocks[name]!.block_id}`),
+      );
+      await again.go(origin);
+      await at(again, "Wiki");
+      assert.deepEqual(await again.tabs(), ["Wiki"]);
+      await again.page.getByRole("button", { name: "Back", exact: true }).click();
+      await at(again, "Chat");
+      for (const name of ["Wiki", "Getting around"]) {
+        await again.page.getByRole("button", { name: "Forward", exact: true }).click();
+        await at(again, name);
+      }
+      return alex;
+    },
+
+    "the browser's own Back and Forward": async () => {
+      const alex = await start("alex");
+      const { page } = alex;
+      for (const name of ["CRM", "Wiki"]) {
+        await alex.tile(name).press("Enter");
+        await alex.heading(name);
+      }
+      await alex.tile("Mail").click({ modifiers: ["ControlOrMeta"] });
+      const shows = async (name: string, tabs: string[], back: boolean, forward: boolean) => {
+        await alex.heading(name);
+        assert.deepEqual(await alex.tabs(), tabs);
+        const shown = name.startsWith("Welcome") ? "Home" : name;
+        await page.getByRole("tab", { name: shown, selected: true }).waitFor();
+        assert.equal(await alex.button("Back").isEnabled(), back, `Back at ${name}`);
+        assert.equal(await alex.button("Forward").isEnabled(), forward, `Forward at ${name}`);
+      };
+      await shows("Mail", ["Wiki", "Mail"], false, false);
+      // It goes back to the tab that was open then, and leaves the other one alone.
+      await page.goBack();
+      await shows("Wiki", ["Wiki", "Mail"], true, false);
+      await page.goBack();
+      await shows("CRM", ["CRM", "Mail"], true, true);
+      await page.reload();
+      await shows("CRM", ["CRM", "Mail"], true, true);
+      await page.goForward();
+      await shows("Wiki", ["Wiki", "Mail"], true, false);
+      await page.goForward();
+      await shows("Mail", ["Wiki", "Mail"], false, false);
+      await page.goBack();
+      await page.goBack();
+      // The app's own buttons go on from there.
+      await alex.button("Forward").press("Enter");
+      await shows("Wiki", ["Wiki", "Mail"], true, false);
+      for (const [name, more] of [
+        ["CRM", true],
+        ["Welcome back, alex", false],
+      ] as const) {
+        await alex.button("Back").press("Enter");
+        await shows(name, [more ? name : "Home", "Mail"], more, true);
+      }
+      await page.goBack();
+      await shows("CRM", ["CRM", "Mail"], true, true);
+      // A tab closed since then opens again.
+      await alex.button("Close CRM").press("Enter");
+      await shows("Mail", ["Mail"], false, false);
+      await page.goBack();
+      await shows("CRM", ["Mail", "CRM"], true, false);
       return alex;
     },
 
@@ -425,14 +553,15 @@ export async function browserFind(database: Postgres, browser: Browser) {
       await everywhere();
 
       // It is removed while it is the result about to be opened.
-      await alex.searchFor("d");
-      await alex.option("Deals").hover();
+      await alex.searchFor("al");
       await alex.selected.filter({ hasText: "Deals" }).waitFor();
+      assert((await alex.options.count()) > 1);
       await removed(await remove(north, renamed));
       await alex.recheck();
       await alex.option("Deals").waitFor({ state: "detached" });
       await alex.input.press("Enter");
-      assert(await alex.window.isVisible(), "Something else opened in its place");
+      assert(await alex.input.isVisible(), "Something else opened in its place");
+      assert.equal(await alex.selected.count(), 0);
       await alex.input.press("ArrowDown");
       await alex.selected.waitFor();
       await alex.input.press("Escape");
@@ -450,6 +579,19 @@ export async function browserFind(database: Postgres, browser: Browser) {
       await alex.heading("Block unavailable");
       await alex.button("Go Home").press("Enter");
       await nowhere();
+
+      // One that was open when the person left is gone when they come back.
+      const board = await save(north, "Board");
+      await alex.go(linkTo(board.block_id));
+      await alex.heading("Board");
+      await alex.go("about:blank");
+      await removed(await remove(north, board));
+      await alex.go(origin);
+      await alex.heading("Welcome back, alex");
+      assert.deepEqual(await alex.tabs(), ["Home"]);
+      assert.equal(alex.page.url(), northUrl);
+      await alex.go(linkTo(board.block_id));
+      await alex.heading("Block unavailable");
       return alex;
     },
 
@@ -562,6 +704,7 @@ export async function browserFind(database: Postgres, browser: Browser) {
     ...Object.keys(blocks).filter((name) => name !== "Chat"),
     "Pipeline",
     "Deals",
+    "Board",
     "Orchard",
     long,
     new URL(outside.url).host,

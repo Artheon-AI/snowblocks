@@ -1,4 +1,5 @@
 import { Menu } from "@base-ui/react/menu";
+import { useRef, useSyncExternalStore } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -20,6 +21,11 @@ import { BlockMark, hostOf, OpensOutside, placeLook, type WorkspaceBlocks } from
 import { blockPlace, type Navigation } from "./navigation";
 import { menuItem, menuSurface } from "./title-bar";
 
+const darkSystem = matchMedia("(prefers-color-scheme: dark)");
+function onSystemTheme(changed: () => void) {
+  darkSystem.addEventListener("change", changed);
+  return () => darkSystem.removeEventListener("change", changed);
+}
 const tile =
   "press grid size-10 shrink-0 place-items-center rounded-panel text-icon hover:bg-(--wash-on) hover:text-foreground max-sm:size-11 [&_svg]:size-[1.125rem]";
 export function Rail({
@@ -35,7 +41,8 @@ export function Rail({
   nav: Navigation;
   username: string;
   pick: Navigation["go"];
-  settings: () => void;
+  /** Give the control to return to when it is not the one in use. */
+  settings: (opener: Element | null) => void;
   list: WorkspaceBlocks;
   /** Missing for people who cannot add blocks. */
   add: (() => void) | undefined;
@@ -43,9 +50,9 @@ export function Rail({
   close: () => void;
 }) {
   const instanceHost = useInstanceHost();
-  const dark =
-    nav.theme === "dark" ||
-    (nav.theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+  const systemIsDark = useSyncExternalStore(onSystemTheme, () => darkSystem.matches);
+  const dark = nav.theme === "dark" || (nav.theme === "system" && systemIsDark);
+  const account = useRef<HTMLButtonElement>(null);
   return (
     <nav
       aria-label="Workspace navigation"
@@ -124,12 +131,12 @@ export function Rail({
           title="Settings"
           aria-label="Settings"
           className={tile}
-          onClick={settings}
+          onClick={(event) => settings(event.currentTarget)}
         >
           <Settings />
         </button>
         <Menu.Root>
-          <Menu.Trigger aria-label={username + ", account menu"} className={tile}>
+          <Menu.Trigger ref={account} aria-label={username + ", account menu"} className={tile}>
             <span className="relative grid size-7 place-items-center rounded-full bg-(--wash-press) text-xs font-semibold text-foreground uppercase">
               {Array.from(username)[0]}
               <span className="absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2 border-frame bg-mark-green" />
@@ -154,7 +161,7 @@ export function Rail({
                     {dark ? <Sun /> : <Moon />}
                     {dark ? "Light theme" : "Dark theme"}
                   </Menu.Item>
-                  <Menu.Item className={menuItem} onClick={settings}>
+                  <Menu.Item className={menuItem} onClick={() => settings(account.current)}>
                     <Monitor />
                     Manage sessions
                   </Menu.Item>

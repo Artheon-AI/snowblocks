@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { host } from "@/lib/desktop";
-import { LaunchFailure, useLaunch } from "./outside";
+import { continueHere } from "@/lib/focus";
+import { describeLaunch, LaunchFailure, useLaunch } from "./outside";
 
 type Started = { id: string; check: string };
 const messages = {
@@ -58,7 +59,7 @@ export function BrowserSignIn({
     } catch (error) {
       if (late()) return;
       if (error === "replaced") return refresh();
-      setFailure(error === "browser" ? error : "Could not start signing in. Select Retry.");
+      setFailure(describeLaunch(error));
     } finally {
       if (!late()) setPending(false);
     }
@@ -74,16 +75,17 @@ export function BrowserSignIn({
   if (attempt) return <Waiting key={attempt.id} {...attempt} cancel={cancel} />;
   return (
     <>
-      {failure === "browser" ? (
-        <LaunchFailure />
-      ) : (
-        failure && (
-          <p role="alert" className="text-destructive">
-            {failure}
-          </p>
-        )
+      {failure && (
+        <p role="alert" className="text-pretty text-destructive">
+          {failure}
+        </p>
       )}
-      <Button onClick={() => void start()} disabled={pending} focusableWhenDisabled>
+      <Button
+        ref={continueHere}
+        onClick={() => void start()}
+        disabled={pending}
+        focusableWhenDisabled
+      >
         {pending ? "Opening your browser…" : "Sign in with your browser"}
       </Button>
     </>
@@ -91,15 +93,17 @@ export function BrowserSignIn({
 }
 
 function Waiting({ id, check, cancel }: Started & { cancel: (id: string) => void }) {
-  const { failed, launch } = useLaunch();
+  const { failure, launch } = useLaunch();
   return (
     <section className="surface-card flex flex-col gap-4 rounded-xl p-4" role="status">
       <div className="flex flex-col gap-1">
-        <h2 className="type-title text-lg">Continue in your browser</h2>
+        <h2 ref={continueHere} tabIndex={-1} className="type-title text-lg outline-none">
+          Continue in your browser
+        </h2>
         <p className="text-text-2">Allow this app only if the browser shows the same code.</p>
       </div>
       <CheckCode value={check} />
-      {failed && <LaunchFailure />}
+      <LaunchFailure error={failure} />
       <div className="flex gap-2">
         <Button variant="ghost" onClick={() => cancel(id)}>
           Cancel
@@ -119,13 +123,13 @@ export function CheckCode({ value }: { value: string }) {
 }
 
 export function BrowserSetup() {
-  const { failed, launch } = useLaunch();
+  const { failure, launch } = useLaunch();
   return (
     <div className="flex flex-col gap-3">
       <p className="text-text-2">
         Create the administrator in your browser. Then return here and select Retry.
       </p>
-      {failed && <LaunchFailure />}
+      <LaunchFailure error={failure} />
       <Button onClick={() => launch(host.openInstance)}>Open in browser</Button>
     </div>
   );

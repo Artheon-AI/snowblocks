@@ -155,6 +155,16 @@
               }
             }
           },
+          "403": {
+            "description": "Only a browser session may approve a client.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
           "503": {
             "content": {
               "application/json": {
@@ -204,6 +214,7 @@
             }
           },
           "403": {
+            "description": "The code is spent or was not issued to this client. Repeating a proven code also ends its session.",
             "content": {
               "application/json": {
                 "schema": {
@@ -413,6 +424,16 @@
             }
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not available to a native client.",
             "content": {
               "application/json": {
                 "schema": {

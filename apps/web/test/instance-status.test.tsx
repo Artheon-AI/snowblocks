@@ -8,6 +8,7 @@ import { SnowblocksApp } from "@/app";
 
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   onlineManager.setOnline(true);
 });
 
@@ -228,6 +229,14 @@ describe("Workspace links", () => {
       expect(requests).toEqual([]);
     },
   );
+
+  it("warns about a replaced installation on a workspace link too", async () => {
+    localStorage.setItem("snowblocks:instance", "31108e43-d4aa-4ba6-ab61-9c76638ac3f9");
+    const requests = visit("31108e43-d4aa-4ba6-ab61-9c76638ac3f9", workspace_id);
+    expect(await screen.findByText(/now serves a different instance/i)).toBeTruthy();
+    expect(screen.queryByText("Workspace unavailable")).toBeNull();
+    expect(requests).toEqual([]);
+  });
 
   it("binds a direct link to the current account and membership and refuses a denied destination", async () => {
     const requests = visit(instance_id, workspace_id);

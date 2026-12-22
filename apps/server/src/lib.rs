@@ -142,10 +142,25 @@ pub fn router(config: &ServerConfig) -> Router {
     let claim = Router::new()
         .route("/api/claim", post(api::claim_instance))
         .route_layer(middleware::from_fn(|request, next| {
+            origin::no_native_credential(accounts::ClaimError::InvalidCode, request, next)
+        }))
+        .route_layer(middleware::from_fn(|request, next| {
             origin::same_origin(accounts::ClaimError::InvalidCode, request, next)
         }));
     let private = Router::new()
         .route("/api/sign-in", post(api::sign_in))
+        .route(
+            "/api/client-authorization/approve",
+            post(api::approve_client),
+        )
+        .route(
+            "/api/client-authorization/exchange",
+            post(api::exchange_client_code),
+        )
+        // Applies to the routes above, which issue a session or a code for one.
+        .route_layer(middleware::from_fn(|request, next| {
+            origin::no_native_credential(sessions::Failure::Forbidden, request, next)
+        }))
         .route("/api/sessions", post(api::list_sessions))
         .route("/api/sessions/revoke", post(api::revoke_session))
         .route("/api/workspaces", post(api::list_workspaces))
@@ -181,14 +196,6 @@ pub fn router(config: &ServerConfig) -> Router {
         .route(
             "/api/workspaces/{workspace_id}/members/remove",
             post(api::remove_member),
-        )
-        .route(
-            "/api/client-authorization/approve",
-            post(api::approve_client),
-        )
-        .route(
-            "/api/client-authorization/exchange",
-            post(api::exchange_client_code),
         )
         .route_layer(middleware::from_fn(|request, next| {
             origin::same_origin(sessions::Failure::InvalidRequest, request, next)

@@ -3,23 +3,26 @@
 //! signs in through the system browser.
 
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use keyring_core::CredentialStore;
 use reqwest::{Client, Method, Response, header, redirect};
-use serde::{Deserialize, Serialize, Serializer};
+use serde::{Serialize, Serializer};
 use serde_json::{Value, json};
 use thiserror::Error;
 use tracing::warn;
 
 use crate::address::{Address, authorize_page};
 use crate::config::is_external_page;
+use crate::connections::{Connection, Connections, Known};
 use crate::credentials::{Credentials, Replaced};
 use crate::sign_in::{Attempt, Outcome, Started};
 
 const TIMEOUT: Duration = Duration::from_secs(15);
+/// Forgetting an instance does not wait longer than this for its answer.
+const FAREWELL: Duration = Duration::from_secs(5);
 const MAX_BODY: usize = 8 * 1024 * 1024;
 
 /// Safe to show and log. Never carries an address, a credential or a response.
@@ -33,16 +36,25 @@ pub enum HostError {
     Unreachable,
     #[error("not_snowblocks")]
     NotSnowblocks,
-    /// The address now serves another installation.
+    /// Snowblocks answers there, and cannot say yet which installation it is.
+    #[error("not_ready")]
+    NotReady,
+    /// The address serves another installation than the connection is for.
     #[error("replaced")]
     Replaced,
-    /// The request was for a connection that is no longer selected.
+    /// This installation has a connection already, at another address.
+    #[error("known")]
+    Known,
+    /// The connection or sign-in is not there any more.
     #[error("moved")]
     Moved,
     #[error("blocked")]
     Blocked,
     #[error("browser")]
     Browser,
+    /// The system vault or the settings would not let go of something.
+    #[error("storage")]
+    Storage,
     #[error("unavailable")]
     Unavailable,
 }
@@ -62,15 +74,25 @@ pub struct Reply {
     pub body: String,
 }
 
-#[derive(Debug, Serialize)]
-pub struct Connection {
-    /// The instance this app is connected to, if one has been chosen.
-    pub address: Option<String>,
+/// What came of an address someone chose.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(tag = "result", rename_all = "snake_case")]
+pub enum Chosen {
+    Connected {
+        connection: Connection,
+    },
+    /// The installation there says it is one that this device knows at another
+    /// address. Anyone can say that, so the person decides.
+    Known {
+        connection: Connection,
+        address: Address,
+    },
 }
 
-#[derive(Serialize, Deserialize)]
-struct Saved {
-    address: String,
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct Forgotten {
+    /// Whether no session of this device is left on the instance.
+    pub ended: bool,
 }
 
 /// What came of asking for a session with an approved code.
@@ -83,7 +105,7 @@ enum Redeemed {
 
 type Opener = dyn Fn(&str) -> io::Result<()> + Send + Sync;
 
-/// Shared by every window and command. Cloning keeps the same connection.
+/// Shared by every window and command. Cloning keeps the same connections.
 #[derive(Clone)]
 pub struct Host(Arc<Inner>);
 
@@ -91,14 +113,13 @@ struct Inner {
     local: Client,
     remote: Client,
     credentials: Credentials,
-    file: PathBuf,
+    connections: Connections,
     open: Arc<Opener>,
     state: Mutex<State>,
 }
 
 #[derive(Default)]
 struct State {
-    address: Option<Address>,
     attempt: Option<Attempt>,
     /// Counts sign-ins begun, so a slow start cannot retire a newer one.
     begun: u64,
@@ -126,7 +147,7 @@ fn entry_name(address: &Address, instance: &str) -> String {
     format!("{instance}@{address}")
 }
 
-fn is_uuid(value: &str) -> bool {
+pub(crate) fn is_uuid(value: &str) -> bool {
     value.len() == 36
         && value.bytes().enumerate().all(|(i, b)| match i {
             8 | 13 | 18 | 23 => b == b'-',
@@ -211,22 +232,13 @@ impl Host {
         preset: Option<Address>,
         open: impl Fn(&str) -> io::Result<()> + Send + Sync + 'static,
     ) -> anyhow::Result<Self> {
-        let file = dir.join("connection.json");
-        let saved = || {
-            let saved: Saved = serde_json::from_slice(&std::fs::read(&file).ok()?).ok()?;
-            Address::parse(&saved.address).ok()
-        };
-        let state = State {
-            address: preset.or_else(saved),
-            ..State::default()
-        };
         Ok(Self(Arc::new(Inner {
             local: client(true)?,
             remote: client(false)?,
             credentials: Credentials::new(vault, service),
-            file,
+            connections: Connections::open(dir, preset)?,
             open: Arc::new(open),
-            state: Mutex::new(state),
+            state: Mutex::default(),
         })))
     }
 
@@ -234,57 +246,170 @@ impl Host {
         self.0.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Every instance this device remembers, in the order they were added.
     #[must_use]
-    pub fn connection(&self) -> Connection {
-        Connection {
-            address: self.state().address.as_ref().map(ToString::to_string),
-        }
+    pub fn connections(&self) -> Known {
+        self.0.connections.list()
     }
 
-    fn current(&self) -> Result<Address, HostError> {
-        self.state().address.clone().ok_or(HostError::Moved)
-    }
-
-    /// Choose the instance this app talks to. Keeps the previous choice
-    /// unless the new address answers as Snowblocks.
+    /// Show this connection, also after the next start.
     ///
     /// # Errors
-    /// Explains an address that is invalid, insecure or not Snowblocks.
-    pub async fn connect(&self, raw: &str) -> Result<String, HostError> {
-        let address = Address::parse(raw)?;
-        let reply = self
-            .send(&address, Method::GET, "/api/readiness", None, None)
-            .await?;
-        let known = match field(&reply, "status").as_deref() {
-            Some("starting" | "needs_attention") => reply.status == 503,
-            Some(_) => field(&reply, "instance_id").is_some_and(|id| is_uuid(&id)),
-            None => false,
-        };
-        if !known {
-            return Err(HostError::NotSnowblocks);
-        }
-        self.save(&address);
-        let mut state = self.state();
-        state.attempt = None;
-        state.begun += 1;
-        state.address = Some(address.clone());
-        Ok(address.to_string())
+    /// Fails if it is not there any more.
+    pub fn select(&self, connection: &str) -> Result<(), HostError> {
+        self.0.connections.select(connection)
     }
 
-    fn save(&self, address: &Address) {
-        let file = &self.0.file;
-        let write = || {
-            if let Some(dir) = file.parent() {
-                std::fs::create_dir_all(dir)?;
-            }
-            let saved = Saved {
-                address: address.to_string(),
-            };
-            std::fs::write(file, serde_json::to_vec(&saved)?)
-        };
-        if write().is_err() {
-            warn!("Could not remember this connection. Choose it again after a restart.");
+    /// Ask an address who answers there. Sends nothing about this device.
+    async fn identify(&self, address: &Address) -> Result<String, HostError> {
+        let path = "/api/readiness";
+        let reply = self.send(address, Method::GET, path, None, None).await?;
+        match field(&reply, "status").as_deref() {
+            Some("starting" | "needs_attention") if reply.status == 503 => Err(HostError::NotReady),
+            Some(_) => field(&reply, "instance_id")
+                .filter(|id| is_uuid(id))
+                .ok_or(HostError::NotSnowblocks),
+            None => Err(HostError::NotSnowblocks),
         }
+    }
+
+    /// Choose an instance by its address. The person typed it or agreed to it,
+    /// so whoever answers there now is who this connection is for.
+    ///
+    /// With `moved`, the address is where that connection's own installation is
+    /// now. The person says so here, and signs in there again. The session for
+    /// the earlier address never goes to the new one.
+    ///
+    /// # Errors
+    /// Explains an address that is invalid, insecure or not Snowblocks, and
+    /// another installation where `moved` expects its own.
+    pub async fn connect(&self, raw: &str, moved: Option<&str>) -> Result<Chosen, HostError> {
+        let address = Address::parse(raw)?;
+        let moved = moved.map(|id| self.0.connections.get(id)).transpose()?;
+        let instance = self.identify(&address).await?;
+        let known = self.connections().connections;
+        let is_it = |c: &&Connection| c.instance.as_ref() == Some(&instance);
+        let same = known.iter().filter(is_it).find(|c| c.address == address);
+        // Someone who says where one of them is now does not mean another one.
+        let same = same.filter(|c| moved.as_ref().is_none_or(|own| own.id == c.id));
+        if let Some(same) = same {
+            let connection = same.clone();
+            return Ok(Chosen::Connected { connection });
+        }
+        if let Some(moved) = moved {
+            if moved.instance.as_ref().is_some_and(|own| *own != instance) {
+                return Err(HostError::Replaced);
+            }
+            let connection = Connection::new(address, Some(instance.clone()))?;
+            let earlier = self.part(&moved, Some(&connection)).await?;
+            if let Some(token) = earlier {
+                let host = self.clone();
+                tokio::spawn(async move {
+                    host.end_session(&moved.address, &instance, &token).await;
+                });
+            }
+            return Ok(Chosen::Connected { connection });
+        }
+        if let Some(elsewhere) = known.iter().find(is_it) {
+            let connection = elsewhere.clone();
+            return Ok(Chosen::Known {
+                connection,
+                address,
+            });
+        }
+        // Another installation was here before. Its connection says so.
+        let connection = match known.into_iter().find(|c| c.address == address) {
+            Some(earlier) => earlier,
+            None => self
+                .0
+                .connections
+                .add(Connection::new(address, Some(instance))?),
+        };
+        Ok(Chosen::Connected { connection })
+    }
+
+    /// Settle which installation a connection is for. The first one is noted, and
+    /// from then on nothing else gets this device's session. Another one replaces
+    /// it only if it answers there now, as a connection of its own that starts
+    /// with nothing.
+    ///
+    /// # Errors
+    /// Fails if that installation does not answer there, or has a connection.
+    pub async fn trust(&self, connection: &str, instance: &str) -> Result<Connection, HostError> {
+        if !is_uuid(instance) {
+            return Err(HostError::Blocked);
+        }
+        let earlier = self.0.connections.get(connection)?;
+        if earlier
+            .instance
+            .as_deref()
+            .is_none_or(|own| own == instance)
+        {
+            return self.0.connections.confirm(connection, instance);
+        }
+        if self.identify(&earlier.address).await? != instance {
+            return Err(HostError::Replaced);
+        }
+        let known = self.connections().connections;
+        if known
+            .iter()
+            .any(|c| c.instance.as_deref() == Some(instance))
+        {
+            return Err(HostError::Known);
+        }
+        let next = Connection::new(earlier.address.clone(), Some(instance.to_owned()))?;
+        // The installation that issued its session does not answer here any more.
+        self.part(&earlier, Some(&next)).await?;
+        Ok(next)
+    }
+
+    /// Remove a connection with its session. Also works when nobody answers there.
+    ///
+    /// # Errors
+    /// Fails if the vault or the settings keep something. The connection then
+    /// stays, so that the person can try again.
+    pub async fn forget(&self, connection: &str) -> Result<Forgotten, HostError> {
+        let link = self.0.connections.get(connection)?;
+        let token = self.part(&link, None).await?;
+        let ended = match (link.instance, token) {
+            (Some(instance), Some(token)) => {
+                let farewell = self.end_session(&link.address, &instance, &token);
+                tokio::time::timeout(FAREWELL, farewell)
+                    .await
+                    .unwrap_or(false)
+            }
+            _ => true,
+        };
+        Ok(Forgotten { ended })
+    }
+
+    /// Remove a connection and hand over the session it had.
+    async fn part(
+        &self,
+        link: &Connection,
+        next: Option<&Connection>,
+    ) -> Result<Option<Arc<str>>, HostError> {
+        {
+            let mut state = self.state();
+            state.begun += 1;
+            state.attempt.take_if(|a| a.is_for(&link.id));
+        }
+        let Some(instance) = &link.instance else {
+            self.0.connections.replace(&link.id, next)?;
+            return Ok(None);
+        };
+        let name = entry_name(&link.address, instance);
+        let take = || self.0.credentials.take(&name);
+        let token = take().await.map_err(|()| HostError::Storage)?;
+        if let Err(error) = self.0.connections.replace(&link.id, next) {
+            if let Some(token) = token {
+                self.end_session(&link.address, instance, &token).await;
+            }
+            return Err(error);
+        }
+        // Another run may have signed in until the connection was gone.
+        let late = take().await.unwrap_or_default();
+        Ok(late.or(token))
     }
 
     async fn send(
@@ -327,8 +452,9 @@ impl Host {
 
     /// Forward one API operation for the webview.
     ///
-    /// Asks the address who it is before attaching a credential. Unless it
-    /// answers as an installation this device is signed in to, private
+    /// The page names a connection and never an address. Asks who answers there
+    /// before attaching a credential. Unless that is the installation the
+    /// connection is for, and this device is signed in to it, private
     /// operations stay here. The instance could only refuse them, and that
     /// refusal would read as the end of a session.
     ///
@@ -337,7 +463,7 @@ impl Host {
     /// `Unavailable` means that nothing was sent, so trying again is safe.
     pub async fn request(
         &self,
-        intended: &str,
+        connection: &str,
         method: &str,
         path: &str,
         body: Option<String>,
@@ -350,10 +476,9 @@ impl Host {
         if !is_allowed(&method, path) {
             return Err(HostError::Blocked);
         }
-        let address = self.current()?;
-        if address.to_string() != intended {
-            return Err(HostError::Moved);
-        }
+        let Connection {
+            address, instance, ..
+        } = self.0.connections.get(connection)?;
         if path == "/api/health" {
             return self.send(&address, method, path, body, None).await;
         }
@@ -361,7 +486,7 @@ impl Host {
             .send(&address, Method::GET, "/api/readiness", None, None)
             .await?;
         let name = field(&readiness, "instance_id")
-            .filter(|id| is_uuid(id))
+            .filter(|id| instance.as_ref() == Some(id))
             .map(|id| entry_name(&address, &id));
         let token = match &name {
             Some(name) => self.0.credentials.read(name).await,
@@ -374,6 +499,8 @@ impl Host {
                 Err(HostError::Unavailable)
             };
         };
+        // The vault can take its time, and the person may have forgotten it since.
+        self.0.connections.get(connection)?;
         let response = self
             .send_raw(&address, method, path, body, Some(&token))
             .await?;
@@ -396,16 +523,18 @@ impl Host {
     ///
     /// # Errors
     /// Fails if the instance changed, cannot be reached or names an
-    /// unacceptable page, if a newer attempt or connection took over, or if
+    /// unacceptable page, if a newer attempt took over or the connection is gone, or if
     /// the system browser cannot open.
-    pub async fn begin_sign_in(&self, instance: &str) -> Result<Started, HostError> {
-        let (address, begun) = {
+    pub async fn begin_sign_in(&self, connection: &str) -> Result<Started, HostError> {
+        let link = self.0.connections.get(connection)?;
+        let instance = link.instance.as_deref().ok_or(HostError::Unavailable)?;
+        let begun = {
             let mut state = self.state();
             state.begun += 1;
-            (state.address.clone().ok_or(HostError::Moved)?, state.begun)
+            state.begun
         };
-        let page = self.sign_in_page(&address, Some(instance)).await?;
-        let (attempt, listener) = Attempt::prepare(instance, &page).await?;
+        let page = self.sign_in_page(&link.address, Some(instance)).await?;
+        let (attempt, listener) = Attempt::prepare(&link, instance, &page).await?;
         let started = attempt.started();
         let url = attempt.url().to_owned();
         {
@@ -415,7 +544,7 @@ impl Host {
             }
             state.attempt = Some(attempt);
         }
-        listener.run(self.clone(), address);
+        listener.run(self.clone());
         self.launch(url)
             .await
             .inspect_err(|_| self.cancel_sign_in(&started.id))?;
@@ -471,13 +600,15 @@ impl Host {
         self.launch(page.into()).await
     }
 
-    /// Show the connected instance in the system browser.
+    /// Show an instance in the system browser.
     ///
     /// # Errors
     /// Fails if the instance or the browser is unavailable.
-    pub async fn open_instance(&self) -> Result<(), HostError> {
-        let address = self.current()?;
-        let mut page = self.sign_in_page(&address, None).await?;
+    pub async fn open_instance(&self, connection: &str) -> Result<(), HostError> {
+        let Connection {
+            address, instance, ..
+        } = self.0.connections.get(connection)?;
+        let mut page = self.sign_in_page(&address, instance.as_deref()).await?;
         page.set_path("/");
         self.launch(page.into()).await
     }
@@ -526,10 +657,11 @@ impl Host {
     pub(crate) async fn exchange(
         &self,
         id: &str,
-        address: &Address,
+        connection: &Connection,
         instance: &str,
         request: Value,
     ) -> Outcome {
+        let address = &connection.address;
         let token = match self.redeem(address, instance, &request).await {
             Redeemed::Unanswered => {
                 // The instance may have issued a session. Asking again ends that
@@ -550,14 +682,15 @@ impl Host {
         let Some(token) = token.map(Arc::<str>::from) else {
             return Outcome::Failed;
         };
-        // Cancellation may arrive while the instance or the vault is busy.
+        // Cancellation may arrive while the instance or the vault is busy. So may
+        // the end of the connection, also from another run of the app.
         let host = self.clone();
-        let attempt = id.to_owned();
+        let (attempt, link) = (id.to_owned(), connection.id.clone());
         let replaced = self
             .0
             .credentials
             .replace(&entry_name(address, instance), token.clone(), move || {
-                host.is_waiting(&attempt)
+                host.is_waiting(&attempt) && host.0.connections.get(&link).is_ok()
             })
             .await;
         let outcome = match replaced {
@@ -594,8 +727,9 @@ impl Host {
     }
 
     /// End a session this device was issued but does not use. The address may
-    /// serve another installation by now, which must not receive it.
-    async fn end_session(&self, address: &Address, instance: &str, token: &str) {
+    /// serve another installation by now, which must not receive it. Returns
+    /// whether it is known to be over.
+    async fn end_session(&self, address: &Address, instance: &str, token: &str) -> bool {
         let post = |path: &'static str, body: Value| {
             self.send(
                 address,
@@ -631,9 +765,11 @@ impl Host {
             let reply = post("/api/sessions/revoke", revoke).await.ok()?;
             (reply.status == 204).then_some(())
         };
-        if ended.await.is_none() {
+        let ended = ended.await.is_some();
+        if !ended {
             warn!("Could not end an unused session. Check Active sessions in your browser.");
         }
+        ended
     }
 
     pub(crate) fn finished(&self, id: &str, outcome: Outcome) {

@@ -17,7 +17,7 @@ use tokio::net::TcpListener;
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::time::{sleep, timeout};
 
-use crate::address::Address;
+use crate::connections::Connection;
 use crate::host::{Host, HostError};
 
 const ATTEMPT: Duration = Duration::from_secs(300);
@@ -48,7 +48,7 @@ fn hex(bytes: &[u8]) -> String {
     })
 }
 
-fn random<const N: usize>() -> Result<String, HostError> {
+pub(crate) fn random<const N: usize>() -> Result<String, HostError> {
     let mut bytes = [0; N];
     getrandom::fill(&mut bytes).map_err(|_| HostError::Unavailable)?;
     Ok(hex(&bytes))
@@ -57,6 +57,8 @@ fn random<const N: usize>() -> Result<String, HostError> {
 /// Held while the person is in the browser. Dropping it cancels the listener.
 pub(crate) struct Attempt {
     id: String,
+    /// The connection it signs in to.
+    connection: String,
     check: String,
     url: String,
     result: watch::Receiver<Option<Outcome>>,
@@ -77,7 +79,11 @@ impl Waiting {
 }
 
 impl Attempt {
-    pub(crate) async fn prepare(instance: &str, page: &Url) -> Result<(Self, Listener), HostError> {
+    pub(crate) async fn prepare(
+        connection: &Connection,
+        instance: &str,
+        page: &Url,
+    ) -> Result<(Self, Listener), HostError> {
         let id = random::<16>()?;
         let state = random::<16>()?;
         let verifier = random::<32>()?;
@@ -99,6 +105,7 @@ impl Attempt {
         let (open, closed) = oneshot::channel();
         let attempt = Self {
             id: id.clone(),
+            connection: connection.id.clone(),
             check: format!("{} {}", &challenge[..4], &challenge[4..8]).to_uppercase(),
             url: url.into(),
             result,
@@ -110,6 +117,7 @@ impl Attempt {
             port,
             state,
             verifier,
+            connection: connection.clone(),
             instance: instance.to_owned(),
             page: page.clone(),
             outcome,
@@ -129,6 +137,10 @@ impl Attempt {
         self.id == id
     }
 
+    pub(crate) fn is_for(&self, connection: &str) -> bool {
+        self.connection == connection
+    }
+
     pub(crate) fn url(&self) -> &str {
         &self.url
     }
@@ -144,6 +156,7 @@ pub(crate) struct Listener {
     port: u16,
     state: String,
     verifier: String,
+    connection: Connection,
     instance: String,
     page: Url,
     outcome: watch::Sender<Option<Outcome>>,
@@ -243,7 +256,7 @@ async fn callback(
 }
 
 impl Listener {
-    pub(crate) fn run(self, host: Host, address: Address) {
+    pub(crate) fn run(self, host: Host) {
         tokio::spawn(async move {
             let (answers, mut received) = mpsc::channel(1);
             let expected = Arc::new(Expected {
@@ -279,7 +292,7 @@ impl Listener {
                                 "verifier": self.verifier,
                                 "port": self.port,
                             });
-                            host.exchange(&self.id, &address, &self.instance, request)
+                            host.exchange(&self.id, &self.connection, &self.instance, request)
                                 .await
                         }
                     };

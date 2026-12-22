@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { host } from "@/lib/desktop";
+import { host, useDesktop } from "@/lib/desktop";
 import { continueHere } from "@/lib/focus";
 import { describeLaunch, LaunchFailure, useLaunch } from "./outside";
 
@@ -15,15 +15,8 @@ const messages = {
 };
 
 /** Passwords belong in the system browser, so this app never shows a field for one. */
-export function BrowserSignIn({
-  instanceId,
-  changed,
-  refresh,
-}: {
-  instanceId: string;
-  changed: () => void;
-  refresh: () => void;
-}) {
+export function BrowserSignIn({ changed, refresh }: { changed: () => void; refresh: () => void }) {
+  const connection = useDesktop()!.connection!;
   const [attempt, setAttempt] = useState<Started>();
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState("");
@@ -45,7 +38,7 @@ export function BrowserSignIn({
     setPending(true);
     setFailure("");
     try {
-      const started = await host.begin(instanceId);
+      const started = await host.begin(connection.id);
       if (late()) return void host.cancel(started.id);
       waiting.current = started.id;
       setAttempt(started);
@@ -123,6 +116,7 @@ export function CheckCode({ value }: { value: string }) {
 }
 
 export function BrowserSetup() {
+  const connection = useDesktop()!.connection!;
   const { failure, launch } = useLaunch();
   return (
     <div className="flex flex-col gap-3">
@@ -130,7 +124,9 @@ export function BrowserSetup() {
         Create the administrator in your browser. Then return here and select Retry.
       </p>
       <LaunchFailure error={failure} />
-      <Button onClick={() => launch(host.openInstance)}>Open in browser</Button>
+      <Button onClick={() => launch(() => host.openInstance(connection.id))}>
+        Open in browser
+      </Button>
     </div>
   );
 }

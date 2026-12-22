@@ -15,6 +15,8 @@ import { choice, JoinPage, Leave } from "@/components/join-invitation";
 import { StatusPanel } from "@/components/status-panel";
 import { SessionSettings, SignIn } from "@/components/account";
 import { ApproveClient, type ClientRequest } from "@/components/approve-client";
+import { OtherConnections } from "@/components/desktop/connections";
+import { Replaced } from "@/components/desktop/replaced";
 import { BrowserSetup, BrowserSignIn } from "@/components/desktop/sign-in";
 import { ClaimForm } from "@/components/claim-form";
 import { onlyThisComputer } from "@/lib/address";
@@ -74,15 +76,16 @@ export function InstanceStatusScreen({
 }: InstanceStatusScreenProps) {
   const desktop = useDesktop();
   const local = onlyThisComputer(apiBaseUrl);
-  // The desktop app can point its one webview at several instances.
+  // On desktop the host remembers this. Earlier versions of the app did so here.
   const connectionKey = "snowblocks:instance" + (desktop ? ":" + apiBaseUrl : "");
+  const channelName = "snowblocks:account" + (desktop ? ":" + apiBaseUrl : "");
   const accountChannel = useRef<BroadcastChannel | null>(null);
   const cache = useQueryClient();
   const reset = useCallback(() => {
     void cache.resetQueries({ queryKey: ["instance-status", apiBaseUrl] });
   }, [cache, apiBaseUrl]);
   useEffect(() => {
-    const channel = new BroadcastChannel("snowblocks:account");
+    const channel = new BroadcastChannel(channelName);
     accountChannel.current = channel;
     channel.onmessage = reset;
     function restored(event: PageTransitionEvent) {
@@ -94,7 +97,7 @@ export function InstanceStatusScreen({
       channel.close();
       window.removeEventListener("pageshow", restored);
     };
-  }, [reset]);
+  }, [reset, channelName]);
 
   const expectedSession = useRef<string | undefined>(undefined);
   function changed(message?: string) {
@@ -102,7 +105,7 @@ export function InstanceStatusScreen({
     accountChannel.current?.postMessage("refresh");
     reset();
   }
-  const confirmed = useRef<string | null>(null);
+  const confirmed = useRef(desktop?.connection?.instance ?? null);
   function confirmInstance(id: string) {
     confirmed.current = id;
     saveId("localStorage", connectionKey, id);
@@ -117,11 +120,24 @@ export function InstanceStatusScreen({
     queryFn: async ({ signal }) => {
       const options = { client: apiClient, signal };
       await getHealth(options);
-      const result = await getReadiness(options).catch(() => null);
+      let result = await getReadiness(options).catch(() => null);
       if (!signal.aborted && result && "instance_id" in result) {
+        if (desktop?.connection && !confirmed.current) {
+          // The host sends this device's session only once it knows whom it is for.
+          const { instance } = await desktop.settle(
+            desktop.connection,
+            readId("localStorage", connectionKey) ?? result.instance_id,
+          );
+          confirmed.current = instance;
+          saveId("localStorage", connectionKey);
+          result = await getReadiness(options).catch(() => null);
+          if (signal.aborted || !result || !("instance_id" in result)) return result;
+        }
         confirmed.current ??= readId("localStorage", connectionKey) ?? null;
         if (!confirmed.current) confirmInstance(result.instance_id);
         if (confirmed.current !== result.instance_id) {
+          // In the app its own instance can be elsewhere now, and the person decides about it.
+          if (desktop) return { status: "replacement", instance_id: result.instance_id };
           const earlier = confirmed.current;
           void forget((at) => at.instance_id === earlier);
           forgetWork(cache, ({ actor }) => actor.instance_id === earlier);
@@ -170,8 +186,8 @@ export function InstanceStatusScreen({
         </h1>
         <p className="font-mono text-xs break-all text-text-2">{apiBaseUrl}</p>
         {desktop && (
-          <button type="button" className="text-text-2 underline" onClick={() => desktop.change()}>
-            Use another address
+          <button type="button" className={choice} onClick={desktop.manage}>
+            Connections
           </button>
         )}
       </div>
@@ -300,23 +316,27 @@ export function InstanceStatusScreen({
         ) : invalidDestination ? (
           <Unavailable />
         ) : state?.status === "replacement" ? (
-          <div className="flex flex-col gap-3">
-            <h2 className="type-title text-lg">This address now serves a different instance</h2>
-            <p className="text-text-2">
-              Check the new instance ID with the operator before continuing.
-            </p>
-            <code className="text-sm break-all">{state.instance_id}</code>
-            <Button
-              className="max-sm:h-11"
-              onClick={() => {
-                expectedSession.current = undefined;
-                confirmInstance(state.instance_id);
-                reset();
-              }}
-            >
-              Use this instance
-            </Button>
-          </div>
+          desktop ? (
+            <Replaced desktop={desktop} instance={state.instance_id} />
+          ) : (
+            <div className="flex flex-col gap-3">
+              <h2 className="type-title text-lg">This address now serves a different instance</h2>
+              <p className="text-text-2">
+                Check the new instance ID with the operator before continuing.
+              </p>
+              <code className="text-sm break-all">{state.instance_id}</code>
+              <Button
+                className="max-sm:h-11"
+                onClick={() => {
+                  expectedSession.current = undefined;
+                  confirmInstance(state.instance_id);
+                  reset();
+                }}
+              >
+                Use this instance
+              </Button>
+            </div>
+          )
         ) : state?.status === "claimed" || state?.status === "session_ended" ? (
           <div className="flex flex-col gap-1">
             {state.notice ? (
@@ -366,11 +386,11 @@ export function InstanceStatusScreen({
           </div>
         )}
       </div>
+      {failed && !checking && <OtherConnections />}
       {(state?.status === "claimed" || state?.status === "session_ended") &&
         (desktop ? (
           <BrowserSignIn
             key={state.instance_id}
-            instanceId={state.instance_id}
             changed={() => changed("The app didn’t keep your session. Sign in again.")}
             refresh={reset}
           />

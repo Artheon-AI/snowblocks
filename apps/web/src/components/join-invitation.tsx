@@ -9,7 +9,7 @@ import { AccountFields, accountFields } from "@/components/claim-form";
 import { StatusPanel } from "@/components/status-panel";
 import { Button } from "@/components/ui/button";
 import { BrowserSignIn } from "@/components/desktop/sign-in";
-import { describeConnection, useDesktop, useInstanceHost } from "@/lib/desktop";
+import { describeConnection, hostOf, useDesktop, useInstanceHost } from "@/lib/desktop";
 import { continueHere } from "@/lib/focus";
 import { drawSecret, hold, readLink, useHeldInvitation, type Invitation } from "@/lib/invitation";
 import { roleNames, withArticle } from "@/lib/roles";
@@ -101,7 +101,6 @@ export function JoinPage(props: JoinProps) {
         choices={choices}
       >
         <BrowserSignIn
-          instanceId={props.instanceId}
           changed={() => changed("The app didn’t keep your session. Sign in again.")}
           refresh={props.refresh}
         />
@@ -117,17 +116,20 @@ function Elsewhere({ invitation, choices }: { invitation: Invitation; choices: R
   const { address } = invitation;
   const instanceHost = useInstanceHost();
   const desktop = useDesktop();
+  const whileShown = useWhileShown();
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState("");
-  const host = address && new URL(address).host;
+  // The app may know that instance already, wherever the link says it is.
+  const known = desktop?.connections.find((c) => c.instance === invitation.instance);
+  const host = known ? hostOf(known) : address && new URL(address).host;
   // Where the link leads is here, but the Snowblocks that made it is gone.
-  const replaced = host === instanceHost;
+  const replaced = !known && host === instanceHost;
   async function connect() {
-    if (pending || !desktop || !address) return;
+    if (pending || !desktop) return;
     setPending(true);
     setFailure("");
     try {
-      await desktop.join({ ...invitation, address });
+      whileShown(await desktop.join(invitation));
     } catch (error) {
       setFailure(describeConnection(error, true));
       setPending(false);
@@ -141,7 +143,7 @@ function Elsewhere({ invitation, choices }: { invitation: Invitation; choices: R
         replaced
           ? `The Snowblocks at ${instanceHost} was set up again since this link was made. Nothing was sent. Ask for a new link.`
           : host
-            ? `It is for ${host}, and you are at ${instanceHost}. Nothing was sent. ${desktop ? "Connect there to use it." : "To use it, open the link itself in your browser."}`
+            ? `It is for ${host}, and you are at ${instanceHost}. Nothing was sent. ${known ? "Go there to use it." : desktop ? "Connect there to use it." : "To use it, open the link itself in your browser."}`
             : `It doesn’t belong to the instance at ${instanceHost}. Nothing was sent. Use the whole link, with the address at its start.`
       }
       choices={choices}
@@ -159,11 +161,13 @@ function Elsewhere({ invitation, choices }: { invitation: Invitation; choices: R
             focusableWhenDisabled
             onClick={() => void connect()}
           >
-            <span className="truncate">{pending ? "Connecting…" : `Connect to ${host}`}</span>
+            <span className="truncate">
+              {pending ? "Connecting…" : known ? `Go to ${host}` : `Connect to ${host}`}
+            </span>
           </Button>
         ) : (
-          <Button variant="outline" className="max-sm:h-11" onClick={() => desktop.change()}>
-            Use another address
+          <Button variant="outline" className="max-sm:h-11" onClick={desktop.manage}>
+            Connections
           </Button>
         ))}
     </Page>
@@ -425,7 +429,7 @@ function Join({
     setBusy("join");
     setFailure(undefined);
     try {
-      const { data, error } = await changeSession(() =>
+      const { data, error } = await changeSession(instanceId, () =>
         client.POST("/api/invitations/join", {
           ...privateRequest,
           signal: AbortSignal.timeout(15000),

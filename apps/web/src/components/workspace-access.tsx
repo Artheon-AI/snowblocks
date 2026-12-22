@@ -13,6 +13,7 @@ import {
   type SubmitEvent,
 } from "react";
 
+import { OtherConnections } from "@/components/desktop/connections";
 import { Leave } from "@/components/join-invitation";
 import { StatusPanel, WindowBar } from "@/components/status-panel";
 import { resume } from "@/components/station/navigation";
@@ -391,6 +392,7 @@ export function WorkspaceAccess({
             <Button className="max-sm:h-11" onClick={check}>
               Retry
             </Button>
+            <OtherConnections />
           </div>
         </section>
       </main>

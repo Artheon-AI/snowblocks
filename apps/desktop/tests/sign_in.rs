@@ -16,7 +16,7 @@ use axum::{Json, Router, body::to_bytes};
 use keyring_core::api::{Credential, CredentialApi, CredentialStoreApi};
 use keyring_core::{CredentialStore, Entry, mock};
 use serde_json::{Value, json};
-use snowblocks_desktop::{Host, HostError, Outcome};
+use snowblocks_desktop::{Address, Chosen, Connection, Host, HostError, Outcome};
 
 const ID: &str = "0f1c3a52-6f5e-4c38-9f43-0c6f0b7a1d11";
 const OTHER: &str = "7c9ad3c0-1b7e-4a59-8a5e-6e1b0f3c2d22";
@@ -109,6 +109,8 @@ struct Pause {
     /// The operation to stop once, and whether it has stopped.
     at: Mutex<(Option<Step>, bool)>,
     changed: Condvar,
+    /// The system does not let anything be removed.
+    keeps: std::sync::atomic::AtomicBool,
 }
 
 impl Pause {
@@ -184,6 +186,9 @@ impl CredentialApi for SlowEntry {
     }
     fn delete_credential(&self) -> keyring_core::Result<()> {
         self.1.pass(Step::Remove);
+        if self.1.keeps.load(std::sync::atomic::Ordering::Relaxed) {
+            return Err(keyring_core::Error::NoStorageAccess("locked".into()));
+        }
         self.0.delete_credential()
     }
     fn get_credential(&self) -> keyring_core::Result<Option<Arc<Credential>>> {
@@ -301,6 +306,8 @@ struct Desk {
     host: Host,
     instance: Arc<Instance>,
     address: String,
+    /// What the app calls its connection to that address.
+    connection: String,
     opened: Arc<Mutex<Vec<String>>>,
     store: Arc<CredentialStore>,
     dir: std::path::PathBuf,
@@ -362,7 +369,7 @@ impl Desk {
     }
     async fn status(&self, host: &Host) -> String {
         let reply = host
-            .request(&self.address, "GET", "/api/readiness", None)
+            .request(&self.connection, "GET", "/api/readiness", None)
             .await
             .expect("readiness");
         let body: Value = serde_json::from_str(&reply.body).expect("JSON");
@@ -373,7 +380,10 @@ impl Desk {
         let before = self.instance.paths().len();
         for path in ["/api/sessions", "/api/workspaces"] {
             let body = Some("{}".into());
-            let reply = self.host.request(&self.address, "POST", path, body).await;
+            let reply = self
+                .host
+                .request(&self.connection, "POST", path, body)
+                .await;
             assert_eq!(reply.err(), Some(HostError::Unavailable), "{path}");
         }
         let seen = self.instance.paths().split_off(before);
@@ -381,7 +391,10 @@ impl Desk {
     }
     async fn refuses(&self, path: &str) {
         for method in ["GET", "POST"] {
-            let reply = self.host.request(&self.address, method, path, None).await;
+            let reply = self
+                .host
+                .request(&self.connection, method, path, None)
+                .await;
             assert_eq!(reply.err(), Some(HostError::Blocked), "{method} {path}");
         }
     }
@@ -412,7 +425,11 @@ impl Desk {
         ]
     }
     async fn signed_in(&self) {
-        let started = self.host.begin_sign_in(ID).await.expect("start");
+        let started = self
+            .host
+            .begin_sign_in(&self.connection)
+            .await
+            .expect("start");
         assert_eq!(self.back(&[]).await.0, 303);
         assert_eq!(
             self.host.finish_sign_in(&started.id).await,
@@ -444,15 +461,28 @@ async fn slow_desk() -> (Arc<Desk>, Arc<Pause>) {
     (Arc::new(desk_with(Arc::new(vault)).await), pause)
 }
 
-async fn desk_with(store: Arc<CredentialStore>) -> Desk {
+fn connected(chosen: Result<Chosen, HostError>) -> Connection {
+    match chosen.expect("connect") {
+        Chosen::Connected { connection } => connection,
+        Chosen::Known { address, .. } => unreachable!("another address, {address}"),
+    }
+}
+
+/// An instance with an address of its own.
+async fn serve(id: &str) -> (Arc<Instance>, String) {
     let instance = Arc::new(Instance::default());
-    ID.clone_into(&mut instance.id.lock().expect("id"));
+    id.clone_into(&mut instance.id.lock().expect("id"));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("listen");
     let address = format!("http://{}", listener.local_addr().expect("address"));
     let router = Router::new().fallback(answer).with_state(instance.clone());
     tokio::spawn(async move { axum::serve(listener, router).await });
+    (instance, address)
+}
+
+async fn desk_with(store: Arc<CredentialStore>) -> Desk {
+    let (instance, address) = serve(ID).await;
     let dir = std::env::temp_dir().join(format!(
         "snowblocks-desktop-test-{}-{}",
         std::process::id(),
@@ -460,11 +490,12 @@ async fn desk_with(store: Arc<CredentialStore>) -> Desk {
     ));
     let opened = Arc::default();
     let host = host(&store, &dir, &opened);
-    host.connect(&address).await.expect("connect");
+    let connection = connected(host.connect(&address, None).await).id;
     Desk {
         host,
         instance,
         address,
+        connection,
         opened,
         store,
         dir,
@@ -481,7 +512,11 @@ impl Drop for Desk {
 async fn browser_approval_signs_in_and_survives_relaunch_without_exposing_the_credential() {
     let desk = desk().await;
     assert_eq!(desk.status(&desk.host).await, "claimed");
-    let started = desk.host.begin_sign_in(ID).await.expect("start");
+    let started = desk
+        .host
+        .begin_sign_in(&desk.connection)
+        .await
+        .expect("start");
 
     // The browser link carries public values only.
     let link = desk.link();
@@ -517,19 +552,22 @@ async fn browser_approval_signs_in_and_survives_relaunch_without_exposing_the_cr
 
     assert_eq!(desk.status(&desk.host).await, "signed_in");
     let relaunched = desk.host();
-    assert_eq!(
-        relaunched.connection().address.as_deref(),
-        Some(desk.address.as_str())
-    );
+    let known = relaunched.connections();
+    assert_eq!(known.current.as_deref(), Some(desk.connection.as_str()));
+    assert_eq!(known.connections[0].address.to_string(), desk.address);
     assert_eq!(desk.status(&relaunched).await, "signed_in");
-    let saved = std::fs::read_to_string(desk.dir.join("connection.json")).expect("saved address");
+    let saved = std::fs::read_to_string(desk.dir.join("connections.json")).expect("saved list");
     assert!(!saved.contains(TOKEN));
 }
 
 #[tokio::test]
 async fn forged_and_repeated_callbacks_change_nothing() {
     let desk = desk().await;
-    let started = desk.host.begin_sign_in(ID).await.expect("start");
+    let started = desk
+        .host
+        .begin_sign_in(&desk.connection)
+        .await
+        .expect("start");
     for changes in [
         [("state", "wrong")],
         [("state", "")],
@@ -557,7 +595,11 @@ async fn forged_and_repeated_callbacks_change_nothing() {
 #[tokio::test]
 async fn a_person_can_decline_cancel_and_try_again() {
     let desk = desk().await;
-    let started = desk.host.begin_sign_in(ID).await.expect("start");
+    let started = desk
+        .host
+        .begin_sign_in(&desk.connection)
+        .await
+        .expect("start");
     let (status, location) = desk.back(&[("code", ""), ("error", "access_denied")]).await;
     assert_eq!(
         (status, location.ends_with("?result=cancelled")),
@@ -565,7 +607,11 @@ async fn a_person_can_decline_cancel_and_try_again() {
     );
     assert_eq!(desk.host.finish_sign_in(&started.id).await, Outcome::Denied);
 
-    let cancelled = desk.host.begin_sign_in(ID).await.expect("start again");
+    let cancelled = desk
+        .host
+        .begin_sign_in(&desk.connection)
+        .await
+        .expect("start again");
     desk.host.cancel_sign_in(&cancelled.id);
     assert_eq!(
         desk.host.finish_sign_in(&cancelled.id).await,
@@ -574,9 +620,17 @@ async fn a_person_can_decline_cancel_and_try_again() {
     assert_eq!(desk.back(&[]).await.0, 0);
 
     // A new attempt retires the previous one and its link.
-    let old = desk.host.begin_sign_in(ID).await.expect("old");
+    let old = desk
+        .host
+        .begin_sign_in(&desk.connection)
+        .await
+        .expect("old");
     let old_state = desk.param("state");
-    let current = desk.host.begin_sign_in(ID).await.expect("current");
+    let current = desk
+        .host
+        .begin_sign_in(&desk.connection)
+        .await
+        .expect("current");
     assert_ne!(old_state, desk.param("state"));
     assert_eq!(desk.host.finish_sign_in(&old.id).await, Outcome::Cancelled);
     desk.host.reopen_sign_in(&current.id).await.expect("reopen");
@@ -599,7 +653,7 @@ async fn a_new_installation_at_the_same_address_receives_no_credential() {
     desk.sends_nothing_private().await;
     assert_eq!(desk.instance.credentials_sent(), before);
     assert!(matches!(
-        desk.host.begin_sign_in(ID).await,
+        desk.host.begin_sign_in(&desk.connection).await,
         Err(HostError::Replaced)
     ));
 
@@ -614,7 +668,7 @@ async fn ending_the_session_forgets_the_credential() {
     desk.signed_in().await;
     desk.host
         .request(
-            &desk.address,
+            &desk.connection,
             "POST",
             "/api/sessions/revoke",
             Some("{}".into()),
@@ -634,7 +688,11 @@ async fn ending_the_session_forgets_the_credential() {
 #[tokio::test]
 async fn an_unprotected_credential_is_revoked_instead_of_kept() {
     let desk = desk().await;
-    let started = desk.host.begin_sign_in(ID).await.expect("start");
+    let started = desk
+        .host
+        .begin_sign_in(&desk.connection)
+        .await
+        .expect("start");
     desk.lock_vault();
     let (status, location) = desk.back(&[]).await;
     assert_eq!((status, location.ends_with("?result=failed")), (303, true));
@@ -661,18 +719,21 @@ async fn only_the_chosen_instance_and_its_own_browser_address_are_used() {
         "file:///authorize",
     ] {
         *desk.instance.authorize_url.lock().expect("url") = Some(url.into());
-        assert!(desk.host.begin_sign_in(ID).await.is_err(), "{url}");
+        assert!(
+            desk.host.begin_sign_in(&desk.connection).await.is_err(),
+            "{url}"
+        );
     }
     assert!(desk.opened.lock().expect("opened").is_empty());
     *desk.instance.authorize_url.lock().expect("url") = None;
     desk.signed_in().await;
 
-    let get = |address: String, path: &'static str| {
+    let get = |connection: String, path: &'static str| {
         let host = &desk.host;
-        async move { host.request(&address, "GET", path, None).await }
+        async move { host.request(&connection, "GET", path, None).await }
     };
     assert!(matches!(
-        get("http://127.0.0.1:9".into(), "/api/readiness").await,
+        get("not-a-connection".into(), "/api/readiness").await,
         Err(HostError::Moved)
     ));
     let before = desk.instance.paths().len();
@@ -724,7 +785,7 @@ async fn only_the_chosen_instance_and_its_own_browser_address_are_used() {
     }
     assert_eq!(desk.instance.paths().len(), before);
     *desk.instance.redirect.lock().expect("redirect") = true;
-    let reply = get(desk.address.clone(), "/api/readiness")
+    let reply = get(desk.connection.clone(), "/api/readiness")
         .await
         .expect("reply");
     assert_eq!(reply.status, 307);
@@ -743,7 +804,10 @@ async fn every_operation_is_either_forwarded_or_kept_from_the_page() {
         for method in operations.as_object().expect("operations").keys() {
             let at = path.replace("{workspace_id}", ID);
             let method = method.to_uppercase();
-            let reply = desk.host.request(&desk.address, &method, &at, None).await;
+            let reply = desk
+                .host
+                .request(&desk.connection, &method, &at, None)
+                .await;
             match reply {
                 // Revoking a session on the way signs this device out.
                 Ok(_) | Err(HostError::Unavailable) => {}
@@ -783,6 +847,7 @@ async fn an_instance_that_cannot_say_who_it_is_gets_nothing_and_ends_nothing() {
         host: desk.host(),
         instance: desk.instance.clone(),
         address: desk.address.clone(),
+        connection: desk.connection.clone(),
         opened: desk.opened.clone(),
         store: desk.store.clone(),
         dir: desk.dir.join("relaunched"),
@@ -795,7 +860,11 @@ async fn an_instance_that_cannot_say_who_it_is_gets_nothing_and_ends_nothing() {
 async fn a_lost_answer_to_the_exchange_leaves_no_session_behind() {
     let desk = desk().await;
     let sign_in = || async {
-        let started = desk.host.begin_sign_in(ID).await.expect("start");
+        let started = desk
+            .host
+            .begin_sign_in(&desk.connection)
+            .await
+            .expect("start");
         let (_, location) = desk.back(&[]).await;
         (desk.host.finish_sign_in(&started.id).await, location)
     };
@@ -834,7 +903,7 @@ async fn another_run_of_the_app_keeps_the_newer_session_it_saved() {
     desk.signed_in().await;
     // This run remembers the first session while another one replaces it.
     let other = desk.host();
-    let started = other.begin_sign_in(ID).await.expect("start");
+    let started = other.begin_sign_in(&desk.connection).await.expect("start");
     assert_eq!(desk.back(&[]).await.0, 303);
     assert_eq!(other.finish_sign_in(&started.id).await, Outcome::Connected);
     let second = format!("{TOKEN}-2");
@@ -844,7 +913,7 @@ async fn another_run_of_the_app_keeps_the_newer_session_it_saved() {
     assert_eq!(desk.statuses().await, ["signed_in", "signed_in"]);
 
     // Signing in here ends the session that was saved, whoever saved it.
-    let started = other.begin_sign_in(ID).await.expect("start");
+    let started = other.begin_sign_in(&desk.connection).await.expect("start");
     assert_eq!(desk.back(&[]).await.0, 303);
     assert_eq!(other.finish_sign_in(&started.id).await, Outcome::Connected);
     desk.only_live(&format!("{TOKEN}-3")).await;
@@ -859,7 +928,10 @@ async fn a_session_kept_by_a_locked_vault_ends_when_the_next_one_replaces_it() {
     let relaunched = desk.host();
     desk.lock_vault();
     assert_eq!(desk.status(&relaunched).await, "claimed");
-    let started = relaunched.begin_sign_in(ID).await.expect("start");
+    let started = relaunched
+        .begin_sign_in(&desk.connection)
+        .await
+        .expect("start");
     assert_eq!(desk.back(&[]).await.0, 303);
     assert_eq!(
         relaunched.finish_sign_in(&started.id).await,
@@ -872,7 +944,11 @@ async fn a_session_kept_by_a_locked_vault_ends_when_the_next_one_replaces_it() {
 async fn an_unused_session_is_not_shown_to_a_replacement_at_its_address() {
     let desk = Arc::new(desk().await);
     let reply = desk.instance.delay("/api/client-authorization/exchange");
-    let started = desk.host.begin_sign_in(ID).await.expect("start");
+    let started = desk
+        .host
+        .begin_sign_in(&desk.connection)
+        .await
+        .expect("start");
     let approved = approve(&desk);
     reply.reached().await;
     desk.host.cancel_sign_in(&started.id);
@@ -898,13 +974,13 @@ async fn addresses_must_be_loopback_or_https_and_answer_as_snowblocks() {
         "http://localhost:0",
         "http://[::1]:3001",
     ] {
-        let error = desk.host.connect(invalid).await.expect_err(invalid);
+        let error = desk.host.connect(invalid, None).await.expect_err(invalid);
         assert!(matches!(error, HostError::InvalidAddress), "{invalid}");
         assert!(!error.to_string().contains("private"));
     }
     for insecure in ["http://example.test", "http://192.168.1.4:3001"] {
         assert!(matches!(
-            desk.host.connect(insecure).await,
+            desk.host.connect(insecure, None).await,
             Err(HostError::InsecureAddress)
         ));
     }
@@ -914,7 +990,7 @@ async fn addresses_must_be_loopback_or_https_and_answer_as_snowblocks() {
     let port = closed.local_addr().expect("address").port();
     drop(closed);
     assert!(matches!(
-        desk.host.connect(&format!("127.0.0.1:{port}")).await,
+        desk.host.connect(&format!("127.0.0.1:{port}"), None).await,
         Err(HostError::Unreachable)
     ));
     let stranger = tokio::net::TcpListener::bind("127.0.0.1:0")
@@ -923,14 +999,12 @@ async fn addresses_must_be_loopback_or_https_and_answer_as_snowblocks() {
     let address = stranger.local_addr().expect("address").to_string();
     tokio::spawn(async move { axum::serve(stranger, Router::new()).await });
     assert!(matches!(
-        desk.host.connect(&address).await,
+        desk.host.connect(&address, None).await,
         Err(HostError::NotSnowblocks)
     ));
-    assert_eq!(
-        desk.host.connection().address.as_deref(),
-        Some(desk.address.as_str()),
-        "a failed attempt keeps the current connection"
-    );
+    let known = desk.host.connections();
+    assert_eq!(known.connections.len(), 1, "a failed attempt adds nothing");
+    assert_eq!(known.current.as_deref(), Some(desk.connection.as_str()));
 }
 
 /// Approve in the browser without waiting for the answer page.
@@ -953,7 +1027,11 @@ async fn settle() {
 async fn a_late_answer_to_a_cancelled_sign_in_leaves_the_next_one_alone() {
     let desk = Arc::new(desk().await);
     let reply = desk.instance.delay("/api/client-authorization/exchange");
-    let first = desk.host.begin_sign_in(ID).await.expect("start");
+    let first = desk
+        .host
+        .begin_sign_in(&desk.connection)
+        .await
+        .expect("start");
     let approved = approve(&desk);
     reply.reached().await;
     desk.host.cancel_sign_in(&first.id);
@@ -972,7 +1050,11 @@ async fn a_late_answer_to_a_cancelled_sign_in_leaves_the_next_one_alone() {
 #[tokio::test]
 async fn cancelling_while_the_vault_saves_never_activates_the_session() {
     let (desk, vault) = slow_desk().await;
-    let started = desk.host.begin_sign_in(ID).await.expect("start");
+    let started = desk
+        .host
+        .begin_sign_in(&desk.connection)
+        .await
+        .expect("start");
     vault.at(Step::Write);
     let approved = approve(&desk);
     vault.reached().await;
@@ -989,7 +1071,11 @@ async fn cancelling_while_the_vault_saves_never_activates_the_session() {
     // The same cancellation keeps a session this device already had.
     desk.signed_in().await;
     let kept = desk.instance.live();
-    let again = desk.host.begin_sign_in(ID).await.expect("start again");
+    let again = desk
+        .host
+        .begin_sign_in(&desk.connection)
+        .await
+        .expect("start again");
     vault.at(Step::Write);
     let approved = approve(&desk);
     vault.reached().await;
@@ -1043,11 +1129,15 @@ async fn a_slow_start_does_not_retire_a_newer_sign_in() {
     let desk = Arc::new(desk().await);
     let page = desk.instance.delay("/api/client-authorization");
     let first = tokio::spawn({
-        let host = desk.host.clone();
-        async move { host.begin_sign_in(ID).await }
+        let (host, connection) = (desk.host.clone(), desk.connection.clone());
+        async move { host.begin_sign_in(&connection).await }
     });
     page.reached().await;
-    let second = desk.host.begin_sign_in(ID).await.expect("start");
+    let second = desk
+        .host
+        .begin_sign_in(&desk.connection)
+        .await
+        .expect("start");
     page.open.notify_one();
     assert!(matches!(
         first.await.expect("first start"),
@@ -1103,4 +1193,362 @@ async fn opening_a_page_checks_the_destination_again_and_reports_a_failed_launch
     })
     .expect("host");
     assert_eq!(broken.open_page(page).await, Err(HostError::Browser));
+}
+
+/// What an instance was sent, apart from questions that anyone may ask.
+fn private(instance: &Instance) -> Vec<String> {
+    let seen = instance.seen.lock().expect("requests").clone();
+    seen.into_iter()
+        .filter(|(path, proof, _)| proof.is_some() || path != "/api/readiness")
+        .map(|(path, ..)| path)
+        .collect()
+}
+
+async fn status_of(host: &Host, connection: &str) -> String {
+    let reply = host
+        .request(connection, "GET", "/api/readiness", None)
+        .await
+        .expect("readiness");
+    let body: Value = serde_json::from_str(&reply.body).expect("JSON");
+    body["status"].as_str().expect("status").to_owned()
+}
+
+fn saved_list(desk: &Desk) -> String {
+    std::fs::read_to_string(desk.dir.join("connections.json")).expect("saved list")
+}
+
+fn entry_at(desk: &Desk, address: &str) -> keyring_core::Result<String> {
+    Entry::new_in_store(&desk.store, "test", &format!("{ID}@{address}"))
+        .expect("entry")
+        .get_password()
+}
+
+#[tokio::test]
+async fn two_instances_each_keep_their_own_session_and_survive_a_relaunch() {
+    let desk = desk().await;
+    desk.signed_in().await;
+    let (other, address) = serve(OTHER).await;
+    let second = connected(desk.host.connect(&address, None).await).id;
+    assert_ne!(second, desk.connection);
+    assert_eq!(status_of(&desk.host, &second).await, "claimed");
+    assert_eq!(private(&other), Vec::<String>::new());
+    // Both work in any order, whichever is shown.
+    desk.host.select(&second).expect("select");
+    assert_eq!(desk.statuses().await, ["signed_in", "signed_in"]);
+    let known = desk.host().connections();
+    assert_eq!(known.current, Some(second.clone()));
+    let ids: Vec<_> = known.connections.iter().map(|c| c.id.as_str()).collect();
+    assert_eq!(ids, [desk.connection.as_str(), second.as_str()]);
+    // Choosing one that is there already adds nothing.
+    let again = connected(desk.host.connect(&address, None).await).id;
+    assert_eq!(again, second);
+    assert_eq!(desk.host.select("gone"), Err(HostError::Moved));
+}
+
+#[tokio::test]
+async fn an_instance_at_another_address_gets_nothing_until_the_person_signs_in_there() {
+    let desk = desk().await;
+    desk.signed_in().await;
+    // Anyone can present an ID.
+    let (claims, address) = serve(ID).await;
+    let chosen = desk.host.connect(&address, None).await.expect("ask");
+    let Chosen::Known { connection, .. } = chosen else {
+        panic!("nobody was asked");
+    };
+    assert_eq!(connection.id, desk.connection);
+    assert_eq!(desk.host.connections().connections.len(), 1);
+    assert_eq!(desk.status(&desk.host).await, "signed_in");
+
+    // The person says that it moved. The session it had stays behind and ends there.
+    let late = desk.connection.clone();
+    let moved = connected(desk.host.connect(&address, Some(&late)).await);
+    assert_ne!(moved.id, late);
+    assert_eq!(status_of(&desk.host, &moved.id).await, "claimed");
+    let work = desk.host.request(&late, "POST", "/api/workspaces", None);
+    assert_eq!(work.await.err(), Some(HostError::Moved));
+    let list = desk
+        .host
+        .request(&moved.id, "POST", "/api/workspaces", None);
+    assert_eq!(list.await.err(), Some(HostError::Unavailable));
+    assert_eq!(private(&claims), Vec::<String>::new());
+    assert!(entry_at(&desk, &desk.address).is_err());
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while !desk.instance.live().is_empty() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("the earlier session ends");
+    assert_eq!(desk.host().connections().connections, [moved]);
+}
+
+#[tokio::test]
+async fn a_new_address_has_to_serve_the_same_installation() {
+    let desk = desk().await;
+    desk.signed_in().await;
+    let (stranger, address) = serve(OTHER).await;
+    let moved = desk.host.connect(&address, Some(&desk.connection)).await;
+    assert_eq!(moved, Err(HostError::Replaced));
+    // Also when this device has a connection to that one. It must not open instead.
+    let other = connected(desk.host.connect(&address, None).await);
+    let moved = desk.host.connect(&address, Some(&desk.connection)).await;
+    assert_eq!(moved, Err(HostError::Replaced));
+    assert_eq!(
+        connected(desk.host.connect(&address, Some(&other.id)).await),
+        other
+    );
+    assert_eq!(private(&stranger), Vec::<String>::new());
+    assert_eq!(desk.statuses().await, ["signed_in", "signed_in"]);
+}
+
+#[tokio::test]
+async fn a_new_installation_at_an_old_address_starts_as_another_connection() {
+    let desk = desk().await;
+    desk.signed_in().await;
+    let early = desk.host.trust(&desk.connection, OTHER).await;
+    assert_eq!(early, Err(HostError::Replaced), "it does not answer there");
+    OTHER.clone_into(&mut desk.instance.id.lock().expect("id"));
+    let before = desk.instance.credentials_sent();
+    // Connecting to a familiar address again is no consent.
+    let same = connected(desk.host.connect(&desk.address, None).await);
+    assert_eq!(same.id, desk.connection);
+    desk.sends_nothing_private().await;
+
+    let next = desk
+        .host
+        .trust(&desk.connection, OTHER)
+        .await
+        .expect("trust");
+    assert_ne!(next.id, desk.connection);
+    assert_eq!(status_of(&desk.host, &next.id).await, "claimed");
+    assert_eq!(desk.instance.credentials_sent(), before);
+    assert!(entry_at(&desk, &desk.address).is_err());
+    assert_eq!(desk.host().connections().connections, [next]);
+}
+
+#[tokio::test]
+async fn forgetting_ends_the_session_and_leaves_nothing_here() {
+    let desk = desk().await;
+    desk.signed_in().await;
+    let other = desk.host();
+    assert_eq!(desk.status(&other).await, "signed_in");
+    assert!(
+        desk.host
+            .forget(&desk.connection)
+            .await
+            .expect("forget")
+            .ended
+    );
+    assert_eq!(desk.instance.live(), Vec::<String>::new());
+    assert!(entry_at(&desk, &desk.address).is_err());
+    assert!(!saved_list(&desk).contains(&desk.address));
+    // Another run of the app still has the session in memory, and may not use it.
+    let before = desk.instance.paths().len();
+    let late = other.request(&desk.connection, "POST", "/api/workspaces", None);
+    assert_eq!(late.await.err(), Some(HostError::Moved));
+    assert_eq!(desk.instance.paths().len(), before);
+    assert_eq!(other.connections().connections, []);
+    // Coming back starts with signing in.
+    let back = connected(desk.host.connect(&desk.address, None).await);
+    assert_eq!(status_of(&desk.host, &back.id).await, "claimed");
+}
+
+#[tokio::test]
+async fn forgetting_works_when_nobody_answers_and_says_what_is_left() {
+    let desk = desk().await;
+    desk.signed_in().await;
+    // Another installation answers there, which must not see the session.
+    OTHER.clone_into(&mut desk.instance.id.lock().expect("id"));
+    let before = desk.instance.credentials_sent();
+    assert!(
+        !desk
+            .host
+            .forget(&desk.connection)
+            .await
+            .expect("forget")
+            .ended
+    );
+    assert_eq!(desk.instance.credentials_sent(), before);
+    assert!(entry_at(&desk, &desk.address).is_err());
+    assert_eq!(desk.host().connections().connections, []);
+}
+
+#[tokio::test]
+async fn a_vault_that_keeps_the_session_keeps_the_connection() {
+    let (desk, vault) = slow_desk().await;
+    desk.signed_in().await;
+    let keep = |on| vault.keeps.store(on, std::sync::atomic::Ordering::Relaxed);
+    keep(true);
+    let stuck = desk.host.forget(&desk.connection).await;
+    assert_eq!(stuck, Err(HostError::Storage));
+    assert_eq!(desk.statuses().await, ["signed_in", "signed_in"]);
+    keep(false);
+    desk.host.forget(&desk.connection).await.expect("again");
+    assert!(entry_at(&desk, &desk.address).is_err());
+    assert_eq!(desk.host().connections().connections, []);
+}
+
+#[tokio::test]
+async fn a_sign_in_that_ends_after_its_connection_leaves_no_session() {
+    let desk = Arc::new(desk().await);
+    let reply = desk.instance.delay("/api/client-authorization/exchange");
+    desk.host
+        .begin_sign_in(&desk.connection)
+        .await
+        .expect("start");
+    let approved = approve(&desk);
+    reply.reached().await;
+    // Forgotten in another run of the app, which knows nothing of this sign-in.
+    desk.host().forget(&desk.connection).await.expect("forget");
+    reply.open.notify_one();
+    let (_, location) = approved.await.expect("answer page");
+    assert!(!location.ends_with("?result=connected"), "{location}");
+    assert!(entry_at(&desk, &desk.address).is_err());
+    assert_eq!(desk.instance.live(), Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn forgetting_ends_a_sign_in_that_is_waiting_for_its_answer() {
+    let desk = desk().await;
+    let started = desk.host.begin_sign_in(&desk.connection).await;
+    let started = started.expect("start");
+    desk.host.forget(&desk.connection).await.expect("forget");
+    let ending = desk.host.finish_sign_in(&started.id);
+    let outcome = tokio::time::timeout(Duration::from_secs(1), ending).await;
+    assert_eq!(outcome.expect("an answer"), Outcome::Cancelled);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_session_that_another_run_saves_while_its_connection_goes_is_removed_too() {
+    let desk = desk().await;
+    desk.signed_in().await;
+    // Changing the list waits for this, as for another run that changes it.
+    let list = std::fs::File::create(desk.dir.join("connections.lock")).expect("lock file");
+    list.lock().expect("lock");
+    let forgetting = tokio::spawn({
+        let (host, connection) = (desk.host.clone(), desk.connection.clone());
+        async move { host.forget(&connection).await }
+    });
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while entry_at(&desk, &desk.address).is_ok() {
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
+    })
+    .await
+    .expect("the session is taken first");
+    Entry::new_in_store(&desk.store, "test", &format!("{ID}@{}", desk.address))
+        .expect("entry")
+        .set_password("later")
+        .expect("save");
+    list.unlock().expect("unlock");
+    forgetting.await.expect("task").expect("forget");
+    assert!(entry_at(&desk, &desk.address).is_err());
+}
+
+#[tokio::test]
+async fn a_request_that_waited_for_the_vault_stays_here_once_its_connection_is_gone() {
+    let (desk, vault) = slow_desk().await;
+    desk.signed_in().await;
+    let host = desk.host();
+    vault.at(Step::Read);
+    let waiting = tokio::spawn({
+        let (host, connection) = (host.clone(), desk.connection.clone());
+        async move {
+            host.request(&connection, "POST", "/api/workspaces", None)
+                .await
+        }
+    });
+    vault.reached().await;
+    let before = desk.instance.credentials_sent();
+    let list = desk.dir.join("connections.json");
+    std::fs::write(list, r#"{"connections":[],"current":null}"#).expect("forgotten elsewhere");
+    vault.resume();
+    let reply = waiting.await.expect("request");
+    assert_eq!(reply.err(), Some(HostError::Moved));
+    assert_eq!(desk.instance.credentials_sent(), before);
+}
+
+#[tokio::test]
+async fn the_connection_of_an_earlier_version_goes_on_without_a_new_sign_in() {
+    let desk = desk().await;
+    desk.signed_in().await;
+    std::fs::remove_file(desk.dir.join("connections.json")).expect("remove");
+    let earlier = desk.dir.join("connection.json");
+    std::fs::write(&earlier, json!({ "address": desk.address }).to_string()).expect("write");
+    let host = desk.host();
+    let known = host.connections();
+    let [adopted] = known.connections.as_slice() else {
+        panic!("{known:?}");
+    };
+    assert_eq!(known.current.as_ref(), Some(&adopted.id));
+    assert_eq!(adopted.address.to_string(), desk.address);
+    assert!(!earlier.exists(), "forgetting must be able to remove it");
+    // Until it is settled which installation it is for, no session leaves.
+    let before = desk.instance.credentials_sent();
+    assert_eq!(status_of(&host, &adopted.id).await, "claimed");
+    assert_eq!(desk.instance.credentials_sent(), before);
+    host.trust(&adopted.id, ID).await.expect("trust");
+    assert_eq!(status_of(&host, &adopted.id).await, "signed_in");
+    assert_eq!(
+        status_of(&desk.host(), &adopted.id).await,
+        "signed_in",
+        "the next start knows it too"
+    );
+    assert_eq!(host.trust(&adopted.id, "x").await, Err(HostError::Blocked));
+}
+
+#[tokio::test]
+async fn a_target_from_the_environment_is_for_this_run_only() {
+    let desk = desk().await;
+    let (_, address) = serve(OTHER).await;
+    let start = |address: &str| {
+        let preset = Address::parse(address).expect("address");
+        Host::new(desk.store.clone(), "test", &desk.dir, Some(preset), |_| {
+            Ok(())
+        })
+        .expect("host")
+    };
+    let host = start(&address);
+    let known = host.connections();
+    assert_eq!(known.connections.len(), 2);
+    assert_eq!(known.current, Some(known.connections[1].id.clone()));
+    let target = known.current.expect("target");
+    host.trust(&target, OTHER).await.expect("trust");
+    host.select(&target).expect("select");
+    assert!(!saved_list(&desk).contains(&address));
+    // One that is saved already is used as it is.
+    let same = start(&desk.address).connections();
+    assert_eq!(same.connections.len(), 1);
+    assert_eq!(same.current.as_ref(), Some(&desk.connection));
+}
+
+#[tokio::test]
+async fn an_instance_that_is_starting_can_be_connected_to_later() {
+    let desk = desk().await;
+    let (starting, address) = serve(OTHER).await;
+    *starting.stalled.lock().expect("stalled") = true;
+    let early = desk.host.connect(&address, None).await;
+    assert_eq!(early, Err(HostError::NotReady));
+    *starting.stalled.lock().expect("stalled") = false;
+    connected(desk.host.connect(&address, None).await);
+}
+
+/// Two runs of the app change the list at the same time.
+#[tokio::test(flavor = "multi_thread")]
+async fn two_runs_of_the_app_lose_none_of_each_others_connections() {
+    let desk = desk().await;
+    let runs = [desk.host(), desk.host()];
+    let mut adding = Vec::new();
+    for at in 0..12_usize {
+        let id = format!("0f1c3a52-6f5e-4c38-9f43-{at:012x}");
+        let (_, address) = serve(&id).await;
+        let host = runs[at % 2].clone();
+        adding.push(tokio::spawn(async move {
+            connected(host.connect(&address, None).await);
+        }));
+    }
+    for one in adding {
+        one.await.expect("added");
+    }
+    assert_eq!(desk.host().connections().connections.len(), 13);
 }

@@ -17,11 +17,17 @@ use snowblocks_desktop::{DesktopConfig, Host, system_vault};
 async fn answer(host: &Host, command: &Value) -> Result<Value> {
     let text = |name: &str| command[name].as_str().unwrap_or_default();
     Ok(match text("op") {
-        "connection" => json!(host.connection()),
-        "connect" => json!(host.connect(text("address")).await?),
+        "connections" => json!(host.connections()),
+        "connect" => json!(
+            host.connect(text("address"), command["moved"].as_str())
+                .await?
+        ),
+        "select" => json!(host.select(text("connection"))?),
+        "trust" => json!(host.trust(text("connection"), text("instance")).await?),
+        "forget" => json!(host.forget(text("connection")).await?),
         "request" => json!(
             host.request(
-                text("address"),
+                text("connection"),
                 text("method"),
                 text("path"),
                 command["body"].as_str().map(ToOwned::to_owned),
@@ -29,7 +35,7 @@ async fn answer(host: &Host, command: &Value) -> Result<Value> {
             .await?
         ),
         "open_page" => json!(host.open_page(text("url")).await?),
-        "begin" => json!(host.begin_sign_in(text("instance")).await?),
+        "begin" => json!(host.begin_sign_in(text("connection")).await?),
         "cancel" => {
             host.cancel_sign_in(text("attempt"));
             Value::Null

@@ -17,12 +17,17 @@ export const privateRequest = {
 } as const;
 
 // A shared cookie can change in another tab. Never queue a second sign-in
-// or sign-out behind an operation from an earlier account.
-export function changeSession<T>(run: () => Promise<T>) {
-  return navigator.locks.request("snowblocks:account", { ifAvailable: true }, async (lock) => {
-    if (!lock) throw new Error("Another tab is changing accounts.");
-    return run();
-  });
+// or sign-out behind an operation from an earlier account. Another instance has
+// accounts of its own.
+export function changeSession<T>(instance: string, run: () => Promise<T>) {
+  return navigator.locks.request(
+    "snowblocks:account:" + instance,
+    { ifAvailable: true },
+    async (lock) => {
+      if (!lock) throw new Error("Another tab is changing accounts.");
+      return run();
+    },
+  );
 }
 
 /** End the session of this browser or app, so that someone can use another account. */
@@ -30,7 +35,7 @@ export function signOutHere(
   client: SnowblocksApiClient,
   actor: components["schemas"]["AccountContext"],
 ) {
-  return changeSession(async () => {
+  return changeSession(actor.instance_id, async () => {
     const options = { ...privateRequest, signal: AbortSignal.timeout(15000) };
     const { data, response } = await client.POST("/api/sessions", { ...options, body: actor });
     if (response.status === 401) return;
@@ -81,7 +86,7 @@ export function SignIn({
     setPending(true);
     setFailure("");
     try {
-      const { response } = await changeSession(() =>
+      const { response } = await changeSession(instanceId, () =>
         client.POST("/api/sign-in", {
           ...privateRequest,
           signal: AbortSignal.timeout(15000),
@@ -175,7 +180,7 @@ export function SessionSettings({
     setPending(session.id);
     setFailed(false);
     try {
-      const { response } = await changeSession(() =>
+      const { response } = await changeSession(actor.instance_id, () =>
         client.POST("/api/sessions/revoke", {
           ...privateRequest,
           signal: AbortSignal.timeout(15000),

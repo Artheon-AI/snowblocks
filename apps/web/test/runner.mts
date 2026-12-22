@@ -114,7 +114,7 @@ async function interruptDesktop(
   await closed;
   const { base } = run;
   const databases = output().match(/\/tmp\/snowblocks-\w+/g) ?? [];
-  assert.equal(databases.length, 2);
+  assert.equal(databases.length, 3);
   const left = [base, kept(run), ...databases].filter(
     (name) => existsSync(name) || processes().some((line) => line.includes(name)),
   );

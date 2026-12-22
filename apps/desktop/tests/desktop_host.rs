@@ -180,8 +180,11 @@ fn tauri_manifest_and_capabilities_stay_minimal_and_reuse_shared_web_build() {
     assert_eq!(
         capability["permissions"],
         serde_json::json!([
-            "allow-connection",
+            "allow-connections",
             "allow-connect",
+            "allow-select-connection",
+            "allow-trust-instance",
+            "allow-forget-connection",
             "allow-request",
             "allow-open-instance",
             "allow-open-page",

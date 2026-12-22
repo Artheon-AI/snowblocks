@@ -1,6 +1,7 @@
 mod address;
 mod commands;
 mod config;
+mod connections;
 mod credentials;
 mod host;
 mod sign_in;
@@ -17,7 +18,8 @@ pub use crate::address::Address;
 pub use crate::config::{
     DesktopConfig, DesktopConfigError, follow, is_allowed_webview_navigation, is_external_page,
 };
-pub use crate::host::{Connection, Host, HostError, Reply};
+pub use crate::connections::{Connection, Known};
+pub use crate::host::{Chosen, Forgotten, Host, HostError, Reply};
 pub use crate::sign_in::{Outcome, Started};
 
 /// The system's protected credential storage.
@@ -39,7 +41,7 @@ pub fn system_vault() -> anyhow::Result<Arc<CredentialStore>> {
 ///
 /// The desktop host bundles the shared web build (`apps/web/dist`) and keeps the webview on
 /// it. The webview has no network access of its own. The host forwards API requests to the
-/// one instance the person chose and leaves all business operations in the standalone server.
+/// instances the person chose, each with its own session, and leaves all business operations in the standalone server.
 ///
 /// # Errors
 ///
@@ -60,8 +62,11 @@ pub fn run(config: &DesktopConfig) -> anyhow::Result<()> {
                 .build(),
         )
         .invoke_handler(tauri::generate_handler![
-            commands::connection,
+            commands::connections,
             commands::connect,
+            commands::select_connection,
+            commands::trust_instance,
+            commands::forget_connection,
             commands::request,
             commands::open_instance,
             commands::open_page,

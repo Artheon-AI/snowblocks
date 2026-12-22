@@ -33,3 +33,17 @@ export function subscribe(listener: () => void) {
     window.removeEventListener("storage", listener);
   };
 }
+
+/** Remove everything whose key names this ID, wherever it is. */
+export function removeNaming(id: string) {
+  for (const store of ["localStorage", "sessionStorage"] as const) {
+    for (const key of memory.keys())
+      if (key.startsWith(store) && key.includes(id)) memory.delete(key);
+    try {
+      for (const key of Object.keys(window[store]))
+        if (key.includes(id)) window[store].removeItem(key);
+    } catch {
+      // Nothing can be there.
+    }
+  }
+}

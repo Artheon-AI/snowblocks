@@ -485,6 +485,18 @@ export async function browserLive(database: Postgres, browser: Browser) {
           await page.waitForTimeout(10);
         }
       },
+      /**
+       * Look at the page again, which ends a request that waits and asks at once. The other
+       * cases change this workspace too, so no change is sure to be the one that ends it.
+       */
+      look: () => page.evaluate(() => window.dispatchEvent(new Event("focus"))),
+      /** Wait until no request for changes is on its way. */
+      unconnected: async () => {
+        for (let waited = 0; open; waited += 10) {
+          assert(waited < 2000, "The page still asks for changes");
+          await page.waitForTimeout(10);
+        }
+      },
       focused: (what: Locator) => what.and(page.locator(":focus")).waitFor(),
     };
   }
@@ -675,16 +687,15 @@ export async function browserLive(database: Postgres, browser: Browser) {
       const cam = await start(block);
       const { page } = cam;
       const stale = page.getByText(/What you see may be out of date/);
-      // Between its first questions the page asks nothing, and would not hear of a change.
-      await cam.waiting(() => rename(block.block_id, "Away soon"));
+      await rename(block.block_id, "Away once");
+      await cam.heading("Away once");
       const tries: number[] = [];
       await page.route(/\/blocks(\/changes)?$/, (route) => {
         tries.push(performance.now());
         return route.fulfill({ status: 503, json: { error: "unavailable" } });
       });
-      // Ends the request that was already waiting.
-      await rename(block.block_id, "Away once");
-      await cam.heading("Away once");
+      await cam.look();
+      while (!tries.length) await page.waitForTimeout(10);
       assert.equal(await stale.count(), 0);
       await stale.waitFor();
       await rename(block.block_id, "Back");
@@ -717,17 +728,19 @@ export async function browserLive(database: Postgres, browser: Browser) {
       await page.reload();
       await cam.heading("Offline");
       const stale = page.getByText(/What you see may be out of date/);
+      await rename(block.block_id, "Offline once");
+      await cam.heading("Offline once");
       const tries: number[] = [];
       await page.route("**/api/**", (route) => {
         tries.push(performance.now());
         return route.abort();
       });
-      await rename(block.block_id, "Offline once");
+      await cam.look();
       await stale.waitFor();
       for (let i = 0; i < 3; i++) {
         await page.clock.fastForward(35000);
         await page.waitForTimeout(100);
-        await cam.heading(i ? "Offline once" : /^Offline/);
+        await cam.heading("Offline once");
         assert.equal(await page.getByText("Connection lost").count(), 0);
       }
       await fits(page);
@@ -807,13 +820,13 @@ export async function browserLive(database: Postgres, browser: Browser) {
       const block = await create("Pocket");
       const cam = await start(block);
       const { page } = cam;
-      const ended = page.waitForEvent("requestfailed", isFeed);
+      await cam.waiting(() => rename(block.block_id, "Pocket watch"));
       await setVisible(page, false);
-      await ended;
+      await cam.unconnected();
       cam.requests.feed.length = 0;
       await rename(block.block_id, "Pocketed");
       await page.waitForTimeout(700);
-      await cam.heading("Pocket");
+      await cam.heading("Pocket watch");
       assert.equal(cam.requests.feed.length, 0, "A hidden page kept asking");
       await setVisible(page, true);
       await promptly(cam.heading("Pocketed"), "Catching up");

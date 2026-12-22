@@ -5,7 +5,7 @@ import { createServer } from "node:http";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-import type { Browser, Page, Route } from "playwright";
+import type { Browser, Page, Request, Route } from "playwright";
 
 import { capture } from "./station.mts";
 import { launch, post, setVisible, webOrigin, workspacePassword } from "./support.mts";
@@ -478,11 +478,23 @@ export async function visit(
   const heading = (name: string | RegExp) =>
     page.getByRole("heading", { name, exact: true }).waitFor();
   const says = (text: string | RegExp) => page.getByText(text).waitFor();
-  /** The person looks at another window and at this one again. */
-  const recheck = () =>
-    page.evaluate(() => {
+  const checking = new Set<Request>();
+  page.on("request", (request) => {
+    if (request.url().endsWith("/api/workspaces")) checking.add(request);
+  });
+  for (const end of ["requestfinished", "requestfailed"] as const)
+    page.on(end as "requestfinished", (request) => checking.delete(request));
+  /**
+   * The person looks at another window and at this one again. A check already on its way
+   * would answer for this one too, so that one ends first, unless a test holds it back.
+   */
+  const recheck = async () => {
+    for (let waited = 0; checking.size && waited < 3000; waited += 10)
+      await page.waitForTimeout(10);
+    await page.evaluate(() => {
       for (const event of ["visibilitychange", "focus"]) window.dispatchEvent(new Event(event));
     });
+  };
   return { page, context, phone, button, menu, tile, heading, says, recheck };
 }
 export type Visitor = Awaited<ReturnType<typeof visit>>;

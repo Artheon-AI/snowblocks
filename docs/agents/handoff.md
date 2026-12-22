@@ -18,14 +18,10 @@ Use this procedure once all implementation phases for a spec are integrated on t
 
 ## 3. Run final local verification, push, and mark ready
 
-1. Run `just verify` and confirm a clean checkout after it finishes (`git status` shows no tracked modifications).
-2. Run affected targeted checks:
-   - `just test-instance` and `just test-instance-browser` for instance, operator, account or workspace changes. These include the PostgreSQL launcher checks and require local server tools. For secure-cookie changes also run `just test-instance-webkit` with Playwright WebKit installed.
-   - `just test-remote` and `just test-remote-webkit` for address, origin, cookie, proxy or phone sign-in changes. `just remote-trial` opens the same setup for a manual check.
-   - `just test-browser` when web or browser behavior is affected.
-   - `just desktop-check` on available native platforms when desktop, web, API client, workspace, toolchain, or CI files changed.
-   - `just test-desktop` on macOS when desktop sign-in, stored credentials, links that leave the app or the native connection changed. Use `just desktop-trial` to exercise the real app on synthetic data.
-   - Selective local browser or desktop UI checks when visual or native runtime behavior changed.
+1. Run `just test-all`. It runs `just verify`, the desktop check and every suite, builds once and runs side by side what fits, in a few minutes. It needs local PostgreSQL server tools and Playwright Chromium and WebKit, and includes the desktop suites on macOS. The last line names the tested commit. Name suites to repeat only those, such as `just test-all test-remote`.
+2. Confirm a clean checkout (`git status` shows no tracked modifications). Then check by hand what no suite covers:
+   - Visual or native runtime behavior that changed, in the browser or the desktop app. `just desktop-trial` opens the real app on synthetic data.
+   - Phone sign-in behind your own HTTPS proxy, with `just remote-trial`, when addresses, origins, cookies or the proxy setup changed.
 3. Push the verified integration branch to the draft PR.
 4. Mark the real PR ready for review as the final local step.
 

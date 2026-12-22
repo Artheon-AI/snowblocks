@@ -8,6 +8,7 @@ See [README.md](README.md) for the product idea. Keep internal planning in Notio
 - `just dev` — start the standalone Rust server and browser client.
 - `just desktop` — launch the Tauri desktop app against the server.
 - `just verify` — run the portable verification suite locally and in CI (requires no T3 credentials or provider subscriptions).
+- `just test-all` — run every local check side by side, or only the suites you name.
 - Run focused `cargo` and `bun` commands directly for fast feedback while editing.
 
 ## Delivery and review workflow

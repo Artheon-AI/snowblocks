@@ -122,6 +122,10 @@ test-rust:
 test-web:
     bun run test
 
+# Run every local check, or only the named suites: builds once, then side by side.
+test-all *suites:
+    exec bun run scripts/test-all.ts {{suites}}
+
 # Check server discovery, operator commands and interrupted local startup.
 test-launcher:
     bun scripts/test-postgres.ts
@@ -168,9 +172,12 @@ test-remote-webkit: build-rust web-build
 remote-trial *args: build-rust web-build
     node apps/web/test/remote.mts --trial {{args}}
 
-# Prove desktop sign-in with the real system keychain and Chromium approval (macOS, needs the desktop SDK).
-test-desktop: build-rust web-build
+# Build the native host that the desktop checks drive (needs the desktop SDK).
+build-desktop-host:
     cargo build --locked --package snowblocks-desktop --example host
+
+# Prove desktop sign-in with the real system keychain and Chromium approval (macOS, needs the desktop SDK).
+test-desktop: build-rust web-build build-desktop-host
     node apps/web/test/runner.mts --desktop
     node apps/web/test/desktop.mts
 

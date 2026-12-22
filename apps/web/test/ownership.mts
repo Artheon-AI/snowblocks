@@ -726,6 +726,11 @@ export async function browserTransfer(database: Postgres, browser: Browser) {
   const now = await members();
   await expect(await holder(api.dev).transfer(now.alex!), 204);
   await dev.asks("You are no longer the Owner");
+  // The lists behind the question follow, each with fewer controls to measure.
+  for (const name of [/^Remove alex$/, /^Revoke Admin invitation/])
+    await dev.page
+      .getByRole("button", { name, includeHidden: true })
+      .waitFor({ state: "detached" });
   await dev.look("ownership-over-430-dark");
   await dev.answer("Close").press("Enter");
   await dev.question.waitFor({ state: "hidden" });

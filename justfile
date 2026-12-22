@@ -126,9 +126,12 @@ test-web:
 test-launcher:
     bun scripts/test-postgres.ts
 
-# Prove instance isolation, migrations and recovery with local PostgreSQL.
-test-instance: build-rust test-launcher
+# Interrupt the instance checks and prove that no database stays behind.
+test-runner: build-rust
     node apps/web/test/runner.mts
+
+# Prove instance isolation, migrations and recovery with local PostgreSQL.
+test-instance: build-rust test-launcher test-runner
     node apps/web/test/instance.mts
 
 # Run the same journey through Chromium with two independent browser hosts.

@@ -280,7 +280,12 @@ let proxy: Proxy | undefined;
 let context: BrowserContext | undefined;
 let names: Awaited<ReturnType<typeof startNames>> | undefined;
 
-async function cleanup() {
+let cleaning: Promise<void> | undefined;
+/** Runs once, however often it is asked for. */
+function cleanup() {
+  return (cleaning ??= clean());
+}
+async function clean() {
   await context?.close().catch(() => {});
   names?.close();
   await proxy?.close();
@@ -288,8 +293,9 @@ async function cleanup() {
   for (const database of databases) database.close();
   rmSync(profiles, { recursive: true, force: true });
 }
+// Keep listening, or a second Ctrl-C would end the cleanup halfway.
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"])
-  process.once(signal, () => void cleanup().finally(() => process.exit(1)));
+  process.on(signal, () => void cleanup().finally(() => process.exit(1)));
 
 async function openPhone(width: number) {
   const opened = await engine.launchPersistentContext(path.join(profiles, "phone"), {

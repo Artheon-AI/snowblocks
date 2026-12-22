@@ -740,9 +740,15 @@ export async function visitors(
       /** Look at a whole screen, at the width of a small phone too. */
       async look(shot: string) {
         await fits(page);
-        for (const control of await page.locator("button:visible, input:visible").all()) {
+        for (const control of await page
+          .locator("button:visible, input:visible:not([aria-hidden=true])")
+          .all()) {
           const box = await control.boundingBox();
-          if (width < 640) assert(box && box.height >= 44, `${shot}: a control is too small`);
+          if (width < 640)
+            assert(
+              box && box.height >= 44,
+              `${shot}: too small is ${await control.evaluate((e) => e.outerHTML)}`,
+            );
         }
         await capture(page, shot);
       },

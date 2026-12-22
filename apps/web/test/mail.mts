@@ -13,6 +13,7 @@ import {
   binary,
   freePort,
   launch,
+  post as postTo,
   servers,
   stop,
   workspacePassword,
@@ -965,6 +966,103 @@ export async function checkMailRaces(database: Postgres) {
     secrets,
     Array.from({ length: sent }, (_, i) => `race${i + 1}@example.com`),
   );
+}
+
+/** A workspace changes hands or is deleted while it has emails to send, at each step of one. */
+export async function checkMailDeletion(database: Postgres) {
+  const place = await mailing(database, "mail-deletion");
+  const { post, preview, person } = place;
+  const alex = await person("alex");
+  const secrets: string[] = [];
+  const failed = (problem: string) =>
+    post.until(
+      () =>
+        database.sql("SELECT problem FROM invitation_emails WHERE state = 'queued'") === problem,
+      "the first attempt",
+    );
+  // An email for an Admin waits, and whoever asked for it is not the Owner any more.
+  post.plan("rcpt", "450 4.2.0 Later");
+  const offered = await place.owner.invite("offered@example.com", { role: "admin" });
+  await failed("busy");
+  const dev = await (await person("dev")).enter("North");
+  const team = JSON.parse(await expect(await dev.list(), 200)) as {
+    username: string;
+    membership_id: string;
+    role: string;
+  }[];
+  const { membership_id, role: from } = team.find(({ username }) => username === "dev")!;
+  await expect(
+    await place.north.send("transfer", {
+      ...{ workspace: place.north.context, operation_id: crypto.randomUUID() },
+      ...{ membership_id, from },
+    }),
+    204,
+  );
+  place.hurry();
+  await place.quiet(0);
+  const held = (await mailer(dev).all()).invitations.find(
+    ({ invitation_id }) => invitation_id === offered.invitation_id,
+  );
+  assert.equal(held?.state, "suspended");
+  await expect(await mailer(dev).replace(offered, "offered@example.com"), 200);
+  assert.deepEqual((await post.next(0)).to, ["offered@example.com"]);
+
+  /** A business with one email that was asked for, and what its Owner sends to delete it. */
+  async function leaving(name: string) {
+    const created = await postTo(
+      place.url,
+      "workspaces/create",
+      { actor: alex.actor, name, creation_id: crypto.randomUUID(), first_setup: false },
+      alex.cookie,
+    );
+    assert.equal(created.status, 200);
+    const shop = await alex.enter(name);
+    const secret = randomBytes(16).toString("hex");
+    secrets.push(secret);
+    await mailer(shop).invite(`${name.toLowerCase()}@example.com`, { secret });
+    return {
+      erase: async () => {
+        const started = performance.now();
+        const body = { workspace: shop.context, operation_id: crypto.randomUUID() };
+        await expect(await shop.send("delete", body), 204);
+        assert(performance.now() - started < 1500, "Deleting waited for the mail server");
+        const { workspace_id } = shop.workspace;
+        for (const table of ["invitations", "invitation_emails"])
+          assert.equal(
+            database.sql(`SELECT count(*) FROM ${table} WHERE workspace_id = '${workspace_id}'`),
+            "0",
+          );
+        await expect(await preview(secret), 404, refused("invitation_unknown"));
+      },
+    };
+  }
+  // It waits for another attempt.
+  post.plan("rcpt", "450 4.2.0 Later");
+  const waiting = await leaving("Waiting");
+  await failed("busy");
+  await waiting.erase();
+  place.hurry();
+  await place.quiet(1);
+  // The mail server knows for whom it is, and nothing else yet.
+  const before = post.hold("rcpt");
+  const preparing = await leaving("Preparing");
+  await before.arrived;
+  await preparing.erase();
+  before.release();
+  await place.quiet(1);
+  // It was handed over, and nobody can call it back. Its link opens nothing.
+  const after = post.hold("content");
+  const gone = await leaving("Leaving");
+  await after.arrived;
+  await gone.erase();
+  after.release();
+  const message = await post.next(1);
+  await expect(await preview(linkOf(message)), 404, refused("invitation_unknown"));
+  // Whoever sends goes on with what is there for others.
+  const other = await place.owner.invite("still@example.com");
+  await place.owner.reaches(other, "accepted");
+  assert.equal(post.taken.length, 3);
+  await place.finish(secrets, ["still@example.com", "offered@example.com"]);
 }
 
 /** What an operator sets up wrong is said at the start, and everything else works. */

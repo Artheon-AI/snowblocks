@@ -12,6 +12,7 @@ mod mail;
 mod members;
 mod message;
 mod origin;
+mod ownership;
 mod sessions;
 mod web;
 mod workspaces;
@@ -140,7 +141,7 @@ async fn trace_request(request: Request, next: Next) -> Response {
     response
 }
 
-/// Who belongs to a workspace, and who is invited.
+/// Who belongs to a workspace, who is invited and who answers for it.
 fn team() -> Router<instance::Database> {
     Router::new()
         .route(
@@ -154,6 +155,18 @@ fn team() -> Router<instance::Database> {
         .route(
             "/api/workspaces/{workspace_id}/members/remove",
             post(api::remove_member),
+        )
+        .route(
+            "/api/workspaces/{workspace_id}/transfer",
+            post(api::transfer_ownership),
+        )
+        .route(
+            "/api/workspaces/{workspace_id}/leave",
+            post(api::leave_workspace),
+        )
+        .route(
+            "/api/workspaces/{workspace_id}/delete",
+            post(api::delete_workspace),
         )
         .route(
             "/api/workspaces/{workspace_id}/invitations",

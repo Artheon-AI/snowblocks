@@ -3,7 +3,6 @@ import type { components } from "@snowblocks/api-client";
 import { useQuery } from "@tanstack/react-query";
 import {
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
   type ComponentProps,
@@ -30,7 +29,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { onlyThisComputer } from "@/lib/address";
-import { continueHere } from "@/lib/focus";
+import { continueHere, useHandOn } from "@/lib/focus";
 import { drawSecret, linkTo } from "@/lib/invitation";
 import { roleNames, withArticle } from "@/lib/roles";
 import { useWhileShown } from "@/lib/while-shown";
@@ -85,6 +84,39 @@ function offers({ state, manageable, email }: Latest, canSend: boolean): Record<
   };
 }
 
+/** The invitations of a workspace. Whoever shows them twice reads them once. */
+export function useInvitations(
+  { client, actor, workspace, signedOut, recheck }: Omit<TeamProps, "operates">,
+  enabled = true,
+) {
+  const whileShown = useWhileShown();
+  const { workspace_id, membership_id } = workspace;
+  const context = { actor, workspace_id, membership_id };
+  return useQuery({
+    enabled,
+    queryKey: ["invitations", context],
+    gcTime: 0,
+    networkMode: "always",
+    refetchOnWindowFocus: true,
+    refetchInterval: 30000,
+    queryFn: async ({ signal }) => {
+      const { response, data } = await client.POST("/api/workspaces/{workspace_id}/invitations", {
+        ...privateRequest,
+        signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+        params: { path: { workspace_id } },
+        body: context,
+      });
+      if (response.status === 401 && !signal.aborted) whileShown(signedOut);
+      if (response.status === 403) {
+        if (!signal.aborted) whileShown(recheck);
+        return null;
+      }
+      if (!data) throw new Error("Invitations unavailable");
+      return data;
+    },
+  });
+}
+
 export function Invitations({ client, actor, workspace, operates, signedOut, recheck }: TeamProps) {
   const whileShown = useWhileShown();
   const { workspace_id, membership_id } = workspace;
@@ -109,28 +141,7 @@ export function Invitations({ client, actor, workspace, operates, signedOut, rec
   const renewed = useRef(false);
   const copyButton = useRef<HTMLButtonElement>(null);
 
-  const list = useQuery({
-    queryKey: ["invitations", context],
-    gcTime: 0,
-    networkMode: "always",
-    refetchOnWindowFocus: true,
-    refetchInterval: 30000,
-    queryFn: async ({ signal }) => {
-      const { response, data } = await client.POST("/api/workspaces/{workspace_id}/invitations", {
-        ...privateRequest,
-        signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
-        params: { path },
-        body: context,
-      });
-      if (response.status === 401 && !signal.aborted) whileShown(signedOut);
-      if (response.status === 403) {
-        if (!signal.aborted) whileShown(recheck);
-        return null;
-      }
-      if (!data) throw new Error("Invitations unavailable");
-      return data;
-    },
-  });
+  const list = useInvitations({ client, actor, workspace, signedOut, recheck });
 
   type Answer<T> = { data?: T; error?: { error: Problem }; response: Response };
   /** Send one change, and read what is there now before saying how it went. */
@@ -850,22 +861,11 @@ function NewLink({
   );
 }
 
-/** Hand on the keyboard before the part of the page that has it goes away. */
-function useHandOn(part: RefObject<HTMLElement | null>, leave: () => void) {
-  const latest = useRef(leave);
-  useEffect(() => {
-    latest.current = leave;
-  });
-  useLayoutEffect(() => {
-    const element = part.current;
-    return () => {
-      if (element?.contains(document.activeElement)) latest.current();
-    };
-  }, [part]);
-}
-
 /** A button of one row, which can go at any time because of what someone else did. */
-function RowButton({ leave, ...props }: ComponentProps<typeof Button> & { leave: () => void }) {
+export function RowButton({
+  leave,
+  ...props
+}: ComponentProps<typeof Button> & { leave: () => void }) {
   const button = useRef<HTMLButtonElement>(null);
   useHandOn(button, leave);
   return (

@@ -20,7 +20,36 @@ A copied data directory only starts with the same major version of PostgreSQL th
 4. **Start Snowblocks and check who has access.** The copy also brings back what these were when it was made:
    - passwords, including one that was replaced since because someone else knew it
    - memberships that were ended and roles that were lowered since. Whoever joined after the copy was made is gone, with the account they created to join
+   - ownership that was transferred since. The former Owner is the Owner again, with every right that goes with it, and the member who took over has their earlier role
+   - workspaces that were deleted since, with their blocks, rails and members. Nobody is told that one is back
    - the first setup, if the copy is older than the claim. Then whoever has a new setup code can claim the instance, so keep it private until you have.
+
+   This lists every workspace of the copy with its Owner and its members. Run it before you start Snowblocks, and compare it with what people know:
+
+   ```sql
+   SELECT w.name, w.id, a.username AS owner,
+          (SELECT count(*) FROM memberships m WHERE m.workspace_id = w.id) AS members,
+          w.created_at::date AS created
+   FROM workspaces w
+   JOIN memberships o ON o.workspace_id = w.id AND o.role = 'owner'
+   JOIN accounts a ON a.id = o.account_id
+   ORDER BY w.name, w.created_at;
+   ```
+
+   Usually it is enough to ask each Owner who is one again to repeat in **Settings → Workspace** what they did before: transfer ownership, or delete the workspace. If a former Owner must not get in again, settle it before you start Snowblocks. A transfer is these two changes, in this order and together. PostgreSQL refuses to save anything that leaves a workspace with no Owner or with two:
+
+   ```sql
+   BEGIN;
+   UPDATE memberships SET role = 'admin'
+   WHERE role = 'owner' AND workspace_id = 'WORKSPACE_ID';
+   UPDATE memberships SET role = 'owner' WHERE workspace_id = 'WORKSPACE_ID'
+     AND account_id = (SELECT id FROM accounts WHERE username = 'NEW_OWNER');
+   COMMIT;
+   ```
+
+   `DELETE FROM workspaces WHERE id = 'WORKSPACE_ID';` deletes a workspace with everything in it.
+
+   The copy also forgot which transfers, departures and deletions were already done. Nobody repeats one by accident, because everyone has to sign in again first.
 
 ## What needs no reset
 

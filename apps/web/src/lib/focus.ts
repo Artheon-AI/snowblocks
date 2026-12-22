@@ -1,3 +1,5 @@
+import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
+
 /**
  * What had the keyboard is gone, so it continues from here. A page that nobody
  * has used yet keeps the browser's own start.
@@ -13,4 +15,18 @@ export function focusClicked({ target, detail }: { target: EventTarget; detail: 
   if (!detail || !(target instanceof Element)) return;
   const button = target.closest<HTMLElement>("button:not([role=option], [aria-haspopup])");
   if (button !== document.activeElement) button?.focus();
+}
+
+/** Hand on the keyboard before the part of the page that has it goes away. */
+export function useHandOn(part: RefObject<HTMLElement | null>, leave: () => void) {
+  const latest = useRef(leave);
+  useEffect(() => {
+    latest.current = leave;
+  });
+  useLayoutEffect(() => {
+    const element = part.current;
+    return () => {
+      if (element?.contains(document.activeElement)) latest.current();
+    };
+  }, [part]);
 }

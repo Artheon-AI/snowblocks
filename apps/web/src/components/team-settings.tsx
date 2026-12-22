@@ -23,7 +23,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-type Member = components["schemas"]["Member"];
+export type Member = components["schemas"]["Member"];
 type Role = components["schemas"]["Role"];
 export type TeamProps = {
   client: SnowblocksApiClient;
@@ -72,6 +72,40 @@ export function TeamSettings(props: TeamProps) {
   );
 }
 
+/** The members of a workspace. Whoever shows them twice reads them once. */
+export function useTeam(
+  { client, actor, workspace, signedOut, recheck }: Omit<TeamProps, "operates">,
+  enabled = true,
+) {
+  const whileShown = useWhileShown();
+  const { workspace_id, membership_id } = workspace;
+  const context = { actor, workspace_id, membership_id };
+  return useQuery({
+    enabled,
+    queryKey: ["members", context],
+    gcTime: 0,
+    networkMode: "always",
+    refetchOnWindowFocus: true,
+    refetchInterval: 30000,
+    queryFn: async ({ signal }) => {
+      const { response, data } = await client.POST("/api/workspaces/{workspace_id}/members", {
+        ...privateRequest,
+        signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+        params: { path: { workspace_id } },
+        body: context,
+      });
+      if (response.status === 401 && !signal.aborted) whileShown(signedOut);
+      if (response.status === 403) {
+        if (!signal.aborted) whileShown(recheck);
+        // Replace the list already on screen.
+        return null;
+      }
+      if (!data) throw new Error("Team unavailable");
+      return data;
+    },
+  });
+}
+
 function Members({
   client,
   actor,
@@ -89,29 +123,7 @@ function Members({
   const [removing, setRemoving] = useState<Member>();
   const [unconfirmed, setUnconfirmed] = useState(false);
   const removed = useRef(false);
-  const team = useQuery({
-    queryKey: ["members", context],
-    gcTime: 0,
-    networkMode: "always",
-    refetchOnWindowFocus: true,
-    refetchInterval: 30000,
-    queryFn: async ({ signal }) => {
-      const { response, data } = await client.POST("/api/workspaces/{workspace_id}/members", {
-        ...privateRequest,
-        signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
-        params: { path },
-        body: context,
-      });
-      if (response.status === 401 && !signal.aborted) whileShown(signedOut);
-      if (response.status === 403) {
-        if (!signal.aborted) whileShown(recheck);
-        // Replace the list already on screen.
-        return null;
-      }
-      if (!data) throw new Error("Team unavailable");
-      return data;
-    },
-  });
+  const team = useTeam({ client, actor, workspace, signedOut, recheck });
 
   // A list read before the reply cannot confirm or contradict it.
   const latest = outcome && team.dataUpdatedAt >= outcome.at ? team.data : undefined;

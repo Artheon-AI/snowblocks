@@ -29,6 +29,7 @@ import {
   browserMailTrouble,
   checkMail,
   checkMailCrashes,
+  checkMailDeletion,
   checkMailHandovers,
   checkMailRaces,
   checkMailRefusals,
@@ -36,6 +37,13 @@ import {
   checkMailSetup,
   checkMailStalls,
 } from "./mail.mts";
+import {
+  browserDeparture,
+  browserTransfer,
+  checkInterruptedOwnership,
+  checkLiveEndings,
+  checkOwnership,
+} from "./ownership.mts";
 import { checkRename } from "./rename.mts";
 import {
   browserKilled,
@@ -1815,6 +1823,8 @@ const browserJourneys: Record<string, Journey> = {
   "team-browser": async (a, _, open) => browserTeam(a, await open()),
   "invitations-browser": async (a, _, open) => browserInvitations(a, await open()),
   "joining-browser": async (a, _, open) => browserJoining(a, await open()),
+  "transfer-browser": async (a, _, open) => browserTransfer(a, await open()),
+  "departure-browser": async (a, _, open) => browserDeparture(a, await open()),
   "mail-browser": async (a, _, open) => browserMail(a, await open()),
   "mail-trouble-browser": async (a, _, open) => browserMailTrouble(a, await open()),
   "reopen-killed": (a) => browserKilled(a),
@@ -1871,10 +1881,14 @@ const journeys: Record<string, Journey> = {
   invitations: (a) => checkInvitations(a),
   "invitations-interrupted": (a) => checkInterruptedInvitations(a),
   "live-people": (a) => checkLivePeople(a),
+  ownership: (a) => checkOwnership(a),
+  "ownership-interrupted": (a) => checkInterruptedOwnership(a),
+  "live-endings": (a) => checkLiveEndings(a),
   mail: (a) => checkMail(a),
   "mail-refusals": (a) => checkMailRefusals(a),
   "mail-crashes": (a) => checkMailCrashes(a),
   "mail-handovers": (a) => checkMailHandovers(a),
+  "mail-deletion": (a) => checkMailDeletion(a),
   "mail-races": (a) => checkMailRaces(a),
   "mail-setup": async (a) => {
     await checkMailSetup(a);
@@ -1977,6 +1991,6 @@ if (only) await runJourney(only);
 else {
   await runAll();
   console.log(
-    `Instance checks passed (${{ api: "API", browser: "API and Chromium, with finding blocks again", webkit: "API and WebKit" }[mode]}). Isolation, migration recovery, private setup, concurrent claims, sign-in, isolated revocation, administrator recovery, expiry, attempt limits, workspace retries, membership isolation, team roles and removal, one-use invitations, their emails through refusals, crashes and races, retry-safe blocks in commit order, conflicting edits and removals, live changes, pending edits, restored histories, reopening from what a device kept, and cleanup verified.`,
+    `Instance checks passed (${{ api: "API", browser: "API and Chromium, with finding blocks again", webkit: "API and WebKit" }[mode]}). Isolation, migration recovery, private setup, concurrent claims, sign-in, isolated revocation, administrator recovery, expiry, attempt limits, workspace retries, membership isolation, team roles and removal, transferred ownership, departures and deletions, one-use invitations, their emails through refusals, crashes and races, retry-safe blocks in commit order, conflicting edits and removals, live changes, pending edits, restored histories, reopening from what a device kept, and cleanup verified.`,
   );
 }

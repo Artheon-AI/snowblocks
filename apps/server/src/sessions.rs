@@ -35,6 +35,8 @@ pub(crate) enum Failure {
     Unauthorized,
     InvalidCredentials,
     AccessChanged,
+    /// The Owner cannot leave before someone else is the Owner.
+    OwnerMustTransfer,
     OperationReused,
     BlockChanged,
     BlockUnavailable,

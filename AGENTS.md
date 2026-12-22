@@ -39,6 +39,20 @@ Before designing a native block, study real user journeys in one to three releva
 - When a correction repeats, prevent it through the design, types or an automated check. Show that the check catches the original mistake. Reserve written rules for judgment calls.
 - Before delegating, verify the repository, base commit, worktree state and required skills. Confirm integrated commits are preserved on the integration branch before removing a worktree.
 
+### Rules and what enforces them
+
+When a correction repeats, add its rule here with a check. Drop a rule once its mistake cannot happen.
+
+| Rule | Enforced by |
+| --- | --- |
+| Only a reason from the instance is a refusal. Any other failed change has an unknown outcome. | `knownRefusal()` and a lint rule in `scripts/lint-rules.ts` |
+| Test databases never outlive their run for long. The next run removes those of a killed one. | `scripts/postgres.ts`, `just test-runner` |
+| Suites share one build and stay below the PostgreSQL limit of macOS. | `just test-all` |
+| The desktop app allows exactly the operations it needs. | `apps/desktop/tests/sign_in.rs` |
+| Commits and pull requests carry no generated trailers. | `.claude/settings.json` for one agent program, otherwise review |
+| Tests fail for the right reason. | Review, with [CODING_STANDARDS.md](CODING_STANDARDS.md) |
+| A review finding is fixed when it matters, and listed otherwise. | Judgment, with the bar in [`snowblocks-review`](.agents/skills/snowblocks-review/SKILL.md) |
+
 ### UI checks
 
 - When a visual or manual check would help, use your browser tools against the local app. Focus on layout, styling and key interactions. When asked to test a full journey, follow the main happy path.

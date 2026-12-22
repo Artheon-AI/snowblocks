@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-import type { Browser, Page, Route } from "playwright";
+import type { Browser, Page } from "playwright";
 
 import {
   add,
@@ -24,7 +24,7 @@ import {
   type Visitor,
 } from "./blocks.mts";
 import { capture } from "./station.mts";
-import { launch, post, setVisible, webOrigin } from "./support.mts";
+import { launch, nextRequest, post, setVisible, webOrigin } from "./support.mts";
 import { expect, fits, seedTeam, seenIn, signIn, touchable } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
@@ -314,24 +314,6 @@ export async function checkBlockEdits(database: Postgres) {
     assert(!logs.includes(value), "Private block data in diagnostics");
 }
 
-/** Answer one request only when told to. The instance has already acted on it. */
-async function holdReply(page: Page, operation: string) {
-  let release = () => {};
-  const released = new Promise<void>((resolve) => (release = resolve));
-  let acted = () => {};
-  const done = new Promise<void>((resolve) => (acted = resolve));
-  await page.route(
-    "**/" + operation,
-    async (route: Route) => {
-      const reply = await route.fetch();
-      acted();
-      await released;
-      await route.fulfill({ response: reply }).catch(() => {});
-    },
-    { times: 1 },
-  );
-  return { release, done };
-}
 /** Everything a page's rail showed from now on, including between two frames. */
 export async function watchRail(page: Page) {
   await page.evaluate(() => {
@@ -421,14 +403,7 @@ export async function browserBlockEdits(database: Postgres, browser: Browser) {
     if (request.url().endsWith("/blocks/edit"))
       operations.push((request.postDataJSON() as Change).operation_id);
   });
-  await page.route(
-    "**/blocks/edit",
-    async (route) => {
-      assert.equal((await route.fetch()).status(), 200);
-      await route.abort();
-    },
-    { times: 1 },
-  );
+  await nextRequest(page, "**/blocks/edit").losesReply();
   // Nothing else tells the page either, so only trying again can.
   let listed = false;
   const reachable = await cutOff(page, (route) => (listed ? route.continue() : route.abort()));
@@ -586,16 +561,14 @@ export async function browserBlockEdits(database: Postgres, browser: Browser) {
   // reply never puts the older name back.
   await open();
   await name.fill("Older");
-  const slow = await holdReply(page, "blocks/edit");
+  const slow = await nextRequest(page, "**/blocks/edit").holdsReply();
   await name.press("Enter");
   await slow.done;
   await elsewhere({ name: "Newer" });
   await alex.recheck();
   await behind("Newer");
   const afterNewer = await watchRail(page);
-  const answered = page.waitForEvent("requestfinished", (r) => r.url().endsWith("/blocks/edit"));
-  slow.release();
-  await answered;
+  await slow.release();
   await closed();
   await alex.recheck();
   await alex.heading("Newer");
@@ -672,19 +645,19 @@ export async function browserBlockEdits(database: Postgres, browser: Browser) {
   assert.equal(await page.getByRole("tab").count(), 2);
   // An older read is still on its way when the removal commits, and so is its reply.
   await button("Remove").press("Enter");
-  const oldList = await holdReply(page, "blocks");
+  const oldList = await nextRequest(page, "**/blocks").holdsReply();
   await page.route(/\/changes$/, (route) => route.fulfill(startOver), { times: 1 });
   await alex.recheck();
   await oldList.done;
-  const removal = await holdReply(page, "blocks/remove");
+  const removal = await nextRequest(page, "**/blocks/remove").holdsReply();
   await confirm.getByRole("button", { name: "Remove" }).press("Enter");
   await removal.done;
   await page.keyboard.press("Escape");
   await confirm.getByRole("button", { name: "Removing…" }).waitFor();
-  removal.release();
+  await removal.release();
   await alex.heading("Welcome back, alex");
   const afterRemoval = await watchRail(page);
-  oldList.release();
+  await oldList.release();
   await alex.recheckAnswered();
   assert.deepEqual(await afterRemoval(), ["Wiki"]);
   // The button that asked is gone, so the keyboard continues from the top of the page.
@@ -732,14 +705,14 @@ export async function browserBlockEdits(database: Postgres, browser: Browser) {
   await alex.recheck();
   await alex.tile("Spare").press("Enter");
   await alex.heading("Spare");
-  const unhurried = await holdReply(page, "blocks/remove");
+  const unhurried = await nextRequest(page, "**/blocks/remove").holdsReply();
   await button("Remove").press("Enter");
   await confirm.getByRole("button", { name: "Remove" }).press("Enter");
   await unhurried.done;
   const wikiUrl = address + "?page=block-" + (await read(north)).blocks[0]!.block_id;
   await go(wikiUrl);
   await page.getByText("Open Wiki").waitFor();
-  unhurried.release();
+  await unhurried.release();
   await confirm.waitFor({ state: "hidden" });
   await alex.heading("Wiki");
   await alex.tile("Spare").waitFor({ state: "detached" });
@@ -771,7 +744,7 @@ export async function browserBlockEdits(database: Postgres, browser: Browser) {
     const wiki = (await read(north)).blocks[0]!.name;
     await alex.tile(wiki).press("Enter");
     await alex.heading(wiki);
-    const late = await holdReply(page, "blocks/" + operation);
+    const late = await nextRequest(page, "**/blocks/" + operation).holdsReply();
     if (operation === "edit") {
       await open();
       await name.fill("Handbook");
@@ -784,12 +757,7 @@ export async function browserBlockEdits(database: Postgres, browser: Browser) {
     await go(inSouthUrl);
     await alex.heading("CRM");
     const rail = await watchRail(page);
-    const finished = page.waitForEvent("requestfinished", (r) =>
-      r.url().endsWith(`${north.context.workspace_id}/blocks/${operation}`),
-    );
-    late.release();
-    await finished;
-    await delay(100);
+    await late.release();
     await alex.recheckAnswered();
     assert.deepEqual(await rail(), ["CRM"]);
     assert.equal(page.url(), inSouthUrl);
@@ -843,15 +811,10 @@ export async function browserBlockRecovery(database: Postgres, browser: Browser)
       focused: (locator: ReturnType<typeof page.locator>) =>
         locator.and(page.locator(":focus")).waitFor(),
       /** The change commits and its reply is lost, or it never arrives. */
-      lose: (operation: string, commits: boolean) =>
-        page.route(
-          "**/blocks/" + operation,
-          async (route) => {
-            if (commits) assert.equal((await route.fetch()).status(), 200);
-            await route.abort();
-          },
-          { times: 1 },
-        ),
+      lose: (operation: string, commits: boolean) => {
+        const request = nextRequest(page, "**/blocks/" + operation);
+        return commits ? request.losesReply() : request.neverArrives();
+      },
       rail: () =>
         page
           .locator('button[aria-label$="outside Snowblocks"]')
@@ -1074,7 +1037,7 @@ export async function browserBlockRecovery(database: Postgres, browser: Browser)
           await dev.radio(choice).check({ force: true });
           await dev.radio(choice).press("ArrowRight");
           await dev.focused(dev.radio(next));
-          await dev.page.route(/\/blocks\/(add|edit)$/, (route) => route.abort(), { times: 1 });
+          await nextRequest(dev.page, /\/blocks\/(add|edit)$/).neverArrives();
           await dev.page.keyboard.press("Enter");
           await dev.says(/Could not confirm/);
           await delay(100);

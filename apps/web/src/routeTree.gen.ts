@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthorizeRouteImport } from './routes/authorize'
 import { Route as CreateRouteImport } from './routes/create'
 import { Route as JoinRouteImport } from './routes/join'
+import { Route as ResetRouteImport } from './routes/reset'
 import { Route as InstancesInstanceIdWorkspacesWorkspaceIdRouteImport } from './routes/instances.$instanceId.workspaces.$workspaceId'
 
 const IndexRoute = IndexRouteImport.update({
@@ -35,6 +36,11 @@ const JoinRoute = JoinRouteImport.update({
   path: '/join',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ResetRoute = ResetRouteImport.update({
+  id: '/reset',
+  path: '/reset',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const InstancesInstanceIdWorkspacesWorkspaceIdRoute =
   InstancesInstanceIdWorkspacesWorkspaceIdRouteImport.update({
     id: '/instances/$instanceId/workspaces/$workspaceId',
@@ -47,6 +53,7 @@ export interface FileRoutesByFullPath {
   '/authorize': typeof AuthorizeRoute
   '/create': typeof CreateRoute
   '/join': typeof JoinRoute
+  '/reset': typeof ResetRoute
   '/instances/$instanceId/workspaces/$workspaceId': typeof InstancesInstanceIdWorkspacesWorkspaceIdRoute
 }
 export interface FileRoutesByTo {
@@ -54,6 +61,7 @@ export interface FileRoutesByTo {
   '/authorize': typeof AuthorizeRoute
   '/create': typeof CreateRoute
   '/join': typeof JoinRoute
+  '/reset': typeof ResetRoute
   '/instances/$instanceId/workspaces/$workspaceId': typeof InstancesInstanceIdWorkspacesWorkspaceIdRoute
 }
 export interface FileRoutesById {
@@ -62,6 +70,7 @@ export interface FileRoutesById {
   '/authorize': typeof AuthorizeRoute
   '/create': typeof CreateRoute
   '/join': typeof JoinRoute
+  '/reset': typeof ResetRoute
   '/instances/$instanceId/workspaces/$workspaceId': typeof InstancesInstanceIdWorkspacesWorkspaceIdRoute
 }
 export interface FileRouteTypes {
@@ -71,6 +80,7 @@ export interface FileRouteTypes {
     | '/authorize'
     | '/create'
     | '/join'
+    | '/reset'
     | '/instances/$instanceId/workspaces/$workspaceId'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -78,6 +88,7 @@ export interface FileRouteTypes {
     | '/authorize'
     | '/create'
     | '/join'
+    | '/reset'
     | '/instances/$instanceId/workspaces/$workspaceId'
   id:
     | '__root__'
@@ -85,6 +96,7 @@ export interface FileRouteTypes {
     | '/authorize'
     | '/create'
     | '/join'
+    | '/reset'
     | '/instances/$instanceId/workspaces/$workspaceId'
   fileRoutesById: FileRoutesById
 }
@@ -93,6 +105,7 @@ export interface RootRouteChildren {
   AuthorizeRoute: typeof AuthorizeRoute
   CreateRoute: typeof CreateRoute
   JoinRoute: typeof JoinRoute
+  ResetRoute: typeof ResetRoute
   InstancesInstanceIdWorkspacesWorkspaceIdRoute: typeof InstancesInstanceIdWorkspacesWorkspaceIdRoute
 }
 
@@ -126,6 +139,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof JoinRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/reset': {
+      id: '/reset'
+      path: '/reset'
+      fullPath: '/reset'
+      preLoaderRoute: typeof ResetRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/instances/$instanceId/workspaces/$workspaceId': {
       id: '/instances/$instanceId/workspaces/$workspaceId'
       path: '/instances/$instanceId/workspaces/$workspaceId'
@@ -141,6 +161,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthorizeRoute: AuthorizeRoute,
   CreateRoute: CreateRoute,
   JoinRoute: JoinRoute,
+  ResetRoute: ResetRoute,
   InstancesInstanceIdWorkspacesWorkspaceIdRoute:
     InstancesInstanceIdWorkspacesWorkspaceIdRoute,
 }

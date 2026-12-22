@@ -179,7 +179,10 @@ export async function checkPasswords(database: Postgres) {
     ask.change(cam, fresh, other),
     ask.change(again, fresh, other + "!"),
   ]);
-  assert.deepEqual(two.map((r) => r.status).sort(), [204, 401]);
+  assert.deepEqual(
+    two.map((r) => r.status).sort((a, b) => a - b),
+    [204, 401],
+  );
   const [winner, password] = two[0].status === 204 ? [cam, other] : [again, other + "!"];
   assert.equal(
     database.sql(`SELECT count(*) FROM sessions s JOIN accounts a
@@ -258,7 +261,10 @@ export async function checkPasswords(database: Postgres) {
   // Two forms at once: one of them sets the password.
   const forms = [draw(), draw()];
   const both = await Promise.all(forms.map((form, i) => ask.reset(second, `${other} ${i}`, form)));
-  assert.deepEqual(both.map((r) => r.status).sort(), [204, 410]);
+  assert.deepEqual(
+    both.map((r) => r.status).sort((a, b) => a - b),
+    [204, 410],
+  );
   const won = both.findIndex((r) => r.status === 204);
   assert(
     both.every((r) => !r.headers.has("set-cookie")),
@@ -410,7 +416,7 @@ async function mailing(database: Postgres, name: string) {
       server = await launch(database, running.port, undefined, 5173, settings);
       logs.push(server.logs);
     },
-    async confirmed(person: Person, address: string, password = workspacePassword) {
+    confirmed: async (person: Person, address: string, password = workspacePassword) => {
       const count = mailbox.taken.length;
       await expect(await ask.setEmail(person, address, password), 204);
       const { code } = await arriving(mailbox, count, address);

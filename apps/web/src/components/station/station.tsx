@@ -47,6 +47,7 @@ type Props = Parameters<typeof WorkspaceSwitcher>[0] & {
   username: string;
   lastKey: string;
   sessions: ReactNode;
+  accounts: ReactNode;
   team: ReactNode;
   /** The instance no longer lets this membership read the workspace. */
   denied: () => void;
@@ -63,6 +64,7 @@ export default function Station({
   actor,
   username,
   sessions,
+  accounts,
   team,
   denied,
   reached,
@@ -148,7 +150,10 @@ export default function Station({
   const folder = foldersIn(list.rail ?? []).find((f) => f.folder_id === folderId);
   if (visible && windowName === "folder" && !folder) setVisible(false);
   /** Where this person put something last. It is only said while that is so. */
-  const [placed, setPlaced] = useState<{ id: string; words: string | undefined }>();
+  const [placed, setPlaced] = useState<{
+    id: string;
+    words: string | undefined;
+  }>();
   const { isFlat, ...arranging } = arrangeWith(list, nav, (id, words) => setPlaced({ id, words }));
   const isThere =
     placed && whereabouts(arranging.rail, list.blocks ?? [], placed.id) === placed.words;
@@ -448,7 +453,17 @@ export default function Station({
             <FolderSettings key={folderId} {...{ folder, close, finalFocus }} act={arrange.act} />
           ) : windowName === "settings" ? (
             <SettingsWindow
-              {...{ scope, setScope, username, sessions, team, nav, switcher, finalFocus }}
+              {...{
+                scope,
+                setScope,
+                username,
+                sessions,
+                team,
+                accounts,
+                nav,
+                switcher,
+                finalFocus,
+              }}
             />
           ) : (
             <SearchWindow

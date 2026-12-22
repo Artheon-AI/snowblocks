@@ -21,8 +21,6 @@ export type Invitation = {
   /** Tells one that was opened later from this one, without naming the secret. */
   id: number;
 };
-const shape =
-  /(https?:\/\/[^\s/?#]+)?\/join#([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.([0-9a-f]{32})/i;
 let count = 0;
 
 /**
@@ -30,11 +28,22 @@ let count = 0;
  * length, so whatever follows is left out: a full stop, a bracket, or the name under a
  * message, when the line break between them got lost on the way.
  */
-export function readLink(text: string): Invitation | undefined {
+export const readLink = (text: string) => readSecret("/join", text);
+
+/** The same for any page that a link with a secret leads to. */
+export function readSecret(page: "/join" | "/reset", text: string): Invitation | undefined {
+  const shape = new RegExp(
+    `(https?://[^\\s/?#]+)?${page}#([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\\.([0-9a-f]{32})`,
+    "i",
+  );
   const [, address, instance, secret] = shape.exec(text) ?? [];
   if (!instance || !secret) return undefined;
   return {
-    ...{ instance: instance.toLowerCase(), secret: secret.toLowerCase(), id: ++count },
+    ...{
+      instance: instance.toLowerCase(),
+      secret: secret.toLowerCase(),
+      id: ++count,
+    },
     address: originOf(address),
   };
 }

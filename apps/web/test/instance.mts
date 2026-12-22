@@ -47,6 +47,7 @@ import {
   checkLiveEndings,
   checkOwnership,
 } from "./ownership.mts";
+import { browserPasswords, browserReset } from "./passwords-browser.mts";
 import {
   checkInterruptedPasswords,
   checkPasswordEmails,
@@ -1847,6 +1848,8 @@ const browserJourneys: Record<string, Journey> = {
   "joining-browser": async (a, _, open) => browserJoining(a, await open()),
   "transfer-browser": async (a, _, open) => browserTransfer(a, await open()),
   "departure-browser": async (a, _, open) => browserDeparture(a, await open()),
+  "passwords-browser": async (a, _, open) => browserPasswords(a, await open()),
+  "reset-browser": async (a, _, open) => browserReset(a, await open()),
   "mail-browser": async (a, _, open) => browserMail(a, await open()),
   "mail-trouble-browser": async (a, _, open) => browserMailTrouble(a, await open()),
   "founder-browser": async (a, _, open) => browserFounder(a, await open()),

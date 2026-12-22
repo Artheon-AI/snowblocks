@@ -12,8 +12,10 @@ import { RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useRef } from "react";
 
 import { choice, JoinPage, Leave } from "@/components/join-invitation";
+import { ResetPage } from "@/components/reset-password";
 import { StatusPanel } from "@/components/status-panel";
-import { SessionSettings, SignIn } from "@/components/account";
+import { SignIn } from "@/components/account";
+import { AccountSettings } from "@/components/account-settings";
 import { ApproveClient, type ClientRequest } from "@/components/approve-client";
 import { OtherConnections } from "@/components/desktop/connections";
 import { Replaced } from "@/components/desktop/replaced";
@@ -36,6 +38,8 @@ export type InstanceStatusScreenProps = {
   request?: ClientRequest;
   /** Someone came to join a workspace, with the link in memory. */
   joining?: boolean;
+  /** Someone forgot their password, or opened a link to set a new one. */
+  resetting?: boolean;
   /** Someone came to create a workspace. */
   creating?: boolean;
 };
@@ -72,6 +76,7 @@ export function InstanceStatusScreen({
   destination,
   request,
   joining = false,
+  resetting = false,
   creating = false,
 }: InstanceStatusScreenProps) {
   const desktop = useDesktop();
@@ -236,7 +241,10 @@ export function InstanceStatusScreen({
         instanceId={instance_id}
         person={
           "account_id" in state
-            ? { actor: { instance_id, account_id: state.account_id }, username: state.username }
+            ? {
+                actor: { instance_id, account_id: state.account_id },
+                username: state.username,
+              }
             : undefined
         }
         changed={changed}
@@ -244,8 +252,27 @@ export function InstanceStatusScreen({
       />
     );
   }
+  if (
+    resetting &&
+    state &&
+    "instance_id" in state &&
+    state.status !== "replacement" &&
+    state.status !== "setup_required" &&
+    !("notice" in state && state.notice)
+  )
+    return (
+      <ResetPage
+        client={apiClient}
+        instanceId={state.instance_id}
+        person={"account_id" in state ? state.username : undefined}
+        changed={changed}
+      />
+    );
   if (state?.status === "signed_in" || state?.status === "resume_setup") {
-    const actor = { instance_id: state.instance_id, account_id: state.account_id };
+    const actor = {
+      instance_id: state.instance_id,
+      account_id: state.account_id,
+    };
     if (request)
       return (
         <ApproveClient
@@ -267,9 +294,10 @@ export function InstanceStatusScreen({
         refresh={reset}
         header={header}
         sessions={
-          <SessionSettings
+          <AccountSettings
             client={apiClient}
             actor={actor}
+            username={state.username}
             changed={() => {
               void forget(
                 (at) => at.instance_id === actor.instance_id && at.account_id === actor.account_id,
@@ -355,7 +383,9 @@ export function InstanceStatusScreen({
                 <p className="text-pretty text-text-2">
                   {creating
                     ? "Only the administrator of this instance can create one. To join your team, use the invitation link you were sent."
-                    : "Use your account on this instance. If you can’t sign in, ask the person who runs it."}
+                    : state.status === "claimed"
+                      ? "Use your account on this instance."
+                      : "Someone signed out this device, or your password changed. If it wasn’t you, set a new password and look at Recent changes in Settings."}
                 </p>
               </>
             )}
@@ -398,6 +428,7 @@ export function InstanceStatusScreen({
           <SignIn
             key={state.instance_id}
             start={creating}
+            beside={!!request}
             client={apiClient}
             instanceId={state.instance_id}
             changed={(issued) =>

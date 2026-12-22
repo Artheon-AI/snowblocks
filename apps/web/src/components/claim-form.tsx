@@ -23,7 +23,7 @@ export const accountFields = [
     type: "password",
     autoComplete: "new-password",
     hint: "Use 15 to 256 characters.",
-    error: "Use 15 to 256 characters, including at least one non-space character.",
+    error: "Use 15 to 256 characters. Avoid common passwords, your username and repeated patterns.",
   },
 ] as const;
 

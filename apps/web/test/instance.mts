@@ -1990,13 +1990,16 @@ async function runJourney(name: string) {
 
 /** Run every journey, a few at a time, and show the output of any that fail. */
 async function runAll() {
-  const waiting = Object.keys(journeys);
+  // It measures how quick the pages are. On a small computer it has to be alone for that.
+  const alone = availableParallelism() < 8 ? ["pace-browser"] : [];
+  const waiting = Object.keys(journeys).filter((name) => !alone.includes(name));
+  const last = Object.keys(journeys).filter((name) => alone.includes(name));
   const running = new Set<ReturnType<typeof spawn>>();
   const failed: string[] = [];
   // Stay until every journey has cleaned up, however often this is repeated.
   for (const signal of signals)
     process.on(signal, () => {
-      waiting.length = 0;
+      waiting.length = last.length = 0;
       failed.push(signal);
       for (const child of running) child.kill(signal);
     });
@@ -2026,6 +2029,8 @@ async function runAll() {
   // The first one, which mostly waits, has a lane of its own.
   const lanes = 1 + Math.min(6, Math.max(2, Math.floor(availableParallelism() / 2.5)));
   await Promise.all(Array.from({ length: lanes }, next));
+  waiting.push(...last);
+  await next();
   assert(!failed.length, `Failed: ${failed.join(", ")}. Repeat one with --only=NAME.`);
 }
 

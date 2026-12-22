@@ -530,6 +530,12 @@ export async function browserTeam(database: Postgres, browser: Browser) {
   }
 
   const alex = await open("alex", { width: 1200, height: 768 });
+  /** Who is here, as Alex's page last heard. It says so whenever it asks for news. */
+  let heard: string | null | undefined;
+  alex.page.on("request", (r) => {
+    if (r.url().endsWith("/blocks/changes"))
+      heard = (r.postDataJSON() as { people: string | null }).people;
+  });
   const cam = await open("cam", { width: 430, height: 800 });
   const dev = await open("dev", { width: 320, height: 420 }, true);
 
@@ -654,15 +660,27 @@ export async function browserTeam(database: Postgres, browser: Browser) {
   await alex.page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
   await alex.role("cam").filter({ hasText: "Editor" }).waitFor();
   assert.equal(await nowViewer.count(), 0, "The message outlived the role");
+  // The page has heard of everything up to now. A change that is taken back at once is no news.
+  const owner = await (await signIn(running.url, instance_id, "alex")).enter("North");
+  async function caughtUp() {
+    const now = { workspace: owner.context, after: 0, wait: false };
+    const answer = await expect(await owner.send("blocks/changes", now), 200);
+    const { people } = JSON.parse(answer) as { people: string };
+    for (const end = Date.now() + 7_000; heard !== people; await delay(20))
+      assert(Date.now() < end, "Alex's page never heard of the last change");
+  }
+  await caughtUp();
   // The change is saved and the list cannot be read. The old list does not hide the result.
   await alex.page.route("**/members", (route) => route.abort());
   await choose(alex, "cam", "Viewer");
   await nowViewer.waitFor();
   await alex.says("Could not check the team. This list may be out of date.");
+  await caughtUp();
   // The page hears of the next change too, and cannot read the list then either.
   const unread = alex.page.waitForEvent("requestfailed", (r) => r.url().endsWith("/members"));
   await setCam("editor");
   await unread;
+  await caughtUp();
   await alex.page.unroute("**/members");
   await alex.page.getByRole("button", { name: "Retry" }).tap();
   await alex.page.getByRole("button", { name: "Retry" }).waitFor({ state: "hidden" });

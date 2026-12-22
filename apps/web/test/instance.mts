@@ -47,6 +47,13 @@ import {
   checkLiveEndings,
   checkOwnership,
 } from "./ownership.mts";
+import {
+  checkInterruptedPasswords,
+  checkPasswordEmails,
+  checkPasswordMailTrouble,
+  checkPasswords,
+  upgradePasswords,
+} from "./passwords.mts";
 import { checkRename } from "./rename.mts";
 import {
   browserKilled,
@@ -1922,6 +1929,11 @@ const journeys: Record<string, Journey> = {
   ownership: (a) => checkOwnership(a),
   "ownership-interrupted": (a) => checkInterruptedOwnership(a),
   "live-endings": (a) => checkLiveEndings(a),
+  passwords: (a) => checkPasswords(a),
+  "passwords-interrupted": (a) => checkInterruptedPasswords(a),
+  "password-emails": (a) => checkPasswordEmails(a),
+  "password-mail-trouble": (a) => checkPasswordMailTrouble(a),
+  "passwords-upgrade": (a, b) => upgradePasswords(a, b),
   mail: (a) => checkMail(a),
   "mail-refusals": (a) => checkMailRefusals(a),
   "mail-crashes": (a) => checkMailCrashes(a),

@@ -10,6 +10,500 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/api/account": {
+      "post": {
+        "tags": [
+          "accounts"
+        ],
+        "operationId": "getAccount",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountContext"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountDetails"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/account/email": {
+      "post": {
+        "tags": [
+          "accounts"
+        ],
+        "operationId": "setEmail",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetEmail"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "A code is on its way, or the address was removed."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "This instance sends no email, or was asked to too often.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/account/email/confirm": {
+      "post": {
+        "tags": [
+          "accounts"
+        ],
+        "operationId": "confirmEmail",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmEmail"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The address belongs to the account."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "There is no code to type any more.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/account/password": {
+      "post": {
+        "tags": [
+          "accounts"
+        ],
+        "operationId": "changePassword",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePassword"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Changed. Every other session of the account ended."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The current password is wrong, or the new one is not allowed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/accounts": {
+      "post": {
+        "tags": [
+          "accounts"
+        ],
+        "operationId": "listAccounts",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountContext"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Accounts"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only for an instance administrator, and not about another one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/accounts/reset": {
+      "post": {
+        "tags": [
+          "accounts"
+        ],
+        "operationId": "makeResetLink",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MakeReset"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The link works, and earlier ones do not."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only for an instance administrator, and not about another one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/accounts/reset/cancel": {
+      "post": {
+        "tags": [
+          "accounts"
+        ],
+        "operationId": "cancelResetLink",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelReset"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No link that an administrator made works."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only for an instance administrator, and not about another one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/claim": {
       "post": {
         "tags": [
@@ -506,6 +1000,247 @@
           },
           "410": {
             "description": "The invitation was used, revoked, replaced or has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/password/forgot": {
+      "post": {
+        "tags": [
+          "accounts"
+        ],
+        "operationId": "forgotPassword",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForgotPassword"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Heard. Says nothing about whether there is such an account."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not available to a native client.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "This instance sends no email.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/password/link": {
+      "post": {
+        "tags": [
+          "accounts"
+        ],
+        "operationId": "previewReset",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenReset"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResetPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not available to a native client.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/password/reset": {
+      "post": {
+        "tags": [
+          "accounts"
+        ],
+        "operationId": "resetPassword",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetPassword"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Set. Every session of the account ended, and none began."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not available to a native client.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "422": {
             "content": {
               "application/json": {
                 "schema": {
@@ -2432,6 +3167,37 @@
         },
         "additionalProperties": false
       },
+      "Account": {
+        "type": "object",
+        "description": "An account as an instance administrator sees it. They learn whether a link can go to an\naddress, and not the address.",
+        "required": [
+          "account_id",
+          "username",
+          "instance_admin",
+          "email_confirmed"
+        ],
+        "properties": {
+          "account_id": {
+            "type": "string"
+          },
+          "email_confirmed": {
+            "type": "boolean"
+          },
+          "instance_admin": {
+            "type": "boolean"
+          },
+          "link_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Until when a link works that an administrator made for them."
+          },
+          "username": {
+            "type": "string"
+          }
+        }
+      },
       "AccountContext": {
         "type": "object",
         "required": [
@@ -2447,6 +3213,88 @@
           }
         },
         "additionalProperties": false
+      },
+      "AccountDetails": {
+        "type": "object",
+        "required": [
+          "email_confirmed",
+          "sending",
+          "events"
+        ],
+        "properties": {
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "email_confirmed": {
+            "type": "boolean",
+            "description": "Whether its owner proved that it is theirs. Links go nowhere else."
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountEvent"
+            },
+            "description": "The last ones, newest first."
+          },
+          "sending": {
+            "$ref": "#/components/schemas/EmailSetup",
+            "description": "Whether this instance sends email."
+          },
+          "waiting": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WaitingAddress"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "AccountEvent": {
+        "type": "object",
+        "required": [
+          "what",
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The username of the instance administrator who did it, if it was one."
+          },
+          "what": {
+            "$ref": "#/components/schemas/Happened"
+          }
+        }
+      },
+      "Accounts": {
+        "type": "object",
+        "required": [
+          "reset_address",
+          "accounts"
+        ],
+        "properties": {
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Account"
+            }
+          },
+          "reset_address": {
+            "type": "string",
+            "description": "Where people open a link. The client adds the instance and the secret after `#`."
+          }
+        }
       },
       "AddBlock": {
         "type": "object",
@@ -2761,6 +3609,42 @@
           }
         }
       },
+      "CancelReset": {
+        "type": "object",
+        "required": [
+          "actor",
+          "account_id"
+        ],
+        "properties": {
+          "account_id": {
+            "type": "string"
+          },
+          "actor": {
+            "$ref": "#/components/schemas/AccountContext"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ChangePassword": {
+        "type": "object",
+        "required": [
+          "actor",
+          "current",
+          "password"
+        ],
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/AccountContext"
+          },
+          "current": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "ChangeRole": {
         "type": "object",
         "required": [
@@ -2960,6 +3844,23 @@
             "type": "string"
           }
         }
+      },
+      "ConfirmEmail": {
+        "type": "object",
+        "required": [
+          "actor",
+          "code"
+        ],
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/AccountContext"
+          },
+          "code": {
+            "type": "string",
+            "description": "The eight digits."
+          }
+        },
+        "additionalProperties": false
       },
       "CreateInvitation": {
         "type": "object",
@@ -3578,6 +4479,104 @@
               "error": {
                 "type": "string",
                 "enum": [
+                  "wrong_password"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "invalid_code"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "code_expired"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "reset_unknown"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "reset_used"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "reset_replaced"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "reset_expired"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
                   "rate_limited"
                 ]
               }
@@ -3684,6 +4683,22 @@
         },
         "additionalProperties": false
       },
+      "ForgotPassword": {
+        "type": "object",
+        "required": [
+          "instance_id",
+          "username"
+        ],
+        "properties": {
+          "instance_id": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "Glyph": {
         "type": "string",
         "description": "The picture on a block's tile. Without one it shows the name's first letter.",
@@ -3705,6 +4720,20 @@
           "code",
           "support",
           "globe"
+        ]
+      },
+      "Happened": {
+        "type": "string",
+        "description": "What happened to the ways into an account.",
+        "enum": [
+          "password_changed",
+          "password_reset",
+          "password_recovered",
+          "link_sent",
+          "link_made",
+          "link_cancelled",
+          "email_confirmed",
+          "email_removed"
         ]
       },
       "HealthResponse": {
@@ -4037,6 +5066,33 @@
         ],
         "description": "A block by its ID, or a folder of blocks."
       },
+      "MakeReset": {
+        "type": "object",
+        "required": [
+          "actor",
+          "password",
+          "account_id",
+          "secret"
+        ],
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "description": "Whose password the link sets."
+          },
+          "actor": {
+            "$ref": "#/components/schemas/AccountContext"
+          },
+          "password": {
+            "type": "string",
+            "description": "The administrator's own password."
+          },
+          "secret": {
+            "type": "string",
+            "description": "128 random bits in lowercase hexadecimal, drawn by the client for this link and\nrepeated on every retry. Only a digest is kept, and no answer contains it."
+          }
+        },
+        "additionalProperties": false
+      },
       "Member": {
         "type": "object",
         "required": [
@@ -4061,6 +5117,16 @@
           "membership_id": {
             "type": "string"
           },
+          "password_reset": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MemberReset"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "role": {
             "$ref": "#/components/schemas/Role"
           },
@@ -4068,6 +5134,41 @@
             "type": "string"
           }
         }
+      },
+      "MemberReset": {
+        "type": "object",
+        "description": "Someone else had a hand in the password of a member. Those who answer for the workspace\nsee that for a month, because it could have let another person in.",
+        "required": [
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The instance administrator who made the link, or nobody if the operator of the host\ndid it there."
+          }
+        }
+      },
+      "OpenReset": {
+        "type": "object",
+        "required": [
+          "instance_id",
+          "secret"
+        ],
+        "properties": {
+          "instance_id": {
+            "type": "string"
+          },
+          "secret": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "Paint": {
         "type": "string",
@@ -4399,6 +5500,46 @@
         },
         "additionalProperties": false
       },
+      "ResetPassword": {
+        "type": "object",
+        "required": [
+          "instance_id",
+          "secret",
+          "form",
+          "password"
+        ],
+        "properties": {
+          "form": {
+            "type": "string",
+            "description": "128 random bits in lowercase hexadecimal, drawn by the client for this one form and\nrepeated when it is sent again. Only with them does a used link say that it worked."
+          },
+          "instance_id": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          },
+          "secret": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ResetPreview": {
+        "type": "object",
+        "required": [
+          "username",
+          "expires_at"
+        ],
+        "properties": {
+          "expires_at": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          }
+        }
+      },
       "Revoke": {
         "type": "object",
         "required": [
@@ -4465,6 +5606,30 @@
           }
         }
       },
+      "SetEmail": {
+        "type": "object",
+        "required": [
+          "actor",
+          "password"
+        ],
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/AccountContext"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where to send a code. Without one the account has no address any more."
+          },
+          "password": {
+            "type": "string",
+            "description": "The current password."
+          }
+        },
+        "additionalProperties": false
+      },
       "SignIn": {
         "type": "object",
         "required": [
@@ -4511,6 +5676,37 @@
           }
         },
         "additionalProperties": false
+      },
+      "WaitingAddress": {
+        "type": "object",
+        "description": "An address that waits for the code that was sent there.",
+        "required": [
+          "address",
+          "code_id",
+          "state"
+        ],
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "code_id": {
+            "type": "string",
+            "description": "Tells one code from the next."
+          },
+          "problem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EmailProblem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/EmailState"
+          }
+        }
       },
       "Workspace": {
         "type": "object",

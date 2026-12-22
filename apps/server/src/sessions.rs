@@ -3,17 +3,14 @@ use argon2::{
     password_hash::{PasswordHasher, PasswordVerifier},
 };
 use serde::{Deserialize, Serialize};
-use std::{
-    collections::VecDeque,
-    sync::{Arc, Mutex},
-    time::{Duration, Instant},
-};
+use std::time::Duration;
 use tokio::sync::SemaphorePermit;
 use utoipa::ToSchema;
 
 use crate::{
     accounts::{digest, secret},
     instance::Instance,
+    limits::{self, PASSWORDS_FOR_A_NAME},
 };
 use Failure::{InvalidCredentials, Unavailable};
 
@@ -58,46 +55,20 @@ pub(crate) enum Failure {
     EmailOff,
     /// The workspace asked for as many emails as it may in a day.
     EmailLimit,
+    /// Not the current password of the person who is signed in.
+    WrongPassword,
+    /// Not the code that was sent.
+    InvalidCode,
+    /// There is no code to type any more. A new one has to be sent.
+    CodeExpired,
+    /// No link of this instance to set a new password.
+    ResetUnknown,
+    ResetUsed,
+    /// A newer link was made, this one was cancelled, or the password changed since.
+    ResetReplaced,
+    ResetExpired,
     RateLimited,
     Unavailable,
-}
-
-// Reserve before verification so parallel guesses share the same limit.
-// Each reservation has its own identity, even for the same username.
-#[derive(Default)]
-pub(crate) struct Attempts(Mutex<VecDeque<(Instant, Arc<str>)>>);
-
-impl Attempts {
-    /// Refuse a name that was reserved `most` times in the last minute. Also says whether
-    /// there were many attempts for all names together.
-    pub(crate) fn reserve(&self, username: &str, most: usize) -> Result<(Arc<str>, bool), Failure> {
-        let mut attempts = self.0.lock().map_err(|_| Unavailable)?;
-        attempts.retain(|(at, _)| at.elapsed() < Duration::from_secs(60));
-        if attempts
-            .iter()
-            .filter(|(_, name)| name.eq_ignore_ascii_case(username))
-            .count()
-            >= most
-        {
-            return Err(Failure::RateLimited);
-        }
-        let throttled = attempts.len() >= 60;
-        let attempt = Arc::<str>::from(username);
-        // Cap memory even if callers disconnect during the delay.
-        if attempts.len() >= 256 {
-            attempts.pop_front();
-        }
-        attempts.push_back((Instant::now(), attempt.clone()));
-        Ok((attempt, throttled))
-    }
-
-    pub(crate) fn verified(&self, attempt: &Arc<str>) -> Result<(), Failure> {
-        self.0
-            .lock()
-            .map_err(|_| Unavailable)?
-            .retain(|(_, other)| !Arc::ptr_eq(attempt, other));
-        Ok(())
-    }
 }
 
 pub(crate) async fn sign_in(
@@ -120,10 +91,15 @@ pub(crate) async fn sign_in(
         )
         .await
         .map_err(|_| Unavailable)?;
-    let (attempt, throttled) = instance.attempts.reserve(&input.username, 6)?;
+    let attempt = limits::reserve(
+        instance,
+        PASSWORDS_FOR_A_NAME,
+        &input.username.to_ascii_lowercase(),
+    )
+    .await?;
     // Above the spray threshold pace the four hash slots to one check per
     // second in aggregate. Other usernames can still sign in on loopback.
-    if throttled {
+    if attempt.crowded {
         tokio::time::sleep(Duration::from_secs(4)).await;
     }
     let hash = account.as_ref().map(|row| row.get(1));
@@ -131,7 +107,7 @@ pub(crate) async fn sign_in(
     let Some(account) = account.filter(|_| verified) else {
         return Err(InvalidCredentials);
     };
-    instance.attempts.verified(&attempt)?;
+    attempt.forget(instance).await?;
     begin(instance, account.get(0), account.get(1), current, device).await
 }
 

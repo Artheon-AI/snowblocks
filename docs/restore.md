@@ -6,13 +6,26 @@ A copied data directory only starts with the same major version of PostgreSQL th
 
 1. **Stop Snowblocks** before you replace anything, and never run it on the old database and the copy at the same time. Both would claim to be the same instance.
 2. **Replace the whole database**, every table together. See [Open the database while Snowblocks is stopped](#open-the-database-while-snowblocks-is-stopped). Blocks, layouts, positions and the changes behind them are only right with each other.
-3. **End every session, clear an unused setup code and revoke open invitations** in the copy before you start Snowblocks. A copy brings back sessions that were signed out or revoked after it was made, a code for the first setup that someone may still have, and invitation links that were used, replaced or revoked since:
+3. **End every session and whatever else lets someone in** in the copy before you start Snowblocks. A copy brings back sessions that ended after it was made, a code for the first setup that someone may still have, and links to join or to set a new password that were used, replaced or cancelled since. It also brings back email addresses that people gave up, perhaps because someone else reads them now. So nobody can reset a password by email until they confirm their address again:
 
    ```sql
    DELETE FROM sessions;
    UPDATE installation SET setup_code_hash = NULL, setup_expires_at = NULL;
    UPDATE invitations SET ended = 'revoked', ended_at = now() WHERE ended IS NULL;
+   UPDATE password_resets SET ended = 'cancelled', ended_at = now() WHERE ended IS NULL;
+   DELETE FROM address_codes;
+   DELETE FROM invitation_emails WHERE account_id IS NOT NULL;
+   UPDATE accounts SET email_confirmed_at = NULL;
    ```
+
+   **Passwords go back too.** Each account has the password it had when the copy was made, and a newer one is not known any more. Nothing in the copy says who changed theirs since. If you still have the database you replaced, ask it with the time of the copy:
+
+   ```text
+   SELECT DISTINCT a.username FROM account_events e JOIN accounts a ON a.id = e.account_id
+   WHERE e.what LIKE 'password_%' AND e.at > 'TIME_OF_THE_COPY';
+   ```
+
+   Tell these people to sign in with their earlier password and to change it at once under **Settings → You**. If an earlier password is one that someone else knew, make a link for its owner under **Settings → Snowblocks instance** and hand that over instead.
 
    The first line also removes the codes that desktop apps were about to exchange (`client_grants`). Everyone signs in again. The last line is only for a copy that has invitations, which a build before them did not make. Without it, whoever still has an old link could join once more until it expires. Invite again whoever has not joined yet. A link made after the copy is unknown to it and does not work either.
 

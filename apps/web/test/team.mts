@@ -125,6 +125,7 @@ async function members(place: Awaited<ReturnType<Person["enter"]>>) {
       "assignable_roles",
       "current",
       "membership_id",
+      "password_reset",
       "role",
       "username",
     ]);

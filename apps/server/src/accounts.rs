@@ -157,7 +157,7 @@ impl Claim {
         if !valid_username(&self.username) {
             return Err(ClaimError::InvalidUsername);
         }
-        if !valid_password(&self.password) {
+        if !valid_password(&self.password, &self.username) {
             return Err(ClaimError::InvalidPassword);
         }
         if let Some(email) = &self.email
@@ -237,8 +237,50 @@ pub(crate) async fn claim(
 // Cap memory use even when requests are cancelled during Argon2 work.
 pub(super) static HASH_SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
 
-pub(super) fn valid_password(password: &str) -> bool {
-    (15..=256).contains(&password.chars().count()) && !password.trim().is_empty()
+/// What people reach for when they have to make a password longer. Longest first.
+const OBVIOUS: [&str; 22] = [
+    "abcdefghijklmnopqrstuvwxyz",
+    "administrator",
+    "qwertyuiop",
+    "1234567890",
+    "snowblocks",
+    "123456789",
+    "asdfghjkl",
+    "12345678",
+    "iloveyou",
+    "password",
+    "passwort",
+    "changeme",
+    "letmein",
+    "welcome",
+    "zxcvbnm",
+    "secret",
+    "qwerty",
+    "admin",
+    "login",
+    "1234",
+    "asdf",
+    "abc",
+];
+
+/// Long enough, and not made of what everyone tries first. NIST SP 800-63B-4 asks for 15
+/// characters where a password is all there is, and for no rules about which ones.
+pub(super) fn valid_password(password: &str, username: &str) -> bool {
+    if !(15..=256).contains(&password.chars().count()) {
+        return false;
+    }
+    let lower = password.to_lowercase();
+    let mut rest = lower.clone();
+    let username = username.to_lowercase();
+    if username.len() >= 3 {
+        rest = rest.replace(&username, "");
+    }
+    for obvious in OBVIOUS {
+        rest = rest.replace(obvious, "");
+    }
+    let counts = |c: &char| c.is_alphanumeric() || !c.is_ascii();
+    let different: std::collections::HashSet<char> = lower.chars().filter(counts).collect();
+    rest.chars().filter(counts).count() >= 6 && different.len() >= 6
 }
 
 pub(super) async fn hash_password(password: String) -> Result<String> {
@@ -261,27 +303,57 @@ pub(super) async fn hash_password(password: String) -> Result<String> {
 /// or the database cannot commit both changes together.
 pub async fn recover_admin(config: &ServerConfig, username: &str, password: String) -> Result<()> {
     ensure!(
-        valid_password(&password),
-        "Use 15–256 characters with at least one non-space character"
+        valid_password(&password, username),
+        "Use 15–256 characters that are not a common password, the username or a repeated pattern"
     );
-    let mut db = crate::instance::operator(config.database_socket.as_deref())
+    let db = crate::instance::operator(config.database_socket.as_deref())
         .await
         .context("Check the local database socket and migration history")?;
     let hash = hash_password(password).await?;
-    let txn = db.transaction().await?;
-    let admin = txn.query_opt(
-        "UPDATE accounts SET password_hash=$2 WHERE lower(username)=lower($1) AND instance_admin RETURNING id::text",
-        &[&username,&hash],
-    ).await.ok().flatten().context("Could not reset this administrator")?;
-    // A separate statement gets a fresh snapshot after waiting for any
-    // concurrent login holding the account lock.
-    txn.execute(
-        "DELETE FROM sessions WHERE account_id::text=$1",
-        &[&admin.get::<_, &str>(0)],
-    )
-    .await
-    .ok()
-    .context("Could not invalidate administrator sessions")?;
-    txn.commit().await?;
+    // The server that is running sends the email, if there is one to send.
+    let can_send = matches!(config.mail, crate::mail::MailSetting::On(_));
+    let recovered: bool = db
+        .query_one(
+            "SELECT recover_administrator($1,$2,$3)",
+            &[&username, &hash, &can_send],
+        )
+        .await
+        .ok()
+        .context("Could not reset this administrator")?
+        .get(0);
+    ensure!(recovered, "Could not reset this administrator");
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::valid_password;
+
+    #[test]
+    fn a_password_is_long_and_not_obvious() {
+        for good in [
+            "correct horse battery",
+            "a long synthetic password",
+            "Příliš žluťoučký kůň",
+            "840275196304718",
+            "パスワードはとても長くて安全です",
+        ] {
+            assert!(valid_password(good, "erin"), "{good}");
+        }
+        for bad in [
+            "too short",
+            "               ",
+            "aaaaaaaaaaaaaaaaaaaa",
+            "password12345678",
+            "Password1234!!!!!!!",
+            "qwertyuiopasdfghjkl",
+            "abcababcababcababc",
+            "erin.petersen erin.petersen",
+            "snowblocks snowblocks",
+            "................................",
+            &"long and different ".repeat(20),
+        ] {
+            assert!(!valid_password(bad, "erin.petersen"), "{bad}");
+        }
+    }
 }

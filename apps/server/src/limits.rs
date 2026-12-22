@@ -1,0 +1,98 @@
+//! How often someone may try. PostgreSQL counts, see `migrations/022_passwords.sql`, so
+//! that a restart forgives nothing and attempts at the same moment share one limit.
+//!
+//! Nothing here counts by network address. Behind a proxy everyone has the same one, and a
+//! header that says otherwise can say anything.
+use crate::{accounts::digest, instance::Instance, sessions::Failure};
+
+pub(crate) struct Limit {
+    kind: &'static str,
+    per_minute: i32,
+    per_day: Option<i32>,
+}
+
+/// For a username, whether or not it exists. A stranger can use these up and so keep its
+/// owner from signing in for that minute, but never for longer than they go on.
+pub(crate) const PASSWORDS_FOR_A_NAME: Limit = Limit {
+    kind: "sign_in",
+    per_minute: 6,
+    per_day: None,
+};
+/// For someone who is signed in and confirms something. Apart from the one above, so that a
+/// stranger cannot keep them from changing a password.
+pub(crate) const PASSWORDS_OF_A_PERSON: Limit = Limit {
+    kind: "confirm",
+    per_minute: 6,
+    per_day: None,
+};
+/// Sign-ups with one invitation. A taken username has to be said, so this is how fast the
+/// holder of a working link can ask for names.
+pub(crate) const NAMES_FOR_AN_INVITATION: Limit = Limit {
+    kind: "join",
+    per_minute: 6,
+    per_day: Some(20),
+};
+/// Secrets that belong to nothing, from everyone together. Guessing one is hopeless anyway.
+/// This ends a flood of them early, and a real link is always looked up first, so that a
+/// flood keeps nobody out.
+const GUESSES: Limit = Limit {
+    kind: "guess",
+    per_minute: 30,
+    per_day: None,
+};
+
+pub(crate) struct Attempt {
+    id: String,
+    /// There were many attempts of this kind for everyone together.
+    pub(crate) crowded: bool,
+}
+
+/// Count an attempt before checking it.
+pub(crate) async fn reserve(
+    instance: &Instance,
+    limit: Limit,
+    subject: &str,
+) -> Result<Attempt, Failure> {
+    let row = instance
+        .db()
+        .query_one(
+            "SELECT attempt::text, crowded FROM reserve_attempt($1,$2,$3,$4)",
+            &[
+                &limit.kind,
+                &digest(subject),
+                &limit.per_minute,
+                &limit.per_day,
+            ],
+        )
+        .await
+        .map_err(|_| Failure::Unavailable)?;
+    Ok(Attempt {
+        id: row
+            .get::<_, Option<String>>(0)
+            .ok_or(Failure::RateLimited)?,
+        crowded: row.get(1),
+    })
+}
+
+impl Attempt {
+    /// It was right, so it does not count.
+    pub(crate) async fn forget(self, instance: &Instance) -> Result<(), Failure> {
+        instance
+            .db()
+            .execute(
+                "DELETE FROM attempts WHERE id = $1::text::uuid",
+                &[&self.id],
+            )
+            .await
+            .map_err(|_| Failure::Unavailable)?;
+        Ok(())
+    }
+}
+
+/// Count a secret that belongs to nothing, and say how that ends.
+pub(crate) async fn guessed(instance: &Instance, unknown: Failure) -> Failure {
+    match reserve(instance, GUESSES, "").await {
+        Ok(_) => unknown,
+        Err(limited) => limited,
+    }
+}

@@ -372,11 +372,13 @@ export async function checkRename(database: Postgres, browser: Browser) {
     assert.equal(request.error, status === 200 ? undefined : "unavailable");
     assert.match(String(report.failed.at), /^rename\.mts:\d+$/);
     assert(report.failed.log.some((line) => line.includes("/workspaces")));
+    // A hash of the build can hold a short name like "bea".
+    const said = JSON.stringify({ ...report, build: undefined });
     for (const secret of [
       ...["North", "South", "CRM", "Taken", "alex", "bea", "cam", "example", "127.0.0.1"],
       ...["__Host-", "Bearer", workspacePassword],
     ])
-      assert(!text.includes(secret), "The report repeats private details");
+      assert(!said.includes(secret), "The report repeats private details");
     assert.doesNotMatch(text, new RegExp(uuids.source));
   }
 }

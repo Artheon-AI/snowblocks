@@ -502,7 +502,7 @@ async fn a_person_can_decline_cancel_and_try_again() {
     let current = desk.host.begin_sign_in(ID).await.expect("current");
     assert_ne!(old_state, desk.param("state"));
     assert_eq!(desk.host.finish_sign_in(&old.id).await, Outcome::Cancelled);
-    desk.host.reopen_sign_in(&current.id).expect("reopen");
+    desk.host.reopen_sign_in(&current.id).await.expect("reopen");
     assert_eq!(desk.back(&[("state", &old_state)]).await.0, 400);
     assert_eq!(desk.back(&[]).await.0, 303);
     assert_eq!(
@@ -830,4 +830,35 @@ async fn a_busy_vault_entry_does_not_hold_up_another_installation() {
     vault.resume();
     assert_eq!(other.expect("no waiting"), "claimed");
     waiting.await.expect("status");
+}
+
+#[tokio::test]
+async fn opening_a_page_checks_the_destination_again_and_reports_a_failed_launch() {
+    let desk = desk().await;
+    let page = "https://crm.example/pipeline?view=1#top";
+    desk.host.open_page(page).await.expect("open");
+    for refused in [
+        "file:///etc/passwd",
+        "javascript:alert(1)",
+        "https://user:private@crm.example/",
+        "tauri://localhost/",
+        "http://tauri.localhost/",
+        "x-apple.systempreferences:",
+        "/settings",
+        "",
+    ] {
+        assert_eq!(
+            desk.host.open_page(refused).await,
+            Err(HostError::Blocked),
+            "{refused}"
+        );
+    }
+    assert_eq!(*desk.opened.lock().expect("opened"), [page]);
+
+    let store = mock::Store::new().expect("store");
+    let broken = Host::new(store, "test", &desk.dir, None, |_| {
+        Err(std::io::Error::other("no browser"))
+    })
+    .expect("host");
+    assert_eq!(broken.open_page(page).await, Err(HostError::Browser));
 }

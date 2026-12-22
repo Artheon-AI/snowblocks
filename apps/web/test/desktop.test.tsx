@@ -7,21 +7,42 @@ import { SnowblocksApp } from "@/app";
 
 const instance_id = "156c4f4a-53d7-4601-8702-c82cee7818ba";
 const address = "https://office.example.test";
+const north = {
+  workspace_id: "4bd46cf4-2d3c-4a8f-9c0b-3d3f0f6d7a11",
+  membership_id: "0c7f7d0e-6f0f-4f43-8a52-5f0a7cbb1f02",
+  name: "North",
+  role: "owner",
+};
+const crm = {
+  block_id: "9f1b7c52-6a0e-4a67-8f0d-6f3f3d1c2b03",
+  version: 1,
+  name: "CRM",
+  destination: "https://crm.example/",
+  paint: "blue",
+  glyph: null,
+};
+const alex = { account_id: "fbcc382d-6a48-437e-83c0-f320faf88b44", username: "alex" };
 type Call = { command: string; payload: Record<string, unknown> };
 let calls: Call[];
 let saved: string | null;
+let listed: boolean;
 let readiness: Record<string, string>;
 let answer: ((outcome: string) => void) | undefined;
 let failure: Record<string, string>;
 let opening: Promise<void> | undefined;
+let reopening: Promise<void> | undefined;
+let launching: (() => Promise<void>) | undefined;
 
 beforeEach(() => {
   calls = [];
   saved = address;
+  listed = false;
   readiness = { status: "claimed", instance_id };
   answer = undefined;
   failure = {};
   opening = undefined;
+  reopening = undefined;
+  launching = undefined;
   localStorage.clear();
   window.history.replaceState(null, "", "/");
   Object.defineProperty(globalThis, "__SNOWBLOCKS_DESKTOP__", {
@@ -45,6 +66,8 @@ beforeEach(() => {
       return new Promise((resolve) => {
         answer = resolve;
       });
+    if (command === "reopen_sign_in") return reopening;
+    if (command === "open_page") return launching?.();
     if (command !== "request") return null;
     const reply = (body: unknown, status = 200) => ({
       status,
@@ -53,7 +76,11 @@ beforeEach(() => {
     });
     if (args.path === "/api/health") return reply({ status: "ok" });
     if (args.path === "/api/readiness") return reply(readiness);
-    if (args.path === "/api/workspaces") return reply({ can_create: false, workspaces: [] });
+    if (args.path === "/api/workspaces")
+      return reply({ can_create: false, workspaces: listed ? [north] : [] });
+    if (args.path === `/api/workspaces/${north.workspace_id}/open`) return reply(north);
+    if (args.path === `/api/workspaces/${north.workspace_id}/blocks`)
+      return reply({ position: 1, blocks: [crm] });
     if (args.path === "/api/sessions") return reply([]);
     return reply({ error: "forbidden" }, 403);
   });
@@ -102,8 +129,7 @@ it("signs in through the system browser and never asks for a password", async ()
   readiness = {
     status: "signed_in",
     instance_id,
-    account_id: "fbcc382d-6a48-437e-83c0-f320faf88b44",
-    username: "alex",
+    ...alex,
   };
   answer!("connected");
   expect(await screen.findByText("No workspaces yet")).toBeTruthy();
@@ -163,8 +189,7 @@ it("opens the workspace when cancelling came too late", async () => {
   readiness = {
     status: "signed_in",
     instance_id,
-    account_id: "fbcc382d-6a48-437e-83c0-f320faf88b44",
-    username: "alex",
+    ...alex,
   };
   answer!("connected");
   expect(await screen.findByText("No workspaces yet")).toBeTruthy();
@@ -196,4 +221,65 @@ it("warns before using a replacement at a remembered address", async () => {
   render(<SnowblocksApp />);
   expect(await screen.findByText(/now serves a different instance/i)).toBeTruthy();
   expect(screen.queryByRole("button", { name: /Sign in/ })).toBeNull();
+});
+
+it("says when a block could not open, whichever attempt answers last", async () => {
+  listed = true;
+  readiness = { status: "signed_in", instance_id, ...alex };
+  const page = `/instances/${instance_id}/workspaces/${north.workspace_id}`;
+  window.history.replaceState(null, "", `${page}?page=block-${crm.block_id}`);
+  const user = userEvent.setup();
+  render(<SnowblocksApp />);
+  const open = await screen.findByRole("link", { name: "Open CRM" });
+  // Showing or restoring the block launches nothing.
+  expect(made("open_page")).toEqual([]);
+  // Tauri rejects with the host's plain error code.
+  // oxlint-disable-next-line prefer-promise-reject-errors
+  launching = () => Promise.reject("browser");
+  await user.click(open);
+  expect(made("open_page")[0]?.payload).toEqual({ url: crm.destination });
+  expect((await screen.findByRole("alert")).textContent).toMatch(/could not open your browser/i);
+  let fail = () => {};
+  launching = () =>
+    new Promise((_, reject) => {
+      // oxlint-disable-next-line prefer-promise-reject-errors
+      fail = () => reject("browser");
+    });
+  await user.click(open);
+  expect(screen.queryByRole("alert")).toBeNull();
+  // The first attempt fails after the next one has worked.
+  launching = undefined;
+  await user.click(open);
+  fail();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(made("open_page")).toHaveLength(3);
+});
+
+it("says when the setup guide could not open", async () => {
+  saved = null;
+  failure.open_page = "browser";
+  const user = userEvent.setup();
+  render(<SnowblocksApp />);
+  await user.click(await screen.findByRole("link", { name: "Read the setup guide" }));
+  expect((await screen.findByRole("alert")).textContent).toMatch(/could not open your browser/i);
+});
+
+it("ignores a browser that fails to reopen after the person cancelled", async () => {
+  const user = userEvent.setup();
+  let fail = () => {};
+  render(<SnowblocksApp />);
+  await user.click(await button("Sign in with your browser"));
+  reopening = new Promise((_, reject) => {
+    // oxlint-disable-next-line prefer-promise-reject-errors
+    fail = () => reject("browser");
+  });
+  await user.click(await button("Open browser again"));
+  await user.click(await button("Cancel"));
+  fail();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(screen.queryByRole("alert")).toBeNull();
+  await user.click(await button("Sign in with your browser"));
+  await screen.findByText("2A8A BFA8");
+  expect(screen.queryByRole("alert")).toBeNull();
 });

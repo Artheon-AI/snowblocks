@@ -21,24 +21,25 @@ import path from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 
-import { chromium, type BrowserContext } from "playwright";
+import { chromium, type Browser, type BrowserContext } from "playwright";
 
+import { add, added, crm, site } from "./blocks.mts";
+import { rename, settle } from "./rename.mts";
+import { capture } from "./station.mts";
 import {
-  claim,
-  currentActor,
+  build,
   debugDir,
   freePort,
-  issueCode,
   launch,
   post,
-  previews,
   servers,
-  sessionCookie,
   stop,
+  stopPreviews,
   webOrigin,
   workspacePassword,
   type Session,
 } from "./support.mts";
+import { seedTeam, signIn } from "./team.mts";
 import { Postgres } from "../../../scripts/postgres.ts";
 
 assert.equal(process.platform, "darwin", "This check uses the macOS keychain.");
@@ -47,16 +48,37 @@ const base = realpathSync(mkdtempSync(path.join(tmpdir(), "snowblocks-desktop-")
 const username = "alex";
 const app = process.argv.includes("--app");
 
-type Reply = { status: number; body: string };
+// Stands in for the system browser. It writes down each page it is asked to open,
+// and refuses while the file `no-browser` exists.
+const links = path.join(base, "links");
+const noBrowser = path.join(base, "no-browser");
+const program = path.join(base, "browser");
+writeFileSync(links, "");
+writeFileSync(
+  program,
+  `#!/bin/sh\n[ -e '${noBrowser}' ] && exit 1\nprintf '%s\\n' "$1" >> '${links}'\n`,
+);
+chmodSync(program, 0o700);
+const opened = () => readFileSync(links, "utf8").split("\n").filter(Boolean);
+
+type Reply = {
+  status: number;
+  content_type: string | null;
+  request_id: string | null;
+  body: string;
+};
 type Started = { id: string; check: string };
 
 /** One run of the native host. Starting another one is a relaunch. */
 class Host {
-  readonly opened: string[] = [];
   output = "";
   #next = 0;
   readonly #child = spawn(path.join(debugDir, "examples/host"), [path.join(base, "config")], {
-    env: { ...process.env, SNOWBLOCKS_DESKTOP_PROFILE: profile },
+    env: {
+      ...process.env,
+      SNOWBLOCKS_DESKTOP_PROFILE: profile,
+      SNOWBLOCKS_DESKTOP_BROWSER: program,
+    },
     stdio: ["pipe", "pipe", "pipe"],
   });
   readonly #waiting = new Map<number, (line: { value: unknown; error?: string }) => void>();
@@ -64,17 +86,9 @@ class Host {
   constructor() {
     this.#child.stderr.on("data", (chunk: Buffer) => (this.output += chunk.toString()));
     createInterface({ input: this.#child.stdout }).on("line", (line) => {
-      const message = JSON.parse(line) as {
-        opened?: string;
-        id: number;
-        value: unknown;
-        error?: string;
-      };
-      if (message.opened) this.opened.push(message.opened);
-      else {
-        this.output += line;
-        this.#waiting.get(message.id)?.(message);
-      }
+      this.output += line;
+      const message = JSON.parse(line) as { id: number; value: unknown; error?: string };
+      this.#waiting.get(message.id)?.(message);
     });
   }
   async call<T>(op: string, args: Record<string, unknown> = {}) {
@@ -114,32 +128,18 @@ function savedCredentials(service: string) {
   );
 }
 
+/** A claimed instance with the shared synthetic team, and its web client for approvals. */
 async function instance(database: Postgres) {
   const webPort = await freePort();
-  const running = await launch(database, 0, undefined, webPort);
+  const { running, instance_id } = await seedTeam(database, "desktop-" + String(webPort), webPort);
   const origin = await webOrigin("127.0.0.1", running.url, webPort);
-  const { instance_id } = (await (await fetch(running.url + "/api/readiness")).json()) as {
-    instance_id: string;
+  return {
+    running,
+    origin,
+    instance_id,
+    webPort,
+    ...(await signIn(running.url, instance_id, username)),
   };
-  const cookie = sessionCookie(
-    await claim(running.url, {
-      instance_id,
-      username,
-      password: workspacePassword,
-      code: issueCode(database, "desktop-" + String(webPort)),
-    }),
-  );
-  const actor = await currentActor(running.url, cookie);
-  for (const [index, name] of ["North", "South"].entries()) {
-    const created = await post(
-      running.url,
-      "workspaces/create",
-      { actor, name, creation_id: crypto.randomUUID(), first_setup: !index },
-      cookie,
-    );
-    assert.equal(created.status, 200);
-  }
-  return { running, origin, instance_id, cookie, actor };
 }
 
 /** Reaches the instance through a connection that holds back the first session it issues. */
@@ -178,10 +178,10 @@ async function slowFirstExchange(target: string) {
   };
 }
 
-async function approve(context: BrowserContext, host: Host, started: Started) {
+async function approve(context: BrowserContext, started: Started) {
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
-  await page.goto(host.opened.at(-1)!);
+  await page.goto(opened().at(-1)!);
   const allow = page.getByRole("button", { name: "Allow" });
   const signIn = page.getByRole("button", { name: "Sign in", exact: true });
   await allow.or(signIn).waitFor();
@@ -193,6 +193,143 @@ async function approve(context: BrowserContext, host: Host, started: Started) {
   }
   await page.getByText(started.check, { exact: true }).waitFor();
   return { page, allow };
+}
+
+/** Sign the host in at `address` with a browser that approves. */
+async function connect(host: Host, browser: Browser, address: string, instance: string) {
+  await host.call("connect", { address });
+  const started = await host.call<Started>("begin", { instance });
+  const context = await browser.newContext();
+  const { page, allow } = await approve(context, started);
+  await allow.click();
+  await page.getByText("You’re signed in").waitFor();
+  assert.equal(await host.call("finish", { attempt: started.id }), "connected");
+  await context.close();
+}
+
+/**
+ * The app's own interface, talking to the real host as its webview does. Only
+ * the window is missing.
+ */
+async function openApp(context: BrowserContext, origin: string, host: () => Host) {
+  const commands: Record<string, string> = {
+    begin_sign_in: "begin",
+    cancel_sign_in: "cancel",
+    finish_sign_in: "finish",
+  };
+  await context.exposeFunction(
+    "askHost",
+    async (command: string, { id, ...args }: Record<string, unknown> = {}) => {
+      try {
+        const op = commands[command] ?? command;
+        return { value: await host().call(op, { ...args, attempt: id }) };
+      } catch (error) {
+        return { error: (error as Error).message };
+      }
+    },
+  );
+  await context.addInitScript(() => {
+    type Answer = { value?: unknown; error?: string };
+    type Ask = (command: string, args: unknown) => Promise<Answer>;
+    const invoke = async (command: string, args: unknown) => {
+      const answer = await (globalThis as unknown as { askHost: Ask }).askHost(command, args);
+      // Tauri rejects with the host's plain error code.
+      // oxlint-disable-next-line typescript/only-throw-error
+      if (answer.error) throw answer.error;
+      return answer.value;
+    };
+    Object.assign(globalThis, {
+      __SNOWBLOCKS_DESKTOP__: "macos",
+      __TAURI_INTERNALS__: { invoke },
+    });
+  });
+  const page = await context.newPage();
+  page.setDefaultTimeout(8000);
+  await page.goto(origin);
+  return page;
+}
+
+/** Only choosing Open leaves the app, and the person hears about it when nothing opens. */
+async function checkOpening(
+  first: Awaited<ReturnType<typeof instance>>,
+  browser: Browser,
+  host: () => Host,
+  relaunch: () => void,
+) {
+  const outside = await site();
+  const north = await first.enter("North");
+  const { block } = await added(await add(north, { ...crm, destination: outside.url }));
+  const context = await browser.newContext({
+    viewport: { width: 1200, height: 768 },
+    reducedMotion: "reduce",
+  });
+  const page = await openApp(context, first.origin, host);
+  const before = opened();
+  const heading = (name: string) => page.getByRole("heading", { name, exact: true }).waitFor();
+  await heading("Welcome back, " + username);
+  await page.getByRole("button", { name: /^CRM, opens .+ outside Snowblocks$/ }).click();
+  await heading("CRM");
+  const link = page.getByRole("link", { name: "Open CRM" });
+  const alert = page.getByRole("alert");
+
+  writeFileSync(noBrowser, "");
+  await link.press("Enter");
+  await alert.getByText(/Could not open your browser/).waitFor();
+  assert(await link.evaluate((el) => el === document.activeElement), "Trying again takes one key");
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await capture(page, "desktop-open-failed-" + colorScheme);
+  }
+  assert.deepEqual(opened(), before);
+  rmSync(noBrowser);
+  await link.press("Enter");
+  for (let i = 0; opened().length === before.length; i++) {
+    assert(i < 100, "The browser was never asked");
+    await delay(50);
+  }
+  await alert.waitFor({ state: "detached" });
+  assert.deepEqual(opened(), [...before, outside.url]);
+
+  // The app stays where it was, and a relaunch restores the place without opening it.
+  await heading("CRM");
+  assert.equal(context.pages().length, 1);
+  relaunch();
+  await page.reload();
+  await heading("CRM");
+  await page.getByRole("tab", { name: "CRM", selected: true }).waitFor();
+  // The host checks the address itself, whatever the page asks for.
+  for (const url of ["file:///etc/passwd", "javascript:alert(1)", "https://a:b@crm.example/"])
+    await assert.rejects(host().call("open_page", { url }), /blocked/);
+  assert.deepEqual(opened(), [...before, outside.url]);
+  const saved = await (await north.send("blocks", north.context)).json();
+  assert.deepEqual((saved as { blocks: unknown[] }).blocks, [block]);
+  await context.close();
+  outside.close();
+}
+
+/** Rename from this host and follow it to a browser. */
+async function checkRename(database: Postgres, browser: Browser) {
+  const host = new Host();
+  const connectDesktop = async ({ url, instance_id }: { url: string; instance_id: string }) => {
+    await connect(host, browser, url, instance_id);
+    return async (request: Request) => {
+      const reply = await host.call<Reply>("request", {
+        address: url,
+        method: request.method,
+        path: new URL(request.url).pathname,
+        body: await request.text(),
+      });
+      const headers = new Headers({ "content-type": reply.content_type ?? "" });
+      if (reply.request_id) headers.set("x-request-id", reply.request_id);
+      return new Response(reply.body, { status: reply.status, headers });
+    };
+  };
+  try {
+    const webPort = await freePort();
+    settle(await rename(database, browser, { connect: connectDesktop, webPort }));
+  } finally {
+    host.quit();
+  }
 }
 
 async function check(a: Postgres, b: Postgres) {
@@ -210,7 +347,7 @@ async function check(a: Postgres, b: Postgres) {
 
     // Declining and cancelling leave nothing behind, and a retry works.
     const declined = await host.call<Started>("begin", { instance: first.instance_id });
-    const refusal = await approve(context, host, declined);
+    const refusal = await approve(context, declined);
     await refusal.page.getByRole("button", { name: "Cancel" }).click();
     await refusal.page.getByText("Sign-in cancelled").waitFor();
     assert.equal(await host.call("finish", { attempt: declined.id }), "denied");
@@ -231,7 +368,7 @@ async function check(a: Postgres, b: Postgres) {
     try {
       await host.call("connect", { address: slow.address });
       const early = await host.call<Started>("begin", { instance: first.instance_id });
-      const abandoned = await approve(context, host, early);
+      const abandoned = await approve(context, early);
       await abandoned.allow.click();
       await Promise.race([
         slow.issued,
@@ -240,7 +377,7 @@ async function check(a: Postgres, b: Postgres) {
       const outcome = host.call("finish", { attempt: early.id });
       await host.call("cancel", { attempt: early.id });
       const retry = await host.call<Started>("begin", { instance: first.instance_id });
-      const approved = await approve(context, host, retry);
+      const approved = await approve(context, retry);
       await approved.allow.click();
       await approved.page.getByText("You’re signed in").waitFor();
       assert.equal(await host.call("finish", { attempt: retry.id }), "connected");
@@ -267,7 +404,7 @@ async function check(a: Postgres, b: Postgres) {
     }
 
     const started = await host.call<Started>("begin", { instance: first.instance_id });
-    const { page, allow } = await approve(context, host, started);
+    const { page, allow } = await approve(context, started);
     const callback = page.waitForRequest((request) => request.url().includes("/callback"));
     await allow.click();
     await page.getByText("You’re signed in").waitFor();
@@ -286,6 +423,16 @@ async function check(a: Postgres, b: Postgres) {
       "North",
       "South",
     ]);
+
+    await checkOpening(
+      first,
+      browser,
+      () => host,
+      () => {
+        host.quit();
+        host = new Host();
+      },
+    );
 
     // Another instance never receives this one's session.
     const second = await instance(b);
@@ -316,6 +463,9 @@ async function check(a: Postgres, b: Postgres) {
     assert.deepEqual(JSON.parse(stored), { address });
     const code = new URL((await callback).url()).searchParams.get("code")!;
     assert(!(host.output + first.running.logs()).includes(code));
+    await first.running.stop();
+    a.reset();
+    await checkRename(a, browser);
   } finally {
     host.quit();
     await browser.close();
@@ -358,6 +508,9 @@ function bundle(identifier: string) {
     CFBundleShortVersionString: "0.1.0",
   };
   const entries = Object.entries(keys).map(([k, v]) => `<key>${k}</key><string>${v}</string>`);
+  // Shows this app in light, whatever the system uses.
+  if (process.argv.includes("--light"))
+    entries.push("<key>NSRequiresAquaSystemAppearance</key><true/>");
   writeFileSync(
     path.join(root, "Contents/Info.plist"),
     `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>${entries.join("")}<key>NSHighResolutionCapable</key><true/></dict></plist>`,
@@ -366,16 +519,16 @@ function bundle(identifier: string) {
   return { root, program };
 }
 
+/**
+ * The real app on the same setup, for a person or a native UI driver. Everything
+ * it prints before "Ready" is stable, one `label  value` per line.
+ */
 async function trial(database: Postgres) {
   const identifier = "ai.artheon.snowblocks." + profile;
   const live = await instance(database);
+  const outside = await site();
   const native = bundle(identifier);
   const system = process.argv.includes("--system-browser");
-  const links = path.join(base, "links");
-  const program = path.join(base, "browser");
-  writeFileSync(links, "");
-  writeFileSync(program, `#!/bin/sh\nprintf '%s\\n' "$1" >> '${links}'\n`);
-  chmodSync(program, 0o700);
   const context = system
     ? undefined
     : await chromium.launchPersistentContext(path.join(base, "chromium"), {
@@ -391,19 +544,26 @@ async function trial(database: Postgres) {
   if (!system) env.SNOWBLOCKS_DESKTOP_BROWSER = program;
   let done = false;
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.once(signal, () => (done = true));
+  const { revision, modified, ...programs } = build({ app: "snowblocks-desktop" });
   console.log(
     [
       "",
       "Synthetic desktop trial",
+      `  Revision          ${revision}${modified ? " with local changes" : ""}`,
+      ...Object.entries(programs).map(([name, digest]) => `  ${name.padEnd(18)}${digest}`),
       `  Instance address  ${live.running.url}`,
       `  Instance ID       ${live.instance_id}`,
       `  Web client        ${live.origin}`,
       `  Username          ${username}`,
       `  Password          ${workspacePassword}`,
+      "  Teammates         cam edits North and South, bea views South, dev administers North",
+      `  Sample app        ${outside.url}`,
       `  Profile           ${identifier}`,
       `  App               ${native.root}`,
-      `  Server process    ${String([...servers][0]?.pid)}`,
+      ...(system ? [] : [`  Break browser     touch '${noBrowser}', and delete it to repair`]),
+      "Ready",
       "  Relaunch          close the window, then press Enter here (or send SIGUSR2)",
+      "  Restart server    type r, then press Enter (or send SIGUSR1)",
       "  Finish            Ctrl-C removes the profile, its credential and the test instance",
       "",
     ].join("\n"),
@@ -414,23 +574,37 @@ async function trial(database: Postgres) {
     child = spawn(native.program, [], { env, stdio: "inherit" });
     console.log(`Desktop app started, process ${String(child.pid)}`);
   };
+  let restart = false;
   open();
   process.on("SIGUSR2", open);
-  if (process.stdin.isTTY) process.stdin.on("data", open);
+  process.on("SIGUSR1", () => (restart = true));
+  if (process.stdin.isTTY)
+    process.stdin.on("data", (typed) => {
+      if (typed.toString().trim() === "r") restart = true;
+      else open();
+    });
+  let { running } = live;
   let seen = 0;
   try {
     while (!done) {
-      const opened = readFileSync(links, "utf8").split("\n").filter(Boolean);
-      for (const link of opened.slice(seen)) {
+      const links = opened();
+      for (const link of links.slice(seen)) {
+        console.log(`Browser page ${String(++seen)} opened`);
         const page = await context!.newPage();
         await page.goto(link).catch(() => console.log("The test browser could not open a link"));
       }
-      seen = opened.length;
+      if (restart) {
+        restart = false;
+        await running.stop();
+        running = await launch(database, running.port, undefined, live.webPort);
+        console.log("Server restarted");
+      }
       await delay(200);
     }
   } finally {
     if (child) await stop(child);
     await context?.close().catch(() => {});
+    outside.close();
     process.stdin.pause();
     spawnSync(register, ["-u", native.root]);
     cleanProfile(identifier);
@@ -450,7 +624,7 @@ try {
   }
 } finally {
   await Promise.all([...servers].map(stop));
-  await Promise.all(previews.map((server) => server.close()));
+  await stopPreviews();
   for (const database of [a, b]) {
     database.close();
     assert(!existsSync(database.socket));
@@ -461,5 +635,5 @@ try {
 console.log(
   app
     ? "Desktop trial data removed."
-    : "Desktop sign-in passed: decline, cancel, late reply, approval, relaunch, instance isolation, revocation and cleanup.",
+    : "Desktop checks passed: decline, cancel, late reply, approval, relaunch, opening a block, a failed launch, instance isolation, revocation, rename seen in a browser and cleanup.",
 );

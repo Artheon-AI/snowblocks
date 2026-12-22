@@ -64,6 +64,7 @@ pub fn run(config: &DesktopConfig) -> anyhow::Result<()> {
             commands::connect,
             commands::request,
             commands::open_instance,
+            commands::open_page,
             commands::begin_sign_in,
             commands::reopen_sign_in,
             commands::cancel_sign_in,

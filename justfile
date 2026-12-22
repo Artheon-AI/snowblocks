@@ -138,6 +138,10 @@ test-instance: build-rust test-launcher test-runner
 test-instance-browser: build-rust web-build test-launcher
     node apps/web/test/instance.mts --browser
 
+# Follow one rename to a second client, through a restart, and refuse an outsider. Prints one JSON report.
+test-rename: build-rust web-build
+    node apps/web/test/instance.mts --browser --only=rename
+
 # Exercise secure-cookie handling in Playwright WebKit on HTTP loopback.
 test-instance-webkit: build-rust web-build
     node apps/web/test/instance.mts --webkit

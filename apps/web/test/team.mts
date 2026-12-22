@@ -32,8 +32,8 @@ const fixture = (name: string) => readFileSync(`apps/server/tests/fixtures/${nam
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 /** Alex owns North and South. Bea, Cam, Dev and two accounts without access are seeded. */
-export async function seedTeam(database: Postgres, code: string) {
-  const running = await launch(database);
+export async function seedTeam(database: Postgres, code: string, webPort?: number) {
+  const running = await launch(database, 0, undefined, webPort);
   const { instance_id } = (await (await fetch(running.url + "/api/readiness")).json()) as {
     instance_id: string;
   };

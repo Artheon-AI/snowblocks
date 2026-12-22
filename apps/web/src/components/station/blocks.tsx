@@ -33,6 +33,7 @@ import {
 } from "react";
 
 import { privateRequest } from "@/components/account";
+import { OutsideLink } from "@/components/desktop/outside";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useDesktop } from "@/lib/desktop";
 import { cn } from "@/lib/utils";
@@ -378,15 +379,14 @@ export function BlockPage({
         <h2 className="type-title text-lg wrap-anywhere">{block.name}</h2>
         <p className="font-mono text-xs text-text-2 wrap-anywhere">{block.destination}</p>
       </div>
-      <a
+      <OutsideLink
+        key={block.destination}
         href={block.destination}
-        target="_blank"
-        rel="noopener noreferrer"
         className={cn(buttonVariants({ size: "lg" }), "max-w-full max-sm:h-11")}
       >
         <span className="truncate">Open {block.name}</span>
         <OpensOutside />
-      </a>
+      </OutsideLink>
       <p className="text-xs text-pretty text-text-2">
         Opens {desktop ? "in your browser" : "in a new tab"}, outside Snowblocks. Check the address
         and the account you use there.

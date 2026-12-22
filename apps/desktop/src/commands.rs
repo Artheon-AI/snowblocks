@@ -40,6 +40,11 @@ pub(crate) async fn open_instance(host: Shared<'_>) -> Result<(), HostError> {
 }
 
 #[tauri::command]
+pub(crate) async fn open_page(host: Shared<'_>, url: String) -> Result<(), HostError> {
+    host.open_page(&url).await
+}
+
+#[tauri::command]
 pub(crate) async fn begin_sign_in(
     host: Shared<'_>,
     instance: String,
@@ -48,8 +53,8 @@ pub(crate) async fn begin_sign_in(
 }
 
 #[tauri::command]
-pub(crate) fn reopen_sign_in(host: Shared<'_>, id: &str) -> Result<(), HostError> {
-    host.reopen_sign_in(id)
+pub(crate) async fn reopen_sign_in(host: Shared<'_>, id: String) -> Result<(), HostError> {
+    host.reopen_sign_in(&id).await
 }
 
 #[tauri::command]

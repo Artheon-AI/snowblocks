@@ -15,6 +15,7 @@ use thiserror::Error;
 use tracing::warn;
 
 use crate::address::{Address, authorize_page};
+use crate::config::is_external_page;
 use crate::credentials::{Credentials, Replaced};
 use crate::sign_in::{Attempt, Outcome, Started};
 
@@ -56,6 +57,8 @@ impl Serialize for HostError {
 pub struct Reply {
     pub status: u16,
     pub content_type: Option<String>,
+    /// Finds this request in the instance's log.
+    pub request_id: Option<String>,
     pub body: String,
 }
 
@@ -81,7 +84,7 @@ struct Inner {
     remote: Client,
     credentials: Credentials,
     file: PathBuf,
-    open: Box<Opener>,
+    open: Arc<Opener>,
     state: Mutex<State>,
 }
 
@@ -138,11 +141,12 @@ fn is_allowed_path(path: &str) -> bool {
 
 async fn read(mut response: Response) -> Result<Reply, HostError> {
     let status = response.status().as_u16();
-    let content_type = response
-        .headers()
-        .get(header::CONTENT_TYPE)
-        .and_then(|v| v.to_str().ok())
-        .map(ToOwned::to_owned);
+    let text = |name: &str| {
+        let value = response.headers().get(name)?;
+        value.to_str().ok().map(ToOwned::to_owned)
+    };
+    let content_type = text(header::CONTENT_TYPE.as_str());
+    let request_id = text("x-request-id");
     let mut body = Vec::new();
     while let Some(chunk) = response.chunk().await.map_err(|_| HostError::Unreachable)? {
         if body.len() + chunk.len() > MAX_BODY {
@@ -153,6 +157,7 @@ async fn read(mut response: Response) -> Result<Reply, HostError> {
     Ok(Reply {
         status,
         content_type,
+        request_id,
         body: String::from_utf8(body).map_err(|_| HostError::Unavailable)?,
     })
 }
@@ -186,7 +191,7 @@ impl Host {
             remote: client(false)?,
             credentials: Credentials::new(vault, service),
             file,
-            open: Box::new(open),
+            open: Arc::new(open),
             state: Mutex::new(state),
         })))
     }
@@ -373,7 +378,8 @@ impl Host {
             state.attempt = Some(attempt);
         }
         listener.run(self.clone(), address);
-        self.launch(&url)
+        self.launch(url)
+            .await
             .inspect_err(|_| self.cancel_sign_in(&started.id))?;
         Ok(started)
     }
@@ -403,11 +409,28 @@ impl Host {
             .ok_or(HostError::Blocked)
     }
 
-    fn launch(&self, url: &str) -> Result<(), HostError> {
-        (self.0.open)(url).map_err(|_| {
-            warn!("Could not open the system browser");
-            HostError::Browser
-        })
+    /// Waits for the system to report whether the browser took the page.
+    async fn launch(&self, url: String) -> Result<(), HostError> {
+        let open = self.0.open.clone();
+        let opened = tokio::task::spawn_blocking(move || open(&url)).await;
+        if matches!(opened, Ok(Ok(()))) {
+            return Ok(());
+        }
+        warn!("Could not open the system browser");
+        Err(HostError::Browser)
+    }
+
+    /// Open the page a person chose to leave for, such as the app behind a block.
+    ///
+    /// # Errors
+    /// Refuses anything but an ordinary web page, whatever was saved, and
+    /// fails if the system browser cannot open.
+    pub async fn open_page(&self, url: &str) -> Result<(), HostError> {
+        let page = tauri::Url::parse(url)
+            .ok()
+            .filter(is_external_page)
+            .ok_or(HostError::Blocked)?;
+        self.launch(page.into()).await
     }
 
     /// Show the connected instance in the system browser.
@@ -418,12 +441,12 @@ impl Host {
         let address = self.current()?;
         let mut page = self.sign_in_page(&address, None).await?;
         page.set_path("/");
-        self.launch(page.as_str())
+        self.launch(page.into()).await
     }
 
     /// # Errors
     /// Fails if this attempt has ended or the browser cannot open.
-    pub fn reopen_sign_in(&self, id: &str) -> Result<(), HostError> {
+    pub async fn reopen_sign_in(&self, id: &str) -> Result<(), HostError> {
         let url = self
             .state()
             .attempt
@@ -431,7 +454,7 @@ impl Host {
             .filter(|attempt| attempt.is(id))
             .map(|attempt| attempt.url().to_owned())
             .ok_or(HostError::Moved)?;
-        self.launch(&url)
+        self.launch(url).await
     }
 
     /// Dropping the attempt closes its listener. A session already saved for

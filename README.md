@@ -175,7 +175,7 @@ While the server is running, this prints `{"baseUrl":"http://127.0.0.1:3001","st
 
 If setup needs attention, check the PostgreSQL installation, socket and data directory, then restart the Rust server and select **Retry**. After a database restart the running server verifies the installation ID and migration history before accepting a new connection. Startup applies pending SQL and its history in one transaction. A failure rolls back the transaction and keeps setup closed until a successful restart. A newer database or changed migration history requires the matching application build. Preserve the data directory. To extend the schema, append a transactional SQL file under `apps/server/migrations` and register it in order in `apps/server/src/instance.rs`. Leave previously applied scripts unchanged.
 
-`just test-instance` runs the API checks against disposable clusters. It restarts one instance on another port, reuses its old address for a new installation, interrupts migrations with and without a synthetic account, races claims, checks isolated sessions, races administrator recovery with sign-in, checks that role changes and removals apply to one workspace from the next request, and checks that every list of blocks matches its position while writes overlap, abort, conflict or repeat, also after a removal. It first interrupts its own runner several times and checks that no database is left behind. The reset helper only accepts its own temporary instances. `just test-instance-browser` also drives the production web build in Chromium on `127.0.0.1` and `localhost` with independent databases, including keyboard retry and concurrent setup from two independent touch profiles at phone widths, manages a team in **Settings → Workspace** from desktop and phone widths, adds and opens blocks through lost replies and overlapping changes, and edits and removes them through conflicts, late replies, missed changes and lost access. Both commands manage their test data and ignore the normal database socket.
+`just test-instance` runs the API checks against disposable clusters. It restarts one instance on another port, reuses its old address for a new installation, interrupts migrations with and without a synthetic account, races claims, checks isolated sessions, races administrator recovery with sign-in, checks that role changes and removals apply to one workspace from the next request, and checks that every list of blocks matches its position while writes overlap, abort, conflict or repeat, also after a removal. It first interrupts its own runner several times and checks that no database is left behind. The reset helper only accepts its own temporary instances. `just test-instance-browser` also drives the production web build in Chromium on `127.0.0.1` and `localhost` with independent databases, including keyboard retry and concurrent setup from two independent touch profiles at phone widths, manages a team in **Settings → Workspace** from desktop and phone widths, adds and opens blocks through lost replies and overlapping changes, follows [one rename](#follow-one-rename) to another client, and edits and removes them through conflicts, late replies, missed changes and lost access. Both commands manage their test data and ignore the normal database socket.
 
 ### Launch the thin Tauri desktop app
 
@@ -191,7 +191,7 @@ Select **Sign in with your browser**. The system browser opens the instance's ow
 
 - The app keeps its session in the macOS Keychain or the Linux Secret Service, under the installation ID and address. Without protected storage it refuses to sign in. The webview never receives the credential.
 - The webview has no network access. The native host sends API requests only to the chosen instance and asks for its installation ID before attaching the session. A different installation at the same address receives nothing.
-- Links to other sites open in the system browser.
+- Links to other sites open in the system browser. The host accepts only ordinary web addresses, whatever was saved, and the page says so if the browser did not start.
 - Closing the window stops only the app. The server and browser client keep running. The window, tabs and theme return on the next launch.
 
 The approval follows [RFC 8252](https://www.rfc-editor.org/rfc/rfc8252) with PKCE. `GET /api/client-authorization` names the approval page. `POST /api/client-authorization/approve` issues a code to a signed-in browser. `POST /api/client-authorization/exchange` trades it for a session and rejects browser requests. A code works once, for one minute, for the client and port that asked.
@@ -211,11 +211,28 @@ just test-desktop
 just desktop-trial
 ```
 
-`just test-desktop` signs the native host in through Chromium against disposable instances and the real Keychain. It covers declining, cancelling, relaunch, a different instance and revocation. It needs the desktop prerequisites, PostgreSQL and Playwright Chromium.
+`just test-desktop` signs the native host in through Chromium against disposable instances and the real Keychain. It covers declining, cancelling, relaunch, a different instance and revocation. It also runs the app's interface against that host to open a block, with a browser that works and one that does not, and renames a block from the desktop session as in [Follow one rename](#follow-one-rename). It needs the desktop prerequisites, PostgreSQL and Playwright Chromium.
 
-`just desktop-trial` opens the real app in a separate profile with a claimed instance and two workspaces. It prints the address and synthetic credentials and opens approval pages in a disposable Chromium window. Install that browser first with `bun run --cwd apps/web playwright install chromium`. Pass `--system-browser` to use your default browser instead, then sign out there afterwards. Close the app and press Enter to relaunch it. Ctrl-C deletes that profile's Keychain items, settings and webview data and the test instance. Your usual app data stays untouched.
+`just desktop-trial` opens the real app in a separate profile on the same synthetic team as the automated checks. It prints the build, the address, synthetic credentials, a local sample app to use as a block, and a command that makes the browser fail. It opens approval pages in a disposable Chromium window. Install that browser first with `bun run --cwd apps/web playwright install chromium`. Pass `--system-browser` to use your default browser instead, then sign out there afterwards. Close the app and press Enter to relaunch it. Type `r` and Enter to restart the server at the same address. `--light` shows only this app in light. `--headless` hides the disposable browser. Ctrl-C deletes that profile's Keychain items, settings and webview data and the test instance. Your usual app data stays untouched.
 
 `SNOWBLOCKS_DESKTOP_PROFILE` (1 to 32 lowercase letters or digits) gives any launch its own settings, Keychain service and webview storage. On macOS this needs version 14 or later. The interface colours need the WebKit of Safari 18 or later. `SNOWBLOCKS_DESKTOP_BROWSER` names a program that receives browser links, and applies only with a profile.
+
+### Follow one rename
+
+```sh
+just test-rename
+```
+
+One person renames a block, a second sees it in a browser after a reload and again after the server restarts, and a third who works elsewhere is refused with the exact IDs. The other workspace stays as it was. The command then changes the expected address and who may enter the workspace, and passes only if the journey fails each time. It needs PostgreSQL and Playwright Chromium, starts everything it uses on free ports and removes it afterwards, also after Ctrl-C. `just test-instance-browser` includes it.
+
+The line starting with `{"check":"rename"` is the report, for scripts to read. The exit status is zero only if every run did what it should.
+
+- `outcome` is `passed` or `failed`.
+- `build` has the Git revision, whether the checkout was modified, and a digest of the server and web client that ran.
+- `requests` lists each request with its step, client (`owner`, `member` or `outsider`), operation, status, error code and `request_id`. Request IDs start again when the server restarts, so `server` counts its runs.
+- `failed` has the step, the kind of error, the line in [rename.mts](apps/web/test/rename.mts) and what the server logged about the last request.
+
+The report leaves out names, addresses, record IDs, tokens and cookies. Set `SNOWBLOCKS_SCREENSHOTS` to a directory to keep a picture of a failure as well.
 
 ### Choosing alternate ports (multiple checkouts or occupied ports)
 
@@ -268,6 +285,7 @@ just typecheck         # strict TypeScript across api-client, web, and scripts
 just test              # focused portable Rust (nextest + doctests), typecheck, and Vitest
 just test-instance     # live API, PostgreSQL and migration recovery
 just test-instance-browser  # same journey in the browser, requires Chromium
+just test-rename       # one rename across clients and a restart, requires Chromium
 just test-instance-webkit   # loopback cookie checks, requires Playwright WebKit
 just test-remote       # phone journey through an HTTPS proxy, requires Chromium
 just test-remote-webkit     # same journey in WebKit

@@ -12,6 +12,7 @@ import { webkit, chromium, type Browser, type BrowserContext, type Page } from "
 import { browserBlockEdits, browserBlockRecovery, checkBlockEdits } from "./block-edits.mts";
 import { browserBlocks, checkBlocks } from "./blocks.mts";
 import { browserFind } from "./find.mts";
+import { checkRename } from "./rename.mts";
 import { desktopStation, phoneStation } from "./station.mts";
 import { browserTeam, checkTeam, upgradeTeam } from "./team.mts";
 import {
@@ -23,10 +24,10 @@ import {
   launch,
   native,
   post,
-  previews,
   servers,
   sessionCookie,
   stop,
+  stopPreviews,
   webOrigin,
   workspacePassword,
   type Session,
@@ -1747,6 +1748,7 @@ const browserJourneys: Record<string, Journey> = {
   "blocks-browser": async (a, _, open) => browserBlocks(a, await open()),
   "block-edits-browser": async (a, _, open) => browserBlockEdits(a, await open()),
   "block-recovery-browser": async (a, _, open) => browserBlockRecovery(a, await open()),
+  rename: async (a, _, open) => checkRename(a, await open()),
   "find-browser": async (a, _, open) => browserFind(a, await open()),
 };
 const journeys: Record<string, Journey> = {
@@ -1823,7 +1825,7 @@ async function runJourney(name: string) {
   } finally {
     await Promise.all([...servers].map(stop));
     await browser?.close();
-    await Promise.all(previews.map((server) => server.close()));
+    await stopPreviews();
     cleanupDatabases();
   }
 }

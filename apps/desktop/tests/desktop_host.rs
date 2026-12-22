@@ -184,6 +184,7 @@ fn tauri_manifest_and_capabilities_stay_minimal_and_reuse_shared_web_build() {
             "allow-connect",
             "allow-request",
             "allow-open-instance",
+            "allow-open-page",
             "allow-begin-sign-in",
             "allow-reopen-sign-in",
             "allow-cancel-sign-in",
@@ -225,4 +226,18 @@ fn links_to_other_sites_open_in_the_browser_and_never_in_the_app() {
         assert_eq!(kept, stays, "{link}");
         assert_eq!(seen, if opened { vec![link] } else { vec![] }, "{link}");
     }
+}
+
+#[test]
+fn a_browser_that_starts_and_reports_failure_did_not_open_the_page() {
+    let open = |program| {
+        config_from(&[
+            ("SNOWBLOCKS_DESKTOP_PROFILE", "trial1"),
+            ("SNOWBLOCKS_DESKTOP_BROWSER", program),
+        ])
+        .expect("profile")
+        .open_page("http://127.0.0.1/")
+    };
+    assert!(open("true").is_ok());
+    assert!(open("false").is_err());
 }

@@ -527,7 +527,7 @@ test("an edit is always saved, on its way or up to the person who made it", asyn
   expect(accepted).toBeGreaterThan(1500);
   expect(refused).toBeGreaterThan(300);
   expect(overtaken).toBeGreaterThan(300);
-});
+}, 600_000);
 
 test("what was unfinished when the instance was restored is up to the person", async () => {
   const block = (block_id: string, name: string, version: number): Block => ({

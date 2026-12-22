@@ -18,6 +18,7 @@ import { ClaimForm } from "@/components/claim-form";
 import { onlyThisComputer } from "@/lib/address";
 import { readId, saveId } from "@/lib/browser-id";
 import { useDesktop } from "@/lib/desktop";
+import { forget } from "@/lib/kept";
 import { cookieHelp } from "@/lib/session-cookie";
 import { Button } from "@/components/ui/button";
 import { forgetWork } from "@/components/station/pending";
@@ -112,8 +113,11 @@ export function InstanceStatusScreen({
       if (!signal.aborted && result && "instance_id" in result) {
         confirmed.current ??= readId("localStorage", connectionKey) ?? null;
         if (!confirmed.current) confirmInstance(result.instance_id);
-        if (confirmed.current !== result.instance_id)
+        if (confirmed.current !== result.instance_id) {
+          const earlier = confirmed.current;
+          void forget((at) => at.instance_id === earlier);
           return { status: "replacement", instance_id: result.instance_id };
+        }
         const notice = expectedSession.current;
         expectedSession.current = undefined;
         if (notice && (result.status === "claimed" || result.status === "session_ended"))
@@ -127,10 +131,14 @@ export function InstanceStatusScreen({
   const ready = checking || query.isError ? null : query.data;
   // Who the instance says is here now. Nobody else's unfinished work stays.
   const known = !!ready && "instance_id" in ready;
+  const instance = known ? ready.instance_id : undefined;
   const account = known && "account_id" in ready ? ready.account_id : undefined;
   useEffect(() => {
     if (known) forgetWork(cache, ({ actor }) => actor.account_id !== account);
   }, [cache, known, account]);
+  useEffect(() => {
+    if (instance) void forget((at) => at.instance_id === instance && at.account_id !== account);
+  }, [instance, account]);
   const invalidDestination =
     destination &&
     ready &&
@@ -207,7 +215,15 @@ export function InstanceStatusScreen({
         refresh={reset}
         header={header}
         sessions={
-          <SessionSettings client={apiClient} actor={actor} changed={changed} refresh={reset} />
+          <SessionSettings
+            client={apiClient}
+            actor={actor}
+            changed={() => {
+              void forget((at) => at.account_id === actor.account_id);
+              changed();
+            }}
+            refresh={reset}
+          />
         }
       />
     );

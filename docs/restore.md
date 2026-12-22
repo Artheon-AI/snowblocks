@@ -26,4 +26,6 @@ Never copy single rows of `changes` between databases, write marks yourself or c
 
 An open page that has seen something the copy lacks changes to what is there now, and says that the workspace was restored. What someone was still saving stays with them, marked as not saved, and they decide whether to save it again. An operation that the copy holds is recognised when it is repeated, and is not done twice.
 
+A browser or desktop app that was closed may still have a copy of the list from before. It shows nothing of it until the instance confirms its history, and drops it when that fails.
+
 What was saved after the copy was made is gone. No page puts it back, because it may no longer fit what is there.

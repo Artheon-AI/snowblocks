@@ -173,9 +173,13 @@ const orders = <T,>(all: T[]): T[][] =>
  * a teammate edits the same blocks and answers come late, twice, in another
  * order or not at all.
  */
-export async function browserPending(database: Postgres, browser: Browser) {
+export async function browserPending(
+  database: Postgres,
+  browser: Browser,
+  part: "cases" | "orders",
+) {
   const read = reader(database);
-  const { running, instance_id } = await seedTeam(database, "pending-browser");
+  const { running, instance_id } = await seedTeam(database, `pending-${part}`);
   const origin = await webOrigin("127.0.0.1", running.url);
   const outside = await site();
   const owner = await signIn(running.url, instance_id, "alex");
@@ -244,11 +248,18 @@ export async function browserPending(database: Postgres, browser: Browser) {
    * renames it just after. The two changes, Dev's own and the reply to it reach
    * Dev in every order. Nothing Dev has seen ever goes back.
    */
-  async function deliveries(place: Place, workspace: string, layout: "page" | "home") {
+  async function deliveries(layout: "page" | "home", part: number) {
+    // The orders need the positions of a workspace for themselves.
+    const workspace = `Orders ${layout} ${String(part)}`;
+    database.sql(`WITH w AS (INSERT INTO workspaces (name, created_by, creation_id, first_setup)
+        SELECT '${workspace}', id, gen_random_uuid()::text, false FROM accounts WHERE username='dev'
+        RETURNING id, created_by)
+      INSERT INTO memberships (workspace_id, account_id, role)
+      SELECT id, created_by, 'owner' FROM w`);
+    const place = await (await signIn(running.url, instance_id, "dev")).enter(workspace);
     const start0 = await create("Start", place);
     const dev = await start(linkTo(place, start0.block_id), "Start", {
       workspace,
-      ...(place === south && { username: "alex" }),
     });
     const { page, net } = dev;
     await expect(await remove(place, start0), 200);
@@ -260,7 +271,7 @@ export async function browserPending(database: Postgres, browser: Browser) {
       ["ack", "remote", "remote", "mine", "mine", "later"],
       ["remote", "mine", "later", "ack", "mine"],
     ];
-    for (const order of runs) {
+    for (const order of runs.filter((_, i) => i % 2 === part)) {
       const block = await create("CRM", place, { destination: "https://old.example/" });
       const { block_id } = block;
       await dev.tile("CRM").press("Enter");
@@ -1206,19 +1217,13 @@ export async function browserPending(database: Postgres, browser: Browser) {
       throw new Error(`Case "${name}" failed`, { cause: error });
     }
   };
-  // The orders need the positions of a workspace for themselves.
-  for (const one of chosen({
-    "every order": async () => {
-      const [first, second] = await Promise.all([
-        deliveries(north, "North", "page"),
-        deliveries(south, "South", "home"),
-      ]);
-      await first.context.close();
-      return second;
-    },
-  }))
-    await run(one);
-  const waiting = chosen(cases);
+  const inOrders: typeof cases = {
+    "every order on a page, first half": () => deliveries("page", 0),
+    "every order on a page, second half": () => deliveries("page", 1),
+    "every order at home, first half": () => deliveries("home", 0),
+    "every order at home, second half": () => deliveries("home", 1),
+  };
+  const waiting = chosen(part === "orders" ? inOrders : cases);
   const lanes = Array.from({ length: 4 }, async () => {
     for (let next = waiting.shift(); next; next = waiting.shift()) await run(next);
   });
@@ -1226,10 +1231,10 @@ export async function browserPending(database: Postgres, browser: Browser) {
     o.status === "rejected" ? [o.reason as Error] : [],
   );
   if (failures.length) throw new AggregateError(failures);
-  for (const one of chosen(alone)) await run(one);
+  if (part === "cases") for (const one of chosen(alone)) await run(one);
   console.log(
     JSON.stringify({
-      check: "pending-browser",
+      check: `pending-${part}`,
       seconds: Math.round((performance.now() - started) / 1000),
     }),
   );

@@ -9,7 +9,14 @@ import { networkInterfaces, tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-import { chromium, webkit, type BrowserContext, type Locator, type Page } from "playwright";
+import {
+  chromium,
+  webkit,
+  type BrowserContext,
+  type Locator,
+  type Page,
+  type Request,
+} from "playwright";
 
 import {
   claim,
@@ -276,20 +283,31 @@ async function findBlock(page: Page, home: string) {
 /**
  * A rename from another client reaches the open page without a reload, and so
  * does the quiet answer when nothing happens. Returns the delays in milliseconds.
+ * With `kept`, this device opens the page with what it has and reads no list.
  */
-async function followLive(page: Page, host: Hosted, link: string) {
-  const reading = page.waitForResponse((response) => response.url().endsWith("/blocks"));
-  await page.goto(link);
-  const listed = await reading;
-  const { workspace } = listed.request().postDataJSON() as {
-    workspace: { workspace_id: string };
+async function followLive(page: Page, host: Hosted, link: string, kept: boolean) {
+  let lists = 0;
+  const count = (request: Request) => {
+    if (request.url().endsWith("/blocks")) lists++;
   };
+  page.on("request", count);
+  const asking = page.waitForRequest((request) => request.url().endsWith("/blocks/changes"));
+  await page.goto(link);
+  const { workspace } = (await asking).postDataJSON() as { workspace: { workspace_id: string } };
+  const listed = await page
+    .context()
+    .request.post(`${host.origin}/api/workspaces/${workspace.workspace_id}/blocks`, {
+      headers: { origin: host.origin },
+      data: { workspace, seen: [] },
+    });
   type Block = { block_id: string; version: number; name: string };
   type Point = { position: number; mark: string };
   const first = (await listed.json()) as Point & { blocks: Block[] };
   let block = first.blocks[0]!;
   let at: Point = first;
   await heading(page, block.name).waitFor();
+  if (kept) assert.equal(lists, 0, "The page read the list again");
+  page.off("request", count);
   let loads = 0;
   page.on("load", () => loads++);
   const delays: number[] = [];
@@ -542,10 +560,13 @@ try {
   const link = await findBlock(page, home);
 
   // The proxy in between may pass answers on at once, or hold them back until they end.
-  const shown = { streaming: await followLive(page, north, link), buffering: [] as number[] };
+  const shown = {
+    streaming: await followLive(page, north, link, false),
+    buffering: [] as number[],
+  };
   await proxy.close();
   proxy = await startHttpsProxy(routes, { port, buffers: true });
-  shown.buffering = await followLive(page, north, link);
+  shown.buffering = await followLive(page, north, link, true);
   await proxy.close();
   proxy = await startHttpsProxy(routes, { port });
   console.log(JSON.stringify({ check: "live-remote", engine: engine.name(), shown_ms: shown }));

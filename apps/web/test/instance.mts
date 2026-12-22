@@ -18,6 +18,13 @@ import { browserLive, checkLive } from "./live.mts";
 import { browserPending } from "./pending.mts";
 import { browserReconnect, browserRestarts, browserRestore, checkHistories } from "./recovery.mts";
 import { checkRename } from "./rename.mts";
+import {
+  browserKilled,
+  browserOpening,
+  browserReopen,
+  browserReopenRestored,
+  browserStores,
+} from "./reopen.mts";
 import { desktopStation, phoneStation } from "./station.mts";
 import { browserTeam, checkTeam, upgradeTeam } from "./team.mts";
 import {
@@ -1773,6 +1780,25 @@ type Journey = (a: Postgres, b: Postgres, open: Open) => Promise<void>;
 
 /** Independent journeys, slowest first. Each has its own process and an empty, running `a`. */
 const browserJourneys: Record<string, Journey> = {
+  "pending-browser": async (a, _, open) => browserPending(a, await open(), "cases"),
+  "live-browser": async (a, _, open) => browserLive(a, await open()),
+  "pending-orders": async (a, _, open) => browserPending(a, await open(), "orders"),
+  rename: async (a, _, open) => checkRename(a, await open()),
+  "reopen-browser": async (a, _, open) => browserReopen(a, await open()),
+  "stores-browser": async (a, _, open) => browserStores(a, await open()),
+  "opening-browser": async (a, _, open) => browserOpening(a, await open()),
+  "workspaces-320": async (a, _, open) => browserWorkspaces(a, await open(), 320),
+  "restarts-browser": async (a, _, open) => browserRestarts(a, await open()),
+  "arrange-browser": async (a, _, open) => browserArrange(a, await open()),
+  "find-browser": async (a, _, open) => browserFind(a, await open()),
+  "team-browser": async (a, _, open) => browserTeam(a, await open()),
+  "reopen-killed": (a) => browserKilled(a),
+  "block-recovery-browser": async (a, _, open) => browserBlockRecovery(a, await open()),
+  "workspaces-430": async (a, _, open) => browserWorkspaces(a, await open(), 430),
+  "blocks-browser": async (a, _, open) => browserBlocks(a, await open()),
+  "restore-browser": async (a, _, open) => browserRestore(a, await open()),
+  "reopen-restored": async (a, _, open) => browserReopenRestored(a, await open()),
+  "reconnect-browser": async (a, _, open) => browserReconnect(a, await open()),
   "sign-in-browser": async (a, _, open) => {
     const browser = await open();
     await checkBrowserApproval(a, browser);
@@ -1781,20 +1807,7 @@ const browserJourneys: Record<string, Journey> = {
     a.reset();
     await browserSessions(a, browser);
   },
-  "workspaces-320": async (a, _, open) => browserWorkspaces(a, await open(), 320),
-  "workspaces-430": async (a, _, open) => browserWorkspaces(a, await open(), 430),
-  "team-browser": async (a, _, open) => browserTeam(a, await open()),
-  "blocks-browser": async (a, _, open) => browserBlocks(a, await open()),
   "block-edits-browser": async (a, _, open) => browserBlockEdits(a, await open()),
-  "block-recovery-browser": async (a, _, open) => browserBlockRecovery(a, await open()),
-  "live-browser": async (a, _, open) => browserLive(a, await open()),
-  "pending-browser": async (a, _, open) => browserPending(a, await open()),
-  "restore-browser": async (a, _, open) => browserRestore(a, await open()),
-  "restarts-browser": async (a, _, open) => browserRestarts(a, await open()),
-  "reconnect-browser": async (a, _, open) => browserReconnect(a, await open()),
-  "arrange-browser": async (a, _, open) => browserArrange(a, await open()),
-  rename: async (a, _, open) => checkRename(a, await open()),
-  "find-browser": async (a, _, open) => browserFind(a, await open()),
 };
 const journeys: Record<string, Journey> = {
   ...(mode === "browser" ? browserJourneys : {}),
@@ -1913,7 +1926,7 @@ async function runAll() {
     }
   }
   // macOS allows 32 PostgreSQL servers at once by default. A journey uses one or two.
-  const lanes = Math.min(5, Math.max(2, Math.floor(availableParallelism() / 3)));
+  const lanes = Math.min(6, Math.max(2, Math.floor(availableParallelism() / 2.5)));
   await Promise.all(Array.from({ length: lanes }, next));
   assert(!failed.length, `Failed: ${failed.join(", ")}. Repeat one with --only=NAME.`);
 }
@@ -1922,6 +1935,6 @@ if (only) await runJourney(only);
 else {
   await runAll();
   console.log(
-    `Instance checks passed (${{ api: "API", browser: "API and Chromium, with finding blocks again", webkit: "API and WebKit" }[mode]}). Isolation, migration recovery, private setup, concurrent claims, sign-in, isolated revocation, administrator recovery, expiry, attempt limits, workspace retries, membership isolation, team roles and removal, retry-safe blocks in commit order, conflicting edits and removals, live changes, pending edits, restored histories, and cleanup verified.`,
+    `Instance checks passed (${{ api: "API", browser: "API and Chromium, with finding blocks again", webkit: "API and WebKit" }[mode]}). Isolation, migration recovery, private setup, concurrent claims, sign-in, isolated revocation, administrator recovery, expiry, attempt limits, workspace retries, membership isolation, team roles and removal, retry-safe blocks in commit order, conflicting edits and removals, live changes, pending edits, restored histories, reopening from what a device kept, and cleanup verified.`,
   );
 }

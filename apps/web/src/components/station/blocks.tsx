@@ -46,6 +46,7 @@ import { cn } from "@/lib/utils";
 import { FolderSubmenu, MenuSurface, MoveItems, type Arrange } from "./arrange";
 import { folderOf, shownLayout } from "./layout";
 import { newest, Struggling, useLive, type Snapshot } from "./live";
+import { useKeeping, type Reopened } from "./reopen";
 import { blockIn, type Place } from "./navigation";
 import {
   noWork,
@@ -102,11 +103,14 @@ export function useBlocks({
   client,
   actor,
   workspace,
+  device,
   ...access
 }: {
   client: SnowblocksApiClient;
   actor: components["schemas"]["AccountContext"];
   workspace: components["schemas"]["Workspace"];
+  /** What this device kept of the workspace, and may keep. */
+  device: RefObject<Reopened>;
   /** The session ended. */
   signedOut: () => void;
   /** This person's own access may have changed. */
@@ -141,6 +145,9 @@ export function useBlocks({
     gcTime: 0,
     networkMode: "always",
     refetchOnWindowFocus: true,
+    // The instance has just confirmed what it starts with, if it starts with anything.
+    initialData: () => device.current.first,
+    refetchOnMount: false,
     structuralSharing: newest,
     queryFn: async ({ signal }): Promise<Snapshot> => {
       const { seen, answered } = queue.asking();
@@ -162,6 +169,8 @@ export function useBlocks({
         answered(data);
       });
       if (data.restored) {
+        // No window may keep what is gone.
+        device.current.keeper?.renew();
         // So are names, roles and members. They are read elsewhere.
         recheck();
         void cache.invalidateQueries({ queryKey: ["members"] });
@@ -266,6 +275,7 @@ export function useBlocks({
     () => data && now && shownLayout(savedLayout(data, work), work.rail, now),
     [data, now, work],
   );
+  useKeeping(device, data, { membership_id, role });
   const { look } = queue;
   const onList = useEffectEvent(look);
   useLayoutEffect(() => {

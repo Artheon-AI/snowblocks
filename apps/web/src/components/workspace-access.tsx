@@ -8,6 +8,7 @@ import {
   useEffect,
   useRef,
   useState,
+  type ComponentProps,
   type ReactNode,
   type SubmitEvent,
 } from "react";
@@ -15,13 +16,26 @@ import {
 import { StatusPanel, WindowBar } from "@/components/status-panel";
 import { resume } from "@/components/station/navigation";
 import { forgetWork } from "@/components/station/pending";
+import { askAhead, resume as resumeList, type Reopened } from "@/components/station/reopen";
 import { privateRequest } from "@/components/account";
 import { TeamSettings } from "@/components/team-settings";
 import { readId, saveId } from "@/lib/browser-id";
+import { forget, lookUp } from "@/lib/kept";
 import { continueHere } from "@/lib/focus";
 import { Button } from "@/components/ui/button";
 
-const Station = lazy(() => import("@/components/station/station"));
+type StationModule = typeof import("@/components/station/station");
+let loaded: StationModule | undefined;
+const loadStation = async () => (loaded = await import("@/components/station/station"));
+const LazyStation = lazy(loadStation);
+/**
+ * `lazy` shows the fallback even for code that is already here, and React then leaves
+ * that on the screen for 300 ms.
+ */
+function Station(props: ComponentProps<StationModule["default"]>) {
+  const [Loaded] = useState(() => loaded?.default);
+  return Loaded ? <Loaded {...props} /> : <LazyStation {...props} />;
+}
 
 type Workspace = components["schemas"]["Workspace"];
 type Access = components["schemas"]["Directory"] & {
@@ -90,7 +104,7 @@ export function WorkspaceAccess({
   client,
   workspaceId,
   firstSetup,
-  refresh,
+  refresh: check,
   username,
   header,
   sessions,
@@ -99,6 +113,22 @@ export function WorkspaceAccess({
   const [creating, setCreating] = useState(false);
   const opened = useRef<string>(undefined);
   const cache = useQueryClient();
+  /** This device's copy of the workspace, looked up once for each time it is opened. */
+  const lookingUp = useRef<ReturnType<typeof lookUp>>(undefined);
+  const device = useRef<Reopened>({});
+  function forgetWorkspace() {
+    lookingUp.current = undefined;
+    device.current = {};
+    void forget((at) => at.account_id === actor.account_id && at.workspace_id === workspaceId);
+  }
+  /** The session ended, as the instance says. */
+  function refresh() {
+    device.current = {};
+    void forget((at) => at.account_id === actor.account_id);
+    check();
+  }
+  // It takes a while on a slow connection, and is needed whatever the answers are.
+  useEffect(() => void loadStation().catch(() => {}), []);
   const queryKey = ["workspaces", actor, workspaceId];
   const access = useQuery({
     queryKey,
@@ -112,28 +142,48 @@ export function WorkspaceAccess({
         ...privateRequest,
         signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
       };
+      const open = (membership_id: string) =>
+        client.POST("/api/workspaces/{workspace_id}/open", {
+          ...options,
+          params: { path: { workspace_id: workspaceId! } },
+          body: { actor, workspace_id: workspaceId!, membership_id },
+        });
+      const opening = !opened.current;
+      if (opening && workspaceId) lookingUp.current ??= lookUp(actor, workspaceId);
+      // While the memberships are read, ask about the one this device remembers.
+      const remembered = askAhead(lookingUp.current, opening, (kept) => {
+        const { membership_id } = kept;
+        const access = open(membership_id);
+        // Whoever waits for it hears of it. Nobody may.
+        access.catch(() => {});
+        const context = { actor, workspace_id: workspaceId!, membership_id };
+        const { signal } = options;
+        return { access, list: resumeList({ client, cache, signal }, context, kept) };
+      });
       const { data, response } = await client.POST("/api/workspaces", { ...options, body: actor });
       if (response.status === 401 && !signal.aborted) refresh();
       if (!data) throw new Error("Cannot verify memberships");
       const { can_create, workspaces } = data;
       if (workspaceId === undefined) return { can_create, workspaces };
       const found = workspaces.find((w) => w.workspace_id === workspaceId);
-      const denied = (others: Workspace[]): Access => ({
-        can_create,
-        workspaces: others,
-        denied: opened.current ? "ended" : "unavailable",
-      });
+      const denied = (others: Workspace[]): Access => {
+        forgetWorkspace();
+        return {
+          can_create,
+          workspaces: others,
+          denied: opened.current ? "ended" : "unavailable",
+        };
+      };
       // This page keeps the membership it opened with. Rejoining starts another
       // one, which the person opens themselves.
       if (!found || (opened.current && opened.current !== found.membership_id))
         return denied(workspaces);
       const { membership_id } = found;
-      const destination = { workspace_id: workspaceId };
-      const result = await client.POST("/api/workspaces/{workspace_id}/open", {
-        ...options,
-        params: { path: destination },
-        body: { actor, ...destination, membership_id },
-      });
+      // Whoever gets a permit to keep anything asks for access after that.
+      const { kept, keeper, asked } = await remembered();
+      if (kept && kept.membership_id !== membership_id) keeper?.renew();
+      const ahead = kept?.membership_id === membership_id ? asked : undefined;
+      const result = await (ahead?.access ?? open(membership_id));
       if (result.response.status === 401 && !signal.aborted) refresh();
       if (result.response.status === 403) return denied(workspaces.filter((w) => w !== found));
       const current = result.data;
@@ -143,6 +193,14 @@ export function WorkspaceAccess({
         current.membership_id !== membership_id
       )
         throw new Error("Cannot verify workspace");
+      const list = await ahead?.list();
+      signal.throwIfAborted();
+      if (list === "outdated") keeper?.renew();
+      else if (list) {
+        list.accept();
+        device.current.first = list.first;
+      }
+      device.current.keeper = keeper;
       opened.current = membership_id;
       return { can_create, workspaces, current };
     },
@@ -156,8 +214,22 @@ export function WorkspaceAccess({
         (ended) => !memberships.some((w) => w.membership_id === ended.membership_id),
       );
   }, [cache, memberships]);
+  const { account_id } = actor;
+  useEffect(() => {
+    if (memberships)
+      void forget(
+        (at, membership_id) =>
+          at.account_id === account_id &&
+          !memberships.some(
+            (w) =>
+              w.workspace_id === at.workspace_id &&
+              (!membership_id || w.membership_id === membership_id),
+          ),
+      );
+  }, [account_id, memberships]);
   /** The instance refused this membership. That is final, whatever the next check can reach. */
   function lose() {
+    forgetWorkspace();
     cache.setQueryData<Access>(
       queryKey,
       (known) =>
@@ -209,7 +281,7 @@ export function WorkspaceAccess({
             <p role="alert" className="text-text-2">
               Could not check workspace access. Check your connection and try again.
             </p>
-            <Button className="max-sm:h-11" onClick={refresh}>
+            <Button className="max-sm:h-11" onClick={check}>
               Retry
             </Button>
           </div>
@@ -244,6 +316,7 @@ export function WorkspaceAccess({
       >
         <Station
           {...{ client, actor, username, current, workspaces, sessions, enter, lastKey }}
+          device={device}
           signedOut={refresh}
           denied={lose}
           unchecked={access.isError}
@@ -251,7 +324,11 @@ export function WorkspaceAccess({
             if (access.isError) void access.refetch();
           }}
           canCreate={can_create}
-          create={() => setCreating(true)}
+          create={() => {
+            // The page knows more by now, and reads it again when it is back.
+            device.current.first = undefined;
+            setCreating(true);
+          }}
           refresh={() => void access.refetch()}
           team={
             <TeamSettings
@@ -283,7 +360,7 @@ export function WorkspaceAccess({
         client={client}
         firstSetup={setup}
         enter={enter}
-        refresh={refresh}
+        refresh={check}
         cancel={() => setCreating(false)}
       />,
     );

@@ -1,7 +1,14 @@
 import { Dialog } from "@base-ui/react/dialog";
 import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
 import { Menu, Search } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 
 import { cn } from "@/lib/utils";
 import WorkspaceSwitcher from "@/components/workspace-switcher";
@@ -15,6 +22,7 @@ import { AddBlock } from "./add-block";
 import { arrangeWith, FolderSettings, foldersIn, ResetRail, type Arrange } from "./arrange";
 import { BlockPage, Centred, useBlocks, useHeldFocus } from "./blocks";
 import { inForm, type Block, type Edit } from "./pending";
+import type { Reopened } from "./reopen";
 import { EditBlock } from "./edit-block";
 import { RemoveBlock } from "./remove-block";
 import { SearchWindow, SettingsWindow, type Scope } from "./windows";
@@ -26,6 +34,7 @@ import { HomePage, HelpPage, PageList, ResizeHandle } from "./pages";
 
 type Props = Parameters<typeof WorkspaceSwitcher>[0] & {
   client: SnowblocksApiClient;
+  device: RefObject<Reopened>;
   signedOut: () => void;
   actor: components["schemas"]["AccountContext"];
   username: string;
@@ -41,6 +50,7 @@ type Props = Parameters<typeof WorkspaceSwitcher>[0] & {
 };
 export default function Station({
   client,
+  device,
   signedOut,
   lastKey,
   actor,
@@ -59,7 +69,7 @@ export default function Station({
   );
   const recheck = switcher.refresh;
   const list = useBlocks({
-    ...{ client, actor, workspace: current },
+    ...{ client, actor, workspace: current, device },
     ...{ signedOut, recheck, denied, reached },
   });
   const nav = useNavigation(actor, current.workspace_id, list);

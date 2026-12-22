@@ -558,8 +558,11 @@ export async function browserArrange(database: Postgres, browser: Browser) {
       await delay(100);
       await item("Reset your rail…").press("Enter");
       await delay(100);
+      const saved = page.waitForResponse(/\/layout$/);
       await question.getByRole("button", { name: "Reset" }).press("Enter");
       await bea.shows("A B C D");
+      // The page shows it at once. A reload before it is sent would lose it.
+      assert.equal((await saved).status(), 200);
       await page.reload();
       await bea.shows("A B C D");
       return bea;

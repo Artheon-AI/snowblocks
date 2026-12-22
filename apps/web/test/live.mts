@@ -5,7 +5,7 @@ import { connect } from "node:net";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-import type { Browser, Locator } from "playwright";
+import type { Browser, Locator, Request } from "playwright";
 
 import { edit, remove, watchRail } from "./block-edits.mts";
 import {
@@ -435,11 +435,34 @@ export async function browserLive(database: Postgres, browser: Browser) {
       if (isList(request)) requests.list++;
       if (isFeed(request)) requests.feed.push(performance.now());
     });
+    let open: Request | undefined;
+    page.on("request", (request) => {
+      if (isFeed(request)) open = request;
+    });
+    for (const end of ["requestfinished", "requestfailed"] as const)
+      page.on(end as "requestfinished", (request) => {
+        if (request === open) open = undefined;
+      });
     return {
       ...visitor,
       requests,
       /** Wait until the page asks for changes, so that it has its list. */
       following: () => page.waitForRequest(isFeed),
+      /**
+       * Change something, until the page has heard of it and its next request waits for
+       * more. Right after a new list it asks once without waiting, and then pauses.
+       */
+      waiting: async (change: () => Promise<unknown>) => {
+        const before = open;
+        await change();
+        for (let quiet = 0, last = before; quiet < 150; quiet += 10) {
+          const now = open;
+          const waits = now && (now.postDataJSON() as { wait: boolean }).wait;
+          if (!waits || now === before || now !== last) quiet = 0;
+          last = now;
+          await page.waitForTimeout(10);
+        }
+      },
       focused: (what: Locator) => what.and(page.locator(":focus")).waitFor(),
     };
   }
@@ -546,59 +569,6 @@ export async function browserLive(database: Postgres, browser: Browser) {
         block.block_id,
       );
       assert.equal(cam.requests.list, 0, "The page read its list again");
-      return cam;
-    },
-
-    // Whatever the page cannot account for leads to one new list, never to a guess.
-    "a gap": async () => {
-      const block = await create("Ledger");
-      const cam = await start(block);
-      const { page } = cam;
-      const forge = async (change: (reply: Batch) => object, status = 200) => {
-        await page.route(
-          "**/blocks/changes",
-          async (route) => {
-            const response = await route.fetch();
-            await route.fulfill({ status, json: change((await response.json()) as Batch) });
-          },
-          { times: 1 },
-        );
-        // The request already waiting was sent before the forgery was in place.
-        await rename(block.block_id, "Ledger");
-        await cam.following();
-        cam.requests.list = 0;
-      };
-      const settled = async (name: string, shown: () => Promise<string[]>) => {
-        await promptly(cam.heading(name), "Recovery");
-        await page.waitForTimeout(150);
-        assert.equal(cam.requests.list, 1, `${name} took ${String(cam.requests.list)} lists`);
-        assert(!(await shown()).includes("Guessed"), "The page showed a change it could not place");
-      };
-      const guess = (reply: Batch, by: number) => ({
-        role: reply.role,
-        after: reply.after + by,
-        position: reply.position + by,
-        changes: reply.changes.map((c) => ({
-          ...c,
-          position: c.position + by,
-          block: { ...("block" in c ? c.block : block), name: "Guessed", version: 1e6 },
-        })),
-      });
-      await forge((reply) => guess(reply, 5));
-      let shown = await watchRail(page);
-      await rename(block.block_id, "Ledger two");
-      await settled("Ledger two", shown);
-      await forge((reply) => ({
-        ...guess(reply, 0),
-        changes: guess(reply, 0).changes.concat(guess(reply, 0).changes),
-      }));
-      shown = await watchRail(page);
-      await rename(block.block_id, "Ledger three");
-      await settled("Ledger three", shown);
-      await forge(() => ({ error: "history_unavailable" }), 409);
-      shown = await watchRail(page);
-      await rename(block.block_id, "Ledger four");
-      await settled("Ledger four", shown);
       return cam;
     },
 
@@ -824,8 +794,9 @@ export async function browserLive(database: Postgres, browser: Browser) {
         },
         { times: 1 },
       );
+      const following = cam.following();
       await rename(block.block_id, "Northern lights");
-      await cam.following();
+      await following;
       await rename(block.block_id, "Northern star");
       await answered;
       await page.evaluate((to) => {
@@ -914,6 +885,60 @@ export async function browserLive(database: Postgres, browser: Browser) {
   };
   /** These end Cam's access or change the history everyone reads, so each runs alone. */
   const alone: typeof cases = {
+    // Nobody else changes anything meanwhile, or the forged answer would be theirs.
+    // Whatever the page cannot account for leads to one new list, never to a guess.
+    "a gap": async () => {
+      const block = await create("Ledger");
+      const cam = await start(block);
+      const { page } = cam;
+      const forge = async (change: (reply: Batch) => object, status = 200) => {
+        await cam.waiting(() => rename(block.block_id, "Ledger"));
+        await page.route(
+          "**/blocks/changes",
+          async (route) => {
+            const response = await route.fetch();
+            await route.fulfill({ status, json: change((await response.json()) as Batch) });
+          },
+          { times: 1 },
+        );
+        // The request already waiting was sent before the forgery was in place.
+        await cam.waiting(() => rename(block.block_id, "Ledger"));
+        cam.requests.list = 0;
+      };
+      const settled = async (name: string, shown: () => Promise<string[]>) => {
+        await promptly(cam.heading(name), "Recovery");
+        await page.waitForTimeout(150);
+        assert.equal(cam.requests.list, 1, `${name} took ${String(cam.requests.list)} lists`);
+        assert(!(await shown()).includes("Guessed"), "The page showed a change it could not place");
+      };
+      const guess = (reply: Batch, by: number) => ({
+        role: reply.role,
+        after: reply.after + by,
+        position: reply.position + by,
+        changes: reply.changes.map((c) => ({
+          ...c,
+          position: c.position + by,
+          block: { ...("block" in c ? c.block : block), name: "Guessed", version: 1e6 },
+        })),
+      });
+      await forge((reply) => guess(reply, 5));
+      let shown = await watchRail(page);
+      await rename(block.block_id, "Ledger two");
+      await settled("Ledger two", shown);
+      await forge((reply) => ({
+        ...guess(reply, 0),
+        changes: guess(reply, 0).changes.concat(guess(reply, 0).changes),
+      }));
+      shown = await watchRail(page);
+      await rename(block.block_id, "Ledger three");
+      await settled("Ledger three", shown);
+      await forge(() => ({ error: "history_unavailable" }), 409);
+      shown = await watchRail(page);
+      await rename(block.block_id, "Ledger four");
+      await settled("Ledger four", shown);
+      return cam;
+    },
+
     // The instance is restored from a backup that is older than what this page did. What
     // it was told since is no longer so, for the block it renamed and the one it removed.
     "an earlier backup": async () => {

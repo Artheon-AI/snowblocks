@@ -168,6 +168,21 @@ export function confirm(work: Work, change: Change, position: number): Work {
   };
 }
 
+/**
+ * What a page relies on once an answer proved everything it was asked with. What is
+ * further on, or was told meanwhile, stays beside it.
+ */
+const proven = (seen: Point[], asked: Point[], { position, mark }: Point) => [
+  ...seen.filter((p) => p.position > position || !asked.includes(p)),
+  { position, mark },
+];
+
+/** Go on with this work from a list that was resumed with `changes`, before a page shows it. */
+export function resumed(work: Work, asked: Point[], answer: Point & { changes: Change[] }): Work {
+  const next = answer.changes.reduce((all, c) => confirm(all, c, answer.position), work);
+  return { ...next, seen: proven(next.seen, asked, answer) };
+}
+
 const without = <T extends object>(values: T, fields: string[]) =>
   Object.fromEntries(Object.entries(values).filter(([f]) => !fields.includes(f))) as T;
 
@@ -393,7 +408,7 @@ export function workQueue({ work, update, snapshot, send, arrange, reread }: Pag
     /**
      * Call before asking what is saved, and `answered` once a list or changes arrived.
      * The answer is in one history with everything named in `seen`, and stands for all of
-     * it up to there. What is further on, or was told meanwhile, stays beside it.
+     * it up to there, see `proven`.
      *
      * Or the instance has another history, as after a restored backup. Then nothing the
      * page was told holds, and the new list is on screen by now. The instance decides
@@ -416,10 +431,10 @@ export function workQueue({ work, update, snapshot, send, arrange, reread }: Pag
           });
         if (!restored)
           return update((all) => {
-            const left = all.seen.filter((p) => p.position > position || !seen.includes(p));
+            const now = proven(all.seen, seen, point);
             // Nothing happened, so nothing is drawn again.
-            if (!left.length && all.seen.length === 1 && all.seen[0]!.mark === mark) return all;
-            return { ...all, seen: [...left, point] };
+            if (now.length === 1 && all.seen.length === 1 && all.seen[0]!.mark === mark) return all;
+            return { ...all, seen: now };
           });
         const lose = <E extends Queued>(all: E[]) =>
           all.map((e) => (e.state === "refused" ? e : { ...e, lost: true }));

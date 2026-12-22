@@ -395,7 +395,7 @@ export async function browserRestore(database: Postgres, browser: Browser) {
 }
 
 /** Alex owns it. Dev, Bea and Cam are Admins, so that each case has a person to itself. */
-async function workspaces(database: Postgres, browser: Browser, code: string) {
+export async function workspaces(database: Postgres, browser: Browser, code: string) {
   const { running, instance_id } = await seedTeam(database, code);
   const origin = await webOrigin("127.0.0.1", running.url);
   const owner = await signIn(running.url, instance_id, "alex");
@@ -463,13 +463,16 @@ async function workspaces(database: Postgres, browser: Browser, code: string) {
   }
   return { running, world, start };
 }
-const railOf = (page: Page) =>
+export const railOf = (page: Page) =>
   page
     .locator("nav [data-drag]")
     .evaluateAll((all) =>
       all.map((at) => at.getAttribute("aria-label")!.replace(/, opens .*$/, "")),
     );
-async function leave({ page, context }: Pick<Visitor, "page" | "context">) {
+export async function leave({
+  page,
+  context,
+}: Pick<Visitor, "page"> & { context: { close(): Promise<void> } }) {
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await context.close();
 }
@@ -710,6 +713,15 @@ export async function browserReconnect(database: Postgres, browser: Browser) {
       return dev;
     },
   };
+  await inLanes(cases, async (one) => leave(await one()));
+  await running.stop();
+}
+
+/** Run independent cases side by side. `SNOWBLOCKS_CASE` picks some by name. */
+export async function inLanes<Case>(
+  cases: Record<string, Case>,
+  run: (one: Case) => Promise<void>,
+) {
   const waiting = Object.entries(cases).filter(([name]) =>
     name.includes(process.env.SNOWBLOCKS_CASE ?? ""),
   );
@@ -717,7 +729,7 @@ export async function browserReconnect(database: Postgres, browser: Browser) {
     for (let next = waiting.shift(); next; next = waiting.shift()) {
       const [name, one] = next;
       try {
-        await leave(await one());
+        await run(one);
       } catch (cause) {
         throw new Error(`Case "${name}" failed`, { cause });
       }
@@ -727,5 +739,4 @@ export async function browserReconnect(database: Postgres, browser: Browser) {
     o.status === "rejected" ? [o.reason as Error] : [],
   );
   if (failures.length) throw new AggregateError(failures);
-  await running.stop();
 }

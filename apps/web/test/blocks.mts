@@ -568,7 +568,7 @@ export async function browserBlocks(database: Postgres, browser: Browser) {
   // Wrong details are explained beside their field and keep everything typed.
   await addButton.press("Enter");
   await dialog.waitFor();
-  assert(await name.evaluate((el) => el === document.activeElement));
+  await name.and(page.locator(":focus")).waitFor();
   await capture(page, "block-add");
   await web.fill(outside.url);
   await web.press("Enter");

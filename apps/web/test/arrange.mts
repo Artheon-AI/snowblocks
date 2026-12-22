@@ -275,17 +275,142 @@ export async function browserArrange(database: Postgres, browser: Browser) {
       await two.choose(two.tile("C"), "Move to", "Move to the bottom");
       await two.shows("D B A C");
       // One hears of it before its own request arrives, and that changes nothing any more.
+      // It says which of the two was kept, and why.
       await one.shows("D B A C");
       assert.equal(await late.answer(), 409);
       await delay(200);
-      for (const device of [one, two]) {
-        await device.shows("D B A C");
-        assert.equal(await device.notice.count(), 0, "Cam disagrees with Cam");
-      }
+      for (const device of [one, two]) await device.shows("D B A C");
+      await one.notice.getByText("You changed the same thing on another device").waitFor();
+      assert.equal(await two.notice.count(), 0, "The change that was kept was refused as well");
       await alex.shows("A B C D");
       await two.context.close();
       await alex.context.close();
       return one;
+    },
+    // One arranges while the other does something to the same folder, or to all of it.
+    "the same folder on two devices": async () => {
+      const w = await world("Same", "A", "B", "C", "D");
+      const [one, two] = [await start(w), await start(w)];
+      await one.choose(one.tile("D"), "Move to", "Create a folder");
+      await one.shows("A B C [New folder: D]");
+      await two.shows("A B C [New folder+1]");
+      await two.folder("New folder").press("Enter");
+      await two.shows("A B C [New folder: D]");
+      // What it is called and where it is are two things, and both are kept.
+      const hold = () => [one, two].forEach((device) => device.net.hold("layout"));
+      hold();
+      await one.choose(one.folder("New folder"), "Folder settings");
+      await one.page.getByLabel("Folder name").fill("Sales");
+      await one.page.getByLabel("Folder name").press("Enter");
+      await one.shows("A B C [Sales: D]");
+      await two.choose(two.folder("New folder"), "Move to", "Move to the top");
+      await two.shows("[New folder: D] A B C");
+      const [named, put] = [
+        await one.net.edit(false, "layout"),
+        await two.net.edit(false, "layout"),
+      ];
+      assert.equal(await named.answer(), 200);
+      assert.equal(await put.answer(), 409);
+      await two.net.open("layout");
+      for (const device of [one, two]) await device.shows("[Sales: D] A B C");
+      await one.net.open("layout");
+      // The folder that a block goes into is gone.
+      one.net.hold("layout");
+      await one.choose(one.tile("A"), "Move to", "Sales");
+      await one.shows("[Sales: D A] B C");
+      const into = await one.net.edit(false, "layout");
+      await two.choose(two.folder("Sales"), "Remove the folder");
+      for (const device of [one, two]) await device.shows("D A B C");
+      await into.answer();
+      await one.notice.getByText("Something it needs was removed meanwhile.").waitFor();
+      await capture(one.page, "layout-target-gone");
+      await one.notice.getByRole("button", { name: "Dismiss" }).press("Enter");
+      await one.notice.waitFor({ state: "detached" });
+      // Dev confirmed that everything goes back. One move meanwhile does not undo that.
+      await one.net.open("layout");
+      one.net.hold("layout");
+      await delay(100);
+      await one.choose(one.tile("B"), "Reset your rail…");
+      const question = one.page.getByRole("alertdialog", { name: "Reset your rail?" });
+      await question.getByRole("button", { name: "Reset" }).press("Enter");
+      await one.shows("A B C D");
+      const reset = await one.net.edit(false, "layout");
+      // It is about no tile in particular, so the page itself says that it is not saved yet.
+      const saving = one.page.locator("[data-notices]").getByText("Saving your rail…");
+      await saving.waitFor();
+      for (const [width, colorScheme] of [
+        [430, "light"],
+        [320, "dark"],
+        [1200, "dark"],
+        [1200, "light"],
+      ] as const) {
+        await one.page.setViewportSize({ width, height: 768 });
+        await one.page.emulateMedia({ colorScheme });
+        await fits(one.page);
+        await capture(one.page, `layout-resetting-${String(width)}-${colorScheme}`);
+      }
+      await two.choose(two.tile("C"), "Move to", "Move to the top");
+      await two.shows("C D A B");
+      await delay(300);
+      assert.equal(await reset.answer(), 409);
+      await one.net.open("layout");
+      for (const device of [one, two]) await device.shows("A B C D");
+      await saving.waitFor({ state: "detached" });
+      assert.equal(await one.notice.count(), 0);
+      await two.context.close();
+      return one;
+    },
+    // Names of folders that differ only where a narrow menu would cut them off.
+    "folders with long names": async () => {
+      const w = await world("Names", "A", "B", "C");
+      const place = await (await signIn(running.url, instance_id, "cam")).enter(w.name);
+      const called = ["North", "South"].map(
+        (end) => "Accounts of the region ".repeat(4).slice(0, 75) + end,
+      );
+      const entries = called.map((name, i) => ({
+        folder: {
+          ...{ folder_id: crypto.randomUUID(), name, paint: null },
+          blocks: [w.here["AB"[i]!]!.block_id],
+        },
+      }));
+      const body = { workspace: place.context, operation_id: crypto.randomUUID(), version: 0 };
+      await expect(await place.send("layout", { ...body, layout: { entries, changed: {} } }), 200);
+      let last: Device | undefined;
+      for (const [width, dark] of [
+        [320, true],
+        [430, false],
+      ] as const) {
+        await last?.context.close();
+        const cam = (last = await start(w, {
+          viewport: { width, height: 700 },
+          dark,
+          at: w.here["C"]!.block_id,
+        }));
+        const { page, item } = cam;
+        await cam.button("Move").tap();
+        for (const name of called) {
+          const one = page.getByRole("menuitem", { name, exact: true });
+          await one.waitFor();
+          await delay(200);
+          const cut = await one.evaluate((at) =>
+            [at, ...Array.from(at.querySelectorAll("*"))].some(
+              (e) => e instanceof HTMLElement && e.scrollWidth > e.clientWidth && e.clientWidth > 0,
+            ),
+          );
+          assert(!cut, `The name is cut off at ${String(width)}`);
+          assert((await one.boundingBox())!.height >= 44, "Too small to tap");
+        }
+        await fits(page);
+        await capture(page, `menu-long-names-${String(width)}`);
+        if (width === 430) await item(called[1]!).tap();
+      }
+      await last!.menu();
+      const folders = last!.page
+        .locator("nav [data-drag][aria-expanded]")
+        .filter({ visible: true });
+      await last!.page.waitForFunction(() => document.querySelectorAll("nav [data-folder]").length);
+      assert.match((await folders.last().getAttribute("aria-label"))!, /South/);
+      return last!;
     },
     "a drag": async () => {
       const w = await world("Drag", "A", "B", "C", "D", "E");
@@ -352,6 +477,18 @@ export async function browserArrange(database: Postgres, browser: Browser) {
       await cam.shows("D C B [New folder+2]");
       await drag(cam, cam.tile("D"), cam.folder("New folder"), 0.5);
       await cam.shows("C B [New folder: A E D]");
+      // The folder closes under what is being dragged, so nobody sees any more what moves.
+      await delay(200);
+      sent = 0;
+      await carry(cam, cam.tile("E"), cam.tile("C"), 0.1);
+      await cam.folder("New folder").press("Enter");
+      await cam.shows("C B [New folder+3]");
+      await ghost.waitFor({ state: "detached" });
+      assert.equal(await page.locator(".rail-line, .rail-dragging").count(), 0);
+      await page.mouse.up();
+      await delay(200);
+      await cam.shows("C B [New folder+3]");
+      assert.equal(sent, 0, "Something was moved that nobody saw");
       return cam;
     },
     "a drag that comes to nothing": async () => {
@@ -459,6 +596,12 @@ export async function browserArrange(database: Postgres, browser: Browser) {
       const bea = await start(w, { username: "bea" });
       const { page, item } = bea;
       await bea.shows("A B C D");
+      /** What a screen reader is told, also while a menu hides the rest of the page from it. */
+      const says = async (words: string) => {
+        const said = page.locator('[aria-live="polite"]').filter({ hasText: words });
+        await said.waitFor({ state: "attached" });
+        assert.equal(await said.locator("xpath=ancestor-or-self::*[@aria-hidden]").count(), 0);
+      };
       await bea.tile("C").focus();
       await bea.tile("C").press("Shift+F10");
       await item("Move to").waitFor();
@@ -471,6 +614,7 @@ export async function browserArrange(database: Postgres, browser: Browser) {
       // The menu stays for another step, and says where the block is.
       await item("Move up").press("Enter");
       await page.getByRole("menu").getByText("2 of 4 in your rail").waitFor();
+      await says("C is 2 of 4 in your rail");
       await item("Move up").press("Enter");
       await bea.shows("C A B D");
       await page.getByRole("menu").getByText("1 of 4 in your rail").waitFor();
@@ -481,6 +625,7 @@ export async function browserArrange(database: Postgres, browser: Browser) {
       await bea.focused(bea.tile("C"));
       await bea.choose(bea.tile("B"), "Move to", "Create a folder");
       await bea.shows("C A [New folder: B] D");
+      await says("B is 1 of 1 in New folder");
       await bea.focused(bea.tile("B"));
       await bea.choose(bea.tile("D"), "Move to", "New folder");
       await bea.shows("C A [New folder: B D]");
@@ -526,6 +671,7 @@ export async function browserArrange(database: Postgres, browser: Browser) {
       await capture(page, "menu-page");
       await item("No folder").press("Enter");
       await bea.shows("[Sales+1] D C A");
+      await says("D is 2 of 4 in your rail");
       await bea.focused(bea.button("Move"));
       await bea.choose(bea.folder("Sales"), "Remove the folder");
       await bea.shows("B D C A");

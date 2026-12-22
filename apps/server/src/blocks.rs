@@ -1,6 +1,6 @@
 //! The external apps saved in one workspace, and the ordered changes to them.
 //! `migrations/010_blocks.sql` explains how a list and its position agree.
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, de::Error};
 use serde_json::{Value, json};
 use url::Url;
 use utoipa::ToSchema;
@@ -54,7 +54,15 @@ pub(crate) enum Glyph {
 /// The most changes a client reads one by one. One that is further behind reads a new
 /// list, which is smaller by then. Each is at most a name and an address, and a layout
 /// is told once, so an answer stays well below the 8 MB that the desktop app accepts.
-const MOST_CHANGES: i64 = 200;
+/// Only those count that the reader is told about.
+const MOST_CHANGES: usize = 200;
+/// The most positions that one request looks at, for the changes of every member. That
+/// takes a few milliseconds.
+const MOST_POSITIONS: i64 = 10_000;
+/// The most points that one request names, each of which is looked up. Our client relies
+/// on one, and on more only while answers overlap, one for each change that somebody makes
+/// at the same moment. It keeps to this number too, see `relied` in its `pending.ts`.
+const MOST_POINTS: usize = 50;
 
 /// A change that was committed, and with it everything before it. Another history can
 /// have the same position but never the same mark, see `migrations/016_histories.sql`.
@@ -63,6 +71,15 @@ const MOST_CHANGES: i64 = 200;
 pub(crate) struct Point {
     position: i64,
     mark: String,
+}
+
+/// Read the points of one request, as many as a client can need.
+pub(crate) fn few<'de, D: Deserializer<'de>>(value: D) -> Result<Vec<Point>, D::Error> {
+    let seen = Vec::deserialize(value)?;
+    if seen.len() > MOST_POINTS {
+        return Err(D::Error::custom("too many points"));
+    }
+    Ok(seen)
 }
 
 /// The points a client relies on, for the functions in `migrations/016_histories.sql`.
@@ -106,7 +123,8 @@ pub(crate) struct Blocks {
 }
 
 /// What one operation did. A retry returns the original, so a client that has
-/// already covered this position must keep what it has.
+/// already covered this position must keep what it has. Only of a layout it returns the
+/// newest one, with the position and the mark of the change that saved that.
 #[derive(Serialize, ToSchema)]
 pub(crate) struct BlockChange {
     pub(crate) position: i64,
@@ -137,6 +155,8 @@ fn block(record: &str) -> Result<Block, Failure> {
 pub(crate) struct ReadBlocks {
     pub(crate) workspace: WorkspaceContext,
     /// Every point that what the client has relies on. None for a client with nothing.
+    #[serde(deserialize_with = "few")]
+    #[schema(max_items = 50)]
     seen: Vec<Point>,
 }
 
@@ -191,6 +211,8 @@ pub(crate) struct FollowBlocks {
     /// The position of what the client has. It is one of `seen`, or before one.
     after: i64,
     /// Every point that what the client has relies on.
+    #[serde(deserialize_with = "few")]
+    #[schema(max_items = 50)]
     seen: Vec<Point>,
     /// Whether to wait a few seconds for a change if there is none yet.
     pub(crate) wait: bool,
@@ -233,18 +255,26 @@ pub(crate) async fn changes(
         .db()
         .query(
             "SELECT w.sync_position, c.position, c.operation_id, c.block::text, c.removed::text,
-                    actor.role, c.arranged IS NOT NULL, c.arranged = actor.membership_id,
+                    actor.role, c.arranged IS NOT NULL,
                     l.version, l.entries::text, l.changed::text, c.mark::text AS mark,
-                    history.latest, history.continues
+                    history.latest, history.continues, history.recorded
              FROM active_membership($1,$2,$3,$4,$5) actor
              LEFT JOIN workspaces w ON w.id = actor.workspace_id
              -- Once, and not for every change.
              CROSS JOIN LATERAL (SELECT mark_at(w.id, w.sync_position) AS latest,
-                holds(w.id, $7::text::jsonb, $6) AS continues OFFSET 0) history
-             LEFT JOIN changes c ON c.workspace_id = w.id
-                AND c.position > $6 AND c.position <= $6 + $8
-             LEFT JOIN layouts l ON l.membership_id = c.arranged
-                AND c.arranged = actor.membership_id AND l.version = c.position
+                holds(w.id, $7::text::jsonb, $6) AS continues,
+                (SELECT count(*) FROM changes r WHERE r.workspace_id = w.id
+                    AND r.position > $6 AND r.position <= $6 + $9) AS recorded
+                OFFSET 0) history
+             -- Someone else's layout is only counted, and nothing about it is told.
+             LEFT JOIN LATERAL (
+                (SELECT * FROM changes b WHERE b.workspace_id = w.id AND b.arranged IS NULL
+                    AND b.position > $6 ORDER BY b.position LIMIT $8)
+                UNION ALL
+                (SELECT * FROM changes o WHERE o.arranged = actor.membership_id
+                    AND o.position > $6 ORDER BY o.position LIMIT $8)
+             ) c ON true
+             LEFT JOIN layouts l ON l.membership_id = c.arranged AND l.version = c.position
              ORDER BY c.position",
             &[
                 &digest(token),
@@ -254,17 +284,24 @@ pub(crate) async fn changes(
                 &workspace.membership_id,
                 after,
                 &points(seen),
-                &MOST_CHANGES,
+                // One more shows that there are too many.
+                &i64::try_from(MOST_CHANGES + 1).unwrap_or(i64::MAX),
+                &MOST_POSITIONS,
             ],
         )
         .await
         .map_err(|_| Failure::Unavailable)?;
     let first = rows.first().ok_or(Failure::Unauthorized)?;
     let position = first.get::<_, Option<i64>>(0).ok_or(Failure::Forbidden)?;
-    let recorded: Vec<i64> = rows.iter().filter_map(|row| row.get(1)).collect();
+    // The one row without a change is there for the rest.
+    let told: Vec<_> = rows
+        .iter()
+        .filter(|row| row.get::<_, Option<i64>>(1).is_some())
+        .collect();
     // Another history, too far behind, or a hole. Only a new list can help.
     let continues: bool = first.get("continues");
-    if !continues || !recorded.iter().copied().eq(after + 1..=position) {
+    let recorded: i64 = first.get("recorded");
+    if !continues || recorded != position - after || told.len() > MOST_CHANGES {
         return Err(Failure::HistoryUnavailable);
     }
     Ok(BlockChanges {
@@ -274,11 +311,8 @@ pub(crate) async fn changes(
             .get::<_, Option<_>>("latest")
             .ok_or(Failure::Unavailable)?,
         role: Role::read(first.get(5))?,
-        changes: rows
-            .iter()
-            .filter(|_| !recorded.is_empty())
-            // Someone else's layout. Its position is counted above and nothing else is told.
-            .filter(|row| !row.get::<_, bool>(6) || row.get(7))
+        changes: told
+            .into_iter()
             .map(|row| {
                 Ok(BlockChange {
                     position: row.get(1),
@@ -286,8 +320,8 @@ pub(crate) async fn changes(
                     operation_id: row.get(2),
                     effect: match row.get(4) {
                         _ if row.get(6) => Effect::Layout(
-                            row.get::<_, Option<i64>>(8)
-                                .map(|version| Layout::read(Some(version), row.get(9), row.get(10)))
+                            row.get::<_, Option<i64>>(7)
+                                .map(|version| Layout::read(Some(version), row.get(8), row.get(9)))
                                 .transpose()?,
                         ),
                         Some(id) => Effect::Removed(id),
@@ -306,6 +340,8 @@ pub(crate) struct AddBlock {
     /// Chosen by the client for this one addition and repeated on every retry.
     operation_id: String,
     /// Every point that what the person saw relies on.
+    #[serde(deserialize_with = "few")]
+    #[schema(max_items = 50)]
     seen: Vec<Point>,
     name: String,
     destination: String,
@@ -409,6 +445,8 @@ pub(crate) struct EditBlock {
     /// Chosen by the client for this one edit and repeated on every retry.
     operation_id: String,
     /// Every point that what the person saw relies on.
+    #[serde(deserialize_with = "few")]
+    #[schema(max_items = 50)]
     seen: Vec<Point>,
     block_id: String,
     /// The version the person saw. A field someone else changed since then is
@@ -459,6 +497,8 @@ pub(crate) struct RemoveBlock {
     /// Chosen by the client for this one removal and repeated on every retry.
     operation_id: String,
     /// Every point that what the person saw relies on.
+    #[serde(deserialize_with = "few")]
+    #[schema(max_items = 50)]
     seen: Vec<Point>,
     block_id: String,
     /// The version the person agreed to remove.

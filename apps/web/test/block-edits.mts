@@ -16,6 +16,7 @@ import {
   reader,
   site,
   visit,
+  startOver,
   type Block,
   type Change,
   type Place,
@@ -672,6 +673,7 @@ export async function browserBlockEdits(database: Postgres, browser: Browser) {
   // An older read is still on its way when the removal commits, and so is its reply.
   await button("Remove").press("Enter");
   const oldList = await holdReply(page, "blocks");
+  await page.route(/\/changes$/, (route) => route.fulfill(startOver), { times: 1 });
   await alex.recheck();
   await oldList.done;
   const removal = await holdReply(page, "blocks/remove");
@@ -683,8 +685,9 @@ export async function browserBlockEdits(database: Postgres, browser: Browser) {
   await alex.heading("Welcome back, alex");
   const afterRemoval = await watchRail(page);
   oldList.release();
+  const asked = page.waitForResponse((r) => r.url().endsWith("/blocks/changes"));
   await alex.recheck();
-  await page.waitForResponse((r) => r.url().endsWith("/blocks"));
+  await asked;
   assert.deepEqual(await afterRemoval(), ["Wiki"]);
   // The button that asked is gone, so the keyboard continues from the top of the page.
   await focused(page.locator("#sheet").getByRole("button").first());
@@ -789,8 +792,9 @@ export async function browserBlockEdits(database: Postgres, browser: Browser) {
     late.release();
     await finished;
     await delay(100);
+    const asked = page.waitForResponse((r) => r.url().endsWith("/blocks/changes"));
     await alex.recheck();
-    await page.waitForResponse((r) => r.url().endsWith("/blocks"));
+    await asked;
     assert.deepEqual(await rail(), ["CRM"]);
     assert.equal(page.url(), inSouthUrl);
     assert.equal(await page.getByRole("heading", { name: "CRM" }).count(), 1);

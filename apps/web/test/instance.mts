@@ -20,6 +20,7 @@ import { browserReconnect, browserRestarts, browserRestore, checkHistories } fro
 import { checkRename } from "./rename.mts";
 import {
   browserKilled,
+  browserKilledAndRestored,
   browserOpening,
   browserReopen,
   browserReopenRestored,
@@ -1793,6 +1794,7 @@ const browserJourneys: Record<string, Journey> = {
   "find-browser": async (a, _, open) => browserFind(a, await open()),
   "team-browser": async (a, _, open) => browserTeam(a, await open()),
   "reopen-killed": (a) => browserKilled(a),
+  "reopen-combined": (a) => browserKilledAndRestored(a),
   "block-recovery-browser": async (a, _, open) => browserBlockRecovery(a, await open()),
   "workspaces-430": async (a, _, open) => browserWorkspaces(a, await open(), 430),
   "blocks-browser": async (a, _, open) => browserBlocks(a, await open()),

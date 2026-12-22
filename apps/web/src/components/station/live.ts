@@ -1,6 +1,6 @@
 import type { components } from "@snowblocks/api-client";
 import { replaceEqualDeep, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useEffectEvent, useRef, useSyncExternalStore } from "react";
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 
 /** Everything at one position. Its mark tells this history from any other, see `Point`. */
 export type Snapshot = components["schemas"]["Blocks"];
@@ -73,22 +73,28 @@ async function inTurn<T>(ask: (wait: boolean) => Promise<T>): Promise<T> {
 
 /** Between two questions when the answer comes at once and holds nothing new. */
 const PAUSE = 1000;
+/** The instance answers a waiting request within 8 seconds. After sleep it never may. */
+const LONGEST = { waiting: 14000, now: 5000 };
 /** The instance, or something in front of it, answered without what was asked for. */
 export class Struggling extends Error {}
 /**
- * Doubles with every failure, up to 30 seconds for an instance that cannot keep up.
+ * Doubles with every failure, up to 10 seconds for an instance that cannot keep up.
  * When nobody answers there is nothing to spare, so the page is back soon after the
  * connection. Spread out, so that people do not all return at once.
  */
 const retryAfter = (failures: number, error: unknown) =>
-  Math.min(error instanceof Struggling ? 30000 : 1500, 1000 * 2 ** (failures - 1)) *
+  Math.min(error instanceof Struggling ? 10000 : 1500, 1000 * 2 ** (failures - 1)) *
   (0.75 + Math.random() / 2);
 
 /**
- * Keep the snapshot under `queryKey` up to date for as long as someone can see the
- * page. Changes are applied only when they continue it. After an interruption the page
- * goes on from the last change it applied. When that does not work either, or after a
- * gap or a position the instance refuses, it reads one complete list and starts there.
+ * Keep the snapshot under `queryKey` up to date for as long as someone can see the page.
+ *
+ * This is the one place for what a page does when it comes back, after an outage, after
+ * it was hidden or when someone looks at it again. It asks for the changes after the last
+ * one it applied, however long that was ago, because a silence is no gap: whatever
+ * happened meanwhile, the instance knows whether it can go on from there. Only when it
+ * cannot does the page read a complete list and start with that. The same answer says
+ * whether this person still has access, and in which role.
  */
 export function useLive({
   queryKey,
@@ -106,7 +112,13 @@ export function useLive({
 }) {
   const cache = useQueryClient();
   const visible = useSyncExternalStore(watchVisibility, () => !document.hidden);
+  /** More than one question in a row went unanswered, so what is on screen may be old. */
+  const [behind, setBehind] = useState(false);
   const retry = useRef<() => void>(undefined);
+  /** Ends a request that waits for news, to ask at once whether there are any. */
+  const hurry = useRef<() => void>(undefined);
+  /** Whether this page did not follow for a while, and may have missed something. */
+  const away = useRef(false);
   const onRead = useEffectEvent(read);
   const onAsk = useEffectEvent(ask);
   const scope = JSON.stringify(queryKey);
@@ -121,66 +133,90 @@ export function useLive({
         const timer = setTimeout(resolve, ms);
         retry.current = () => (clearTimeout(timer), resolve());
       });
-    const online = () => retry.current?.();
-    window.addEventListener("online", online);
+    function back() {
+      retry.current?.();
+      hurry.current?.();
+    }
+    for (const event of ["online", "focus"]) window.addEventListener(event, back, { signal });
 
     async function follow() {
-      // In a row, and apart. A list that arrives does not mean that changes do.
-      let unread = 0;
-      let unheard = 0;
-      let uncertain = false;
+      let failures = 0;
+      /** The instance cannot go on from what is here, or something is missing in between. */
+      let lost = false;
+      /** How many lists in a row did not help with that. */
+      let useless = 0;
+      // Do not wait for news to learn that the connection is back.
+      let now = away.current;
+      function failed(error: unknown) {
+        if (++failures > 1) setBehind(true);
+        return pause(retryAfter(failures, error));
+      }
       while (!signal.aborted) {
-        const state = cache.getQueryState<Snapshot>(key);
-        if (uncertain || !state?.data || state.status === "error") {
+        const known = cache.getQueryData<Snapshot>(key);
+        if (!known || lost) {
           try {
             await onRead();
-            uncertain = false;
-            unread = 0;
+            lost = false;
+            failures = 0;
+            setBehind(false);
           } catch (error) {
-            uncertain = true;
-            if (!signal.aborted) await pause(retryAfter(++unread, error));
+            if (signal.aborted) return;
+            // This page knows already that it is out of date.
+            if (lost) setBehind(true);
+            await failed(error);
           }
           continue;
         }
-        const { position } = state.data;
         const started = performance.now();
-        // After an interruption, do not wait to learn that the connection is back.
-        const reply = await inTurn((wait) => onAsk(position, wait && !unheard, signal)).catch(
-          (error: unknown) => ({ error }),
-        );
+        const attempt = new AbortController();
+        const reply = await inTurn((wait) => {
+          const waits = wait && !now;
+          hurry.current = waits ? () => attempt.abort() : undefined;
+          const limit = AbortSignal.timeout(waits ? LONGEST.waiting : LONGEST.now);
+          return onAsk(known.position, waits, AbortSignal.any([signal, attempt.signal, limit]));
+        }).catch((error: unknown) => ({ error }));
+        hurry.current = undefined;
         // This page has moved on, and the answer belongs to where it was.
         if (signal.aborted) return;
-        if (reply === "again") continue;
-        const known = cache.getQueryData<Snapshot>(key);
-        const heard = reply !== "refused" && !("error" in reply) ? reply : undefined;
-        const next = known && heard && advance(known, heard);
-        if (next) {
-          cache.setQueryData(key, next);
-          heard.applied();
-          unheard = 0;
-          const left = PAUSE - (performance.now() - started);
-          if (!heard.changes.length && left > 0) await pause(left);
+        if (attempt.signal.aborted) {
+          now = true;
           continue;
         }
-        unheard++;
-        const failed = reply !== "refused" && "error" in reply;
-        // Nobody answered, so this page may have missed nothing it cannot still be told.
-        const again = failed && unheard === 1 && !(reply.error instanceof Struggling);
-        uncertain = !again;
-        // A gap needs a new list straight away, unless that did not help before. So does a
-        // second silence, because that list says whether the page is out of date.
-        if (failed ? again || unheard > 2 || reply.error instanceof Struggling : unheard > 1)
-          await pause(retryAfter(unheard, failed ? reply.error : new Struggling()));
+        if (reply === "again") continue;
+        if (reply !== "refused" && "error" in reply) {
+          now = true;
+          await failed(reply.error);
+          continue;
+        }
+        failures = 0;
+        const latest = cache.getQueryData<Snapshot>(key);
+        const next = reply !== "refused" && latest && advance(latest, reply);
+        if (!next) {
+          lost = true;
+          if (useless++) await pause(retryAfter(useless - 1, new Struggling()));
+          continue;
+        }
+        cache.setQueryData(key, next);
+        reply.applied();
+        setBehind(false);
+        away.current = false;
+        useless = 0;
+        const left = PAUSE - (performance.now() - started);
+        if (!reply.changes.length && left > 0 && !now) await pause(left);
+        now = false;
       }
     }
     void follow();
     return () => {
-      window.removeEventListener("online", online);
+      away.current = true;
       leaving.abort();
       retry.current?.();
     };
   }, [cache, scope, visible]);
 
-  /** Stop waiting for the next attempt. */
-  return () => retry.current?.();
+  return {
+    behind,
+    /** Stop waiting for the next attempt. */
+    retry: () => retry.current?.(),
+  };
 }

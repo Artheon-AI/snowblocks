@@ -109,8 +109,20 @@ export function EditBlock({
     if (finished) onFinished();
   }, [finished]);
 
+  /**
+   * What is no news in a field: what is on screen, and what may be there instead, because
+   * their own earlier edits are on their way and can still be refused.
+   */
+  function known(field: Field) {
+    const at = opened.block_id;
+    const own = list.edits.filter((e) => e.block_id === at && e.state !== "refused");
+    const below = list.saved?.filter((b) => b.block_id === at) ?? [];
+    return [saved, ...below, ...own.flatMap((e) => (field in e.set ? [e.set] : []))].map(
+      (details) => details[field],
+    );
+  }
   function change<F extends Field>(field: F, value: Details[F]) {
-    if (!(field in mine)) setSeen({ ...seen, [field]: [saved[field]] });
+    if (!(field in mine)) setSeen({ ...seen, [field]: known(field) });
     setMine({ ...mine, [field]: value });
   }
   function decide(field: Field, keep: boolean) {

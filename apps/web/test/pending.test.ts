@@ -4,7 +4,9 @@ import { newest, type Point, type Snapshot } from "../src/components/station/liv
 import {
   inForm,
   inFront,
+  MOST_POINTS,
   noWork,
+  relied,
   saved,
   shown,
   type Block,
@@ -142,6 +144,7 @@ async function play(seed: number) {
   /** A new read takes the place of one on its way, for whoever waits for that too. */
   function read() {
     const { seen, answered } = queue.asking();
+    expect(seen.length).toBeLessThanOrEqual(50);
     let from = instance;
     const known = told;
     const waiting = reading?.waiting ?? [];
@@ -154,6 +157,7 @@ async function play(seed: number) {
       reading = undefined;
       const { restored } = next.answer;
       snapshot = newest(snapshot, next.answer) as Snapshot;
+      cover(from, next.answer.position);
       if (restored) forgive();
       // What it heard before it asked is in this list, or it is no longer so.
       else
@@ -189,11 +193,19 @@ async function play(seed: number) {
     arrange: () => Promise.reject(new Error("nobody arranges anything here")),
     reread: read,
   });
-  /** The instance went back, and the page with it. What it was told is no longer so. */
+  /** Edits that a list or the feed told this page of, apart from the reply to them. */
+  const proved = new Set<string>();
+  function cover({ done }: History, position: number) {
+    for (const [id, change] of done) if (change.position <= position) proved.add(id);
+  }
+  /**
+   * The instance went back, and the page with it. What it was told is no longer so. Only
+   * the reply to an edit is no reason to forget what the person typed.
+   */
   function forgive() {
     told = {};
     const kept = new Set(work.edits.flatMap((e) => [e.id, ...(e.joined ?? [])]));
-    typed = typed.filter((t) => kept.has(t.id));
+    typed = typed.filter((t) => kept.has(t.id) || !proved.has(t.id));
   }
   function hear(answer: Outcome, edit?: Edit, from = instance) {
     // Nobody waits for the answer to an edit that was given up.
@@ -222,8 +234,14 @@ async function play(seed: number) {
   /** All that each edit was about, also what a later one replaced. */
   const about = new Map<string, Field[]>();
   let restored = false;
-  /** Blocks with an edit of their own that no waiting edit knows of any more. */
-  const unsure = new Set<string>();
+  /**
+   * Edits of their own that the page stopped asking about, because the person gave up or a
+   * teammate saved the very same. They may still arrive. Those made on top of one know
+   * that, and for any that the person makes from here on it is news like any other.
+   */
+  const left: { id: string; block_id: string; known: string[] }[] = [];
+  /** Those the page asks about, with their block. */
+  let asked = new Map<string, string>();
   /** Whether it was saved, where the page is. Nobody can tell between two histories. */
   const was = ({ block_id, field, value, since }: Typed) => {
     const here = inside();
@@ -291,12 +309,6 @@ async function play(seed: number) {
       if (edit.state !== "unknown" && edit.state !== "refused") return;
       if (edit === inForm(work.edits, form?.id)) return;
       forget(edit);
-      // Edits made on top of it know that it may still arrive. For any that the
-      // person makes from here on, it is news like any other.
-      const later = work.edits.flatMap((e) =>
-        e.block_id === edit.block_id && e.state === "waiting" ? fieldsOf(e.set) : [],
-      );
-      if (!fieldsOf(edit.set).every((f) => later.includes(f))) unsure.add(edit.block_id);
       queue.discard(edit.id);
     },
     arrive() {
@@ -351,6 +363,7 @@ async function play(seed: number) {
           answered(change);
           if (change.position !== snapshot.position + 1) return;
           snapshot = listed(from, change.position);
+          cover(from, change.position);
           queue.applied(change);
           queue.look();
         };
@@ -405,6 +418,15 @@ async function play(seed: number) {
     }
     if (here) expect(looks(shown(list(), work.edits)), why).toEqual(expected);
 
+    const ids = work.edits.map((e) => e.id);
+    for (const [id, block_id] of asked) {
+      const { position = Infinity } = instance.done.get(id) ?? {};
+      const isHeard = position <= Math.max(snapshot.position, told[block_id]?.position ?? 0);
+      if (!ids.includes(id) && !isHeard) left.push({ id, block_id, known: ids });
+    }
+    asked = new Map(
+      work.edits.flatMap((e) => (e.state === "refused" ? [] : [[e.id, e.block_id] as const])),
+    );
     for (const edit of work.edits) {
       const front = inFront(work.edits, edit);
       // On its way, behind one that is, or in front of the person.
@@ -424,12 +446,18 @@ async function play(seed: number) {
         edit.problem === "block_changed" &&
         refused.get(edit.id) !== as &&
         !restored &&
-        !unsure.has(edit.block_id)
+        !left.some(
+          ({ id, block_id, known }) =>
+            block_id === edit.block_id && instance.done.has(id) && !known.includes(edit.id),
+        )
       )
         expect(
           [edit.id, ...(edit.joined ?? [])]
             .flatMap((id) => about.get(id)!)
-            .some((f) => here!.mates.at(-1)!.has(edit.block_id + f)),
+            .some((f) =>
+              // Where the page is, or anywhere since.
+              here!.mates.slice(snapshot.position).some((m) => m.has(edit.block_id + f)),
+            ),
           `${why}: nobody else changed what ${as} is about`,
         ).toBe(true);
       if (edit.state === "refused") refused.set(edit.id, as);
@@ -438,6 +466,13 @@ async function play(seed: number) {
     const places = work.edits.filter((e) => e.state === "refused").map((e) => e.block_id);
     expect(new Set(places).size, why).toBe(places.length);
 
+    // A restored instance may be back where it is so already.
+    if (restored)
+      typed = typed.filter(
+        ({ block_id, field, value }) =>
+          work.edits.some((e) => e.block_id === block_id && e.set[field] === value) ||
+          list().find((b) => b.block_id === block_id)?.[field] !== value,
+      );
     // What the person typed is saved, or still here.
     for (const one of typed)
       expect(
@@ -474,11 +509,15 @@ async function play(seed: number) {
   return { accepted: instance.done.size, refused: work.edits.length, overtaken };
 }
 
+/** Others once in a while, as `VITE_SEEDS=1500-50000`. */
+const [from, to] = ((import.meta.env.VITE_SEEDS as string | undefined) ?? "0-1500")
+  .split("-")
+  .map(Number) as [number, number];
 test("an edit is always saved, on its way or up to the person who made it", async () => {
   let accepted = 0;
   let refused = 0;
   let overtaken = 0;
-  for (let seed = 0; seed < 1500; seed++) {
+  for (let seed = from; seed < to; seed++) {
     const end = await play(seed);
     accepted += end.accepted;
     refused += end.refused;
@@ -536,7 +575,8 @@ test("what was unfinished when the instance was restored is up to the person", a
   expect(states("a")).toEqual([["unknown", undefined, { name: "Two" }]]);
   outcome = "restored";
   queue.retry(work.edits.find((e) => e.block_id === "a")!.id);
-  await expect.poll(() => states("a")).toEqual([["refused", "restored", { name: "Two" }]]);
+  // Theirs is not there. The block has that name all the same, so nothing is left to offer.
+  await expect.poll(() => states("a")).toEqual([]);
 
   // An answer from the lost history says nothing about this one, so it is asked again.
   // What the person did after it is kept with it, and neither is sent as if it were new.
@@ -546,4 +586,16 @@ test("what was unfinished when the instance was restored is up to the person", a
     .toEqual([["refused", "restored", { name: "Two", paint: "red" }]]);
   expect(sent.filter((e) => e.block_id === "b").map((e) => e.id)).toEqual([slow, slow]);
   expect(saved(snapshot, work)).toEqual([theirs, b]);
+});
+
+test("a request names no more points than an instance looks up, and the last ones", () => {
+  const seen = Array.from({ length: MOST_POINTS + 10 }, (_, i) => ({
+    position: i,
+    mark: `m${String(i)}`,
+  }));
+  const named = relied({ seen }).map((p) => p.position);
+  expect(named).toHaveLength(MOST_POINTS);
+  expect(Math.min(...named)).toBe(10);
+  // `checkHistories` finds that the instance takes this many, and not one more.
+  expect(MOST_POINTS).toBe(50);
 });

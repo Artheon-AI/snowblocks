@@ -34,13 +34,15 @@ export function UnsavedEdits({
   const move = list.arranging.find(
     (a) => a.state === "refused" || a.state === "unknown" || a.retried,
   );
+  const slow = list.arranging.find((a) => a.slow && a.state === "sending" && !a.retried);
+  // About no tile in particular, so none of them shows it.
+  const whole = !!slow && ("reset" in slow.act || "ungroup" in slow.act);
   return (
     <>
       <p role="status" className="sr-only">
         {waiting
           ? `Saving your changes to ${nameOf(waiting)}…`
-          : list.arranging.some((a) => a.slow && a.state === "sending" && !a.retried) &&
-            "Saving your rail…"}
+          : slow && !whole && "Saving your rail…"}
       </p>
       <div
         role="status"
@@ -57,6 +59,13 @@ export function UnsavedEdits({
               <p className="text-pretty text-text-2">
                 It is back at an earlier state, so some of the latest changes are gone.
               </p>
+              {list.undone.map(({ block_id, name, was }) => (
+                <p key={block_id} className="wrap-anywhere text-text-2">
+                  {was === "added"
+                    ? `${name}, which you added, is not there any more.`
+                    : `${name}, which you removed, is back.`}
+                </p>
+              ))}
             </div>
             <div className="flex justify-end">
               <Button variant="ghost" className="max-sm:h-11" onClick={list.noted}>
@@ -64,6 +73,11 @@ export function UnsavedEdits({
               </Button>
             </div>
           </section>
+        )}
+        {whole && (
+          <p className="pointer-events-auto rounded-xl border border-hair-2 bg-popover p-3 shadow-(--sh-toast)">
+            Saving your rail…
+          </p>
         )}
         {move && (
           <section
@@ -77,11 +91,15 @@ export function UnsavedEdits({
                   : "Could not confirm your changes to your rail"}
               </p>
               <p className="text-pretty text-text-2">
-                {move.state === "refused"
-                  ? move.problem === "restored"
+                {move.state !== "refused"
+                  ? "Try again. It won’t undo anything newer."
+                  : move.problem === "restored"
                     ? `${workspace.name} was restored. You can arrange your rail again.`
-                    : "It is back as it was. You can arrange it again."
-                  : "Try again. It won’t undo anything newer."}
+                    : move.problem === "target_gone"
+                      ? "Something it needs was removed meanwhile. You can arrange your rail again."
+                      : move.problem === "changed_elsewhere"
+                        ? "You changed the same thing on another device, and that is what was kept."
+                        : "It is back as it was. You can arrange it again."}
               </p>
             </div>
             <div className="flex justify-end gap-2">

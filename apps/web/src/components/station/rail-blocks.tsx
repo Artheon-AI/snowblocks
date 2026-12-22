@@ -23,7 +23,6 @@ import { cn } from "@/lib/utils";
 import {
   countOf,
   FolderItems,
-  foldersIn,
   FolderSubmenu,
   MenuItem,
   MenuRule,
@@ -33,7 +32,7 @@ import {
   type Arrange,
 } from "./arrange";
 import { BlockMark, hostOf, OpensOutside, progressNames, type WorkspaceBlocks } from "./blocks";
-import { dropped, folderOf, idOf, perform, standing, type Folder } from "./layout";
+import { dropped, folderOf, foldersIn, idOf, perform, type Folder } from "./layout";
 import { blockIn, blockPlace, type Navigation } from "./navigation";
 import type { Shown } from "./pending";
 import { tileIn, useRailDrag } from "./rail-drag";
@@ -84,11 +83,9 @@ export function RailBlocks({
   const { dragged, press } = useRailDrag({
     scroller,
     rail: list.rail,
+    open: folders.filter((f) => isOpen(f.folder_id)).map((f) => f.folder_id),
     moves: (id, to) => !!blocks && perform(rail, dropped(rail, id, to), blocks) !== rail,
-    drop(id, to) {
-      arrange.drop(id, to);
-      setLast(id);
-    },
+    drop: arrange.drop,
   });
 
   /** The tile that has the keyboard, or had it before it went elsewhere in the rail. */
@@ -119,12 +116,6 @@ export function RailBlocks({
     held.current = false;
     about.current = (target as Element).closest<HTMLElement>("[data-drag]")?.dataset.drag;
   }
-
-  /** What they arranged last, to say where it is now. */
-  const [last, setLast] = useState<string>();
-  const lastName =
-    last && (byId.get(last)?.name ?? folders.find((f) => f.folder_id === last)?.name);
-  const lastAt = last && lastName ? standing(rail, last) : undefined;
 
   /** The badge of a tile whose own place is not known to be saved. */
   function unsaved(id: string): Shown["progress"] {
@@ -288,10 +279,6 @@ export function RailBlocks({
 
   return (
     <>
-      <p role="status" className="sr-only">
-        {lastAt &&
-          `${lastName!} is ${String(lastAt.at)} of ${String(lastAt.of)} in ${lastAt.folder?.name ?? "your rail"}`}
-      </p>
       {!blocks && !failed && (
         <>
           <p role="status" className="sr-only">

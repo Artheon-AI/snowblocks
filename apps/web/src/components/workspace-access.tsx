@@ -116,15 +116,19 @@ export function WorkspaceAccess({
   /** This device's copy of the workspace, looked up once for each time it is opened. */
   const lookingUp = useRef<ReturnType<typeof lookUp>>(undefined);
   const device = useRef<Reopened>({});
+  const { instance_id, account_id } = actor;
+  /** IDs are only unique within one instance, and a browser can know several. */
+  const isOwn = (at: typeof actor) =>
+    at.instance_id === instance_id && at.account_id === account_id;
   function forgetWorkspace() {
     lookingUp.current = undefined;
     device.current = {};
-    void forget((at) => at.account_id === actor.account_id && at.workspace_id === workspaceId);
+    void forget((at) => isOwn(at) && at.workspace_id === workspaceId);
   }
   /** The session ended, as the instance says. */
   function refresh() {
     device.current = {};
-    void forget((at) => at.account_id === actor.account_id);
+    void forget(isOwn);
     check();
   }
   // It takes a while on a slow connection, and is needed whatever the answers are.
@@ -199,6 +203,7 @@ export function WorkspaceAccess({
       else if (list) {
         list.accept();
         device.current.first = list.first;
+        device.current.recent = list.recent;
       }
       device.current.keeper = keeper;
       opened.current = membership_id;
@@ -211,14 +216,16 @@ export function WorkspaceAccess({
     if (memberships)
       forgetWork(
         cache,
-        (ended) => !memberships.some((w) => w.membership_id === ended.membership_id),
+        (ended) =>
+          ended.actor.instance_id === instance_id &&
+          !memberships.some((w) => w.membership_id === ended.membership_id),
       );
-  }, [cache, memberships]);
-  const { account_id } = actor;
+  }, [cache, instance_id, memberships]);
   useEffect(() => {
     if (memberships)
       void forget(
         (at, membership_id) =>
+          at.instance_id === instance_id &&
           at.account_id === account_id &&
           !memberships.some(
             (w) =>
@@ -226,7 +233,7 @@ export function WorkspaceAccess({
               (!membership_id || w.membership_id === membership_id),
           ),
       );
-  }, [account_id, memberships]);
+  }, [instance_id, account_id, memberships]);
   /** The instance refused this membership. That is final, whatever the next check can reach. */
   function lose() {
     forgetWorkspace();
@@ -327,6 +334,7 @@ export function WorkspaceAccess({
           create={() => {
             // The page knows more by now, and reads it again when it is back.
             device.current.first = undefined;
+            device.current.recent = undefined;
             setCreating(true);
           }}
           refresh={() => void access.refetch()}

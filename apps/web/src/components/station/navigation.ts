@@ -106,6 +106,8 @@ function keyFor(actor: Actor, workspace: string) {
 const savedTabs = (key: string) =>
   readTabs(parse(read("sessionStorage", key))) ?? readTabs(parse(read("localStorage", key)));
 const savedDevice = (key: string) => readDevice(parse(read("localStorage", key)));
+export const recentPlaces = (actor: Actor, workspace: string) =>
+  savedDevice(keyFor(actor, workspace)).recent;
 /** Starts from what is saved now, so it keeps what other windows wrote. */
 function save(key: string, changes: Partial<Tabs & Device>) {
   const saved = read("localStorage", key);
@@ -204,7 +206,13 @@ function prune(layout: Tabs, gone: (place: Place) => boolean, asked: boolean): T
   return { tabs: left, active: left[Math.min(before, left.length - 1)]!.id };
 }
 
-export function useNavigation(actor: Actor, workspace: string, list: WorkspaceBlocks) {
+export function useNavigation(
+  actor: Actor,
+  workspace: string,
+  list: WorkspaceBlocks,
+  /** The recent places before the instance was asked for the list this page opened with. */
+  before: Place[] | undefined,
+) {
   const key = keyFor(actor, workspace);
   const navigate = useNavigate();
   // The router publishes the next URL before it unmounts the previous workspace.
@@ -282,7 +290,7 @@ export function useNavigation(actor: Actor, workspace: string, list: WorkspaceBl
   // Another window can add a block and open it while this one still has an
   // older list. Only a list requested after a place was saved can rule it out,
   // or the news that the block was removed.
-  const held = useRef<Place[]>([]);
+  const held = useRef(before ?? []);
   useLayoutEffect(() => {
     if (list.checking) held.current = savedDevice(key).recent;
   }, [key, list.checking]);

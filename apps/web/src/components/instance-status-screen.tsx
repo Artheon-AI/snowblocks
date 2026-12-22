@@ -116,6 +116,7 @@ export function InstanceStatusScreen({
         if (confirmed.current !== result.instance_id) {
           const earlier = confirmed.current;
           void forget((at) => at.instance_id === earlier);
+          forgetWork(cache, ({ actor }) => actor.instance_id === earlier);
           return { status: "replacement", instance_id: result.instance_id };
         }
         const notice = expectedSession.current;
@@ -134,8 +135,12 @@ export function InstanceStatusScreen({
   const instance = known ? ready.instance_id : undefined;
   const account = known && "account_id" in ready ? ready.account_id : undefined;
   useEffect(() => {
-    if (known) forgetWork(cache, ({ actor }) => actor.account_id !== account);
-  }, [cache, known, account]);
+    if (instance)
+      forgetWork(
+        cache,
+        ({ actor }) => actor.instance_id === instance && actor.account_id !== account,
+      );
+  }, [cache, instance, account]);
   useEffect(() => {
     if (instance) void forget((at) => at.instance_id === instance && at.account_id !== account);
   }, [instance, account]);
@@ -219,7 +224,9 @@ export function InstanceStatusScreen({
             client={apiClient}
             actor={actor}
             changed={() => {
-              void forget((at) => at.account_id === actor.account_id);
+              void forget(
+                (at) => at.instance_id === actor.instance_id && at.account_id === actor.account_id,
+              );
               changed();
             }}
             refresh={reset}

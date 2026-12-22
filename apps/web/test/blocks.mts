@@ -478,22 +478,29 @@ export async function visit(
   const heading = (name: string | RegExp) =>
     page.getByRole("heading", { name, exact: true }).waitFor();
   const says = (text: string | RegExp) => page.getByText(text).waitFor();
-  const recheck = () => page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  /** The person looks at another window and at this one again. */
+  const recheck = () =>
+    page.evaluate(() => {
+      for (const event of ["visibilitychange", "focus"]) window.dispatchEvent(new Event(event));
+    });
   return { page, context, phone, button, menu, tile, heading, says, recheck };
 }
 export type Visitor = Awaited<ReturnType<typeof visit>>;
 
 const reads = /\/blocks(\/changes)?$/;
+/** What the instance says when a page cannot go on from where it is. It then reads a list. */
+export const startOver = { status: 409, json: { error: "history_unavailable" } };
 /**
- * From now on this page hears of no change, and reading its list goes as `list`
- * says. The page keeps trying by itself. So the reads that `restore` lets through
+ * From now on this page hears of no change. With `list` it has to read its list, and that
+ * goes as `list` says. The page keeps trying by itself. So the reads that `restore` lets through
  * wait until `act` is done, such as choosing Retry while it is still there.
  */
-export async function cutOff(page: Page, list = (route: Route) => route.abort()) {
+export async function cutOff(page: Page, list?: (route: Route) => Promise<void>) {
   let back: Promise<void> | undefined;
   const answer = async (route: Route) => {
     if (back) return back.then(() => route.continue()).catch(() => {});
-    return route.request().url().endsWith("/changes") ? route.abort() : list(route);
+    if (!list) return route.abort();
+    return route.request().url().endsWith("/changes") ? route.fulfill(startOver) : list(route);
   };
   await page.route(reads, answer);
   // Ends the request that was already waiting.
@@ -805,11 +812,11 @@ export async function browserBlocks(database: Postgres, browser: Browser) {
   }, south);
   await alex.heading("South");
   const settled = page.waitForEvent("requestfinished", (r) => r.url().endsWith("/blocks/add"));
-  const reread = page.waitForResponse((r) => r.url().endsWith("/blocks"));
   answer();
   await settled;
+  const asked = page.waitForResponse((r) => r.url().endsWith("/blocks/changes"));
   await alex.recheck();
-  await reread;
+  await asked;
   await addButton.waitFor();
   assert.equal(await page.getByRole("button", { name: /outside Snowblocks$/ }).count(), 0);
   assert(!page.url().includes("page=block-"));

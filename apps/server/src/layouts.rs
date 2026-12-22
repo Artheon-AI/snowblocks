@@ -8,7 +8,7 @@ use utoipa::ToSchema;
 
 use crate::{
     accounts::digest,
-    blocks::{BlockChange, Effect, Paint, Point, points},
+    blocks::{BlockChange, Effect, Paint, Point, few, points},
     instance::Instance,
     sessions::Failure,
     workspaces::{self, WorkspaceContext, valid_name, valid_operation},
@@ -47,8 +47,9 @@ pub(crate) enum LayoutEntry {
 pub(crate) struct Arrangement {
     /// None means that every block is in the order it was added.
     entries: Vec<LayoutEntry>,
-    /// The operation that last changed the place of a block, or a folder, by ID.
-    /// It tells a client whether another one got there first.
+    /// The operation that last changed the place of a block or of a folder, by its ID,
+    /// the look of a folder, by `look:` and its ID, or all of it, by `reset`. It tells a
+    /// client whether another one got there first.
     changed: BTreeMap<String, String>,
 }
 
@@ -84,6 +85,8 @@ pub(crate) struct ArrangeBlocks {
     /// Chosen by the client for this one change and repeated on every retry.
     operation_id: String,
     /// Every point that the layout and the blocks in it rely on.
+    #[serde(deserialize_with = "few")]
+    #[schema(max_items = 50)]
     seen: Vec<Point>,
     /// The version of the layout this one was made from. If another client of the
     /// same member saved one since, nothing is changed.
@@ -104,6 +107,7 @@ fn valid_id(value: &str) -> bool {
 fn check(arrangement: &mut Arrangement) -> Result<(), Failure> {
     let Arrangement { entries, changed } = arrangement;
     let mut ids = HashSet::new();
+    let mut dressed = HashSet::new();
     let mut folders = 0;
     let mut distinct = true;
     for entry in entries {
@@ -115,6 +119,7 @@ fn check(arrangement: &mut Arrangement) -> Result<(), Failure> {
                 }
                 folder.name = folder.name.trim().to_owned();
                 folders += 1;
+                dressed.insert(folder.id.as_str());
                 distinct &= !folder.blocks.is_empty() && ids.insert(folder.id.as_str());
                 for id in &folder.blocks {
                     distinct &= ids.insert(id.as_str());
@@ -122,9 +127,15 @@ fn check(arrangement: &mut Arrangement) -> Result<(), Failure> {
             }
         }
     }
+    let names = |what: &str| {
+        what == "reset"
+            || what
+                .strip_prefix("look:")
+                .map_or_else(|| ids.contains(what), |id| dressed.contains(id))
+    };
     let known = changed
         .iter()
-        .all(|(id, operation)| ids.contains(id.as_str()) && valid_operation(operation));
+        .all(|(what, operation)| names(what) && valid_operation(operation));
     (distinct
         && known
         && folders <= MOST_FOLDERS

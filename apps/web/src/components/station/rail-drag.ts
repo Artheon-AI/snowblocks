@@ -151,6 +151,8 @@ type Rail = {
   scroller: RefObject<HTMLElement | null>;
   /** The arrangement on screen. */
   rail: unknown;
+  /** The folders that are open. What is in the others has no tile. */
+  open: string[];
   /** Whether a drop would change anything. One that would not shows no line. */
   moves: (dragged: string, to: Drop) => boolean;
   drop: (dragged: string, to: Drop) => void;
@@ -306,16 +308,20 @@ function createDrag(now: () => Rail, show: (dragged: Dragged | undefined) => voi
       { signal, capture: true },
     );
   }
+  /** Other tiles are there now. Without the one that is dragged there is no drag. */
+  function look() {
+    if (!session?.lifted) return;
+    if (tileIn(boxNow(), session.id)) aim(session);
+    // Someone removed it, or it is in a folder that is closed here.
+    else end(false);
+  }
   return {
     press,
+    look,
     /** The rail changed, by a drop or from elsewhere while something is dragged. */
     changed() {
       const box = boxNow();
-      if (session?.lifted) {
-        if (tileIn(box, session.id)) aim(session);
-        // Someone removed it, or it went into a folder that is closed here.
-        else end(false);
-      }
+      look();
       const change = landing;
       landing = undefined;
       if (!change) return;
@@ -356,6 +362,10 @@ export function useRailDrag(props: Rail) {
   useLayoutEffect(() => {
     drag.current?.changed();
   }, [rail]);
+  const open = props.open.join();
+  useLayoutEffect(() => {
+    drag.current?.look();
+  }, [open]);
   return {
     dragged,
     press: (id: string, event: Press<HTMLElement>) => drag.current?.press(id, event),

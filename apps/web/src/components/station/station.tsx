@@ -19,8 +19,9 @@ import { saveId } from "@/lib/browser-id";
 import { continueHere, focusClicked } from "@/lib/focus";
 
 import { AddBlock } from "./add-block";
-import { arrangeWith, FolderSettings, foldersIn, ResetRail, type Arrange } from "./arrange";
+import { arrangeWith, FolderSettings, ResetRail, whereabouts, type Arrange } from "./arrange";
 import { BlockPage, Centred, useBlocks, useHeldFocus } from "./blocks";
+import { foldersIn } from "./layout";
 import { inForm, type Block, type Edit } from "./pending";
 import type { Reopened } from "./reopen";
 import { EditBlock } from "./edit-block";
@@ -72,7 +73,8 @@ export default function Station({
     ...{ client, actor, workspace: current, device },
     ...{ signedOut, recheck, denied, reached },
   });
-  const nav = useNavigation(actor, current.workspace_id, list);
+  const [recent] = useState(() => device.current.recent);
+  const nav = useNavigation(actor, current.workspace_id, list, recent);
   const home = nav.tab.place === "home";
   const block = blockIn(nav.tab.place);
   const help = !home && !block;
@@ -126,9 +128,13 @@ export default function Station({
   const manages = managesTeam(current.role);
   /** Whose settings are open. */
   const [folderId, setFolderId] = useState<string>();
-  const folder = foldersIn(list.rail).find((f) => f.folder_id === folderId);
+  const folder = foldersIn(list.rail ?? []).find((f) => f.folder_id === folderId);
   if (visible && windowName === "folder" && !folder) setVisible(false);
-  const { isFlat, ...arranging } = arrangeWith(list, nav);
+  /** Where this person put something last. It is only said while that is so. */
+  const [placed, setPlaced] = useState<{ id: string; words: string | undefined }>();
+  const { isFlat, ...arranging } = arrangeWith(list, nav, (id, words) => setPlaced({ id, words }));
+  const isThere =
+    placed && whereabouts(arranging.rail, list.blocks ?? [], placed.id) === placed.words;
   const arrange: Arrange = {
     ...arranging,
     settings(id, opener = document.activeElement) {
@@ -255,6 +261,11 @@ export default function Station({
     // Windows lie over everything in here, whatever layer it has.
     <main className="isolate flex h-dvh flex-col bg-frame" onClickCapture={focusClicked}>
       <TitleBar nav={nav} blocks={list.blocks} search={search} />
+      {/* Said from here, because the menu that did it may be gone. One that is still open
+          hides everything from a screen reader except what has this attribute. */}
+      <p role="status" aria-live="polite" className="sr-only">
+        {isThere && placed.words}
+      </p>
       <div className="flex min-h-0 flex-1" onFocus={onFocus}>
         <div className="hidden sm:flex">
           <Rail {...rail} />

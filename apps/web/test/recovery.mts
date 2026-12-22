@@ -19,7 +19,7 @@ import {
 import { promptly } from "./live.mts";
 import { network } from "./pending.mts";
 import { capture } from "./station.mts";
-import { launch, webOrigin, workspacePassword } from "./support.mts";
+import { launch, setVisible, webOrigin, workspacePassword } from "./support.mts";
 import { expect, fits, seedTeam, signIn, tell, touchable, type Point } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
@@ -38,6 +38,8 @@ const lost = { error: "restored" };
 const point = ({ position, mark }: Point): Point => ({ position, mark });
 /** The most changes that a client is told one by one. */
 const WINDOW = 200;
+/** The most points that a client names in one request. */
+const MOST_POINTS = 50;
 
 /**
  * Which history a client is in, at the public API. A dump goes into a new cluster, which
@@ -104,6 +106,10 @@ export async function checkHistories(database: Postgres, copy: Postgres) {
   // One more is too many. A new list is the way on.
   ({ block } = await added(await edit(north, block, { destination: crm.destination })));
   await expect(await changes(dev, 0, [point(start)]), 409, unavailable);
+  // For Dev, who made some of them. Alex is told of fewer.
+  const shared = await told(north, 0, [point(start)]);
+  assert.equal(shared.changes.length, WINDOW + 1 - layouts.length);
+  assert.equal(shared.position, WINDOW + 1);
   assert.equal((await told(dev, 1, [point(first)])).changes.length, WINDOW);
   const latest = await list(dev, [point(start)]);
   assert.equal(latest.restored, false);
@@ -130,6 +136,18 @@ export async function checkHistories(database: Postgres, copy: Postgres) {
     await expect(await edit(north, block, { name: "Never" }, undefined, seen), 409, lost);
     await expect(await arrange(dev, block, version, { seen }), 409, lost);
   }
+  // Many answers can overlap in one page, but not without end.
+  const most = Array.from({ length: MOST_POINTS }, () => point(latest));
+  const tooMany = [...most, point(latest)];
+  const invalid = { error: "invalid_request" };
+  assert.deepEqual((await told(dev, position, most)).changes, []);
+  assert.equal((await list(dev, most)).restored, false);
+  await expect(await dev.send("blocks", { workspace: dev.context, seen: tooMany }), 400, invalid);
+  await expect(await changes(dev, position, tooMany), 400, invalid);
+  await expect(await add(north, { ...crm, seen: tooMany }), 400, invalid);
+  await expect(await edit(north, block, { name: "No" }, undefined, tooMany), 400, invalid);
+  await expect(await remove(north, block, undefined, tooMany), 400, invalid);
+  await expect(await arrange(dev, block, version, { seen: tooMany }), 400, invalid);
   // A version says what the person saw, so a client has to have seen that much.
   await expect(await changes(dev, position, []), 409, unavailable);
   await expect(await changes(dev, position, [point(first)]), 409, unavailable);
@@ -224,7 +242,7 @@ export async function browserRestore(database: Postgres, browser: Browser) {
     (await added(await add(north, { ...crm, name, ...more }))).block;
   const address = `${origin}/instances/${instance_id}/workspaces/${north.context.workspace_id}`;
   const here: Record<string, Block> = {};
-  for (const name of ["Kept", "Typed", "Sent", "Gone"]) here[name] = await create(name);
+  for (const name of ["Kept", "Typed", "Sent", "Gone", "Back"]) here[name] = await create(name);
 
   async function start(at?: Block) {
     const link = at ? `${address}?page=block-${at.block_id}` : address;
@@ -288,11 +306,28 @@ export async function browserRestore(database: Postgres, browser: Browser) {
   assert(sent.change, "The edit did not commit");
   // Three asked for changes, and the answer is on its way for longer than all of this.
   await three.net.silence();
+  // The first question is whether it missed anything, and the next one waits.
+  await (await three.net.request("feed"))!.continue();
   const slow = (await three.net.request("feed"))!;
   for (let i = 0; i < 3; i++) await create("Told too late");
   const { after: asked } = slow.request().postDataJSON() as { after: number };
   const late = await slow.fetch();
   assert((await late.text()).includes("Told too late"));
+  // Three renames one, which commits, but the answer is slow. Then it removes another one.
+  three.net.hold("edit");
+  await three.rename("Answered and lost");
+  await three.form.getByRole("button", { name: "Save" }).press("Enter");
+  const answered = await three.net.edit();
+  assert(answered.change, "The edit did not commit");
+  await three.page.keyboard.press("Escape");
+  await three.form.waitFor({ state: "hidden" });
+  await delay(100);
+  await three.tile("Back").press("Enter");
+  await three.heading("Back");
+  await three.button("Remove").press("Enter");
+  const question = three.page.getByRole("alertdialog");
+  await question.getByRole("button", { name: "Remove" }).press("Enter");
+  await three.tile("Back").waitFor({ state: "detached" });
   const before = (await read(north)).position;
 
   await server.stop();
@@ -311,12 +346,19 @@ export async function browserRestore(database: Postgres, browser: Browser) {
   };
   // The late answer starts before where the other history is, and ends after it.
   await passTo(asked + 1);
-  await three.recheck();
+  // The answer from before says that it is saved.
+  await answered.answer();
+  // Three hears of it from the answer to something else.
+  await three.tile("Typed").press("Shift+F10");
+  for (const item of ["Move to", "Move to the bottom"]) {
+    await delay(100);
+    await three.item(item).press("Enter");
+  }
   await promptly(three.tile("Other").waitFor(), "The other history", 15000);
   const shown = await watchRail(three.page);
   await slow.fulfill({ response: late });
   await delay(300);
-  await three.net.open("feed");
+  await three.net.open("feed", "edit");
   await passTo(before + 3);
   await sent.lose();
   await moved.lose();
@@ -324,7 +366,7 @@ export async function browserRestore(database: Postgres, browser: Browser) {
 
   assert(!(await shown()).includes("Told too late"), "The page mixed two histories");
 
-  const names = ["Kept again", "Typed", "Sent", "Gone", "Other"];
+  const names = ["Kept again", "Typed", "Sent", "Gone", "Back", "Other"];
   for (const { page } of [one, two, three]) {
     // One has a form open in front of it.
     const tile = page.locator('nav [aria-label^="Other, opens"]');
@@ -345,6 +387,13 @@ export async function browserRestore(database: Postgres, browser: Browser) {
     (await read(north)).blocks.map((b) => b.name),
     names,
   );
+  // Three was told that both were saved. They are not any more, and the page says so.
+  await three.page.getByText("Back, which you removed, is back.").waitFor();
+  await three.page
+    .getByRole("region", { name: "Changes to Kept again" })
+    .getByText("North was restored. What you typed is still here.")
+    .waitFor();
+  await capture(three.page, "recovery-undone");
   // What Dev sent is not saved, and the page says so with the text intact.
   const why = "restored to an earlier state";
   await two.form.getByText(why).waitFor();
@@ -593,6 +642,32 @@ export async function browserReconnect(database: Postgres, browser: Browser) {
       await dev.heading("A5");
       assert.deepEqual(await dev.rail(), ["A5", "B", "C"]);
       // It went on from the last change it had, so it never was out of date for long.
+      assert.deepEqual(asked, { list: 0, refused: 0 });
+      // Nothing gets through for so long that the page says so. That it heard nothing does
+      // not mean that it missed too much.
+      let online = await offline(dev.page);
+      A = (await added(await edit(w.alex, A!, { name: "A6" }))).block;
+      await expect(await remove(w.alex, w.here["B"]!), 200);
+      await delay(2500);
+      await online();
+      await dev.stale.waitFor({ state: "detached", timeout: 3000 });
+      await dev.heading("A6");
+      assert.deepEqual(await dev.rail(), ["A6", "C"]);
+      // The same while nobody looks at the page.
+      online = await offline(dev.page);
+      await setVisible(dev.page, false);
+      A = (await added(await edit(w.alex, A!, { name: "A7" }))).block;
+      await online();
+      await setVisible(dev.page, true);
+      await dev.stale.waitFor({ state: "detached", timeout: 3000 });
+      await dev.heading("A7");
+      // Neither does looking at it again.
+      for (let i = 0; i < 3; i++) {
+        await dev.recheck();
+        await delay(100);
+      }
+      await added(await edit(w.alex, A!, { name: "A8" }));
+      await dev.heading("A8");
       assert.deepEqual(asked, { list: 0, refused: 0 });
       return dev;
     },

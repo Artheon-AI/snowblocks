@@ -10,6 +10,7 @@ import {
   crm,
   reader,
   site,
+  startOver,
   visit,
   type Change,
   type Place,
@@ -88,10 +89,8 @@ export async function network(page: Page) {
     /** Hear of no change from now on. The request already waiting would still bring one. */
     async silence() {
       held.feed ??= [];
-      const listed = page.waitForResponse((r) => paths.list.test(r.url()));
       await setVisible(page, false);
       await setVisible(page, true);
-      await (await listed).finished();
       const route = await request("feed");
       assert(route);
       held.feed.unshift(route);
@@ -432,6 +431,31 @@ export async function browserPending(
       assert.equal(await dev.notice.count(), 0);
       return dev;
     },
+    // The first edit is refused while Dev is in the form of the second one. What the first
+    // one would have made of the name was never anybody else's.
+    "refused under a second form": async () => {
+      const block = await create("Under");
+      const dev = await start(linkTo(north, block.block_id), "Under");
+      const { net, page } = dev;
+      net.hold("edit");
+      await dev.open();
+      await dev.name.fill("Under one");
+      await dev.sendOff();
+      const first = await net.request("edit");
+      await dev.open();
+      await dev.name.fill("Under two");
+      await first!.fulfill({ status: 422, json: { error: "invalid_name" } });
+      // The rail, which is behind the form.
+      await page.locator('nav [aria-label^="Under, opens"]').waitFor();
+      await delay(200);
+      assert.equal(await dev.form.getByText("while you were editing").count(), 0);
+      assert.equal(await dev.name.inputValue(), "Under two");
+      await net.open("edit");
+      await dev.form.getByRole("button", { name: "Save" }).press("Enter");
+      await dev.form.waitFor({ state: "hidden" });
+      await dev.heading("Under two");
+      return dev;
+    },
     // A teammate was faster, and Dev has already closed the form.
     "refused after the form closed": async () => {
       const { block_id } = await create("Contested");
@@ -515,15 +539,14 @@ export async function browserPending(
       await dev.heading("Lost once");
       await net.open("feed", "edit");
 
-      // The page misses the change itself and finds it in a list.
+      // The page hears of the change once it can follow again.
       await save("Lost twice");
       sent = await net.edit();
       await sent.lose();
       await unconfirmed.waitFor();
-      await dev.recheck();
+      await net.open("feed", "edit");
       await dev.notice.waitFor({ state: "detached" });
       await dev.heading("Lost twice");
-      await net.open("feed", "edit");
 
       // It never arrived. Trying again repeats it, once more without an answer.
       await save("Lost thrice");
@@ -554,7 +577,7 @@ export async function browserPending(
       const newer = await teammate(block_id, { name: "Theirs" });
       await sent.lose();
       await unconfirmed.waitFor();
-      await dev.recheck();
+      await (await net.request("feed"))!.fulfill(startOver);
       await dev.heading("Theirs");
       await unconfirmed.waitFor();
       await dev.button("Try again").press("Enter");

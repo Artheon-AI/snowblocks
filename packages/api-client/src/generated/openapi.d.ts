@@ -390,8 +390,9 @@ export interface components {
          */
         Arrangement: {
             /**
-             * @description The operation that last changed the place of a block, or a folder, by ID.
-             *     It tells a client whether another one got there first.
+             * @description The operation that last changed the place of a block or of a folder, by its ID,
+             *     the look of a folder, by `look:` and its ID, or all of it, by `reset`. It tells a
+             *     client whether another one got there first.
              */
             changed: {
                 [key: string]: string;
@@ -414,7 +415,8 @@ export interface components {
         };
         /**
          * @description What one operation did. A retry returns the original, so a client that has
-         *     already covered this position must keep what it has.
+         *     already covered this position must keep what it has. Only of a layout it returns the
+         *     newest one, with the position and the mark of the change that saved that.
          */
         BlockChange: components["schemas"]["Effect"] & {
             /** @description Names this position in this history, for `seen`. */

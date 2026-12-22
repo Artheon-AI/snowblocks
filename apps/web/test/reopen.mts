@@ -8,7 +8,17 @@ import { setTimeout as delay } from "node:timers/promises";
 import { chromium, type Browser, type BrowserContext, type Page, type Route } from "playwright";
 
 import { edit, remove } from "./block-edits.mts";
-import { add, added, crm, follow, visit, type Block, type Change, type Place } from "./blocks.mts";
+import {
+  add,
+  added,
+  crm,
+  follow,
+  startOver,
+  visit,
+  type Block,
+  type Change,
+  type Place,
+} from "./blocks.mts";
 import { deviceOf, record, type Device, type List } from "./device.mts";
 import { inLanes, leave, railOf, workspaces } from "./recovery.mts";
 import { capture } from "./station.mts";
@@ -191,11 +201,22 @@ export async function browserReopen(database: Postgres, browser: Browser) {
       await dev.heading(block);
     }
     const { device } = await closeKept(dev, w);
+    // Another window was cut off, and showed a block that was gone from this copy already.
+    const ghost = crypto.randomUUID();
+    await device.page.evaluate((ghost) => {
+      const key = Object.keys(localStorage).find((key) => key.startsWith("snowblocks:layout:"))!;
+      const saved = JSON.parse(localStorage.getItem(key)!) as { recent: string[] };
+      const recent = [`block-${ghost}`, ...saved.recent];
+      localStorage.setItem(key, JSON.stringify({ ...saved, recent }));
+    }, ghost);
     const ids = await meanwhile(w, edits);
     const before = await dev.context.storageState();
     const warm = await reopen(dev.context, w.link);
     await warm.page.getByRole("button", { name: /^Mine/ }).waitFor();
     assert.equal(warm.count("blocks"), lists, "The list was read again");
+    // What is gone takes no place among the recent ones, however the page got its list.
+    const recent = await warm.page.evaluate(() => JSON.stringify(localStorage));
+    lacks(recent, [w.here["B"]!.block_id, ghost], "among the recent places");
     // Whatever it asks names what it shows, so that a restored instance would refuse.
     for (let i = 0; !warm.named.some(({ wait }) => wait); i++) {
       assert(i < 100, "The page does not follow the changes");
@@ -241,8 +262,11 @@ export async function browserReopen(database: Postgres, browser: Browser) {
       const w = await world(name, "Ledger", "Payroll");
       await arrange(await elsewhere("dev", w), [folder("Private folder", w.here["Payroll"]!)]);
       const dev = await start(w, "Ledger");
-      const { device } = await closeKept(dev, w);
+      const { device, kept: own } = await closeKept(dev, w);
       const secrets = [name, "Ledger", "Payroll", "Private folder", "crm.example"];
+      // Another instance can use the same IDs. What ends here says nothing about it.
+      const another = [crypto.randomUUID(), ...own.key.slice(1)];
+      await device.put(another, { ...own.raw, text: "{}" });
       const kept = await device.everything();
       for (const secret of secrets.slice(1)) assert(kept.includes(secret), `${secret} is not kept`);
       await change(w, dev);
@@ -267,6 +291,8 @@ export async function browserReopen(database: Postgres, browser: Browser) {
       assert.deepEqual(back.failures, []);
       await leave({ page: back.page, context: { close: () => back.page.close() } });
       if (purged) lacks(await device.everything(), secrets, "on the device");
+      const left = (await device.found()).map(({ key }) => key[0]);
+      assert(left.includes(another[0]!), "What another instance has here is gone too");
       return dev;
     };
   const says = (text: string | RegExp) => (page: Page) => page.getByText(text).waitFor();
@@ -275,13 +301,6 @@ export async function browserReopen(database: Postgres, browser: Browser) {
     await page.keyboard.press("Control+,");
     await page.getByRole("button", { name: "Sign out this device" }).press("Enter");
     await page.getByRole("button", { name: "Sign in", exact: true }).waitFor();
-  };
-  const signInAs = async (page: Page, username: string) => {
-    const enter = page.getByRole("button", { name: "Sign in", exact: true });
-    await enter.click();
-    await page.getByLabel("Username").fill(username);
-    await page.getByLabel("Password", { exact: true }).fill(workspacePassword);
-    await enter.click();
   };
 
   const cases: Record<string, () => Promise<Visiting>> = {
@@ -339,7 +358,7 @@ export async function browserReopen(database: Postgres, browser: Browser) {
         const bea = await signIn(running.url, w.alex.context.actor.instance_id, "bea");
         await context.addCookies([{ ...cookie!, value: bea.cookie.split("=")[1]! }]);
       },
-      async (page) => {
+      async (page, w) => {
         await page.getByRole("button", { name: "bea, account menu" }).waitFor();
         await ready(page, "Ledger");
         assert.deepEqual(await railOf(page), ["Ledger", "Payroll"]);
@@ -347,7 +366,8 @@ export async function browserReopen(database: Postgres, browser: Browser) {
         await delay(1500);
         const device = await deviceOf(page.context(), new URL(page.url()).origin);
         lacks(await device.everything(), ["Private folder"], "on the device");
-        assert.equal((await device.found()).length, 1);
+        const { instance_id } = w.alex.context.actor;
+        assert.equal((await device.found()).filter(({ key }) => key[0] === instance_id).length, 1);
       },
       { gone: false, purged: false },
     ),
@@ -769,6 +789,7 @@ export async function browserStores(database: Postgres, browser: Browser) {
   const left = await device.found();
   assert.deepEqual(left.map(({ key }) => key[2]).sort(), [idOf(w), ...others.slice(0, 9)].sort());
   // The list came from what was kept. Read whole, it is too large.
+  await big.route(/\/changes$/, (route) => route.fulfill(startOver), { times: 1 });
   await setVisible(big, true);
   await big.waitForResponse((r) => /\/blocks$/.test(r.url()));
   await delay(300);
@@ -801,10 +822,10 @@ export async function browserReopenRestored(database: Postgres, browser: Browser
   const others: Page[] = [];
   for (const { context } of [dev, cam]) {
     const other = await context.newPage();
-    // It keeps nothing more until it is hidden.
+    // It keeps nothing more until it is hidden: this is the time between two writes.
     await other.addInitScript(() => {
       const start = globalThis.setTimeout;
-      const starting = (work: () => void, ms = 0) => (ms < 10000 ? start(work, ms) : 0);
+      const starting = (work: () => void, ms = 0) => (ms === 10000 ? 0 : start(work, ms));
       Object.assign(globalThis, { setTimeout: starting });
     });
     await other.goto(link);
@@ -886,6 +907,148 @@ export async function browserReopenRestored(database: Postgres, browser: Browser
   await server.stop();
 }
 
+/** A browser with a profile of its own on disk, whose processes can be ended. */
+function ownBrowser() {
+  const profile = mkdtempSync(path.join(tmpdir(), "snowblocks-killed-"));
+  const processes = () =>
+    spawnSync("ps", ["-Awwo", "pid=,command="], { encoding: "utf8" })
+      .stdout.split("\n")
+      .filter((line) => line.includes(profile))
+      .map((line) => Number.parseInt(line, 10));
+  const kill = (all: number[]) => {
+    for (const one of all)
+      try {
+        process.kill(one, "SIGKILL");
+      } catch {
+        // It went with another one.
+      }
+  };
+  return {
+    start: () =>
+      chromium.launchPersistentContext(profile, { viewport: wide, reducedMotion: "reduce" }),
+    /** Look for them early: that takes a while, in which the page would be done saving. */
+    processes,
+    async end(context: BrowserContext, own = processes()) {
+      assert(own.length > 0, "The browser was not there");
+      const closed = context.waitForEvent("close");
+      kill(own);
+      await closed;
+      kill(processes());
+    },
+    remove: () => rmSync(profile, { recursive: true, force: true }),
+  };
+}
+async function signInAs(page: Page, username: string) {
+  const enter = page.getByRole("button", { name: "Sign in", exact: true });
+  await enter.click();
+  await page.getByLabel("Username").fill(username);
+  await page.getByLabel("Password", { exact: true }).fill(workspacePassword);
+  await enter.click();
+}
+/** From here the page saves as fast as it can. */
+const keepSaving = (page: Page) =>
+  page.evaluate(() => {
+    const flip = (state: string) => {
+      for (const [name, value] of [
+        ["visibilityState", state],
+        ["hidden", state === "hidden"],
+      ] as const)
+        Object.defineProperty(document, name, { value, configurable: true });
+      document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+    };
+    setInterval(() => (flip("hidden"), flip("visible")), 1);
+  });
+
+/**
+ * All of it at once: the browser ends while it saves, what it kept is behind, the instance
+ * goes back to a copy, and its other history is past where this device was, by more changes
+ * than anyone is told one by one.
+ */
+export async function browserKilledAndRestored(database: Postgres) {
+  const { running, instance_id } = await seedTeam(database, "reopen-combined");
+  let server = running;
+  const origin = await webOrigin("127.0.0.1", running.url);
+  const enter = async (username: string) =>
+    (await signIn(server.url, instance_id, username)).enter("North");
+  let [north, dev] = [await enter("alex"), await enter("dev")];
+  const { workspace_id } = north.context;
+  const link = `${origin}/instances/${instance_id}/workspaces/${workspace_id}`;
+  const create = async (name: string) => (await added(await add(north, { ...crm, name }))).block;
+  const [a, b, c] = [await create("A"), await create("B"), await create("C")];
+  const group = async (name: string, ...blocks: Block[]) => {
+    const folder = { folder_id: crypto.randomUUID(), name, paint: null };
+    const entries = [{ folder: { ...folder, blocks: blocks.map((one) => one.block_id) } }];
+    const body = { workspace: dev.context, operation_id: crypto.randomUUID(), version: 0 };
+    await expect(await dev.send("layout", { ...body, layout: { entries, changed: {} } }), 200);
+  };
+  const own = ownBrowser();
+  let context = await own.start();
+  try {
+    let page = await context.newPage();
+    await page.goto(link);
+    await signInAs(page, "dev");
+    await ready(page, "C");
+    // Its cookies are on disk once it closes by itself.
+    await context.close();
+    await server.stop();
+    database.backUp();
+    server = await launch(database, running.port);
+    [north, dev] = [await enter("alex"), await enter("dev")];
+
+    // All of this is lost later, and some of it is on the device.
+    let ghost = await create("Ghost block");
+    await group("Ghost folder", ghost, a);
+    context = await own.start();
+    page = await context.newPage();
+    await page.goto(link);
+    await page.getByRole("button", { name: /^Ghost folder/ }).waitFor();
+    await keepSaving(page);
+    const processes = own.processes();
+    for (const until = performance.now() + 500; performance.now() < until;)
+      ghost = (await added(await edit(north, ghost, { name: `Ghost ${String(ghost.version)}` })))
+        .block;
+    await own.end(context, processes);
+    const lost = await read(dev);
+
+    await server.stop();
+    database.restore();
+    server = await launch(database, running.port);
+    [north, dev] = [await enter("alex"), await enter("dev")];
+    tell(workspace_id, (await read(north)) as Point, true);
+    let now = a;
+    while (now.version <= Math.max(lost.position, a.version + WINDOW) + 5)
+      now = (await added(await edit(north, now, { name: `Now ${String(now.version)}` }))).block;
+    await group("New life", b, c);
+
+    context = await own.start();
+    const device = await deviceOf(context, origin);
+    const kept = JSON.stringify((await device.found())[0]?.list);
+    assert(kept.includes("Ghost"), "Nothing of the lost history was kept");
+    const back = await reopen(context, link, /\/blocks\/changes$/);
+    await back.held!.waitFor(1);
+    await delay(300);
+    await back.held!.release();
+    await back.page.getByRole("button", { name: /^New life/ }).waitFor();
+    await ready(back.page, now.name);
+    await delay(300);
+    lacks((await back.frames()).join("\n"), ["Ghost"], "after the restore");
+    assert.equal(back.count("blocks"), 1);
+    assert.deepEqual(back.failures, []);
+    const fresh = await read(dev);
+    await setVisible(back.page, false);
+    const { list } = await device.kept(workspace_id, fresh.position);
+    assert.deepEqual(
+      [list.mark, list.blocks, list.layout],
+      [fresh.mark, fresh.blocks, fresh.layout],
+    );
+    lacks(await device.everything(), ["Ghost", ghost.block_id], "on the device");
+  } finally {
+    await context.close().catch(() => {});
+    own.remove();
+  }
+  await server.stop();
+}
+
 /** The browser process ends in the middle of saving, again and again. */
 export async function browserKilled(database: Postgres) {
   const { running, instance_id } = await seedTeam(database, "reopen-killed");
@@ -919,31 +1082,12 @@ export async function browserKilled(database: Postgres) {
   /** Nobody edits before both know the first list. */
   const arrived: number[] = [];
   async function lane(number: number) {
-    const profile = mkdtempSync(path.join(tmpdir(), "snowblocks-killed-"));
-    const start = () =>
-      chromium.launchPersistentContext(profile, { viewport: wide, reducedMotion: "reduce" });
-    const processes = () =>
-      spawnSync("ps", ["-Awwo", "pid=,command="], { encoding: "utf8" })
-        .stdout.split("\n")
-        .filter((line) => line.includes(profile))
-        .map((line) => Number.parseInt(line, 10));
-    const kill = (all: number[]) => {
-      for (const one of all)
-        try {
-          process.kill(one, "SIGKILL");
-        } catch {
-          // It went with another one.
-        }
-    };
-    let context = await start();
+    const own = ownBrowser();
+    let context = await own.start();
     try {
       const page = await context.newPage();
       await page.goto(link);
-      const enter = page.getByRole("button", { name: "Sign in", exact: true });
-      await enter.click();
-      await page.getByLabel("Username").fill(number ? "cam" : "dev");
-      await page.getByLabel("Password", { exact: true }).fill(workspacePassword);
-      await enter.click();
+      await signInAs(page, number ? "cam" : "dev");
       await ready(page, "Block 99");
       await setVisible(page, false);
       const device = await deviceOf(context, origin);
@@ -954,7 +1098,7 @@ export async function browserKilled(database: Postgres) {
       while (arrived.length < 2) await delay(20);
       let block = blocks[number]!;
       for (let i = 0; i <= 20; i++) {
-        context = await start();
+        context = await own.start();
         const device = await deviceOf(context, origin);
         // Once in some hundred times Chromium finds its own files damaged by the kill. It
         // says so to whoever opens the store first, and goes on with an empty one.
@@ -981,21 +1125,9 @@ export async function browserKilled(database: Postgres) {
         await ready(back.page, block.name);
         assert.equal(back.count("blocks"), found ? 0 : 1, "What was kept was of no use");
         assert.deepEqual(back.failures, []);
-        // From here the page saves as fast as it can, and always another list.
-        await back.page.evaluate(() => {
-          const flip = (state: string) => {
-            for (const [name, value] of [
-              ["visibilityState", state],
-              ["hidden", state === "hidden"],
-            ] as const)
-              Object.defineProperty(document, name, { value, configurable: true });
-            document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
-          };
-          setInterval(() => (flip("hidden"), flip("visible")), 1);
-        });
-        // Looking for them later would hold up the edits, and the page would be done saving.
-        const own = processes();
-        assert(own.length > 0, "The browser was not there");
+        // It always has another list to save.
+        await keepSaving(back.page);
+        const processes = own.processes();
         let open = true;
         const editing = (async () => {
           for (let n = 0; open; n++)
@@ -1006,15 +1138,13 @@ export async function browserKilled(database: Postgres) {
             ));
         })();
         await delay(150 + ((i * 37) % 100));
-        const closed = context.waitForEvent("close");
-        kill(own);
+        const ended = own.end(context, processes);
         open = false;
-        await Promise.all([closed, editing]);
-        kill(processes());
+        await Promise.all([ended, editing]);
       }
     } finally {
       await context.close().catch(() => {});
-      rmSync(profile, { recursive: true, force: true });
+      own.remove();
     }
   }
   await Promise.all([lane(0), lane(1)]);

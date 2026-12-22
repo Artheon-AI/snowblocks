@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-use tokio::sync::{Mutex, OwnedMappedMutexGuard, OwnedMutexGuard};
+use tokio::sync::{Mutex, OwnedMappedMutexGuard, OwnedMutexGuard, OwnedSemaphorePermit, Semaphore};
 use tokio::time::timeout;
 use tokio_postgres::{Client, Config, NoTls};
 
@@ -25,7 +25,14 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/014_live_roles.sql"),
     include_str!("../migrations/015_layouts.sql"),
     include_str!("../migrations/016_histories.sql"),
+    include_str!("../migrations/017_told_changes.sql"),
 ];
+
+/// How many operations use the database at once, each with a connection of its own.
+const CONNECTIONS: usize = 8;
+/// How long an operation waits for one of them. Many people can come at the same moment,
+/// as after a restart, and each is done in milliseconds. Shorter than a client waits.
+const PATIENCE: Duration = Duration::from_secs(2);
 
 #[derive(Clone, Default)]
 pub(crate) struct Database {
@@ -37,13 +44,17 @@ struct Pool {
     socket: PathBuf,
     id: String,
     attempts: Arc<crate::sessions::Attempts>,
-    slots: [Arc<Mutex<Option<Client>>>; 8],
+    slots: [Arc<Mutex<Option<Client>>>; CONNECTIONS],
+    /// One for each slot, handed out in the order in which they were asked for.
+    turns: Arc<Semaphore>,
 }
 
 pub(crate) struct Instance {
     db: OwnedMappedMutexGuard<Option<Client>, Client>,
     pub(crate) attempts: Arc<crate::sessions::Attempts>,
     pub(crate) id: String,
+    /// Dropped after the slot, so whoever has the next turn finds that one free.
+    _turn: OwnedSemaphorePermit,
 }
 
 impl Instance {
@@ -70,6 +81,7 @@ impl Database {
                     id,
                     attempts: Arc::default(),
                     slots: std::array::from_fn(|_| Arc::new(Mutex::new(first.take()))),
+                    turns: Arc::new(Semaphore::new(CONNECTIONS)),
                 }
             });
             let ready = pool.is_some();
@@ -85,10 +97,14 @@ impl Database {
         self.pool.get().is_none()
     }
 
-    // One exclusive connection per operation. Fail fast at capacity instead
-    // of queuing unbounded work behind a blocked statement.
+    // One exclusive connection per operation. A crowd waits for its turn, but not
+    // behind blocked statements: who gets none in time is told so and can come back.
     pub(crate) async fn acquire(&self) -> Option<Instance> {
         let pool = self.pool.get()?.as_ref()?;
+        let turn = timeout(PATIENCE, pool.turns.clone().acquire_owned())
+            .await
+            .ok()?
+            .ok()?;
         let mut slot = pool
             .slots
             .iter()
@@ -102,6 +118,7 @@ impl Database {
             db,
             attempts: pool.attempts.clone(),
             id: pool.id.clone(),
+            _turn: turn,
         })
     }
 }

@@ -1541,7 +1541,8 @@
             "items": {
               "$ref": "#/components/schemas/Point"
             },
-            "description": "Every point that what the person saw relies on."
+            "description": "Every point that what the person saw relies on.",
+            "maxItems": 50
           },
           "workspace": {
             "$ref": "#/components/schemas/WorkspaceContext"
@@ -1595,7 +1596,8 @@
             "items": {
               "$ref": "#/components/schemas/Point"
             },
-            "description": "Every point that the layout and the blocks in it rely on."
+            "description": "Every point that the layout and the blocks in it rely on.",
+            "maxItems": 50
           },
           "version": {
             "type": "integer",
@@ -1618,7 +1620,7 @@
         "properties": {
           "changed": {
             "type": "object",
-            "description": "The operation that last changed the place of a block, or a folder, by ID.\nIt tells a client whether another one got there first.",
+            "description": "The operation that last changed the place of a block or of a folder, by its ID,\nthe look of a folder, by `look:` and its ID, or all of it, by `reset`. It tells a\nclient whether another one got there first.",
             "additionalProperties": {
               "type": "string"
             },
@@ -1703,7 +1705,7 @@
             }
           }
         ],
-        "description": "What one operation did. A retry returns the original, so a client that has\nalready covered this position must keep what it has."
+        "description": "What one operation did. A retry returns the original, so a client that has\nalready covered this position must keep what it has. Only of a layout it returns the\nnewest one, with the position and the mark of the change that saved that."
       },
       "BlockChanges": {
         "type": "object",
@@ -2068,7 +2070,8 @@
             "items": {
               "$ref": "#/components/schemas/Point"
             },
-            "description": "Every point that what the person saw relies on."
+            "description": "Every point that what the person saw relies on.",
+            "maxItems": 50
           },
           "set": {
             "$ref": "#/components/schemas/BlockFields"
@@ -2434,7 +2437,8 @@
             "items": {
               "$ref": "#/components/schemas/Point"
             },
-            "description": "Every point that what the client has relies on."
+            "description": "Every point that what the client has relies on.",
+            "maxItems": 50
           },
           "wait": {
             "type": "boolean",
@@ -2623,7 +2627,8 @@
             "items": {
               "$ref": "#/components/schemas/Point"
             },
-            "description": "Every point that what the client has relies on. None for a client with nothing."
+            "description": "Every point that what the client has relies on. None for a client with nothing.",
+            "maxItems": 50
           },
           "workspace": {
             "$ref": "#/components/schemas/WorkspaceContext"
@@ -2791,7 +2796,8 @@
             "items": {
               "$ref": "#/components/schemas/Point"
             },
-            "description": "Every point that what the person saw relies on."
+            "description": "Every point that what the person saw relies on.",
+            "maxItems": 50
           },
           "version": {
             "type": "integer",

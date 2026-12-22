@@ -9,7 +9,7 @@ import { places } from "./places";
 const tool =
   "press grid size-7 shrink-0 place-items-center rounded-lg text-icon hover:bg-(--wash-on) hover:text-foreground disabled:opacity-40 [&_svg]:size-4";
 export const menuItem =
-  "flex min-h-9 items-center gap-2 rounded-lg px-2 outline-none data-highlighted:bg-(--wash-on) max-sm:min-h-11 [&_svg]:size-4";
+  "flex min-h-9 items-center gap-2 rounded-lg px-2 py-1 outline-none data-highlighted:bg-(--wash-on) max-sm:min-h-11 [&_svg]:size-4";
 export const menuSurface =
   "max-h-(--available-height) w-56 overflow-y-auto rounded-xl border border-hair bg-popover p-1 shadow-(--sh-pop)";
 export function TitleBar({

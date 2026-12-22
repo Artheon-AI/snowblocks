@@ -4,6 +4,7 @@ import {
   blocksIn,
   dropped,
   fitted,
+  idOf,
   moved,
   perform,
   shownLayout,
@@ -12,7 +13,7 @@ import {
   type Entry,
   type Layout,
 } from "../src/components/station/layout";
-import { newest, type Snapshot } from "../src/components/station/live";
+import { advance, newest, type Point, type Snapshot } from "../src/components/station/live";
 import {
   noWork,
   saved,
@@ -205,70 +206,118 @@ function random(seed: number) {
 type State = { blocks: Block[]; layout: Layout };
 type Outcome = Change | Problem;
 type Saved = { id: string; by: number; position: number; ids: string[]; body: string };
+/** One history of the instance. A restore starts another from an earlier position. */
+type History = {
+  /** `states[n]` is everything after change n. */
+  states: State[];
+  marks: string[];
+  log: Change[];
+  ops: Saved[];
+};
+/** As in `016_histories.sql`. */
+const holds = ({ marks }: History, seen: Point[], version = 0) =>
+  seen.every((p) => marks[p.position] === p.mark) &&
+  Math.max(0, ...seen.map((p) => p.position)) >= version;
+/** What an act is about, by the names under which a layout notes who changed it. */
+const aboutOf = (act: Act) =>
+  "dress" in act
+    ? [`look:${act.dress}`]
+    : "place" in act
+      ? [act.place]
+      : "group" in act
+        ? [act.group, act.folder, act.onto]
+        : [];
 
 /**
  * One person on two devices with the product's own queue, and a teammate who adds and
- * removes blocks, while answers and changes come late, twice, in any order or never.
+ * removes blocks, while answers and changes come late, twice, in any order or never, and
+ * the instance goes back to an earlier copy of itself.
  */
 async function play(seed: number) {
   const { below, pick } = random(seed);
-  const states: State[] = [
-    { blocks: all("a b c d"), layout: { version: 0, entries: [], changed: {} } },
-  ];
-  const log: Change[] = [];
-  const ops: Saved[] = [];
+  let drawn = 0;
+  let instance: History = {
+    states: [{ blocks: all("a b c d"), layout: { version: 0, entries: [], changed: {} } }],
+    ...{ marks: ["start"], log: [], ops: [] },
+  };
+  /** All of them, also those that a restore undid. */
+  const every: Saved[] = [];
   let added = 0;
-  const now = () => states.at(-1)!;
+  let restores = 0;
+  const now = () => instance.states.at(-1)!;
   function record(state: State, change: object) {
+    const { states, marks, log } = instance;
     states.push(state);
-    const position = states.length - 1;
-    log.push({ position, mark: String(position), ...change } as Change);
+    const mark = `mark${String(drawn++)}`;
+    marks.push(mark);
+    log.push({ position: states.length - 1, mark, ...change } as Change);
   }
-  function arrange({ id, version, layout, saw }: Arranging, by: number): Outcome {
+  function arrange({ id, version, layout, saw, seen }: Arranging, by: number): Outcome {
+    const { states, marks, log, ops } = instance;
     const { blocks, layout: old } = now();
     const again = ops.find((o) => o.id === id);
     const body = JSON.stringify([version, layout]);
     if (again && again.body !== body) return "operation_reused";
+    // The newest layout, with the position that belongs to it.
     if (again) {
-      const { position } = again;
-      return { position, mark: String(position), operation_id: id, layout: old };
+      const position = old.version;
+      return { position, mark: marks[position]!, operation_id: id, layout: old };
     }
+    if (!holds(instance, seen, version)) return "restored";
     if (version !== old.version) return "layout_changed";
     const position = states.length;
     const next = { ...layout!, version: position };
     const ids = Object.keys(next.changed).filter((one) => next.changed[one] === id);
-    // It undoes nothing that the other device did unseen, and forgets no block that is there.
+    // It undoes nothing that the other device did unseen, and forgets no block that is
+    // there. Only a reset is meant to, and is what this person asked for last.
     const why = `seed ${String(seed)}, ${id}`;
-    for (const one of ids) {
-      const last = ops.find((o) => o.id === old.changed[one]);
-      if (last && last.by !== by) expect(Object.values(saw), why).toContain(last.id);
-    }
+    // It names only itself, so that a move made at the same moment goes on top of it.
+    if (ids.includes("reset")) expect(ids, why).toEqual(["reset"]);
+    else
+      for (const one of ids) {
+        const last = ops.find((o) => o.id === old.changed[one]);
+        if (last && last.by !== by) expect(Object.values(saw), why).toContain(last.id);
+      }
     const placed = blocksIn(next.entries);
     for (const one of blocksIn(old.entries))
       if (blocks.some((b) => b.block_id === one)) expect(placed, why).toContain(one);
-    ops.push({ id, by, position, ids, body });
+    const op = { id, by, position, ids, body };
+    ops.push(op);
+    every.push(op);
     record({ blocks, layout: next }, { operation_id: id, layout: next });
     return log.at(-1)!;
   }
 
   function device(by: number) {
     let work: Work = noWork;
-    const at = (position: number) => ({ position, mark: String(position), restored: false });
-    let snapshot: Snapshot = { ...at(0), ...states[0]! };
+    const listed = ({ states, marks }: History, seen: Point[] = []): Snapshot => ({
+      ...{ position: states.length - 1, mark: marks.at(-1)! },
+      ...{ restored: !holds(instance, seen), ...states.at(-1)! },
+    });
+    let snapshot = listed(instance);
     type Request = { act: Arranging; outcome?: Outcome; answer: (outcome: Outcome) => void };
     let requests: Request[] = [];
     let ghosts: Arranging[] = [];
     let reading: { waiting: (() => void)[]; arrive: () => void } | undefined;
+    /** The instance told this device of everything up to here, apart from its replies. */
+    function covered({ ops }: History, position: number) {
+      for (const o of ops) if (o.position <= position) proved.add(o.id);
+    }
     function reread() {
-      const answer: Snapshot = { ...at(states.length - 1), ...now() };
-      const { answered } = queue.asking();
+      const { seen, answered } = queue.asking();
+      expect(seen.length).toBeLessThanOrEqual(50);
+      const answer = listed(instance, seen);
+      const from = { ...instance, ops: [...instance.ops] };
       const waiting = reading?.waiting ?? [];
       reading = {
         waiting,
         arrive() {
           reading = undefined;
-          answered(answer);
           snapshot = newest(snapshot, answer) as Snapshot;
+          if (answer.restored) told = 0;
+          answered(answer);
+          snapshot = { ...snapshot, restored: false };
+          covered(from, answer.position);
           queue.look();
           for (const go of waiting) go();
         },
@@ -282,10 +331,14 @@ async function play(seed: number) {
       send: () => Promise.reject(new Error("nobody edits a block here")),
       arrange: (act) =>
         new Promise((resolve) => {
+          const before = work.history;
           const request: Request = {
             act,
             answer(outcome) {
               requests = requests.filter((r) => r !== request);
+              // A rail that goes back behind what it was told would jump.
+              if (typeof outcome === "object" && "layout" in outcome && work.history === before)
+                told = Math.max(told, outcome.layout!.version);
               resolve(outcome);
             },
           };
@@ -308,6 +361,8 @@ async function play(seed: number) {
         const zone = pick(["before", "after", "into"] as const)!;
         const into = pick(folders);
         const kind = below(12);
+        // A newer act makes up for one that was refused.
+        const before = work.rail.acts.filter((a) => a.state === "refused");
         if (kind === 0) queue.layouts.act({ reset: true });
         else if (kind === 1 && into) queue.layouts.act({ ungroup: into });
         else if (kind === 2 && into)
@@ -316,6 +371,7 @@ async function play(seed: number) {
           queue.layouts.act(moved(rail, id, pick(["first", "up", "down", "last", "out"])!));
         else if (id !== target && (flat || (zone !== "into" && tops.includes(target))))
           queue.layouts.act(dropped(rail, id, { target, zone }));
+        for (const { id } of before) done.add(id);
       },
       arrive() {
         const request = pick(requests.filter((r) => !r.outcome));
@@ -324,8 +380,6 @@ async function play(seed: number) {
       reply() {
         const request = pick(requests.filter((r) => r.outcome));
         request?.answer(request.outcome!);
-        const outcome = request?.outcome;
-        if (typeof outcome === "object" && "layout" in outcome) told = outcome.layout!.version;
       },
       lose() {
         const request = pick(requests);
@@ -338,73 +392,139 @@ async function play(seed: number) {
         const act = ghosts.shift();
         if (act) arrange(act, by);
       },
+      /** The page asks for what comes next, and hears the answer now or later. */
       feed() {
-        const change = log[snapshot.position];
-        if (!change) return;
-        const { position } = change;
-        // Whichever change tells of the layout, it is always the newest one.
-        const layout = "layout" in change ? now().layout : snapshot.layout;
-        const { answered } = queue.asking();
-        snapshot = { ...at(position), blocks: states[position]!.blocks, layout };
-        answered(snapshot);
-        queue.applied("layout" in change ? { ...change, layout } : change);
-        queue.look();
+        if (!following) {
+          const { seen, answered } = queue.asking();
+          expect(seen.length).toBeLessThanOrEqual(50);
+          const from = { ...instance, ops: [...instance.ops] };
+          const { position: after } = snapshot;
+          const { layout } = now();
+          const position = from.states.length - 1;
+          const mark = from.marks.at(-1)!;
+          const refused = !holds(from, seen, after);
+          // The layout is told once, with the last change of it, and is the newest.
+          const changes = from.log
+            .slice(after)
+            .map((c) =>
+              "layout" in c && c.position !== layout.version ? { ...c, layout: null } : c,
+            );
+          const before = work.history;
+          following = () => {
+            if (work.history !== before) return;
+            const batch = { after, position, mark, role: "viewer" as const, changes };
+            const next = refused ? undefined : advance(snapshot, batch);
+            if (!next) return void reread();
+            snapshot = next;
+            answered(batch);
+            covered(from, position);
+            changes.forEach(queue.applied);
+            queue.look();
+          };
+          if (!below(3)) return;
+        }
+        const hear = following;
+        following = undefined;
+        hear();
       },
       retry() {
         const act = work.rail.acts.find((a) => a.state === "unknown");
         if (act) queue.layouts.retry(act.id);
       },
       dismiss() {
-        const act = work.rail.acts.find((a) => a.state === "unknown");
+        const act = work.rail.acts.find((a) => a.state === "unknown" || a.state === "refused");
         if (!act) return;
-        dismissed.add(act.id);
+        done.add(act.id);
         queue.layouts.discard(act.id);
       },
       read: () => void reread(),
       list: () => reading?.arrive(),
     };
-    /** The version in the last answer. A rail that goes back behind it would jump. */
+    let following: (() => void) | undefined;
+    /** The newest version in any reply. */
     let told = 0;
-    const dismissed = new Set<string>();
+    const proved = new Set<string>();
+    /** Said to the person, given up by them, or without any effect when its turn came. */
+    const done = new Set<string>();
     const waiting = new Map<string, Arranging>();
     return {
       steps,
       shown,
-      settled: () => !work.rail.acts.length && snapshot.position === states.length - 1,
+      settled: () =>
+        work.rail.acts.every((a) => a.state === "refused") &&
+        snapshot.position === instance.states.length - 1 &&
+        holds(instance, [snapshot, ...work.seen]),
       check(why: string) {
         // Every block that this device knows of, and none of them twice.
         const ids = shown().flatMap((e) => ("block" in e ? [e.block] : e.folder.blocks));
         const blocks = known().map((b) => b.block_id);
         expect(ids.toSorted(), why).toEqual(blocks.toSorted());
-        expect(savedState().layout.version, why).toBeGreaterThanOrEqual(told);
-        for (const act of work.rail.acts) {
-          expect(act.state, why).not.toBe("refused");
-          waiting.set(act.id, act);
-        }
-        // What the person did is saved, on its way, or was changed again since.
-        for (const [id, { act, saw }] of waiting) {
-          if (work.rail.acts.some((a) => a.id === id)) continue;
+        const layout = savedLayout(snapshot, work);
+        expect(layout.version, `${why}: the rail went back`).toBeGreaterThanOrEqual(told);
+        const refused = work.rail.acts.filter((a) => a.state === "refused");
+        // Said once, however many there were.
+        expect(refused.length, why).toBeLessThanOrEqual(1);
+        const rail = fitted(layout.entries, known());
+        const there = new Set([...rail.map(idOf), ...blocksIn(rail)]);
+        const canDo = (act: Act) =>
+          ("place" in act ? [act.place, act.folder] : aboutOf(act))
+            .map((one) => one?.replace("look:", ""))
+            .every((one) => !one || there.has(one) || ("group" in act && one === act.folder));
+        for (const act of work.rail.acts) if (act.state !== "refused") waiting.set(act.id, act);
+        for (const { id, act, problem, saw } of refused) {
           waiting.delete(id);
-          if (ops.some((o) => o.id === id) || dismissed.has(id)) continue;
-          const { layout } = savedState();
-          const names = Object.values(act).flat() as unknown[];
-          const other = ops.some(
-            (o) =>
-              o.by !== by &&
-              !Object.values(saw).includes(o.id) &&
-              ("reset" in act || "ungroup" in act || o.ids.some((one) => names.includes(one))),
-          );
-          const rail = fitted(layout.entries, known());
-          expect(other || perform(rail, act, known()) === rail, `${why}: lost ${id}`).toBe(true);
-          lost++;
+          if (done.has(id)) continue;
+          done.add(id);
+          said++;
+          const reason = `${why}: ${id} ${JSON.stringify(act)} was refused as ${problem!}`;
+          if (problem === "restored") {
+            expect(restores, reason).toBeGreaterThan(0);
+            // A lost copy of it can still arrive after this list, and then the feed says so.
+            const told = instance.ops.filter((o) => o.position <= snapshot.position);
+            expect(
+              told.map((o) => o.id),
+              reason,
+            ).not.toContain(id);
+          } else if (!holds(instance, work.seen)) {
+            // The page has yet to hear of a restore, and takes what is gone for a change.
+            expect(restores, reason).toBeGreaterThan(0);
+          } else if (problem === "target_gone") expect(canDo(act), reason).toBe(false);
+          else {
+            expect(problem, reason).toBe("changed_elsewhere");
+            const others = every.filter((o) => o.by !== by && !Object.values(saw).includes(o.id));
+            const same = others.some((o) => o.ids.some((one) => aboutOf(act).includes(one)));
+            expect("ungroup" in act ? others.length > 0 : same, reason).toBe(true);
+          }
+        }
+        // What the person did is saved, on its way, or they were told why not. A reply alone
+        // is not enough, because the instance may have gone back since.
+        for (const [id, { act, saw, layout: sent, unsaved }] of waiting) {
+          if (work.rail.acts.some((a) => a.id === id)) continue;
+          const last = (one: string) => every.find((o) => o.id === layout.changed[one]);
+          const isNews = (one: string) =>
+            (last(one)?.by ?? by) !== by && last(one)!.id !== saw[one];
+          // What the other device moved since does not say where a block goes.
+          const next =
+            "place" in act && act.after !== "last"
+              ? { ...act, after: act.after.filter((one) => !isNews(one)) }
+              : act;
+          const isSo =
+            (canDo(act) && [act, next].some((one) => perform(rail, one, known()) === rail)) ||
+            // One that may have been saved, with another reset since, did what they asked for.
+            ("reset" in act && !!sent && !unsaved && isNews("reset"));
+          if (proved.has(id) || done.has(id) || refused.length || isSo) waiting.delete(id);
         }
       },
+      end(why: string) {
+        for (const id of waiting.keys())
+          expect(
+            instance.ops.map((o) => o.id),
+            `${why}: ${id} was lost unseen`,
+          ).toContain(id);
+      },
     };
-    function savedState() {
-      return { layout: savedLayout(snapshot, work) };
-    }
   }
-  let lost = 0;
+  let said = 0;
   const devices = [device(0), device(1)];
   const steps: Record<string, () => void> = {
     add() {
@@ -420,14 +540,26 @@ async function play(seed: number) {
       const left = blocks.filter((b) => b !== gone);
       record({ blocks: left, layout }, { operation_id: "r", removed: gone.block_id });
     },
+    /** Others then change things past the position a page is at. Nobody tells the page. */
+    restore() {
+      const { states, marks, log, ops } = instance;
+      const position = states.length - 2 - below(4);
+      if (position < 0 || below(2)) return;
+      restores++;
+      instance = {
+        ...{ states: states.slice(0, position + 1), marks: marks.slice(0, position + 1) },
+        ...{ log: log.slice(0, position), ops: ops.filter((o) => o.position <= position) },
+      };
+      for (let i = below(4); i; i--) steps[below(2) ? "add" : "remove"]!();
+    },
   };
   async function step(name: string, one = pick(devices)!) {
     (steps[name] ?? one.steps[name]!)();
-    for (let i = 0; i < 12; i++) await Promise.resolve();
+    for (let i = 0; i < 16; i++) await Promise.resolve();
     for (const each of devices) each.check(`seed ${String(seed)}, after ${name}`);
   }
   const usual = ["act", "arrive", "reply", "feed", "list"];
-  const rare = ["add", "remove", "lose", "ghost", "retry", "dismiss", "read"];
+  const rare = ["add", "remove", "lose", "ghost", "retry", "dismiss", "read", "restore"];
   for (let i = 0; i < 70; i++) await step(pick([...usual, ...usual, ...usual, ...rare])!);
   for (let i = 0; !devices.every((d) => d.settled()); i++) {
     expect(i, `seed ${String(seed)} never settles`).toBeLessThan(200);
@@ -435,19 +567,27 @@ async function play(seed: number) {
       for (const name of ["retry", "arrive", "reply", "list", "feed"]) await step(name, each);
   }
   const { layout, blocks } = now();
-  for (const each of devices)
+  for (const each of devices) {
+    each.end(`seed ${String(seed)}`);
     expect(each.shown(), `seed ${String(seed)}`).toEqual(fitted(layout.entries, blocks));
-  return { saved: ops.length, lost };
+  }
+  return { saved: instance.ops.length, said, restores };
 }
 
+/** Others once in a while, as `VITE_SEEDS=1000-50000`. */
+const [from, to] = ((import.meta.env.VITE_SEEDS as string | undefined) ?? "0-1000")
+  .split("-")
+  .map(Number) as [number, number];
 test("two devices end up with one rail, and nothing done on either is lost unseen", async () => {
-  const total = { saved: 0, lost: 0 };
-  for (let seed = 0; seed < 1000; seed++) {
+  const total = { saved: 0, said: 0, restores: 0 };
+  for (let seed = from; seed < to; seed++) {
     const end = await play(seed);
     total.saved += end.saved;
-    total.lost += end.lost;
+    total.said += end.said;
+    total.restores += end.restores;
   }
-  // The sequences are of no use unless both happen often.
+  // The sequences are of no use unless all of it happens often.
   expect(total.saved).toBeGreaterThan(2000);
-  expect(total.lost).toBeGreaterThan(200);
-});
+  expect(total.said).toBeGreaterThan(200);
+  expect(total.restores).toBeGreaterThan(300);
+}, 600_000);

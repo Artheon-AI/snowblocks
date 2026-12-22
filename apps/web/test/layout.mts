@@ -4,7 +4,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { edit, remove } from "./block-edits.mts";
 import { add, added, crm, hold, unarranged as none, type Block, type Place } from "./blocks.mts";
 import { ask, batch, promptly, stillWaiting, tap, unmarked } from "./live.mts";
-import { expect, seedTeam, signIn, waitForLock } from "./team.mts";
+import { expect, seedTeam, signIn, waitForLock, type Point } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
 type Folder = { folder_id: string; name: string; paint: string | null; blocks: string[] };
@@ -19,13 +19,18 @@ const arrange = (
   place: Place,
   version: number,
   entries: unknown[],
-  { changed = {}, operation_id = crypto.randomUUID() as string } = {},
+  {
+    changed = {},
+    operation_id = crypto.randomUUID() as string,
+    ...more
+  }: { changed?: Record<string, string>; operation_id?: string; seen?: Point[] } = {},
 ) =>
   place.send("layout", {
     workspace: place.context,
     operation_id,
     version,
     layout: { entries, changed },
+    ...more,
   });
 const saved = async (response: Response) => JSON.parse(await expect(response, 200)) as Arranged;
 const folder = (name: string, ...blocks: string[]) => ({
@@ -128,9 +133,16 @@ export async function checkLayout(database: Postgres) {
   await expect(await arrange(camPhone, 0, [{ block: a.block_id }]), 409, changedSince);
   await expect(await arrange(camNorth, 0, [], { operation_id }), 409, reused);
   await expect(await arrange(devNorth, 0, entries, { changed, operation_id }), 409, reused);
-  const newer = await saved(await arrange(camPhone, first.position, [{ block: a.block_id }]));
-  assert.deepEqual(await saved(await again()), { ...first, layout: newer.layout });
-  assert.deepEqual((await list(camNorth)).layout, newer.layout);
+  const phone = await saved(await arrange(camPhone, first.position, [{ block: a.block_id }]));
+  // It tells of the newest layout, with the point in the history that this one belongs to.
+  const repeated = await saved(await again());
+  assert.deepEqual(repeated, { ...phone, operation_id });
+  assert.deepEqual((await list(camNorth)).layout, phone.layout);
+  // So whoever knows no more than that answer can go on from it.
+  const seen = [{ position: repeated.position, mark: repeated.mark }];
+  const newer = await saved(
+    await arrange(camNorth, repeated.layout.version, [{ block: c.block_id }], { seen }),
+  );
 
   // Two devices save at the same moment. One of them is told to look again.
   const together = await Promise.all(
@@ -172,8 +184,19 @@ export async function checkLayout(database: Postgres) {
     many(1001).map((block) => ({ block })),
   ])
     await expect(await arrange(camNorth, at, wrong), 400, invalid);
-  for (const wrong of [{ [b.block_id]: "x" }, { [a.block_id]: "not an operation" }])
-    await expect(await arrange(camNorth, at, [one], { changed: wrong }), 400, invalid);
+  const { folder_id } = named.folder;
+  for (const wrong of [
+    { [b.block_id]: "x" },
+    { [a.block_id]: "not an operation" },
+    { reset: "not an operation" },
+    { resets: "x" },
+    { look: "x" },
+    { "look:": "x" },
+    { [`look:${a.block_id}`]: "x" },
+    { [`look:${crypto.randomUUID() as string}`]: "x" },
+    { [`look:look:${folder_id}`]: "x" },
+  ])
+    await expect(await arrange(camNorth, at, [named], { changed: wrong }), 400, invalid);
   await expect(await arrange(camNorth, at, [one], { operation_id: "no id" }), 400, invalid);
   for (const name of ["", "  ", "x".repeat(101), "two\nlines"])
     await expect(await arrange(camNorth, at, [folder(name, a.block_id)]), 422, {
@@ -188,7 +211,10 @@ export async function checkLayout(database: Postgres) {
   const all = largest.flatMap((e) =>
     "folder" in e ? [e.folder.folder_id, ...e.folder.blocks] : [e.block],
   );
-  const everything = Object.fromEntries(all.map((id) => [id, crypto.randomUUID()]));
+  const looks = largest.flatMap((e) => ("folder" in e ? [`look:${e.folder.folder_id}`] : []));
+  const everything = Object.fromEntries(
+    ["reset", ...looks, ...all].map((id) => [id, crypto.randomUUID() as string]),
+  );
   await saved(await arrange(camNorth, at, largest, { changed: everything }));
   const trimmed = await saved(await arrange(camNorth, at + 1, [folder("  Sales ", a.block_id)]));
   const [sales] = trimmed.layout.entries;
@@ -217,5 +243,26 @@ export async function checkLayout(database: Postgres) {
   assert.equal(earlier.position, start.position);
   assert(!earlier.changes.some((change) => "layout" in change), "An earlier stay was told");
   await saved(await arrange(back, 0, [{ block: c.block_id }]));
+
+  // However often Cam arranges their rail, Alex goes on from where they are. That takes
+  // no longer than a new list, or else that is the answer.
+  const far = (await list(north)).position;
+  const arrangeOften = (times: number) =>
+    database.sql(`WITH w AS (UPDATE workspaces SET sync_position = sync_position + ${String(times)}
+        WHERE id = '${north.context.workspace_id}' RETURNING id, sync_position)
+      INSERT INTO changes (workspace_id, position, operation_id, account_id, request, arranged)
+      SELECT w.id, w.sync_position - n, gen_random_uuid(), '${cam.actor.account_id}', '""',
+        '${back.context.membership_id}' FROM w, generate_series(0, ${String(times - 1)}) n`);
+  arrangeOften(9_998);
+  const { position: end } = await list(north);
+  const told = await batch(ask(north, far, false));
+  assert.deepEqual(told, { ...told, position: end, changes: [] });
+  const { block: e } = await added(await add(north, { ...crm, name: "E" }));
+  const [news] = (await batch(ask(north, far, false))).changes;
+  assert(news && "block" in news && news.block.block_id === e.block_id);
+  await expect(await ask(back, far, false), 409, { error: "history_unavailable" });
+  arrangeOften(2);
+  await expect(await ask(north, far, false), 409, { error: "history_unavailable" });
+  assert.equal((await batch(ask(north, end, false))).changes.length, 1);
   await running.stop();
 }

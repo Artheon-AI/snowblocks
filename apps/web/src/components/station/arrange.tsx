@@ -29,8 +29,10 @@ import { BlockWindow, Choices, field, option } from "./block-form";
 import { paints, type Paint, type WorkspaceBlocks } from "./blocks";
 import {
   dropped,
+  foldersIn,
   idOf,
   moved,
+  perform,
   standing,
   type Act,
   type Drop,
@@ -39,10 +41,9 @@ import {
   type Move,
 } from "./layout";
 import type { Navigation } from "./navigation";
+import type { Block } from "./pending";
 import { menuItem, menuSurface } from "./title-bar";
 
-export const foldersIn = (rail: Entry[] = []) =>
-  rail.flatMap((e) => ("folder" in e ? [e.folder] : []));
 export const countOf = ({ blocks: { length } }: Folder) =>
   `${String(length)} ${length === 1 ? "block" : "blocks"}`;
 
@@ -60,14 +61,31 @@ export type Arrange = {
   settings: (folder: string, opener?: Element | null) => void;
   reset: ((opener?: Element | null) => void) | undefined;
 };
+/** Where a block or a folder is, in words for whoever cannot see it. */
+export function whereabouts(rail: Entry[], blocks: Block[], id: string) {
+  const { at, of, folder } = standing(rail, id);
+  const name =
+    blocks.find((b) => b.block_id === id)?.name ??
+    foldersIn(rail).find((f) => f.folder_id === id)?.name;
+  if (!at || !name) return undefined;
+  return `${name} is ${String(at)} of ${String(of)} in ${folder?.name ?? "your rail"}`;
+}
 export function arrangeWith(
   list: WorkspaceBlocks,
   nav: Navigation,
+  /** Something has a new place, which `whereabouts` puts in words. */
+  placed: (id: string, words: string | undefined) => void,
 ): Omit<Arrange, "settings" | "reset"> & { isFlat: boolean } {
   const rail = list.rail ?? [];
   function act(act: Act) {
     list.arrange.act(act);
     if ("group" in act) nav.showFolders([act.folder], true);
+  }
+  /** Do something to one block or folder, and say where that put it. */
+  function put(id: string, what: Act) {
+    const { blocks = [] } = list;
+    placed(id, whereabouts(perform(rail, what, blocks), blocks, id));
+    act(what);
   }
   const into = (id: string) => {
     if (foldersIn(rail).some((f) => f.folder_id === id)) nav.showFolders([id], true);
@@ -78,14 +96,14 @@ export function arrangeWith(
     rail,
     act,
     move(id, to) {
-      act(moved(rail, id, to));
+      put(id, moved(rail, id, to));
       if (typeof to === "object") into(to.into);
     },
     drop(id, to) {
-      act(dropped(rail, id, to));
+      put(id, dropped(rail, id, to));
       if (to.zone === "into") into(to.target);
     },
-    group: (id) => act({ group: id, onto: undefined, folder: crypto.randomUUID() }),
+    group: (id) => put(id, { group: id, onto: undefined, folder: crypto.randomUUID() }),
     isOpen: (folder) => nav.folders.includes(folder),
     show: nav.showFolders,
     isFlat,
@@ -117,7 +135,7 @@ function Submenu({
     <ContextMenu.SubmenuRoot>
       <ContextMenu.SubmenuTrigger className={menuItem}>
         {icon}
-        <span className="min-w-0 flex-1 truncate">{label}</span>
+        <span className="min-w-0 flex-1 wrap-anywhere">{label}</span>
         <ChevronRight aria-hidden />
       </ContextMenu.SubmenuTrigger>
       <ContextMenu.Portal>
@@ -145,10 +163,8 @@ export function MoveItems({ id, arrange }: { id: string; arrange: Arrange }) {
   return (
     <>
       <ContextMenu.Group>
-        <ContextMenu.GroupLabel className="truncate px-2 py-1.5 text-xs text-text-2">
-          <span role="status">
-            {at} of {of} in {home ? home.name : "your rail"}
-          </span>
+        <ContextMenu.GroupLabel className="px-2 py-1.5 text-xs wrap-anywhere text-text-2">
+          {at} of {of} in {home ? home.name : "your rail"}
         </ContextMenu.GroupLabel>
         {steps.map(({ to, label, icon, off, ...step }) => (
           <Item
@@ -178,7 +194,8 @@ export function MoveItems({ id, arrange }: { id: string; arrange: Arrange }) {
               .map(({ folder_id, name }) => (
                 <Item key={folder_id} onClick={() => move(id, { into: folder_id })}>
                   <FolderIcon className="shrink-0" />
-                  <span className="truncate">{name}</span>
+                  {/* All of it, because two can differ at the end only. */}
+                  <span className="min-w-0 wrap-anywhere">{name}</span>
                 </Item>
               ))}
             {!(home && of === 1) && (

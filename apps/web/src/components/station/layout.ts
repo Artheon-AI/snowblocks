@@ -15,9 +15,11 @@ export const blocksIn = (entries: Entry[]) =>
   entries.flatMap((e) => ("block" in e ? [e.block] : e.folder.blocks));
 const idsIn = (entries: Entry[]) =>
   entries.flatMap((e) => ("block" in e ? [e.block] : [e.folder.folder_id, ...e.folder.blocks]));
+export const foldersIn = (entries: Entry[]) =>
+  entries.flatMap((e) => ("folder" in e ? [e.folder] : []));
 /** The folder a block is in, if it is in one. */
 export const folderOf = (entries: Entry[], id: string) =>
-  entries.flatMap((e) => ("folder" in e ? [e.folder] : [])).find((f) => f.blocks.includes(id));
+  foldersIn(entries).find((f) => f.blocks.includes(id));
 
 /**
  * The one place that fits a layout to the installed blocks. Each is there exactly
@@ -47,12 +49,22 @@ export type Act =
   | { ungroup: string }
   | { reset: true };
 
-/** What an act changes, by ID. */
+/** Of two layouts in one history, the newer. Whatever tells of one may be old news by now. */
+export const newer = <T extends Layout | undefined>(known: T, told: Layout | null | undefined) =>
+  told && told.version > (known?.version ?? -1) ? told : known;
+
+/** Where `changed` notes who gave a folder its name and colour, apart from its place. */
+const lookOf = (folder: string) => `look:${folder}`;
+/**
+ * What an act changes, as `changed` names it. A reset is noted by itself and leaves the
+ * rest, so that it does not look as if it had placed each block. What another device
+ * of theirs asks for then goes on top of it.
+ */
 function touched(act: Act, entries: Entry[]): string[] {
   if ("place" in act) return [act.place];
   if ("group" in act) return [act.group, act.folder, ...(act.onto ? [act.onto] : [])];
-  if ("dress" in act) return [act.dress];
-  if ("reset" in act) return idsIn(entries);
+  if ("dress" in act) return [lookOf(act.dress)];
+  if ("reset" in act) return ["reset"];
   const folder = entries.find((e) => idOf(e) === act.ungroup);
   return folder ? idsIn([folder]) : [];
 }
@@ -184,8 +196,17 @@ export type Arranging = Queued & {
   /** What both rely on. */
   seen: Point[];
   layout?: Arrangement;
-  problem?: Problem | "superseded";
+  /** The instance said that it did not save this. */
+  unsaved?: boolean;
+  problem?: Problem | Obstacle;
 };
+/**
+ * Why an act cannot be done on the rail that is saved now. What it is about, or where it
+ * was to go, is gone. Or another device of this person did something else with it.
+ */
+export type Obstacle = "target_gone" | "changed_elsewhere";
+/** There is nothing to do, because it is so already. */
+type Settled = "settled";
 
 /** What a member did here, as far as it is not known to be saved. */
 export type Rail = {
@@ -211,25 +232,45 @@ const isNews = (
   return last !== undefined && last !== saw[id] && !made.includes(last);
 };
 
-/** The layout with an act on top, or nothing when it has no effect any more. */
+/** Whether all that an act needs is there. A folder that is gone needs no removing. */
+function canDo(act: Act, entries: Entry[]) {
+  const there = new Set(idsIn(entries));
+  const needs =
+    "place" in act
+      ? [act.place, act.folder]
+      : "group" in act
+        ? [act.group, act.onto]
+        : "dress" in act
+          ? [act.dress]
+          : [];
+  return needs.every((one) => one === undefined || there.has(one));
+}
+
+/** The layout with an act on top, or why there is none. */
 function arranged(
   layout: Arrangement,
   arranging: Arranging,
   made: readonly string[],
   blocks: Pick<Block, "block_id">[],
-): Arrangement | undefined {
+): Arrangement | Obstacle | Settled {
   const now = fitted(layout.entries, blocks);
   const { act, id } = arranging;
   const isLate = (one: string) => isNews(one, layout, arranging, made);
-  if (touched(act, now).some(isLate)) return undefined;
+  // Whoever confirmed a reset wants all of it, whatever another device did. Only one that
+  // may have been saved, with another reset since, is not done over what came after.
+  const maybeSaved = arranging.layout && !arranging.unsaved;
+  if (touched(act, now).some(isLate) && (!("reset" in act) || maybeSaved))
+    return "reset" in act ? "settled" : "changed_elsewhere";
+  if (!canDo(act, now)) return "target_gone";
   // What was in front of it then and was moved since says nothing about its place now.
   const next =
     "place" in act && act.after !== "last"
       ? { ...act, after: act.after.filter((one) => !isLate(one)) }
       : act;
   const entries = perform(now, next, blocks);
-  if (entries === now) return undefined;
-  const ids = new Set(idsIn(entries));
+  if (entries === now) return "settled";
+  const ids = new Set(["reset", ...idsIn(entries)]);
+  for (const { folder_id } of foldersIn(entries)) ids.add(lookOf(folder_id));
   const changed = { ...layout.changed };
   for (const one of [...touched(act, now), ...touched(act, entries)]) changed[one] = id;
   return {
@@ -245,11 +286,10 @@ export function shownLayout(
   blocks: Pick<Block, "block_id">[],
 ): Entry[] {
   const open = acts.filter((a) => a.state !== "refused");
-  const result = open.reduce<Arrangement>(
-    (now, one) =>
-      isArranged(layout.changed, one) ? now : (arranged(now, one, made, blocks) ?? now),
-    layout,
-  );
+  const result = open.reduce<Arrangement>((now, one) => {
+    const next = isArranged(layout.changed, one) ? now : arranged(now, one, made, blocks);
+    return typeof next === "string" ? now : next;
+  }, layout);
   return fitted(result.entries, blocks);
 }
 
@@ -266,34 +306,42 @@ type Page = {
 /**
  * One member's acts on their own rail, for the queue that edits to blocks use too.
  * There is nobody to disagree with, so no act is ever left for the person to decide
- * between two versions. It is done again on top of whatever is saved by then. Only
- * when another device of theirs changed the same thing meanwhile does it give way, and
- * after a restore it is theirs to do again, because their rail may be another one now.
+ * between two versions. It is done again on top of whatever is saved by then. It gives way
+ * when another device of theirs changed the same thing meanwhile, or when what it needs
+ * is gone, and after a restore it is theirs to do again, because their rail may be
+ * another one now. They are told each time, unless the rail is as they wanted it anyway.
  */
 export function layoutQueue({ rail, update, saved, send, reread }: Page) {
-  const queue = createQueue<Arranging, Problem | "superseded">({
+  const queue = createQueue<Arranging, Problem | Obstacle | Settled>({
     all: () => rail().acts,
     update: (change) => update((now) => ({ ...now, acts: change(now.acts) })),
     record: () => "layout",
     ready(arranging) {
-      if (arranging.lost) return "restored";
+      if (arranging.lost) return arranging.retried ? arranging : "restored";
       const now = saved();
       // Another device may have placed a block that this page is yet to hear of. It
       // would lose its place in a layout made without it.
       if (!now?.whole) return undefined;
       const { layout, blocks, seen } = now;
       const next = arranged(layout, arranging, rail().made, blocks);
-      return next ? { ...arranging, version: layout.version, seen, layout: next } : "superseded";
+      if (typeof next === "string") return next;
+      return { ...arranging, version: layout.version, seen, layout: next, unsaved: false };
     },
     async send(arranging) {
       const problem = await send(arranging);
       if (problem !== "layout_changed") return problem;
-      // Another device was first. What it saved decides, see `verdict`.
+      // Another device was first, so this act is not saved. What is decides whether it can
+      // be done again, see `verdict`. One from before a restore is not.
+      const { id } = arranging;
+      const change = (acts: Arranging[]) =>
+        acts.map((a) => (a.id === id ? { ...a, unsaved: true } : a));
+      update((now) => ({ ...now, acts: change(now.acts) }));
       await reread();
-      return "unknown";
+      return rail().acts.find((a) => a.id === id)?.lost ? "restored" : "unknown";
     },
     async reconsider({ lost }, problem) {
-      if (problem === "restored" && !lost) await reread();
+      // Reused is what an instance says that did it in another form, before it was restored.
+      if ((problem === "restored" && !lost) || problem === "operation_reused") await reread();
       return problem;
     },
     verdict(arranging) {
@@ -305,13 +353,29 @@ export function layoutQueue({ rail, update, saved, send, reread }: Page) {
       // another one saved, that request cannot do anything any more.
       return layout.version === arranging.version ? undefined : "unsent";
     },
-    refuse: (acts, id, problem) =>
-      problem === "superseded"
-        ? acts.filter((a) => a.id !== id)
-        : // Said once, however many there were.
-          acts.flatMap((a) =>
-            a.id === id ? [{ ...a, state: "refused", problem }] : a.state === "refused" ? [] : [a],
-          ),
+    refuse(acts, id, problem) {
+      const now = saved();
+      const act = acts.find((a) => a.id === id);
+      if (!act) return acts;
+      function isSo(one: Arranging) {
+        if (!now) return false;
+        const { layout, blocks } = now;
+        const entries = fitted(layout.entries, blocks);
+        return (
+          isArranged(layout.changed, one) ||
+          (canDo(one.act, entries) && perform(entries, one.act, blocks) === entries)
+        );
+      }
+      if (
+        problem === "settled" ||
+        ((problem === "restored" || problem === "operation_reused") && isSo(act))
+      )
+        return acts.filter((a) => a !== act);
+      // Said once, however many there were.
+      return acts.flatMap((a): Arranging[] =>
+        a === act ? [{ ...a, state: "refused", problem }] : a.state === "refused" ? [] : [a],
+      );
+    },
     giveUp: (acts, id) => acts.filter((a) => a.id !== id),
   });
   return {

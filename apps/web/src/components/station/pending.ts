@@ -1,7 +1,7 @@
 import type { components } from "@snowblocks/api-client";
 import type { QueryClient } from "@tanstack/react-query";
 
-import { blocksIn, layoutQueue, type Arranging, type Layout, type Rail } from "./layout";
+import { blocksIn, layoutQueue, newer, type Arranging, type Layout, type Rail } from "./layout";
 import type { Point, Snapshot } from "./live";
 import { createQueue, first, type Queued } from "./queue";
 
@@ -34,6 +34,14 @@ export type Edit = Queued & {
   /** Earlier refused edits to the same block that became part of this one. */
   joined?: string[];
 };
+/** What only the reply to it said was saved. `by` is the mark of the point that stands for it. */
+type Replied = { by: string } & (
+  | { edit: Edit }
+  | { arranging: Arranging }
+  | { block_id: string; name: string; was: "added" | "removed" }
+);
+/** Something a restore undid that was finished here, so nothing on screen would say so. */
+export type Undone = { block_id: string; name: string; was: "added" | "removed" };
 /** What this page did, as far as the list does not say it yet. */
 export type Work = {
   /** Answers that may be ahead of the list: a block, or null once anyone removed it. */
@@ -49,17 +57,23 @@ export type Work = {
   /**
    * Every point in the instance's history that this page relies on, with its list. Each
    * request names them, and an answer proves those it was asked with. It is one point,
-   * except while answers overlap.
+   * except while answers overlap. See `relied` for how many a request can name.
    */
   seen: Point[];
+  /**
+   * What no list and no change told of yet, in the order of the replies. The instance can
+   * go back to a copy from before it, and the page only learns that when it asks next.
+   */
+  replied: Replied[];
   /** Counts the histories that this page has followed. A restored instance starts another. */
   history: number;
-  /** The person was not told yet that the last one ended. */
+  /** The person was not told yet that the last one ended, and what went with it. */
   restored: boolean;
+  undone: Undone[];
 };
 export const noWork: Work = {
   ...{ confirmed: {}, missing: [], edits: [], rail: { acts: [], made: [] } },
-  ...{ seen: [], history: 0, restored: false },
+  ...{ seen: [], replied: [], history: 0, restored: false, undone: [] },
 };
 
 /** A block as every view shows it. */
@@ -88,7 +102,7 @@ export function saved({ position, blocks }: Snapshot, { confirmed }: Work): Bloc
 
 /** This member's layout as it is saved, by the same two sources. Its version says which is newer. */
 export const savedLayout = ({ layout }: Snapshot, { layout: told }: Work): Layout =>
-  told && told.version > layout.version ? told : layout;
+  newer(layout, told);
 
 const fieldsOf = (edit: { set: Partial<Details> }) => Object.keys(edit.set) as Field[];
 /** Whether a value saved in a field is one the person has not seen there. */
@@ -145,7 +159,7 @@ const proves = (block: Block, edit: Edit) =>
 export function confirm(work: Work, change: Change, position: number): Work {
   if ("layout" in change) {
     const acts = work.rail.acts.filter((a) => a.id !== change.operation_id);
-    const layout = change.layout ?? work.layout;
+    const layout = newer(work.layout, change.layout);
     return { ...work, layout, rail: { ...work.rail, acts } };
   }
   const edits = work.edits.filter((e) => e.id !== change.operation_id);
@@ -168,19 +182,42 @@ export function confirm(work: Work, change: Change, position: number): Work {
   };
 }
 
+/** As many points as the instance looks up for one request, see `MOST_POINTS` in `blocks.rs`. */
+export const MOST_POINTS = 50;
 /**
- * What a page relies on once an answer proved everything it was asked with. What is
- * further on, or was told meanwhile, stays beside it.
+ * The points to name in a request. There is rarely more than one. Only replies that
+ * overlap add any, one for each block that the person changed at the same moment. If they
+ * ever are too many, the others are named as soon as an answer proved these.
  */
-const proven = (seen: Point[], asked: Point[], { position, mark }: Point) => [
-  ...seen.filter((p) => p.position > position || !asked.includes(p)),
-  { position, mark },
-];
+export const relied = ({ seen }: Pick<Work, "seen">, most = MOST_POINTS): Point[] =>
+  seen.length <= most ? seen : seen.toSorted((a, b) => b.position - a.position).slice(0, most);
+
+/**
+ * What an answer means. The instance answered at `point`, after it found all of `asked` in
+ * its history, so from here on that point stands for them. What is further on, or was told
+ * meanwhile, stays beside it.
+ *
+ * A list or a batch of changes also tells what is saved up to there. A reply tells of one
+ * operation only, so what other replies said is still to be proved.
+ */
+function proven(work: Work, asked: Point[], { position, mark }: Point, reply = false): Work {
+  const rest = work.seen.filter(
+    (p) => p.mark !== mark && (p.position > position || !asked.includes(p)),
+  );
+  // Nothing happened, so nothing is drawn again.
+  if (!rest.length && work.seen.length === 1 && work.seen[0]!.mark === mark && !work.replied.length)
+    return work;
+  const open = new Set(rest.map((p) => p.mark));
+  const replied = work.replied.flatMap((r) =>
+    open.has(r.by) ? [r] : reply ? [{ ...r, by: mark }] : [],
+  );
+  return { ...work, replied, seen: [...rest, { position, mark }] };
+}
 
 /** Go on with this work from a list that was resumed with `changes`, before a page shows it. */
 export function resumed(work: Work, asked: Point[], answer: Point & { changes: Change[] }): Work {
   const next = answer.changes.reduce((all, c) => confirm(all, c, answer.position), work);
-  return { ...next, seen: proven(next.seen, asked, answer) };
+  return proven(next, asked, answer);
 }
 
 const without = <T extends object>(values: T, fields: string[]) =>
@@ -210,25 +247,34 @@ function withdraw(edits: Edit[], edit: Edit): Edit[] {
  * each block, except for what a later edit of theirs replaces.
  */
 export function refuse(edits: Edit[], id: string, problem: Problem): Edit[] {
-  const edit = edits.find((e) => e.id === id);
+  const at = edits.findIndex((e) => e.id === id);
+  const edit = edits[at];
   if (!edit) return edits;
   const others = withdraw(edits, edit);
   const same = others.filter((e) => e.block_id === edit.block_id);
   const before = same.find((e) => e.state === "refused");
-  const later = same.flatMap((e) => (e === before ? [] : fieldsOf(e)));
-  const set = { ...before?.set, ...without(edit.set, later) };
+  // After a restore an earlier one may be asked about again while this one is on its way.
+  // The one made last says what they want.
+  const isLater = (e: Edit) => edits.findIndex((one) => one.id === e.id) > at;
+  const last = !!before && isLater(before);
+  const later = same.flatMap((e) => (e !== before && isLater(e) ? fieldsOf(e) : []));
+  const mine = { set: without(edit.set, later), saw: without(edit.saw, later) };
+  const [older, newest] = last ? [mine, before] : [before, mine];
+  const set = { ...older?.set, ...newest.set };
   if (!Object.keys(set).length) return others;
-  return [
-    ...others.filter((e) => e !== before),
-    {
-      ...edit,
-      state: "refused",
-      problem,
-      set,
-      saw: { ...before?.saw, ...without(edit.saw, later) },
-      ...(before && { joined: [...(before.joined ?? []), before.id] }),
-    },
-  ];
+  const refused: Edit = {
+    ...edit,
+    ...{ state: "refused", problem, set },
+    saw: { ...older?.saw, ...newest.saw },
+    ...(before && { joined: [...(before.joined ?? []), before.id] }),
+  };
+  // It takes the place of the later one, so that a third finds out which was last.
+  const place = last ? before : edit;
+  return edits.flatMap((e) => {
+    if (e === place) return [refused];
+    const other = others.find((o) => o.id === e.id);
+    return other && other !== before ? [other] : [];
+  });
 }
 
 /** Forget an edit the person gave up. */
@@ -296,14 +342,15 @@ export function workQueue({ work, update, snapshot, send, arrange, reread }: Pag
     return again === "unauthorized" || again === "forbidden" ? "unknown" : again;
   }
   /** The version that an edit is made from now. */
-  const at = ({ version }: Block) => ({ version, seen: known().seen });
+  const at = ({ version }: Block) => ({ version, seen: relied(known()) });
   const queue = createQueue<Edit, Problem>({
     all: () => known().edits,
     update: (change) => update((all) => ({ ...all, edits: change(all.edits) })),
     record: (edit) => edit.block_id,
     ready(edit) {
-      // Their own later edits too, which they made on top of what is gone.
-      if (edit.lost) return "restored";
+      // Their own later edits too, which they made on top of what is gone. One that was
+      // sent before then is asked about as it was.
+      if (edit.lost) return edit.retried ? edit : "restored";
       if (!snapshot()) return edit;
       const block = find(edit);
       if (!block) return "block_unavailable";
@@ -314,7 +361,7 @@ export function workQueue({ work, update, snapshot, send, arrange, reread }: Pag
     async send(edit) {
       const outcome = await ask(() => send(edit));
       if (typeof outcome === "string") return outcome;
-      heard(outcome);
+      heard(outcome, edit.seen);
       return undefined;
     },
     async reconsider(edit, problem) {
@@ -335,7 +382,14 @@ export function workQueue({ work, update, snapshot, send, arrange, reread }: Pag
       if (!block) return "block_unavailable";
       return proves(block, edit) ? "saved" : undefined;
     },
-    refuse,
+    refuse(edits, id, problem) {
+      const next = refuse(edits, id, problem);
+      const refused = next.find((e) => e.id === id && e.state === "refused");
+      const block = problem === "restored" && refused && find(refused);
+      // The instance may be back where this is so already. Then there is nothing to offer.
+      const isSo = block && fieldsOf(refused).every((f) => block[f] === refused.set[f]);
+      return isSo ? next.filter((e) => e !== refused) : next;
+    },
     giveUp,
   });
   const layouts = layoutQueue({
@@ -350,12 +404,12 @@ export function workQueue({ work, update, snapshot, send, arrange, reread }: Pag
       const here = new Set([...blocks.map((b) => b.block_id), ...Object.keys(confirmed)]);
       const whole =
         layout.version <= list.position || blocksIn(layout.entries).every((id) => here.has(id));
-      return { layout, blocks, whole, seen: known().seen };
+      return { layout, blocks, whole, seen: relied(known()) };
     },
     async send(arranging) {
       const outcome = await ask(() => arrange(arranging));
       if (typeof outcome === "string") return outcome;
-      heard(outcome);
+      heard(outcome, arranging.seen);
       return undefined;
     },
     reread,
@@ -370,16 +424,33 @@ export function workQueue({ work, update, snapshot, send, arrange, reread }: Pag
     look();
   }
   /**
-   * Take in the reply to an operation. The page relies on it from here on, even if its
-   * list is past that position. That may be in another history, where it never happened.
+   * Take in the reply to an operation that was asked for with `asked`. The page relies on
+   * it from here on, even if its list is past that position. That may be in another
+   * history, where it never happened. Until a list or the changes tell of it too, the page
+   * remembers what it was, so that it can ask about it again.
    */
-  function heard(change: Change) {
-    const { position, mark } = change;
-    update((all) =>
-      all.seen.some((p) => p.mark === mark)
-        ? all
-        : { ...all, seen: [...all.seen, { position, mark }] },
-    );
+  function heard(change: Change, asked: Point[] = []) {
+    update((all) => {
+      const { operation_id: id, mark: by } = change;
+      const next = proven(all, asked, change, true);
+      const edit = all.edits.find((e) => e.id === id);
+      const arranging = all.rail.acts.find((a) => a.id === id);
+      const list = snapshot();
+      const told = edit
+        ? { edit }
+        : arranging
+          ? { arranging }
+          : "removed" in change
+            ? {
+                ...{ block_id: change.removed, was: "removed" as const },
+                name: list && saved(list, all).find((b) => b.block_id === change.removed)?.name,
+              }
+            : "block" in change && change.block.version === change.position
+              ? { block_id: change.block.block_id, name: change.block.name, was: "added" as const }
+              : undefined;
+      if (!told || ("name" in told && !told.name)) return next;
+      return { ...next, replied: [...next.replied, { by, ...told } as Replied] };
+    });
     applied(change);
   }
   /**
@@ -397,7 +468,7 @@ export function workQueue({ work, update, snapshot, send, arrange, reread }: Pag
           },
     );
     look();
-    // One that fails is read again by whoever follows the changes.
+    // Without it the page goes on from where it is, and asks for the changes as always.
     void reread().catch(() => undefined);
   }
   return {
@@ -415,44 +486,58 @@ export function workQueue({ work, update, snapshot, send, arrange, reread }: Pag
      * about what is on its way, and the person about what was not sent.
      */
     asking() {
-      const { seen, missing } = known();
+      const { missing } = known();
+      const seen = relied(known());
       function answered(answer: Point & { restored?: boolean; blocks?: Block[] }) {
-        const { position, mark, restored = false, blocks = [] } = answer;
-        const point = { position, mark };
-        if (!restored)
-          update((all) => {
-            // Missing before this page asked, and there all the same.
-            const back = all.missing.filter(
-              (id) => missing.includes(id) && blocks.some((b) => b.block_id === id),
-            );
-            if (!back.length) return all;
-            const still = all.missing.filter((id) => !back.includes(id));
-            return { ...all, missing: still, confirmed: without(all.confirmed, back) };
-          });
+        const { restored = false, blocks = [] } = answer;
+        const { position, mark } = answer;
+        const there = (id: string) => blocks.some((b) => b.block_id === id);
         if (!restored)
           return update((all) => {
-            const now = proven(all.seen, seen, point);
-            // Nothing happened, so nothing is drawn again.
-            if (now.length === 1 && all.seen.length === 1 && all.seen[0]!.mark === mark) return all;
-            return { ...all, seen: now };
+            const next = proven(all, seen, answer);
+            // Missing before this page asked, and there all the same.
+            const back = all.missing.filter((id) => missing.includes(id) && there(id));
+            if (!back.length) return next;
+            const still = all.missing.filter((id) => !back.includes(id));
+            return { ...next, missing: still, confirmed: without(all.confirmed, back) };
           });
         const lose = <E extends Queued>(all: E[]) =>
           all.map((e) => (e.state === "refused" ? e : { ...e, lost: true }));
-        update(({ edits, rail, history }) => ({
-          ...{ confirmed: {}, missing: [], layout: undefined, seen: [point] },
-          ...{ history: history + 1, restored: true },
-          edits: lose(edits),
-          rail: { ...rail, acts: lose(rail.acts) },
+        // Finished before the others were sent. Only the instance knows whether it still is.
+        const reopen = <E extends Queued>(e: E): E => ({
+          ...e,
+          ...{ state: "waiting", retried: true, slow: false, lost: true },
+        });
+        update(({ edits, rail, history, replied, undone }) => ({
+          ...{ confirmed: {}, missing: [], layout: undefined, seen: [{ position, mark }] },
+          ...{ history: history + 1, restored: true, replied: [] },
+          edits: [...replied.flatMap((r) => ("edit" in r ? [reopen(r.edit)] : [])), ...lose(edits)],
+          rail: {
+            ...rail,
+            acts: [
+              ...replied.flatMap((r) => ("arranging" in r ? [reopen(r.arranging)] : [])),
+              ...lose(rail.acts),
+            ],
+          },
+          undone: [
+            ...undone,
+            ...replied.flatMap((r) =>
+              "was" in r && there(r.block_id) === (r.was === "removed")
+                ? [{ block_id: r.block_id, name: r.name, was: r.was }]
+                : [],
+            ),
+          ],
         }));
         queue.askAgain();
         layouts.askAgain();
+        look();
       }
       return { seen, answered };
     },
     /** Which history the page is in, or nothing once its work was dropped. */
     history: () => work()?.history,
     /** The person read that the instance was restored. */
-    noted: () => update((all) => ({ ...all, restored: false })),
+    noted: () => update((all) => ({ ...all, restored: false, undone: [] })),
     /** Settle what the snapshot now on screen decides. */
     look,
     /** This person's own rail. */
@@ -461,7 +546,7 @@ export function workQueue({ work, update, snapshot, send, arrange, reread }: Pag
     edit: (before: Block, set: Partial<Details>, saw: Seen, replaces?: string) => {
       const id = crypto.randomUUID();
       const { block_id, version } = before;
-      const { seen } = known();
+      const seen = relied(known());
       const edit: Edit = { id, block_id, before, version, seen, set, saw, state: "waiting" };
       queue.add(edit, (edits) => enqueue(edits, edit, replaces));
       return id;

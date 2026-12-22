@@ -45,11 +45,12 @@ import { useWhileShown } from "@/lib/while-shown";
 import { cn } from "@/lib/utils";
 import { FolderSubmenu, MenuSurface, MoveItems, type Arrange } from "./arrange";
 import { folderOf, shownLayout } from "./layout";
-import { newest, Struggling, useLive, type Snapshot } from "./live";
+import { newest, Struggling, useLive, type Point, type Snapshot } from "./live";
 import { useKeeping, type Reopened } from "./reopen";
 import { blockIn, type Place } from "./navigation";
 import {
   noWork,
+  relied,
   saved,
   savedLayout,
   shown,
@@ -144,7 +145,8 @@ export function useBlocks({
     queryKey,
     gcTime: 0,
     networkMode: "always",
-    refetchOnWindowFocus: true,
+    // `useLive` asks what changed when someone returns.
+    refetchOnWindowFocus: false,
     // The instance has just confirmed what it starts with, if it starts with anything.
     initialData: () => device.current.first,
     refetchOnMount: false,
@@ -178,7 +180,7 @@ export function useBlocks({
       return { ...data, restored: false };
     },
   });
-  const retryNow = useLive({
+  const { behind, retry: retryNow } = useLive({
     queryKey,
     read: async () => {
       const { isError, error } = await list.refetch({ cancelRefetch: false });
@@ -191,8 +193,7 @@ export function useBlocks({
         "/api/workspaces/{workspace_id}/blocks/changes",
         {
           ...privateRequest,
-          // The instance answers within 8 seconds. After sleep it never may.
-          signal: AbortSignal.any([leaving, AbortSignal.timeout(14000)]),
+          signal: leaving,
           params: { path: { workspace_id } },
           body: { workspace: context, after, seen, wait, role },
         },
@@ -213,10 +214,6 @@ export function useBlocks({
       return { ...data, applied };
     },
   });
-  function refresh() {
-    void list.refetch();
-    retryNow();
-  }
   /** Send one change. The feed brings what it did, so nothing is read again for it. */
   async function send(request: () => Promise<Reply>): Promise<Change | Problem> {
     try {
@@ -244,7 +241,7 @@ export function useBlocks({
     signal: AbortSignal.timeout(15000),
     params: { path: { workspace_id } },
   });
-  /** Nobody can decide about a refusal without what is saved now. */
+  /** Nobody can decide about a refusal without what is saved now. Later changes bring the rest. */
   const reread = () => cache.refetchQueries({ queryKey, exact: true });
   const queue = workQueue({
     work: () => cache.getQueryData<Work>(ownKey),
@@ -282,19 +279,24 @@ export function useBlocks({
     if (data) onList();
   }, [data]);
 
-  async function simple(request: () => Promise<Reply>, block_id?: string) {
+  async function simple(asked: Point[], request: () => Promise<Reply>, block_id?: string) {
     const outcome = await queue.ask(() => send(request));
-    if (typeof outcome !== "string") queue.heard(outcome);
+    if (typeof outcome !== "string") queue.heard(outcome, asked);
     if (outcome === "block_unavailable" && block_id) queue.gone(block_id);
     if (outcome === "block_changed" || outcome === "restored") await reread();
     return outcome;
   }
+  const seen = useMemo(() => relied(work), [work]);
+  // A page without a list keeps saying so while it tries again.
+  const failed = data ? behind : list.errorUpdateCount > 0;
   return {
     context,
     /** What the blocks here rely on. A change made from them says so. */
-    seen: work.seen,
+    seen,
     /** The instance went back to an earlier state, and the person was not told yet. */
     restored: work.restored,
+    /** What they had finished here that this undid. */
+    undone: work.undone,
     noted: queue.noted,
     /** The blocks as every view shows them, with this person's unfinished edits. */
     blocks,
@@ -311,15 +313,15 @@ export function useBlocks({
     /** Whether there is no such block. A list that could not be read again may lack a new one. */
     gone: (id: string) =>
       work.confirmed[id] === null ||
-      (!!blocks && !list.isError && !blocks.some((b) => b.block_id === id)),
+      (!!blocks && !failed && !blocks.some((b) => b.block_id === id)),
     /** Whether someone removed it, which is certain and for good. */
     removed: (id: string) => work.confirmed[id] === null,
-    // A page without a list keeps saying so while it tries again.
-    failed: list.isError || (list.isPending && list.errorUpdateCount > 0),
+    failed,
     checking: list.isFetching,
-    refresh,
+    /** Try again now. */
+    refresh: retryNow,
     add: (body: components["schemas"]["AddBlock"]) =>
-      simple(() =>
+      simple(body.seen, () =>
         client.POST("/api/workspaces/{workspace_id}/blocks/add", { ...options(), body }),
       ),
     /**
@@ -334,6 +336,7 @@ export function useBlocks({
     remove: async (body: components["schemas"]["RemoveBlock"]) => {
       const { block_id } = body;
       const outcome = await simple(
+        body.seen,
         () => client.POST("/api/workspaces/{workspace_id}/blocks/remove", { ...options(), body }),
         block_id,
       );

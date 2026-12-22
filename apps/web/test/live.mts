@@ -16,6 +16,7 @@ import {
   follow,
   hold,
   reader,
+  startOver,
   visit,
   type Block,
   type Change,
@@ -345,6 +346,19 @@ export async function checkLive(database: Postgres) {
   for (let i = 0; i < 12; i++) assert.equal(await now(), position);
   // Nor from asking for changes, which only a few do at the same moment.
   await promptly(batch(ask(viewer, position, false)), "An answer while others wait");
+  // They can all come at once, as after a restart, and nobody is turned away.
+  const { workspace, context } = viewer;
+  await Promise.all([
+    ...Array.from({ length: 60 }, () => viewer.send("blocks", { workspace: context })),
+    ...Array.from({ length: 60 }, () => ask(viewer, position, false)),
+    ...Array.from({ length: 60 }, () => viewer.open()),
+  ]).then((replies) =>
+    assert.deepEqual(
+      replies.filter((r) => !r.ok).map((r) => r.status),
+      [],
+      `Not everyone got into ${workspace!.name}`,
+    ),
+  );
   const forAll = await rename("For everyone");
   const all = await Promise.all(crowd);
   for (const reply of all) assert.deepEqual(reply.changes, [forAll]);
@@ -623,7 +637,17 @@ export async function browserLive(database: Postgres, browser: Browser) {
         },
         { times: 1 },
       );
-      await cam.recheck();
+      // The page reads it because another device seems to have arranged this rail.
+      await cam.page.route(
+        "**/layout",
+        (route) => route.fulfill({ status: 409, json: { error: "layout_changed" } }),
+        { times: 1 },
+      );
+      await cam.tile("Older").press("Shift+F10");
+      for (const item of ["Move to", "Create a folder"]) {
+        await delay(100);
+        await cam.page.getByRole("menuitem", { name: item, exact: true }).last().press("Enter");
+      }
       await answered;
       await rename(block.block_id, "Newest");
       await promptly(cam.heading("Newest"), "A change during a read");
@@ -713,7 +737,7 @@ export async function browserLive(database: Postgres, browser: Browser) {
       return cam;
     },
 
-    // The list could not be read for a while. That says nothing about the changes, so
+    // The page needs a list, which cannot be read for a while. That says nothing about the changes, so
     // one failure after it is not taken for the last of many.
     "one more failure": async () => {
       const block = await create("Patient");
@@ -730,29 +754,41 @@ export async function browserLive(database: Postgres, browser: Browser) {
         ++lists <= 6 ? route.fulfill(busy) : route.continue(),
       );
       await page.route("**/blocks/changes", (route) =>
-        ++feeds <= 2 || broken ? route.fulfill(busy) : route.continue(),
+        lists === 0
+          ? route.fulfill(startOver)
+          : ++feeds === 1 || broken
+            ? route.fulfill(busy)
+            : route.continue(),
       );
       await setVisible(page, false);
       await setVisible(page, true);
-      while (lists < 6) {
-        await page.clock.fastForward(40000);
-        await page.waitForTimeout(30);
-      }
-      while (feeds < 2) {
-        await page.clock.fastForward(1000);
-        await page.waitForTimeout(30);
-      }
+      const until = async (enough: () => boolean, step: number) => {
+        for (let i = 0; !enough(); i++) {
+          assert(i < 200, `It gave up after ${String(lists)} lists and ${String(feeds)} questions`);
+          await page.clock.fastForward(step);
+          await page.waitForTimeout(30);
+        }
+      };
+      await until(() => lists >= 6, 40000);
+      await until(() => feeds >= 1, 1000);
       await rename(block.block_id, "Patient no more");
       await promptly(cam.heading("Patient no more"), "The next question", 4000);
-      // Lists that arrive do not make a feed that keeps failing worth asking so often.
+      // A silence, however long, is no reason to read all of it again.
+      const read = lists;
       broken = true;
-      feeds = 2;
+      feeds = 0;
       await rename(block.block_id, "Patient again");
       for (let second = 0; second < 40; second++) {
         await page.clock.fastForward(1000);
         await page.waitForTimeout(30);
       }
-      assert(feeds > 3 && feeds < 12, `Asked ${String(feeds - 2)} times in 40 seconds`);
+      assert(feeds > 3 && feeds < 10, `Asked ${String(feeds)} times in 40 seconds`);
+      await page.getByText(/What you see may be out of date/).waitFor();
+      broken = false;
+      await page.clock.fastForward(15000);
+      await cam.heading("Patient again");
+      await page.getByText(/What you see may be out of date/).waitFor({ state: "detached" });
+      assert.equal(lists, read, "The page read a list after a silence");
       return cam;
     },
 

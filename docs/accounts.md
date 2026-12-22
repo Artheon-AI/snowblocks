@@ -87,11 +87,50 @@ These are counted in the database, so a restart forgets none of them.
 | A code for an email address | 5 tries and 30 minutes for each. 3 codes in a minute, 10 in a day |
 | Links that are not real | 30 in a minute for the whole instance |
 
-A stranger can therefore keep someone from signing in for as long as they keep trying the name, and can use up the links for a day. Sessions that are open go on working, and an administrator can still make a link. Put a limit by network address into your HTTPS proxy if that happens.
+A stranger can therefore keep someone from signing in for as long as they keep trying the name, and can use up the links for a day. Sessions that are open go on working, and an administrator can still make a link. Put a [limit by network address](#limit-strangers-in-the-proxy) into your HTTPS proxy if that happens.
 
 Checking a password takes memory and processor time on purpose, so only four are checked at once: two for sign-ins, and two for people who have shown a session, a link, an invitation or a setup code that works. In each group up to 64 wait, for at most four seconds. Whoever does not get their turn reads that the instance is busy, nothing happened, and the attempt does not count. Many sign-ins cannot keep someone from changing a password or using a link.
 
-After 60 failed attempts to sign in within a minute, whatever the names, every sign-in waits four seconds longer. Strangers can then test at most 16 passwords in a second. If they send more than that, others who sign in read that the instance is busy too. Your proxy has to stop them.
+After 60 failed attempts to sign in within a minute, whatever the names, every sign-in waits four seconds longer. Strangers can then test at most 16 passwords in a second. If they send more than that, others who sign in read that the instance is busy too. Your proxy [has to stop them](#limit-strangers-in-the-proxy).
+
+### Limit strangers in the proxy
+
+This allows each network address 20 attempts at once and 20 more a minute, and leaves the rest of Snowblocks alone. People behind one shared address count together, so raise the numbers for a large office. Whoever goes over reads that there were too many attempts and to wait a minute.
+
+With nginx, the first line goes beside the `server` block and the rest into it:
+
+```nginx
+limit_req_zone $binary_remote_addr zone=snowblocks:10m rate=20r/m;
+
+proxy_set_header Host $http_host;
+location ~ ^/api/(claim|sign-in|password/|invitations/) {
+    limit_req zone=snowblocks burst=20 nodelay;
+    limit_req_status 429;
+    error_page 429 = @limited;
+    proxy_pass http://127.0.0.1:3001;
+}
+location @limited {
+    default_type application/json;
+    return 429 '{"error":"rate_limited"}';
+}
+```
+
+Caddy needs a build with the [caddy-ratelimit](https://github.com/mholt/caddy-ratelimit) module. Add this to the block of the site. It allows 20 attempts in any minute:
+
+```caddyfile
+@strangers path /api/claim /api/sign-in /api/password/* /api/invitations/*
+rate_limit @strangers {
+    zone snowblocks {
+        key {remote_host}
+        events 20
+        window 1m
+    }
+}
+handle_errors 429 {
+    header Content-Type application/json
+    respond `{"error":"rate_limited"}` 429
+}
+```
 
 ### What a stranger can still learn
 

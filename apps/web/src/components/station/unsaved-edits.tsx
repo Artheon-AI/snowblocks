@@ -30,16 +30,63 @@ export function UnsavedEdits({
   const stuck = list.edits.filter(
     (e) => (e.state === "refused" || e.state === "unknown" || e.retried) && e !== reviewed,
   );
+  // All that a person does to their rail waits for the first of these.
+  const move = list.arranging.find(
+    (a) => a.state === "refused" || a.state === "unknown" || a.retried,
+  );
   return (
     <>
       <p role="status" className="sr-only">
-        {waiting && `Saving your changes to ${nameOf(waiting)}…`}
+        {waiting
+          ? `Saving your changes to ${nameOf(waiting)}…`
+          : list.arranging.some((a) => a.slow && a.state === "sending" && !a.retried) &&
+            "Saving your rail…"}
       </p>
       <div
         role="status"
         data-notices=""
         className="pointer-events-none fixed inset-x-2 bottom-2 z-10 flex max-h-[50dvh] flex-col gap-2 overflow-y-auto sm:left-auto sm:right-[calc(var(--inset)+1rem)] sm:bottom-[calc(var(--inset)+1rem)] sm:w-88"
       >
+        {move && (
+          <section
+            aria-label="Changes to your rail"
+            className="pointer-events-auto flex flex-col gap-2 rounded-xl border border-hair-2 bg-popover p-3 shadow-(--sh-toast)"
+          >
+            <div className="flex flex-col gap-0.5">
+              <p className="font-medium">
+                {move.state === "refused"
+                  ? "Your last change to your rail was not saved"
+                  : "Could not confirm your changes to your rail"}
+              </p>
+              <p className="text-pretty text-text-2">
+                {move.state === "refused"
+                  ? "It is back as it was. You can arrange it again."
+                  : "Try again. It won’t undo anything newer."}
+              </p>
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button
+                variant="ghost"
+                className="max-sm:h-11"
+                disabled={move.state === "sending"}
+                onClick={() => list.arrange.discard(move.id)}
+              >
+                Dismiss
+              </Button>
+              {move.state !== "refused" && (
+                <Button
+                  variant="outline"
+                  className="max-sm:h-11"
+                  disabled={move.state === "sending"}
+                  focusableWhenDisabled
+                  onClick={() => list.arrange.retry(move.id)}
+                >
+                  {move.state === "sending" ? "Trying again…" : "Try again"}
+                </Button>
+              )}
+            </div>
+          </section>
+        )}
         {stuck.map((edit) => {
           const removed = !!list.blocks && !list.blocks.some((b) => b.block_id === edit.block_id);
           const refused = edit.state === "refused";

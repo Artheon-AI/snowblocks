@@ -18,6 +18,8 @@ type Tabs = { tabs: Tab[]; active: string };
 type Device = {
   /** Places opened last, newest first. Their names are looked up when shown. */
   recent: Place[];
+  /** The folders that are open in the rail, by ID. What is in them follows the account. */
+  folders: string[];
   width: number;
   theme: Theme;
 };
@@ -81,9 +83,10 @@ function readTabs(saved: Partial<Tabs> | null): Tabs | undefined {
   return whole ? { tabs: known, active: saved.active! } : undefined;
 }
 function readDevice(saved: Partial<Device> | null): Device {
-  const { recent, width, theme } = saved ?? {};
+  const { recent, folders, width, theme } = saved ?? {};
   return {
     recent: Array.isArray(recent) ? [...new Set(recent.filter(isPlace))].slice(0, 6) : [],
+    folders: Array.isArray(folders) ? folders.filter(isText).slice(-200) : [],
     width: Number.isInteger(width) && width! >= 192 && width! <= 360 ? width! : 240,
     theme: theme === "light" || theme === "dark" ? theme : "system",
   };
@@ -318,6 +321,10 @@ export function useNavigation(actor: Actor, workspace: string, list: WorkspaceBl
     activate: (active: string) => commit({ ...layout, active }),
     resize: (width: number) =>
       save(key, { width: Math.max(192, Math.min(360, Math.round(width))) }),
+    showFolders: (ids: string[], open: boolean) => {
+      const others = savedDevice(key).folders.filter((id) => !ids.includes(id));
+      save(key, { folders: open ? [...others, ...ids] : others });
+    },
     setTheme: (theme: Theme) => save(key, { theme }),
   };
 }

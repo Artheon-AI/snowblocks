@@ -1,6 +1,7 @@
 import type { components } from "@snowblocks/api-client";
 import type { QueryClient } from "@tanstack/react-query";
 
+import { blocksIn, layoutQueue, type Arranging, type Layout, type Rail } from "./layout";
 import type { Snapshot } from "./live";
 import { createQueue, first, type Queued } from "./queue";
 
@@ -38,8 +39,12 @@ export type Work = {
   confirmed: Record<string, Block | null>;
   /** In the order they were made. */
   edits: Edit[];
+  /** The newest layout an answer brought. The list may be ahead of it by now. */
+  layout?: Layout | undefined;
+  /** What the person did to their own rail. */
+  rail: Rail;
 };
-export const noWork: Work = { confirmed: {}, edits: [] };
+export const noWork: Work = { confirmed: {}, edits: [], rail: { acts: [], made: [] } };
 
 /** A block as every view shows it. */
 export type Shown = Block & {
@@ -64,6 +69,10 @@ export function saved({ position, blocks }: Snapshot, { confirmed }: Work): Bloc
     ...newer.filter((n) => !blocks.some((b) => b.block_id === n.block_id)),
   ];
 }
+
+/** This member's layout as it is saved, by the same two sources. Its version says which is newer. */
+export const savedLayout = ({ layout }: Snapshot, { layout: told }: Work): Layout =>
+  told && told.version > layout.version ? told : layout;
 
 const fieldsOf = (edit: { set: Partial<Details> }) => Object.keys(edit.set) as Field[];
 /** Whether a value saved in a field is one the person has not seen there. */
@@ -118,6 +127,11 @@ const proves = (block: Block, edit: Edit) =>
 
 /** Take in what an operation did, from its reply or from the feed, whichever comes first. */
 export function confirm(work: Work, change: Change, position: number): Work {
+  if ("layout" in change) {
+    const { layout, operation_id } = change;
+    const acts = work.rail.acts.filter((a) => a.id !== operation_id);
+    return { ...work, layout, rail: { ...work.rail, acts } };
+  }
   const edits = work.edits.filter((e) => e.id !== change.operation_id);
   const id = "removed" in change ? change.removed : change.block.block_id;
   const known = work.confirmed[id];
@@ -128,6 +142,7 @@ export function confirm(work: Work, change: Change, position: number): Work {
       (change.position <= position || (known && known.version >= change.block.version)));
   if (old && edits.length === work.edits.length) return work;
   return {
+    ...work,
     edits,
     confirmed: old
       ? work.confirmed
@@ -214,7 +229,7 @@ export const inForm = (edits: Edit[], id: string | undefined) =>
 export const inFront = (edits: Edit[], edit: Edit) =>
   edit.state === "refused" ? edit : (first(edits, (e) => e.block_id === edit.block_id) ?? edit);
 
-/** What a queue of edits to blocks needs from the page around it. */
+/** What the queues need from the page around them. */
 export type Page = {
   /** Nothing once this work was dropped with the access to it. */
   work: () => Work | undefined;
@@ -222,12 +237,13 @@ export type Page = {
   /** The last complete list with the changes since, if there is one. */
   snapshot: () => Snapshot | undefined;
   send: (edit: Edit) => Promise<Change | Problem>;
+  arrange: (arranging: Arranging) => Promise<Change | Problem>;
   /** Read a complete list and take it in. */
   reread: () => Promise<unknown>;
 };
 
-/** One person's edits to the blocks of one workspace. */
-export function blockQueue({ work, update, snapshot, send, reread }: Page) {
+/** What one person changes in one workspace: its blocks, and their own layout of them. */
+export function workQueue({ work, update, snapshot, send, arrange, reread }: Page) {
   const known = () => work() ?? noWork;
   const find = ({ block_id }: Edit) => {
     const list = snapshot();
@@ -273,15 +289,41 @@ export function blockQueue({ work, update, snapshot, send, reread }: Page) {
     refuse,
     giveUp,
   });
+  const layouts = layoutQueue({
+    rail: () => known().rail,
+    update: (change) => update((all) => ({ ...all, rail: change(all.rail) })),
+    saved() {
+      const list = snapshot();
+      if (!list) return undefined;
+      const { confirmed } = known();
+      const layout = savedLayout(list, known());
+      const blocks = saved(list, known());
+      const here = new Set([...blocks.map((b) => b.block_id), ...Object.keys(confirmed)]);
+      const whole =
+        layout.version <= list.position || blocksIn(layout.entries).every((id) => here.has(id));
+      return { layout, blocks, whole };
+    },
+    async send(arranging) {
+      const outcome = await arrange(arranging);
+      if (typeof outcome === "string") return outcome;
+      heard(outcome);
+      return undefined;
+    },
+    reread,
+  });
+  function look() {
+    queue.look();
+    layouts.look();
+  }
   /** Take in what an operation did, whoever tells first. */
   function heard(change: Change) {
     update((all) => confirm(all, change, snapshot()?.position ?? 0));
-    queue.look();
+    look();
   }
   /** The instance said that there is no such block any more. */
   function gone(id: string) {
     update((all) => ({ ...all, confirmed: { ...all.confirmed, [id]: null } }));
-    queue.look();
+    look();
   }
   return {
     heard,
@@ -293,12 +335,13 @@ export function blockQueue({ work, update, snapshot, send, reread }: Page) {
      * so. Edits are settled or sent afresh when the list is on screen, see `look`.
      */
     asking() {
-      const { confirmed } = known();
+      const { confirmed, layout } = known();
       const asked = snapshot()?.position ?? 0;
       return ({ position }: Snapshot) => {
         if (position >= asked) return;
         update((all) => ({
           ...all,
+          layout: all.layout === layout ? undefined : all.layout,
           confirmed: Object.fromEntries(
             Object.entries(all.confirmed).filter(([id, b]) => confirmed[id] !== b),
           ),
@@ -306,7 +349,9 @@ export function blockQueue({ work, update, snapshot, send, reread }: Page) {
       };
     },
     /** Settle what the snapshot now on screen decides. */
-    look: queue.look,
+    look,
+    /** This person's own rail. */
+    layouts,
     /** Change some fields of a block. Returns the name of the edit. */
     edit: (before: Block, set: Partial<Details>, saw: Seen, replaces?: string) => {
       const id = crypto.randomUUID();

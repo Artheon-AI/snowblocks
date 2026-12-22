@@ -1,3 +1,4 @@
+import { Menu } from "@base-ui/react/menu";
 import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -16,6 +17,7 @@ import {
   Mail,
   Megaphone,
   MessageCircle,
+  Move,
   Pencil,
   Phone,
   ShoppingCart,
@@ -41,14 +43,17 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { useDesktop } from "@/lib/desktop";
 import { useWhileShown } from "@/lib/while-shown";
 import { cn } from "@/lib/utils";
+import { FolderSubmenu, MenuSurface, MoveItems, type Arrange } from "./arrange";
+import { folderOf, shownLayout } from "./layout";
 import { newest, Struggling, useLive, type Snapshot } from "./live";
 import { blockIn, type Place } from "./navigation";
 import {
-  blockQueue,
   noWork,
   saved,
+  savedLayout,
   shown,
   workKey,
+  workQueue,
   type Block,
   type Change,
   type Problem,
@@ -217,7 +222,7 @@ export function useBlocks({
   });
   /** Nobody can decide about a refusal without what is saved now. */
   const reread = () => cache.refetchQueries({ queryKey, exact: true });
-  const queue = blockQueue({
+  const queue = workQueue({
     work: () => cache.getQueryData<Work>(ownKey),
     // Late answers change nothing once this work was dropped with the access to it.
     update: (change) => cache.setQueryData<Work>(ownKey, (known) => known && change(known)),
@@ -229,11 +234,23 @@ export function useBlocks({
           body: { workspace: context, operation_id: id, block_id, version, set },
         }),
       ),
+    arrange: ({ id, version, layout }) =>
+      send(
+        client.POST("/api/workspaces/{workspace_id}/layout", {
+          ...options(),
+          body: { workspace: context, operation_id: id, version, layout: layout! },
+        }),
+      ),
     reread,
   });
   const { data } = list;
   const now = useMemo(() => data && saved(data, work), [data, work]);
   const blocks = useMemo(() => now && shown(now, work.edits), [now, work.edits]);
+  // Fitted to the very blocks beside it, so that no view ever has one without the other.
+  const rail = useMemo(
+    () => data && now && shownLayout(savedLayout(data, work), work.rail, now),
+    [data, now, work],
+  );
   const { look } = queue;
   const onList = useEffectEvent(look);
   useLayoutEffect(() => {
@@ -253,6 +270,12 @@ export function useBlocks({
     blocks,
     /** The same blocks as they are known to be saved. */
     saved: now,
+    /** How this person arranged them, with what they did last. Every block is there once. */
+    rail,
+    /** What they did to it that is not known to be saved, oldest first. */
+    arranging: work.rail.acts,
+    /** Arrange their own rail, try that again, or give it up. */
+    arrange: queue.layouts,
     /** Edits that are not known to be saved, oldest first. */
     edits: work.edits,
     /** Whether there is no such block. A list that could not be read again may lack a new one. */
@@ -404,12 +427,15 @@ export function BlockPage({
   id,
   list,
   home,
+  arrange,
   edit,
   remove,
 }: {
   id: string;
   list: WorkspaceBlocks;
   home: () => void;
+  /** Everyone arranges their own rail. */
+  arrange: Arrange;
   /** Missing for people who cannot change blocks. */
   edit: (() => void) | undefined;
   remove: (() => void) | undefined;
@@ -417,6 +443,13 @@ export function BlockPage({
   const desktop = useDesktop();
   const help = useId();
   const block = list.blocks?.find((b) => b.block_id === id);
+  const folder = folderOf(arrange.rail, id);
+  const mover = useRef<HTMLButtonElement>(null);
+  // The menu is gone by the time a window that it opened closes.
+  const here: Arrange = {
+    ...arrange,
+    settings: (folder) => arrange.settings(folder, mover.current),
+  };
   const retry = (
     <Button
       variant="outline"
@@ -494,18 +527,34 @@ export function BlockPage({
           This address is not saved yet. You can open it as soon as it is.
         </p>
       </div>
-      {edit && remove && (
-        <div className="flex gap-1">
-          <Button variant="ghost" className="max-sm:h-11" onClick={edit}>
-            <Pencil aria-hidden />
-            Edit
-          </Button>
-          <Button variant="ghost" className="max-sm:h-11" onClick={remove}>
-            <Trash2 aria-hidden />
-            Remove
-          </Button>
-        </div>
-      )}
+      <div className="flex gap-1">
+        <Menu.Root>
+          <Menu.Trigger ref={mover} render={<Button variant="ghost" className="max-sm:h-11" />}>
+            <Move aria-hidden />
+            Move
+          </Menu.Trigger>
+          <Menu.Portal>
+            <Menu.Positioner sideOffset={4} collisionPadding={8}>
+              <MenuSurface>
+                <MoveItems id={id} arrange={here} />
+                {folder && <FolderSubmenu folder={folder} arrange={here} />}
+              </MenuSurface>
+            </Menu.Positioner>
+          </Menu.Portal>
+        </Menu.Root>
+        {edit && remove && (
+          <>
+            <Button variant="ghost" className="max-sm:h-11" onClick={edit}>
+              <Pencil aria-hidden />
+              Edit
+            </Button>
+            <Button variant="ghost" className="max-sm:h-11" onClick={remove}>
+              <Trash2 aria-hidden />
+              Remove
+            </Button>
+          </>
+        )}
+      </div>
     </Centred>
   );
 }

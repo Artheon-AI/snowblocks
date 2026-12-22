@@ -7,6 +7,7 @@ use crate::clients::{
     self, ApproveClient, ClientAuthorization, ClientCode, ClientSession, ExchangeClientCode,
 };
 use crate::instance::Instance;
+use crate::layouts::{self, ArrangeBlocks, Arrangement, Folder, Layout, LayoutEntry};
 use crate::members::{self, ChangeRole, Member, RemoveMember};
 use crate::origin::Site;
 use crate::sessions::{self, AccountContext, Failure, Revoke, Session, SignIn};
@@ -231,6 +232,7 @@ impl IntoResponse for Failure {
             Self::AccessChanged
             | Self::OperationReused
             | Self::BlockChanged
+            | Self::LayoutChanged
             | Self::HistoryUnavailable => StatusCode::CONFLICT,
             Self::BlockUnavailable => StatusCode::NOT_FOUND,
             Self::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
@@ -558,6 +560,40 @@ pub async fn remove_block(
 
 #[utoipa::path(
     post,
+    path = "/api/workspaces/{workspace_id}/layout",
+    params(("workspace_id" = String, Path)),
+    operation_id = "arrangeBlocks",
+    tag = "blocks",
+    request_body = ArrangeBlocks,
+    responses(
+        (status = 200, description = "Your own layout as it is saved now, also when the operation is repeated.", body = BlockChange),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 403, body = Failure),
+        (status = 409, description = "Another client of yours saved a layout since this version, or the operation ID already stands for something else.", body = Failure),
+        (status = 422, description = "Check the names of the folders.", body = Failure),
+        (status = 503, description = "The outcome is unknown. Repeat the same operation.", body = Failure)
+    )
+)]
+pub async fn arrange_blocks(
+    axum::extract::Path(workspace_id): axum::extract::Path<String>,
+    State(database): State<crate::instance::Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(database.acquire().await, &headers, &body)?;
+        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        layouts::arrange(&instance, input, token, &workspace_id)
+            .await
+            .map(Json)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+#[utoipa::path(
+    post,
     path = "/api/workspaces/{workspace_id}/members",
     params(("workspace_id" = String, Path)),
     operation_id = "listMembers",
@@ -828,6 +864,7 @@ pub async fn exchange_client_code(
         add_block,
         edit_block,
         remove_block,
+        arrange_blocks,
         list_members,
         change_member_role,
         remove_member,
@@ -863,6 +900,11 @@ pub async fn exchange_client_code(
         RemoveBlock,
         BlockChange,
         Effect,
+        ArrangeBlocks,
+        Arrangement,
+        Layout,
+        LayoutEntry,
+        Folder,
         Member,
         ChangeRole,
         RemoveMember,

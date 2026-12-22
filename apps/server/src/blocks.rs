@@ -8,6 +8,7 @@ use utoipa::ToSchema;
 use crate::{
     accounts::digest,
     instance::Instance,
+    layouts::Layout,
     sessions::Failure,
     workspaces::{Role, WorkspaceContext, valid_name, valid_operation},
 };
@@ -63,30 +64,35 @@ pub(crate) struct Block {
     glyph: Option<Glyph>,
 }
 
-/// Every block in one workspace at one moment, in the order they were added.
+/// Every block in one workspace at one moment, in the order they were added, and
+/// how the member who asks arranged them.
 #[derive(Serialize, ToSchema)]
 pub(crate) struct Blocks {
-    /// The list contains exactly the changes up to and including this one.
+    /// Both contain exactly the changes up to and including this one.
     position: i64,
-    blocks: Vec<Block>,
+    #[serde(rename = "blocks")]
+    list: Vec<Block>,
+    layout: Layout,
 }
 
 /// What one operation did. A retry returns the original, so a client that has
 /// already covered this position must keep what it has.
 #[derive(Serialize, ToSchema)]
 pub(crate) struct BlockChange {
-    position: i64,
-    operation_id: String,
+    pub(crate) position: i64,
+    pub(crate) operation_id: String,
     #[serde(flatten)]
-    effect: Effect,
+    pub(crate) effect: Effect,
 }
 
-/// The block as the change left it, or the ID of the one it removed.
+/// The block as the change left it, the ID of the one it removed, or the reader's
+/// own layout. Of that they always get the newest, which may be from a later change.
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Effect {
     Block(Block),
     Removed(String),
+    Layout(Layout),
 }
 
 fn block(record: &str) -> Result<Block, Failure> {
@@ -98,15 +104,16 @@ pub(crate) async fn list(
     input: WorkspaceContext,
     token: &str,
 ) -> Result<Blocks, Failure> {
-    // One statement, so the position and the blocks come from one snapshot.
-    let rows = instance
+    // One statement, so the position, the blocks and the layout come from one snapshot.
+    let row = instance
         .db()
-        .query(
-            "SELECT w.sync_position, block_record(b)::text, b.id IS NOT NULL
+        .query_opt(
+            "SELECT w.sync_position, l.version, l.entries::text, l.changed::text,
+                    ARRAY(SELECT block_record(b)::text FROM blocks b
+                          WHERE b.workspace_id = w.id ORDER BY b.added_at)
              FROM active_membership($1,$2,$3,$4,$5) actor
              LEFT JOIN workspaces w ON w.id = actor.workspace_id
-             LEFT JOIN blocks b ON b.workspace_id = w.id
-             ORDER BY b.added_at",
+             LEFT JOIN layouts l ON l.membership_id = actor.membership_id",
             &[
                 &digest(token),
                 &input.actor.instance_id,
@@ -116,15 +123,16 @@ pub(crate) async fn list(
             ],
         )
         .await
-        .map_err(|_| Failure::Unavailable)?;
-    let first = rows.first().ok_or(Failure::Unauthorized)?;
+        .map_err(|_| Failure::Unavailable)?
+        .ok_or(Failure::Unauthorized)?;
     Ok(Blocks {
-        position: first.get::<_, Option<i64>>(0).ok_or(Failure::Forbidden)?,
-        blocks: rows
-            .iter()
-            .filter(|row| row.get(2))
-            .map(|row| block(row.get(1)))
+        position: row.get::<_, Option<i64>>(0).ok_or(Failure::Forbidden)?,
+        list: row
+            .get::<_, Vec<&str>>(4)
+            .into_iter()
+            .map(block)
             .collect::<Result<_, _>>()?,
+        layout: Layout::read(row.get(1), row.get(2), row.get(3))?,
     })
 }
 
@@ -168,10 +176,12 @@ pub(crate) async fn changes(
         .db()
         .query(
             "SELECT w.sync_position, c.position, c.operation_id, c.block::text, c.removed::text,
-                    actor.role
+                    actor.role, c.arranged IS NOT NULL, l.version, l.entries::text, l.changed::text
              FROM active_membership($1,$2,$3,$4,$5) actor
              LEFT JOIN workspaces w ON w.id = actor.workspace_id
              LEFT JOIN changes c ON c.workspace_id = w.id AND c.position > $6
+             LEFT JOIN layouts l ON l.membership_id = c.arranged
+                AND c.arranged = actor.membership_id
              ORDER BY c.position",
             &[
                 &digest(token),
@@ -198,11 +208,16 @@ pub(crate) async fn changes(
         changes: rows
             .iter()
             .filter(|_| !recorded.is_empty())
+            // Someone else's layout. Its position is counted above and nothing else is told.
+            .filter(|row| !row.get::<_, bool>(6) || row.get::<_, Option<i64>>(7).is_some())
             .map(|row| {
                 Ok(BlockChange {
                     position: row.get(1),
                     operation_id: row.get(2),
                     effect: match row.get(4) {
+                        _ if row.get(6) => {
+                            Effect::Layout(Layout::read(row.get(7), row.get(8), row.get(9))?)
+                        }
                         Some(id) => Effect::Removed(id),
                         None => Effect::Block(block(row.get(3))?),
                     },

@@ -30,12 +30,16 @@ export type Place = Awaited<ReturnType<Awaited<ReturnType<typeof signIn>>["enter
 export const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 export const crm = { name: "CRM", destination: "https://crm.example/", paint: "blue", glyph: null };
 
+/** The layout of someone who never arranged anything. */
+export const unarranged = { version: 0, entries: [], changed: {} };
+
 /** Read a list, and prove that it holds exactly the changes its position says. */
 export function reader(database: Postgres) {
   return async (place: Place) => {
-    const snapshot = JSON.parse(
+    // How the reader arranged them is theirs alone. `layout.mts` is about that.
+    const { layout: _, ...snapshot } = JSON.parse(
       await expect(await place.send("blocks", place.context), 200),
-    ) as Snapshot;
+    ) as Snapshot & { layout: unknown };
     const recorded = JSON.parse(
       database.sql(`SELECT coalesce(json_agg(json_strip_nulls(json_build_object('position', position,
           'operation_id', operation_id, 'removed', removed))::jsonb

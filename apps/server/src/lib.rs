@@ -4,6 +4,7 @@ mod blocks;
 mod clients;
 mod config;
 mod instance;
+mod layouts;
 mod live;
 mod members;
 mod origin;
@@ -195,6 +196,11 @@ fn router(config: &ServerConfig, instance: instance::Database) -> Router {
         .route(
             "/api/workspaces/{workspace_id}/blocks/remove",
             post(api::remove_block),
+        )
+        .route(
+            "/api/workspaces/{workspace_id}/layout",
+            // The largest layout that `layouts.rs` accepts, with every ID and name in it.
+            post(api::arrange_blocks).layer(axum::extract::DefaultBodyLimit::max(256 * 1024)),
         )
         .route(
             "/api/workspaces/{workspace_id}/members",

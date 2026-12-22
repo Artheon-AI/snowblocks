@@ -22,8 +22,11 @@ export type Rules<E extends Queued, Problem extends string> = {
   update: (change: (all: E[]) => E[]) => void;
   /** Which record it changes. */
   record: (edit: E) => string;
-  /** The edit as it can be sent now that those before it are settled, or why it cannot be saved. */
-  ready: (edit: E) => E | Problem;
+  /**
+   * The edit as it can be sent now that those before it are settled, or why it cannot be
+   * saved. Nothing while that is not known yet. Then `look` asks again.
+   */
+  ready: (edit: E) => E | Problem | undefined;
   /** Nothing is returned for one that is saved. By then it has left the queue. */
   send: (edit: E) => Promise<Problem | "unknown" | undefined>;
   /** Learn what is saved now. Returns the edit if it can be sent after all, or why not. */

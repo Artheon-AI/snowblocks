@@ -260,6 +260,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/layout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["arrangeBlocks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/members": {
         parameters: {
             query?: never;
@@ -351,6 +367,34 @@ export interface components {
              */
             port: number;
         };
+        ArrangeBlocks: {
+            layout: components["schemas"]["Arrangement"];
+            /** @description Chosen by the client for this one change and repeated on every retry. */
+            operation_id: string;
+            /**
+             * Format: int64
+             * @description The version of the layout this one was made from. If another client of the
+             *     same member saved one since, nothing is changed.
+             */
+            version: number;
+            workspace: components["schemas"]["WorkspaceContext"];
+        };
+        /**
+         * @description One member's arrangement, as they ask for it. It may name blocks that
+         *     were removed since, and lack others that were added. Leave out the first and
+         *     show the others at the end, in the order they were added.
+         */
+        Arrangement: {
+            /**
+             * @description The operation that last changed the place of a block, or a folder, by ID.
+             *     It tells a client whether another one got there first.
+             */
+            changed: {
+                [key: string]: string;
+            };
+            /** @description None means that every block is in the order it was added. */
+            entries: components["schemas"]["LayoutEntry"][];
+        };
         Block: {
             block_id: string;
             /** @description Where the app lives. Saving it grants nobody access there. */
@@ -395,12 +439,16 @@ export interface components {
             name?: string;
             paint?: components["schemas"]["Paint"];
         };
-        /** @description Every block in one workspace at one moment, in the order they were added. */
+        /**
+         * @description Every block in one workspace at one moment, in the order they were added, and
+         *     how the member who asks arranged them.
+         */
         Blocks: {
             blocks: components["schemas"]["Block"][];
+            layout: components["schemas"]["Layout"];
             /**
              * Format: int64
-             * @description The list contains exactly the changes up to and including this one.
+             * @description Both contain exactly the changes up to and including this one.
              */
             position: number;
         };
@@ -476,11 +524,16 @@ export interface components {
             version: number;
             workspace: components["schemas"]["WorkspaceContext"];
         };
-        /** @description The block as the change left it, or the ID of the one it removed. */
+        /**
+         * @description The block as the change left it, the ID of the one it removed, or the reader's
+         *     own layout. Of that they always get the newest, which may be from a later change.
+         */
         Effect: {
             block: components["schemas"]["Block"];
         } | {
             removed: string;
+        } | {
+            layout: components["schemas"]["Layout"];
         };
         ExchangeClientCode: {
             code: string;
@@ -521,6 +574,9 @@ export interface components {
             error: "block_unavailable";
         } | {
             /** @enum {string} */
+            error: "layout_changed";
+        } | {
+            /** @enum {string} */
             error: "history_unavailable";
         } | {
             /** @enum {string} */
@@ -528,6 +584,14 @@ export interface components {
         } | {
             /** @enum {string} */
             error: "unavailable";
+        };
+        Folder: {
+            /** @description Block IDs in the member's order, never none. */
+            blocks: string[];
+            /** @description Chosen by the client that made the folder. */
+            folder_id: string;
+            name: string;
+            paint?: components["schemas"]["Paint"] | null;
         };
         FollowBlocks: {
             /**
@@ -556,6 +620,24 @@ export interface components {
          * @enum {string}
          */
         HealthStatus: "ok";
+        /** @description An arrangement as it is saved. */
+        Layout: {
+            changed: {
+                [key: string]: string;
+            };
+            entries: components["schemas"]["LayoutEntry"][];
+            /**
+             * Format: int64
+             * @description The position of the change that saved it. 0 if none did.
+             */
+            version: number;
+        };
+        /** @description A block by its ID, or a folder of blocks. */
+        LayoutEntry: {
+            block: string;
+        } | {
+            folder: components["schemas"]["Folder"];
+        };
         Member: {
             /**
              * @description Roles the person asking may give this member. Empty means they can
@@ -1539,6 +1621,83 @@ export interface operations {
             };
             /** @description The block changed since this version, or the operation ID already stands for something else. Read the blocks again. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The outcome is unknown. Repeat the same operation. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    arrangeBlocks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArrangeBlocks"];
+            };
+        };
+        responses: {
+            /** @description Your own layout as it is saved now, also when the operation is repeated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlockChange"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Another client of yours saved a layout since this version, or the operation ID already stands for something else. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Check the names of the folders. */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

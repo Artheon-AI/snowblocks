@@ -21,6 +21,7 @@ import {
   type Place,
   type Removed,
   type Visitor,
+  unarranged,
 } from "./blocks.mts";
 import { capture } from "./station.mts";
 import { launch, post, setVisible, webOrigin } from "./support.mts";
@@ -992,7 +993,7 @@ export async function browserBlockRecovery(database: Postgres, browser: Browser)
       const restore = await cutOff(dev.page, async (route) => {
         if (!stale) return route.abort();
         await stale;
-        await route.fulfill({ json: old });
+        await route.fulfill({ json: { ...old, layout: unarranged } });
       });
       await create("Missed by removal");
       await dev.button("Remove").press("Enter");
@@ -1019,7 +1020,9 @@ export async function browserBlockRecovery(database: Postgres, browser: Browser)
       const block = await create("Before");
       const dev = await start(block);
       const old = await read(north);
-      const restore = await cutOff(dev.page, (route) => route.fulfill({ json: old }));
+      const restore = await cutOff(dev.page, (route) =>
+        route.fulfill({ json: { ...old, layout: unarranged } }),
+      );
       await create("Missed by edit");
       await dev.button("Edit").press("Enter");
       await dev.name.fill("After");

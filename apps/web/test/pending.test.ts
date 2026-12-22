@@ -2,7 +2,6 @@ import { expect, test } from "vitest";
 
 import { newest, type Snapshot } from "../src/components/station/live";
 import {
-  blockQueue,
   inForm,
   inFront,
   noWork,
@@ -16,6 +15,7 @@ import {
   type Problem,
   type Seen,
   type Work,
+  workQueue,
 } from "../src/components/station/pending";
 
 /** The same numbers for the same seed, so a failure can be repeated. */
@@ -28,6 +28,8 @@ function random(seed: number) {
   const below = (n: number) => Math.floor(next() * n);
   return { below, pick: <T>(all: readonly T[]) => all[below(all.length)] };
 }
+/** Nobody arranges anything here, see `layout.test.ts`. */
+const layout = { version: 0, entries: [], changed: {} };
 type State = Record<string, Block>;
 const values: { [F in Field]: Details[F][] } = {
   name: ["One", "Two", "Three"],
@@ -97,7 +99,7 @@ async function play(seed: number) {
 
   // The page.
   let work: Work = noWork;
-  let snapshot: Snapshot = { position: 0, blocks: Object.values(states[0]!) };
+  let snapshot: Snapshot = { position: 0, blocks: Object.values(states[0]!), layout };
   let requests: (Request & { outcome?: Outcome })[] = [];
   /** Given up by the page. The instance may still get to them. */
   let ghosts: Edit[] = [];
@@ -111,7 +113,7 @@ async function play(seed: number) {
     const waiting = reading?.waiting ?? [];
     const next = { answer: undefined as unknown as Snapshot, waiting, look, arrive };
     function look() {
-      next.answer = { position: states.length - 1, blocks: Object.values(now()), asked };
+      next.answer = { position: states.length - 1, blocks: Object.values(now()), layout, asked };
     }
     function arrive() {
       reading = undefined;
@@ -124,7 +126,7 @@ async function play(seed: number) {
     reading = next;
     return new Promise<void>((resolve) => waiting.push(resolve));
   }
-  const queue = blockQueue({
+  const queue = workQueue({
     work: () => work,
     update: (change) => void (work = change(work)),
     snapshot: () => snapshot,
@@ -140,6 +142,7 @@ async function play(seed: number) {
         };
         requests.push(request);
       }),
+    arrange: () => Promise.reject(new Error("nobody arranges anything here")),
     reread: read,
   });
   function hear(answer: Outcome, edit?: Edit) {
@@ -148,6 +151,7 @@ async function play(seed: number) {
         ? log.findLast((c) => "removed" in c && c.removed === edit?.block_id)
         : answer;
     if (!outcome || typeof outcome === "string") return;
+    if ("layout" in outcome) return;
     const id = "block" in outcome ? outcome.block.block_id : outcome.removed;
     told[id] = Math.max(told[id] ?? 0, outcome.position);
   }
@@ -271,7 +275,11 @@ async function play(seed: number) {
     feed() {
       const change = log[snapshot.position];
       if (!change) return;
-      snapshot = { position: change.position, blocks: Object.values(states[change.position]!) };
+      snapshot = {
+        position: change.position,
+        blocks: Object.values(states[change.position]!),
+        layout,
+      };
       queue.heard(change);
       queue.look();
     },

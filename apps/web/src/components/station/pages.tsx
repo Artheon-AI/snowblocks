@@ -136,6 +136,7 @@ export function HelpPage({ shortcuts }: { shortcuts: boolean }) {
             ["Back / Forward", "Ctrl / ⌘ [ or ]"],
             ["Switch tabs", "← or → on a tab"],
             ["Close tab", "Delete on a tab"],
+            ["Arrange a block or folder", "Shift F10 on it"],
             ["Resize page list", "← or → on its edge"],
             ["Dismiss a window", "Esc"],
           ].map(([label, keys]) => (
@@ -159,6 +160,11 @@ export function HelpPage({ shortcuts }: { shortcuts: boolean }) {
           <p>
             Choose a block to see where it leads, then open it in your browser. The Owner and Admins
             add, edit and remove blocks for everyone.
+          </p>
+          <p>
+            Arrange your blocks as you like. Drag one to another place, or onto another block to
+            make a folder. Move on a block’s page does the same without dragging. Your rail is the
+            same on all your devices, and nobody else sees it.
           </p>
           <p>
             Open Settings to review active sessions and sign out a device. The Owner and Admins

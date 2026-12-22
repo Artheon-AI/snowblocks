@@ -1074,6 +1074,103 @@
         }
       }
     },
+    "/api/workspaces/{workspace_id}/layout": {
+      "post": {
+        "tags": [
+          "blocks"
+        ],
+        "operationId": "arrangeBlocks",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArrangeBlocks"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Your own layout as it is saved now, also when the operation is repeated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlockChange"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another client of yours saved a layout since this version, or the operation ID already stands for something else.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Check the names of the folders.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The outcome is unknown. Repeat the same operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workspaces/{workspace_id}/members": {
       "post": {
         "tags": [
@@ -1468,6 +1565,61 @@
         },
         "additionalProperties": false
       },
+      "ArrangeBlocks": {
+        "type": "object",
+        "required": [
+          "workspace",
+          "operation_id",
+          "version",
+          "layout"
+        ],
+        "properties": {
+          "layout": {
+            "$ref": "#/components/schemas/Arrangement"
+          },
+          "operation_id": {
+            "type": "string",
+            "description": "Chosen by the client for this one change and repeated on every retry."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The version of the layout this one was made from. If another client of the\nsame member saved one since, nothing is changed."
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceContext"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Arrangement": {
+        "type": "object",
+        "description": "One member's arrangement, as they ask for it. It may name blocks that\nwere removed since, and lack others that were added. Leave out the first and\nshow the others at the end, in the order they were added.",
+        "required": [
+          "entries",
+          "changed"
+        ],
+        "properties": {
+          "changed": {
+            "type": "object",
+            "description": "The operation that last changed the place of a block, or a folder, by ID.\nIt tells a client whether another one got there first.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LayoutEntry"
+            },
+            "description": "None means that every block is in the order it was added."
+          }
+        },
+        "additionalProperties": false
+      },
       "Block": {
         "type": "object",
         "required": [
@@ -1592,10 +1744,11 @@
       },
       "Blocks": {
         "type": "object",
-        "description": "Every block in one workspace at one moment, in the order they were added.",
+        "description": "Every block in one workspace at one moment, in the order they were added, and\nhow the member who asks arranged them.",
         "required": [
           "position",
-          "blocks"
+          "blocks",
+          "layout"
         ],
         "properties": {
           "blocks": {
@@ -1604,10 +1757,13 @@
               "$ref": "#/components/schemas/Block"
             }
           },
+          "layout": {
+            "$ref": "#/components/schemas/Layout"
+          },
           "position": {
             "type": "integer",
             "format": "int64",
-            "description": "The list contains exactly the changes up to and including this one."
+            "description": "Both contain exactly the changes up to and including this one."
           }
         }
       },
@@ -1907,9 +2063,20 @@
                 "type": "string"
               }
             }
+          },
+          {
+            "type": "object",
+            "required": [
+              "layout"
+            ],
+            "properties": {
+              "layout": {
+                "$ref": "#/components/schemas/Layout"
+              }
+            }
           }
         ],
-        "description": "The block as the change left it, or the ID of the one it removed."
+        "description": "The block as the change left it, the ID of the one it removed, or the reader's\nown layout. Of that they always get the newest, which may be from a later change."
       },
       "ExchangeClientCode": {
         "type": "object",
@@ -2088,6 +2255,20 @@
               "error": {
                 "type": "string",
                 "enum": [
+                  "layout_changed"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
                   "history_unavailable"
                 ]
               }
@@ -2122,6 +2303,41 @@
             }
           }
         ]
+      },
+      "Folder": {
+        "type": "object",
+        "required": [
+          "folder_id",
+          "name",
+          "blocks"
+        ],
+        "properties": {
+          "blocks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Block IDs in the member's order, never none."
+          },
+          "folder_id": {
+            "type": "string",
+            "description": "Chosen by the client that made the folder."
+          },
+          "name": {
+            "type": "string"
+          },
+          "paint": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Paint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
       },
       "FollowBlocks": {
         "type": "object",
@@ -2198,6 +2414,64 @@
         "enum": [
           "ok"
         ]
+      },
+      "Layout": {
+        "type": "object",
+        "description": "An arrangement as it is saved.",
+        "required": [
+          "version",
+          "entries",
+          "changed"
+        ],
+        "properties": {
+          "changed": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LayoutEntry"
+            }
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The position of the change that saved it. 0 if none did."
+          }
+        }
+      },
+      "LayoutEntry": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "block"
+            ],
+            "properties": {
+              "block": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "folder"
+            ],
+            "properties": {
+              "folder": {
+                "$ref": "#/components/schemas/Folder"
+              }
+            }
+          }
+        ],
+        "description": "A block by its ID, or a folder of blocks."
       },
       "Member": {
         "type": "object",

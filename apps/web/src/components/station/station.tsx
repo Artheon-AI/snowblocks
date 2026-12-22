@@ -12,6 +12,7 @@ import { saveId } from "@/lib/browser-id";
 import { continueHere, focusClicked } from "@/lib/focus";
 
 import { AddBlock } from "./add-block";
+import { arrangeWith, FolderSettings, foldersIn, ResetRail, type Arrange } from "./arrange";
 import { BlockPage, Centred, useBlocks, useHeldFocus } from "./blocks";
 import { inForm, type Block, type Edit } from "./pending";
 import { EditBlock } from "./edit-block";
@@ -71,7 +72,7 @@ export default function Station({
   /** The edit in the form. It is gone from the list once it is saved. */
   const [editing, setEditing] = useState<string>();
   const [windowName, setWindow] = useState<
-    "search" | "settings" | "drawer" | "add" | "edit" | "remove"
+    "search" | "settings" | "drawer" | "add" | "edit" | "remove" | "folder" | "reset"
   >("drawer");
   const [visible, setVisible] = useState(false);
   function open(name: typeof windowName) {
@@ -113,12 +114,33 @@ export default function Station({
     switcher.refresh();
   }
   const manages = managesTeam(current.role);
-  const asking = visible && windowName === "remove";
+  /** Whose settings are open. */
+  const [folderId, setFolderId] = useState<string>();
+  const folder = foldersIn(list.rail).find((f) => f.folder_id === folderId);
+  if (visible && windowName === "folder" && !folder) setVisible(false);
+  const { isFlat, ...arranging } = arrangeWith(list, nav);
+  const arrange: Arrange = {
+    ...arranging,
+    settings(id, opener = document.activeElement) {
+      openedBy(opener);
+      setFolderId(id);
+      open("folder");
+    },
+    reset: isFlat
+      ? undefined
+      : (opener = document.activeElement) => {
+          openedBy(opener);
+          open("reset");
+        },
+  };
+  const removing = visible && windowName === "remove";
+  const resetting = visible && windowName === "reset";
+  const asking = removing || resetting;
   // Nobody removes a name or an address that may not exist.
   const live = list.saved?.find((b) => b.block_id === target?.block_id);
   // Once the block is gone, by whoever, nothing is left to ask. This is for good.
-  if (asking && !sending && list.blocks && !live) setVisible(false);
-  const form = asking || (visible && (windowName === "add" || windowName === "edit"));
+  if (removing && !sending && list.blocks && !live) setVisible(false);
+  const form = asking || (visible && ["add", "edit", "folder"].includes(windowName));
   // By the time a removal is confirmed they may be on another page.
   const leave = useRef<(id: string) => void>(undefined);
   useLayoutEffect(() => {
@@ -175,6 +197,7 @@ export default function Station({
     pick,
     settings: (from: Element | null) => settings("You", from),
     list,
+    arrange,
     add,
     close,
   };
@@ -304,6 +327,7 @@ export default function Station({
                 id={block}
                 list={list}
                 home={() => pick("home")}
+                arrange={arrange}
                 edit={manage("edit")}
                 remove={manage("remove")}
               />
@@ -368,6 +392,8 @@ export default function Station({
               editing={editing}
               setEditing={setEditing}
             />
+          ) : windowName === "folder" && folder ? (
+            <FolderSettings key={folderId} {...{ folder, close, finalFocus }} act={arrange.act} />
           ) : windowName === "settings" ? (
             <SettingsWindow
               {...{ scope, setScope, username, sessions, team, nav, switcher, finalFocus }}
@@ -386,7 +412,16 @@ export default function Station({
           if (!value && !sending) close();
         }}
       >
-        {asking && target && (
+        {resetting && (
+          <ResetRail
+            finalFocus={finalFocus}
+            reset={() => {
+              arrange.act({ reset: true });
+              close();
+            }}
+          />
+        )}
+        {removing && target && (
           <RemoveBlock
             {...{ list, finalFocus }}
             block={live ?? target}

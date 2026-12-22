@@ -21,15 +21,16 @@ import { expect, fits, seedTeam, signIn, touchable } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
 const wide = { width: 1200, height: 768 };
-type Kind = "feed" | "list" | "edit";
+type Kind = "feed" | "list" | "edit" | "layout";
 const paths: Record<Kind, RegExp> = {
   feed: /\/blocks\/changes$/,
   list: /\/blocks$/,
   edit: /\/blocks\/edit$/,
+  layout: /\/layout$/,
 };
 
 /** The network between one page and the instance. A test decides what arrives, and when. */
-async function network(page: Page) {
+export async function network(page: Page) {
   const held: Partial<Record<Kind, Route[]>> = {};
   for (const kind of Object.keys(paths) as Kind[])
     await page.route(paths[kind], (route) =>
@@ -49,9 +50,9 @@ async function network(page: Page) {
     hold: (...kinds: Kind[]) => kinds.forEach((kind) => (held[kind] ??= [])),
     request,
     /** Take one edit from the page, and let the instance act on it or not. */
-    async edit(act = true) {
-      const route = await request("edit");
-      assert(route, "The page sent no edit");
+    async edit(act = true, kind: "edit" | "layout" = "edit") {
+      const route = await request(kind);
+      assert(route, `The page sent no ${kind}`);
       const body = route.request().postDataJSON() as { operation_id: string; version: number };
       const reply = act ? await route.fetch() : undefined;
       return {

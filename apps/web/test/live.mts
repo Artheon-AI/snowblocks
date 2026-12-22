@@ -34,13 +34,13 @@ type Person = Awaited<ReturnType<typeof signIn>>;
 /** Long enough for a slow computer, and well under the time a quiet request waits. */
 const prompt = 2000;
 
-const ask = (place: Place, after: number, wait = true, role?: string) =>
+export const ask = (place: Place, after: number, wait = true, role?: string) =>
   place.send("blocks/changes", { workspace: place.context, after, wait, role });
-const batch = async (response: Response | Promise<Response>) =>
+export const batch = async (response: Response | Promise<Response>) =>
   JSON.parse(await expect(await response, 200)) as Batch;
 
 /** Fails unless `work` finishes in time. Returns how long it took. */
-async function promptly(work: Promise<unknown>, what: string, limit = prompt) {
+export async function promptly(work: Promise<unknown>, what: string, limit = prompt) {
   const started = performance.now();
   const late = delay(limit, undefined, { ref: false }).then(() =>
     assert.fail(what + " took too long"),
@@ -48,13 +48,13 @@ async function promptly(work: Promise<unknown>, what: string, limit = prompt) {
   await Promise.race([work, late]);
   return Math.round(performance.now() - started);
 }
-async function stillWaiting(work: Promise<unknown>, ms: number) {
+export async function stillWaiting(work: Promise<unknown>, ms: number) {
   const answered = await Promise.race([work.then(() => true), delay(ms, false)]);
   assert.equal(answered, false, "The reader was answered with nothing to say");
 }
 
 /** Every byte one waiting reader receives, headers and all. */
-function tap(url: string, person: Person, place: Place, after: number) {
+export function tap(url: string, person: Person, place: Place, after: number) {
   const { host, port } = new URL(url);
   const body = JSON.stringify({ workspace: place.context, after, wait: true });
   const socket = connect(Number(port), "127.0.0.1");

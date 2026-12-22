@@ -15,20 +15,22 @@ type Batch = components["schemas"]["BlockChanges"];
  */
 export function advance(known: Snapshot, batch: Batch): Snapshot | undefined {
   if (batch.after > known.position) return undefined;
-  let { blocks } = known;
+  let { blocks, layout } = known;
   let at = batch.after;
   for (const change of batch.changes) {
     if (change.position <= at || change.position > batch.position) return undefined;
     at = change.position;
     if (at <= known.position) continue;
-    if ("removed" in change) blocks = blocks.filter((b) => b.block_id !== change.removed);
+    // It is always the newest one, whichever change tells of it.
+    if ("layout" in change) layout = change.layout;
+    else if ("removed" in change) blocks = blocks.filter((b) => b.block_id !== change.removed);
     else {
       const { block } = change;
       const found = blocks.findIndex((b) => b.block_id === block.block_id);
       blocks = found < 0 ? [...blocks, block] : blocks.with(found, block);
     }
   }
-  return batch.position > known.position ? { position: batch.position, blocks } : known;
+  return batch.position > known.position ? { position: batch.position, blocks, layout } : known;
 }
 
 /**

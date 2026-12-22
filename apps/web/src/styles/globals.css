@@ -544,6 +544,114 @@ button:hover > .tile-rail {
     0 0 0 2px var(--frame),
     0 0 0 3.5px var(--foreground);
 }
+/* A folder is a tray: a wash of its colour, or of the ink when it has none. */
+.rail-folder,
+.rail-tray {
+  background: var(--wash-on);
+}
+.rail-folder[data-c] {
+  background: color-mix(in oklab, var(--c) 18%, transparent);
+}
+[aria-current] > .rail-folder {
+  background: var(--wash-press);
+}
+[aria-current] > .rail-folder[data-c] {
+  background: color-mix(in oklab, var(--c) 30%, transparent);
+}
+.rail-tray[data-c] {
+  background: color-mix(in oklab, var(--c) 11%, transparent);
+}
+.rail-open {
+  color: var(--icon);
+}
+button:hover > .rail-open {
+  color: var(--foreground);
+}
+button > .rail-open[data-c] {
+  color: oklch(from var(--c) clamp(var(--mark-lo), l, var(--mark-hi)) c h);
+}
+/* Dragging in the rail, see rail-drag.ts. The rail holds still and the tile dims in its place.
+ * A copy follows the pointer, and one line in a gap marks where it would land. */
+[data-drag] {
+  -webkit-touch-callout: none;
+}
+[data-drag][data-lifted],
+[data-drag][data-lifted]:active:not(:disabled) {
+  opacity: 0.4;
+  transform: none;
+}
+.rail-line {
+  position: fixed;
+  top: -1.5px;
+  z-index: 99;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--acc);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-instant) linear;
+}
+.rail-line[data-on] {
+  opacity: 1;
+}
+.rail-line[data-glide] {
+  transition:
+    opacity var(--dur-instant) linear,
+    transform var(--dur-instant) var(--ease-enter);
+}
+/* What the dragged tile would join: another tile, or the tray of an open folder. */
+.rail-dragging .rail-mark {
+  outline: 2px solid transparent;
+  outline-offset: 0;
+  transition:
+    outline-color var(--dur-fast) linear,
+    outline-offset var(--dur-fast) var(--ease-enter);
+}
+.rail-dragging [data-drop-into] > .rail-mark {
+  outline-color: var(--acc);
+  outline-offset: 2px;
+}
+.rail-tray {
+  transition: box-shadow var(--dur-fast) linear;
+}
+.rail-tray[data-receiving] {
+  box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--acc) 60%, transparent);
+}
+.rail-ghost {
+  position: fixed;
+  z-index: 100;
+  pointer-events: none;
+}
+.rail-ghost > * {
+  width: 100%;
+  height: 100%;
+  transition:
+    transform var(--dur-fast) var(--ease-enter),
+    opacity var(--dur-fast) linear,
+    box-shadow var(--dur-fast) var(--ease-enter);
+}
+.rail-ghost[data-up] > * {
+  transform: scale(1.04);
+  opacity: 0.9;
+  box-shadow: var(--sh-lift);
+}
+.rail-dragging,
+.rail-dragging * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+/* Tiles under the copy do not answer the pointer. */
+.rail-dragging [data-flip] {
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rail-line,
+  .rail-tray,
+  .rail-dragging .rail-mark,
+  .rail-ghost > * {
+    transition: none !important;
+  }
+}
 [data-c="red"] {
   --c: var(--p-red);
 }

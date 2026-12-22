@@ -12,6 +12,8 @@ import { webkit, chromium, type Browser, type BrowserContext, type Page } from "
 import { browserBlockEdits, browserBlockRecovery, checkBlockEdits } from "./block-edits.mts";
 import { browserBlocks, checkBlocks } from "./blocks.mts";
 import { browserFind } from "./find.mts";
+import { browserArrange } from "./arrange.mts";
+import { checkLayout } from "./layout.mts";
 import { browserLive, checkLive } from "./live.mts";
 import { browserPending } from "./pending.mts";
 import { checkRename } from "./rename.mts";
@@ -1786,6 +1788,7 @@ const browserJourneys: Record<string, Journey> = {
   "block-recovery-browser": async (a, _, open) => browserBlockRecovery(a, await open()),
   "live-browser": async (a, _, open) => browserLive(a, await open()),
   "pending-browser": async (a, _, open) => browserPending(a, await open()),
+  "arrange-browser": async (a, _, open) => browserArrange(a, await open()),
   rename: async (a, _, open) => checkRename(a, await open()),
   "find-browser": async (a, _, open) => browserFind(a, await open()),
 };
@@ -1823,6 +1826,7 @@ const journeys: Record<string, Journey> = {
   blocks: (a) => checkBlocks(a),
   "block-edits": (a) => checkBlockEdits(a),
   live: (a) => checkLive(a),
+  layout: (a) => checkLayout(a),
   ...(mode === "api"
     ? {}
     : { cookies: async (a, _, open) => checkBrowserCookies(a, await open()) }),

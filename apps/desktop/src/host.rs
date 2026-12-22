@@ -147,7 +147,7 @@ fn is_allowed(method: &Method, path: &str) -> bool {
     }
     match segments[..] {
         ["sessions" | "workspaces"] | ["sessions", "revoke"] | ["workspaces", "create"] => true,
-        ["workspaces", id, "open" | "blocks" | "members"]
+        ["workspaces", id, "open" | "blocks" | "layout" | "members"]
         | [
             "workspaces",
             id,

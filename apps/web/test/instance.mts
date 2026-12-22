@@ -13,6 +13,7 @@ import { browserBlockEdits, browserBlockRecovery, checkBlockEdits } from "./bloc
 import { browserBlocks, checkBlocks } from "./blocks.mts";
 import { browserFind } from "./find.mts";
 import { browserLive, checkLive } from "./live.mts";
+import { browserPending } from "./pending.mts";
 import { checkRename } from "./rename.mts";
 import { desktopStation, phoneStation } from "./station.mts";
 import { browserTeam, checkTeam, upgradeTeam } from "./team.mts";
@@ -1784,6 +1785,7 @@ const browserJourneys: Record<string, Journey> = {
   "block-edits-browser": async (a, _, open) => browserBlockEdits(a, await open()),
   "block-recovery-browser": async (a, _, open) => browserBlockRecovery(a, await open()),
   "live-browser": async (a, _, open) => browserLive(a, await open()),
+  "pending-browser": async (a, _, open) => browserPending(a, await open()),
   rename: async (a, _, open) => checkRename(a, await open()),
   "find-browser": async (a, _, open) => browserFind(a, await open()),
 };
@@ -1911,6 +1913,6 @@ if (only) await runJourney(only);
 else {
   await runAll();
   console.log(
-    `Instance checks passed (${{ api: "API", browser: "API and Chromium, with finding blocks again", webkit: "API and WebKit" }[mode]}). Isolation, migration recovery, private setup, concurrent claims, sign-in, isolated revocation, administrator recovery, expiry, attempt limits, workspace retries, membership isolation, team roles and removal, retry-safe blocks in commit order, conflicting edits and removals, live changes, and cleanup verified.`,
+    `Instance checks passed (${{ api: "API", browser: "API and Chromium, with finding blocks again", webkit: "API and WebKit" }[mode]}). Isolation, migration recovery, private setup, concurrent claims, sign-in, isolated revocation, administrator recovery, expiry, attempt limits, workspace retries, membership isolation, team roles and removal, retry-safe blocks in commit order, conflicting edits and removals, live changes, pending edits, and cleanup verified.`,
   );
 }

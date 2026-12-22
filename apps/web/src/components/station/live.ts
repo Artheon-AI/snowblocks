@@ -82,22 +82,22 @@ export function useLive({
   queryKey,
   read,
   ask,
-  removed,
+  applied,
 }: {
   queryKey: readonly unknown[];
   /** Read the complete list, or join a read on its way. Says whether it arrived. */
   read: () => Promise<boolean>;
   /** The changes after a position. "refused" if the instance cannot continue from it. */
   ask: (after: number, wait: boolean, signal: AbortSignal) => Promise<Batch | "refused">;
-  /** Someone removed this block, which is for good. */
-  removed: (id: string) => void;
+  /** These changes are in the snapshot now. Called before anyone can see it. */
+  applied: (changes: Batch["changes"]) => void;
 }) {
   const cache = useQueryClient();
   const visible = useSyncExternalStore(watchVisibility, () => !document.hidden);
   const retry = useRef<() => void>(undefined);
   const onRead = useEffectEvent(read);
   const onAsk = useEffectEvent(ask);
-  const onRemoved = useEffectEvent(removed);
+  const onApplied = useEffectEvent(applied);
   const scope = JSON.stringify(queryKey);
 
   useEffect(() => {
@@ -132,7 +132,7 @@ export function useLive({
         const next = known && typeof reply === "object" && advance(known, reply);
         if (next && typeof reply === "object") {
           cache.setQueryData(key, next);
-          for (const change of reply.changes) if ("removed" in change) onRemoved(change.removed);
+          onApplied(reply.changes);
           failures = 0;
           const left = PAUSE - (performance.now() - started);
           if (!reply.changes.length && left > 0) await pause(left);

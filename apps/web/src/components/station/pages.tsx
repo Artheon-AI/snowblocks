@@ -2,7 +2,7 @@ import { Search } from "lucide-react";
 import { useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { modifier } from "@/lib/keys";
-import { hostOf, placeLook, type WorkspaceBlocks } from "./blocks";
+import { hostOf, placeLook, progressNames, type WorkspaceBlocks } from "./blocks";
 import { blockIn, type Navigation } from "./navigation";
 import { places } from "./places";
 
@@ -22,7 +22,7 @@ export function HomePage({
   pick: Navigation["go"];
 }) {
   return (
-    <div className="@container min-h-0 flex-1 overflow-y-auto">
+    <div className="page-scroll @container min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col px-5 sm:px-8">
         <div className="mx-auto my-auto flex w-full max-w-[36rem] flex-col gap-10 pt-10 pb-[max(12vh,2.5rem)]">
           <div className="flex flex-col items-center gap-8">
@@ -61,7 +61,9 @@ function Recent({
     if (id === undefined) return [{ place, note: "Help" }];
     if (list.gone(id)) return [];
     const block = list.blocks?.find((b) => b.block_id === id);
-    return [{ place, note: block && hostOf(block) }];
+    return [
+      { place, note: block && (block.progress ? progressNames[block.progress] : hostOf(block)) },
+    ];
   });
   if (!cards.length) return <p className="text-center text-text-3">No recent places yet.</p>;
   // A block that is not in the list yet is still on its way, or could not be read.
@@ -121,7 +123,7 @@ function Recent({
 }
 export function HelpPage({ shortcuts }: { shortcuts: boolean }) {
   return (
-    <article className="mx-auto w-full max-w-2xl overflow-y-auto px-5 py-8 sm:px-10">
+    <article className="page-scroll mx-auto w-full max-w-2xl overflow-y-auto px-5 py-8 sm:px-10">
       <h2 className="type-title mb-5 text-xl">
         {shortcuts ? "Keyboard shortcuts" : "Getting around"}
       </h2>

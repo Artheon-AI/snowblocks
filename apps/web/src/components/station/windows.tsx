@@ -19,8 +19,9 @@ import { managesTeam } from "@/components/team-settings";
 import { onlyThisComputer } from "@/lib/address";
 import { useDesktop, useInstanceHost } from "@/lib/desktop";
 import { modifier } from "@/lib/keys";
-import { BlockMark, hostOf, placeLook, type Block, type WorkspaceBlocks } from "./blocks";
+import { BlockMark, hostOf, placeLook, progressNames, type WorkspaceBlocks } from "./blocks";
 import { blockPlace, type Navigation, type Place } from "./navigation";
+import type { Shown } from "./pending";
 import { places } from "./places";
 
 type Switcher = Parameters<typeof WorkspaceSwitcher>[0];
@@ -253,7 +254,7 @@ export function SearchWindow({
       ...go(blockPlace(block.block_id)),
       title: block.name,
       note: hostOf(block),
-      kind: "Block",
+      kind: block.progress ? progressNames[block.progress] : "Block",
       description: <BlockPreview block={block} />,
       icon: <BlockMark block={block} />,
     })),
@@ -478,10 +479,11 @@ export function SearchWindow({
   );
 }
 /** Where a block leads, without going there. */
-function BlockPreview({ block }: { block: Block }) {
+function BlockPreview({ block }: { block: Shown }) {
   return (
     <>
       <p className="font-mono text-xs wrap-anywhere">{block.destination}</p>
+      {block.progress && <p className="text-xs">{progressNames[block.progress]}</p>}
       <p className="text-xs text-pretty">
         Shows this block in Snowblocks. Its app opens only when you choose Open there.
       </p>

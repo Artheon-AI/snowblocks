@@ -1,7 +1,7 @@
 import { Menu } from "@base-ui/react/menu";
 import { ArrowLeft, ArrowRight, CircleHelp, Plus, Search, X } from "lucide-react";
 import { useLayoutEffect, useRef } from "react";
-import { placeLook, type Block } from "./blocks";
+import { placeLook, type WorkspaceBlocks } from "./blocks";
 import { cn } from "@/lib/utils";
 import type { Navigation } from "./navigation";
 import { places } from "./places";
@@ -18,7 +18,7 @@ export function TitleBar({
   search,
 }: {
   nav: Navigation;
-  blocks: Block[] | undefined;
+  blocks: WorkspaceBlocks["blocks"];
   search: () => void;
 }) {
   const strip = useRef<HTMLDivElement>(null);

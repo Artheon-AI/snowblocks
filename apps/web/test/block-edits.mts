@@ -418,17 +418,24 @@ export async function browserBlockEdits(database: Postgres, browser: Browser) {
     },
     { times: 1 },
   );
+  // Nothing else tells the page either, so only trying again can.
+  let listed = false;
+  const reachable = await cutOff(page, (route) => (listed ? route.continue() : route.abort()));
   await save.click();
   await alex.says(/Could not confirm that your changes were saved/);
   assert.equal(await name.getAttribute("readonly"), "");
   await capture(page, "edit-unconfirmed");
   // Meanwhile someone renames it again. The retry is not a new edit.
   await elsewhere({ name: "Accounts" });
+  listed = true;
   await alex.recheck();
   await behind("Accounts");
+  // The list does not say whether Alex's name was ever saved.
+  await alex.says(/Could not confirm that your changes were saved/);
   assert.equal(await page.locator("[data-conflict]").count(), 0);
   await save.click();
   await closed();
+  await reachable();
   assert.equal(operations.length, 2);
   assert.equal(operations[0], operations[1], "Trying again started another operation");
   await alex.heading("Accounts");
@@ -575,7 +582,9 @@ export async function browserBlockEdits(database: Postgres, browser: Browser) {
   await alex.recheck();
   await behind("Newer");
   const afterNewer = await watchRail(page);
+  const answered = page.waitForEvent("requestfinished", (r) => r.url().endsWith("/blocks/edit"));
   slow.release();
+  await answered;
   await closed();
   await alex.recheck();
   await alex.heading("Newer");
@@ -764,12 +773,11 @@ export async function browserBlockEdits(database: Postgres, browser: Browser) {
     await go(inSouthUrl);
     await alex.heading("CRM");
     const rail = await watchRail(page);
-    // The page that asked reads its own list once more before it is done.
-    const finished = page.waitForResponse((r) =>
-      r.url().endsWith(north.context.workspace_id + "/blocks"),
+    const finished = page.waitForEvent("requestfinished", (r) =>
+      r.url().endsWith(`${north.context.workspace_id}/blocks/${operation}`),
     );
     late.release();
-    await (await finished).finished();
+    await finished;
     await delay(100);
     await alex.recheck();
     await page.waitForResponse((r) => r.url().endsWith("/blocks"));
@@ -874,6 +882,8 @@ export async function browserBlockRecovery(database: Postgres, browser: Browser)
       const dev = await start(block);
       await dev.button("Edit").press("Enter");
       await dev.name.fill("Edited again");
+      // The feed would tell the page that it was saved.
+      await cutOff(dev.page);
       await dev.lose("edit", true);
       await dev.button("Save").click();
       await dev.says(/Could not confirm that your changes were saved/);
@@ -1052,7 +1062,15 @@ export async function browserBlockRecovery(database: Postgres, browser: Browser)
           await dev.page.keyboard.press("ArrowRight");
           await dev.focused(dev.radio(next));
           assert(await dev.radio(next).isChecked());
-          await dev.button("Cancel").press("Enter");
+          await dev.button(opener === "Edit" ? "Close" : "Cancel").press("Enter");
+          await dev.window.waitFor({ state: "hidden" });
+          await dev.focused(dev.button(opener));
+          await dev.button(opener).press("Enter");
+          if (opener !== "Edit") continue;
+          // Closing the form does not forget an edit that may have been saved.
+          await dev.says(/Could not confirm that your changes were saved/);
+          assert(await dev.radio(next).isChecked());
+          await dev.window.getByRole("button", { name: "Try again" }).press("Enter");
           await dev.window.waitFor({ state: "hidden" });
           await dev.focused(dev.button(opener));
           await dev.button(opener).press("Enter");

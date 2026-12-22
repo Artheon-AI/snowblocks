@@ -6,6 +6,7 @@ import {
   lazy,
   Suspense,
   useCallback,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -15,6 +16,7 @@ import {
 
 import { StatusPanel, WindowBar } from "@/components/status-panel";
 import { resume } from "@/components/station/navigation";
+import { forgetWork } from "@/components/station/pending";
 import { privateRequest } from "@/components/account";
 import { TeamSettings } from "@/components/team-settings";
 import { readId, saveId } from "@/lib/browser-id";
@@ -147,6 +149,15 @@ export function WorkspaceAccess({
       return { can_create, workspaces, current };
     },
   });
+  const memberships = access.data?.workspaces;
+  // What someone typed goes with their access, in this workspace and any other.
+  useEffect(() => {
+    if (memberships)
+      forgetWork(
+        cache,
+        (ended) => !memberships.some((w) => w.membership_id === ended.membership_id),
+      );
+  }, [cache, memberships]);
   const lost = useRef(false);
   useLayoutEffect(() => {
     lost.current = access.isError;

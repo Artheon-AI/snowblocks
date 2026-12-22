@@ -44,12 +44,16 @@ export function LaunchFailure({ error }: { error: unknown }) {
 
 /**
  * A link that leaves Snowblocks. On desktop the host opens it, so that it can
- * say when nothing opened. Give it a key if its address can change.
+ * say when nothing opened. Give it a key if its address can change. Without an
+ * address it goes nowhere, and stays in place for whoever is on it.
  */
-export function OutsideLink({ href, ...props }: ComponentProps<"a"> & { href: string }) {
+export function OutsideLink({
+  href,
+  ...props
+}: ComponentProps<"a"> & { href: string | undefined }) {
   const { failure, launch } = useLaunch();
   function follow(event: MouseEvent) {
-    if (!desktopPlatform() || event.button > 1) return;
+    if (!href || !desktopPlatform() || event.button > 1) return;
     event.preventDefault();
     launch(() => host.openPage(href));
   }
@@ -57,7 +61,7 @@ export function OutsideLink({ href, ...props }: ComponentProps<"a"> & { href: st
     <>
       <a
         {...props}
-        href={href}
+        {...(href ? { href } : { role: "link", tabIndex: 0, "aria-disabled": true })}
         target="_blank"
         rel="noopener noreferrer"
         onClick={follow}

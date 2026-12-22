@@ -20,6 +20,7 @@ import { readId, saveId } from "@/lib/browser-id";
 import { useDesktop } from "@/lib/desktop";
 import { cookieHelp } from "@/lib/session-cookie";
 import { Button } from "@/components/ui/button";
+import { forgetWork } from "@/components/station/pending";
 import { WorkspaceAccess, Unavailable } from "@/components/workspace-access";
 
 export type InstanceStatusScreenProps = {
@@ -124,6 +125,12 @@ export function InstanceStatusScreen({
   });
   const checking = query.isFetching || query.isPending;
   const ready = checking || query.isError ? null : query.data;
+  // Who the instance says is here now. Nobody else's unfinished work stays.
+  const known = !!ready && "instance_id" in ready;
+  const account = known && "account_id" in ready ? ready.account_id : undefined;
+  useEffect(() => {
+    if (known) forgetWork(cache, ({ actor }) => actor.account_id !== account);
+  }, [cache, known, account]);
   const invalidDestination =
     destination &&
     ready &&

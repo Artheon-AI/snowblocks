@@ -2,19 +2,8 @@ import { Dialog } from "@base-ui/react/dialog";
 import { Input } from "@base-ui/react/input";
 import { useRef, type ComponentProps, type ReactNode } from "react";
 
-import {
-  BlockMark,
-  glyphs,
-  paints,
-  useHeldFocus,
-  type Block,
-  type Glyph,
-  type Paint,
-  type Problem,
-} from "./blocks";
-
-/** What a person can choose for a block. */
-export type Details = Pick<Block, "name" | "destination" | "paint" | "glyph">;
+import { BlockMark, glyphs, paints, useHeldFocus, type Glyph, type Paint } from "./blocks";
+import type { Details, Problem } from "./pending";
 
 /**
  * People type "crm.example". Anything that names a scheme goes to the server as

@@ -12,12 +12,14 @@ import { saveId } from "@/lib/browser-id";
 import { continueHere, focusClicked } from "@/lib/focus";
 
 import { AddBlock } from "./add-block";
-import { BlockPage, Centred, useBlocks, useHeldFocus, type Block } from "./blocks";
+import { BlockPage, Centred, useBlocks, useHeldFocus } from "./blocks";
+import type { Block, Edit } from "./pending";
 import { EditBlock } from "./edit-block";
 import { RemoveBlock } from "./remove-block";
 import { SearchWindow, SettingsWindow, type Scope } from "./windows";
 import { Rail, PhoneTabs } from "./rail";
 import { TitleBar } from "./title-bar";
+import { UnsavedEdits } from "./unsaved-edits";
 import { blockIn, blockPlace, useNavigation } from "./navigation";
 import { HomePage, HelpPage, PageList, ResizeHandle } from "./pages";
 
@@ -60,6 +62,8 @@ export default function Station({
   const [sending, setSending] = useState(false);
   /** The block being edited or removed, as it was when the person asked. */
   const [target, setTarget] = useState<Block>();
+  /** The edit in the form. It is gone from the list once it is saved. */
+  const [editing, setEditing] = useState<string>();
   const [windowName, setWindow] = useState<
     "search" | "settings" | "drawer" | "add" | "edit" | "remove"
   >("drawer");
@@ -83,6 +87,10 @@ export default function Station({
   }
   function close() {
     setVisible(false);
+    // Whoever closes the form after reading that it was refused gives it up. An
+    // edit that is still on its way goes on.
+    const edit = windowName === "edit" && list.edits.find((e) => e.id === editing);
+    if (edit && edit.state === "refused") list.discard(edit.id);
   }
   /** Note what to return to. A window opened from another one replaces it. */
   function openedBy(control: Element | null) {
@@ -143,9 +151,20 @@ export default function Station({
     return () => {
       opener.current = document.activeElement;
       setTarget(shown);
+      // One that needs a decision comes first.
+      const unfinished = list.edits.find(
+        (e) => e.block_id === block && (e.state === "refused" || e.state === "unknown"),
+      );
+      setEditing(unfinished?.id);
       open(name);
     };
   };
+  function review(edit: Edit) {
+    opener.current = document.activeElement;
+    setTarget(list.blocks?.find((b) => b.block_id === edit.block_id) ?? edit.before);
+    setEditing(edit.id);
+    open("edit");
+  }
   const rail = {
     nav,
     username,
@@ -275,6 +294,12 @@ export default function Station({
             )}
           </div>
         </div>
+        <UnsavedEdits
+          list={list}
+          workspace={current}
+          review={review}
+          reviewed={visible && windowName === "edit" ? editing : undefined}
+        />
       </div>
       <Dialog.Root
         open={visible && !asking}
@@ -321,8 +346,8 @@ export default function Station({
               {...{ list, close, finalFocus }}
               opened={target}
               workspace={current}
-              pending={sending}
-              setPending={setSending}
+              editing={editing}
+              setEditing={setEditing}
             />
           ) : windowName === "settings" ? (
             <SettingsWindow

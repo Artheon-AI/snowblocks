@@ -444,7 +444,7 @@ export async function fits(page: Page) {
 }
 
 /** Controls a thumb has to hit, in the topmost window. */
-export async function touchable(page: Page, role: "dialog" | "alertdialog") {
+export async function touchable(page: Page, role: "dialog" | "alertdialog" | "region") {
   for (const control of await page.getByRole(role).last().locator("button:visible").all()) {
     const box = await control.boundingBox();
     assert(box && box.height >= 44, `${await control.innerText()} is too small to tap`);

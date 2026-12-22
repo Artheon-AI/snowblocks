@@ -10,7 +10,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Alert } from "./block-form";
-import { hostOf, useHeldFocus, useOperation, type Block, type WorkspaceBlocks } from "./blocks";
+import { hostOf, useHeldFocus, useOperation, type WorkspaceBlocks } from "./blocks";
+import type { Block } from "./pending";
 
 /** Asks before a block is removed. It is there only while there is something to ask. */
 export function RemoveBlock({
@@ -32,18 +33,25 @@ export function RemoveBlock({
   setPending: (pending: boolean) => void;
   finalFocus: () => HTMLElement | false | null;
 }) {
-  // The version they agreed to remove. Another one is shown to them first.
-  const [asked, setAsked] = useState(block.version);
+  // The block they agreed to remove. Another one is shown to them first.
+  const [asked, setAsked] = useState(block);
+  const same = (["name", "destination", "paint", "glyph"] as const).every(
+    (field) => block[field] === asked[field],
+  );
   const { problem, run } = useOperation(list.remove, setPending);
   const popup = useRef<HTMLDivElement>(null);
   const onFocus = useHeldFocus(popup);
   const allowed = managesTeam(workspace.role);
-  const changed = !pending && problem !== "unknown" && block.version !== asked;
+  const changed = !pending && problem !== "unknown" && !same;
+  // Their own edit goes first. Until it is answered nobody knows which block this is.
+  const saving = list.edits.some(
+    (e) => e.block_id === block.block_id && (e.state === "waiting" || e.state === "sending"),
+  );
 
   async function remove() {
-    if (pending) return;
+    if (pending || saving) return;
     const outcome = await run(() => {
-      setAsked(block.version);
+      setAsked(block);
       return {
         workspace: list.context,
         operation_id: crypto.randomUUID(),
@@ -64,6 +72,7 @@ export function RemoveBlock({
           ? `It disappears for everyone in ${workspace.name}. The app at ${hostOf(block)} and its data stay as they are.`
           : `Only the Owner and Admins can remove blocks from ${workspace.name}.`}
       </AlertDialogDescription>
+      {saving && <p className="text-text-2">Your changes to it are still being saved.</p>}
       {problem === "unknown" ? (
         <Alert>
           Could not confirm that {block.name} was removed.{allowed && " Try again."}
@@ -79,7 +88,9 @@ export function RemoveBlock({
           problem && (
             <Alert>
               {problem === "block_changed"
-                ? "Someone changed this block and it could not be loaded. Try again."
+                ? list.failed
+                  ? "Someone changed this block and it could not be loaded. Try again."
+                  : "Someone changed this block meanwhile. Try again."
                 : `${workspace.name} did not accept this. Check your access and try again.`}
             </Alert>
           )
@@ -96,7 +107,7 @@ export function RemoveBlock({
           <Button
             variant="destructive"
             className="max-sm:h-11 max-sm:flex-1"
-            disabled={pending}
+            disabled={pending || saving}
             focusableWhenDisabled
             onClick={() => void remove()}
           >

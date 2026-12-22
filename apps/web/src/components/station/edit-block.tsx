@@ -1,20 +1,20 @@
 import type { components } from "@snowblocks/api-client";
-import { useLayoutEffect, useRef, useState, type ReactNode, type SubmitEvent } from "react";
+import {
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type SubmitEvent,
+} from "react";
 import { flushSync } from "react-dom";
 
 import { managesTeam } from "@/components/team-settings";
 import { Button } from "@/components/ui/button";
-import { address, Alert, BlockFields, BlockWindow, focusField, type Details } from "./block-form";
-import {
-  BlockMark,
-  glyphs,
-  paints,
-  useOperation,
-  type Block,
-  type WorkspaceBlocks,
-} from "./blocks";
+import { address, Alert, BlockFields, BlockWindow, focusField } from "./block-form";
+import { BlockMark, glyphs, paints, type WorkspaceBlocks } from "./blocks";
+import type { Block, Details, Field } from "./pending";
 
-type Field = keyof Details;
 const labels: Record<Field, string> = {
   name: "name",
   destination: "address",
@@ -34,15 +34,16 @@ function stored(field: Field, value: Details[Field]) {
  * Change a saved block. A field the person has not touched follows the saved
  * block. A field they have touched keeps their value, together with the saved
  * one they saw, so a different saved value is shown to them and never replaced
- * unseen.
+ * unseen. Once sent, the form can be closed. The edit is then kept in the list,
+ * and opening it again finds what was typed.
  */
 export function EditBlock({
   opened,
   workspace,
   list,
   close,
-  pending,
-  setPending,
+  editing,
+  setEditing,
   finalFocus,
 }: {
   /** The block when the person started. */
@@ -50,28 +51,44 @@ export function EditBlock({
   workspace: components["schemas"]["Workspace"];
   list: WorkspaceBlocks;
   close: () => void;
-  /** The window stays open while a request is on its way. */
-  pending: boolean;
-  setPending: (pending: boolean) => void;
+  /** The edit this form sent, or was opened to look at. */
+  editing: string | undefined;
+  setEditing: (id: string) => void;
   finalFocus: () => HTMLElement | false | null;
 }) {
   const live = list.blocks?.find((b) => b.block_id === opened.block_id);
   const [saved, setSaved] = useState(opened);
   if (live && live !== saved) setSaved(live);
-  const [mine, setMine] = useState<Partial<Details>>({});
-  const [seen, setSeen] = useState<Partial<Details>>({});
-  const { problem, run } = useOperation(list.edit, setPending);
+  const edit =
+    list.edits.find((e) => e.id === editing) ??
+    // It joined a later one to this block that was refused as well.
+    list.edits.find((e) => editing && e.state === "refused" && e.block_id === opened.block_id);
+  const [mine, setMine] = useState<Partial<Details>>(edit?.set ?? {});
+  const [seen, setSeen] = useState<Partial<Details>>(edit?.saw ?? {});
+  const refusal = edit?.state === "refused" ? edit : undefined;
+  const [taken, setTaken] = useState(refusal);
+  if (refusal && refusal !== taken) {
+    setTaken(refusal);
+    setMine({ ...refusal.set, ...mine });
+    setSeen({ ...seen, ...refusal.saw });
+  }
   const form = useRef<HTMLFormElement>(null);
 
   const touched = Object.keys(mine) as Field[];
   const differs = touched.filter((f) => stored(f, mine[f]!) !== saved[f]);
   const allowed = managesTeam(workspace.role);
-  const unknown = problem === "unknown";
+  const problem = refusal?.problem;
+  const unknown = edit?.state === "unknown";
+  const news = differs.filter((field) => saved[field] !== seen[field]);
+  const pending =
+    edit?.state === "waiting" ||
+    edit?.state === "sending" ||
+    // Someone was faster. What they saved is on its way.
+    (problem === "block_changed" && !news.length && list.checking);
   const removed = !pending && !!list.blocks && !live;
   const over = !allowed || removed;
   // Until the instance answers, a different value may be this person's own.
-  const conflicts =
-    pending || unknown || over ? [] : differs.filter((field) => saved[field] !== seen[field]);
+  const conflicts = pending || unknown || over ? [] : news;
 
   const refused = problem === "block_changed" && conflicts.length > 0;
   useLayoutEffect(() => {
@@ -79,6 +96,15 @@ export function EditBlock({
     if (refused)
       form.current?.querySelector("[data-conflict]")?.scrollIntoView({ block: "nearest" });
   }, [refused]);
+  useLayoutEffect(() => {
+    if (problem && form.current) focusField(form.current, problem);
+  }, [problem, refusal]);
+  // The edit left the list because it is saved, whichever way this page heard of it.
+  const finished = !!editing && !edit;
+  const onFinished = useEffectEvent(close);
+  useLayoutEffect(() => {
+    if (finished) onFinished();
+  }, [finished]);
 
   function change<F extends Field>(field: F, value: Details[F]) {
     if (!(field in mine)) setSeen({ ...seen, [field]: saved[field] });
@@ -96,27 +122,26 @@ export function EditBlock({
     if (form.current) focusField(form.current, field);
   }
 
-  async function submit(event: SubmitEvent<HTMLFormElement>) {
+  function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending || over) return;
     if (conflicts.length) {
       form.current?.querySelector<HTMLElement>("[data-conflict] button")?.focus();
       return;
     }
-    if (!unknown && !differs.length) return close();
-    const outcome = await run(() => ({
-      workspace: list.context,
-      operation_id: crypto.randomUUID(),
-      block_id: saved.block_id,
-      version: saved.version,
-      set: Object.fromEntries(
-        differs.map((f) => [f, f === "destination" ? address(mine[f] ?? "") : mine[f]]),
+    if (unknown) return list.retry(edit.id);
+    if (!differs.length) return close();
+    const only = (value: (field: Field) => unknown): Partial<Details> =>
+      Object.fromEntries(differs.map((f) => [f, value(f)]));
+    const set = only((f) => stored(f, mine[f]!));
+    setEditing(
+      list.edit(
+        saved,
+        set,
+        only((f) => seen[f]),
+        edit?.id,
       ),
-    }));
-    // The person may have moved to another workspace by now.
-    if (!form.current) return;
-    if (typeof outcome === "string") focusField(form.current, outcome);
-    else close();
+    );
   }
 
   const lost = differs.length > 0 && !unknown;
@@ -132,13 +157,7 @@ export function EditBlock({
             : `Only the Owner and Admins can edit blocks in ${workspace.name}.`
       }
     >
-      <form
-        ref={form}
-        method="post"
-        noValidate
-        className="flex flex-col gap-4"
-        onSubmit={(event) => void submit(event)}
-      >
+      <form ref={form} method="post" noValidate className="flex flex-col gap-4" onSubmit={submit}>
         <BlockFields
           details={{ ...saved, ...mine }}
           change={change}
@@ -185,10 +204,9 @@ export function EditBlock({
             type="button"
             variant="outline"
             className="max-sm:h-11 max-sm:flex-1"
-            disabled={pending}
             onClick={close}
           >
-            {over ? "Close" : "Cancel"}
+            {over || pending || unknown ? "Close" : "Cancel"}
           </Button>
           {!over && (
             <Button

@@ -1,9 +1,10 @@
 import { Menu } from "@base-ui/react/menu";
-import { useRef, useSyncExternalStore } from "react";
+import { useId, useRef, useSyncExternalStore } from "react";
 import {
   ArrowLeft,
   ArrowRight,
   CircleHelp,
+  Ellipsis,
   Home,
   Keyboard,
   Monitor,
@@ -13,11 +14,19 @@ import {
   RotateCw,
   Settings,
   Sun,
+  TriangleAlert,
   X,
 } from "lucide-react";
 import { useInstanceHost } from "@/lib/desktop";
 import { cn } from "@/lib/utils";
-import { BlockMark, hostOf, OpensOutside, placeLook, type WorkspaceBlocks } from "./blocks";
+import {
+  BlockMark,
+  hostOf,
+  OpensOutside,
+  placeLook,
+  progressNames,
+  type WorkspaceBlocks,
+} from "./blocks";
 import { blockPlace, type Navigation } from "./navigation";
 import { menuItem, menuSurface } from "./title-bar";
 
@@ -186,6 +195,7 @@ function BlockTiles({
   add: (() => void) | undefined;
 }) {
   const { blocks, failed, checking, refresh } = list;
+  const progressId = useId();
   return (
     <>
       {!blocks && !failed && (
@@ -205,12 +215,14 @@ function BlockTiles({
       {blocks?.map((block) => {
         const place = blockPlace(block.block_id);
         const open = nav.tab.place === place;
+        const progress = block.progress && progressNames[block.progress];
         return (
           <button
             key={block.block_id}
             type="button"
-            title={`${block.name}, ${hostOf(block)}`}
+            title={[block.name, hostOf(block), progress].filter(Boolean).join(", ")}
             aria-label={`${block.name}, opens ${hostOf(block)} outside Snowblocks`}
+            aria-describedby={progress && progressId + block.block_id}
             aria-current={open ? "page" : undefined}
             onClick={(event) => pick(place, event.metaKey || event.ctrlKey)}
             className="press group relative grid w-full shrink-0 place-items-center outline-none before:absolute before:left-[3px] before:w-[3px] before:rounded-full before:bg-foreground aria-[current=page]:before:h-5"
@@ -222,6 +234,14 @@ function BlockTiles({
             <span className="absolute -top-1 right-3 grid size-4 place-items-center rounded-full bg-frame text-icon max-sm:right-2.5">
               <OpensOutside className="size-3" />
             </span>
+            {progress && (
+              <span className="absolute right-3 -bottom-1 grid size-4 place-items-center rounded-full bg-frame text-foreground max-sm:right-2.5 [&_svg]:size-3">
+                {block.progress === "saving" ? <Ellipsis /> : <TriangleAlert />}
+                <span id={progressId + block.block_id} hidden>
+                  {progress}
+                </span>
+              </span>
+            )}
           </button>
         );
       })}

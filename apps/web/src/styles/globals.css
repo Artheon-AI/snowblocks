@@ -508,6 +508,25 @@ html[data-desktop="macos"]:not([data-fullscreen]) .title-bar {
     inset 0 1px 0 oklch(100% 0 0 / 0.16),
     inset 0 -1px 0 oklch(0% 0 0 / 0.1);
 }
+/* On a phone notices lie over the page. It keeps its place and can scroll clear of them. */
+@media (width < 40rem) {
+  main:has([data-notices] > *) .page-scroll::after {
+    content: "";
+    display: block;
+    height: 50dvh;
+  }
+}
+/* Not known to be saved. Drawn outside the tile, so nothing moves. The rail has a badge. */
+.tile[data-progress]:not(.tile-rail) {
+  position: relative;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: -3px;
+    border: 1px dashed var(--text-2);
+    border-radius: inherit;
+  }
+}
 .tile-rail {
   box-shadow:
     inset 0 1px 0 oklch(100% 0 0 / 0.16),

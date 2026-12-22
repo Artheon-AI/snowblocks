@@ -3,8 +3,9 @@ import { useRef, useState, type SubmitEvent } from "react";
 
 import { managesTeam } from "@/components/team-settings";
 import { Button } from "@/components/ui/button";
-import { address, Alert, BlockFields, BlockWindow, focusField, type Details } from "./block-form";
+import { address, Alert, BlockFields, BlockWindow, focusField } from "./block-form";
 import { paints, useOperation, type Paint, type WorkspaceBlocks } from "./blocks";
+import type { Details } from "./pending";
 
 export function AddBlock({
   workspace,

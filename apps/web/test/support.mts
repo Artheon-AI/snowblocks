@@ -7,7 +7,7 @@ import { createServer } from "node:net";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-import type { Page } from "playwright";
+import { chromium, type Browser, type Page } from "playwright";
 import { preview, type PreviewServer } from "vite";
 
 import type { Postgres } from "../../../scripts/postgres.ts";
@@ -204,6 +204,22 @@ export async function webOrigin(hostname: string, api: string, port = 0) {
   });
   previews.push(server);
   return `http://${hostname}:${port}`;
+}
+
+/**
+ * Chromium that always asks Playwright about its requests. Playwright otherwise switches
+ * that on with the first route of a page and off after the last. Under load, a request sent
+ * a moment after `page.route` sometimes got past it, and a test broke nothing.
+ */
+export async function launchChromium(): Promise<Browser> {
+  const browser = await chromium.launch();
+  const open = browser.newContext.bind(browser);
+  browser.newContext = async (options) => {
+    const context = await open(options);
+    await context.route("**/never-requested", (route) => route.abort());
+    return context;
+  };
+  return browser;
 }
 
 /** Playwright pages never lose focus, so report the change browsers would. */

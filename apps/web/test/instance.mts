@@ -54,6 +54,7 @@ import {
   freePort,
   issueCode,
   launch,
+  launchChromium,
   native,
   post,
   servers,
@@ -1921,7 +1922,7 @@ async function runJourney(name: string) {
     assert.throws(() => local.reset(), /persistent/);
     a.start();
     await journey(a, b, async () => {
-      return (browser ??= await (mode === "webkit" ? webkit : chromium).launch());
+      return (browser ??= await (mode === "webkit" ? webkit.launch() : launchChromium()));
     });
   } finally {
     await Promise.all([...servers].map(stop));

@@ -54,7 +54,7 @@ export function SettingsWindow({
   team: ReactNode;
   nav: Navigation;
   switcher: Switcher;
-  finalFocus: () => HTMLElement | null;
+  finalFocus: () => HTMLElement | false | null;
 }) {
   const { current, canCreate, create } = switcher;
   const desktop = useDesktop();
@@ -225,7 +225,7 @@ export function SearchWindow({
   pick: Navigation["go"];
   /** Missing for people who cannot add blocks. */
   add: (() => void) | undefined;
-  finalFocus: () => HTMLElement | null;
+  finalFocus: () => HTMLElement | false | null;
 }) {
   const [preview, setPreview] = useState(true);
   const [query, setQuery] = useState("");

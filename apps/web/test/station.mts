@@ -43,7 +43,18 @@ export async function desktopStation(page: Page, north: string, south: string) {
   await page.getByRole("option", { name: "South" }).waitFor();
   assert.equal(await page.getByRole("option").count(), 1);
   await capture(page, "search-dark");
-  await search.press("Escape");
+  // Someone quick is already on another control when the closed window hands back the keyboard.
+  const kept = await page.evaluate(async () => {
+    const help = document.querySelector<HTMLElement>('[aria-label="Help"]')!;
+    const search = document.querySelector('[role="dialog"]')!;
+    const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    document.activeElement!.dispatchEvent(escape);
+    help.focus();
+    while (search.isConnected) await new Promise(requestAnimationFrame);
+    for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+    return document.activeElement === help;
+  });
+  assert(kept, "Closing search took the keyboard away from the next control");
   await button("Search North").press("Enter");
   await search.fill("settings");
   await search.press("ArrowDown");

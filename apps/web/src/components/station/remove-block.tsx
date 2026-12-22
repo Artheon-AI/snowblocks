@@ -30,7 +30,7 @@ export function RemoveBlock({
   /** The question stays while a request is on its way. */
   pending: boolean;
   setPending: (pending: boolean) => void;
-  finalFocus: () => HTMLElement | true | null;
+  finalFocus: () => HTMLElement | false | null;
 }) {
   // The version they agreed to remove. Another one is shown to them first.
   const [asked, setAsked] = useState(block.version);

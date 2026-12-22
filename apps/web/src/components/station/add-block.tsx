@@ -22,7 +22,7 @@ export function AddBlock({
   /** The window stays open while a request is on its way. */
   pending: boolean;
   setPending: (pending: boolean) => void;
-  finalFocus: () => HTMLElement | true | null;
+  finalFocus: () => HTMLElement | false | null;
 }) {
   const [details, setDetails] = useState<Details>(() => ({
     name: "",

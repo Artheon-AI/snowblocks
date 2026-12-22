@@ -53,7 +53,7 @@ export function EditBlock({
   /** The window stays open while a request is on its way. */
   pending: boolean;
   setPending: (pending: boolean) => void;
-  finalFocus: () => HTMLElement | true | null;
+  finalFocus: () => HTMLElement | false | null;
 }) {
   const live = list.blocks?.find((b) => b.block_id === opened.block_id);
   const [saved, setSaved] = useState(opened);

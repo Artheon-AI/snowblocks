@@ -118,8 +118,14 @@ export default function Station({
   const sheet = useRef<HTMLDivElement>(null);
   const onFocus = useHeldFocus(sheet);
   const opener = useRef<Element>(null);
-  /** Return to the button that opened a window, or to the page once that is gone. */
+  /**
+   * Return to the button that opened a window, or to the page once that is gone.
+   * Someone quick may already be using another control, which then keeps the keyboard.
+   */
   const finalFocus = () => {
+    const now = document.activeElement;
+    if (now && now !== document.body && !now.closest('[role="dialog"], [role="alertdialog"]'))
+      return false;
     const from = opener.current;
     return from instanceof HTMLElement && from.isConnected && from !== document.body
       ? from

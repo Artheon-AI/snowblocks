@@ -16,6 +16,7 @@ import {
   sessionCookie,
   webOrigin,
   workspacePassword,
+  type Hosting,
 } from "./support.mts";
 import { expect, fits, seedTeam, signIn, waitForLock } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
@@ -29,6 +30,7 @@ type Invitation = {
   state: string;
   accepted_by: string | null;
   manageable: boolean;
+  email: object | null;
 };
 type Invitations = { join_address: string; roles: string[]; invitations: Invitation[] };
 type Workspace = { workspace_id: string; membership_id: string; name: string; role: string };
@@ -115,7 +117,7 @@ export async function checkInvitations(database: Postgres) {
     {
       ...{ invitation_id: "", created_at: "", expires_at: "" },
       ...{ role: "editor", invited_by: "alex", state: "pending" },
-      ...{ accepted_by: null, manageable: true },
+      ...{ accepted_by: null, manageable: true, email: null },
     },
   );
   const lasts = Date.parse(first.invitation.expires_at) - Date.parse(first.invitation.created_at);
@@ -635,10 +637,42 @@ export async function checkInterruptedInvitations(database: Postgres) {
 
 const uuid = "[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}";
 
+/** Everything a page left where another page, or a later one, can find it. */
+function stored(page: Page) {
+  return page.evaluate(async () => {
+    const databases = await indexedDB.databases();
+    const stored: unknown[] = [];
+    for (const { name } of databases) {
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open(name!);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(new Error("Could not read the stored copies"));
+      });
+      for (const store of Array.from(db.objectStoreNames))
+        stored.push(
+          await new Promise((resolve) => {
+            const all = db.transaction(store).objectStore(store).getAll();
+            all.onsuccess = () => resolve(all.result);
+          }),
+        );
+      db.close();
+    }
+    return JSON.stringify([
+      ...[document.title, document.cookie],
+      ...[Object.entries(localStorage), Object.entries(sessionStorage), history.state, stored],
+    ]);
+  });
+}
+
 /** One instance with its web client, and people who come to it in browsers of their own. */
-async function visitors(database: Postgres, browser: Browser, name: string) {
+export async function visitors(
+  database: Postgres,
+  browser: Browser,
+  name: string,
+  hosting?: Hosting,
+) {
   const port = await freePort();
-  const { running, instance_id } = await seedTeam(database, name, port);
+  const { running, instance_id } = await seedTeam(database, name, port, hosting);
   const origin = await webOrigin("127.0.0.1", running.url, port);
   const pages: Page[] = [];
   const said: string[] = [];
@@ -685,41 +719,19 @@ async function visitors(database: Postgres, browser: Browser, name: string) {
   }
   type Visitor = Awaited<ReturnType<typeof open>>;
   return {
-    ...{ running, instance_id, origin, open },
+    ...{ running, instance_id, origin, open, stored },
     link: (secret: string) => `${origin}/join#${instance_id}.${secret}`,
     /** The secret is gone from the page that used it, and nothing else ever had it. */
     forgets: async (secret: string, ...visitors: Visitor[]) => {
       for (const { page } of visitors) {
         assert(!page.url().includes(secret), "The address has the secret");
-        const kept = await page.evaluate(async () => {
-          const databases = await indexedDB.databases();
-          const stored: unknown[] = [];
-          for (const { name } of databases) {
-            const db = await new Promise<IDBDatabase>((resolve, reject) => {
-              const request = indexedDB.open(name!);
-              request.onsuccess = () => resolve(request.result);
-              request.onerror = () => reject(new Error("Could not read the stored copies"));
-            });
-            for (const store of Array.from(db.objectStoreNames))
-              stored.push(
-                await new Promise((resolve) => {
-                  const all = db.transaction(store).objectStore(store).getAll();
-                  all.onsuccess = () => resolve(all.result);
-                }),
-              );
-            db.close();
-          }
-          return JSON.stringify([
-            ...[document.documentElement.outerHTML, document.title, document.cookie],
-            ...[
-              Object.entries(localStorage),
-              Object.entries(sessionStorage),
-              history.state,
-              stored,
-            ],
+        assert(!(await stored(page)).includes(secret), "The page kept the secret in storage");
+        const kept = await page.evaluate(() =>
+          JSON.stringify([
+            document.documentElement.outerHTML,
             Array.from(document.querySelectorAll("input"), (input) => input.value),
-          ]);
-        });
+          ]),
+        );
         assert(!kept.includes(secret), "The page kept the secret");
       }
       for (const text of [...said, ...asked, running.logs()])

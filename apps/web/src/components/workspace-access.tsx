@@ -343,6 +343,7 @@ export function WorkspaceAccess({
             <TeamSettings
               {...{ client, actor }}
               workspace={current}
+              operates={can_create}
               signedOut={refresh}
               recheck={() => void access.refetch()}
             />

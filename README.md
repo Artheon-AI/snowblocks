@@ -10,7 +10,7 @@ The portable suite needs no database, native desktop SDKs, release credentials o
 
 ### First-time setup
 
-Install Git, Bash, `curl`, and a C compiler and linker (`cc`). On macOS, use `xcode-select --install` for the Command Line Tools. On Debian or Ubuntu, install `build-essential git curl ca-certificates`. Install [rustup](https://rustup.rs/) to get the compiler, rustfmt and Clippy specified in [rust-toolchain.toml](rust-toolchain.toml).
+Install Git, Bash, `curl`, and a C compiler and linker (`cc`). On macOS, use `xcode-select --install` for the Command Line Tools. On Debian or Ubuntu, install `build-essential git curl ca-certificates libssl-dev pkg-config`. Install [rustup](https://rustup.rs/) to get the compiler, rustfmt and Clippy specified in [rust-toolchain.toml](rust-toolchain.toml).
 
 For a clean shell, install [Mise](https://mise.jdx.dev/). Review [mise.toml](mise.toml) before trusting this checkout. From the repository root, install the pinned tools, including Just, and activate them in the current shell.
 
@@ -84,9 +84,39 @@ Whoever has a link can use it, once and within seven days, so send it only to th
 
 The link is shown when it is made and never again. **New link** replaces one that got lost, and **Revoke** ends it. An invitation also stops working when whoever made it leaves the workspace or may no longer give that role. A workspace can have 50 open invitations.
 
+If the instance can [send email](#send-invitations-by-email), **Send email** sends the invitation to one address as well. The server does that by itself, so the page can be closed right away. The email has a link of its own, and the link on screen works beside it. Whichever is used first spends the invitation. An address limits nobody: whoever holds a link can join with it, and Snowblocks neither checks the address nor connects it to an account.
+
 A link uses the instance's own address. If that is a loopback address, only this computer can open it, and Settings says so. See [Open an instance from a phone](#open-an-instance-from-a-phone). In the desktop app, choose **Join a workspace** in the workspace menu or in search and paste the link. Someone without an account opens it in a browser instead.
 
 The secret is in the part of the link that a browser does not send, so it reaches no proxy, log or link preview by being opened. The instance stores only a digest of it. [018_invitations.sql](apps/server/migrations/018_invitations.sql) records what happens when several things happen to one invitation at once.
+
+### Send invitations by email
+
+Snowblocks sends invitations through a mail server you already have. Without one everything else works, and people copy links. Set these where the server runs, for example in `.env`, and restart it:
+
+| Setting | Meaning |
+| --- | --- |
+| `SNOWBLOCKS_SMTP_HOST` | Host name of the mail server. Required |
+| `SNOWBLOCKS_SMTP_FROM` | The address invitations come from, such as `snowblocks@example.com`. Required. The mail server has to let you send from it |
+| `SNOWBLOCKS_SMTP_USERNAME` and `SNOWBLOCKS_SMTP_PASSWORD_FILE` | The sign-in, both or neither. The second is the path of a file with nothing but the password. Make it readable only for the user that runs Snowblocks (`chmod 600`) |
+| `SNOWBLOCKS_SMTP_TLS` | `starttls` (default), `tls`, or `none`, which only works with a mail server on this computer |
+| `SNOWBLOCKS_SMTP_PORT` | By default 587 for `starttls`, 465 for `tls` and 25 for `none` |
+| `SNOWBLOCKS_SMTP_CA_FILE` | One more certificate to trust, as a PEM file, for a mail server with a private one |
+
+At the start the log says **The mail server is ready**, or what is wrong. A wrong setting never stops the instance. The certificate and its name are always checked. Signing in uses a password, so a service that asks for OAuth needs an app password or an SMTP key. Turn off link tracking at your mail service, because it replaces the link in the message with its own.
+
+Set `SNOWBLOCKS_PUBLIC_ORIGIN` first. The links in emails lead there, and without it only this computer can open them.
+
+In **Settings → Workspace** managers follow each email without a reload:
+
+| What it says | What happens next |
+| --- | --- |
+| **Waiting to be sent**, **Sending…** | Nothing to do. If the mail server is busy or cannot be reached, the server tries five times over about two and a half hours |
+| **Accepted by the mail server** | It took the message. Whether it arrived is not known here |
+| **Not sent** | The reason, and **Send again** or **Change address** |
+| **The connection broke while sending** | It may or may not arrive. The server never sends this one again by itself. **Send again** does, and if both arrive either one works, once |
+
+An invitation that was used, revoked or replaced, or that ran out, is not sent any more. A workspace can ask for 50 emails in 24 hours. The address is shown only to the Owner and Admins. It is erased as soon as the invitation is used, revoked or replaced, or a week after it ran out. Logs have a number for each email, never the address, the link or the answer of the mail server. [019_invitation_emails.sql](apps/server/migrations/019_invitation_emails.sql) explains why no link is stored either, and what is known after a crash.
 
 ### Add a block
 
@@ -197,7 +227,7 @@ While the server is running, this prints `{"baseUrl":"http://127.0.0.1:3001","st
 
 If setup needs attention, check the PostgreSQL installation, socket and data directory, then restart the Rust server and select **Retry**. After a database restart the running server verifies the installation ID and migration history before accepting a new connection. Startup applies pending SQL and its history in one transaction. A failure rolls back the transaction and keeps setup closed until a successful restart. A newer database or changed migration history requires the matching application build. Preserve the data directory. To extend the schema, append a transactional SQL file under `apps/server/migrations` and register it in order in `apps/server/src/instance.rs`. Leave previously applied scripts unchanged.
 
-`just test-instance` runs the API checks against disposable clusters. It restarts one instance on another port, reuses its old address for a new installation, interrupts migrations with and without a synthetic account, races claims, checks isolated sessions, races administrator recovery with sign-in, checks that role changes and removals apply to one workspace from the next request, races invitations with each other and with whatever can end them, interrupts the server while someone joins, and checks that every list of blocks matches its position while writes overlap, abort, conflict or repeat, also after a removal. It first interrupts its own runner several times and checks that no database is left behind. The reset helper only accepts its own temporary instances. `just test-instance-browser` also drives the production web build in Chromium on `127.0.0.1` and `localhost` with independent databases, including keyboard retry and concurrent setup from two independent touch profiles at phone widths, manages a team in **Settings → Workspace** from desktop and phone widths, invites people who join with a new or an existing account, adds and opens blocks through lost replies and overlapping changes, follows [one rename](#follow-one-rename) to another client, and edits and removes them through conflicts, late replies, missed changes and lost access. Both commands manage their test data and ignore the normal database socket.
+`just test-instance` runs the API checks against disposable clusters. It restarts one instance on another port, reuses its old address for a new installation, interrupts migrations with and without a synthetic account, races claims, checks isolated sessions, races administrator recovery with sign-in, checks that role changes and removals apply to one workspace from the next request, races invitations with each other and with whatever can end them, interrupts the server while someone joins, sends invitations through a mail server of its own that refuses, stalls and hangs up at each step, stops the server at each point of a delivery, and checks that every list of blocks matches its position while writes overlap, abort, conflict or repeat, also after a removal. It first interrupts its own runner several times and checks that no database is left behind. The reset helper only accepts its own temporary instances. `just test-instance-browser` also drives the production web build in Chromium on `127.0.0.1` and `localhost` with independent databases, including keyboard retry and concurrent setup from two independent touch profiles at phone widths, manages a team in **Settings → Workspace** from desktop and phone widths, invites people who join with a new or an existing account, sends an invitation from a page that is closed at once and joins with the link that arrived, adds and opens blocks through lost replies and overlapping changes, follows [one rename](#follow-one-rename) to another client, and edits and removes them through conflicts, late replies, missed changes and lost access. Both commands manage their test data and ignore the normal database socket.
 
 ### Launch the thin Tauri desktop app
 

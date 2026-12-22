@@ -8,7 +8,7 @@ import path from "node:path";
 import { pipeline } from "node:stream";
 
 /** A one-day certificate that only this process holds. Nothing trusts it. */
-function certificate(names: string[]) {
+export function certificate(names: string[]) {
   const dir = mkdtempSync(path.join(tmpdir(), "snowblocks-tls-"));
   try {
     const [key, cert] = [path.join(dir, "key.pem"), path.join(dir, "cert.pem")];
@@ -18,6 +18,8 @@ function certificate(names: string[]) {
         ...["req", "-x509", "-nodes", "-days", "1", "-subj", "/CN=Snowblocks rehearsal"],
         ...["-newkey", "rsa:2048", "-keyout", key, "-out", cert],
         ...["-addext", "subjectAltName=" + names.map((name) => "DNS:" + name).join(",")],
+        // macOS accepts no certificate for a server without it, even one it is told to trust.
+        ...["-addext", "extendedKeyUsage=serverAuth"],
       ],
       { stdio: "pipe" },
     );

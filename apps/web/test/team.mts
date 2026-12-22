@@ -15,6 +15,7 @@ import {
   sessionCookie,
   webOrigin,
   workspacePassword,
+  type Hosting,
 } from "./support.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
@@ -41,8 +42,13 @@ export function tell(workspace: string, { position, mark }: Point, restored = fa
 export const seenIn = (workspace: string) => [told.get(workspace) ?? []].flat();
 
 /** Alex owns North and South. Bea, Cam, Dev and two accounts without access are seeded. */
-export async function seedTeam(database: Postgres, code: string, webPort?: number) {
-  const running = await launch(database, 0, undefined, webPort);
+export async function seedTeam(
+  database: Postgres,
+  code: string,
+  webPort?: number,
+  hosting?: Hosting,
+) {
+  const running = await launch(database, 0, undefined, webPort, hosting);
   const { instance_id } = (await (await fetch(running.url + "/api/readiness")).json()) as {
     instance_id: string;
   };

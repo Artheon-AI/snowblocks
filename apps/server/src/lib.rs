@@ -3,11 +3,14 @@ mod api;
 mod blocks;
 mod clients;
 mod config;
+mod deliveries;
 mod instance;
 mod invitations;
 mod layouts;
 mod live;
+mod mail;
 mod members;
+mod message;
 mod origin;
 mod sessions;
 mod web;
@@ -69,6 +72,7 @@ pub struct BoundServer {
     local_addr: SocketAddr,
     router: Router,
     live: Arc<live::Live>,
+    deliveries: tokio::task::JoinHandle<()>,
 }
 
 impl BoundServer {
@@ -98,7 +102,10 @@ impl BoundServer {
         };
         axum::serve(self.listener, self.router)
             .with_graceful_shutdown(shutdown)
-            .await
+            .await?;
+        // Ends soon by itself. An email that is on its way is then saved for what it is.
+        let _ = self.deliveries.await;
+        Ok(())
     }
 }
 
@@ -163,6 +170,10 @@ fn team() -> Router<instance::Database> {
         .route(
             "/api/workspaces/{workspace_id}/invitations/revoke",
             post(api::revoke_invitation),
+        )
+        .route(
+            "/api/workspaces/{workspace_id}/invitations/resend",
+            post(api::resend_invitation),
         )
 }
 
@@ -295,11 +306,21 @@ pub async fn bind(config: &ServerConfig) -> Result<BoundServer, BindError> {
         source,
     })?;
 
-    let database = instance::Database::start(config.database_socket.clone());
+    let site = match (&config.public_origin, &config.web_dir) {
+        (Some(public), _) => public.as_str().to_owned(),
+        (None, Some(_)) => format!("http://{local_addr}"),
+        (None, None) => config.web_origin.clone(),
+    };
+    let outbox = deliveries::Outbox {
+        setting: config.mail.clone(),
+        site,
+    };
+    let database = instance::Database::start(config.database_socket.clone(), outbox);
     Ok(BoundServer {
         listener,
         local_addr,
         live: database.live.clone(),
+        deliveries: tokio::spawn(deliveries::run(database.clone())),
         router: router(config, database),
     })
 }

@@ -29,6 +29,8 @@ export type TeamProps = {
   client: SnowblocksApiClient;
   actor: components["schemas"]["AccountContext"];
   workspace: components["schemas"]["Workspace"];
+  /** Whether this person looks after the instance itself, not only this workspace. */
+  operates: boolean;
   /** The session ended. */
   signedOut: () => void;
   /** This person's own access may have changed. */

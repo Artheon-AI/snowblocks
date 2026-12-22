@@ -8,11 +8,12 @@ use crate::clients::{
 };
 use crate::instance::Instance;
 use crate::invitations::{
-    self, AcceptInvitation, CreateInvitation, Invitation, InvitationPreview, InvitationState,
-    Invitations, JoinWithInvitation, Joined, PreviewInvitation, ReplaceInvitation,
-    RevokeInvitation, Welcome,
+    self, AcceptInvitation, CreateInvitation, EmailSetup, EmailState, Invitation, InvitationEmail,
+    InvitationPreview, InvitationState, Invitations, JoinWithInvitation, Joined, PreviewInvitation,
+    ReplaceInvitation, ResendInvitation, RevokeInvitation, Welcome,
 };
 use crate::layouts::{self, ArrangeBlocks, Arrangement, Folder, Layout, LayoutEntry};
+use crate::mail::EmailProblem;
 use crate::members::{self, ChangeRole, Member, RemoveMember};
 use crate::origin::Site;
 use crate::sessions::{self, AccountContext, Failure, Revoke, Session, SignIn};
@@ -234,7 +235,8 @@ impl IntoResponse for Failure {
             Self::InvalidName
             | Self::InvalidDestination
             | Self::InvalidUsername
-            | Self::InvalidPassword => StatusCode::UNPROCESSABLE_ENTITY,
+            | Self::InvalidPassword
+            | Self::InvalidEmail => StatusCode::UNPROCESSABLE_ENTITY,
             Self::Forbidden => StatusCode::FORBIDDEN,
             Self::RateLimited => StatusCode::TOO_MANY_REQUESTS,
             Self::AccessChanged
@@ -244,7 +246,9 @@ impl IntoResponse for Failure {
             | Self::HistoryUnavailable
             | Self::Restored
             | Self::UsernameTaken
-            | Self::InvitationLimit => StatusCode::CONFLICT,
+            | Self::InvitationLimit
+            | Self::EmailOff
+            | Self::EmailLimit => StatusCode::CONFLICT,
             Self::BlockUnavailable | Self::InvitationUnknown => StatusCode::NOT_FOUND,
             Self::InvitationUsed
             | Self::InvitationRevoked
@@ -754,7 +758,7 @@ pub async fn list_invitations(
         (status = 400, body = Failure),
         (status = 401, body = Failure),
         (status = 403, body = Failure),
-        (status = 409, description = "The operation ID or the secret already stands for something else, or too many invitations are open.", body = Failure),
+        (status = 409, description = "The operation ID or the secret already stands for something else, or too many invitations are open. Also if email was asked for and is off, or the workspace asked for too many today.", body = Failure),
         (status = 503, body = Failure)
     )
 )]
@@ -787,7 +791,7 @@ pub async fn create_invitation(
         (status = 400, body = Failure),
         (status = 401, body = Failure),
         (status = 403, body = Failure),
-        (status = 409, description = "The invitation already ended, the operation ID or the secret stands for something else, or too many invitations are open. Read the list again.", body = Failure),
+        (status = 409, description = "The invitation already ended, the operation ID or the secret stands for something else, too many invitations are open, email was asked for and is off, or the workspace asked for too many today. Read the list again.", body = Failure),
         (status = 503, body = Failure)
     )
 )]
@@ -801,6 +805,39 @@ pub async fn replace_invitation(
         let (instance, input) = request(database.acquire().await, &headers, &body)?;
         let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
         invitations::replace(&instance, input, token, &workspace_id)
+            .await
+            .map(Json)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/workspaces/{workspace_id}/invitations/resend",
+    params(("workspace_id" = String, Path)),
+    operation_id = "resendInvitation",
+    tag = "invitations",
+    request_body = ResendInvitation,
+    responses(
+        (status = 200, description = "The invitation, whose email is waiting to be sent again. Repeating the operation sends nothing more.", body = Invitation),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 403, body = Failure),
+        (status = 409, description = "The email did not fail or is not the last one, the invitation ended, email is off, or the workspace asked for too many today. Read the list again.", body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+pub async fn resend_invitation(
+    axum::extract::Path(workspace_id): axum::extract::Path<String>,
+    State(database): State<crate::instance::Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(database.acquire().await, &headers, &body)?;
+        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        invitations::resend(&instance, input, token, &workspace_id)
             .await
             .map(Json)
     }
@@ -1130,6 +1167,7 @@ pub async fn exchange_client_code(
         create_invitation,
         replace_invitation,
         revoke_invitation,
+        resend_invitation,
         preview_invitation,
         accept_invitation,
         join_with_invitation,
@@ -1178,8 +1216,13 @@ pub async fn exchange_client_code(
         Invitations,
         Invitation,
         InvitationState,
+        InvitationEmail,
+        EmailState,
+        EmailProblem,
+        EmailSetup,
         CreateInvitation,
         ReplaceInvitation,
+        ResendInvitation,
         RevokeInvitation,
         PreviewInvitation,
         InvitationPreview,

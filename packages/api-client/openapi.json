@@ -1495,7 +1495,7 @@
             }
           },
           "409": {
-            "description": "The operation ID or the secret already stands for something else, or too many invitations are open.",
+            "description": "The operation ID or the secret already stands for something else, or too many invitations are open. Also if email was asked for and is off, or the workspace asked for too many today.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1581,7 +1581,93 @@
             }
           },
           "409": {
-            "description": "The invitation already ended, the operation ID or the secret stands for something else, or too many invitations are open. Read the list again.",
+            "description": "The invitation already ended, the operation ID or the secret stands for something else, too many invitations are open, email was asked for and is off, or the workspace asked for too many today. Read the list again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces/{workspace_id}/invitations/resend": {
+      "post": {
+        "tags": [
+          "invitations"
+        ],
+        "operationId": "resendInvitation",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResendInvitation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The invitation, whose email is waiting to be sent again. Repeating the operation sends nothing more.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Invitation"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The email did not fail or is not the last one, the invitation ended, email is off, or the workspace asked for too many today. Read the list again.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2647,6 +2733,13 @@
           "role"
         ],
         "properties": {
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the instance sends a link of its own, if it can send mail. It says nothing\nabout who may use the invitation, and is never compared with accounts."
+          },
           "operation_id": {
             "type": "string",
             "description": "Chosen by the client for this one invitation and repeated on every retry."
@@ -2790,6 +2883,37 @@
           }
         ],
         "description": "The block as the change left it, the ID of the one it removed, or the reader's\nown layout. Of that they always get the newest, which may be from a later change. In\nan answer with several, only the last one has it and the others are null."
+      },
+      "EmailProblem": {
+        "type": "string",
+        "description": "Why an email was not sent, for managers.",
+        "enum": [
+          "unreachable",
+          "busy",
+          "address",
+          "refused",
+          "settings"
+        ]
+      },
+      "EmailSetup": {
+        "type": "string",
+        "description": "Whether invitations can be sent by email.",
+        "enum": [
+          "on",
+          "off",
+          "wrong"
+        ]
+      },
+      "EmailState": {
+        "type": "string",
+        "enum": [
+          "queued",
+          "sending",
+          "accepted",
+          "failed",
+          "unknown",
+          "dropped"
+        ]
       },
       "ExchangeClientCode": {
         "type": "object",
@@ -3136,6 +3260,48 @@
               "error": {
                 "type": "string",
                 "enum": [
+                  "invalid_email"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "email_off"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "email_limit"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
                   "rate_limited"
                 ]
               }
@@ -3306,6 +3472,17 @@
           "created_at": {
             "type": "string"
           },
+          "email": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/InvitationEmail",
+                "description": "The last email with it, if it was sent by email."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "expires_at": {
             "type": "string"
           },
@@ -3324,6 +3501,46 @@
           },
           "state": {
             "$ref": "#/components/schemas/InvitationState"
+          }
+        }
+      },
+      "InvitationEmail": {
+        "type": "object",
+        "required": [
+          "email_id",
+          "state"
+        ],
+        "properties": {
+          "email_id": {
+            "type": "string"
+          },
+          "next_attempt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When it is tried again, if it failed before."
+          },
+          "problem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EmailProblem",
+                "description": "Why it failed, or why it is still waiting."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recipient": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Gone once the invitation ended."
+          },
+          "state": {
+            "$ref": "#/components/schemas/EmailState"
           }
         }
       },
@@ -3394,10 +3611,14 @@
         "type": "object",
         "required": [
           "join_address",
+          "email",
           "roles",
           "invitations"
         ],
         "properties": {
+          "email": {
+            "$ref": "#/components/schemas/EmailSetup"
+          },
           "invitations": {
             "type": "array",
             "items": {
@@ -3829,9 +4050,16 @@
           "invitation_id"
         ],
         "properties": {
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where to send the new one, as in `CreateInvitation`."
+          },
           "invitation_id": {
             "type": "string",
-            "description": "Its link stops working. The new one has the same role and a new expiry."
+            "description": "Its links stop working. The new one has the same role and a new expiry."
           },
           "operation_id": {
             "type": "string"
@@ -3839,6 +4067,31 @@
           "secret": {
             "type": "string",
             "description": "The secret of the new link, as in `CreateInvitation`."
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceContext"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ResendInvitation": {
+        "type": "object",
+        "required": [
+          "workspace",
+          "operation_id",
+          "invitation_id",
+          "email_id"
+        ],
+        "properties": {
+          "email_id": {
+            "type": "string",
+            "description": "The email that failed or whose outcome is unknown. If there is another one by now,\nnothing is sent."
+          },
+          "invitation_id": {
+            "type": "string"
+          },
+          "operation_id": {
+            "type": "string"
           },
           "workspace": {
             "$ref": "#/components/schemas/WorkspaceContext"

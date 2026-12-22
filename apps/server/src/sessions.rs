@@ -50,6 +50,11 @@ pub(crate) enum Failure {
     InvitationExpired,
     /// The workspace has as many open invitations as it can have.
     InvitationLimit,
+    InvalidEmail,
+    /// This instance cannot send mail now.
+    EmailOff,
+    /// The workspace asked for as many emails as it may in a day.
+    EmailLimit,
     RateLimited,
     Unavailable,
 }

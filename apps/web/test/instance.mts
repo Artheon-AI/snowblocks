@@ -24,6 +24,17 @@ import { checkLayout } from "./layout.mts";
 import { browserLive, checkLive } from "./live.mts";
 import { browserPending } from "./pending.mts";
 import { browserReconnect, browserRestarts, browserRestore, checkHistories } from "./recovery.mts";
+import {
+  browserMail,
+  browserMailTrouble,
+  checkMail,
+  checkMailCrashes,
+  checkMailRaces,
+  checkMailRefusals,
+  checkMailRestore,
+  checkMailSetup,
+  checkMailStalls,
+} from "./mail.mts";
 import { checkRename } from "./rename.mts";
 import {
   browserKilled,
@@ -1802,6 +1813,8 @@ const browserJourneys: Record<string, Journey> = {
   "team-browser": async (a, _, open) => browserTeam(a, await open()),
   "invitations-browser": async (a, _, open) => browserInvitations(a, await open()),
   "joining-browser": async (a, _, open) => browserJoining(a, await open()),
+  "mail-browser": async (a, _, open) => browserMail(a, await open()),
+  "mail-trouble-browser": async (a, _, open) => browserMailTrouble(a, await open()),
   "reopen-killed": (a) => browserKilled(a),
   "reopen-combined": (a) => browserKilledAndRestored(a),
   "block-recovery-browser": async (a, _, open) => browserBlockRecovery(a, await open()),
@@ -1821,6 +1834,8 @@ const browserJourneys: Record<string, Journey> = {
   "block-edits-browser": async (a, _, open) => browserBlockEdits(a, await open()),
 };
 const journeys: Record<string, Journey> = {
+  // Waits for as long as the server does.
+  "mail-stalls": (a, b) => checkMailStalls(a, b),
   ...(mode === "browser" ? browserJourneys : {}),
   "sign-in": async (a, b) => {
     b.start();
@@ -1857,6 +1872,15 @@ const journeys: Record<string, Journey> = {
     await checkInterruptedInvitations(a);
     a.reset();
     await checkLivePeople(a);
+  },
+  mail: (a) => checkMail(a),
+  "mail-refusals": (a) => checkMailRefusals(a),
+  "mail-crashes": (a) => checkMailCrashes(a),
+  "mail-races": (a) => checkMailRaces(a),
+  "mail-setup": async (a) => {
+    await checkMailSetup(a);
+    a.reset();
+    await checkMailRestore(a);
   },
   blocks: (a) => checkBlocks(a),
   "block-edits": (a) => checkBlockEdits(a),
@@ -1953,6 +1977,6 @@ if (only) await runJourney(only);
 else {
   await runAll();
   console.log(
-    `Instance checks passed (${{ api: "API", browser: "API and Chromium, with finding blocks again", webkit: "API and WebKit" }[mode]}). Isolation, migration recovery, private setup, concurrent claims, sign-in, isolated revocation, administrator recovery, expiry, attempt limits, workspace retries, membership isolation, team roles and removal, one-use invitations, retry-safe blocks in commit order, conflicting edits and removals, live changes, pending edits, restored histories, reopening from what a device kept, and cleanup verified.`,
+    `Instance checks passed (${{ api: "API", browser: "API and Chromium, with finding blocks again", webkit: "API and WebKit" }[mode]}). Isolation, migration recovery, private setup, concurrent claims, sign-in, isolated revocation, administrator recovery, expiry, attempt limits, workspace retries, membership isolation, team roles and removal, one-use invitations, their emails through refusals, crashes and races, retry-safe blocks in commit order, conflicting edits and removals, live changes, pending edits, restored histories, reopening from what a device kept, and cleanup verified.`,
   );
 }

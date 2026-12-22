@@ -167,7 +167,7 @@ fn is_allowed(method: &Method, path: &str) -> bool {
             "workspaces",
             id,
             "invitations",
-            "create" | "replace" | "revoke",
+            "create" | "replace" | "resend" | "revoke",
         ] => is_uuid(id),
         _ => false,
     }

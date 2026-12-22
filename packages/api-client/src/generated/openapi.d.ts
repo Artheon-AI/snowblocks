@@ -356,6 +356,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/invitations/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["resendInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/invitations/revoke": {
         parameters: {
             query?: never;
@@ -643,6 +659,11 @@ export interface components {
             token: string;
         };
         CreateInvitation: {
+            /**
+             * @description Where the instance sends a link of its own, if it can send mail. It says nothing
+             *     about who may use the invitation, and is never compared with accounts.
+             */
+            email?: string | null;
             /** @description Chosen by the client for this one invitation and repeated on every retry. */
             operation_id: string;
             role: components["schemas"]["Role"];
@@ -690,6 +711,18 @@ export interface components {
         } | {
             layout: components["schemas"]["Layout"] | null;
         };
+        /**
+         * @description Why an email was not sent, for managers.
+         * @enum {string}
+         */
+        EmailProblem: "unreachable" | "busy" | "address" | "refused" | "settings";
+        /**
+         * @description Whether invitations can be sent by email.
+         * @enum {string}
+         */
+        EmailSetup: "on" | "off" | "wrong";
+        /** @enum {string} */
+        EmailState: "queued" | "sending" | "accepted" | "failed" | "unknown" | "dropped";
         ExchangeClientCode: {
             code: string;
             instance_id: string;
@@ -765,6 +798,15 @@ export interface components {
             error: "invitation_limit";
         } | {
             /** @enum {string} */
+            error: "invalid_email";
+        } | {
+            /** @enum {string} */
+            error: "email_off";
+        } | {
+            /** @enum {string} */
+            error: "email_limit";
+        } | {
+            /** @enum {string} */
             error: "rate_limited";
         } | {
             /** @enum {string} */
@@ -813,6 +855,7 @@ export interface components {
         Invitation: {
             accepted_by?: string | null;
             created_at: string;
+            email?: components["schemas"]["InvitationEmail"] | null;
             expires_at: string;
             invitation_id: string;
             invited_by: string;
@@ -820,6 +863,15 @@ export interface components {
             manageable: boolean;
             role: components["schemas"]["Role"];
             state: components["schemas"]["InvitationState"];
+        };
+        InvitationEmail: {
+            email_id: string;
+            /** @description When it is tried again, if it failed before. */
+            next_attempt?: string | null;
+            problem?: components["schemas"]["EmailProblem"] | null;
+            /** @description Gone once the invitation ended. */
+            recipient?: string | null;
+            state: components["schemas"]["EmailState"];
         };
         InvitationPreview: {
             expires_at: string;
@@ -836,6 +888,7 @@ export interface components {
         /** @enum {string} */
         InvitationState: "pending" | "accepted" | "revoked" | "expired" | "suspended";
         Invitations: {
+            email: components["schemas"]["EmailSetup"];
             /**
              * @description The open ones and those that ended in the last week, newest first. One that was
              *     replaced is left out, because its successor is here.
@@ -964,11 +1017,23 @@ export interface components {
             workspace: components["schemas"]["WorkspaceContext"];
         };
         ReplaceInvitation: {
-            /** @description Its link stops working. The new one has the same role and a new expiry. */
+            /** @description Where to send the new one, as in `CreateInvitation`. */
+            email?: string | null;
+            /** @description Its links stop working. The new one has the same role and a new expiry. */
             invitation_id: string;
             operation_id: string;
             /** @description The secret of the new link, as in `CreateInvitation`. */
             secret: string;
+            workspace: components["schemas"]["WorkspaceContext"];
+        };
+        ResendInvitation: {
+            /**
+             * @description The email that failed or whose outcome is unknown. If there is another one by now,
+             *     nothing is sent.
+             */
+            email_id: string;
+            invitation_id: string;
+            operation_id: string;
             workspace: components["schemas"]["WorkspaceContext"];
         };
         Revoke: {
@@ -2260,7 +2325,7 @@ export interface operations {
                     "application/json": components["schemas"]["Failure"];
                 };
             };
-            /** @description The operation ID or the secret already stands for something else, or too many invitations are open. */
+            /** @description The operation ID or the secret already stands for something else, or too many invitations are open. Also if email was asked for and is off, or the workspace asked for too many today. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2327,7 +2392,74 @@ export interface operations {
                     "application/json": components["schemas"]["Failure"];
                 };
             };
-            /** @description The invitation already ended, the operation ID or the secret stands for something else, or too many invitations are open. Read the list again. */
+            /** @description The invitation already ended, the operation ID or the secret stands for something else, too many invitations are open, email was asked for and is off, or the workspace asked for too many today. Read the list again. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    resendInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResendInvitation"];
+            };
+        };
+        responses: {
+            /** @description The invitation, whose email is waiting to be sent again. Repeating the operation sends nothing more. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Invitation"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The email did not fail or is not the last one, the invitation ended, email is off, or the workspace asked for too many today. Read the list again. */
             409: {
                 headers: {
                     [name: string]: unknown;

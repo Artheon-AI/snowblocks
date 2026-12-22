@@ -18,6 +18,7 @@ use utoipa::ToSchema;
 use crate::{
     accounts::{digest, hash_password, secret as draw, valid_password, valid_username},
     instance::{Database, Instance},
+    mail::{EmailProblem, MailSetting, valid_address},
     sessions::{self, AccountContext, Failure, SignIn},
     workspaces::{Role, Workspace, WorkspaceContext, valid_operation},
 };
@@ -27,6 +28,10 @@ use crate::{
 const MOST_OPEN: i32 = 50;
 /// The most of those that ended lately in one list.
 const MOST_ENDED: i64 = 20;
+/// The most emails one workspace can ask for in a day. Enough to invite a small business at
+/// once, and too few to make the operator's mail server look like a source of spam. The
+/// database counts them, so that a restart does not start over.
+const MOST_EMAILS: i64 = 50;
 /// Secrets a minute that belong to no invitation. Guessing one is hopeless anyway. This
 /// ends a flood of them early, and a real link is always looked up first, so that a flood
 /// keeps nobody out.
@@ -59,12 +64,53 @@ pub(crate) struct Invitation {
     accepted_by: Option<String>,
     /// Whether the person asking may revoke or replace it now.
     manageable: bool,
+    /// The last email with it, if it was sent by email.
+    email: Option<InvitationEmail>,
+}
+
+#[derive(Clone, Copy, Serialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum EmailState {
+    /// Waiting for its turn, or for another attempt.
+    Queued,
+    Sending,
+    /// The mail server took it. That does not mean that it arrived.
+    Accepted,
+    /// It was not sent, and will not be by itself.
+    Failed,
+    /// The connection broke while it was handed over. It is not sent again by itself.
+    Unknown,
+    /// The invitation ended first.
+    Dropped,
+}
+
+#[derive(Serialize, ToSchema)]
+pub(crate) struct InvitationEmail {
+    email_id: String,
+    /// Gone once the invitation ended.
+    recipient: Option<String>,
+    state: EmailState,
+    /// Why it failed, or why it is still waiting.
+    problem: Option<EmailProblem>,
+    /// When it is tried again, if it failed before.
+    next_attempt: Option<String>,
+}
+
+/// Whether invitations can be sent by email.
+#[derive(Clone, Copy, Serialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum EmailSetup {
+    On,
+    Off,
+    /// The operator set something that cannot work. The log of the instance says what.
+    Wrong,
 }
 
 #[derive(Serialize, ToSchema)]
 pub(crate) struct Invitations {
     /// Where people open a link. The client adds the instance and the secret after `#`.
     pub(crate) join_address: String,
+    email: EmailSetup,
     /// The roles the person asking may invite.
     roles: Vec<Role>,
     /// The open ones and those that ended in the last week, newest first. One that was
@@ -78,7 +124,15 @@ const COLUMNS: &str = "i.id::text, i.role, maker.username,
     to_char(i.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'),
     invitation_state(i), joined.username,
     i.role = ANY (assignable_roles(actor.role, i.role))
-        AND (i.ended IS NULL) AS manageable";
+        AND (i.ended IS NULL) AS manageable,
+    last.id::text AS email_id, last.recipient, delivery_state(last) AS email_state,
+    last.problem,
+    CASE WHEN last.state = 'queued' AND last.problem IS NOT NULL THEN
+        to_char(last.due_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') END
+        AS next_attempt";
+const LAST_EMAIL: &str = "LEFT JOIN invitation_emails last ON last.id = (
+    SELECT e.id FROM invitation_emails e WHERE e.invitation_id = i.id
+    ORDER BY e.turn DESC LIMIT 1)";
 
 fn invitation(row: &tokio_postgres::Row) -> Result<Invitation, Failure> {
     Ok(Invitation {
@@ -98,6 +152,28 @@ fn invitation(row: &tokio_postgres::Row) -> Result<Invitation, Failure> {
         },
         accepted_by: row.get(6),
         manageable: row.get(7),
+        email: row
+            .get::<_, Option<String>>("email_id")
+            .map(|email_id| {
+                Ok(InvitationEmail {
+                    email_id,
+                    recipient: row.get("recipient"),
+                    state: match row.get("email_state") {
+                        "queued" => EmailState::Queued,
+                        "sending" => EmailState::Sending,
+                        "accepted" => EmailState::Accepted,
+                        "failed" => EmailState::Failed,
+                        "unknown" => EmailState::Unknown,
+                        "dropped" => EmailState::Dropped,
+                        _ => return Err(Failure::Unavailable),
+                    },
+                    problem: row
+                        .get::<_, Option<&str>>("problem")
+                        .and_then(EmailProblem::read),
+                    next_attempt: row.get("next_attempt"),
+                })
+            })
+            .transpose()?,
     })
 }
 
@@ -112,7 +188,7 @@ pub(crate) async fn list(
         .db()
         .query(
             &format!(
-                "SELECT {COLUMNS}, assignable_roles(actor.role, 'viewer')
+                "SELECT {COLUMNS}, assignable_roles(actor.role, 'viewer') AS assignable
                  FROM active_membership($1,$2,$3,$4,$5) actor
                  LEFT JOIN LATERAL (
                     (SELECT * FROM invitations o WHERE o.workspace_id = actor.workspace_id
@@ -127,6 +203,7 @@ pub(crate) async fn list(
                  LEFT JOIN invitations i ON i.id = found.id
                  LEFT JOIN accounts maker ON maker.id = i.invited_by
                  LEFT JOIN accounts joined ON joined.id = i.accepted_by
+                 {LAST_EMAIL}
                  WHERE actor.role IN ('owner', 'admin')
                  ORDER BY i.created_at DESC, i.id"
             ),
@@ -145,8 +222,13 @@ pub(crate) async fn list(
     let first = rows.first().ok_or(Failure::Forbidden)?;
     Ok(Invitations {
         join_address,
+        email: match instance.outbox.setting {
+            MailSetting::On(_) => EmailSetup::On,
+            MailSetting::Off => EmailSetup::Off,
+            MailSetting::Wrong(_) => EmailSetup::Wrong,
+        },
         roles: first
-            .get::<_, Vec<&str>>(8)
+            .get::<_, Vec<&str>>("assignable")
             .into_iter()
             .map(Role::read)
             .collect::<Result<_, _>>()?,
@@ -176,6 +258,9 @@ pub(crate) struct CreateInvitation {
     /// repeated on every retry. Only a digest is kept, and no answer contains it.
     secret: String,
     role: Role,
+    /// Where the instance sends a link of its own, if it can send mail. It says nothing
+    /// about who may use the invitation, and is never compared with accounts.
+    email: Option<String>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -185,8 +270,21 @@ pub(crate) struct ReplaceInvitation {
     operation_id: String,
     /// The secret of the new link, as in `CreateInvitation`.
     secret: String,
-    /// Its link stops working. The new one has the same role and a new expiry.
+    /// Its links stop working. The new one has the same role and a new expiry.
     invitation_id: String,
+    /// Where to send the new one, as in `CreateInvitation`.
+    email: Option<String>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ResendInvitation {
+    workspace: WorkspaceContext,
+    operation_id: String,
+    invitation_id: String,
+    /// The email that failed or whose outcome is unknown. If there is another one by now,
+    /// nothing is sent.
+    email_id: String,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -202,26 +300,44 @@ struct Change<'a> {
     /// The operation and the secret of a new invitation. Without them `target` ends.
     made: Option<(&'a str, &'a str)>,
     role: Option<Role>,
+    /// Where to send what is made.
+    email: Option<&'a str>,
+    /// The operation that sends `target` again, and the email that failed.
+    again: Option<(&'a str, &'a str)>,
 }
 
 async fn manage(
     instance: &Instance,
     workspace: &WorkspaceContext,
     token: &str,
-    Change { target, made, role }: Change<'_>,
+    Change {
+        target,
+        made,
+        role,
+        email,
+        again,
+    }: Change<'_>,
 ) -> Result<Option<String>, Failure> {
-    if let Some((operation, secret)) = made
-        && (!valid_operation(operation) || !is_secret(secret))
+    let wrong = if made
+        .is_some_and(|(operation, secret)| !valid_operation(operation) || !is_secret(secret))
+        || again.is_some_and(|(operation, _)| !valid_operation(operation))
     {
+        Some(Failure::InvalidRequest)
+    } else if email.is_some_and(|address| !valid_address(address)) {
+        Some(Failure::InvalidEmail)
+    } else {
+        None
+    };
+    if let Some(wrong) = wrong {
         // Fields must not mask a session or an authority that ended.
         workspace.manager(instance, token).await?;
-        return Err(Failure::InvalidRequest);
+        return Err(wrong);
     }
     let row = instance
         .db()
         .query_one(
             "SELECT outcome, invitation::text
-             FROM manage_invitation($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
+             FROM manage_invitation($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)",
             &[
                 &digest(token),
                 &workspace.actor.instance_id,
@@ -229,10 +345,14 @@ async fn manage(
                 &workspace.workspace_id,
                 &workspace.membership_id,
                 &target,
-                &made.map(|(operation, _)| operation),
+                &made.or(again).map(|(operation, _)| operation),
                 &made.map(|(_, secret)| digest(secret)),
                 &role.map(Role::name),
                 &MOST_OPEN,
+                &email,
+                &again.map(|(_, failed)| failed),
+                &matches!(instance.outbox.setting, MailSetting::On(_)),
+                &MOST_EMAILS,
             ],
         )
         .await
@@ -244,6 +364,8 @@ async fn manage(
         "changed" => Err(Failure::AccessChanged),
         "reused" => Err(Failure::OperationReused),
         "limit" => Err(Failure::InvitationLimit),
+        "cannot_send" => Err(Failure::EmailOff),
+        "email_limit" => Err(Failure::EmailLimit),
         _ => Err(Failure::Unavailable),
     }
 }
@@ -262,7 +384,8 @@ async fn made(
                 "SELECT {COLUMNS} FROM active_membership($1,$2,$3,$4,$5) actor
                  JOIN invitations i ON i.workspace_id = actor.workspace_id AND i.id::text = $6
                  JOIN accounts maker ON maker.id = i.invited_by
-                 LEFT JOIN accounts joined ON joined.id = i.accepted_by"
+                 LEFT JOIN accounts joined ON joined.id = i.accepted_by
+                 {LAST_EMAIL}"
             ),
             &[
                 &digest(token),
@@ -290,6 +413,8 @@ pub(crate) async fn create(
         target: None,
         made: Some((&input.operation_id, &input.secret)),
         role: Some(input.role),
+        email: input.email.as_deref(),
+        again: None,
     };
     made(instance, &workspace, token, change).await
 }
@@ -305,6 +430,8 @@ pub(crate) async fn replace(
         target: Some(&input.invitation_id),
         made: Some((&input.operation_id, &input.secret)),
         role: None,
+        email: input.email.as_deref(),
+        again: None,
     };
     made(instance, &workspace, token, change).await
 }
@@ -320,8 +447,28 @@ pub(crate) async fn revoke(
         target: Some(&input.invitation_id),
         made: None,
         role: None,
+        email: None,
+        again: None,
     };
     manage(instance, &workspace, token, change).await.map(drop)
+}
+
+/// Send the email of an invitation again, because someone asked for it after it failed.
+pub(crate) async fn resend(
+    instance: &Instance,
+    input: ResendInvitation,
+    token: &str,
+    destination: &str,
+) -> Result<Invitation, Failure> {
+    let workspace = input.workspace.at(destination)?;
+    let change = Change {
+        target: Some(&input.invitation_id),
+        made: None,
+        role: None,
+        email: None,
+        again: Some((&input.operation_id, &input.email_id)),
+    };
+    made(instance, &workspace, token, change).await
 }
 
 /// Why an invitation cannot be used. Its holder does not need to know whether it was
@@ -393,7 +540,7 @@ pub(crate) async fn preview(
              JOIN accounts maker ON maker.id = i.invited_by
              LEFT JOIN active_session($2,$3,$4) actor ON true
              LEFT JOIN memberships m ON m.workspace_id = w.id AND m.account_id = actor.account_id
-             WHERE i.secret_hash = $1",
+             WHERE i.id = invitation_behind($1)",
             &[
                 &digest(&input.secret),
                 &token.map(digest),
@@ -498,7 +645,8 @@ pub(crate) async fn join(
     let row = instance
         .db()
         .query_opt(
-            "SELECT i.id::text, invitation_state(i) FROM invitations i WHERE i.secret_hash = $1",
+            "SELECT i.id::text, invitation_state(i) FROM invitations i
+             WHERE i.id = invitation_behind($1)",
             &[&secret],
         )
         .await
@@ -567,7 +715,7 @@ async fn repeated(
         .query_opt(
             "SELECT FROM invitations i JOIN accounts a ON a.id = i.accepted_by
              JOIN memberships m ON m.id = i.membership_id
-             WHERE i.secret_hash = $1 AND lower(a.username) = lower($2)",
+             WHERE i.id = invitation_behind($1) AND lower(a.username) = lower($2)",
             &[&digest(&secret), &username],
         )
         .await

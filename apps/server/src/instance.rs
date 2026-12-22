@@ -6,6 +6,7 @@ use tokio::sync::{Mutex, OwnedMappedMutexGuard, OwnedMutexGuard, OwnedSemaphoreP
 use tokio::time::timeout;
 use tokio_postgres::{Client, Config, NoTls};
 
+use crate::deliveries::Outbox;
 use crate::live::Live;
 
 const MIGRATIONS: &[&str] = &[
@@ -27,6 +28,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/016_histories.sql"),
     include_str!("../migrations/017_told_changes.sql"),
     include_str!("../migrations/018_invitations.sql"),
+    include_str!("../migrations/019_invitation_emails.sql"),
 ];
 
 /// How many operations use the database at once, each with a connection of its own.
@@ -39,6 +41,7 @@ const PATIENCE: Duration = Duration::from_secs(2);
 pub(crate) struct Database {
     pool: Arc<OnceLock<Option<Pool>>>,
     pub(crate) live: Arc<Live>,
+    pub(crate) outbox: Arc<Outbox>,
 }
 
 struct Pool {
@@ -58,6 +61,7 @@ pub(crate) struct Instance {
     /// slows nobody down who signs in.
     pub(crate) guests: Arc<crate::sessions::Attempts>,
     pub(crate) id: String,
+    pub(crate) outbox: Arc<Outbox>,
     /// Dropped after the slot, so whoever has the next turn finds that one free.
     _turn: OwnedSemaphorePermit,
 }
@@ -69,14 +73,19 @@ impl Instance {
 }
 
 impl Database {
-    pub(crate) fn start(socket: Option<PathBuf>) -> Self {
+    pub(crate) fn start(socket: Option<PathBuf>, outbox: Outbox) -> Self {
+        let outbox = Arc::new(outbox);
         let Some(socket) = socket else {
             return Self {
                 pool: Arc::new(OnceLock::from(None)),
+                outbox,
                 ..Self::default()
             };
         };
-        let database = Self::default();
+        let database = Self {
+            outbox,
+            ..Self::default()
+        };
         let state = database.clone();
         tokio::spawn(async move {
             let pool = initialize(&socket).await.map(|(client, id)| {
@@ -125,6 +134,7 @@ impl Database {
             attempts: pool.attempts.clone(),
             guests: pool.guests.clone(),
             id: pool.id.clone(),
+            outbox: self.outbox.clone(),
             _turn: turn,
         })
     }

@@ -197,7 +197,7 @@ export default function Station({
   return (
     <main className="flex h-dvh flex-col bg-frame" onClickCapture={focusClicked}>
       <TitleBar nav={nav} blocks={list.blocks} search={search} />
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1" onFocus={onFocus}>
         <div className="hidden sm:flex">
           <Rail {...rail} />
         </div>
@@ -205,7 +205,6 @@ export default function Station({
           id="sheet"
           ref={sheet}
           tabIndex={-1}
-          onFocus={onFocus}
           role="tabpanel"
           aria-labelledby={"tab-" + nav.active}
           className="flex min-w-0 flex-1 overflow-hidden bg-panel outline-none sm:surface-panel sm:mr-(--inset) sm:mb-(--inset) sm:rounded-panel"

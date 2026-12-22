@@ -4,6 +4,7 @@ mod blocks;
 mod clients;
 mod config;
 mod instance;
+mod live;
 mod members;
 mod origin;
 mod sessions;
@@ -13,6 +14,7 @@ mod workspaces;
 use std::future::Future;
 use std::io::ErrorKind;
 use std::net::SocketAddr;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use axum::Router;
@@ -64,6 +66,7 @@ pub struct BoundServer {
     listener: TcpListener,
     local_addr: SocketAddr,
     router: Router,
+    live: Arc<live::Live>,
 }
 
 impl BoundServer {
@@ -86,6 +89,11 @@ impl BoundServer {
     where
         F: Future<Output = ()> + Send + 'static,
     {
+        let live = self.live;
+        let shutdown = async move {
+            shutdown.await;
+            live.stop();
+        };
         axum::serve(self.listener, self.router)
             .with_graceful_shutdown(shutdown)
             .await
@@ -124,8 +132,7 @@ async fn trace_request(request: Request, next: Next) -> Response {
 }
 
 /// Builds the Axum router with structured request tracing and explicit origin policy.
-pub fn router(config: &ServerConfig) -> Router {
-    let instance = instance::Database::start(config.database_socket.clone());
+fn router(config: &ServerConfig, instance: instance::Database) -> Router {
     let cors = CorsLayer::new()
         .allow_origin(AllowOrigin::list(config.allowed_origins.clone()))
         .allow_methods([Method::GET, Method::OPTIONS])
@@ -172,6 +179,10 @@ pub fn router(config: &ServerConfig) -> Router {
         .route(
             "/api/workspaces/{workspace_id}/blocks",
             post(api::list_blocks),
+        )
+        .route(
+            "/api/workspaces/{workspace_id}/blocks/changes",
+            post(api::follow_blocks),
         )
         .route(
             "/api/workspaces/{workspace_id}/blocks/add",
@@ -252,9 +263,11 @@ pub async fn bind(config: &ServerConfig) -> Result<BoundServer, BindError> {
         source,
     })?;
 
+    let database = instance::Database::start(config.database_socket.clone());
     Ok(BoundServer {
         listener,
         local_addr,
-        router: router(config),
+        live: database.live.clone(),
+        router: router(config, database),
     })
 }

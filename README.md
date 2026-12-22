@@ -88,6 +88,12 @@ The Owner and Admins find **Edit** and **Remove** on the block's page. A block k
 
 Removing a block takes it away from everyone in the workspace. The app it opened and its data stay as they are. An old link to the block says it is unavailable. [011_block_edits.sql](apps/server/migrations/011_block_edits.sql) records how conflicts are found and how a client learns about a removal.
 
+### See changes as they happen
+
+What someone adds, edits or removes appears on everyone's open pages without a reload, usually within a second. So does the end of someone's access or session. When the connection drops, the page keeps what it had, tries again less and less often, and says that it may be out of date. Pages nobody is looking at stop asking and catch up when they are shown again.
+
+A page reads the list of blocks with its position, and then asks for the changes after that position. If a change could be missing in between, it reads the whole list again. PostgreSQL wakes the waiting requests as soon as a change commits, see [013_live_changes.sql](apps/server/migrations/013_live_changes.sql). Each one then checks the session and the membership again before it answers. A waiting request holds no database connection.
+
 ### Open an instance from a phone
 
 By default an instance answers only on the computer that runs it. A loopback address, including any `localhost` name, cannot be shared with a phone or a teammate. **Settings → Snowblocks instance** says so. To reach it from elsewhere, put your own HTTPS reverse proxy in front. Snowblocks keeps listening on loopback, opens no other port and announces itself nowhere.
@@ -106,13 +112,13 @@ Point the proxy at `http://127.0.0.1:3001` and check these:
 
 - **Certificate.** The phone must already trust it. Never install a root certificate on a phone for this.
 - **Host header.** Pass it through unchanged. Snowblocks ignores `X-Forwarded-Host` and answers `421` at any other name.
-- **Long responses.** Later releases will keep a response open for live updates. Send each part as it arrives and allow long pauses.
+- **Waiting requests.** To show other people's changes live, the app keeps a request open for up to 8 seconds. Allow at least 15 before giving up. The proxy may buffer responses.
 - **Reach.** Limit it to your own private network or VPN. Never point a public tunnel at an unclaimed instance.
 
-| Proxy | Host header | Long responses |
+| Proxy | Host header | Waiting requests |
 | --- | --- | --- |
-| [Caddy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy) `reverse_proxy 127.0.0.1:3001` | Kept | Event streams are sent as they arrive |
-| [nginx](https://nginx.org/en/docs/http/ngx_http_proxy_module.html) `proxy_pass http://127.0.0.1:3001;` | Add `proxy_set_header Host $http_host;` | Add `proxy_buffering off;` and raise `proxy_read_timeout` from 60 seconds |
+| [Caddy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy) `reverse_proxy 127.0.0.1:3001` | Kept | Nothing to change |
+| [nginx](https://nginx.org/en/docs/http/ngx_http_proxy_module.html) `proxy_pass http://127.0.0.1:3001;` | Add `proxy_set_header Host $http_host;` | Nothing to change. `proxy_read_timeout` is 60 seconds |
 
 Each host name is a separate instance to the browser, with its own session. Give two instances different names. Ports on one name share cookies. A cookie belongs to the exact host and is sent only over HTTPS, so signing in needs the HTTPS address.
 

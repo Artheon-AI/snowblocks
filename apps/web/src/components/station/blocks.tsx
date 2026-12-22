@@ -1,5 +1,5 @@
 import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowUpRight,
   BookOpen,
@@ -37,13 +37,13 @@ import { OutsideLink } from "@/components/desktop/outside";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useDesktop } from "@/lib/desktop";
 import { cn } from "@/lib/utils";
+import { newest, useLive, type Snapshot } from "./live";
 import { blockIn, type Place } from "./navigation";
 import { places } from "./places";
 
 export type Block = components["schemas"]["Block"];
 export type Glyph = components["schemas"]["Glyph"];
 export type Paint = components["schemas"]["Paint"];
-type Snapshot = components["schemas"]["Blocks"];
 type Change = components["schemas"]["BlockChange"];
 /** Why a change did not finish. After "unknown" it may have been saved. */
 export type Problem = components["schemas"]["Failure"]["error"] | "unknown";
@@ -79,7 +79,7 @@ export const glyphs: Record<Glyph, { label: string; icon: LucideIcon }> = {
   globe: { label: "Globe", icon: Globe },
 };
 
-/** What this page's own changes left behind: a block, or null once it is gone. */
+/** What this page's own changes left behind: a block, or null once anyone removed it. */
 type Confirmed = Record<string, Block | null>;
 
 /**
@@ -119,13 +119,16 @@ export function useBlocks({
   const { workspace_id, membership_id } = workspace;
   const context = { actor, workspace_id, membership_id };
   const [confirmed, setConfirmed] = useState<Confirmed>({});
+  const cache = useQueryClient();
+  const queryKey = ["blocks", context];
   const list = useQuery({
-    queryKey: ["blocks", context],
+    queryKey,
     gcTime: 0,
     networkMode: "always",
     refetchOnWindowFocus: true,
-    refetchInterval: 30000,
+    structuralSharing: newest,
     queryFn: async ({ signal }): Promise<Snapshot> => {
+      const asked = cache.getQueryData<Snapshot>(queryKey)?.position;
       const { response, data, error } = await client.POST("/api/workspaces/{workspace_id}/blocks", {
         ...privateRequest,
         signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
@@ -136,9 +139,35 @@ export function useBlocks({
       // Every role may read the list. Only the instance gives a reason.
       if (error?.error === "forbidden" && !signal.aborted) denied();
       if (!data) throw new Error("Blocks unavailable");
-      return data;
+      return { ...data, asked };
     },
   });
+  const retryNow = useLive({
+    queryKey,
+    read: async () => !(await list.refetch({ cancelRefetch: false })).isError,
+    ask: async (after, wait, leaving) => {
+      const { response, data, error } = await client.POST(
+        "/api/workspaces/{workspace_id}/blocks/changes",
+        {
+          ...privateRequest,
+          // The instance answers within 8 seconds. After sleep it never may.
+          signal: AbortSignal.any([leaving, AbortSignal.timeout(14000)]),
+          params: { path: { workspace_id } },
+          body: { workspace: context, after, wait },
+        },
+      );
+      if (!leaving.aborted && response.status === 401) signedOut();
+      if (!leaving.aborted && error?.error === "forbidden") denied();
+      if (error?.error === "history_unavailable") return "refused";
+      if (!data) throw new Error("Changes unavailable");
+      return data;
+    },
+    removed: (id) => confirm(id, null),
+  });
+  function refresh() {
+    void list.refetch();
+    retryNow();
+  }
   function confirm(id: string, block: Block | null) {
     setConfirmed((all) => {
       const known = all[id];
@@ -158,7 +187,7 @@ export function useBlocks({
         if ("removed" in data) confirm(data.removed, null);
         else confirm(data.block.block_id, data.block);
         // Replaces any read that began before the change.
-        void list.refetch();
+        refresh();
         return data;
       }
       // A proxy can answer for a request the instance went on to finish. Only
@@ -188,9 +217,11 @@ export function useBlocks({
     gone: (id: string) =>
       confirmed[id] === null ||
       (!!blocks && !list.isError && !blocks.some((b) => b.block_id === id)),
+    /** Whether someone removed it, which is certain and for good. */
+    removed: (id: string) => confirmed[id] === null,
     failed: list.isError,
     checking: list.isFetching,
-    refresh: () => void list.refetch(),
+    refresh,
     add: (body: components["schemas"]["AddBlock"]) =>
       settle(client.POST("/api/workspaces/{workspace_id}/blocks/add", { ...options(), body })),
     edit: (body: components["schemas"]["EditBlock"]) =>
@@ -236,7 +267,7 @@ export function useOperation<Body>(
   };
 }
 
-/** Give the keyboard to `container` when the control inside it that had it goes away. */
+/** Give the keyboard to `container` when the control that had it goes away. */
 export function useHeldFocus(container: RefObject<HTMLElement | null>) {
   const last = useRef<Element>(null);
   useLayoutEffect(() => {
@@ -244,7 +275,8 @@ export function useHeldFocus(container: RefObject<HTMLElement | null>) {
       container.current?.focus();
   });
   return (event: FocusEvent) => {
-    last.current = event.target;
+    // Open menus are inside only for React. They return the keyboard themselves.
+    if (event.currentTarget.contains(event.target)) last.current = event.target;
   };
 }
 

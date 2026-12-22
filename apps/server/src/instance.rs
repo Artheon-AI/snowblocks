@@ -6,6 +6,8 @@ use tokio::sync::{Mutex, OwnedMappedMutexGuard, OwnedMutexGuard};
 use tokio::time::timeout;
 use tokio_postgres::{Client, Config, NoTls};
 
+use crate::live::Live;
+
 const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/001_installation.sql"),
     include_str!("../migrations/002_single_instance.sql"),
@@ -19,10 +21,14 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/010_blocks.sql"),
     include_str!("../migrations/011_block_edits.sql"),
     include_str!("../migrations/012_repeated_client_codes.sql"),
+    include_str!("../migrations/013_live_changes.sql"),
 ];
 
 #[derive(Clone, Default)]
-pub(crate) struct Database(Arc<OnceLock<Option<Pool>>>);
+pub(crate) struct Database {
+    pool: Arc<OnceLock<Option<Pool>>>,
+    pub(crate) live: Arc<Live>,
+}
 
 struct Pool {
     socket: PathBuf,
@@ -46,7 +52,10 @@ impl Instance {
 impl Database {
     pub(crate) fn start(socket: Option<PathBuf>) -> Self {
         let Some(socket) = socket else {
-            return Self(Arc::new(OnceLock::from(None)));
+            return Self {
+                pool: Arc::new(OnceLock::from(None)),
+                ..Self::default()
+            };
         };
         let database = Self::default();
         let state = database.clone();
@@ -54,25 +63,29 @@ impl Database {
             let pool = initialize(&socket).await.map(|(client, id)| {
                 let mut first = Some(client);
                 Pool {
-                    socket,
+                    socket: socket.clone(),
                     id,
                     attempts: Arc::default(),
                     slots: std::array::from_fn(|_| Arc::new(Mutex::new(first.take()))),
                 }
             });
-            let _ = state.0.set(pool);
+            let ready = pool.is_some();
+            let _ = state.pool.set(pool);
+            if ready {
+                state.live.listen(socket).await;
+            }
         });
         database
     }
 
     pub(crate) fn starting(&self) -> bool {
-        self.0.get().is_none()
+        self.pool.get().is_none()
     }
 
     // One exclusive connection per operation. Fail fast at capacity instead
     // of queuing unbounded work behind a blocked statement.
     pub(crate) async fn acquire(&self) -> Option<Instance> {
-        let pool = self.0.get()?.as_ref()?;
+        let pool = self.pool.get()?.as_ref()?;
         let mut slot = pool
             .slots
             .iter()
@@ -132,13 +145,19 @@ impl From<tokio_postgres::Error> for Problem {
     }
 }
 
-async fn connect(socket: &Path, expected: Option<&str>) -> Result<(Client, String), Problem> {
-    let (mut client, connection) = Config::new()
+pub(crate) fn connection(socket: &Path) -> Config {
+    let mut config = Config::new();
+    config
         .host_path(socket)
         .user("snowblocks")
         .dbname("snowblocks")
         .application_name("snowblocks-server")
-        .options("-c statement_timeout=15000")
+        .options("-c statement_timeout=15000");
+    config
+}
+
+async fn connect(socket: &Path, expected: Option<&str>) -> Result<(Client, String), Problem> {
+    let (mut client, connection) = connection(socket)
         .connect(NoTls)
         .await
         .map_err(|_| Problem("connection failed"))?;

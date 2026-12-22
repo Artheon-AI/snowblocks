@@ -212,6 +212,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/blocks/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["followBlocks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/blocks/edit": {
         parameters: {
             query?: never;
@@ -357,6 +373,19 @@ export interface components {
             /** Format: int64 */
             position: number;
         };
+        /**
+         * @description Everything this reader may see of the changes after one position, up to and
+         *     including another. It continues only from a client that is at `after`. A
+         *     position covered here without a change of its own was not for this reader.
+         */
+        BlockChanges: {
+            /** Format: int64 */
+            after: number;
+            /** @description In the order they were committed. */
+            changes: components["schemas"]["BlockChange"][];
+            /** Format: int64 */
+            position: number;
+        };
         /** @description New values for some fields of a block. The others stay as they are. */
         BlockFields: {
             destination?: string;
@@ -490,10 +519,23 @@ export interface components {
             error: "block_unavailable";
         } | {
             /** @enum {string} */
+            error: "history_unavailable";
+        } | {
+            /** @enum {string} */
             error: "rate_limited";
         } | {
             /** @enum {string} */
             error: "unavailable";
+        };
+        FollowBlocks: {
+            /**
+             * Format: int64
+             * @description The position of what the client has.
+             */
+            after: number;
+            /** @description Whether to wait a few seconds for a change if there is none yet. */
+            wait: boolean;
+            workspace: components["schemas"]["WorkspaceContext"];
         };
         /**
          * @description The picture on a block's tile. Without one it shows the name's first letter.
@@ -1272,6 +1314,73 @@ export interface operations {
                 };
             };
             /** @description The outcome is unknown. Repeat the same operation. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    followBlocks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FollowBlocks"];
+            };
+        };
+        responses: {
+            /** @description Every change since, or none after a quiet wait. Ask again from the new position. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlockChanges"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The changes after this position cannot all be told. Read the blocks again. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
             503: {
                 headers: {
                     [name: string]: unknown;

@@ -277,7 +277,8 @@ export function useNavigation(actor: Actor, workspace: string, list: WorkspaceBl
   }, [key, exists, tab.id, tab.step, tab.place]);
 
   // Another window can add a block and open it while this one still has an
-  // older list. Only a list requested after a place was saved can rule it out.
+  // older list. Only a list requested after a place was saved can rule it out,
+  // or the news that the block was removed.
   const held = useRef<Place[]>([]);
   useLayoutEffect(() => {
     if (list.checking) held.current = savedDevice(key).recent;
@@ -285,7 +286,10 @@ export function useNavigation(actor: Actor, workspace: string, list: WorkspaceBl
   useLayoutEffect(() => {
     if (list.checking) return;
     const { recent } = savedDevice(key);
-    const kept = recent.filter((other) => !(held.current.includes(other) && gone(other)));
+    const kept = recent.filter((other) => {
+      const id = blockIn(other);
+      return !((id && list.removed(id)) || (held.current.includes(other) && gone(other)));
+    });
     if (kept.length < recent.length) save(key, { recent: kept });
   });
 

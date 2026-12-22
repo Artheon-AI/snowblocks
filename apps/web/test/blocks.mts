@@ -5,10 +5,10 @@ import { createServer } from "node:http";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-import type { Browser } from "playwright";
+import type { Browser, Page, Route } from "playwright";
 
 import { capture } from "./station.mts";
-import { launch, post, webOrigin, workspacePassword } from "./support.mts";
+import { launch, post, setVisible, webOrigin, workspacePassword } from "./support.mts";
 import { expect, fits, seedTeam, signIn, touchable, waitForLock } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
@@ -475,6 +475,31 @@ export async function visit(
 }
 export type Visitor = Awaited<ReturnType<typeof visit>>;
 
+const reads = /\/blocks(\/changes)?$/;
+/**
+ * From now on this page hears of no change, and reading its list goes as `list`
+ * says. The page keeps trying by itself. So the reads that `restore` lets through
+ * wait until `act` is done, such as choosing Retry while it is still there.
+ */
+export async function cutOff(page: Page, list = (route: Route) => route.abort()) {
+  let back: Promise<void> | undefined;
+  const answer = async (route: Route) => {
+    if (back) return back.then(() => route.continue()).catch(() => {});
+    return route.request().url().endsWith("/changes") ? route.abort() : list(route);
+  };
+  await page.route(reads, answer);
+  // Ends the request that was already waiting.
+  await setVisible(page, false);
+  await setVisible(page, true);
+  return async function restore(act?: () => Promise<void>) {
+    let allow = () => {};
+    back = new Promise((resolve) => (allow = resolve));
+    await act?.();
+    allow();
+    await page.unroute(reads, answer);
+  };
+}
+
 export async function browserBlocks(database: Postgres, browser: Browser) {
   const read = reader(database);
   const { running, instance_id } = await seedTeam(database, "blocks-browser");
@@ -513,21 +538,17 @@ export async function browserBlocks(database: Postgres, browser: Browser) {
   // Loading keeps the shape of the rail. A failure can be retried.
   let release = () => {};
   const held = new Promise<void>((resolve) => (release = resolve));
-  await page.route(
-    "**/blocks",
-    async (route) => {
-      await held;
-      await route.abort();
-    },
-    { times: 1 },
-  );
+  const reachable = await cutOff(page, async (route) => {
+    await held;
+    await route.abort();
+  });
   await page.reload();
   await page.getByText("Loading blocks…").waitFor({ state: "attached" });
   await capture(page, "blocks-loading");
   release();
   await alex.button("Could not check blocks. Retry").waitFor();
   await capture(page, "blocks-failed");
-  await alex.button("Could not check blocks. Retry").press("Enter");
+  await reachable(() => alex.button("Could not check blocks. Retry").press("Enter"));
   await addButton.waitFor();
   await capture(page, "blocks-empty");
   // An Editor sees no way to add one.
@@ -697,11 +718,12 @@ export async function browserBlocks(database: Postgres, browser: Browser) {
   await page.emulateMedia({ colorScheme: "light" });
 
   // A list that cannot be checked keeps what it had and says so.
-  await page.route("**/blocks", (route) => route.abort(), { times: 1 });
-  await alex.recheck();
+  const restore = await cutOff(page);
   await alex.says(/This address may be out of date/);
   await capture(page, "block-stale");
-  await page.getByRole("tabpanel").getByRole("button", { name: "Retry" }).press("Enter");
+  await restore(() =>
+    page.getByRole("tabpanel").getByRole("button", { name: "Retry" }).press("Enter"),
+  );
   await page.getByText(/This address may be out of date/).waitFor({ state: "detached" });
 
   // A block from nowhere is named as missing. Nothing else takes its place.

@@ -1,7 +1,7 @@
 use crate::accounts::{self, Claim, ClaimError, Readiness};
 use crate::blocks::{
-    self, AddBlock, Block, BlockChange, BlockFields, Blocks, EditBlock, Effect, Glyph, Paint,
-    RemoveBlock,
+    self, AddBlock, Block, BlockChange, BlockChanges, BlockFields, Blocks, EditBlock, Effect,
+    FollowBlocks, Glyph, Paint, RemoveBlock,
 };
 use crate::clients::{
     self, ApproveClient, ClientAuthorization, ClientCode, ClientSession, ExchangeClientCode,
@@ -228,9 +228,10 @@ impl IntoResponse for Failure {
             Self::InvalidName | Self::InvalidDestination => StatusCode::UNPROCESSABLE_ENTITY,
             Self::Forbidden => StatusCode::FORBIDDEN,
             Self::RateLimited => StatusCode::TOO_MANY_REQUESTS,
-            Self::AccessChanged | Self::OperationReused | Self::BlockChanged => {
-                StatusCode::CONFLICT
-            }
+            Self::AccessChanged
+            | Self::OperationReused
+            | Self::BlockChanged
+            | Self::HistoryUnavailable => StatusCode::CONFLICT,
             Self::BlockUnavailable => StatusCode::NOT_FOUND,
             Self::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
         };
@@ -399,6 +400,52 @@ pub async fn list_blocks(
         let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
         let input = WorkspaceContext::at(input, &workspace_id)?;
         blocks::list(&instance, input, token).await.map(Json)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/workspaces/{workspace_id}/blocks/changes",
+    params(("workspace_id" = String, Path)),
+    operation_id = "followBlocks",
+    tag = "blocks",
+    request_body = FollowBlocks,
+    responses(
+        (status = 200, description = "Every change since, or none after a quiet wait. Ask again from the new position.", body = BlockChanges),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 403, body = Failure),
+        (status = 409, description = "The changes after this position cannot all be told. Read the blocks again.", body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+pub async fn follow_blocks(
+    axum::extract::Path(workspace_id): axum::extract::Path<String>,
+    State(database): State<crate::instance::Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let mut waiting = database.live.wait();
+        let mut last = false;
+        loop {
+            // Hold the turn and the connection only while reading. Whether this
+            // reader may still have the answer is checked every time.
+            let turn = database.live.turn().await;
+            let (instance, mut input) =
+                request::<FollowBlocks>(database.acquire().await, &headers, &body)?;
+            let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+            input.workspace = input.workspace.at(&workspace_id)?;
+            let news = blocks::changes(&instance, &input, token).await?;
+            drop((instance, turn));
+            if last || !input.wait || !news.changes.is_empty() {
+                return Ok::<_, Failure>(Json(news));
+            }
+            let WorkspaceContext { actor, .. } = &input.workspace;
+            last = !waiting.hint([&workspace_id, &actor.account_id]).await;
+        }
     }
     .await;
     ([(header::CACHE_CONTROL, "no-store")], result)
@@ -775,6 +822,7 @@ pub async fn exchange_client_code(
         open_workspace,
         list_workspaces,
         list_blocks,
+        follow_blocks,
         add_block,
         edit_block,
         remove_block,
@@ -802,6 +850,8 @@ pub async fn exchange_client_code(
         Role,
         Workspace,
         Blocks,
+        FollowBlocks,
+        BlockChanges,
         Block,
         Paint,
         Glyph,

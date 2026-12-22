@@ -37,6 +37,7 @@ pub(crate) enum Failure {
     OperationReused,
     BlockChanged,
     BlockUnavailable,
+    HistoryUnavailable,
     RateLimited,
     Unavailable,
 }

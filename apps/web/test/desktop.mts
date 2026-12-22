@@ -23,6 +23,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import { chromium, type Browser, type BrowserContext } from "playwright";
 
+import { edit, remove } from "./block-edits.mts";
 import { add, added, crm, site } from "./blocks.mts";
 import { rename, settle } from "./rename.mts";
 import { capture } from "./station.mts";
@@ -359,6 +360,50 @@ async function checkOpening(
   outside.close();
 }
 
+/** Alex renames in a browser, and the app shows it through the host's own requests. */
+async function checkLive(
+  first: Awaited<ReturnType<typeof instance>>,
+  browser: Browser,
+  host: () => Host,
+) {
+  const north = await first.enter("North");
+  let { block } = await added(await add(north, { ...crm, name: "Live" }));
+  const context = await browser.newContext(wide);
+  const asked: string[] = [];
+  // What the page itself could reach. The app's own files come from the web server.
+  context.on("request", (request) => {
+    if (new URL(request.url()).pathname.startsWith("/api/")) asked.push(request.url());
+  });
+  const followed: number[] = [];
+  const page = await openApp(context, first.origin, host, ({ path: pathname }, reply) => {
+    if (String(pathname).endsWith("/blocks/changes")) followed.push(reply.status);
+  });
+  const tile = (name: string) =>
+    page.getByRole("button", { name: `${name}, opens crm.example outside Snowblocks` });
+  await tile("Live").waitFor();
+  const delays: number[] = [];
+  for (let i = 0; i < 10; i++) {
+    const name = `Live ${String(i)}`;
+    ({ block } = await added(await edit(north, block, { name })));
+    const saved = performance.now();
+    await tile(name).waitFor({ timeout: 2000 });
+    delays.push(Math.round(performance.now() - saved));
+  }
+  // The host waits longer than a quiet request takes.
+  const heard = followed.length;
+  for (let i = 0; followed.length === heard; i++) {
+    assert(i < 120, "The quiet request never ended");
+    await delay(100);
+  }
+  assert(followed.length > delays.length);
+  assert(followed.every((status) => status === 200));
+  assert.equal(await page.getByText(/out of date/).count(), 0);
+  assert.deepEqual(asked, [], "The page went around the host");
+  await context.close();
+  assert.equal((await remove(north, block)).status, 200);
+  console.log(JSON.stringify({ check: "live-desktop", shown_ms: delays }));
+}
+
 /** Rename in the app on this host and follow it to a browser. */
 async function checkRename(database: Postgres, browser: Browser) {
   const host = new Host();
@@ -524,6 +569,7 @@ async function check(a: Postgres, b: Postgres) {
       "South",
     ]);
 
+    await checkLive(first, browser, () => host);
     await checkOpening(
       a,
       first,
@@ -761,5 +807,5 @@ try {
   cleanup();
 }
 console.log(
-  "Desktop checks passed: decline, cancel, late and lost replies, approval, relaunch, opening a block, a failed launch, an instance that is not ready, refused addresses, instance isolation, revocation, rename in the app seen in a browser and cleanup.",
+  "Desktop checks passed: decline, cancel, late and lost replies, approval, relaunch, opening a block, a failed launch, live renames, an instance that is not ready, refused addresses, instance isolation, revocation, rename in the app seen in a browser and cleanup.",
 );

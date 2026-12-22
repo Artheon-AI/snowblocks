@@ -9,6 +9,7 @@ import {
   add,
   added,
   crm,
+  cutOff,
   follow,
   hold,
   overlap,
@@ -22,7 +23,7 @@ import {
   type Visitor,
 } from "./blocks.mts";
 import { capture } from "./station.mts";
-import { launch, post, webOrigin } from "./support.mts";
+import { launch, post, setVisible, webOrigin } from "./support.mts";
 import { expect, fits, seedTeam, signIn, touchable } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
@@ -321,7 +322,7 @@ async function holdReply(page: Page, operation: string) {
   return { release, done };
 }
 /** Everything a page's rail showed from now on, including between two frames. */
-async function watchRail(page: Page) {
+export async function watchRail(page: Page) {
   await page.evaluate(() => {
     const seen = new Set<string>();
     const note = () => {
@@ -356,6 +357,13 @@ export async function browserBlockEdits(database: Postgres, browser: Browser) {
   const saved = async () => (await read(north)).blocks.find((b) => b.block_id === block.block_id)!;
   /** Someone else saves something, wherever the block is now. */
   const elsewhere = async (set: object) => added(await edit(devNorth, await saved(), set));
+  /** Dev's change commits just before Alex acts on what is still on screen. */
+  const unseen = async (set: object, act: () => Promise<void>) => {
+    await setVisible(page, false);
+    await elsewhere(set);
+    await act();
+    await setVisible(page, true);
+  };
 
   const address = `${origin}/instances/${instance_id}/workspaces/${north.context.workspace_id}`;
   const alex = await visit(browser, address, "North", "alex", { width: 1200, height: 768 });
@@ -437,8 +445,7 @@ export async function browserBlockEdits(database: Postgres, browser: Browser) {
   // Alex picks an icon while Dev renames. Both are kept, and the form follows the name.
   await open();
   await page.getByRole("radio", { name: "Contacts" }).check({ force: true });
-  await elsewhere({ name: "CRM" });
-  await save.click();
+  await unseen({ name: "CRM" }, () => save.click());
   await closed();
   assert.deepEqual([(await saved()).name, (await saved()).glyph], ["CRM", "contacts"]);
   await alex.heading("CRM");
@@ -451,10 +458,11 @@ export async function browserBlockEdits(database: Postgres, browser: Browser) {
 
   // They compete for the name. Alex sees both and nothing is saved until they decide.
   await name.fill("Customers");
-  await elsewhere({ name: "Pipeline" });
-  await save.press("Enter");
   const conflict = page.locator('[data-conflict="name"]');
-  await conflict.getByText("Pipeline", { exact: true }).waitFor();
+  await unseen({ name: "Pipeline" }, async () => {
+    await save.press("Enter");
+    await conflict.getByText("Pipeline", { exact: true }).waitFor();
+  });
   assert.equal(await name.inputValue(), "Customers");
   assert.equal((await saved()).name, "Pipeline");
   await capture(page, "edit-conflict");
@@ -478,13 +486,14 @@ export async function browserBlockEdits(database: Postgres, browser: Browser) {
     page
       .getByRole("button", { name: /outside Snowblocks$/ })
       .evaluateAll((all) => all.map((tile) => tile.getAttribute("aria-label")!.split(",")[0]));
-  await page.route("**/blocks", (route) => route.abort(), { times: 1 });
+  const restore = await cutOff(page);
   await name.press("Enter");
   await closed();
   await alex.says(/This address may be out of date/);
   await alex.heading("Customers");
   assert.deepEqual(await labels(), ["Customers", "Wiki"]);
   assert.deepEqual([(await saved()).name, (await saved()).paint], ["Customers", "red"]);
+  await restore();
 
   // Icons and colours can compete too, together with an address, on a small dark phone.
   const dev = await visit(browser, link, "North", "dev", { width: 320, height: 568 }, true);
@@ -607,12 +616,25 @@ export async function browserBlockEdits(database: Postgres, browser: Browser) {
   await confirm.waitFor({ state: "hidden" });
   await focused(button("Remove"));
   await button("Remove").press("Enter");
-  await elsewhere({ name: "Payroll" });
-  await confirm.getByRole("button", { name: "Remove" }).press("Enter");
-  await confirm.getByText(/Someone changed this block since you opened this/).waitFor();
+  await unseen({ name: "Payroll" }, async () => {
+    await confirm.getByRole("button", { name: "Remove" }).press("Enter");
+    await confirm.getByText(/Someone changed this block since you opened this/).waitFor();
+  });
   await confirm.getByRole("heading", { name: "Remove Payroll from North?" }).waitFor();
   assert.equal((await saved()).name, "Payroll");
   await capture(page, "remove-changed");
+  // The same goes for a change that arrives while the question is open.
+  await page.keyboard.press("Escape");
+  await confirm.waitFor({ state: "hidden" });
+  await focused(button("Remove"));
+  await button("Remove").press("Enter");
+  await confirm.getByRole("heading", { name: "Remove Payroll from North?" }).waitFor();
+  assert.equal(await confirm.getByText(/Someone changed/).count(), 0);
+  await elsewhere({ name: "Wages" });
+  await confirm.getByText(/It is now Wages/).waitFor();
+  await confirm.getByRole("button", { name: "Remove anyway" }).waitFor();
+  await elsewhere({ name: "Payroll" });
+  await confirm.getByRole("heading", { name: "Remove Payroll from North?" }).waitFor();
   await page.keyboard.press("Escape");
 
   // Dev is typing when Alex removes it. Dev keeps what they typed and a way out.
@@ -933,8 +955,8 @@ export async function browserBlockRecovery(database: Postgres, browser: Browser)
       const block = await create("Beaten");
       const dev = await start(block);
       await dev.button("Remove").press("Enter");
+      await cutOff(dev.page);
       await removed(await remove(north, block));
-      await dev.page.route("**/blocks", (route) => route.abort());
       await dev.confirm.getByRole("button", { name: "Remove" }).press("Enter");
       await dev.confirm.waitFor({ state: "hidden" });
       await dev.heading("Block unavailable");
@@ -953,11 +975,13 @@ export async function browserBlockRecovery(database: Postgres, browser: Browser)
         .click({ modifiers: ["ControlOrMeta"] });
       await dev.page.waitForFunction(() => document.querySelectorAll('[role="tab"]').length === 2);
       const old = await read(north);
+      let stale: Promise<void> | undefined;
+      const restore = await cutOff(dev.page, async (route) => {
+        if (!stale) return route.abort();
+        await stale;
+        await route.fulfill({ json: old });
+      });
       await create("Missed by removal");
-      let stale = false;
-      await dev.page.route("**/blocks", (route) =>
-        stale ? route.fulfill({ json: old }) : route.abort(),
-      );
       await dev.button("Remove").press("Enter");
       await dev.confirm.getByRole("button", { name: "Remove" }).press("Enter");
       await dev.heading("Welcome back, dev");
@@ -966,11 +990,13 @@ export async function browserBlockRecovery(database: Postgres, browser: Browser)
       assert(!(await dev.rail()).includes("Leaving"));
       assert.equal(await dev.page.getByRole("tab").count(), 1);
       // A list from before the removal arrives last. It brings nothing back.
-      stale = true;
+      let arrive = () => {};
+      stale = new Promise((resolve) => (arrive = resolve));
       await dev.button("Could not check blocks. Retry").press("Enter");
+      arrive();
       await dev.button("Could not check blocks. Retry").waitFor({ state: "detached" });
       assert(!(await dev.rail()).includes("Missed by removal"));
-      await dev.page.unroute("**/blocks");
+      await restore();
       await dev.recheck();
       await dev.tile("Missed by removal").waitFor();
       assert(!(await shown()).includes("Leaving"));
@@ -980,8 +1006,8 @@ export async function browserBlockRecovery(database: Postgres, browser: Browser)
       const block = await create("Before");
       const dev = await start(block);
       const old = await read(north);
+      const restore = await cutOff(dev.page, (route) => route.fulfill({ json: old }));
       await create("Missed by edit");
-      await dev.page.route("**/blocks", (route) => route.fulfill({ json: old }));
       await dev.button("Edit").press("Enter");
       await dev.name.fill("After");
       await dev.name.press("Enter");
@@ -996,7 +1022,7 @@ export async function browserBlockRecovery(database: Postgres, browser: Browser)
       await delay(100);
       const rail = await dev.rail();
       assert.deepEqual(rail.slice(-2), ["After", "Extra"]);
-      await dev.page.unroute("**/blocks");
+      await restore();
       await dev.recheck();
       await dev.tile("Missed by edit").waitFor();
       assert.deepEqual((await dev.rail()).slice(-3), ["After", "Missed by edit", "Extra"]);
@@ -1017,7 +1043,7 @@ export async function browserBlockRecovery(database: Postgres, browser: Browser)
           await dev.radio(choice).check({ force: true });
           await dev.radio(choice).press("ArrowRight");
           await dev.focused(dev.radio(next));
-          await dev.page.route("**/blocks/*", (route) => route.abort(), { times: 1 });
+          await dev.page.route(/\/blocks\/(add|edit)$/, (route) => route.abort(), { times: 1 });
           await dev.page.keyboard.press("Enter");
           await dev.says(/Could not confirm/);
           await delay(100);

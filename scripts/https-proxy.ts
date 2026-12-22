@@ -30,9 +30,13 @@ function certificate(names: string[]) {
 /**
  * A disposable stand-in for the HTTPS proxy an operator runs. It listens on
  * loopback, picks an upstream by host name and forwards the Host header as it
- * arrived. Responses pass through as they are produced, however long they last.
+ * arrived. Responses pass through as they are produced, however long they last,
+ * unless it `buffers`: then it holds each one back until it is complete.
  */
-export async function startHttpsProxy(routes: Record<string, string>, port = 0) {
+export async function startHttpsProxy(
+  routes: Record<string, string>,
+  { port = 0, buffers = false } = {},
+) {
   const server = createServer(certificate(Object.keys(routes)), (incoming, outgoing) => {
     const target = routes[incoming.headers.host?.replace(/:\d+$/, "") ?? ""];
     if (!target) {
@@ -48,6 +52,15 @@ export async function startHttpsProxy(routes: Record<string, string>, port = 0) 
       },
       (response) => {
         const { connection: _, "keep-alive": __, ...headers } = response.headers;
+        if (buffers) {
+          const parts: Buffer[] = [];
+          response.on("data", (part: Buffer) => parts.push(part));
+          response.on("error", () => outgoing.destroy());
+          response.on("end", () =>
+            outgoing.writeHead(response.statusCode ?? 502, headers).end(Buffer.concat(parts)),
+          );
+          return;
+        }
         outgoing.writeHead(response.statusCode ?? 502, headers);
         // A stream may stay silent for a while. Announce it straight away.
         outgoing.flushHeaders();

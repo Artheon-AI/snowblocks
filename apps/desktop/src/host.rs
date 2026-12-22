@@ -148,7 +148,12 @@ fn is_allowed(method: &Method, path: &str) -> bool {
     match segments[..] {
         ["sessions" | "workspaces"] | ["sessions", "revoke"] | ["workspaces", "create"] => true,
         ["workspaces", id, "open" | "blocks" | "members"]
-        | ["workspaces", id, "blocks", "add" | "edit" | "remove"]
+        | [
+            "workspaces",
+            id,
+            "blocks",
+            "changes" | "add" | "edit" | "remove",
+        ]
         | ["workspaces", id, "members", "role" | "remove"] => is_uuid(id),
         _ => false,
     }

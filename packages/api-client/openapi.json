@@ -784,6 +784,92 @@
         }
       }
     },
+    "/api/workspaces/{workspace_id}/blocks/changes": {
+      "post": {
+        "tags": [
+          "blocks"
+        ],
+        "operationId": "followBlocks",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FollowBlocks"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Every change since, or none after a quiet wait. Ask again from the new position.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlockChanges"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The changes after this position cannot all be told. Read the blocks again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workspaces/{workspace_id}/blocks/edit": {
       "post": {
         "tags": [
@@ -1446,6 +1532,32 @@
         ],
         "description": "What one operation did. A retry returns the original, so a client that has\nalready covered this position must keep what it has."
       },
+      "BlockChanges": {
+        "type": "object",
+        "description": "Everything this reader may see of the changes after one position, up to and\nincluding another. It continues only from a client that is at `after`. A\nposition covered here without a change of its own was not for this reader.",
+        "required": [
+          "after",
+          "position",
+          "changes"
+        ],
+        "properties": {
+          "after": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BlockChange"
+            },
+            "description": "In the order they were committed."
+          },
+          "position": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "BlockFields": {
         "type": "object",
         "description": "New values for some fields of a block. The others stay as they are.",
@@ -1971,6 +2083,20 @@
               "error": {
                 "type": "string",
                 "enum": [
+                  "history_unavailable"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
                   "rate_limited"
                 ]
               }
@@ -1991,6 +2117,29 @@
             }
           }
         ]
+      },
+      "FollowBlocks": {
+        "type": "object",
+        "required": [
+          "workspace",
+          "after",
+          "wait"
+        ],
+        "properties": {
+          "after": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The position of what the client has."
+          },
+          "wait": {
+            "type": "boolean",
+            "description": "Whether to wait a few seconds for a change if there is none yet."
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceContext"
+          }
+        },
+        "additionalProperties": false
       },
       "Glyph": {
         "type": "string",

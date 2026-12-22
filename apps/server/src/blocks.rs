@@ -130,6 +130,83 @@ pub(crate) async fn list(
 
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
+pub(crate) struct FollowBlocks {
+    pub(crate) workspace: WorkspaceContext,
+    /// The position of what the client has.
+    after: i64,
+    /// Whether to wait a few seconds for a change if there is none yet.
+    pub(crate) wait: bool,
+}
+
+/// Everything this reader may see of the changes after one position, up to and
+/// including another. It continues only from a client that is at `after`. A
+/// position covered here without a change of its own was not for this reader.
+#[derive(Serialize, ToSchema)]
+pub(crate) struct BlockChanges {
+    after: i64,
+    position: i64,
+    /// In the order they were committed.
+    pub(crate) changes: Vec<BlockChange>,
+}
+
+/// Read the changes a client has not covered, if it may still have them.
+pub(crate) async fn changes(
+    instance: &Instance,
+    input: &FollowBlocks,
+    token: &str,
+) -> Result<BlockChanges, Failure> {
+    let FollowBlocks {
+        workspace, after, ..
+    } = input;
+    // One statement, so access, the position and the changes come from one snapshot.
+    let rows = instance
+        .db()
+        .query(
+            "SELECT w.sync_position, c.position, c.operation_id, c.block::text, c.removed::text
+             FROM active_membership($1,$2,$3,$4,$5) actor
+             LEFT JOIN workspaces w ON w.id = actor.workspace_id
+             LEFT JOIN changes c ON c.workspace_id = w.id AND c.position > $6
+             ORDER BY c.position",
+            &[
+                &digest(token),
+                &workspace.actor.instance_id,
+                &workspace.actor.account_id,
+                &workspace.workspace_id,
+                &workspace.membership_id,
+                after,
+            ],
+        )
+        .await
+        .map_err(|_| Failure::Unavailable)?;
+    let first = rows.first().ok_or(Failure::Unauthorized)?;
+    let position = first.get::<_, Option<i64>>(0).ok_or(Failure::Forbidden)?;
+    let recorded: Vec<i64> = rows.iter().filter_map(|row| row.get(1)).collect();
+    // Another history, or a hole in this one. Only a new list can help.
+    if *after < 0 || *after > position || !recorded.iter().copied().eq(after + 1..=position) {
+        return Err(Failure::HistoryUnavailable);
+    }
+    Ok(BlockChanges {
+        after: *after,
+        position,
+        changes: rows
+            .iter()
+            .filter(|_| !recorded.is_empty())
+            .map(|row| {
+                Ok(BlockChange {
+                    position: row.get(1),
+                    operation_id: row.get(2),
+                    effect: match row.get(4) {
+                        Some(id) => Effect::Removed(id),
+                        None => Effect::Block(block(row.get(3))?),
+                    },
+                })
+            })
+            .collect::<Result<_, _>>()?,
+    })
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct AddBlock {
     workspace: WorkspaceContext,
     /// Chosen by the client for this one addition and repeated on every retry.

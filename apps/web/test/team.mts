@@ -486,12 +486,10 @@ export async function browserTeam(database: Postgres, browser: Browser) {
       await page.getByRole("button", { name: "Workspace", exact: true }).tap();
       await page.getByRole("heading", { name: "Team", exact: true }).waitFor();
     }
-    /** Make this page's next request to the instance. */
-    const recheck = () => page.getByRole("button", { name: /Switch workspace/ }).tap();
     const row = (name: string) => page.getByRole("listitem").filter({ hasText: name });
     const role = (name: string) => page.getByRole("combobox", { name: "Role of " + name });
     const says = (text: string | RegExp) => page.getByText(text).waitFor();
-    return { page, context, settings, recheck, row, role, says, received };
+    return { page, context, settings, row, role, says, received };
   }
 
   const alex = await open("alex", { width: 1200, height: 768 });
@@ -672,12 +670,11 @@ export async function browserTeam(database: Postgres, browser: Browser) {
   const team = dev.page.getByRole("heading", { name: "Team", exact: true });
   assert(await team.evaluate((el) => el === document.activeElement));
 
-  // Cam's open page loses North on its next request and South still opens.
+  // Cam's open page loses North by itself and South still opens.
   const other = await cam.context.newPage();
   other.setDefaultTimeout(7000);
   await other.goto(address(south.context.workspace_id));
   await other.getByRole("heading", { name: "South", exact: true }).waitFor();
-  await cam.recheck();
   await cam.says("Your access to this workspace ended");
   assert(!(await cam.page.innerText("body")).includes("North"));
   await fits(cam.page);
@@ -701,14 +698,13 @@ export async function browserTeam(database: Postgres, browser: Browser) {
   assert.equal(cam.page.url(), address(south.context.workspace_id));
   await cam.page.goto(address(north.context.workspace_id));
   await cam.page.getByRole("heading", { name: "North", exact: true }).waitFor();
-  // Leave and rejoin between two requests from the same page.
+  // Leave and rejoin while the same page waits for changes.
   database.sql(`WITH left_ AS (DELETE FROM memberships m USING workspaces w, accounts a
       WHERE w.id=m.workspace_id AND a.id=m.account_id AND w.name='North' AND a.username='cam')
     SELECT 1`);
   database.sql(`INSERT INTO memberships (workspace_id, account_id, role)
     SELECT w.id, a.id, 'editor' FROM workspaces w, accounts a
     WHERE w.name='North' AND a.username='cam'`);
-  await cam.recheck();
   await cam.says("Your access to this workspace ended");
   await cam.page.getByRole("button", { name: /Open North/ }).tap();
   await cam.page.getByRole("heading", { name: "North", exact: true }).waitFor();
@@ -740,8 +736,6 @@ export async function browserTeam(database: Postgres, browser: Browser) {
   await capture(alex.page, "team-owner-dark");
   await alex.page.keyboard.press("Escape");
   await alex.page.getByRole("dialog").waitFor({ state: "hidden" });
-  await dev.page.keyboard.press("Escape");
-  await dev.recheck();
   await dev.says("Your access to this workspace ended");
   await dev.says(/Ask the Owner or an Admin/);
   await fits(dev.page);

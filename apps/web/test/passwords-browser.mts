@@ -43,7 +43,7 @@ async function crowd(place: Visitors) {
   };
   return {
     ...{ address, enter },
-    async come(name: string, width: number, height: number, scheme?: "dark") {
+    come: async (name: string, width: number, height: number, scheme?: "dark") => {
       const visitor = await open(width, height, scheme);
       await visitor.page.goto(address);
       await visitor.button("Sign in").tap();
@@ -51,7 +51,7 @@ async function crowd(place: Visitors) {
       await visitor.titled("North");
       return visitor;
     },
-    async settings({ page, button }: Visitor, scope: string) {
+    settings: async ({ page, button }: Visitor, scope: string) => {
       if ((page.viewportSize()?.width ?? 0) < 640) await button("Open navigation").tap();
       await button("Settings").tap();
       await button(scope).tap();

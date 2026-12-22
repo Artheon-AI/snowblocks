@@ -25,8 +25,9 @@ import { chromium, type Browser, type BrowserContext } from "playwright";
 
 import { edit, remove } from "./block-edits.mts";
 import { add, added, crm, site } from "./blocks.mts";
-import { checkConnections } from "./connections.mts";
+import { checkConnections, type Tools } from "./connections.mts";
 import { deviceOf, record } from "./device.mts";
+import { checkElsewhere } from "./elsewhere.mts";
 import { inviter } from "./invitations.mts";
 import { rename, settle } from "./rename.mts";
 import { compareOpening } from "./reopen.mts";
@@ -869,7 +870,7 @@ async function check(a: Postgres, b: Postgres) {
 async function several() {
   const browser = await chromium.launch();
   try {
-    await checkConnections([a, b, c], {
+    const tools: Tools<Host> = {
       ...{ browser, instance, openApp, connect },
       start: () => new Host("several"),
       async approve(page) {
@@ -881,7 +882,11 @@ async function several() {
         await context.close();
       },
       vault: (instance, address) => keychain("find-generic-password", `${instance}@${address}`),
-    });
+    };
+    await checkConnections([a, b, c], tools);
+    a.reset();
+    b.reset();
+    await checkElsewhere([a, b], tools);
   } finally {
     await browser.close();
   }

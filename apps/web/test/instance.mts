@@ -20,6 +20,9 @@ import {
   checkLivePeople,
 } from "./invitations.mts";
 import { browserArrange } from "./arrange.mts";
+import { browserConverge } from "./converge.mts";
+import { checkPace } from "./pace.mts";
+import { checkApart } from "./apart.mts";
 import { checkLayout } from "./layout.mts";
 import { browserLive, checkLive } from "./live.mts";
 import { browserPending } from "./pending.mts";
@@ -64,6 +67,7 @@ import {
   issueCode,
   launch,
   launchChromium,
+  launchWebKit,
   native,
   post,
   servers,
@@ -1818,6 +1822,12 @@ const browserJourneys: Record<string, Journey> = {
   "live-browser": async (a, _, open) => browserLive(a, await open()),
   "pending-orders": async (a, _, open) => browserPending(a, await open(), "orders"),
   rename: async (a, _, open) => checkRename(a, await open()),
+  "apart-browser": async (a, b, open) => checkApart(a, b, await open()),
+  "pace-browser": async (a, _, open) => checkPace(a, await open()),
+  "converge-browser": async (a, b, open) => {
+    b.start();
+    await browserConverge([a, b], await open());
+  },
   "reopen-browser": async (a, _, open) => browserReopen(a, await open()),
   "stores-browser": async (a, _, open) => browserStores(a, await open()),
   "opening-browser": async (a, _, open) => browserOpening(a, await open()),
@@ -1853,10 +1863,30 @@ const browserJourneys: Record<string, Journey> = {
   },
   "block-edits-browser": async (a, _, open) => browserBlockEdits(a, await open()),
 };
+/** Those about coming back, where each browser has its own ways to sleep and to store. */
+const webkitJourneys: Record<string, Journey> = Object.fromEntries(
+  [
+    ["reopen-browser", browserReopen],
+    ["stores-browser", browserStores],
+    ["restarts-browser", browserRestarts],
+    ["restore-browser", browserRestore],
+    ["reopen-restored", browserReopenRestored],
+    ["reconnect-browser", browserReconnect],
+  ].map(([name, journey]) => [
+    name as string,
+    async (a: Postgres, _: Postgres, open: Open) =>
+      (journey as typeof browserReopen)(a, await open()),
+  ]),
+);
+webkitJourneys["converge-browser"] = async (a, b, open) => {
+  b.start();
+  await browserConverge([a, b], await open(), false);
+};
 const journeys: Record<string, Journey> = {
   // Waits for as long as the server does.
   "mail-stalls": (a, b) => checkMailStalls(a, b),
   ...(mode === "browser" ? browserJourneys : {}),
+  ...(mode === "webkit" ? webkitJourneys : {}),
   "sign-in": async (a, b) => {
     b.start();
     const other = await launch(b);
@@ -1944,7 +1974,11 @@ async function runJourney(name: string) {
     assert.throws(() => local.reset(), /persistent/);
     a.start();
     await journey(a, b, async () => {
-      return (browser ??= await (mode === "webkit" ? webkit.launch() : launchChromium()));
+      return (browser ??= await (name in webkitJourneys && mode === "webkit"
+        ? launchWebKit()
+        : mode === "webkit"
+          ? webkit.launch()
+          : launchChromium()));
     });
   } finally {
     await Promise.all([...servers].map(stop));

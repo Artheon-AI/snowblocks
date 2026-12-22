@@ -13,6 +13,7 @@ import {
 
 import { cn } from "@/lib/utils";
 import WorkspaceSwitcher from "@/components/workspace-switcher";
+import { useTheme } from "@/lib/theme";
 import { managesTeam, type TeamProps } from "@/components/team-settings";
 import { Button } from "@/components/ui/button";
 import { AlertDialog } from "@/components/ui/alert-dialog";
@@ -233,13 +234,7 @@ export default function Station({
     close,
     start: manages && (offered || starting) && <StartTile {...{ people, list, nav, pick }} />,
   };
-  useLayoutEffect(() => {
-    const root = document.documentElement;
-    if (nav.theme !== "system") root.dataset.theme = nav.theme;
-    return () => {
-      delete root.dataset.theme;
-    };
-  }, [nav.theme]);
+  useTheme("workspace", nav.theme);
   useEffect(() => {
     let prefix = 0;
     function keydown(event: KeyboardEvent) {

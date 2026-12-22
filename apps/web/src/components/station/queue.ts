@@ -32,11 +32,14 @@ export type Rules<E extends Queued, Problem extends string> = {
   record: (edit: E) => string;
   /**
    * The edit as it can be sent now that those before it are settled, or why it cannot be
-   * saved. Nothing while that is not known yet. Then `look` asks again.
+   * saved. Nothing while that is not known yet. Then `look` asks again. Never asked about
+   * one that is `lost`.
    */
   ready: (edit: E) => E | Problem | undefined;
   /** Nothing is returned for one that is saved. By then it has left the queue. */
   send: (edit: E) => Promise<Problem | "unknown" | undefined>;
+  /** Read a complete list and take it in. */
+  reread: () => Promise<unknown>;
   /** Learn what is saved now. Returns the edit if it can be sent after all, or why not. */
   reconsider: (edit: E, problem: Problem) => Promise<E | Problem>;
   /** What the saved records say of an edit that nobody answered. "unsent" sends it afresh. */
@@ -61,12 +64,18 @@ export function createQueue<E extends Queued, Problem extends string>(rules: Rul
   const patch = (id: string, changes: Partial<Queued>) =>
     update((edits) => edits.map((e) => (e.id === id ? { ...e, ...changes } : e)));
 
+  /**
+   * An edit from before a restore. Their own later ones too, which they made on top of what
+   * is gone. One that was sent before then is asked about as it was.
+   */
+  const old = (edit: E) => (edit.retried ? edit : ("restored" as Problem));
   /** Go on with a record as far as possible without an answer. */
   function next(of: string) {
     for (let edit = head(of); edit; edit = head(of)) {
       const { id, state } = edit;
       if (state === "sending") return;
-      const found = state === "unknown" ? rules.verdict(edit) : rules.ready(edit);
+      const found =
+        state === "unknown" ? rules.verdict(edit) : edit.lost ? old(edit) : rules.ready(edit);
       if (!found) return;
       if (typeof found === "object") return void attempt(found);
       if (found === "unsent") patch(id, { state: "waiting", retried: false });
@@ -90,9 +99,11 @@ export function createQueue<E extends Queued, Problem extends string>(rules: Rul
       return next(record(edit));
     }
     // Nobody can decide about a refusal without what is saved now.
-    const found = await rules.reconsider(find(id)!, outcome);
+    if (outcome === "restored" && !find(id)!.lost) await rules.reread();
+    const refused = find(id);
+    const found = refused && (await rules.reconsider(refused, outcome));
     // What was read may have settled it.
-    if (find(id)) {
+    if (found && find(id)) {
       if (typeof found === "object") return attempt(found);
       update((edits) => rules.refuse(edits, id, found));
     }

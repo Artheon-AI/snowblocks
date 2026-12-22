@@ -588,6 +588,36 @@ test("what was unfinished when the instance was restored is up to the person", a
   expect(saved(snapshot, work)).toEqual([theirs, b]);
 });
 
+test("a refusal because of a restore is judged by the list from after it", async () => {
+  const block = (name: string, version: number): Block => ({
+    ...{ block_id: "a", name, version },
+    ...{ destination: "https://one.example/", glyph: null, paint: "blue" },
+  });
+  const list = (position: number, name: string, restored = false): Snapshot => ({
+    ...{ position, mark: `${name} ${String(position)}`, restored, layout },
+    blocks: [block(name, position)],
+  });
+  let snapshot = list(2, "One");
+  let work = noWork;
+  const queue = workQueue({
+    work: () => work,
+    update: (change) => void (work = change(work)),
+    snapshot: () => snapshot,
+    // The instance went back, and the page hears it from this answer first.
+    send: () => Promise.resolve("restored"),
+    arrange: () => Promise.reject(new Error("nobody arranges anything here")),
+    reread() {
+      const { answered } = queue.asking();
+      snapshot = list(5, "Two", true);
+      answered(snapshot);
+      return Promise.resolve();
+    },
+  });
+  queue.edit(block("One", 2), { name: "Two" }, { name: ["One"] });
+  // It has that name there, so there is nothing left to decide.
+  await expect.poll(() => [snapshot.position, work.edits]).toEqual([5, []]);
+});
+
 test("a request names no more points than an instance looks up, and the last ones", () => {
   const seen = Array.from({ length: MOST_POINTS + 10 }, (_, i) => ({
     position: i,

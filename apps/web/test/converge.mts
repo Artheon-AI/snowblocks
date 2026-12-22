@@ -1,0 +1,1021 @@
+import assert from "node:assert/strict";
+import { setTimeout as delay } from "node:timers/promises";
+import { isDeepStrictEqual } from "node:util";
+
+import type { Browser, BrowserContext, Page, Route } from "playwright";
+
+import { add, added, crm, visit, type Block, type Change, type Place } from "./blocks.mts";
+import { deviceOf, type Device } from "./device.mts";
+import { invitee, inviter } from "./invitations.mts";
+import type { Layout } from "./layout.mts";
+import { holder } from "./ownership.mts";
+import { capture } from "./station.mts";
+import { launch, setVisible, webOrigin } from "./support.mts";
+import { expect, seedTeam, signIn } from "./team.mts";
+import type { Postgres } from "../../../scripts/postgres.ts";
+
+/**
+ * Four people's clients change one workspace at once, on a network that delays, loses,
+ * repeats and refuses, while something larger happens to one of them or to the instance.
+ * Then everything calms down, and each client must show, and keep on its device, exactly
+ * what a new client of the same person would read.
+ *
+ * A seed decides who does what, and what the network does to each request. How long the
+ * browsers take is not up to it, so the same seed is not the same run to the millisecond.
+ */
+
+/** A small generator (mulberry32). The same seed gives the same numbers. */
+export function random(seed: number) {
+  let state = seed >>> 0;
+  const next = () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const upTo = (n: number) => Math.floor(next() * n);
+  return { next, upTo, pick: <T,>(all: readonly T[]) => all[upTo(all.length)]! };
+}
+type Random = ReturnType<typeof random>;
+
+const people = {
+  desk: { username: "alex", viewport: { width: 1200, height: 768 } },
+  phone: { username: "alex", viewport: { width: 430, height: 800 } },
+  dev: { username: "dev", viewport: { width: 1200, height: 768 } },
+  cam: { username: "cam", viewport: { width: 1200, height: 768 } },
+} as const;
+type Who = keyof typeof people;
+const everyone = Object.keys(people) as Who[];
+
+/** What happens to one of them, or to the instance, in the middle of everything else. */
+const events = [
+  "restart",
+  "restored history",
+  "revoked and back",
+  "transfer and departure",
+  "switch while saving",
+  "sleep",
+  "cold start",
+  "warm start",
+  "removed twice",
+] as const;
+type Event = (typeof events)[number];
+/** Those that leave everyone a member and the history as it is. */
+const smaller = [
+  "restart",
+  "switch while saving",
+  "sleep",
+  "cold start",
+  "warm start",
+  "removed twice",
+] as const;
+
+/** Counted, to know that a run did what it says. */
+type Tally = Record<string, number>;
+const count = (tally: Tally, what: string) => void (tally[what] = (tally[what] ?? 0) + 1);
+
+/** What one client asked for. */
+type Wanted = {
+  who: Who;
+  block_id: string;
+  name: string;
+  /** The name that was there when they started. */
+  saw: string;
+};
+
+type Look = {
+  ended: boolean;
+  rail: { id: string; name: string; inside?: string[]; count?: number }[];
+  blocks: Record<string, { name: string; host: string }>;
+  tabs: string[];
+  page: { name: string; destination: string } | undefined;
+};
+/** What a page shows. Runs there. */
+export function look(): Look {
+  const nameOf = (at: Element, end: RegExp) => at.getAttribute("aria-label")!.replace(end, "");
+  const rail: Look["rail"] = [];
+  const blocks: Look["blocks"] = {};
+  for (const tile of Array.from(document.querySelectorAll<HTMLElement>("nav [data-drag]"))) {
+    // A phone has another rail behind its drawer.
+    if (!tile.checkVisibility()) continue;
+    const id = tile.dataset["drag"]!;
+    const expanded = tile.getAttribute("aria-expanded");
+    if (expanded !== null) {
+      const label = tile.getAttribute("aria-label")!;
+      rail.push(
+        expanded === "true"
+          ? { id, name: nameOf(tile, /, close folder$/), inside: [] }
+          : {
+              id,
+              name: nameOf(tile, /, folder of .*$/),
+              count: Number(/(\d+) blocks?$/.exec(label)![1]),
+            },
+      );
+      continue;
+    }
+    const [, name, host] = /^(.*), opens (.*) outside/.exec(tile.getAttribute("aria-label")!)!;
+    blocks[id] = { name: name!, host: host! };
+    const folder = tile.closest<HTMLElement>("[data-folder]")?.dataset["folder"];
+    const tray = folder && rail.find((one) => one.id === folder);
+    if (tray) tray.inside!.push(id);
+    else rail.push({ id, name: name! });
+  }
+  const address = document.querySelector("#sheet p.font-mono");
+  return {
+    ended: /Your access to this workspace ended/.test(document.body.textContent ?? ""),
+    ...{ rail, blocks },
+    tabs: Array.from(document.querySelectorAll('[role="tab"]'), (tab) =>
+      tab.getAttribute("title")!,
+    ),
+    page: address
+      ? { name: address.previousElementSibling!.textContent!, destination: address.textContent! }
+      : undefined,
+  };
+}
+
+/** Everything a page showed of each block, and whatever it told the person. Runs there. */
+function watch() {
+  const shown: Record<string, string[]> = {};
+  const told = new Set<string>();
+  const note = () => {
+    for (const tile of Array.from(document.querySelectorAll<HTMLElement>("nav [data-drag]"))) {
+      const [, name] = /^(.*), opens /.exec(tile.getAttribute("aria-label") ?? "") ?? [];
+      if (!name) continue;
+      const all = (shown[tile.dataset["drag"]!] ??= []);
+      if (all.at(-1) !== name) all.push(name);
+    }
+    for (const notice of Array.from(document.querySelectorAll("[data-notices] section")))
+      told.add(notice.getAttribute("aria-label")!.replace("Changes to ", ""));
+    const form = document.querySelector('[role="dialog"] form');
+    if (form?.querySelector('[role="alert"]'))
+      told.add(form.querySelector<HTMLInputElement>("input")?.value ?? "");
+  };
+  // Before the browser paints, so no frame is missed.
+  new MutationObserver(note).observe(document, {
+    ...{ subtree: true, childList: true, attributes: true, characterData: true },
+  });
+  Object.assign(globalThis, { watched: () => ({ shown, told: [...told] }) });
+}
+type Watched = { shown: Record<string, string[]>; told: string[] };
+
+/**
+ * Settle what the page asks the person about, as someone would who wants their changes
+ * saved and accepts what is refused. Runs in the page. Returns what is still open.
+ */
+function tidy() {
+  const press = (at: Element, ...names: string[]) => {
+    const all = Array.from(at.querySelectorAll("button"));
+    const button = names.flatMap((n) => all.filter((b) => b.textContent.trim() === n))[0];
+    if (button && !button.disabled && button.getAttribute("aria-disabled") !== "true")
+      button.click();
+  };
+  const asking = document.querySelector('[role="alertdialog"]');
+  if (asking) {
+    press(asking, "Try changes again", "Try again", "Remove anyway", "Cancel", "Close");
+    return "a question";
+  }
+  const form = document.querySelector('[role="dialog"] form');
+  if (form) {
+    press(form, "Try again", "Close", "Cancel");
+    return "a form";
+  }
+  const notices = Array.from(document.querySelectorAll("[data-notices] section"));
+  for (const notice of notices) press(notice, "Try again", "Discard", "Dismiss");
+  if (notices.length) return notices.map((n) => n.textContent).join(" / ");
+  if (document.querySelector("[data-notices] p, [data-progress]")) return "something unsaved";
+  return "";
+}
+
+/** The network between one page and the instance, with a fate for each request. */
+async function network(page: Page, chance: Random, tally: Tally) {
+  let calm = false;
+  /** The last answer for each membership. Nothing gives one of them what another was told. */
+  const last: Record<string, string> = {};
+  const waiting = new Set<() => void>();
+  /** Not while everything is to calm down. */
+  const wait = (ms: number) =>
+    new Promise<void>((resolve) => {
+      if (calm) return resolve();
+      const done = () => (clearTimeout(timer), waiting.delete(done), resolve());
+      const timer = setTimeout(done, ms);
+      waiting.add(done);
+    });
+  async function pass(route: Route, kind: string) {
+    if (calm) return route.continue();
+    const fate = chance.next();
+    const ms = chance.upTo(kind === "feed" ? 150 : 400);
+    const fetched = async () => {
+      const reply = await route.fetch();
+      return { reply, text: await reply.text() };
+    };
+    if (kind === "feed") {
+      if (fate < 0.1) {
+        count(tally, "changes lost");
+        return route.abort();
+      }
+      const { reply, text } = await fetched();
+      const { workspace } = route.request().postDataJSON() as { workspace: Place["context"] };
+      const older = last[workspace.membership_id];
+      if (reply.ok() && fate < 0.2 && older) {
+        // Something in between repeats an older answer.
+        count(tally, "changes repeated");
+        return route.fulfill({ response: reply, body: older });
+      }
+      const told = reply.ok()
+        ? (JSON.parse(text) as { after: number; changes: { position: number }[] })
+        : undefined;
+      if (told && fate < 0.35 && told.changes.length) {
+        // What it says is right as far as it goes, but its beginning is missing.
+        count(tally, "a gap in the changes");
+        const [missing, ...changes] = told.changes;
+        return route.fulfill({
+          response: reply,
+          body: JSON.stringify({ ...told, after: missing!.position, changes }),
+        });
+      }
+      if (reply.ok()) last[workspace.membership_id] = text;
+      await wait(ms);
+      return route.fulfill({ response: reply, body: text });
+    }
+    if (kind === "list") {
+      if (fate < 0.15) {
+        count(tally, "a list lost");
+        return route.abort();
+      }
+      const { reply, text } = await fetched();
+      if (fate < 0.7) {
+        count(tally, "a late list");
+        await wait(ms * 2);
+      }
+      return route.fulfill({ response: reply, body: text });
+    }
+    // Something the person changed.
+    if (fate < 0.12) {
+      count(tally, "a request lost");
+      await delay(250);
+      return route.abort();
+    }
+    if (fate < 0.24) {
+      await fetched();
+      count(tally, "a reply lost");
+      return route.abort();
+    }
+    if (fate < 0.34) {
+      await fetched();
+      count(tally, "saved, but answered with an error");
+      return route.fulfill({ status: 503, json: { error: "unavailable" } });
+    }
+    if (fate < 0.46) {
+      await fetched();
+      count(tally, "a request repeated");
+    } else await wait(ms);
+    const { reply, text } = await fetched();
+    await wait(ms);
+    return route.fulfill({ response: reply, body: text });
+  }
+  await page.route(/\/blocks(\/changes|\/add|\/edit|\/remove)?$|\/layout$/, async (route) => {
+    const { pathname } = new URL(route.request().url());
+    const kind = pathname.endsWith("/changes")
+      ? "feed"
+      : pathname.endsWith("/blocks")
+        ? "list"
+        : "change";
+    // The page gave the request up meanwhile, or the instance is away.
+    await pass(route, kind).catch(() => route.abort().catch(() => {}));
+  });
+  return {
+    calm() {
+      calm = true;
+      for (const done of waiting) done();
+    },
+  };
+}
+
+export const readAll = async (place: Place) =>
+  JSON.parse(
+    await expect(await place.send("blocks", { workspace: place.context, seen: [] }), 200),
+  ) as { position: number; blocks: Block[]; layout: Layout };
+
+/** The rail that a list and a layout make, said here once more and not taken from the app. */
+export function expectedRail({
+  blocks,
+  layout,
+}: {
+  blocks: Block[];
+  layout: Pick<Layout, "entries">;
+}) {
+  type Entry =
+    | { block: string }
+    | { folder: { folder_id: string; name: string; blocks: string[] } };
+  const left = blocks.map((b) => b.block_id);
+  const take = (id: string) => {
+    const at = left.indexOf(id);
+    if (at >= 0) left.splice(at, 1);
+    return at >= 0;
+  };
+  const rail: { id: string; name: string; inside?: string[] }[] = [];
+  const nameOf = (id: string) => blocks.find((b) => b.block_id === id)!.name;
+  for (const entry of layout.entries as Entry[])
+    if ("block" in entry) {
+      if (take(entry.block)) rail.push({ id: entry.block, name: nameOf(entry.block) });
+    } else {
+      const { folder_id: id, name, blocks: all } = entry.folder;
+      const inside = all.filter(take);
+      if (inside.length) rail.push({ id, name, inside });
+    }
+  rail.push(...left.map((id) => ({ id, name: nameOf(id) })));
+  return rail;
+}
+
+export type Run = { seed: number; event: Event; tally: Tally; ms: number };
+
+/** The people and their browsers. They stay for all runs, and each has a workspace of its own. */
+export async function converging(database: Postgres, browser: Browser) {
+  const seeded = await seedTeam(database, "converge");
+  const { instance_id } = seeded;
+  let { running } = seeded;
+  const { url, port } = running;
+  const origin = await webOrigin("127.0.0.1", url);
+  const holdsLink = invitee(url, instance_id);
+  const accounts = {
+    alex: await signIn(url, instance_id, "alex"),
+    dev: await signIn(url, instance_id, "dev"),
+    cam: await signIn(url, instance_id, "cam"),
+  };
+  const contexts = {} as Record<Who, BrowserContext>;
+  const devices = {} as Record<Who, Device>;
+  for (const who of everyone) {
+    const { username, viewport } = people[who];
+    const { page, context } = await visit(browser, origin, "North", username, viewport);
+    contexts[who] = context;
+    devices[who] = await deviceOf(context, origin);
+    await page.close();
+  }
+  function workspace(name: string, members: Partial<Record<keyof typeof accounts, string>>) {
+    const roles = Object.entries(members)
+      .map(([person, role]) => `('${person}','${role}')`)
+      .join(",");
+    database.sql(`WITH w AS (INSERT INTO workspaces (name, created_by, creation_id, first_setup)
+        SELECT '${name}', id, gen_random_uuid()::text, false FROM accounts WHERE username='alex' RETURNING id)
+      INSERT INTO memberships (workspace_id, account_id, role)
+      SELECT w.id, a.id, r.role FROM w, accounts a JOIN (VALUES ${roles}) AS r(person, role)
+        ON r.person = a.username`);
+  }
+
+  async function run(
+    seed: number,
+    {
+      event = events[seed % events.length]!,
+      rounds = 5,
+    }: {
+      event?: Event;
+      rounds?: number;
+    } = {},
+  ): Promise<Run> {
+    const started = performance.now();
+    const chance = random(seed);
+    const tally: Tally = {};
+    const here = `Run ${String(seed)}`;
+    const other = `Beside ${String(seed)}`;
+    const label = `seed ${String(seed)} (${event})`;
+    workspace(here, { alex: "owner", dev: "admin", cam: "editor" });
+    workspace(other, { alex: "owner", dev: "admin" });
+    const owner = await accounts.alex.enter(here);
+    const { workspace_id } = owner.context;
+    for (let i = 1; i <= 5; i++)
+      await added(
+        await add(owner, {
+          ...crm,
+          name: `B${String(i)}`,
+          destination: `https://b${String(i)}.example/`,
+        }),
+      );
+    const secret = `Secret ${String(seed)}`;
+    await added(await add(await accounts.alex.enter(other), { ...crm, name: secret }));
+    const address = `${origin}/instances/${instance_id}/workspaces/${workspace_id}`;
+    let made = 0;
+    const wanted: Wanted[] = [];
+    const folders: { who: Who; name: string }[] = [];
+    /** Nothing in a page may fail without the page knowing. */
+    const crashes: string[] = [];
+
+    /** Someone removed the block, or the page went elsewhere, under a person's hands. */
+    function gaveUp(error: unknown) {
+      if (!(error instanceof Error) || error.name !== "TimeoutError") throw error;
+      count(tally, "acts given up");
+    }
+
+    async function client(who: Who) {
+      const mine = random(seed * 31 + everyone.indexOf(who));
+      const page = await contexts[who].newPage();
+      page.setDefaultTimeout(2500);
+      const bodies: Promise<string>[] = [];
+      page.on("response", (response) => {
+        if (new URL(response.url()).pathname.startsWith("/api/"))
+          bodies.push(response.text().catch(() => ""));
+      });
+      const net = await network(page, random(seed * 131 + everyone.indexOf(who)), tally);
+      page.on("pageerror", (error) => crashes.push(`${who}: ${error.stack ?? error.message}`));
+      await page.addInitScript(watch);
+      await page.goto(address);
+      const past: Watched[] = [];
+      let mayEnd = false;
+      const button = (name: string | RegExp) =>
+        page.getByRole("button", { name, exact: typeof name === "string" });
+      const watched = () =>
+        page.evaluate(() => (globalThis as unknown as { watched: () => Watched }).watched());
+      const form = page.getByRole("dialog", { name: "Edit block" });
+      const name = page.getByLabel("Name", { exact: true });
+      const now = () => page.evaluate(look);
+      const drawer = async () => {
+        if (who === "phone" && (await button("Open navigation").isVisible()))
+          await button("Open navigation").tap();
+      };
+      const tile = (id: string) => page.locator(`nav [data-drag="${id}"]:visible`);
+      const anyBlock = async () => {
+        await drawer();
+        const { blocks } = await now();
+        const ids = Object.keys(blocks).toSorted();
+        return ids.length ? mine.pick(ids) : undefined;
+      };
+      async function show(id: string) {
+        await drawer();
+        await tile(id).press("Enter");
+        await page
+          .locator(`nav [data-drag="${id}"][aria-current="page"]`)
+          .first()
+          .waitFor({ state: "attached" });
+      }
+      /** Fill in another name, and return what sends it. */
+      async function rename(id: string) {
+        await show(id);
+        await button("Edit").press("Enter");
+        await form.waitFor();
+        const next = `N${String(++made)}`;
+        // In one go, because the field follows what others save until someone types there.
+        const saw = await name.evaluate((input: HTMLInputElement, next) => {
+          const before = input.value;
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+            input,
+            next,
+          );
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          return before;
+        }, next);
+        return async () => {
+          wanted.push({ who, block_id: id, name: next, saw });
+          await form.getByRole("button", { name: "Save", exact: true }).press("Enter");
+          count(tally, "names saved");
+        };
+      }
+      async function choose(id: string, ...items: string[]) {
+        await tile(id).focus();
+        await tile(id).press("Shift+F10");
+        for (const one of items) {
+          await delay(100);
+          await page.getByRole("menuitem", { name: one, exact: true }).last().press("Enter");
+        }
+      }
+      const manages = () => who !== "cam";
+      const acts: Record<string, () => Promise<void>> = {
+        rename: async () => {
+          const id = await anyBlock();
+          if (id) await (await rename(id))();
+        },
+        "rename twice": async () => {
+          const id = await anyBlock();
+          if (!id) return;
+          await (
+            await rename(id)
+          )();
+          await page.keyboard.press("Escape");
+          await form.waitFor({ state: "hidden" });
+          await delay(100);
+          await (
+            await rename(id)
+          )();
+        },
+        add: async () => {
+          await drawer();
+          await button("Add a block").press("Enter");
+          const added = page.getByRole("dialog", { name: "Add a block" });
+          await added.waitFor();
+          const next = `A${String(++made)}`;
+          await added.getByLabel("Name", { exact: true }).fill(next);
+          await added.getByLabel("Address").fill(`https://${next.toLowerCase()}.example/`);
+          await added.getByRole("button", { name: "Add block" }).press("Enter");
+          count(tally, "blocks added");
+        },
+        remove: async () => {
+          const id = await anyBlock();
+          if (!id) return;
+          await show(id);
+          await remove(id);
+        },
+        move: async () => {
+          const id = await anyBlock();
+          if (id) await choose(id, "Move to", mine.pick(["Move to the top", "Move to the bottom"]));
+          count(tally, "blocks moved");
+        },
+        group: async () => {
+          const id = await anyBlock();
+          if (!id) return;
+          await choose(id, "Move to", "Create a folder");
+          const folder = page.getByRole("button", { name: "New folder, close folder" }).first();
+          await folder.focus();
+          await folder.press("Shift+F10");
+          await delay(100);
+          await page.getByRole("menuitem", { name: "Folder settings" }).press("Enter");
+          const name = `Folder of ${people[who].username} ${String(++made)}`;
+          await page.getByLabel("Folder name").fill(name);
+          folders.push({ who, name });
+          await page.getByLabel("Folder name").press("Enter");
+          count(tally, "folders made");
+        },
+      };
+      /** Blocks this person removed, and with each whatever they still wanted for it. */
+      const dropped = new Set<string>();
+      async function remove(id: string) {
+        dropped.add(id);
+        await button("Remove").press("Enter");
+        const asks = page.getByRole("alertdialog");
+        await asks.getByRole("button", { name: "Remove" }).press("Enter");
+        count(tally, "blocks removed");
+      }
+      const self = {
+        ...{
+          who,
+          page,
+          net,
+          now,
+          show,
+          rename,
+          remove,
+          tile,
+          drawer,
+          button,
+          bodies,
+          watched,
+          past,
+          dropped,
+        },
+        isOver: () => mayEnd,
+        /** From now on this client's access may have ended. */
+        over: () => (mayEnd = true),
+        async act() {
+          const usual =
+            who === "phone"
+              ? ["rename", "rename twice", "add"]
+              : ["rename", "rename", "rename twice", "add", "remove", "move", "move", "group"];
+          const what = manages() ? mine.pick(usual) : mine.pick(["move", "move", "group"]);
+          try {
+            await acts[what]!();
+          } catch (error) {
+            gaveUp(error);
+          }
+          await delay(mine.upTo(150));
+          await self.leave();
+        },
+        /** Close whatever is open. Only a removal under way stays until there is an answer. */
+        async leave() {
+          for (let i = 0; i < 80; i++) {
+            if (
+              !(await page.locator('[role="dialog"], [role="alertdialog"], [role="menu"]').count())
+            )
+              return;
+            await page.keyboard.press("Escape");
+            await delay(50);
+          }
+        },
+        async reload(cold: boolean) {
+          past.push(await watched());
+          if (cold) await devices[who].clear();
+          await page.reload();
+          await page
+            .getByRole("navigation", { name: "Workspace navigation" })
+            .first()
+            .waitFor({ state: "attached", timeout: 8000 });
+        },
+        async elsewhere() {
+          const switcher = page.getByRole("button", { name: /, Switch workspace$/ }).first();
+          const go = async (to: string) => {
+            // They came while the instance was away, which only says so and offers this.
+            const again = button("Retry");
+            for (let i = 0; i < 40 && !(await switcher.isVisible()); i++) {
+              if (await again.isVisible()) await again.press("Enter").catch(gaveUp);
+              await delay(200);
+            }
+            await switcher.press("Enter");
+            await delay(100);
+            await page.getByRole("menuitem", { name: new RegExp(`^${to} `) }).press("Enter");
+            await page
+              .getByRole("button", { name: `${to}, Switch workspace` })
+              .first()
+              .waitFor();
+          };
+          await go(other);
+          await delay(mine.upTo(400));
+          await go(here);
+        },
+      };
+      return self;
+    }
+    type Client = Awaited<ReturnType<typeof client>>;
+    const clients = Object.fromEntries(
+      await Promise.all(everyone.map(async (who) => [who, await client(who)] as const)),
+    ) as Record<Who, Client>;
+    for (const { tile } of Object.values(clients).filter((c) => c.who !== "phone"))
+      await tile((await readAll(owner)).blocks[0]!.block_id).waitFor({ timeout: 10000 });
+
+    /** Two of them have the same block open and save another name at the same moment. */
+    async function contest(one: Client, two: Client, id: string) {
+      const forms = [one, two].map((c) => c.rename(id));
+      await Promise.allSettled(forms);
+      await Promise.all(forms.map((form) => form.then((save) => save()).catch(gaveUp)));
+      count(tally, "two names at once");
+      await Promise.all([one, two].map((c) => c.leave()));
+    }
+    let restored = false;
+    /** Where someone's access ended, and what they had asked for by then. */
+    let ended = { at: Infinity, wanted: [] as Wanted[] };
+    const endAccess = (...gone: Client[]) => {
+      const at = database.sql(`SELECT sync_position FROM workspaces WHERE id='${workspace_id}'`);
+      ended = { at: Number(at), wanted: wanted.filter((w) => gone.some((c) => c.who === w.who)) };
+    };
+    const table = `kept_${String(seed)}`;
+    if (event === "restored history") {
+      database.sql(`CREATE TABLE ${table}_blocks AS SELECT * FROM blocks WHERE workspace_id='${workspace_id}';
+        CREATE TABLE ${table}_changes AS SELECT * FROM changes WHERE workspace_id='${workspace_id}';
+        CREATE TABLE ${table}_layouts AS SELECT l.* FROM layouts l JOIN memberships m ON m.id=l.membership_id
+          WHERE m.workspace_id='${workspace_id}';
+        CREATE TABLE ${table}_at AS SELECT sync_position FROM workspaces WHERE id='${workspace_id}'`);
+    }
+    const { desk, phone, dev, cam } = clients;
+    /** Without a way back in this run. */
+    const isGone = (c: Client) => event === "transfer and departure" && c.isOver();
+    const happen: Record<Event, () => Promise<unknown>> = {
+      restart: async () => {
+        if (chance.next() < 0.5) running.kill();
+        else await running.stop();
+        await delay(300 + chance.upTo(900));
+        running = await launch(database, port);
+      },
+      "restored history": async () => {
+        await delay(200);
+        database.sql(`SET session_replication_role=replica; BEGIN;
+          SELECT FROM workspaces WHERE id='${workspace_id}' FOR UPDATE;
+          DELETE FROM blocks WHERE workspace_id='${workspace_id}';
+          DELETE FROM changes WHERE workspace_id='${workspace_id}';
+          DELETE FROM layouts WHERE membership_id IN (SELECT id FROM memberships WHERE workspace_id='${workspace_id}');
+          INSERT INTO blocks SELECT * FROM ${table}_blocks;
+          INSERT INTO changes SELECT * FROM ${table}_changes;
+          INSERT INTO layouts SELECT * FROM ${table}_layouts;
+          UPDATE workspaces SET sync_position=(SELECT sync_position FROM ${table}_at) WHERE id='${workspace_id}';
+          COMMIT`);
+        restored = true;
+      },
+      "revoked and back": async () => {
+        const id = Object.keys((await dev.now()).blocks).toSorted()[0];
+        const save = id ? await dev.rename(id).catch(gaveUp) : undefined;
+        const members = JSON.parse(await expect(await owner.list(), 200)) as Parameters<
+          typeof owner.remove
+        >[0][];
+        const saving = save?.().catch(gaveUp);
+        await delay(chance.upTo(60));
+        dev.over();
+        await expect(await owner.remove(members.find((m) => m.username === "dev")!), 204);
+        endAccess(dev);
+        await saving;
+        await dev.page
+          .getByRole("heading", { name: "Your access to this workspace ended" })
+          .waitFor({ timeout: 12000 });
+        const { secret } = await inviter(owner).link("admin");
+        await expect(await holdsLink.accept(secret, accounts.dev), 200);
+        // The page looks for other workspaces now and then, and when someone looks at it.
+        await setVisible(dev.page, false);
+        await setVisible(dev.page, true);
+        await dev.page.evaluate(() => window.dispatchEvent(new Event("focus")));
+        await dev.button(new RegExp(`^Open ${here}`)).waitFor({ timeout: 8000 });
+        await dev.button(new RegExp(`^Open ${here}`)).press("Enter");
+        await dev.page
+          .getByRole("navigation", { name: "Workspace navigation" })
+          .first()
+          .waitFor({ state: "attached", timeout: 8000 });
+      },
+      "transfer and departure": async () => {
+        const id = Object.keys((await desk.now()).blocks).toSorted()[0];
+        const save = id ? await desk.rename(id).catch(gaveUp) : undefined;
+        const members = JSON.parse(await expect(await owner.list(), 200)) as Parameters<
+          typeof owner.remove
+        >[0][];
+        const mine = holder(owner);
+        await expect(await mine.transfer(members.find((m) => m.username === "dev")!), 204);
+        const saving = save?.().catch(gaveUp);
+        await delay(chance.upTo(60));
+        for (const one of [desk, phone]) one.over();
+        await expect(await mine.leave(), 204);
+        endAccess(desk, phone);
+        await saving;
+      },
+      "switch while saving": async () => {
+        const id = Object.keys((await desk.now()).blocks).toSorted()[0];
+        if (id)
+          await desk
+            .rename(id)
+            .then((save) => save())
+            .catch(gaveUp);
+        await desk.leave();
+        await desk.elsewhere();
+      },
+      sleep: async () => {
+        for (const one of [phone, cam]) await setVisible(one.page, false);
+        await delay(1500);
+        for (const one of [phone, cam]) await setVisible(one.page, true);
+      },
+      "cold start": () => Promise.all([dev.reload(true), cam.reload(true)]),
+      "warm start": async () => {
+        await setVisible(dev.page, false);
+        await delay(200);
+        await Promise.all([dev.reload(false), cam.reload(false)]);
+      },
+      "removed twice": async () => {
+        const id = (await readAll(owner)).blocks[0]?.block_id;
+        if (!id) return;
+        const save = dev.rename(id);
+        const shown = [desk, phone].map((c) => c.show(id));
+        await Promise.allSettled([save, ...shown]);
+        await Promise.all([
+          save.then((send) => send()).catch(gaveUp),
+          ...[desk, phone].map((c, i) => shown[i]!.then(() => c.remove(id)).catch(gaveUp)),
+        ]);
+        await Promise.all([desk, phone, dev].map((c) => c.leave()));
+      },
+    };
+
+    const first = (await readAll(owner)).blocks[1]!.block_id;
+    await contest(desk, dev, first);
+    const busy: Record<Event, Who[]> = {
+      restart: [],
+      "restored history": [],
+      "revoked and back": ["dev"],
+      "transfer and departure": ["desk", "phone"],
+      "switch while saving": ["desk"],
+      sleep: ["phone", "cam"],
+      "cold start": ["dev", "cam"],
+      "warm start": ["dev", "cam"],
+      "removed twice": ["desk", "phone", "dev"],
+    };
+    // And something smaller before or after it. Whoever left has nothing to do after it.
+    const middle = rounds >> 1;
+    const more = chance.pick(smaller.filter((one) => one !== event));
+    const plan: Partial<Record<number, Event>> = {
+      [event === "transfer and departure" || chance.next() < 0.5 ? middle - 1 : middle + 1]: more,
+      [middle]: event,
+    };
+    for (let round = 0; round < rounds; round++) {
+      const what = plan[round];
+      const able = Object.values(clients).filter(
+        (c) => !(what && busy[what].includes(c.who)) && !isGone(c),
+      );
+      await Promise.all([
+        ...able.map((c) => c.act()),
+        ...(what ? [happen[what]().then(() => count(tally, what))] : []),
+      ]);
+    }
+
+    // Now nothing is in the way any more.
+    for (const { net } of Object.values(clients)) net.calm();
+    const problems: string[] = [];
+    /** Poll until it is so. What it still says when the time is over is the failure. */
+    async function until(what: string, within: number, check: () => Promise<string>) {
+      for (let waited = 0; ; waited += 50) {
+        const left = await check();
+        if (!left) return true;
+        if (waited >= within) {
+          problems.push(`${what}: ${left}`);
+          return false;
+        }
+        await delay(50);
+      }
+    }
+    await Promise.all(
+      Object.values(clients).map((c) =>
+        isGone(c)
+          ? until(`${c.who} still has access`, 12000, async () =>
+              (await c.now()).ended ? "" : "open",
+            )
+          : until(`${c.who} is not settled`, 20000, () => c.page.evaluate(tidy)),
+      ),
+    );
+
+    const compare = async (c: Client) => {
+      const place = await accounts[people[c.who].username].enter(here);
+      await until(`${c.who} differs`, 10000, async () => {
+        // The last request may have been lost only after they looked, and the page says so.
+        const open = await c.page.evaluate(tidy);
+        if (open) return `it still has ${open}`;
+        await c.drawer();
+        const fresh = await readAll(place);
+        const seen = await c.now();
+        const rail = expectedRail(fresh);
+        const difference = (what: string, a: unknown, b: unknown) =>
+          JSON.stringify(a) === JSON.stringify(b)
+            ? ""
+            : `${what} is ${JSON.stringify(a)} and not ${JSON.stringify(b)}. `;
+        const folded = rail.map(({ inside, ...rest }, i) =>
+          !inside
+            ? rest
+            : seen.rail[i]?.count === undefined
+              ? { ...rest, inside }
+              : { ...rest, count: inside.length },
+        );
+        const names = new Set([
+          "Home",
+          "Help",
+          "Get started",
+          "New tab",
+          "Unavailable block",
+          ...fresh.blocks.map((b) => b.name),
+        ]);
+        const at = seen.page && fresh.blocks.find((b) => b.name === seen.page!.name);
+        return (
+          difference("the rail", seen.rail, folded) +
+          (seen.tabs.every((t) => names.has(t))
+            ? ""
+            : `a tab is one of ${seen.tabs.join(", ")}. `) +
+          (seen.page ? difference("the page", seen.page.destination, at?.destination) : "")
+        );
+      });
+      // Search and Home say the same as the list.
+      if (c.who !== "phone") {
+        await c.leave();
+        await c.page.keyboard.press("Control+k");
+        await c.page.getByRole("combobox").waitFor();
+        await until(`${c.who} finds something else`, 3000, async () => {
+          const found = await c.page.evaluate(() =>
+            Array.from(document.querySelectorAll('[role="option"][id^="result-block-"]'), (o) =>
+              [
+                o.id.replace("result-block-", ""),
+                o.querySelector(":scope > span:nth-of-type(2)")!.textContent,
+              ].join(" "),
+            ).toSorted(),
+          );
+          const { blocks } = await readAll(place);
+          const all = blocks.map((b) => `${b.block_id} ${b.name}`).toSorted();
+          return JSON.stringify(found) === JSON.stringify(all)
+            ? ""
+            : `${found.join()} and not ${all.join()}`;
+        });
+        await c.page.keyboard.press("Escape");
+      }
+      // What this device keeps may be a moment older, and is whole all the same.
+      await setVisible(c.page, false);
+      await until(`${c.who} keeps something else`, 5000, async () => {
+        const kept = (await devices[c.who].found()).find(
+          ({ key }) => key[2] === workspace_id,
+        )?.list;
+        if (!kept) return "nothing";
+        const { layout } = await readAll(place);
+        const changes = JSON.parse(
+          database.sql(`SELECT coalesce(json_agg(json_strip_nulls(json_build_object('position', position,
+              'mark', mark, 'removed', removed, 'block', block)) ORDER BY position), '[]')
+            FROM changes WHERE workspace_id='${workspace_id}' AND position <= ${String(kept.position)}`),
+        ) as (Change & { mark: string })[];
+        // What someone did to their own rail takes a position too, and changes no block.
+        let then: Block[] = [];
+        for (const change of changes)
+          if ("removed" in change) then = then.filter((b) => b.block_id !== change.removed);
+          else if (change.block) {
+            const at = then.findIndex((b) => b.block_id === change.block.block_id);
+            then = at < 0 ? [...then, change.block] : then.with(at, change.block);
+          }
+        const plain = (blocks: Block[]) =>
+          JSON.stringify(blocks.map((b) => [b.block_id, b.version, b.name, b.destination]));
+        return changes.at(-1)?.mark === kept.mark &&
+          plain(then) === plain(kept.blocks) &&
+          (layout.version > kept.position || isDeepStrictEqual(layout, kept.layout))
+          ? ""
+          : `position ${String(kept.position)}`;
+      });
+    };
+    await Promise.all(
+      Object.values(clients)
+        .filter((c) => !isGone(c))
+        .map(compare),
+    );
+
+    // What the instance recorded, against what each person saw and asked for.
+    const history = JSON.parse(
+      database.sql(`SELECT coalesce(json_agg(json_build_object('position', position,
+          'id', block->>'block_id', 'name', block->>'name') ORDER BY position), '[]')
+        FROM changes WHERE workspace_id='${workspace_id}' AND block IS NOT NULL`),
+    ) as { position: number; id: string; name: string }[];
+    const names: Record<string, string[]> = {};
+    for (const { position, id, name } of history) {
+      const all = (names[id] ??= []);
+      const before = all.at(-1);
+      if (before === name) continue;
+      if (all.includes(name)) problems.push(`${name} was saved twice`);
+      all.push(name);
+      const by = wanted.find((w) => w.name === name);
+      if (by && position > ended.at && ended.wanted.includes(by))
+        problems.push(`${name} was saved after its author's access ended`);
+      if (!by || before === undefined) continue;
+      // What was there when they made an earlier edit is no news either, which only a
+      // restored history brings back.
+      const own = wanted.filter((w) => w.who === by.who && w.block_id === id);
+      if (!own.some((w) => w.saw === before || w.name === before))
+        problems.push(`${by.who} replaced ${before} by ${name}, and never saw it`);
+    }
+
+    for (const c of Object.values(clients)) {
+      const all = [...c.past, await c.watched()];
+      const told = new Set(all.flatMap((w) => w.told));
+      const own = new Set(wanted.filter((w) => w.who === c.who).map((w) => w.name));
+      // Nothing goes back to an older name, whatever the network did. A restored history does.
+      if (!restored)
+        for (const [id, order] of Object.entries(names)) {
+          let at = -1;
+          for (const name of all.flatMap((w) => w.shown[id] ?? [])) {
+            const next = order.indexOf(name);
+            if (next < 0 || own.has(name)) continue;
+            if (next < at) problems.push(`${c.who} went back from ${order[at]!} to ${name}`);
+            at = Math.max(at, next);
+          }
+        }
+      // Whatever was not saved, its author was told.
+      if (!c.isOver() && !restored && c.past.length === 0)
+        for (const id of new Set(wanted.filter((w) => w.who === c.who).map((w) => w.block_id))) {
+          const last = wanted.findLast((w) => w.who === c.who && w.block_id === id)!;
+          // The notice calls the block what it is called now, or what they called it.
+          const own = wanted.filter((w) => w.who === c.who && w.block_id === id);
+          const labels = [...(names[id] ?? []), ...own.map((w) => w.name)];
+          if (!names[id]?.includes(last.name) && !c.dropped.has(id)) {
+            count(tally, "names refused");
+            if (!labels.some((n) => told.has(n)))
+              problems.push(`${c.who} was not told that ${last.name} was not saved`);
+          }
+        }
+      const text = (await Promise.all(c.bodies)).join("\n");
+      const account = people[c.who].username;
+      for (const { who, name } of folders)
+        if (people[who].username !== account && text.includes(name))
+          problems.push(`${c.who} was told of a folder of ${who}`);
+      if (account === "cam" && text.includes(secret)) problems.push(`Cam was told of ${other}`);
+    }
+    problems.push(...crashes);
+    if (problems.length)
+      for (const c of Object.values(clients))
+        await capture(c.page, `converge-${String(seed)}-${c.who}`).catch(() => {});
+    for (const { page } of Object.values(clients)) await page.close();
+    assert(!problems.length, `${label}:\n${problems.join("\n")}\n${JSON.stringify(tally)}`);
+    return { seed, event, tally, ms: Math.round(performance.now() - started) };
+  }
+  return { run, stop: () => running.stop() };
+}
+
+const faults = [
+  ...["changes lost", "changes repeated", "a gap in the changes", "a list lost", "a late list"],
+  ...["a request lost", "a request repeated", "a reply lost", "saved, but answered with an error"],
+];
+
+/** An instance that saves an edit whatever happened to the block since. */
+const careless = `CREATE OR REPLACE FUNCTION edit_conflicts(saved blocks, seen_version bigint, fields jsonb)
+  RETURNS boolean LANGUAGE sql STABLE AS 'SELECT false'`;
+
+/**
+ * Each event once, on two instances to take half the time. `SNOWBLOCKS_SEEDS=100-200` runs
+ * the seeds from 100 to 199 instead, one after another on each.
+ */
+export async function browserConverge(databases: Postgres[], browser: Browser, proves = true) {
+  const chosen = process.env["SNOWBLOCKS_SEEDS"];
+  const [from = 0, to = events.length] = chosen?.split("-").map(Number) ?? [];
+  const waiting = Array.from({ length: to - from }, (_, i) => from + i);
+  const failed: string[] = [];
+  const total: Tally = {};
+  async function next(database: Postgres, proving: boolean) {
+    const { run, stop } = await converging(database, browser);
+    for (let seed = waiting.shift(); seed !== undefined; seed = waiting.shift())
+      try {
+        const report = await run(seed);
+        console.log(JSON.stringify(report));
+        for (const [what, n] of Object.entries(report.tally)) total[what] = (total[what] ?? 0) + n;
+      } catch (error) {
+        failed.push(error instanceof Error ? (error.stack ?? error.message) : String(error));
+        console.log(failed.at(-1));
+      }
+    if (proving) {
+      database.sql(careless);
+      await assert.rejects(run(to, { event: "sleep", rounds: 3 }), ({ message }: Error) => {
+        console.log(JSON.stringify({ careless: message.split("\n") }));
+        return /replaced .* and never saw it/.test(message);
+      });
+    }
+    await stop();
+  }
+  await Promise.all(databases.map((database, i) => next(database, i === 0 && proves && !chosen)));
+  assert(!failed.length, `Failed: ${String(failed.length)}`);
+  if (!chosen)
+    for (const what of [...events, ...faults]) assert(total[what], `There was never ${what}`);
+}

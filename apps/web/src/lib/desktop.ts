@@ -53,8 +53,12 @@ export function desktopPlatform() {
 /** Asks one instance and never another, whatever the page shows by the time it answers. */
 export function createDesktopClient(
   { id, address }: Connection,
-  /** The host does not have this connection any more. */
-  gone: () => void,
+  heard: {
+    /** The host does not have this connection any more. */
+    gone: () => void;
+    /** Another installation answers at its address, and was asked for nothing else. */
+    replaced: () => void;
+  },
 ): SnowblocksApiClient {
   return createClientWith(address, async (request) => {
     request.signal.throwIfAborted();
@@ -70,7 +74,8 @@ export function createDesktopClient(
       body,
     });
     asked.catch((error) => {
-      if (error === "moved") gone();
+      if (error === "moved") heard.gone();
+      if (error === "replaced") heard.replaced();
     });
     const reply = await Promise.race([asked, interrupted]);
     const headers = new Headers();

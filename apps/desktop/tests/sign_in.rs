@@ -375,8 +375,8 @@ impl Desk {
         let body: Value = serde_json::from_str(&reply.body).expect("JSON");
         body["status"].as_str().expect("status").to_owned()
     }
-    /// Private operations fail here in a way that can be tried again.
-    async fn sends_nothing_private(&self) {
+    /// Private operations fail here, and the page learns why.
+    async fn sends_nothing_private(&self, why: HostError) {
         let before = self.instance.paths().len();
         for path in ["/api/sessions", "/api/workspaces"] {
             let body = Some("{}".into());
@@ -384,7 +384,7 @@ impl Desk {
                 .host
                 .request(&self.connection, "POST", path, body)
                 .await;
-            assert_eq!(reply.err(), Some(HostError::Unavailable), "{path}");
+            assert_eq!(reply.err(), Some(why), "{path}");
         }
         let seen = self.instance.paths().split_off(before);
         assert!(seen.iter().all(|path| path == "/api/readiness"), "{seen:?}");
@@ -650,7 +650,14 @@ async fn a_new_installation_at_the_same_address_receives_no_credential() {
     OTHER.clone_into(&mut desk.instance.id.lock().expect("id"));
     let before = desk.instance.credentials_sent();
     assert_eq!(desk.status(&desk.host).await, "claimed");
-    desk.sends_nothing_private().await;
+    desk.sends_nothing_private(HostError::Replaced).await;
+    // One that is starting, or does not give a real ID, may still be the right one.
+    *desk.instance.stalled.lock().expect("stalled") = true;
+    desk.sends_nothing_private(HostError::Unavailable).await;
+    *desk.instance.stalled.lock().expect("stalled") = false;
+    "someone".clone_into(&mut desk.instance.id.lock().expect("id"));
+    desk.sends_nothing_private(HostError::Unavailable).await;
+    OTHER.clone_into(&mut desk.instance.id.lock().expect("id"));
     assert_eq!(desk.instance.credentials_sent(), before);
     assert!(matches!(
         desk.host.begin_sign_in(&desk.connection).await,
@@ -837,7 +844,7 @@ async fn an_instance_that_cannot_say_who_it_is_gets_nothing_and_ends_nothing() {
     *desk.instance.stalled.lock().expect("stalled") = true;
     let before = desk.instance.credentials_sent();
     assert_eq!(desk.status(&desk.host).await, "needs_attention");
-    desk.sends_nothing_private().await;
+    desk.sends_nothing_private(HostError::Unavailable).await;
     assert_eq!(desk.instance.credentials_sent(), before);
     *desk.instance.stalled.lock().expect("stalled") = false;
     assert_eq!(desk.statuses().await, ["signed_in", "signed_in"]);
@@ -853,7 +860,9 @@ async fn an_instance_that_cannot_say_who_it_is_gets_nothing_and_ends_nothing() {
         dir: desk.dir.join("relaunched"),
     };
     desk.lock_vault();
-    relaunched.sends_nothing_private().await;
+    relaunched
+        .sends_nothing_private(HostError::Unavailable)
+        .await;
 }
 
 #[tokio::test]
@@ -1312,7 +1321,7 @@ async fn a_new_installation_at_an_old_address_starts_as_another_connection() {
     // Connecting to a familiar address again is no consent.
     let same = connected(desk.host.connect(&desk.address, None).await);
     assert_eq!(same.id, desk.connection);
-    desk.sends_nothing_private().await;
+    desk.sends_nothing_private(HostError::Replaced).await;
 
     let next = desk
         .host

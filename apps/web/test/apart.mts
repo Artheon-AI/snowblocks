@@ -1,0 +1,450 @@
+import assert from "node:assert/strict";
+import { setTimeout as delay } from "node:timers/promises";
+
+import type { Browser, Page } from "playwright";
+
+import { edit } from "./block-edits.mts";
+import { add, added, crm, visit, type Block, type Place } from "./blocks.mts";
+import { expectedRail, look, readAll as read } from "./converge.mts";
+import { deviceOf } from "./device.mts";
+import { invitee, inviter } from "./invitations.mts";
+import { capture } from "./station.mts";
+import { launch, post, stopPreviews, webOrigin } from "./support.mts";
+import { expect, seedTeam, signIn } from "./team.mts";
+import type { Postgres } from "../../../scripts/postgres.ts";
+
+/**
+ * Two instances with people and businesses of the same names. Everyone works at once, and
+ * after each step every client shows what its own person may see and nothing else: in the
+ * rail, on the page, in the tabs, in Search and on Home, in what the instance answers when
+ * it is asked directly, and in whatever the browser received or kept.
+ *
+ * Whoever builds the next kind of block adds its views to `sees` and its requests to
+ * `asks`. The rest stays.
+ */
+const steps = [
+  "start",
+  "rename",
+  "own rail",
+  "switch",
+  "revoke",
+  "rejoin",
+  "another account",
+  "one instance away",
+] as const;
+export type Step = (typeof steps)[number];
+type Report = {
+  check: "apart";
+  outcome: "passed" | "failed";
+  step: Step;
+  reason?: string;
+  ms: number;
+};
+
+type Side = "here" | "there";
+const wide = { width: 1200, height: 768 };
+const small = { width: 430, height: 800 };
+/** Where the blocks of one business lead. No other one may ever learn of it. */
+const hostOf = (side: Side, business: string) => `${business.toLowerCase()}-${side}.example`;
+
+export async function apart(
+  here: Postgres,
+  there: Postgres,
+  browser: Browser,
+  /** Break something as a step starts, to prove that the journey notices. */
+  before: Partial<Record<Step, (here: Postgres) => void>> = {},
+): Promise<Report> {
+  const started = performance.now();
+  let step: Step = "start";
+  const pages: Page[] = [];
+  const servers: { stop: () => Promise<void> }[] = [];
+  try {
+    const sides = {} as Record<Side, Awaited<ReturnType<typeof side>>>;
+    async function side(name: Side, database: Postgres, hostname: string) {
+      const { running, instance_id } = await seedTeam(database, "apart-" + crypto.randomUUID());
+      servers.push(running);
+      const alex = await signIn(running.url, instance_id, "alex");
+      const blocks: Record<string, Block[]> = {};
+      const places: Record<string, Place> = {};
+      for (const business of ["North", "South"]) {
+        const place = (places[business] = await alex.enter(business));
+        blocks[business] = [];
+        for (const [i, one] of ["CRM", "Mail", "Docs"].entries()) {
+          const destination = `https://${hostOf(name, business)}/${String(i)}`;
+          blocks[business].push(
+            (await added(await add(place, { ...crm, name: one, destination }))).block,
+          );
+        }
+      }
+      const origin = await webOrigin(hostname, running.url);
+      return { name, database, running, instance_id, alex, blocks, places, origin };
+    }
+    sides.here = await side("here", here, "127.0.0.1");
+    // Another site for the browser, although it is the same computer.
+    sides.there = await side("there", there, "localhost");
+
+    /** A person at one instance, with everything their browser hears. */
+    async function client(
+      who: string,
+      username: string,
+      at: Side,
+      business: string,
+      viewport = wide,
+    ) {
+      const { instance_id, origin, places, running } = sides[at];
+      const address = (name: string) =>
+        `${origin}/instances/${instance_id}/workspaces/${places[name]!.context.workspace_id}`;
+      const heard: Promise<string>[] = [];
+      const listening = Object.create(browser, {
+        newContext: {
+          value: async (options: Parameters<Browser["newContext"]>[0]) => {
+            const context = await browser.newContext(options);
+            context.on("response", (r) => {
+              if (new URL(r.url()).pathname.startsWith("/api/"))
+                heard.push(
+                  r
+                    .text()
+                    .then((t) => t + JSON.stringify(r.headers()))
+                    .catch(() => ""),
+                );
+            });
+            return context;
+          },
+        },
+      }) as Browser;
+      const visitor = await visit(listening, address(business), business, username, viewport);
+      const { page, context, button } = visitor;
+      pages.push(page);
+      const self = {
+        ...visitor,
+        ...{ who, username, at, business, address, heard },
+        account: await signIn(running.url, instance_id, username),
+        device: await deviceOf(context, origin),
+        /** What must never have reached this browser. */
+        never: [] as string[],
+        tileOf: (id: string) => page.locator(`nav [data-drag="${id}"]:visible`),
+        async drawer() {
+          const open = button("Open navigation");
+          if (viewport === small && (await open.isVisible())) await open.tap();
+        },
+        async open(id: string) {
+          await self.drawer();
+          await self.tileOf(id).press("Enter");
+          await page.locator("#sheet p.font-mono").waitFor();
+        },
+        async enter(name: string) {
+          await page.getByRole("button", { name: /, Switch workspace$/ }).press("Enter");
+          await delay(100);
+          await page.getByRole("menuitem", { name: new RegExp(`^${name} `) }).press("Enter");
+          await page.getByRole("button", { name: `${name}, Switch workspace` }).waitFor();
+          self.business = name;
+        },
+      };
+      return self;
+    }
+    type Client = Awaited<ReturnType<typeof client>>;
+    const north = sides.here.places["North"]!;
+    const [desk, phone, cam, bea, away] = await Promise.all([
+      client("Alex", "alex", "here", "North"),
+      client("Alex’s phone", "alex", "here", "North", small),
+      client("Cam", "cam", "here", "North"),
+      client("Bea", "bea", "here", "South"),
+      client("Alex elsewhere", "alex", "there", "North"),
+    ]);
+    const everyone = [desk, phone, cam, bea, away];
+    const elsewhere = [hostOf("there", "North"), hostOf("there", "South"), sides.there.instance_id];
+    for (const one of [desk, phone, cam]) one.never.push(...elsewhere);
+    bea.never.push(...elsewhere, hostOf("here", "North"), north.context.workspace_id);
+    away.never.push(hostOf("here", "North"), hostOf("here", "South"), sides.here.instance_id);
+
+    /** Every view of the workspace this client has open agrees with a fresh read by its person. */
+    async function sees(c: Client) {
+      const place = await c.account.enter(c.business);
+      const fresh = await read(place);
+      const rail = expectedRail(fresh);
+      let shown = "";
+      const wanted = JSON.stringify(rail);
+      for (let waited = 0; shown !== wanted; waited += 25) {
+        assert(waited < 5000, `${c.who} sees ${shown} and not ${wanted}`);
+        await c.drawer();
+        const now = await c.page.evaluate(look);
+        // A closed folder says how many blocks it has.
+        shown = JSON.stringify(
+          now.rail.map(({ count, ...one }, i) =>
+            count === rail[i]?.inside?.length && count !== undefined
+              ? { ...one, inside: rail[i]!.inside }
+              : one,
+          ),
+        );
+        if (shown !== wanted) await delay(25);
+      }
+      const names = fresh.blocks.map((b) => b.name).toSorted();
+      const { page: open, tabs } = await c.page.evaluate(look);
+      const block = open && fresh.blocks.find((b) => b.destination === open.destination);
+      if (open) assert.equal(open.name, block?.name, `${c.who} has another page open`);
+      for (const tab of tabs) assert(["Home", ...names].includes(tab), `${c.who} has a tab ${tab}`);
+      if (c.phone) return;
+      const { button, page } = c;
+      await button("Home").press("Enter");
+      await page.getByRole("heading", { name: `Welcome back, ${c.username}` }).waitFor();
+      if (block) {
+        const recent = page.getByRole("region", { name: "Recently visited" }).getByRole("listitem");
+        const cards = await recent.allInnerTexts();
+        assert(cards.length > 0, `${c.who} has no recent places`);
+        for (const card of cards)
+          assert(
+            names.some((name) => card.includes(name)),
+            `${c.who} visited ${card}`,
+          );
+      }
+      await page.keyboard.press("Control+k");
+      await page.getByRole("combobox").waitFor();
+      const found = page.locator('[role="option"][id^="result-block-"] > span:nth-of-type(2)');
+      assert.deepEqual(
+        (await found.allInnerTexts()).toSorted(),
+        names,
+        `${c.who} finds something else`,
+      );
+      await page.keyboard.press("Escape");
+      await page.getByRole("combobox").waitFor({ state: "detached" });
+      if (block) await c.open(block.block_id);
+    }
+
+    /** What each instance answers this person about every business, whatever they send. */
+    async function asks(c: Client) {
+      const own = (await c.account.directory()).workspaces;
+      for (const { name: at, places, running } of Object.values(sides))
+        for (const { context } of Object.values(places)) {
+          const { workspace_id } = context;
+          const mine = c.at === at && own.find((w) => w.workspace_id === workspace_id);
+          const memberships = new Set([context.membership_id, ...own.map((w) => w.membership_id)]);
+          for (const membership_id of memberships) {
+            const actor = c.account.actor;
+            const workspace = { actor, workspace_id, membership_id };
+            const [allowed, denied] = [
+              mine && mine.membership_id === membership_id,
+              c.at === at ? 403 : 401,
+            ];
+            for (const [request, body] of [
+              ["blocks", { workspace, seen: [] }],
+              [
+                "blocks/changes",
+                { workspace, after: 0, seen: [{ position: 0, mark: workspace_id }], wait: false },
+              ],
+              ["open", workspace],
+            ] as const) {
+              const reply = await post(
+                running.url,
+                `workspaces/${workspace_id}/${request}`,
+                body,
+                c.account.cookie,
+              );
+              const text = await reply.text();
+              const what = `${c.who} asked for ${request}`;
+              if (allowed) assert.equal(reply.status, 200, what);
+              else {
+                assert.equal(reply.status, denied, `${what}, which is not theirs`);
+                assert.deepEqual(JSON.parse(text), {
+                  error: denied === 403 ? "forbidden" : "unauthorized",
+                });
+              }
+            }
+          }
+        }
+    }
+
+    /** Whatever arrived, is on the page or is kept in this browser. */
+    async function received(c: Client) {
+      const heard = await Promise.all(c.heard);
+      assert(c.heard.length > 3, "Nothing was recorded");
+      const all = {
+        "an answer": heard.join("\\n"),
+        "its page": await c.page.content(),
+        "its storage": await c.device.everything(),
+        "its tab": await c.page.evaluate(() => JSON.stringify(sessionStorage)),
+      };
+      for (const [where, text] of Object.entries(all))
+        for (const secret of c.never)
+          assert(!text.includes(secret), `${c.who} got ${secret} in ${where}`);
+    }
+    async function enter(next: Step) {
+      step = next;
+      before[step]?.(here);
+    }
+    const ended = new Set<Client>();
+    async function verify(...only: Client[]) {
+      const all = only.length ? only : everyone;
+      await Promise.all(all.filter((c) => !ended.has(c)).map(sees));
+      await Promise.all(all.map(asks));
+      await Promise.all(all.map(received));
+    }
+    const rename = async (at: Side, business: string, name: string) => {
+      const { places, blocks } = sides[at];
+      const { block } = await added(await edit(places[business]!, blocks[business]![0]!, { name }));
+      blocks[business]![0] = block;
+    };
+
+    await enter("start");
+    for (const c of everyone) await c.open(sides[c.at].blocks[c.business]![0]!.block_id);
+    await verify();
+
+    // The same block by name, in each of the four businesses. Only one of them changes.
+    await enter("rename");
+    await rename("here", "North", "Pipeline");
+    for (const c of [bea, away]) c.never.push("Pipeline");
+    await verify();
+
+    await enter("own rail");
+    await cam.tileOf(sides.here.blocks["North"]![1]!.block_id).press("Shift+F10");
+    for (const item of ["Move to", "Create a folder"]) {
+      await delay(100);
+      await cam.page.getByRole("menuitem", { name: item, exact: true }).last().press("Enter");
+    }
+    await cam.button("New folder, close folder").press("Shift+F10");
+    await delay(100);
+    await cam.page.getByRole("menuitem", { name: "Folder settings" }).press("Enter");
+    await cam.page.getByLabel("Folder name").fill("Quiet corner");
+    await cam.page.getByLabel("Folder name").press("Enter");
+    await cam.button("Quiet corner, close folder").waitFor();
+    for (const c of [desk, phone, bea, away]) c.never.push("Quiet corner", "New folder");
+    await verify();
+
+    // Alex goes to South and back while South changes. Bea learns of that, and Cam does not.
+    await enter("switch");
+    await desk.enter("South");
+    await rename("here", "South", "Ledger");
+    await desk.open(sides.here.blocks["South"]![0]!.block_id);
+    for (const c of [phone, cam, away]) c.never.push("Ledger");
+    await verify();
+    await desk.enter("North");
+    await verify(desk);
+
+    // Cam is removed from North with it open. Whatever happens there from now on is not theirs.
+    await enter("revoke");
+    const members = JSON.parse(await expect(await north.list(), 200)) as Parameters<
+      Place["remove"]
+    >[0][];
+    const old = await cam.account.enter("North");
+    await expect(await north.remove(members.find((m) => m.username === "cam")!), 204);
+    cam.never.push("After Cam");
+    await rename("here", "North", "After Cam");
+    await cam.heading("Your access to this workspace ended");
+    ended.add(cam);
+    const left = await cam.page.content();
+    for (const gone of ["Pipeline", "Quiet corner", hostOf("here", "North"), ">North<"])
+      assert(!left.includes(gone), `Cam's page still has ${gone}`);
+    for (const { key } of await cam.device.found())
+      assert.notEqual(key[2], north.context.workspace_id, "Cam's device kept the workspace");
+    await expect(await old.send("blocks", { workspace: old.context }), 403);
+    await verify();
+    // Their other business, in the same page.
+    const last = cam.never.splice(cam.never.indexOf("Ledger"), 1);
+    assert.deepEqual(last, ["Ledger"]);
+    await cam.button(/^Open South/).press("Enter");
+    await cam.button("South, Switch workspace").waitFor();
+    cam.business = "South";
+    ended.delete(cam);
+    await verify(cam);
+
+    // Back in North they are a new member, with the rail that everyone starts with.
+    await enter("rejoin");
+    const { secret } = await inviter(north).link("editor");
+    await expect(
+      await invitee(sides.here.running.url, sides.here.instance_id).accept(secret, cam.account),
+      200,
+    );
+    cam.never = cam.never.filter((one) => one !== "After Cam");
+    // The page learns of a new membership when someone looks for it.
+    await cam.recheck();
+    await cam.enter("North");
+    await verify();
+    assert.equal(await cam.button(/^Quiet corner/).count(), 0, "The old rail came back");
+    await expect(await old.send("blocks", { workspace: old.context }), 403);
+
+    // Bea signs out and Cam signs in, in the same browser.
+    await enter("another account");
+    await bea.button("bea, account menu").press("Enter");
+    await delay(100);
+    await bea.page.getByRole("menuitem", { name: "Manage sessions" }).press("Enter");
+    await bea.button("Sign out this device").press("Enter");
+    await bea.button("Sign in").waitFor();
+    assert.deepEqual(await bea.device.found(), [], "Bea's copy stayed");
+    const signedOut = await bea.page.content();
+    for (const gone of ["Ledger", hostOf("here", "South")])
+      assert(!signedOut.includes(gone), `The page still has ${gone}`);
+    await bea.button("Sign in").press("Enter");
+    await bea.page.getByLabel("Username").fill("cam");
+    await bea.page.getByLabel("Password", { exact: true }).fill("synthetic workspace passphrase");
+    await bea.button("Sign in").press("Enter");
+    await bea.button(/, Switch workspace$/).waitFor();
+    Object.assign(bea, {
+      ...{ who: "Cam at Bea’s", username: "cam", never: [...elsewhere] },
+      account: cam.account,
+    });
+    if (!(await bea.button("South, Switch workspace").count())) await bea.enter("South");
+    await verify();
+
+    // One instance goes away for a moment. The other one never notices.
+    await enter("one instance away");
+    const { url, port } = sides.here.running;
+    await sides.here.running.stop();
+    await rename("there", "North", "Meanwhile");
+    for (const c of [desk, phone, cam, bea]) c.never.push("Meanwhile");
+    await sees(away);
+    const again = await launch(here, port);
+    assert.equal(again.url, url);
+    servers.push(again);
+    await rename("here", "North", "Back again");
+    away.never.push("Back again", "Ledger", "After Cam");
+    await verify();
+    for (const [i, c] of everyone.entries()) await capture(c.page, `apart-${String(i)}`);
+    return { check: "apart", outcome: "passed", step, ms: Math.round(performance.now() - started) };
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    for (const [i, page] of pages.entries())
+      await capture(page, `apart-failed-${String(i)}`).catch(() => {});
+    return {
+      check: "apart",
+      outcome: "failed",
+      step,
+      reason,
+      ms: Math.round(performance.now() - started),
+    };
+  } finally {
+    await Promise.all(pages.map((page) => page.context().close()));
+    await Promise.all(servers.map((server) => server.stop()));
+    await stopPreviews();
+  }
+}
+
+/**
+ * The journey passes, and notices an instance that forgets to look whether someone is
+ * still a member, and one that lets everyone who is signed in read a business.
+ */
+export async function checkApart(here: Postgres, there: Postgres, browser: Browser) {
+  there.start();
+  const report = await apart(here, there, browser);
+  console.log(JSON.stringify(report));
+  assert.equal(report.outcome, "passed", report.reason);
+  const authority = (members: string) => (db: Postgres) =>
+    db.sql(`CREATE TABLE earlier_members AS SELECT * FROM memberships;
+      CREATE OR REPLACE FUNCTION active_membership(token bytea, intended_instance text,
+        intended_account text, intended_workspace text, intended_membership text)
+      RETURNS TABLE (session_id uuid, workspace_id uuid, membership_id uuid, role text)
+      LANGUAGE sql STABLE AS $$
+        SELECT actor.id, m.workspace_id, m.id, m.role
+        FROM active_session(token, intended_instance, intended_account) actor
+        LEFT JOIN ${members} AND m.workspace_id::text = intended_workspace
+          AND m.id::text = intended_membership $$`);
+  for (const [step, members, reason] of [
+    ["revoke", "earlier_members m ON m.account_id = actor.account_id", /Cam/],
+    ["start", "memberships m ON true", /which is not theirs/],
+  ] as const) {
+    here.reset();
+    there.reset();
+    const report = await apart(here, there, browser, { [step]: authority(members) });
+    console.log(JSON.stringify(report));
+    assert.deepEqual([report.outcome, report.step], ["failed", step], "The journey missed it");
+    assert.match(report.reason!, reason);
+  }
+}

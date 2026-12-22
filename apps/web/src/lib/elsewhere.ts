@@ -115,6 +115,17 @@ export function leave(connection: Connection, { cache }: Session) {
 export const enter = (connection: Connection) =>
   void overviews.cancelQueries({ queryKey: overviewKey(connection) });
 
+/**
+ * Let the page of an instance find out who answers there, unless it is doing so or knows
+ * already. Nothing that this device keeps goes: the person decides about that.
+ */
+export const askAgain = (cache: Cache) =>
+  void cache.resetQueries({
+    queryKey: ["instance-status"],
+    predicate: ({ state }) =>
+      !!state.data && (state.data as { status: string }).status !== "replacement",
+  });
+
 /** Nothing of this connection may be shown or asked for again. */
 export function drop(connection: Connection, session: Session | undefined) {
   overviews.removeQueries({ queryKey: overviewKey(connection) });

@@ -2,14 +2,14 @@ import { uuid, type components } from "@snowblocks/api-client";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
-import { read, subscribe, write } from "@/lib/browser-store";
+import { keysNaming, read, subscribe, write } from "@/lib/browser-store";
 import { roleNames } from "@/lib/roles";
+import type { Theme } from "@/lib/theme";
 import type { WorkspaceBlocks } from "./blocks";
 
 type Actor = components["schemas"]["AccountContext"];
 type Role = components["schemas"]["Role"];
 export type Place = "home" | "start" | "help" | "shortcuts" | `block-${string}`;
-export type Theme = "light" | "dark" | "system";
 /** One stop on a tab's way. Its ID tells apart two visits to the same place. */
 type Step = { step: string; place: Place };
 /** Where a tab is, with the steps before and after it, nearest first. */
@@ -120,6 +120,18 @@ function keyFor(actor: Actor, workspace: string) {
 const savedTabs = (key: string) =>
   readTabs(parse(read("sessionStorage", key))) ?? readTabs(parse(read("localStorage", key)));
 const savedDevice = (key: string) => readDevice(parse(read("localStorage", key)));
+/**
+ * The theme of the workspace at this address, before anyone knows who is signed in. With
+ * several accounts here it is only known if they agree.
+ */
+export function themeAt(path: string): Theme | undefined {
+  const [, instance, workspace] = /^\/instances\/([^/]+)\/workspaces\/([^/]+)/.exec(path) ?? [];
+  if (!instance || !workspace) return undefined;
+  const themes = keysNaming(workspace)
+    .filter((key) => key.startsWith(`snowblocks:layout:${instance}:`))
+    .map((key) => savedDevice(key).theme);
+  return new Set(themes).size === 1 ? themes[0] : undefined;
+}
 export const recentPlaces = (actor: Actor, workspace: string) =>
   savedDevice(keyFor(actor, workspace)).recent;
 /** Starts from what is saved now, so it keeps what other windows wrote. */

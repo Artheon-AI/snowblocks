@@ -194,6 +194,17 @@ fn is_allowed(method: &Method, path: &str) -> bool {
     }
 }
 
+/// Which installation this readiness answer names, if it is ready to say so.
+fn installation(readiness: &Reply) -> Result<String, HostError> {
+    match field(readiness, "status").as_deref() {
+        Some("starting" | "needs_attention") if readiness.status == 503 => Err(HostError::NotReady),
+        Some(_) => field(readiness, "instance_id")
+            .filter(|id| is_uuid(id))
+            .ok_or(HostError::NotSnowblocks),
+        None => Err(HostError::NotSnowblocks),
+    }
+}
+
 async fn read(mut response: Response) -> Result<Reply, HostError> {
     let status = response.status().as_u16();
     let text = |name: &str| {
@@ -264,13 +275,7 @@ impl Host {
     async fn identify(&self, address: &Address) -> Result<String, HostError> {
         let path = "/api/readiness";
         let reply = self.send(address, Method::GET, path, None, None).await?;
-        match field(&reply, "status").as_deref() {
-            Some("starting" | "needs_attention") if reply.status == 503 => Err(HostError::NotReady),
-            Some(_) => field(&reply, "instance_id")
-                .filter(|id| is_uuid(id))
-                .ok_or(HostError::NotSnowblocks),
-            None => Err(HostError::NotSnowblocks),
-        }
+        installation(&reply)
     }
 
     /// Choose an instance by its address. The person typed it or agreed to it,
@@ -461,6 +466,7 @@ impl Host {
     /// # Errors
     /// Refuses other destinations and operations that issue credentials.
     /// `Unavailable` means that nothing was sent, so trying again is safe.
+    /// `Replaced` means the same, and that another installation answers there.
     pub async fn request(
         &self,
         connection: &str,
@@ -493,11 +499,18 @@ impl Host {
             None => None,
         };
         let (Some(name), Some(token)) = (name, token) else {
-            return if path == "/api/readiness" {
-                Ok(readiness)
-            } else {
-                Err(HostError::Unavailable)
-            };
+            if path == "/api/readiness" {
+                return Ok(readiness);
+            }
+            // Only a clear answer from somebody else says so. The rest can pass.
+            let there = installation(&readiness).ok();
+            return Err(
+                if there.is_some() && instance.is_some() && there != instance {
+                    HostError::Replaced
+                } else {
+                    HostError::Unavailable
+                },
+            );
         };
         // The vault can take its time, and the person may have forgotten it since.
         self.0.connections.get(connection)?;

@@ -17,7 +17,7 @@ import { fits, type signIn } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
 type Connection = { id: string; address: string; instance: string | null };
-type Host = {
+export type Host = {
   output: string;
   call: <T>(op: string, args?: Record<string, unknown>) => Promise<T>;
   known: () => Promise<{ connections: Connection[]; current: string | null }>;
@@ -30,7 +30,7 @@ type Instance = Awaited<ReturnType<typeof signIn>> & {
   instance_id: string;
   webPort: number;
 };
-type Tools<Run extends Host> = {
+export type Tools<Run extends Host> = {
   browser: Browser;
   instance: (database: Postgres) => Promise<Instance>;
   /** Another run of the app with the same settings, which can be beside the first. */
@@ -49,11 +49,27 @@ type Tools<Run extends Host> = {
   vault: (instance: string, address: string) => boolean;
 };
 
-/** The address of an instance, and everything that anyone ever asked there. */
-async function gate(target: string) {
+/** The address of an instance, everything that anyone ever asked there, and what it said. */
+export async function gate(target: string) {
   const heard: { url: string; text: string }[] = [];
+  const said: { url: string; text: string }[] = [];
   let redirect: string | undefined;
-  let held: { path: string; arrived: () => void; released: Promise<void> } | undefined;
+  type Held = {
+    path: string;
+    part: Part;
+    every: boolean;
+    arrived: () => void;
+    released: Promise<void>;
+  };
+  let held: Held | undefined;
+  /** Wait here if this is what a test holds. */
+  async function pass(url: string, part: Part) {
+    if (!held || held.part !== part || !url.endsWith(held.path)) return;
+    const { arrived, released, every } = held;
+    if (!every) held = undefined;
+    arrived();
+    await released;
+  }
   const server = createServer((incoming, outgoing) => {
     const { method, url = "", rawHeaders } = incoming;
     const chunks: Buffer[] = [];
@@ -63,15 +79,20 @@ async function gate(target: string) {
       heard.push({ url, text: [method, url, ...rawHeaders, body.toString()].join("\n") });
       if (redirect) return outgoing.writeHead(307, { location: redirect + url }).end();
       void (async () => {
-        if (held && url.endsWith(held.path)) {
-          const { arrived, released } = held;
-          held = undefined;
-          arrived();
-          await released;
-        }
+        await pass(url, "request");
+        // Its connection went meanwhile, so nobody at this address gets it any more.
+        if (outgoing.destroyed) return;
         const upstream = forward(target + url, { method, headers: incoming.headers }, (reply) => {
-          outgoing.writeHead(reply.statusCode!, reply.headers);
-          reply.pipe(outgoing);
+          const parts: Buffer[] = [];
+          reply.on("data", (part: Buffer) => parts.push(part));
+          reply.on("error", () => outgoing.destroy());
+          reply.on("end", () => {
+            const whole = Buffer.concat(parts);
+            void pass(url, "answer").then(() => {
+              said.push({ url, text: whole.toString() });
+              outgoing.writeHead(reply.statusCode!, reply.headers).end(whole);
+            });
+          });
         });
         // As when the computer behind this address is off.
         upstream.on("error", () => outgoing.destroy());
@@ -93,18 +114,32 @@ async function gate(target: string) {
     url: `http://127.0.0.1:${String(address.port)}`,
     host: `127.0.0.1:${String(address.port)}`,
     heard,
-    /** Another installation is at this address from now on. */
-    serve(next: string) {
+    said,
+    /**
+     * Another installation is at this address from now on. It also gets what is held, if
+     * the connections stay open.
+     */
+    serve(next: string, cut = true) {
       target = next;
       redirect = undefined;
-      for (const socket of sockets) socket.destroy();
+      if (cut) for (const socket of sockets) socket.destroy();
     },
     redirect: (to: string) => (redirect = to),
-    /** Keep the next request to this path from the instance until it is released. */
-    hold(path: string) {
-      let release = () => {};
-      const released = new Promise<void>((resolve) => (release = resolve));
-      const arrival = new Promise<void>((resolve) => (held = { path, arrived: resolve, released }));
+    /**
+     * Keep the next request to this path from the instance until it is released. Or let the
+     * instance act on it now, and keep its answer from the app. `every` also keeps those
+     * that follow it.
+     */
+    hold(path: string, part: Part = "request", every = false) {
+      let open = () => {};
+      const released = new Promise<void>((resolve) => (open = resolve));
+      const arrival = new Promise<void>(
+        (resolve) => (held = { path, part, every, arrived: resolve, released }),
+      );
+      const release = () => {
+        if (held?.released === released) held = undefined;
+        open();
+      };
       return { arrival, release };
     },
     close() {
@@ -113,6 +148,7 @@ async function gate(target: string) {
     },
   };
 }
+type Part = "request" | "answer";
 type Gate = Awaited<ReturnType<typeof gate>>;
 
 const tokensIn = ({ heard }: Gate) => [

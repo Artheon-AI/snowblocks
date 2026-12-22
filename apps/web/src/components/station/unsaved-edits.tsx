@@ -27,9 +27,17 @@ export function UnsavedEdits({
   const nameOf = ({ block_id, before }: Edit) =>
     (list.blocks?.find((b) => b.block_id === block_id) ?? before).name;
   const waiting = list.edits.find((e) => e.slow && e.state === "sending" && !e.retried);
-  const stuck = list.edits.filter(
-    (e) => (e.state === "refused" || e.state === "unknown" || e.retried) && e !== reviewed,
-  );
+  const isRefused = (e: Edit) => e.state === "refused";
+  // After a restore several edits to one block can be asked about again. They wait for the
+  // first of them, so that is the one to say something about. With a notice for each, React
+  // would also take them for the same one and leave one on screen for good.
+  const stuck = list.edits
+    .filter((e) => isRefused(e) || e.state === "unknown" || e.retried)
+    .filter(
+      (e, at, all) =>
+        at === all.findIndex((o) => o.block_id === e.block_id && isRefused(o) === isRefused(e)),
+    )
+    .filter((e) => e !== reviewed);
   // All that a person does to their rail waits for the first of these.
   const move = list.arranging.find(
     (a) => a.state === "refused" || a.state === "unknown" || a.retried,
@@ -127,7 +135,7 @@ export function UnsavedEdits({
         )}
         {stuck.map((edit) => {
           const removed = !!list.blocks && !list.blocks.some((b) => b.block_id === edit.block_id);
-          const refused = edit.state === "refused";
+          const refused = isRefused(edit);
           const name = nameOf(edit);
           return (
             <section

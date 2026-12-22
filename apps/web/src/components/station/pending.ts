@@ -341,6 +341,13 @@ export function workQueue({ work, update, snapshot, send, arrange, reread }: Pag
     // Checked before anything else, so it does not say what became of the change.
     return again === "unauthorized" || again === "forbidden" ? "unknown" : again;
   }
+  /** Ask for a queued change and take in the reply. Says why, unless it is saved. */
+  async function settle({ seen }: { seen: Point[] }, request: () => Promise<Change | Problem>) {
+    const outcome = await ask(request);
+    if (typeof outcome === "string") return outcome;
+    heard(outcome, seen);
+    return undefined;
+  }
   /** The version that an edit is made from now. */
   const at = ({ version }: Block) => ({ version, seen: relied(known()) });
   const queue = createQueue<Edit, Problem>({
@@ -348,9 +355,6 @@ export function workQueue({ work, update, snapshot, send, arrange, reread }: Pag
     update: (change) => update((all) => ({ ...all, edits: change(all.edits) })),
     record: (edit) => edit.block_id,
     ready(edit) {
-      // Their own later edits too, which they made on top of what is gone. One that was
-      // sent before then is asked about as it was.
-      if (edit.lost) return edit.retried ? edit : "restored";
       if (!snapshot()) return edit;
       const block = find(edit);
       if (!block) return "block_unavailable";
@@ -358,15 +362,10 @@ export function workQueue({ work, update, snapshot, send, arrange, reread }: Pag
       // and not with the version they started from, but never pass over anyone else.
       return fits(edit, block) ? { ...edit, ...at(block) } : "block_changed";
     },
-    async send(edit) {
-      const outcome = await ask(() => send(edit));
-      if (typeof outcome === "string") return outcome;
-      heard(outcome, edit.seen);
-      return undefined;
-    },
+    send: (edit) => settle(edit, () => send(edit)),
+    reread,
     async reconsider(edit, problem) {
       if (problem === "block_unavailable") gone(edit.block_id);
-      if (problem === "restored" && !edit.lost) await reread();
       if (problem !== "block_changed") return problem;
       await reread();
       if (!snapshot()) return problem;
@@ -406,12 +405,7 @@ export function workQueue({ work, update, snapshot, send, arrange, reread }: Pag
         layout.version <= list.position || blocksIn(layout.entries).every((id) => here.has(id));
       return { layout, blocks, whole, seen: relied(known()) };
     },
-    async send(arranging) {
-      const outcome = await ask(() => arrange(arranging));
-      if (typeof outcome === "string") return outcome;
-      heard(outcome, arranging.seen);
-      return undefined;
-    },
+    send: (arranging) => settle(arranging, () => arrange(arranging)),
     reread,
   });
   function look() {

@@ -4,14 +4,17 @@ import {
   createMemoryHistory,
   createRouter,
   RouterProvider,
+  useRouterState,
   type AnyRouter,
   type RouterHistory,
 } from "@tanstack/react-router";
 import { useState } from "react";
 
+import { themeAt } from "@/components/station/navigation";
 import { DesktopApp } from "@/components/desktop/connect";
 import { desktopPlatform } from "@/lib/desktop";
 import { newCache } from "@/lib/query-cache";
+import { useTheme } from "@/lib/theme";
 import { routeTree } from "@/routeTree.gen";
 
 export type SnowblocksAppProps = {
@@ -32,8 +35,15 @@ function start(apiBaseUrl: string, apiClient: SnowblocksApiClient, history?: Rou
     ...(history && { history }),
   });
 }
+/** From the first frame, also while the instance is asked who is there. */
+function AddressTheme({ router }: { router: AnyRouter }) {
+  const path = useRouterState({ router, select: ({ location }) => location.pathname });
+  useTheme("address", themeAt(path));
+  return null;
+}
 const show = (router: AnyRouter, cache: QueryClient) => (
   <QueryClientProvider client={cache}>
+    <AddressTheme router={router} />
     <RouterProvider router={router} />
   </QueryClientProvider>
 );

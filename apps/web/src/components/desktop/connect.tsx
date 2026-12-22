@@ -27,7 +27,7 @@ import {
   type Destination,
   type Session,
 } from "@/lib/desktop";
-import { drop, enter, forgetInstance, leave, overviews } from "@/lib/elsewhere";
+import { askAgain, drop, enter, forgetInstance, leave, overviews } from "@/lib/elsewhere";
 import { continueHere } from "@/lib/focus";
 import { heldInvitation, hold, readLink, readPlace, type Invitation } from "@/lib/invitation";
 import { newCache } from "@/lib/query-cache";
@@ -95,10 +95,13 @@ export function DesktopApp({
     function sessionOf(connection: Connection) {
       let session = sessions.get(connection.id);
       if (!session) {
-        session = {
-          client: createDesktopClient(connection, () => void refresh()),
-          cache: newCache(),
-        };
+        const cache = newCache();
+        const client = createDesktopClient(connection, {
+          gone: () => void refresh(),
+          // Only the page of this very connection has a status in this cache.
+          replaced: () => askAgain(cache),
+        });
+        session = { client, cache };
         sessions.set(connection.id, session);
       }
       return session;

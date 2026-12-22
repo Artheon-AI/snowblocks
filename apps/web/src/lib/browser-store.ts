@@ -24,6 +24,21 @@ export function write(store: Store, key: string, value: string) {
   for (const listener of listeners) listener();
 }
 
+/** What this device keeps about something, by its ID. */
+export function keysNaming(id: string): string[] {
+  const store = "localStorage";
+  const own = [...memory.keys()].flatMap((k) =>
+    k.startsWith(store) ? [k.slice(store.length)] : [],
+  );
+  let saved: string[] = [];
+  try {
+    saved = Object.keys(window[store]);
+  } catch {
+    // Nothing can be there.
+  }
+  return [...new Set([...own, ...saved])].filter((key) => key.includes(id));
+}
+
 /** Hear of every write to either store, here or in another window. */
 export function subscribe(listener: () => void) {
   listeners.add(listener);

@@ -1430,10 +1430,7 @@
         "description": "New values for some fields of a block. The others stay as they are.",
         "properties": {
           "destination": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           },
           "glyph": {
             "oneOf": [
@@ -1447,20 +1444,10 @@
             ]
           },
           "name": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           },
           "paint": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/Paint"
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "$ref": "#/components/schemas/Paint"
           }
         },
         "additionalProperties": false

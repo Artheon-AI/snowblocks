@@ -1,5 +1,5 @@
 import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import {
   ArrowUpRight,
   BookOpen,
@@ -78,23 +78,23 @@ export const glyphs: Record<Glyph, { label: string; icon: LucideIcon }> = {
   globe: { label: "Globe", icon: Globe },
 };
 
+/** What this page's own changes left behind: a block, or null once it is gone. */
+type Confirmed = Record<string, Block | null>;
+
 /**
- * Apply one confirmed change to a list. A change the list already covers is old
- * news, and one further ahead means others are missing, so both leave it alone.
+ * The blocks to show: the last complete read, with the changes confirmed to this
+ * page that it does not cover yet. They stay apart from the list, because its
+ * position promises every change up to it and there may be others in between. A
+ * removed block never comes back, so no list brings it back either.
  */
-function follow(list: Snapshot, change: Change): Snapshot {
-  const { position } = change;
-  if (position !== list.position + 1) return list;
-  if ("removed" in change)
-    return { position, blocks: list.blocks.filter((b) => b.block_id !== change.removed) };
-  const { block } = change;
-  const known = list.blocks.some((b) => b.block_id === block.block_id);
-  return {
-    position,
-    blocks: known
-      ? list.blocks.map((b) => (b.block_id === block.block_id ? block : b))
-      : [...list.blocks, block],
-  };
+function shown({ position, blocks }: Snapshot, confirmed: Confirmed): Block[] {
+  const newer = Object.values(confirmed).flatMap((b) => (b && b.version > position ? [b] : []));
+  return [
+    ...blocks
+      .filter((b) => confirmed[b.block_id] !== null)
+      .map((b) => newer.find((n) => n.block_id === b.block_id) ?? b),
+    ...newer.filter((n) => !blocks.some((b) => b.block_id === n.block_id)),
+  ];
 }
 
 export function useBlocks({
@@ -103,6 +103,7 @@ export function useBlocks({
   workspace,
   signedOut,
   recheck,
+  denied,
 }: {
   client: SnowblocksApiClient;
   actor: components["schemas"]["AccountContext"];
@@ -111,51 +112,52 @@ export function useBlocks({
   signedOut: () => void;
   /** This person's own access may have changed. */
   recheck: () => void;
+  /** This membership ended. */
+  denied: () => void;
 }) {
   const { workspace_id, membership_id } = workspace;
   const context = { actor, workspace_id, membership_id };
-  const queryKey = ["blocks", context];
-  const cache = useQueryClient();
+  const [confirmed, setConfirmed] = useState<Confirmed>({});
   const list = useQuery({
-    queryKey,
+    queryKey: ["blocks", context],
     gcTime: 0,
     networkMode: "always",
     refetchOnWindowFocus: true,
     refetchInterval: 30000,
-    queryFn: async ({ signal }): Promise<Snapshot | null> => {
-      const { response, data } = await client.POST("/api/workspaces/{workspace_id}/blocks", {
+    queryFn: async ({ signal }): Promise<Snapshot> => {
+      const { response, data, error } = await client.POST("/api/workspaces/{workspace_id}/blocks", {
         ...privateRequest,
         signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
         params: { path: { workspace_id } },
         body: context,
       });
       if (response.status === 401 && !signal.aborted) signedOut();
-      if (response.status === 403) {
-        if (!signal.aborted) recheck();
-        // Replace the list already on screen.
-        return null;
-      }
+      // Every role may read the list. Only the instance gives a reason.
+      if (error?.error === "forbidden" && !signal.aborted) denied();
       if (!data) throw new Error("Blocks unavailable");
       return data;
     },
   });
-  /** Show a change this client just made, then read the list again. */
-  async function include(change: Change) {
-    const before = cache.getQueryData<Snapshot>(queryKey);
-    const after = before && follow(before, change);
-    if (after) cache.setQueryData(queryKey, after);
-    // Replaces any read that began before the change.
-    const latest = list.refetch();
-    if (!after || after.position < change.position) await latest;
+  function confirm(id: string, block: Block | null) {
+    setConfirmed((all) => {
+      const known = all[id];
+      // A retry answers with what it did at the time, which may be old news.
+      const old = known === null || (known && block && known.version >= block.version);
+      return old ? all : { ...all, [id]: block };
+    });
   }
   async function settle(
     request: Promise<{ data?: Change; error?: { error?: Problem }; response: Response }>,
+    target?: string,
   ): Promise<Change | Problem> {
     let problem: Problem;
     try {
       const { data, error, response } = await request;
       if (data) {
-        await include(data);
+        if ("removed" in data) confirm(data.removed, null);
+        else confirm(data.block.block_id, data.block);
+        // Replaces any read that began before the change.
+        void list.refetch();
         return data;
       }
       // A proxy can answer for a request the instance went on to finish. Only
@@ -164,6 +166,7 @@ export function useBlocks({
     } catch {
       problem = "unknown";
     }
+    if (problem === "block_unavailable" && target) confirm(target, null);
     if (problem === "unauthorized") signedOut();
     else if (problem === "forbidden") recheck();
     // The list says what is saved now. A conflict needs it before anyone can decide.
@@ -176,25 +179,38 @@ export function useBlocks({
     signal: AbortSignal.timeout(15000),
     params: { path: { workspace_id } },
   });
+  const blocks = list.data && shown(list.data, confirmed);
   return {
     context,
-    blocks: list.data?.blocks,
+    blocks,
+    /** Whether there is no such block. A list that could not be read again may lack a new one. */
+    gone: (id: string) =>
+      confirmed[id] === null ||
+      (!!blocks && !list.isError && !blocks.some((b) => b.block_id === id)),
     failed: list.isError,
     checking: list.isFetching,
     refresh: () => void list.refetch(),
     add: (body: components["schemas"]["AddBlock"]) =>
       settle(client.POST("/api/workspaces/{workspace_id}/blocks/add", { ...options(), body })),
     edit: (body: components["schemas"]["EditBlock"]) =>
-      settle(client.POST("/api/workspaces/{workspace_id}/blocks/edit", { ...options(), body })),
+      settle(
+        client.POST("/api/workspaces/{workspace_id}/blocks/edit", { ...options(), body }),
+        body.block_id,
+      ),
     remove: (body: components["schemas"]["RemoveBlock"]) =>
-      settle(client.POST("/api/workspaces/{workspace_id}/blocks/remove", { ...options(), body })),
+      settle(
+        client.POST("/api/workspaces/{workspace_id}/blocks/remove", { ...options(), body }),
+        body.block_id,
+      ),
   };
 }
 export type WorkspaceBlocks = ReturnType<typeof useBlocks>;
 
 /**
  * Send one change a person asked for. While its outcome is unknown, trying again
- * repeats the same operation, whatever has changed on screen since.
+ * repeats the same operation, whatever has changed on screen since. Authority is
+ * checked before anything else, so a retry refused for lack of it says nothing
+ * about the attempt before. Any other refusal means that nothing was saved.
  */
 export function useOperation<Body>(
   send: (body: Body) => Promise<Change | Problem>,
@@ -205,10 +221,12 @@ export function useOperation<Body>(
   return {
     problem,
     run: async (prepare: () => Body) => {
+      const retry = unanswered.current !== undefined;
       const body = (unanswered.current ??= prepare());
       setPending(true);
       setProblem(undefined);
-      const outcome = await send(body);
+      let outcome = await send(body);
+      if (retry && (outcome === "unauthorized" || outcome === "forbidden")) outcome = "unknown";
       setPending(false);
       if (outcome !== "unknown") unanswered.current = undefined;
       if (typeof outcome === "string") setProblem(outcome);
@@ -320,14 +338,14 @@ export function BlockPage({
     </Button>
   );
   if (!block) {
-    if (list.failed)
+    if (list.failed && !list.gone(id))
       return (
         <Centred role="alert">
           <p>Could not load this block. Check your connection and try again.</p>
           {retry}
         </Centred>
       );
-    if (!list.blocks)
+    if (!list.blocks && !list.gone(id))
       return (
         <Centred>
           <p role="status" className="sr-only">

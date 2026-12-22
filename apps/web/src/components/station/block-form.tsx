@@ -16,10 +16,14 @@ import {
 /** What a person can choose for a block. */
 export type Details = Pick<Block, "name" | "destination" | "paint" | "glyph">;
 
-/** People type "crm.example". Anything that names a scheme goes to the server as it is. */
+/**
+ * People type "crm.example". Anything that names a scheme goes to the server as
+ * it is. A number after the colon is a port only when a host name comes before it.
+ */
 export function address(typed: string) {
   const value = typed.trim();
-  return !value || /^[a-z][a-z\d+.-]*:(?!\d)/i.test(value) ? value : "https://" + value;
+  const scheme = /^(?!(localhost|[^:]*\.[^:]*):\d)[a-z][a-z\d+.-]*:/i;
+  return !value || scheme.test(value) ? value : "https://" + value;
 }
 
 const field =
@@ -135,7 +139,7 @@ export function BlockFields({
         )}
       </p>
       {conflicts?.destination}
-      <Choices legend="Icon" disabled={readOnly}>
+      <Choices legend="Icon" readOnly={readOnly}>
         <label className={option} title="First letter">
           <input
             type="radio"
@@ -143,6 +147,7 @@ export function BlockFields({
             className="sr-only"
             aria-label="First letter"
             checked={glyph === null}
+            disabled={readOnly && glyph !== null}
             onChange={() => change("glyph", null)}
           />
           <span aria-hidden className="text-sm font-semibold uppercase">
@@ -159,6 +164,7 @@ export function BlockFields({
                 className="sr-only"
                 aria-label={label}
                 checked={glyph === value}
+                disabled={readOnly && glyph !== value}
                 onChange={() => change("glyph", value)}
               />
               <Icon aria-hidden />
@@ -167,7 +173,7 @@ export function BlockFields({
         })}
       </Choices>
       {conflicts?.glyph}
-      <Choices legend="Colour" disabled={readOnly}>
+      <Choices legend="Colour" readOnly={readOnly}>
         {(Object.keys(paints) as Paint[]).map((value) => (
           <label key={value} className={option} title={paints[value]}>
             <input
@@ -176,6 +182,7 @@ export function BlockFields({
               className="peer sr-only"
               aria-label={paints[value]}
               checked={paint === value}
+              disabled={readOnly && paint !== value}
               onChange={() => change("paint", value)}
             />
             <span
@@ -199,17 +206,18 @@ export function Alert({ children }: { children: ReactNode }) {
   );
 }
 
+/** While nothing can change, the chosen option stays enabled so it can keep the keyboard. */
 function Choices({
   legend,
-  disabled,
+  readOnly,
   children,
 }: {
   legend: string;
-  disabled: boolean;
+  readOnly: boolean;
   children: ReactNode;
 }) {
   return (
-    <fieldset disabled={disabled} className="min-w-0 disabled:opacity-45">
+    <fieldset aria-disabled={readOnly} className="min-w-0 aria-disabled:opacity-45">
       <legend className="mb-1.5 font-medium">{legend}</legend>
       <div className={options}>{children}</div>
     </fieldset>

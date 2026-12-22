@@ -109,7 +109,7 @@ async function members(place: Awaited<ReturnType<Person["enter"]>>) {
 const roles = (list: Record<string, Member>) =>
   Object.fromEntries(Object.values(list).map((m) => [m.username, m.role]));
 
-async function waitForLock(database: Postgres, count: number) {
+export async function waitForLock(database: Postgres, count: number) {
   for (let i = 0; ; i++) {
     const waiting = database.sql(
       "SELECT count(*) FROM pg_stat_activity WHERE application_name='snowblocks-server' AND wait_event_type='Lock'",

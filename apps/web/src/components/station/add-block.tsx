@@ -13,6 +13,7 @@ export function AddBlock({
   added,
   pending,
   setPending,
+  finalFocus,
 }: {
   workspace: components["schemas"]["Workspace"];
   list: WorkspaceBlocks;
@@ -21,6 +22,7 @@ export function AddBlock({
   /** The window stays open while a request is on its way. */
   pending: boolean;
   setPending: (pending: boolean) => void;
+  finalFocus: () => HTMLElement | true | null;
 }) {
   const [details, setDetails] = useState<Details>(() => ({
     name: "",
@@ -54,6 +56,7 @@ export function AddBlock({
   return (
     <BlockWindow
       title="Add a block"
+      finalFocus={finalFocus}
       description={
         allowed
           ? `Save an app your team already uses. Everyone in ${workspace.name} can see it and its address.`

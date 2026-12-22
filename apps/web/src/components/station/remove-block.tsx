@@ -1,9 +1,8 @@
 import type { components } from "@snowblocks/api-client";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { managesTeam } from "@/components/team-settings";
 import {
-  AlertDialog,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -11,43 +10,10 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Alert } from "./block-form";
-import { hostOf, useOperation, type Block, type WorkspaceBlocks } from "./blocks";
+import { hostOf, useHeldFocus, useOperation, type Block, type WorkspaceBlocks } from "./blocks";
 
-type Props = {
-  /** The block when the person asked. Nothing is asked without one. */
-  opened: Block | undefined;
-  workspace: components["schemas"]["Workspace"];
-  list: WorkspaceBlocks;
-  close: () => void;
-  removed: (id: string) => void;
-  finalFocus: () => HTMLElement | true | null;
-};
-
-export function RemoveBlock({ opened, ...props }: Props) {
-  const [pending, setPending] = useState(false);
-  const live = props.list.blocks?.find((b) => b.block_id === opened?.block_id);
-  // Once the list shows it gone, by whoever, there is nothing left to ask.
-  const open = !!opened && (pending || !!live || !props.list.blocks);
-  return (
-    <AlertDialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next && !pending) props.close();
-      }}
-    >
-      {open && (
-        <Confirm
-          key={opened.block_id}
-          {...{ ...props, opened, pending, setPending }}
-          block={live ?? opened}
-        />
-      )}
-    </AlertDialog>
-  );
-}
-
-function Confirm({
-  opened,
+/** Asks before a block is removed. It is there only while there is something to ask. */
+export function RemoveBlock({
   block,
   workspace,
   list,
@@ -55,32 +21,41 @@ function Confirm({
   pending,
   setPending,
   finalFocus,
-}: Omit<Props, "close" | "opened"> & {
-  opened: Block;
+}: {
+  /** The block as it is now. */
   block: Block;
+  workspace: components["schemas"]["Workspace"];
+  list: WorkspaceBlocks;
+  removed: (id: string) => void;
+  /** The question stays while a request is on its way. */
   pending: boolean;
   setPending: (pending: boolean) => void;
+  finalFocus: () => HTMLElement | true | null;
 }) {
-  // The version they agree to remove. Another one is shown to them first.
-  const [asked, setAsked] = useState(opened);
+  // The version they agreed to remove. Another one is shown to them first.
+  const [asked, setAsked] = useState(block.version);
   const { problem, run } = useOperation(list.remove, setPending);
+  const popup = useRef<HTMLDivElement>(null);
+  const onFocus = useHeldFocus(popup);
   const allowed = managesTeam(workspace.role);
-  const changed = !pending && problem !== "unknown" && block.version !== asked.version;
+  const changed = !pending && problem !== "unknown" && block.version !== asked;
 
   async function remove() {
     if (pending) return;
-    setAsked(block);
-    const outcome = await run(() => ({
-      workspace: list.context,
-      operation_id: crypto.randomUUID(),
-      block_id: block.block_id,
-      version: block.version,
-    }));
+    const outcome = await run(() => {
+      setAsked(block.version);
+      return {
+        workspace: list.context,
+        operation_id: crypto.randomUUID(),
+        block_id: block.block_id,
+        version: block.version,
+      };
+    });
     if (typeof outcome !== "string") removed(block.block_id);
   }
 
   return (
-    <AlertDialogContent finalFocus={finalFocus}>
+    <AlertDialogContent ref={popup} onFocus={onFocus} finalFocus={finalFocus}>
       <AlertDialogTitle>
         Remove {block.name} from {workspace.name}?
       </AlertDialogTitle>
@@ -125,7 +100,13 @@ function Confirm({
             focusableWhenDisabled
             onClick={() => void remove()}
           >
-            {pending ? "Removing…" : changed ? "Remove anyway" : "Remove"}
+            {pending
+              ? "Removing…"
+              : problem === "unknown"
+                ? "Try again"
+                : changed
+                  ? "Remove anyway"
+                  : "Remove"}
           </Button>
         )}
       </div>

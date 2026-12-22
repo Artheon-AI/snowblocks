@@ -161,10 +161,10 @@ export function useNavigation(actor: Actor, workspace: string) {
     commit({ ...layout, tabs, active });
   }
   /** Drop references to blocks this workspace no longer has. */
-  function keepBlocks(ids: string[]) {
+  function forgetBlocks(missing: (id: string) => boolean) {
     const gone = (place: Place) => {
       const id = blockIn(place);
-      return id !== undefined && !ids.includes(id);
+      return id !== undefined && missing(id);
     };
     const held = layout.tabs.flatMap((item) => [
       ...(item.id === layout.active ? [] : [item.place]),
@@ -176,7 +176,7 @@ export function useNavigation(actor: Actor, workspace: string) {
   return {
     ...layout,
     tab,
-    keepBlocks,
+    forgetBlocks,
     unavailable: !isPlace(linked),
     go,
     step,

@@ -19,6 +19,7 @@ import {
   type Change,
   type Place,
   type Removed,
+  type Visitor,
 } from "./blocks.mts";
 import { capture } from "./station.mts";
 import { launch, post, webOrigin } from "./support.mts";
@@ -170,16 +171,35 @@ export async function checkBlockEdits(database: Postgres) {
     404,
     unavailable,
   );
-  await expect(await edit(north, { block_id: "none", version: 1 }, { name: "Mine" }), 404);
-  // A version this block never had proves nothing about what the person saw.
+  // An ID no block can have names a missing block, for people who may ask.
+  for (const wrong of ["none", "", "\0", block_id + "\0"]) {
+    const target = { block_id: wrong, version: 1 };
+    await expect(await edit(north, target, { name: "Mine" }), 404, unavailable);
+    await expect(await remove(north, target), 404, unavailable);
+    await expect(await edit(camNorth, target, { name: "Mine" }), 403, forbidden);
+    await expect(await remove(camNorth, target), 403, forbidden);
+  }
+  // A version this block never had proves nothing about what the person saw,
+  // even when they ask for what is already saved.
   for (const version of [wiki.block.version, 99, 0, -1])
-    await expect(await edit(north, { block_id, version }, { name: "Mine" }), 409, changed);
+    for (const name of ["Mine", newer.block.name])
+      await expect(await edit(north, { block_id, version }, { name }), 409, changed);
 
   await expect(await edit(north, newer.block, { name: " " }), 422, { error: "invalid_name" });
   await expect(await edit(north, newer.block, { destination: "javascript:alert(1)" }), 422, {
     error: "invalid_destination",
   });
-  for (const set of [{}, { paint: "none" }, { glyph: "none" }, { version: 1 }, { block_id }])
+  for (const set of [
+    {},
+    { paint: "none" },
+    { glyph: "none" },
+    { version: 1 },
+    { block_id },
+    // Only an icon can be cleared. Null is refused beside a field that would be saved.
+    { name: null, paint: "red" },
+    { destination: null, paint: "red" },
+    { paint: null, name: "Mine" },
+  ])
     await expect(await edit(north, newer.block, set), 400);
   await expect(await edit(north, newer.block, { name: "Mine" }, "not an operation"), 400);
   await expect(await remove(north, newer.block, "not an operation"), 400);
@@ -250,16 +270,26 @@ export async function checkBlockEdits(database: Postgres) {
     reapplied,
   );
 
+  // What the person saw is what is saved, so no history is needed to know it.
+  database.sql(`CREATE TABLE aside AS SELECT * FROM changes;
+    DELETE FROM changes WHERE position = ${String(wiki.position)}`);
+  const alone = keep(await added(await edit(north, wiki.block, { paint: "amber" })));
+  assert.deepEqual(alone.block, { ...wiki.block, version: alone.position, paint: "amber" });
+  database.sql(`INSERT INTO changes SELECT * FROM aside
+    WHERE position = ${String(wiki.position)}
+      AND workspace_id = '${north.context.workspace_id}'; DROP TABLE aside`);
+  const last = { position: alone.position, blocks: [alone.block] };
+
   // All of it survives a restart, for someone who signs in afterwards.
   await running.stop();
   const restarted = await launch(database);
   const camAgain = await (await signIn(restarted.url, instance_id, "cam")).enter("North");
-  assert.deepEqual(await read(camAgain), after);
+  assert.deepEqual(await read(camAgain), last);
   const alexAgain = await signIn(restarted.url, instance_id, "alex");
   const northAgain = await alexAgain.enter("North");
   assert.deepEqual(await added(await add(northAgain, crm, addition)), first);
   assert.deepEqual(await removed(await remove(northAgain, held.block, removing)), gone.changes[0]);
-  assert.deepEqual(await read(camAgain), after);
+  assert.deepEqual(await read(camAgain), last);
   // South had a CRM of its own all along.
   assert.deepEqual(await read(await alexAgain.enter("South")), inSouth);
   await restarted.stop();
@@ -731,5 +761,326 @@ export async function browserBlockEdits(database: Postgres, browser: Browser) {
 
   outside.close();
   await Promise.all([alex, dev].map((visitor) => visitor.context.close()));
+  await running.stop();
+}
+
+/**
+ * Changes whose outcome a page could not learn at first, or learned without
+ * being able to read the list again. Each case starts with a page of its own.
+ */
+export async function browserBlockRecovery(database: Postgres, browser: Browser) {
+  const read = reader(database);
+  const { running, instance_id } = await seedTeam(database, "recovery-browser");
+  const origin = await webOrigin("127.0.0.1", running.url);
+  const north = await (await signIn(running.url, instance_id, "alex")).enter("North");
+  const address = `${origin}/instances/${instance_id}/workspaces/${north.context.workspace_id}`;
+  const create = async (name: string) => (await added(await add(north, { ...crm, name }))).block;
+  const saved = async (id: string) => (await read(north)).blocks.find((b) => b.block_id === id);
+  const role = (to: string) =>
+    database.sql(`UPDATE memberships m SET role='${to}' FROM accounts a
+      WHERE a.id=m.account_id AND a.username='dev'`);
+
+  /** Dev's page, on a block if one is given. */
+  async function start(block?: Block) {
+    const viewport = { width: 1200, height: 768 };
+    const link = block ? address + "?page=block-" + block.block_id : address;
+    const dev = await visit(browser, link, "North", "dev", viewport);
+    const { page, button } = dev;
+    await button("Add a block").waitFor();
+    if (block) await dev.heading(block.name);
+    const operations: string[] = [];
+    page.on("request", (request) => {
+      if (/\/blocks\/(add|edit|remove)$/.test(request.url()))
+        operations.push((request.postDataJSON() as Change).operation_id);
+    });
+    return {
+      ...dev,
+      operations,
+      window: page.getByRole("dialog"),
+      confirm: page.getByRole("alertdialog"),
+      name: page.getByLabel("Name", { exact: true }),
+      radio: (name: string) => page.getByRole("radio", { name, exact: true }),
+      focused: (locator: ReturnType<typeof page.locator>) =>
+        locator.and(page.locator(":focus")).waitFor(),
+      /** The change commits and its reply is lost, or it never arrives. */
+      lose: (operation: string, commits: boolean) =>
+        page.route(
+          "**/blocks/" + operation,
+          async (route) => {
+            if (commits) assert.equal((await route.fetch()).status(), 200);
+            await route.abort();
+          },
+          { times: 1 },
+        ),
+      rail: () =>
+        page
+          .locator('button[aria-label$="outside Snowblocks"]')
+          .evaluateAll((all) => all.map((tile) => tile.getAttribute("aria-label")!.split(",")[0]!)),
+    };
+  }
+  /** The keyboard continues from the top of the page once the button that asked is gone. */
+  const onPage = (page: Page) => page.locator("#sheet").getByRole("button").first();
+
+  const cases: Record<string, () => Promise<Visitor>> = {
+    // A refusal for lack of authority says nothing about the attempt before it.
+    "add, refused retry": async () => {
+      const dev = await start();
+      await dev.button("Add a block").press("Enter");
+      await dev.name.fill("Once");
+      await dev.page.getByLabel("Web address").fill("once.example");
+      await dev.lose("add", true);
+      await dev.button("Add block").click();
+      await dev.says(/Could not confirm that Once was added/);
+      role("viewer");
+      await dev.button("Try again").click();
+      await dev.says("Only the Owner and Admins can add blocks to North.");
+      await dev.says(/Could not confirm that Once was added/);
+      assert.equal(await dev.page.getByText(/was not added/).count(), 0);
+      await capture(dev.page, "add-refused-retry");
+      role("admin");
+      await dev.recheck();
+      await dev.button("Try again").click();
+      await dev.heading("Once");
+      assert.equal(dev.operations.length, 3);
+      assert.equal(new Set(dev.operations).size, 1, "Trying again started another operation");
+      const names = (await read(north)).blocks.map((b) => b.name);
+      assert.equal(names.filter((name) => name === "Once").length, 1);
+      return dev;
+    },
+    "edit, refused retry": async () => {
+      const block = await create("Edited");
+      const dev = await start(block);
+      await dev.button("Edit").press("Enter");
+      await dev.name.fill("Edited again");
+      await dev.lose("edit", true);
+      await dev.button("Save").click();
+      await dev.says(/Could not confirm that your changes were saved/);
+      role("viewer");
+      await dev.button("Try again").click();
+      await dev.says("Only the Owner and Admins can edit blocks in North.");
+      await dev.says("Could not confirm whether your changes were saved.");
+      role("admin");
+      await dev.recheck();
+      await dev.button("Try again").click();
+      await dev.window.waitFor({ state: "hidden" });
+      assert.equal(dev.operations.length, 3);
+      assert.equal(new Set(dev.operations).size, 1, "Trying again started another operation");
+      assert.equal((await saved(block.block_id))!.name, "Edited again");
+      return dev;
+    },
+    "removal, refused retry": async () => {
+      const block = await create("Contested");
+      const dev = await start(block);
+      await dev.button("Remove").press("Enter");
+      await dev.lose("remove", false);
+      await dev.confirm.getByRole("button", { name: "Remove" }).press("Enter");
+      await dev.says(/Could not confirm that Contested was removed/);
+      role("viewer");
+      await dev.confirm.getByRole("button", { name: "Try again" }).press("Enter");
+      await dev.says("Only the Owner and Admins can remove blocks from North.");
+      await dev.says(/Could not confirm that Contested was removed/);
+      await capture(dev.page, "remove-refused-retry");
+      // The button that had the keyboard is gone. The question still has it.
+      await dev.page.waitForFunction(() =>
+        document.querySelector('[role="alertdialog"]')?.contains(document.activeElement),
+      );
+      role("admin");
+      await dev.recheck();
+      await dev.confirm.getByRole("button", { name: "Try again" }).press("Enter");
+      await dev.heading("Welcome back, dev");
+      assert.equal(dev.operations.length, 3);
+      assert.equal(new Set(dev.operations).size, 1, "Trying again started another operation");
+      return dev;
+    },
+
+    // The connection goes before a removal is sent, and the block changes meanwhile.
+    "removal, interrupted": async () => {
+      const block = await create("Asked");
+      const dev = await start(block);
+      await dev.button("Remove").press("Enter");
+      await dev.page.route("**/api/**", (route) => route.abort());
+      await dev.confirm.getByRole("button", { name: "Remove" }).press("Enter");
+      await dev.says(/Could not confirm that Asked was removed/);
+      const lost = dev.page.waitForEvent("requestfailed", (r) =>
+        r.url().endsWith("/api/workspaces"),
+      );
+      await dev.recheck();
+      await lost;
+      await delay(100);
+      const again = dev.confirm.getByRole("button", { name: "Try again" });
+      await again.waitFor();
+      await capture(dev.page, "remove-unconfirmed");
+      await dev.page.setViewportSize({ width: 320, height: 568 });
+      await fits(dev.page);
+      await touchable(dev.page, "alertdialog");
+      await dev.page.emulateMedia({ colorScheme: "dark" });
+      await capture(dev.page, "remove-unconfirmed-320");
+      await dev.page.setViewportSize({ width: 1200, height: 768 });
+      await added(await edit(north, block, { name: "Changed" }));
+      await dev.page.unroute("**/api/**");
+      await again.press("Enter");
+      await dev.says(/Someone changed this block since you opened this/);
+      await dev.confirm.getByRole("heading", { name: "Remove Changed from North?" }).waitFor();
+      assert.equal(dev.operations[0], dev.operations[1], "Trying again asked something else");
+      assert(await saved(block.block_id), "Removed before the change was shown");
+      await dev.confirm.getByRole("button", { name: "Remove anyway" }).press("Enter");
+      await dev.heading("Welcome back, dev");
+      assert.equal(await saved(block.block_id), undefined);
+      return dev;
+    },
+    // Someone else removed it, and this page could not read that.
+    "removal, already gone": async () => {
+      const block = await create("Beaten");
+      const dev = await start(block);
+      await dev.button("Remove").press("Enter");
+      await removed(await remove(north, block));
+      await dev.page.route("**/blocks", (route) => route.abort());
+      await dev.confirm.getByRole("button", { name: "Remove" }).press("Enter");
+      await dev.confirm.waitFor({ state: "hidden" });
+      await dev.heading("Block unavailable");
+      assert(!(await dev.rail()).includes("Beaten"));
+      await dev.focused(onPage(dev.page));
+      return dev;
+    },
+
+    // Another change was missed, and the list cannot be read again. What this
+    // page knows is shown, and what it missed still arrives with the next read.
+    "removal, across a gap": async () => {
+      const block = await create("Leaving");
+      const dev = await start(block);
+      await dev.page
+        .locator('button[aria-label^="Leaving, opens"]')
+        .click({ modifiers: ["ControlOrMeta"] });
+      await dev.page.waitForFunction(() => document.querySelectorAll('[role="tab"]').length === 2);
+      const old = await read(north);
+      await create("Missed by removal");
+      let stale = false;
+      await dev.page.route("**/blocks", (route) =>
+        stale ? route.fulfill({ json: old }) : route.abort(),
+      );
+      await dev.button("Remove").press("Enter");
+      await dev.confirm.getByRole("button", { name: "Remove" }).press("Enter");
+      await dev.heading("Welcome back, dev");
+      await dev.button("Could not check blocks. Retry").waitFor();
+      const shown = await watchRail(dev.page);
+      assert(!(await dev.rail()).includes("Leaving"));
+      assert.equal(await dev.page.getByRole("tab").count(), 1);
+      // A list from before the removal arrives last. It brings nothing back.
+      stale = true;
+      await dev.button("Could not check blocks. Retry").press("Enter");
+      await dev.button("Could not check blocks. Retry").waitFor({ state: "detached" });
+      assert(!(await dev.rail()).includes("Missed by removal"));
+      await dev.page.unroute("**/blocks");
+      await dev.recheck();
+      await dev.tile("Missed by removal").waitFor();
+      assert(!(await shown()).includes("Leaving"));
+      return dev;
+    },
+    "edit and addition, across a gap": async () => {
+      const block = await create("Before");
+      const dev = await start(block);
+      const old = await read(north);
+      await create("Missed by edit");
+      await dev.page.route("**/blocks", (route) => route.fulfill({ json: old }));
+      await dev.button("Edit").press("Enter");
+      await dev.name.fill("After");
+      await dev.name.press("Enter");
+      await dev.heading("After");
+      await dev.button("Add a block").press("Enter");
+      await dev.name.fill("Extra");
+      await dev.page.getByLabel("Web address").fill("extra.example");
+      await dev.name.press("Enter");
+      await dev.heading("Extra");
+      await dev.recheck();
+      await dev.page.waitForResponse((r) => r.url().endsWith("/blocks"));
+      await delay(100);
+      const rail = await dev.rail();
+      assert.deepEqual(rail.slice(-2), ["After", "Extra"]);
+      await dev.page.unroute("**/blocks");
+      await dev.recheck();
+      await dev.tile("Missed by edit").waitFor();
+      assert.deepEqual((await dev.rail()).slice(-3), ["After", "Missed by edit", "Extra"]);
+      return dev;
+    },
+
+    // A window submitted from an icon or colour keeps the keyboard on that choice.
+    focus: async () => {
+      const dev = await start(await create("Focused"));
+      for (const opener of ["Add a block", "Edit"]) {
+        await dev.button(opener).press("Enter");
+        await dev.name.fill("Focused too");
+        await dev.page.getByLabel("Web address").fill("focus.example");
+        for (const [choice, next] of [
+          ["First letter", "Contacts"],
+          ["Teal", "Green"],
+        ] as const) {
+          await dev.radio(choice).check({ force: true });
+          await dev.radio(choice).press("ArrowRight");
+          await dev.focused(dev.radio(next));
+          await dev.page.route("**/blocks/*", (route) => route.abort(), { times: 1 });
+          await dev.page.keyboard.press("Enter");
+          await dev.says(/Could not confirm/);
+          await delay(100);
+          await dev.focused(dev.radio(next));
+          // Nothing about the change can be altered before it is confirmed.
+          await dev.page.keyboard.press("ArrowRight");
+          await dev.focused(dev.radio(next));
+          assert(await dev.radio(next).isChecked());
+          await dev.button("Cancel").press("Enter");
+          await dev.window.waitFor({ state: "hidden" });
+          await dev.focused(dev.button(opener));
+          await dev.button(opener).press("Enter");
+        }
+        await dev.page.keyboard.press("Escape");
+      }
+      // The button that opened the window goes away with the role.
+      await dev.button("Add a block").press("Enter");
+      await dev.window.waitFor();
+      role("viewer");
+      await dev.recheck();
+      await dev.says("Only the Owner and Admins can add blocks to North.");
+      await dev.button("Close").press("Enter");
+      await dev.window.waitFor({ state: "hidden" });
+      await dev.focused(onPage(dev.page));
+      role("admin");
+      return dev;
+    },
+
+    // The list is refused, so access has ended, whatever else can be reached.
+    "access ended": async () => {
+      const block = await create("Private");
+      const dev = await start(block);
+      await dev.button("Remove").press("Enter");
+      await removed(await remove(north, block));
+      await dev.recheck();
+      await dev.confirm.waitFor({ state: "hidden" });
+      const other = await create("Confidential");
+      await dev.recheck();
+      await dev.tile("Confidential").press("Enter");
+      await dev.heading("Confidential");
+      await dev.button("Edit").press("Enter");
+      await dev.name.fill("Typed");
+      await dev.page.route("**/api/workspaces", (route) => route.abort());
+      database.sql(
+        "DELETE FROM memberships m USING accounts a WHERE a.id=m.account_id AND a.username='dev'",
+      );
+      await dev.recheck();
+      await dev.heading("Your access to this workspace ended");
+      await delay(200);
+      await dev.heading("Your access to this workspace ended");
+      assert.equal(await dev.window.count(), 0);
+      assert.equal(await dev.confirm.count(), 0);
+      assert(!(await dev.page.content()).includes("Confidential"));
+      assert(await saved(other.block_id));
+      await capture(dev.page, "blocks-access-ended");
+      return dev;
+    },
+  };
+  for (const [name, run] of Object.entries(cases))
+    try {
+      await (await run()).context.close();
+    } catch (error) {
+      throw new Error(`Case "${name}" failed`, { cause: error });
+    }
   await running.stop();
 }

@@ -6,6 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { cn } from "@/lib/utils";
 import WorkspaceSwitcher from "@/components/workspace-switcher";
 import { managesTeam } from "@/components/team-settings";
+import { AlertDialog } from "@/components/ui/alert-dialog";
 import { saveId } from "@/lib/browser-id";
 
 import { AddBlock } from "./add-block";
@@ -26,7 +27,9 @@ type Props = Parameters<typeof WorkspaceSwitcher>[0] & {
   lastKey: string;
   sessions: ReactNode;
   team: ReactNode;
-  /** Whether this page holds something the person typed. */
+  /** The instance no longer lets this membership read the workspace. */
+  denied: () => void;
+  /** Whether this page holds something the person typed or has not finished. */
   holdInput: (holding: boolean) => void;
 };
 export default function Station({
@@ -38,6 +41,7 @@ export default function Station({
   sessions,
   team,
   holdInput,
+  denied,
   ...switcher
 }: Props) {
   const { current } = switcher;
@@ -50,13 +54,13 @@ export default function Station({
   const block = blockIn(nav.tab.place);
   const help = !home && !block;
   const recheck = switcher.refresh;
-  const list = useBlocks({ client, actor, workspace: current, signedOut, recheck });
+  const list = useBlocks({ client, actor, workspace: current, signedOut, recheck, denied });
   const [sending, setSending] = useState(false);
-  const [changing, setChanging] = useState<Block>();
-  const [removing, setRemoving] = useState<Block>();
-  const [windowName, setWindow] = useState<"search" | "settings" | "drawer" | "add" | "edit">(
-    "drawer",
-  );
+  /** The block being edited or removed, as it was when the person asked. */
+  const [target, setTarget] = useState<Block>();
+  const [windowName, setWindow] = useState<
+    "search" | "settings" | "drawer" | "add" | "edit" | "remove"
+  >("drawer");
   const [visible, setVisible] = useState(false);
   function open(name: typeof windowName) {
     setWindow(name);
@@ -82,17 +86,18 @@ export default function Station({
     switcher.refresh();
   }
   const manages = managesTeam(current.role);
-  const add = manages ? () => open("add") : undefined;
-  const form = visible && (windowName === "add" || windowName === "edit");
+  const asking = visible && windowName === "remove";
+  const live = list.blocks?.find((b) => b.block_id === target?.block_id);
+  // Once the block is gone, by whoever, nothing is left to ask. This is for good.
+  if (asking && !sending && list.blocks && !live) setVisible(false);
+  const form = asking || (visible && (windowName === "add" || windowName === "edit"));
   useEffect(() => {
     if (!form) return;
     holdInput(true);
     return () => holdInput(false);
   }, [form, holdInput]);
-  const { keepBlocks } = nav;
-  useEffect(() => {
-    if (list.blocks && !list.failed) keepBlocks(list.blocks.map((b) => b.block_id));
-  });
+  const { forgetBlocks } = nav;
+  useEffect(() => forgetBlocks(list.gone));
   // By the time a removal is confirmed they may be on another page.
   const leave = useRef<(id: string) => void>(undefined);
   useLayoutEffect(() => {
@@ -105,12 +110,20 @@ export default function Station({
   const opener = useRef<Element>(null);
   /** Return to the button that opened a window, or to the page once that is gone. */
   const finalFocus = () => (opener.current?.isConnected ? true : sheet.current);
-  const manage = (start: (block: Block) => void) => {
+  const add = manages
+    ? () => {
+        // On a phone the button is in the drawer, which the form replaces.
+        opener.current = visible ? menu.current : document.activeElement;
+        open("add");
+      }
+    : undefined;
+  const manage = (name: "edit" | "remove") => {
     const shown = manages && list.blocks?.find((b) => b.block_id === block);
     if (!shown) return undefined;
     return () => {
       opener.current = document.activeElement;
-      start(shown);
+      setTarget(shown);
+      open(name);
     };
   };
   const rail = { nav, username, pick, settings: () => settings(), list, add, close };
@@ -216,11 +229,8 @@ export default function Station({
                 id={block}
                 list={list}
                 home={() => pick("home")}
-                edit={manage((shown) => {
-                  setChanging(shown);
-                  open("edit");
-                })}
-                remove={manage(setRemoving)}
+                edit={manage("edit")}
+                remove={manage("remove")}
               />
             ) : home ? (
               <HomePage username={username} name={current.name} search={search} />
@@ -231,7 +241,7 @@ export default function Station({
         </div>
       </div>
       <Dialog.Root
-        open={visible}
+        open={visible && !asking}
         // A stray click must not throw away what someone typed.
         disablePointerDismissal={form}
         onOpenChange={(value) => {
@@ -264,16 +274,16 @@ export default function Station({
             </Dialog.Popup>
           ) : windowName === "add" ? (
             <AddBlock
-              {...{ list, close }}
+              {...{ list, close, finalFocus }}
               workspace={current}
               added={(id) => pick(blockPlace(id))}
               pending={sending}
               setPending={setSending}
             />
-          ) : windowName === "edit" && changing ? (
+          ) : windowName === "edit" && target ? (
             <EditBlock
               {...{ list, close, finalFocus }}
-              opened={changing}
+              opened={target}
               workspace={current}
               pending={sending}
               setPending={setSending}
@@ -285,16 +295,23 @@ export default function Station({
           )}
         </Dialog.Portal>
       </Dialog.Root>
-      <RemoveBlock
-        {...{ list, finalFocus }}
-        opened={removing}
-        workspace={current}
-        close={() => setRemoving(undefined)}
-        removed={(id) => {
-          setRemoving(undefined);
-          leave.current?.(id);
+      <AlertDialog
+        open={asking}
+        onOpenChange={(value) => {
+          if (!value && !sending) close();
         }}
-      />
+      >
+        {asking && target && (
+          <RemoveBlock
+            {...{ list, finalFocus }}
+            block={live ?? target}
+            workspace={current}
+            removed={(id) => leave.current?.(id)}
+            pending={sending}
+            setPending={setSending}
+          />
+        )}
+      </AlertDialog>
     </main>
   );
 }

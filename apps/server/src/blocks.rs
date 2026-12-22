@@ -195,17 +195,37 @@ pub(crate) async fn add(
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct BlockFields {
+    #[serde(default, deserialize_with = "given")]
+    #[schema(value_type = String, required = false)]
     name: Option<String>,
+    #[serde(default, deserialize_with = "given")]
+    #[schema(value_type = String, required = false)]
     destination: Option<String>,
+    #[serde(default, deserialize_with = "given")]
+    #[schema(value_type = Paint, required = false)]
     paint: Option<Paint>,
     /// Null clears the icon. Leaving it out keeps the one it has.
-    #[serde(default, deserialize_with = "given")]
+    #[serde(default, deserialize_with = "given_or_null")]
     #[schema(value_type = Option<Glyph>)]
     glyph: Option<Value>,
 }
 
-fn given<'de, D: Deserializer<'de>>(value: D) -> Result<Option<Value>, D::Error> {
-    Option::<Glyph>::deserialize(value).map(|glyph| Some(json!(glyph)))
+/// Read a field that is there. Null is refused, never taken for a missing one.
+fn given<'de, D: Deserializer<'de>, T: Deserialize<'de>>(value: D) -> Result<Option<T>, D::Error> {
+    T::deserialize(value).map(Some)
+}
+
+fn given_or_null<'de, D: Deserializer<'de>>(value: D) -> Result<Option<Value>, D::Error> {
+    given::<D, Option<Glyph>>(value).map(|glyph| glyph.map(|glyph| json!(glyph)))
+}
+
+/// The block a change is about, as the person saw it. PostgreSQL cannot read
+/// every string, and one that is no ID names no block.
+fn target(block_id: &str, version: i64) -> Result<Value, Failure> {
+    if !valid_operation(block_id) {
+        return Err(Failure::BlockUnavailable);
+    }
+    Ok(json!({ "block_id": block_id, "version": version }))
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -228,27 +248,23 @@ pub(crate) async fn edit(
     route: &str,
 ) -> Result<BlockChange, Failure> {
     let fields = input.set;
-    let request = details(fields.name.as_deref(), fields.destination.as_deref()).and_then(
-        |(name, destination)| {
-            let set: serde_json::Map<String, Value> = [
-                ("name", name.map(|name| json!(name))),
-                ("destination", destination.map(|address| json!(address))),
-                ("paint", fields.paint.map(|paint| json!(paint))),
-                ("glyph", fields.glyph),
-            ]
-            .into_iter()
-            .filter_map(|(field, value)| Some((field.to_owned(), value?)))
-            .collect();
-            if set.is_empty() {
-                return Err(Failure::InvalidRequest);
-            }
-            Ok(json!({ "edit": {
-                "block_id": input.block_id,
-                "version": input.version,
-                "set": set,
-            }}))
-        },
-    );
+    let request = target(&input.block_id, input.version).and_then(|mut target| {
+        let (name, destination) = details(fields.name.as_deref(), fields.destination.as_deref())?;
+        let set: serde_json::Map<String, Value> = [
+            ("name", name.map(|name| json!(name))),
+            ("destination", destination.map(|address| json!(address))),
+            ("paint", fields.paint.map(|paint| json!(paint))),
+            ("glyph", fields.glyph),
+        ]
+        .into_iter()
+        .filter_map(|(field, value)| Some((field.to_owned(), value?)))
+        .collect();
+        if set.is_empty() {
+            return Err(Failure::InvalidRequest);
+        }
+        target["set"] = json!(set);
+        Ok(json!({ "edit": target }))
+    });
     change(
         instance,
         &input.workspace.at(route)?,
@@ -277,13 +293,13 @@ pub(crate) async fn remove(
     token: &str,
     route: &str,
 ) -> Result<BlockChange, Failure> {
-    let request = json!({ "remove": { "block_id": input.block_id, "version": input.version } });
+    let request = target(&input.block_id, input.version).map(|target| json!({ "remove": target }));
     change(
         instance,
         &input.workspace.at(route)?,
         token,
         input.operation_id,
-        Ok(request),
+        request,
     )
     .await
 }

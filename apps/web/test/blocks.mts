@@ -9,7 +9,7 @@ import type { Browser } from "playwright";
 
 import { capture } from "./station.mts";
 import { launch, post, webOrigin, workspacePassword } from "./support.mts";
-import { expect, fits, seedTeam, signIn, touchable } from "./team.mts";
+import { expect, fits, seedTeam, signIn, touchable, waitForLock } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
 export type Block = {
@@ -299,6 +299,32 @@ export async function checkBlocks(database: Postgres) {
   const recovered = await added(await add(north, held, abandoned));
   assert.equal(recovered.position, aborted.clean.position + 1);
 
+  // Someone's authority ends while their write waits for another one to commit.
+  database.sql(hold(named));
+  const theirs = `WHERE account_id = (SELECT id FROM accounts WHERE username='operator')`;
+  const join = `DELETE FROM memberships ${theirs};
+    INSERT INTO memberships (workspace_id, account_id, role)
+    SELECT w.id, a.id, 'admin' FROM workspaces w, accounts a
+    WHERE w.name='North' AND a.username='operator'`;
+  for (const [ending, status, error] of [
+    [`UPDATE memberships SET role='editor' ${theirs}`, 403, "forbidden"],
+    [join, 403, "forbidden"],
+    [`DELETE FROM sessions ${theirs}`, 401, "unauthorized"],
+  ] as const) {
+    database.sql(join);
+    const place = await (await person("operator")).enter("North");
+    const { position } = await read(north);
+    const first = add(north, held);
+    await sleeping(database);
+    const waiting = add(place, quick);
+    await waitForLock(database, 1);
+    database.sql(ending);
+    assert.equal((await added(await first)).position, position + 1);
+    await expect(await waiting, status, { error });
+    assert.equal((await read(north)).position, position + 1, "A refused write took a position");
+  }
+  database.sql("DROP TRIGGER hold ON changes");
+
   // Dev's write starts first and commits last. It is ordered by its commit.
   const original = database.sql("SELECT pg_get_functiondef('active_membership'::regproc)");
   const slow = original.replace(
@@ -523,6 +549,8 @@ export async function browserBlocks(database: Postgres, browser: Browser) {
   for (const wrong of [
     "file:///etc/hosts",
     "javascript:alert(1)",
+    "javascript:0",
+    "file:1",
     "https://me:secret@crm.example",
   ]) {
     await web.fill(wrong);
@@ -707,6 +735,8 @@ export async function browserBlocks(database: Postgres, browser: Browser) {
   assert.equal(await dev.button("Add block").count(), 0);
   await capture(dev.page, "block-refused-320");
   await dev.button("Close").tap();
+  // The button was in the drawer, which opens from here.
+  await dev.button("Open navigation").and(dev.page.locator(":focus")).waitFor();
   await dev.menu();
   await dev.tile("CRM").waitFor();
   assert.equal(await dev.button("Add a block").count(), 0);

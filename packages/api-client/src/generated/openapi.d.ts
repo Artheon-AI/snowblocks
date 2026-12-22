@@ -359,10 +359,10 @@ export interface components {
         };
         /** @description New values for some fields of a block. The others stay as they are. */
         BlockFields: {
-            destination?: string | null;
+            destination?: string;
             glyph?: components["schemas"]["Glyph"] | null;
-            name?: string | null;
-            paint?: components["schemas"]["Paint"] | null;
+            name?: string;
+            paint?: components["schemas"]["Paint"];
         };
         /** @description Every block in one workspace at one moment, in the order they were added. */
         Blocks: {

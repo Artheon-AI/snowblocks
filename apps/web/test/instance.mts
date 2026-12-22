@@ -9,7 +9,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import { webkit, chromium, type Browser, type BrowserContext, type Page } from "playwright";
 
-import { browserBlockEdits, checkBlockEdits } from "./block-edits.mts";
+import { browserBlockEdits, browserBlockRecovery, checkBlockEdits } from "./block-edits.mts";
 import { browserBlocks, checkBlocks } from "./blocks.mts";
 import { desktopStation, phoneStation } from "./station.mts";
 import { browserTeam, checkTeam, upgradeTeam } from "./team.mts";
@@ -1604,6 +1604,10 @@ async function retry(page: Page, message: string) {
   assert.equal(await page.locator(":focus-visible").textContent(), "Retry");
 }
 
+assert(
+  !(process.argv.includes("--browser") && process.argv.includes("--webkit")),
+  "Choose --browser or --webkit. One run uses one engine.",
+);
 const mode = process.argv.includes("--browser")
   ? "browser"
   : process.argv.includes("--webkit")
@@ -1718,22 +1722,26 @@ async function recovery(a: Postgres, b: Postgres, browser?: Browser) {
   }
 }
 
-type Journey = (a: Postgres, b: Postgres, browser: Browser) => Promise<void>;
+/** Starts the browser this run is about the first time a journey asks for it. */
+type Open = () => Promise<Browser>;
+type Journey = (a: Postgres, b: Postgres, open: Open) => Promise<void>;
 
 /** Independent journeys, slowest first. Each has its own process and an empty, running `a`. */
 const browserJourneys: Record<string, Journey> = {
-  "sign-in-browser": async (a, _, browser) => {
+  "sign-in-browser": async (a, _, open) => {
+    const browser = await open();
     await checkBrowserApproval(a, browser);
     a.reset();
     await claimThroughBrowser(a, browser);
     a.reset();
     await browserSessions(a, browser);
   },
-  "workspaces-320": (a, _, browser) => browserWorkspaces(a, browser, 320),
-  "workspaces-430": (a, _, browser) => browserWorkspaces(a, browser, 430),
-  "team-browser": (a, _, browser) => browserTeam(a, browser),
-  "blocks-browser": (a, _, browser) => browserBlocks(a, browser),
-  "block-edits-browser": (a, _, browser) => browserBlockEdits(a, browser),
+  "workspaces-320": async (a, _, open) => browserWorkspaces(a, await open(), 320),
+  "workspaces-430": async (a, _, open) => browserWorkspaces(a, await open(), 430),
+  "team-browser": async (a, _, open) => browserTeam(a, await open()),
+  "blocks-browser": async (a, _, open) => browserBlocks(a, await open()),
+  "block-edits-browser": async (a, _, open) => browserBlockEdits(a, await open()),
+  "block-recovery-browser": async (a, _, open) => browserBlockRecovery(a, await open()),
 };
 const journeys: Record<string, Journey> = {
   ...(mode === "browser" ? browserJourneys : {}),
@@ -1748,7 +1756,7 @@ const journeys: Record<string, Journey> = {
     await checkGuards(a);
     await other.stop();
   },
-  recovery: (a, b, browser) => recovery(a, b, mode === "browser" ? browser : undefined),
+  recovery: async (a, b, open) => recovery(a, b, mode === "browser" ? await open() : undefined),
   memberships: async (a, b) => {
     b.start();
     await migrateAccount(a);
@@ -1768,35 +1776,44 @@ const journeys: Record<string, Journey> = {
   },
   blocks: (a) => checkBlocks(a),
   "block-edits": (a) => checkBlockEdits(a),
-  ...(mode === "api" ? {} : { cookies: (a, _, browser) => checkBrowserCookies(a, browser) }),
+  ...(mode === "api"
+    ? {}
+    : { cookies: async (a, _, open) => checkBrowserCookies(a, await open()) }),
 };
+
+const signals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 
 async function runJourney(name: string) {
   const journey = journeys[name];
   assert(journey, `Choose one of ${Object.keys(journeys).join(", ")}`);
-  const a = Postgres.disposable();
-  const b = Postgres.disposable();
-  const local = Postgres.local();
+  const databases: Postgres[] = [];
   function cleanupDatabases() {
-    for (const db of [a, b, local]) {
+    for (const db of databases) {
       db.close();
       assert(!existsSync(db.socket));
     }
   }
-  // PostgreSQL runs outside the foreground process group.
-  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
-    process.once(signal, () => {
+  // PostgreSQL runs outside the foreground process group. One Ctrl-C reaches
+  // this process from the terminal and again from the runner, so keep listening:
+  // without a listener the second one would end the cleanup halfway.
+  for (const signal of signals)
+    process.on(signal, () => {
       for (const child of servers) child.kill();
       cleanupDatabases();
       process.exit(1);
     });
-  }
+  const a = Postgres.disposable();
+  const b = Postgres.disposable();
+  const local = Postgres.local();
+  databases.push(a, b, local);
+  console.log(`Databases in ${databases.map((db) => db.socket).join(" ")}`);
   let browser: Browser | undefined;
   try {
     assert.throws(() => local.reset(), /persistent/);
-    if (mode !== "api") browser = await (mode === "webkit" ? webkit : chromium).launch();
     a.start();
-    await journey(a, b, browser as Browser);
+    await journey(a, b, async () => {
+      return (browser ??= await (mode === "webkit" ? webkit : chromium).launch());
+    });
   } finally {
     await Promise.all([...servers].map(stop));
     await browser?.close();
@@ -1810,8 +1827,9 @@ async function runAll() {
   const waiting = Object.keys(journeys);
   const running = new Set<ReturnType<typeof spawn>>();
   const failed: string[] = [];
-  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
-    process.once(signal, () => {
+  // Stay until every journey has cleaned up, however often this is repeated.
+  for (const signal of signals)
+    process.on(signal, () => {
       waiting.length = 0;
       failed.push(signal);
       for (const child of running) child.kill(signal);

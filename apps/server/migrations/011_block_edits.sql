@@ -23,18 +23,19 @@ END
 $$;
 
 -- Whether an edit prepared against an earlier version would overwrite something
--- the person has not seen. The history holds the block as they saw it. A field
--- that only one side changed is no conflict, and neither is the same new value.
--- With a version this block never had, every different value is one.
+-- the person has not seen. Against the saved version nothing can be unseen.
+-- Otherwise the history holds the block as they saw it. A field that only one
+-- side changed is no conflict, and neither is the same new value. A version this
+-- block never had says nothing about what they saw, so it always conflicts.
 CREATE FUNCTION edit_conflicts(saved blocks, seen_version bigint, fields jsonb) RETURNS boolean
 LANGUAGE sql STABLE AS $$
-    SELECT EXISTS (
-        SELECT FROM jsonb_each(fields) f
-        LEFT JOIN changes seen ON seen.workspace_id = saved.workspace_id
-            AND seen.position = seen_version AND seen.block->>'block_id' = saved.id::text
-        WHERE block_record(saved)->f.key IS DISTINCT FROM seen.block->f.key
-          AND block_record(saved)->f.key IS DISTINCT FROM f.value
-    )
+    SELECT saved.version <> seen_version AND coalesce((
+        SELECT bool_or(block_record(saved)->f.key IS DISTINCT FROM seen.block->f.key
+            AND block_record(saved)->f.key IS DISTINCT FROM f.value)
+        FROM changes seen, jsonb_each(fields) f
+        WHERE seen.workspace_id = saved.workspace_id
+          AND seen.position = seen_version AND seen.block->>'block_id' = saved.id::text
+    ), true)
 $$;
 
 -- A request holds one of 'add', 'edit' and 'remove'. The last two name a block

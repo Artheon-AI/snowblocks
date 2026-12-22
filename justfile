@@ -128,6 +128,7 @@ test-launcher:
 
 # Prove instance isolation, migrations and recovery with local PostgreSQL.
 test-instance: build-rust test-launcher
+    node apps/web/test/runner.mts
     node apps/web/test/instance.mts
 
 # Run the same journey through Chromium with two independent browser hosts.

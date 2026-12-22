@@ -1,6 +1,6 @@
 import { Input } from "@base-ui/react/input";
 import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate, useNavigate } from "@tanstack/react-router";
 import {
   lazy,
@@ -94,8 +94,10 @@ export function WorkspaceAccess({
   const [creating, setCreating] = useState(false);
   const opened = useRef<string>(undefined);
   const [holding, setHolding] = useState(false);
+  const cache = useQueryClient();
+  const queryKey = ["workspaces", actor, workspaceId];
   const access = useQuery({
-    queryKey: ["workspaces", actor, workspaceId],
+    queryKey,
     gcTime: 0,
     networkMode: "always",
     refetchOnWindowFocus: true,
@@ -153,6 +155,20 @@ export function WorkspaceAccess({
     },
     [refetch],
   );
+  /** The instance refused this membership. That is final, whatever the next check can reach. */
+  function lose() {
+    cache.setQueryData<Access>(
+      queryKey,
+      (known) =>
+        known && {
+          can_create: known.can_create,
+          workspaces: known.workspaces.filter((w) => w.workspace_id !== workspaceId),
+          denied: "ended",
+        },
+    );
+    // Replaces any check that began before.
+    void refetch();
+  }
   function enter(workspace: Workspace) {
     void navigate({
       to: "/instances/$instanceId/workspaces/$workspaceId",
@@ -181,8 +197,9 @@ export function WorkspaceAccess({
       </StatusPanel>
     );
   // An interruption hides the workspace until access is checked again, but never
-  // throws away a form someone is filling in. It says when it cannot save.
-  if (access.isError && !(holding && access.data?.current))
+  // throws away a form someone is filling in. It says when it cannot save. Access
+  // that ended stays ended.
+  if (access.isError && !access.data?.denied && !(holding && access.data?.current))
     return (
       <main className="flex min-h-dvh flex-col bg-frame p-(--inset)">
         <WindowBar />
@@ -228,6 +245,7 @@ export function WorkspaceAccess({
         <Station
           {...{ client, actor, username, current, workspaces, sessions, enter, lastKey }}
           signedOut={refresh}
+          denied={lose}
           holdInput={holdInput}
           canCreate={can_create}
           create={() => setCreating(true)}

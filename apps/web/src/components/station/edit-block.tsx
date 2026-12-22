@@ -67,7 +67,7 @@ export function EditBlock({
   const differs = touched.filter((f) => stored(f, mine[f]!) !== saved[f]);
   const allowed = managesTeam(workspace.role);
   const unknown = problem === "unknown";
-  const removed = !pending && ((list.blocks && !live) || problem === "block_unavailable");
+  const removed = !pending && !!list.blocks && !live;
   const over = !allowed || removed;
   // Until the instance answers, a different value may be this person's own.
   const conflicts =

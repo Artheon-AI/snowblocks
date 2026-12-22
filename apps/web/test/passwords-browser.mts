@@ -72,7 +72,7 @@ export async function browserPasswords(database: Postgres, browser: Browser) {
 
   // With the keyboard alone. What is wrong is said at the field, which has the keyboard.
   await settings(cam, "You");
-  await cam.says("Without a confirmed address, only an administrator can help you");
+  await cam.says("Without a confirmed address, you need an administrator");
   await cam.says("This instance doesn’t send email, so it can’t send a link or a code.");
   assert.equal(await cam.button("Add email address").count(), 0);
   await cam.button("Change password").press("Enter");

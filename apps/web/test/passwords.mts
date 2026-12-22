@@ -189,7 +189,17 @@ export async function checkPasswords(database: Postgres) {
     ON a.id = s.account_id WHERE a.username = 'cam'`),
     "1",
   );
-  await expect(await ask.change(winner, password, workspacePassword), 204);
+  // Two from the same session, with the same current password: the later one finds that it is
+  // not the current one any more.
+  const wanted = ["the first of two sentences", "the second of two sentences"];
+  const same = await Promise.all(wanted.map((next) => ask.change(winner, password, next)));
+  assert.deepEqual(
+    same.map((r) => r.status).sort((a, b) => a - b),
+    [204, 422],
+  );
+  const kept = wanted[same.findIndex((r) => r.status === 204)]!;
+  sessionCookie(await ask.login("cam", kept));
+  await expect(await ask.change(winner, kept, workspacePassword), 204);
   // And a sign-in with the old password that was checked a moment before.
   database.sql(`CREATE FUNCTION hold() RETURNS trigger LANGUAGE plpgsql AS $$
     BEGIN PERFORM pg_sleep(1); RETURN NEW; END $$;

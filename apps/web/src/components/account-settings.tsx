@@ -118,65 +118,69 @@ export function AccountSettings({
       <h2 ref={heading} tabIndex={-1} className="type-title w-fit text-lg outline-none" id="you">
         You
       </h2>
-      <div className="surface-card divide-y divide-hair rounded-xl px-4">
-        {desktop ? (
-          <InBrowser connection={desktop.connection?.id} />
-        ) : (
-          <Row
-            title="Password"
-            text="Changing it signs you out everywhere else."
-            actions={
+      <div className="surface-card rounded-xl px-4">
+        <div className="divide-y divide-hair">
+          {desktop ? (
+            <InBrowser connection={desktop.connection?.id} />
+          ) : (
+            <Row
+              title="Password"
+              text="Changing it signs you out everywhere else."
+              actions={
+                <Button
+                  variant="outline"
+                  className="max-sm:h-11 max-sm:flex-1"
+                  aria-label="Change password"
+                  onClick={() => open("password")}
+                >
+                  Change
+                </Button>
+              }
+            />
+          )}
+          {data ? (
+            <Email
+              {...{ client, actor, open, signedOut, setNotice }}
+              details={data}
+              here={!desktop}
+              leave={() => heading.current?.focus()}
+              reload={() => details.refetch()}
+            />
+          ) : details.isPending ? (
+            <div className="flex min-h-14 items-center">
+              <p role="status" className="sr-only">
+                Loading your account…
+              </p>
+              <span aria-hidden className="skeleton h-3 w-40 rounded-xs" />
+            </div>
+          ) : null}
+          {details.isError && (
+            <div className="flex flex-wrap items-center justify-between gap-2 py-3">
+              <p role="alert">
+                {data
+                  ? "Could not check your account. This may be out of date."
+                  : "Could not load your account."}
+              </p>
               <Button
                 variant="outline"
-                className="max-sm:h-11 max-sm:flex-1"
-                aria-label="Change password"
-                onClick={() => open("password")}
+                className="max-sm:h-11"
+                disabled={details.isFetching}
+                focusableWhenDisabled
+                onClick={() => {
+                  heading.current?.focus();
+                  void details.refetch();
+                }}
               >
-                Change
+                Retry
               </Button>
-            }
-          />
-        )}
-        {data ? (
-          <Email
-            {...{ client, actor, open, signedOut, setNotice }}
-            details={data}
-            here={!desktop}
-            leave={() => heading.current?.focus()}
-            reload={() => details.refetch()}
-          />
-        ) : details.isPending ? (
-          <div className="flex min-h-14 items-center">
-            <p role="status" className="sr-only">
-              Loading your account…
-            </p>
-            <span aria-hidden className="skeleton h-3 w-40 rounded-xs" />
-          </div>
-        ) : null}
-        {details.isError && (
-          <div className="flex flex-wrap items-center justify-between gap-2 py-3">
-            <p role="alert">
-              {data
-                ? "Could not check your account. This may be out of date."
-                : "Could not load your account."}
-            </p>
-            <Button
-              variant="outline"
-              className="max-sm:h-11"
-              disabled={details.isFetching}
-              focusableWhenDisabled
-              onClick={() => {
-                heading.current?.focus();
-                void details.refetch();
-              }}
-            >
-              Retry
-            </Button>
-          </div>
-        )}
+            </div>
+          )}
+        </div>
         {/* Always there, so that a screen reader announces what appears in it. */}
-        <div role="status" className="empty:hidden">
-          {notice && <p className="py-3 text-pretty wrap-anywhere">{notice}</p>}
+        <div role="status">
+          {notice && (
+            <p className="border-t border-hair py-3 text-pretty wrap-anywhere">{notice}</p>
+          )}
         </div>
       </div>
       <SessionSettings {...{ client, actor, changed, refresh }} />
@@ -312,7 +316,7 @@ function Email({
 }) {
   const { email, email_confirmed: confirmed, waiting, sending } = details;
   const without =
-    "Without a confirmed address, only an administrator can help you if you forget your password.";
+    "Without a confirmed address, you need an administrator if you forget your password. If you are one, you need the computer that runs Snowblocks.";
   const text = email ? (
     <>
       <p className="text-foreground">{email}</p>
@@ -498,7 +502,7 @@ const questions = {
   },
   remove: {
     title: "Remove your email address?",
-    text: "If you forget your password, only an administrator can help you then.",
+    text: "If you forget your password then, you need an administrator. If you are one, you need the computer that runs Snowblocks.",
     ...{ confirm: "Remove", doing: "Removing…" },
     done: () => "Your email address is removed.",
   },

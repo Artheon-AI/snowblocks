@@ -10,7 +10,7 @@ We compared the Rust libraries and eleven self-hosted products, and read NIST SP
 
 ## Decision
 
-**We keep our own accounts and sessions in PostgreSQL.** Passwords are hashed with the `argon2` crate at its defaults, which are OWASP's minimum. A session is 128 random bits, kept only as a SHA-256 digest, and ending it deletes its row. The desktop app gets a session of its own through the browser, as before.
+**We keep our own accounts and sessions in PostgreSQL.** Passwords are hashed with the `argon2` crate at its defaults, which are OWASP's minimum. A session is 128 random bits, kept only as a SHA-256 digest, and ending it deletes its row. The desktop app gets a session of its own through the browser, as before. It shows how the account is, but passwords are typed only in the browser, so the app can send no request that needs one.
 
 | Alternative | Why not |
 | --- | --- |

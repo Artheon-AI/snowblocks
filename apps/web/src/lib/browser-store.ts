@@ -24,9 +24,8 @@ export function write(store: Store, key: string, value: string) {
   for (const listener of listeners) listener();
 }
 
-/** What this device keeps about something, by its ID. */
-export function keysNaming(id: string): string[] {
-  const store = "localStorage";
+/** The names of everything that is kept there. */
+export function keysOf(store: Store): string[] {
   const own = [...memory.keys()].flatMap((k) =>
     k.startsWith(store) ? [k.slice(store.length)] : [],
   );
@@ -36,7 +35,7 @@ export function keysNaming(id: string): string[] {
   } catch {
     // Nothing can be there.
   }
-  return [...new Set([...own, ...saved])].filter((key) => key.includes(id));
+  return [...new Set([...own, ...saved])];
 }
 
 /** Hear of every write to either store, here or in another window. */
@@ -49,16 +48,18 @@ export function subscribe(listener: () => void) {
   };
 }
 
-/** Remove everything whose key names this ID, wherever it is. */
-export function removeNaming(id: string) {
-  for (const store of ["localStorage", "sessionStorage"] as const) {
-    for (const key of memory.keys())
-      if (key.startsWith(store) && key.includes(id)) memory.delete(key);
-    try {
-      for (const key of Object.keys(window[store]))
-        if (key.includes(id)) window[store].removeItem(key);
-    } catch {
-      // Nothing can be there.
+/** Remove everything with such a key, wherever it is. */
+export function removeKeys(ended: (key: string) => boolean) {
+  let removed = false;
+  for (const store of ["localStorage", "sessionStorage"] as const)
+    for (const key of keysOf(store).filter(ended)) {
+      memory.delete(store + key);
+      try {
+        window[store].removeItem(key);
+      } catch {
+        // Nothing can be there.
+      }
+      removed = true;
     }
-  }
+  if (removed) for (const listener of listeners) listener();
 }

@@ -1,10 +1,11 @@
 import { Input } from "@base-ui/react/input";
 import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type SubmitEvent } from "react";
 
 import { acceptsSecureCookies, cookieHelp } from "@/lib/session-cookie";
 import { Button } from "@/components/ui/button";
+import { useLosing } from "@/lib/unsaved";
 import { useWhileShown } from "@/lib/while-shown";
 
 type Session = components["schemas"]["Session"];
@@ -155,6 +156,7 @@ export function SessionSettings({
   refresh,
 }: AccountProps & { actor: components["schemas"]["AccountContext"]; refresh: () => void }) {
   const whileShown = useWhileShown();
+  const lost = useLosing(useQueryClient());
   const [pending, setPending] = useState("");
   const [failed, setFailed] = useState(false);
   const sessions = useQuery({
@@ -232,11 +234,17 @@ export function SessionSettings({
                       {session.current ? "This device" : session.device}
                     </p>
                     <p className="text-xs text-text-2">{date ?? "Earlier session"}</p>
+                    {session.current && lost && (
+                      <p id="lost-here" className="mt-1 text-pretty">
+                        {lost}
+                      </p>
+                    )}
                   </div>
                   <Button
                     className="max-sm:h-11"
                     variant="outline"
                     aria-label={label}
+                    aria-describedby={session.current && lost ? "lost-here" : undefined}
                     disabled={!!pending}
                     focusableWhenDisabled
                     onClick={() => void revoke(session)}

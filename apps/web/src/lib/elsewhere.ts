@@ -1,14 +1,14 @@
 import { getReadiness, type components } from "@snowblocks/api-client";
 import { QueryClient, useQueries, type QueryClient as Cache } from "@tanstack/react-query";
-import { useSyncExternalStore } from "react";
 
-import { resume } from "@/components/station/navigation";
-import { forgetWork, type Work, type workKey } from "@/components/station/pending";
+import { forgetPlaces, resume } from "@/components/station/navigation";
+import { forgetWork } from "@/components/station/pending";
 import { privateRequest } from "@/components/account";
 import { hostOf, useDesktop, type Connection, type Desktop, type Session } from "@/lib/desktop";
 import { forgetNaming } from "@/lib/browser-id";
-import { removeNaming } from "@/lib/browser-store";
+import { removeKeys } from "@/lib/browser-store";
 import { forget } from "@/lib/kept";
+import { afterForms, useUnfinished } from "@/lib/unsaved";
 
 type Actor = components["schemas"]["AccountContext"];
 type Workspace = components["schemas"]["Workspace"];
@@ -37,6 +37,7 @@ function settle(
     ({ actor, membership_id }) =>
       actor.instance_id === instance && !stays(actor, (w) => w.membership_id === membership_id),
   );
+  if (now) forgetPlaces(now.actor, now.workspaces);
   void forget(
     (at, membership_id) =>
       at.instance_id === instance &&
@@ -118,13 +119,22 @@ export const enter = (connection: Connection) =>
 /**
  * Let the page of an instance find out who answers there, unless it is doing so or knows
  * already. Nothing that this device keeps goes: the person decides about that.
+ *
+ * That takes the place of the page. While a form is open it waits, because what someone
+ * typed would go with it. To them it is an outage until then: the host sends nothing to the
+ * other installation, the form says what it could not confirm, and what they typed can be
+ * copied.
  */
 export const askAgain = (cache: Cache) =>
-  void cache.resetQueries({
-    queryKey: ["instance-status"],
-    predicate: ({ state }) =>
-      !!state.data && (state.data as { status: string }).status !== "replacement",
-  });
+  afterForms(
+    cache,
+    () =>
+      void cache.resetQueries({
+        queryKey: ["instance-status"],
+        predicate: ({ state }) =>
+          !!state.data && (state.data as { status: string }).status !== "replacement",
+      }),
+  );
 
 /** Nothing of this connection may be shown or asked for again. */
 export function drop(connection: Connection, session: Session | undefined) {
@@ -136,7 +146,7 @@ export function drop(connection: Connection, session: Session | undefined) {
 /** Remove what this device keeps of an installation: the copy, tabs, recent places and IDs. */
 export function forgetInstance(instance: string) {
   void forget((at) => at.instance_id === instance);
-  removeNaming(instance);
+  removeKeys((key) => key.includes(instance));
   forgetNaming(instance);
 }
 
@@ -151,46 +161,12 @@ export type Elsewhere = {
   unfinished: Record<string, number>;
 };
 
-/** All changes in an instance that would be lost with it, in words. */
-export const unsaved = ({ unfinished }: Pick<Elsewhere, "unfinished">) =>
-  changes(Object.values(unfinished).reduce((sum, n) => sum + n, 0));
-export const useUnsaved = (session: Session) =>
-  unsaved({ unfinished: useUnfinished([session])[0]! });
-export const changes = (n: number | undefined) =>
-  n ? `${String(n)} ${n === 1 ? "change" : "changes"}` : undefined;
-
-const count = ({ edits, rail }: Work) => edits.length + rail.acts.length;
-function useUnfinished(sessions: Session[]) {
-  const caches = sessions.map((s) => s.cache);
-  const text = useSyncExternalStore(
-    (changed: () => void) => {
-      const ends = caches.map((cache) => cache.getQueryCache().subscribe(changed));
-      return () => ends.forEach((end) => end());
-    },
-    () =>
-      JSON.stringify(
-        caches.map((cache) =>
-          Object.fromEntries(
-            cache
-              .getQueriesData<Work>({ queryKey: ["work"] })
-              .flatMap(([key, work]) =>
-                work && count(work)
-                  ? [[(key as unknown as ReturnType<typeof workKey>)[1].membership_id, count(work)]]
-                  : [],
-              ),
-          ),
-        ),
-      ),
-  );
-  return JSON.parse(text) as Record<string, number>[];
-}
-
 /** How the connections are that are not on screen. */
 export function useElsewhere(): { list: Elsewhere[]; refresh: () => void } {
   const desktop = useDesktop();
   const connections = desktop?.connections.filter((c) => c.id !== desktop.connection?.id) ?? [];
   const sessions = connections.map((c) => desktop!.sessionOf(c));
-  const unfinished = useUnfinished(sessions);
+  const unfinished = useUnfinished(sessions.map((s) => s.cache));
   const answers = useQueries(
     { queries: connections.map((c, i) => overviewOf(c, sessions[i]!)) },
     overviews,
@@ -235,10 +211,10 @@ export function goElsewhere(
   desktop: Desktop,
   connection: Connection,
   actor: Actor,
-  { workspace_id }: Workspace,
+  workspace: Workspace,
 ) {
-  const { search, state } = resume(actor, workspace_id);
+  const { search, state } = resume(actor, workspace);
   const query = new URLSearchParams(search as Record<string, string>).toString();
-  const path = `/instances/${actor.instance_id}/workspaces/${workspace_id}`;
+  const path = `/instances/${actor.instance_id}/workspaces/${workspace.workspace_id}`;
   desktop.open(connection, { path: path + (query && "?" + query), state });
 }

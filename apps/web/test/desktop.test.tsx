@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it } from "vitest";
 
 import { SnowblocksApp } from "@/app";
+import { write } from "@/lib/browser-store";
 import { hold } from "@/lib/invitation";
 
 const instance_id = "156c4f4a-53d7-4601-8702-c82cee7818ba";
@@ -38,6 +39,8 @@ let failure: Record<string, string>;
 let opening: Promise<void> | undefined;
 let reopening: Promise<void> | undefined;
 let launching: (() => Promise<void>) | undefined;
+/** Another installation answers. The host tells the page, and asks it only who it is. */
+let replaced: boolean;
 
 beforeEach(() => {
   calls = [];
@@ -51,6 +54,7 @@ beforeEach(() => {
   opening = undefined;
   reopening = undefined;
   launching = undefined;
+  replaced = false;
   localStorage.clear();
   sessionStorage.clear();
   hold(undefined);
@@ -106,6 +110,10 @@ beforeEach(() => {
     });
     if (args.path === "/api/health") return reply({ status: "ok" });
     if (args.path === "/api/readiness") return reply(readiness);
+    // oxlint-disable-next-line prefer-promise-reject-errors
+    if (replaced) return Promise.reject("replaced");
+    // oxlint-disable-next-line prefer-promise-reject-errors
+    if (args.path!.endsWith("/blocks/edit")) return Promise.reject("unreachable");
     if (args.path === "/api/workspaces")
       return reply({ can_create: false, workspaces: listed ? [north] : [] });
     if (args.path === `/api/workspaces/${north.workspace_id}/open`) return reply(north);
@@ -115,7 +123,8 @@ beforeEach(() => {
         blocks: [crm],
         layout: { version: 0, entries: [], changed: {} },
       });
-    if (args.path === "/api/sessions") return reply([]);
+    if (args.path === "/api/sessions")
+      return reply([{ id: "here", device: "Snowblocks", current: true, created_at: null }]);
     return reply({ error: "forbidden" }, 403);
   });
 });
@@ -513,4 +522,137 @@ it("ignores a browser that fails to reopen after the person cancelled", async ()
   await user.click(await button("Sign in with your browser"));
   await screen.findByText("2A8A BFA8");
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+/** An edit that nobody answered, with its form closed. */
+async function unanswered(user: ReturnType<typeof userEvent.setup>) {
+  listed = true;
+  readiness = { status: "signed_in", instance_id, ...alex };
+  render(<SnowblocksApp />);
+  await user.click(await button(/^CRM, opens/));
+  await user.click(await button("Edit"));
+  const field = await screen.findByLabelText("Name");
+  await user.clear(field);
+  await user.type(field, "Clients{Enter}");
+  await screen.findByText(/Could not confirm/);
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+}
+const loses = "1 change may not be saved. This device forgets it if you go on.";
+
+it("says what someone would lose wherever a connection or a session is given up", async () => {
+  const user = userEvent.setup();
+  await unanswered(user);
+  await user.click(await button("alex, account menu"));
+  await user.click(await screen.findByRole("menuitem", { name: "Manage sessions" }));
+  await button("Sign out this device");
+  await screen.findByText(loses);
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+  await user.click(await button(/, Switch workspace$/));
+  await user.click(await screen.findByRole("menuitem", { name: "Connections" }));
+  await button(/^office.example.test.*1 change may not be saved$/);
+  expect(document.body.textContent).not.toContain("not saved yet");
+  await user.click(await button("Forget office.example.test"));
+  await screen.findByText(loses);
+  await user.click(await button("Cancel"));
+  await user.click(await button("New address for office.example.test"));
+  await screen.findByText(loses);
+  await user.click(await button("Back"));
+  await user.click(await button("Connect another"));
+  await user.click(await button(/^Sign in/));
+  await user.type(
+    await screen.findByLabelText("Instance address"),
+    "https://new.example.test{Enter}",
+  );
+  await screen.findByRole("heading", { name: "You already use this Snowblocks" });
+  await screen.findByText(loses);
+}, 20_000);
+
+it("says so when another run of the app has just connected to the new one", async () => {
+  known = [{ ...office, instance: theirs }];
+  const user = userEvent.setup();
+  render(<SnowblocksApp />);
+  await screen.findByText(/^Another Snowblocks answers/);
+  failure.trust_instance = "known";
+  await user.click(await button("Use the new one"));
+  expect((await screen.findByRole("alert")).textContent).toMatch(/already has a connection/);
+  // Now this run knows it too, and offers the way there.
+  delete failure.trust_instance;
+  known = [...known, { id: "new", address: "https://new.example.test", instance: instance_id }];
+  window.dispatchEvent(new Event("focus"));
+  await button("Open new.example.test");
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("keeps an open form while another installation answers", async () => {
+  listed = true;
+  readiness = { status: "signed_in", instance_id, ...alex };
+  const user = userEvent.setup();
+  render(<SnowblocksApp />);
+  await user.click(await button(/^CRM, opens/));
+  await user.click(await button("Edit"));
+  const field = await screen.findByLabelText<HTMLInputElement>("Name");
+  await user.clear(field);
+  await user.type(field, "Typed for ten minutes");
+  // The host notices before it sends anything.
+  readiness = { status: "claimed", instance_id: theirs };
+  replaced = true;
+  await user.keyboard("{Enter}");
+  await screen.findByText(/Could not confirm/);
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  expect(screen.getByLabelText<HTMLInputElement>("Name").value).toBe("Typed for ten minutes");
+  // Once it is closed there is nothing to lose but the change, which waits for the person.
+  await user.keyboard("{Escape}");
+  await screen.findByRole("heading", { name: /^Another Snowblocks answers/ }, { timeout: 15_000 });
+  await screen.findByText(loses);
+}, 25_000);
+
+const layoutOf = (membership: string, workspace = north.workspace_id) =>
+  `snowblocks:layout:${instance_id}:${alex.account_id}:${workspace}:${membership}`;
+
+it("starts afresh for whoever comes back as a new member", async () => {
+  listed = true;
+  readiness = { status: "signed_in", instance_id, ...alex };
+  const tab = { id: "one", step: "s", place: "help", back: [], forward: [] };
+  const old = { tabs: [tab], active: "one", recent: ["help"], width: 300, theme: "dark" };
+  const other = `snowblocks:layout:${instance_id}:${alex.account_id}`;
+  // From a membership that ended, from before memberships were noted, and of another account.
+  localStorage.setItem(layoutOf("e2b7d0a4-53d7-4601-8702-c82cee7818ba"), JSON.stringify(old));
+  localStorage.setItem(`${other}:${north.workspace_id}`, JSON.stringify(old));
+  localStorage.setItem(`snowblocks:layout:${instance_id}:x:y:z`, "{}");
+  render(<SnowblocksApp />);
+  await screen.findByRole("tab", { name: "Home", selected: true });
+  expect(screen.queryByRole("tab", { name: "Getting around" })).toBeNull();
+  expect(document.documentElement.dataset["theme"]).toBeUndefined();
+  await waitFor(() =>
+    expect(Object.keys(localStorage).filter((k) => k.startsWith("snowblocks:layout:"))).toEqual(
+      expect.arrayContaining([
+        layoutOf(north.membership_id),
+        `snowblocks:layout:${instance_id}:x:y:z`,
+      ]),
+    ),
+  );
+  expect(Object.keys(localStorage).filter((k) => k.startsWith("snowblocks:layout:"))).toHaveLength(
+    2,
+  );
+});
+
+it("follows the theme that someone chooses, also at the same address", async () => {
+  const at = `/instances/${instance_id}/workspaces/${north.workspace_id}`;
+  window.history.replaceState(null, "", at);
+  localStorage.setItem(layoutOf(north.membership_id), JSON.stringify({ theme: "dark" }));
+  // Part of its name is not its name.
+  localStorage.setItem(
+    `snowblocks:layout:${instance_id}:${north.workspace_id}:other:m`,
+    JSON.stringify({ theme: "light" }),
+  );
+  known = [office];
+  const theme = () => document.documentElement.dataset["theme"];
+  render(<SnowblocksApp />);
+  await button("Sign in with your browser");
+  expect(theme()).toBe("dark");
+  write("localStorage", layoutOf(north.membership_id), JSON.stringify({ theme: "light" }));
+  await waitFor(() => expect(theme()).toBe("light"));
 });

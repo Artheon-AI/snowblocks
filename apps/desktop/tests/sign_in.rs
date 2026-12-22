@@ -1507,6 +1507,23 @@ async fn the_connection_of_an_earlier_version_goes_on_without_a_new_sign_in() {
 }
 
 #[tokio::test]
+async fn forgetting_what_an_earlier_version_left_claims_nothing_about_its_session() {
+    let desk = desk().await;
+    desk.signed_in().await;
+    std::fs::remove_file(desk.dir.join("connections.json")).expect("remove");
+    let earlier = desk.dir.join("connection.json");
+    std::fs::write(&earlier, json!({ "address": desk.address }).to_string()).expect("write");
+    let host = desk.host();
+    let adopted = host.connections().current.expect("adopted");
+    let before = desk.instance.credentials_sent();
+    // Nobody confirmed whose session that is, so it goes nowhere, and may still be open.
+    assert!(!host.forget(&adopted).await.expect("forget").ended);
+    assert_eq!(desk.instance.credentials_sent(), before);
+    assert_eq!(desk.instance.live().len(), 1);
+    assert_eq!(host.connections().connections, []);
+}
+
+#[tokio::test]
 async fn a_target_from_the_environment_is_for_this_run_only() {
     let desk = desk().await;
     let (_, address) = serve(OTHER).await;

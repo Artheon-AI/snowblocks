@@ -306,6 +306,13 @@ export async function apart(
     await cam.page.getByLabel("Folder name").fill("Quiet corner");
     await cam.page.getByLabel("Folder name").press("Enter");
     await cam.button("Quiet corner, close folder").waitFor();
+    // The page shows it before the instance has it, and everyone is compared with the instance.
+    for (let waited = 0; ; waited += 25) {
+      const { layout } = await read(await cam.account.enter("North"));
+      if (JSON.stringify(layout).includes("Quiet corner")) break;
+      assert(waited < 5000, "The name of the folder was never saved");
+      await delay(25);
+    }
     for (const c of [desk, phone, bea, away]) c.never.push("Quiet corner", "New folder");
     await verify();
 
@@ -346,7 +353,8 @@ export async function apart(
     ended.delete(cam);
     await verify(cam);
 
-    // Back in North they are a new member, with the rail that everyone starts with.
+    // Back in North they are a new member, with the rail that everyone starts with, and with no
+    // tab or recent place of the member they were.
     await enter("rejoin");
     const { secret } = await inviter(north).link("editor");
     await expect(
@@ -357,6 +365,10 @@ export async function apart(
     // The page learns of a new membership when someone looks for it.
     await cam.recheck();
     await cam.enter("North");
+    await cam.heading("Welcome back, cam");
+    assert.deepEqual((await cam.page.evaluate(look)).tabs, ["Home"], "The old tabs came back");
+    const visited = cam.page.getByRole("region", { name: "Recently visited" });
+    assert.equal(await visited.getByRole("listitem").count(), 0, "The old places came back");
     await verify();
     assert.equal(await cam.button(/^Quiet corner/).count(), 0, "The old rail came back");
     await expect(await old.send("blocks", { workspace: old.context }), 403);

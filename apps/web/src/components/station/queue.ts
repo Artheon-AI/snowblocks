@@ -36,12 +36,19 @@ export type Rules<E extends Queued, Problem extends string> = {
    * one that is `lost`.
    */
   ready: (edit: E) => E | Problem | undefined;
-  /** Nothing is returned for one that is saved. By then it has left the queue. */
-  send: (edit: E) => Promise<Problem | "unknown" | undefined>;
-  /** Read a complete list and take it in. */
-  reread: () => Promise<unknown>;
-  /** Learn what is saved now. Returns the edit if it can be sent after all, or why not. */
-  reconsider: (edit: E, problem: Problem) => Promise<E | Problem>;
+  /**
+   * Nothing is returned for one that is saved. By then it has left the queue. After
+   * "again" the answer is from a history that ended meanwhile, so the edit is `lost` and
+   * is asked about once more when its turn comes.
+   */
+  send: (edit: E) => Promise<Problem | "unknown" | "again" | undefined>;
+  /** Read a complete list and take it in. Says whether there was one. */
+  reread: () => Promise<boolean>;
+  /**
+   * Learn what is saved now. Returns the edit if it can be sent after all, or why not.
+   * Nothing if it takes a new list to tell, and there is none.
+   */
+  reconsider: (edit: E, problem: Problem) => Promise<E | Problem | undefined>;
   /** What the saved records say of an edit that nobody answered. "unsent" sends it afresh. */
   verdict: (edit: E) => "saved" | "unsent" | Problem | undefined;
   /** Keep what the person wanted, for them to decide about. */
@@ -69,11 +76,13 @@ export function createQueue<E extends Queued, Problem extends string>(rules: Rul
    * is gone. One that was sent before then is asked about as it was.
    */
   const old = (edit: E) => (edit.retried ? edit : ("restored" as Problem));
+  const isUnderWay = (of: string) => all().some((e) => e.state === "sending" && record(e) === of);
   /** Go on with a record as far as possible without an answer. */
   function next(of: string) {
+    // After a restore one that was finished is asked about again, in front of one on its way.
+    if (isUnderWay(of)) return;
     for (let edit = head(of); edit; edit = head(of)) {
       const { id, state } = edit;
-      if (state === "sending") return;
       const found =
         state === "unknown" ? rules.verdict(edit) : edit.lost ? old(edit) : rules.ready(edit);
       if (!found) return;
@@ -94,25 +103,35 @@ export function createQueue<E extends Queued, Problem extends string>(rules: Rul
     // Authority is checked before anything else, so a retry refused for lack of it
     // says nothing about the attempt before.
     const lacking = outcome === "unauthorized" || outcome === "forbidden";
+    if (outcome === "again") {
+      patch(id, { state: "waiting", retried: true });
+      return next(record(edit));
+    }
     if (outcome === "unknown" || (edit.retried && lacking)) {
       patch(id, { state: "unknown" });
       return next(record(edit));
     }
-    // Nobody can decide about a refusal without what is saved now.
-    if (outcome === "restored" && !find(id)!.lost) await rules.reread();
+    // Nobody can decide about a refusal without what is saved now. That can be another
+    // history than the one that the page went on to after an earlier restore.
+    const known = outcome !== "restored" || (await rules.reread());
     const refused = find(id);
-    const found = refused && (await rules.reconsider(refused, outcome));
+    const found = refused && known ? await rules.reconsider(refused, outcome) : undefined;
     // What was read may have settled it.
-    if (found && find(id)) {
+    if (find(id)) {
       if (typeof found === "object") return attempt(found);
-      update((edits) => rules.refuse(edits, id, found));
+      // Asked again once there is a list. Until then nothing says that it is so already.
+      if (!found) patch(id, { state: "unknown", retried: true, lost: true });
+      else update((edits) => rules.refuse(edits, id, found));
     }
     next(record(edit));
   }
   /** Repeat an edit whose outcome is unknown. It is saved once at most. */
   function retry(id: string) {
     const edit = find(id);
-    if (edit?.state === "unknown") void attempt({ ...edit, retried: true });
+    if (edit?.state !== "unknown") return;
+    // The later ones to a record wait for the first.
+    if (head(record(edit)) !== edit || isUnderWay(record(edit))) return;
+    void attempt({ ...edit, retried: true });
   }
   return {
     /** Add an edit. Going on with a record also asks again about an unanswered one. */
@@ -123,8 +142,16 @@ export function createQueue<E extends Queued, Problem extends string>(rules: Rul
       else next(record(edit));
     },
     retry,
-    /** Repeat all whose outcome is unknown, because the answer can be another one now. */
-    askAgain: () => all().forEach((e) => retry(e.id)),
+    /**
+     * Repeat all whose outcome is unknown, because the answer can be another one now. One
+     * after another for each record, see `next`.
+     */
+    askAgain: () => {
+      update((edits) =>
+        edits.map((e) => (e.state === "unknown" ? { ...e, state: "waiting", retried: true } : e)),
+      );
+      new Set(all().map(record)).forEach(next);
+    },
     /** Give up an edit that was refused, or stop asking about one. */
     discard: (id: string) => {
       const edit = find(id);

@@ -119,7 +119,8 @@ test("an act whose answer was lost is not done twice", async () => {
     snapshot: () => snapshot,
     send: () => Promise.reject(new Error("nobody edits a block here")),
     arrange: (act) => (sent.push(act), Promise.resolve(outcome)),
-    reread: () => Promise.resolve(),
+    // Read again, the list says the same.
+    reread: () => Promise.resolve(queue.asking().answered({ ...snapshot, restored: false })),
   });
   const shown = () => say(shownLayout(savedLayout(snapshot, work), work.rail, blocks));
   queue.layouts.act(moved(read("a b c d"), "d", "up"));

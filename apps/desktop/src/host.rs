@@ -376,14 +376,17 @@ impl Host {
     pub async fn forget(&self, connection: &str) -> Result<Forgotten, HostError> {
         let link = self.0.connections.get(connection)?;
         let token = self.part(&link, None).await?;
+        // Of a connection from before the app noted who answers there, nobody can tell
+        // whether it ever had a session, or where that is.
         let ended = match (link.instance, token) {
+            (None, _) => false,
             (Some(instance), Some(token)) => {
                 let farewell = self.end_session(&link.address, &instance, &token);
                 tokio::time::timeout(FAREWELL, farewell)
                     .await
                     .unwrap_or(false)
             }
-            _ => true,
+            (Some(_), None) => true,
         };
         Ok(Forgotten { ended })
     }

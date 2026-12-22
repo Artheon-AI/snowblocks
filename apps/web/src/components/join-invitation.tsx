@@ -6,6 +6,7 @@ import { useRef, useState, type ReactNode, type SubmitEvent } from "react";
 
 import { changeSession, privateRequest, SignIn, signOutHere } from "@/components/account";
 import { AccountFields, accountFields } from "@/components/claim-form";
+import { Losing } from "@/components/losing";
 import { StatusPanel } from "@/components/status-panel";
 import { Button } from "@/components/ui/button";
 import { BrowserSignIn } from "@/components/desktop/sign-in";
@@ -222,6 +223,7 @@ function Choices({
   setBusy,
   link,
 }: Pick<JoinProps, "client" | "person" | "changed"> & Working & { link: boolean }) {
+  const cache = useQueryClient();
   const [failed, setFailed] = useState(false);
   async function switchAccount() {
     if (busy || !person) return;
@@ -247,6 +249,7 @@ function Choices({
               Could not confirm sign-out. Try again.
             </p>
           )}
+          <Losing cache={cache} />
           <button
             type="button"
             className={choice}

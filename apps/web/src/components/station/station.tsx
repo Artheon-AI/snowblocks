@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { AlertDialog } from "@/components/ui/alert-dialog";
 import { saveId } from "@/lib/browser-id";
 import { continueHere, focusClicked } from "@/lib/focus";
+import { useOpenForm } from "@/lib/unsaved";
 
 import { AddBlock } from "./add-block";
 import { arrangeWith, FolderSettings, ResetRail, whereabouts, type Arrange } from "./arrange";
@@ -79,7 +80,7 @@ export default function Station({
     ...{ signedOut, recheck, denied, reached },
   });
   const [recent] = useState(() => device.current.recent);
-  const nav = useNavigation(actor, current.workspace_id, list, recent);
+  const nav = useNavigation(actor, current, list, recent);
   const home = nav.tab.place === "home";
   const block = blockIn(nav.tab.place);
   const starting = nav.tab.place === "start";
@@ -173,6 +174,7 @@ export default function Station({
   // Once the block is gone, by whoever, nothing is left to ask. This is for good.
   if (removing && !sending && list.blocks && !live) setVisible(false);
   const form = asking || (visible && ["add", "invite", "edit", "folder"].includes(windowName));
+  useOpenForm(form || (visible && windowName === "settings"));
   // By the time a removal is confirmed they may be on another page.
   const leave = useRef<(id: string) => void>(undefined);
   useLayoutEffect(() => {

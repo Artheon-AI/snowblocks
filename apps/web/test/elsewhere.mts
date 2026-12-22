@@ -9,7 +9,7 @@ import { expectedRail, look, readAll } from "./converge.mts";
 import { deviceOf } from "./device.mts";
 import { invitee, inviter } from "./invitations.mts";
 import { holder } from "./ownership.mts";
-import { capture } from "./station.mts";
+import { capture, captureAll } from "./station.mts";
 import { expect, signIn } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
@@ -63,6 +63,8 @@ export async function checkElsewhere<Run extends Host>(databases: Postgres[], to
     const row = (name: string | RegExp) => page.getByRole("menuitem", { name });
     const at = (place: typeof gateOne, name = "North") =>
       button(new RegExp(`^${name} at ${place.host}, Switch workspace`));
+    /** What every way to forget the unfinished edit says first. */
+    const losing = "1 change may not be saved. This device forgets it if you go on.";
     const notices = page.locator("[data-notices] section");
     const heading = (name: string) => page.getByRole("heading", { name, exact: true }).waitFor();
     const kept = async () => (await device.found()).some(({ key }) => key[2] === workspace_id);
@@ -100,6 +102,17 @@ export async function checkElsewhere<Run extends Host>(databases: Postgres[], to
         rail = (await page.evaluate(look)).rail;
         return JSON.stringify(rail) === JSON.stringify(expectedRail(fresh));
       });
+    }
+
+    /** Back as a new member: at Home, with one tab and nothing visited. Then to the block. */
+    async function afresh(name: string) {
+      await heading("Welcome back, alex");
+      assert.deepEqual((await page.evaluate(look)).tabs, ["Home"], "The old tabs came back");
+      const recent = page.getByRole("region", { name: "Recently visited" });
+      assert.equal(await recent.getByRole("listitem").count(), 0, "The old places came back");
+      assert.equal(await page.evaluate(() => document.documentElement.dataset["theme"]), undefined);
+      await page.locator(`nav [data-drag="${block.block_id}"]`).press("Enter");
+      await heading(name);
     }
 
     // Each workspace has a theme of its own on this device. The way there shows it already,
@@ -166,7 +179,7 @@ export async function checkElsewhere<Run extends Host>(databases: Postgres[], to
       (await page.getByRole("main").innerText()).replace(`${gateTwo.host}\n`, "");
     const beside = await shown();
     await button(/Switch workspace$/).press("Enter");
-    await row(/North.*1 change not saved yet/).waitFor();
+    await row(/North.*1 change may not be saved/).waitFor();
     await page.keyboard.press("Escape");
     await remove();
     const heard = gateOne.said.length;
@@ -181,11 +194,15 @@ export async function checkElsewhere<Run extends Host>(databases: Postgres[], to
     assert.equal(await page.getByRole("alert").count(), 0);
     await button(/Switch workspace$/).press("Enter");
     await until("The switcher still offers it", async () => (await row(/^North/).count()) === 1);
-    assert.equal(await row(/not saved yet/).count(), 0, "Their work outlived their access");
+    assert.equal(await row(/may not be saved/).count(), 0, "Their work outlived their access");
     await capture(page, "elsewhere-removed");
     await row("Connections").press("Enter");
     await heading("Connections");
-    assert.equal(await page.getByText(/not saved yet/).count(), 0, "Their work is still counted");
+    assert.equal(
+      await page.getByText(/may not be saved/).count(),
+      0,
+      "Their work is still counted",
+    );
     await button("Back").press("Enter");
     await button("Beside, opens crm.example outside Snowblocks").waitFor();
     await until("The copy of the workspace stayed", async () => !(await kept()));
@@ -196,7 +213,7 @@ export async function checkElsewhere<Run extends Host>(databases: Postgres[], to
     // Invited again, they are a new member. Nothing from before comes back.
     await invite();
     await go(gateOne);
-    await heading("Confidential");
+    await afresh("Confidential");
     await same();
     assert.equal(await notices.count(), 0);
     assert(!(await page.content()).includes("Never saved"));
@@ -209,7 +226,7 @@ export async function checkElsewhere<Run extends Host>(databases: Postgres[], to
     await invite();
     await go(gateOne);
     answered.release();
-    await heading("Newer");
+    await afresh("Newer");
     await delay(300);
     await same();
     assert.equal(await notices.count(), 0);
@@ -224,7 +241,7 @@ export async function checkElsewhere<Run extends Host>(databases: Postgres[], to
     await page.keyboard.press("Escape");
     await invite();
     await go(gateOne);
-    await heading("Newer");
+    await afresh("Newer");
     await until("The workspace was not kept again", kept);
     const own = await send("Mine", "request");
     const news = gateOne.said.length;
@@ -237,13 +254,44 @@ export async function checkElsewhere<Run extends Host>(databases: Postgres[], to
     await heading("Mine");
     await go(gateTwo);
     await button(/Switch workspace$/).press("Enter");
-    await row(/North.*1 change not saved yet/).waitFor();
+    await row(/North.*1 change may not be saved/).waitFor();
     await page.keyboard.press("Escape");
     await go(gateOne);
+    // Signing out would make this device forget it.
+    await button("alex, account menu").press("Enter");
+    await row("Manage sessions").press("Enter");
+    await page.getByText(losing).waitFor();
+    await captureAll(page, "elsewhere-sign-out");
     own.release();
+    await page.getByText(losing).waitFor({ state: "hidden" });
+    await page.keyboard.press("Escape");
     await until("The edit was not saved", async () => (await saved()).name === "Mine");
     await same();
     assert.equal(await notices.count(), 0);
+
+    // Another installation answers for a while, under a form that someone is typing in. To
+    // them it is like any outage, and what they typed stays. It is asked who it is, and is
+    // told nothing.
+    await page.locator(`nav [data-drag="${block.block_id}"]`).press("Enter");
+    await button("Edit").press("Enter");
+    const typing = page.getByLabel("Name", { exact: true });
+    await typing.fill("Typed meanwhile");
+    const strange = gateOne.heard.length;
+    gateOne.serve(two.running.url);
+    await until("It was never asked", async () => gateOne.heard.length > strange);
+    await typing.press("Enter");
+    await page.getByText(/Could not confirm/).waitFor({ timeout: 20_000 });
+    assert.equal(await typing.inputValue(), "Typed meanwhile");
+    await capture(page, "elsewhere-form-kept");
+    for (const { url, text } of gateOne.heard.slice(strange)) {
+      assert.match(url, /^\/api\/(health|readiness)$/, "It was asked for more than its name");
+      assert.doesNotMatch(text, /bearer|Typed/i);
+    }
+    gateOne.serve(one.running.url);
+    await page.getByRole("dialog").getByRole("button", { name: "Try again" }).press("Enter");
+    await until("The edit was not saved", async () => (await saved()).name === "Typed meanwhile");
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
+    await same();
 
     // Another installation takes the address of the one on screen, with an edit on its way.
     // They hear who answers there, and what this device keeps waits for their decision.
@@ -260,7 +308,21 @@ export async function checkElsewhere<Run extends Host>(databases: Postgres[], to
     }
     assert(await kept(), "The copy went before the person decided");
     await button("Connections").press("Enter");
-    await page.getByText(/1 change not saved yet/).waitFor();
+    await page.getByText(/1 change may not be saved/).waitFor();
+    await button(`Forget ${gateOne.host}`).press("Enter");
+    await page.getByRole("alertdialog").getByText(losing).waitFor();
+    await captureAll(page, "elsewhere-forget");
+    await page.getByRole("alertdialog").getByRole("button", { name: "Cancel" }).press("Enter");
+    await page.getByRole("alertdialog").waitFor({ state: "hidden" });
+    await button(`New address for ${gateOne.host}`).press("Enter");
+    await page.getByText(losing).waitFor();
+    await captureAll(page, "elsewhere-new-address");
+    // The one it moved to may be one they use already. That ends the earlier connection too.
+    await page.getByLabel("Instance address").fill(gateTwo.url);
+    await page.getByLabel("Instance address").press("Enter");
+    await page.getByText(/^Another Snowblocks answers at this address/).waitFor();
+    await button("Back").press("Enter");
+    await heading("Connections");
     await button("Back").press("Enter");
     await replaced.waitFor();
     // It was only a detour, and everything is as it was.

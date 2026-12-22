@@ -82,6 +82,8 @@ type Wanted = {
   name: string;
   /** The name that was there when they started. */
   saw: string;
+  /** When they had pressed Save. */
+  at: number;
 };
 
 type Look = {
@@ -136,28 +138,39 @@ export function look(): Look {
 
 /** Everything a page showed of each block, and whatever it told the person. Runs there. */
 function watch() {
-  const shown: Record<string, string[]> = {};
-  const told = new Set<string>();
+  const shown: Watched["shown"] = {};
+  const told: Watched["told"] = {};
+  let telling = new Set<string>();
   const note = () => {
+    const at = Date.now();
+    const now = new Set<string>();
     for (const tile of Array.from(document.querySelectorAll<HTMLElement>("nav [data-drag]"))) {
       const [, name] = /^(.*), opens /.exec(tile.getAttribute("aria-label") ?? "") ?? [];
       if (!name) continue;
       const all = (shown[tile.dataset["drag"]!] ??= []);
-      if (all.at(-1) !== name) all.push(name);
+      if (all.at(-1)?.name !== name) all.push({ name, at });
     }
     for (const notice of Array.from(document.querySelectorAll("[data-notices] section")))
-      told.add(notice.getAttribute("aria-label")!.replace("Changes to ", ""));
+      now.add(notice.getAttribute("aria-label")!.replace("Changes to ", ""));
     const form = document.querySelector('[role="dialog"] form');
     if (form?.querySelector('[role="alert"]'))
-      told.add(form.querySelector<HTMLInputElement>("input")?.value ?? "");
+      now.add(form.querySelector<HTMLInputElement>("input")?.value ?? "");
+    // One that has just gone was still there until now.
+    for (const what of [...telling, ...now]) told[what] = at;
+    telling = now;
   };
   // Before the browser paints, so no frame is missed.
   new MutationObserver(note).observe(document, {
     ...{ subtree: true, childList: true, attributes: true, characterData: true },
   });
-  Object.assign(globalThis, { watched: () => ({ shown, told: [...told] }) });
+  Object.assign(globalThis, { watched: () => (note(), { shown, told }) });
 }
-type Watched = { shown: Record<string, string[]>; told: string[] };
+type Watched = {
+  /** By block, in the order they appeared, with when. */
+  shown: Record<string, { name: string; at: number }[]>;
+  /** What it told the person about, and when that was last on screen. */
+  told: Record<string, number>;
+};
 
 /**
  * Settle what the page asks the person about, as someone would who wants their changes
@@ -190,6 +203,8 @@ function tidy() {
 /** The network between one page and the instance, with a fate for each request. */
 async function network(page: Page, chance: Random, tally: Tally) {
   let calm = false;
+  /** Every change that this page heard was saved, with the mark of where. */
+  const heard: { operation: string; mark: string }[] = [];
   /** The last answer for each membership. Nothing gives one of them what another was told. */
   const last: Record<string, string> = {};
   const waiting = new Set<() => void>();
@@ -272,7 +287,10 @@ async function network(page: Page, chance: Random, tally: Tally) {
     } else await wait(ms);
     const { reply, text } = await fetched();
     await wait(ms);
-    return route.fulfill({ response: reply, body: text });
+    await route.fulfill({ response: reply, body: text });
+    if (!reply.ok()) return;
+    const { operation_id } = route.request().postDataJSON() as { operation_id: string };
+    heard.push({ operation: operation_id, mark: (JSON.parse(text) as { mark: string }).mark });
   }
   await page.route(/\/blocks(\/changes|\/add|\/edit|\/remove)?$|\/layout$/, async (route) => {
     const { pathname } = new URL(route.request().url());
@@ -285,6 +303,7 @@ async function network(page: Page, chance: Random, tally: Tally) {
     await pass(route, kind).catch(() => route.abort().catch(() => {}));
   });
   return {
+    heard,
     calm() {
       calm = true;
       for (const done of waiting) done();
@@ -421,6 +440,8 @@ export async function converging(database: Postgres, browser: Browser) {
       await page.goto(address);
       const past: Watched[] = [];
       let mayEnd = false;
+      /** When this page last forgot what it had not finished: a reload, or the end of access. */
+      let forgot = 0;
       const button = (name: string | RegExp) =>
         page.getByRole("button", { name, exact: typeof name === "string" });
       const watched = () =>
@@ -464,8 +485,11 @@ export async function converging(database: Postgres, browser: Browser) {
           return before;
         }, next);
         return async () => {
-          wanted.push({ who, block_id: id, name: next, saw });
+          const wish = { who, block_id: id, name: next, saw, at: Date.now() };
+          wanted.push(wish);
           await form.getByRole("button", { name: "Save", exact: true }).press("Enter");
+          // A notice about an earlier one goes with this, and says nothing about it.
+          wish.at = await page.evaluate(() => Date.now());
           count(tally, "names saved");
         };
       }
@@ -534,10 +558,10 @@ export async function converging(database: Postgres, browser: Browser) {
           count(tally, "folders made");
         },
       };
-      /** Blocks this person removed, and with each whatever they still wanted for it. */
-      const dropped = new Set<string>();
+      /** Blocks this person removed, and when. Whatever they still wanted for one goes too. */
+      const dropped = new Map<string, number>();
       async function remove(id: string) {
-        dropped.add(id);
+        dropped.set(id, Date.now());
         await button("Remove").press("Enter");
         const asks = page.getByRole("alertdialog");
         await asks.getByRole("button", { name: "Remove" }).press("Enter");
@@ -563,6 +587,8 @@ export async function converging(database: Postgres, browser: Browser) {
         isOver: () => mayEnd,
         /** From now on this client's access may have ended. */
         over: () => (mayEnd = true),
+        forget: () => (forgot = Date.now()),
+        forgot: () => forgot,
         async act() {
           const usual =
             who === "phone"
@@ -592,6 +618,7 @@ export async function converging(database: Postgres, browser: Browser) {
           past.push(await watched());
           if (cold) await devices[who].clear();
           await page.reload();
+          self.forget();
           await page
             .getByRole("navigation", { name: "Workspace navigation" })
             .first()
@@ -636,7 +663,8 @@ export async function converging(database: Postgres, browser: Browser) {
       count(tally, "two names at once");
       await Promise.all([one, two].map((c) => c.leave()));
     }
-    let restored = false;
+    /** When the instance went back, and where its copy ends. */
+    let restored: { at: number; position: number } | undefined;
     /** Where someone's access ended, and what they had asked for by then. */
     let ended = { at: Infinity, wanted: [] as Wanted[] };
     const endAccess = (...gone: Client[]) => {
@@ -644,13 +672,15 @@ export async function converging(database: Postgres, browser: Browser) {
       ended = { at: Number(at), wanted: wanted.filter((w) => gone.some((c) => c.who === w.who)) };
     };
     const table = `kept_${String(seed)}`;
-    if (event === "restored history") {
+    const copy = () =>
       database.sql(`CREATE TABLE ${table}_blocks AS SELECT * FROM blocks WHERE workspace_id='${workspace_id}';
         CREATE TABLE ${table}_changes AS SELECT * FROM changes WHERE workspace_id='${workspace_id}';
         CREATE TABLE ${table}_layouts AS SELECT l.* FROM layouts l JOIN memberships m ON m.id=l.membership_id
           WHERE m.workspace_id='${workspace_id}';
         CREATE TABLE ${table}_at AS SELECT sync_position FROM workspaces WHERE id='${workspace_id}'`);
-    }
+    /** The copy is from before everything, or it ends where somebody's change begins. */
+    const justBefore = event === "restored history" && chance.next() < 0.5;
+    if (event === "restored history" && !justBefore) copy();
     const { desk, phone, dev, cam } = clients;
     /** Without a way back in this run. */
     const isGone = (c: Client) => event === "transfer and departure" && c.isOver();
@@ -662,9 +692,19 @@ export async function converging(database: Postgres, browser: Browser) {
         running = await launch(database, port);
       },
       "restored history": async () => {
-        await delay(200);
+        const id = justBefore && Object.keys((await dev.now()).blocks).toSorted()[0];
+        const save = id ? await dev.rename(id).catch(gaveUp) : undefined;
+        if (justBefore) {
+          copy();
+          const { length } = dev.net.heard;
+          await save?.().catch(gaveUp);
+          // They may have heard that it is saved, and nothing else since.
+          for (let i = 0; i < 40 && dev.net.heard.length === length; i++) await delay(10);
+        } else await delay(200);
+        const at = Date.now();
         database.sql(`SET session_replication_role=replica; BEGIN;
           SELECT FROM workspaces WHERE id='${workspace_id}' FOR UPDATE;
+          CREATE TABLE ${table}_lost AS SELECT * FROM changes WHERE workspace_id='${workspace_id}';
           DELETE FROM blocks WHERE workspace_id='${workspace_id}';
           DELETE FROM changes WHERE workspace_id='${workspace_id}';
           DELETE FROM layouts WHERE membership_id IN (SELECT id FROM memberships WHERE workspace_id='${workspace_id}');
@@ -673,7 +713,10 @@ export async function converging(database: Postgres, browser: Browser) {
           INSERT INTO layouts SELECT * FROM ${table}_layouts;
           UPDATE workspaces SET sync_position=(SELECT sync_position FROM ${table}_at) WHERE id='${workspace_id}';
           COMMIT`);
-        restored = true;
+        restored = {
+          at,
+          position: Number(database.sql(`SELECT sync_position FROM ${table}_at`)),
+        };
       },
       "revoked and back": async () => {
         const id = Object.keys((await dev.now()).blocks).toSorted()[0];
@@ -697,6 +740,8 @@ export async function converging(database: Postgres, browser: Browser) {
         await setVisible(dev.page, true);
         await dev.page.evaluate(() => window.dispatchEvent(new Event("focus")));
         await dev.button(new RegExp(`^Open ${here}`)).waitFor({ timeout: 8000 });
+        // What they had not finished went with the membership before.
+        dev.forget();
         await dev.button(new RegExp(`^Open ${here}`)).press("Enter");
         await dev.page
           .getByRole("navigation", { name: "Workspace navigation" })
@@ -757,7 +802,7 @@ export async function converging(database: Postgres, browser: Browser) {
     await contest(desk, dev, first);
     const busy: Record<Event, Who[]> = {
       restart: [],
-      "restored history": [],
+      "restored history": justBefore ? ["dev"] : [],
       "revoked and back": ["dev"],
       "transfer and departure": ["desk", "phone"],
       "switch while saving": ["desk"],
@@ -782,6 +827,11 @@ export async function converging(database: Postgres, browser: Browser) {
         ...able.map((c) => c.act()),
         ...(what ? [happen[what]().then(() => count(tally, what))] : []),
       ]);
+      // In the new history too, where some still have the old one on screen.
+      if (what === "restored history") {
+        const block = (await readAll(owner)).blocks[2];
+        if (block) await contest(desk, dev, block.block_id);
+      }
     }
 
     // Now nothing is in the way any more.
@@ -905,58 +955,114 @@ export async function converging(database: Postgres, browser: Browser) {
         .map(compare),
     );
 
-    // What the instance recorded, against what each person saw and asked for.
-    const history = JSON.parse(
-      database.sql(`SELECT coalesce(json_agg(json_build_object('position', position,
-          'id', block->>'block_id', 'name', block->>'name') ORDER BY position), '[]')
-        FROM changes WHERE workspace_id='${workspace_id}' AND block IS NOT NULL`),
-    ) as { position: number; id: string; name: string }[];
-    const names: Record<string, string[]> = {};
-    for (const { position, id, name } of history) {
-      const all = (names[id] ??= []);
-      const before = all.at(-1);
-      if (before === name) continue;
-      if (all.includes(name)) problems.push(`${name} was saved twice`);
-      all.push(name);
-      const by = wanted.find((w) => w.name === name);
-      if (by && position > ended.at && ended.wanted.includes(by))
-        problems.push(`${name} was saved after its author's access ended`);
-      if (!by || before === undefined) continue;
-      // What was there when they made an earlier edit is no news either, which only a
-      // restored history brings back.
-      const own = wanted.filter((w) => w.who === by.who && w.block_id === id);
-      if (!own.some((w) => w.saw === before || w.name === before))
-        problems.push(`${by.who} replaced ${before} by ${name}, and never saw it`);
+    // What the instance recorded, against what each person saw and asked for. After a
+    // restore there are two histories, and each has to be right.
+    type Named = { position: number; id: string; name: string };
+    /** Every name that each block had, in order. */
+    type Names = Record<string, string[]>;
+    function namesIn(changes: string): Names {
+      const history = JSON.parse(
+        database.sql(`SELECT coalesce(json_agg(json_build_object('position', position,
+            'id', block->>'block_id', 'name', block->>'name') ORDER BY position), '[]')
+          FROM ${changes} c WHERE workspace_id='${workspace_id}' AND block IS NOT NULL`),
+      ) as Named[];
+      const names: Names = {};
+      for (const { position, id, name } of history) {
+        const all = (names[id] ??= []);
+        const before = all.at(-1);
+        if (before === name) continue;
+        if (all.includes(name)) problems.push(`${name} was saved twice`);
+        all.push(name);
+        const at = wanted.findIndex((w) => w.name === name);
+        const by = wanted[at];
+        if (by && position > ended.at && ended.wanted.includes(by))
+          problems.push(`${name} was saved after its author's access ended`);
+        if (!by || before === undefined) continue;
+        // What was there when they made an earlier edit is no news either, which only a
+        // restored history brings back. What they saw later is no excuse.
+        const own = wanted.slice(0, at + 1).filter((w) => w.who === by.who && w.block_id === id);
+        if (!own.some((w) => w.saw === before || (w !== by && w.name === before)))
+          problems.push(`${by.who} replaced ${before} by ${name}, and never saw it`);
+      }
+      return names;
+    }
+    const names = namesIn("changes");
+    /** What there was until the restore. Nothing else of it is left. */
+    const lost = restored ? namesIn(`${table}_lost`) : {};
+    if (restored) {
+      const after = `position > ${String(restored.position)}`;
+      const again = new Set(
+        JSON.parse(
+          database.sql(`SELECT coalesce(json_agg(l.operation_id || ' ' || l.mark), '[]')
+            FROM ${table}_lost l JOIN changes c USING (workspace_id, operation_id)
+            WHERE l.${after} AND c.${after}`),
+        ) as string[],
+      );
+      // Whoever had heard that it was saved has to be asked first. Without that a page may
+      // repeat it: it knew of nothing that the copy does not have.
+      for (const { who, net } of Object.values(clients))
+        for (const { operation, mark } of net.heard) {
+          count(tally, "changes known to be saved");
+          if (again.has(`${operation} ${mark}`))
+            problems.push(`What ${who} did in ${operation} came back by itself`);
+        }
     }
 
     for (const c of Object.values(clients)) {
       const all = [...c.past, await c.watched()];
-      const told = new Set(all.flatMap((w) => w.told));
-      const own = new Set(wanted.filter((w) => w.who === c.who).map((w) => w.name));
-      // Nothing goes back to an older name, whatever the network did. A restored history does.
-      if (!restored)
-        for (const [id, order] of Object.entries(names)) {
+      const mine = wanted.filter((w) => w.who === c.who);
+      const own = new Set(mine.map((w) => w.name));
+      // Nothing goes back to an older name, whatever the network did. Only the restore takes
+      // a page back, once and not before it happened. What is gone then is never shown again.
+      for (const id of new Set(all.flatMap((w) => Object.keys(w.shown)))) {
+        const shown = all.flatMap((w) => w.shown[id] ?? []).filter(({ name }) => !own.has(name));
+        const goesBack = (part: typeof shown, order: string[] = [], gone: string[] = []) => {
           let at = -1;
-          for (const name of all.flatMap((w) => w.shown[id] ?? [])) {
+          for (const { name } of part) {
             const next = order.indexOf(name);
-            if (next < 0 || own.has(name)) continue;
-            if (next < at) problems.push(`${c.who} went back from ${order[at]!} to ${name}`);
-            at = Math.max(at, next);
+            if (next < 0 && gone.includes(name)) return `is still ${name}`;
+            if (next < 0) continue;
+            if (next < at) return `went back from ${order[at]!} to ${name}`;
+            at = next;
           }
+          return "";
+        };
+        let wrong = goesBack(shown, restored ? lost[id] : names[id]);
+        if (restored)
+          for (let i = 0; wrong && i <= shown.length; i++)
+            if (i === shown.length || shown[i]!.at >= restored.at)
+              wrong =
+                goesBack(shown.slice(0, i), lost[id]) ||
+                goesBack(shown.slice(i), names[id], lost[id]);
+        if (wrong) problems.push(`${c.who} saw a block that ${wrong}`);
+      }
+      // Whatever was not saved, its author was told, after they asked for it. A page forgets
+      // what it had not finished when it is reloaded, and when access ends.
+      for (const id of new Set(mine.map((w) => w.block_id))) {
+        const last = mine.findLast((w) => w.block_id === id)!;
+        if (names[id]?.includes(last.name)) continue;
+        if (last.at <= c.forgot() || isGone(c)) continue;
+        // They removed the block after that, and with it what they wanted for it.
+        if ((c.dropped.get(id) ?? 0) >= last.at) continue;
+        count(tally, "names refused");
+        const isTold = (what: string, since: number) =>
+          all.some(({ told }) => (told[what] ?? 0) >= since);
+        // The notice calls the block what it was called where the page was, or what they
+        // called it.
+        const labels = [
+          ...(names[id] ?? []),
+          ...(lost[id] ?? []),
+          ...wanted.filter((w) => w.block_id === id).map((w) => w.name),
+        ];
+        if (labels.some((n) => isTold(n, last.at))) continue;
+        // It was saved, they knew it, and the restore took it back. The page says that.
+        const isUndone = restored && lost[id]?.includes(last.name);
+        if (isUndone && isTold("Restored workspace", Math.max(restored!.at, last.at))) {
+          count(tally, "names undone");
+          continue;
         }
-      // Whatever was not saved, its author was told.
-      if (!c.isOver() && !restored && c.past.length === 0)
-        for (const id of new Set(wanted.filter((w) => w.who === c.who).map((w) => w.block_id))) {
-          const last = wanted.findLast((w) => w.who === c.who && w.block_id === id)!;
-          // The notice calls the block what it is called now, or what they called it.
-          const own = wanted.filter((w) => w.who === c.who && w.block_id === id);
-          const labels = [...(names[id] ?? []), ...own.map((w) => w.name)];
-          if (!names[id]?.includes(last.name) && !c.dropped.has(id)) {
-            count(tally, "names refused");
-            if (!labels.some((n) => told.has(n)))
-              problems.push(`${c.who} was not told that ${last.name} was not saved`);
-          }
-        }
+        problems.push(`${c.who} was not told that ${last.name} was not saved`);
+      }
       const text = (await Promise.all(c.bodies)).join("\n");
       const account = people[c.who].username;
       for (const { who, name } of folders)
@@ -1007,10 +1113,11 @@ export async function browserConverge(databases: Postgres[], browser: Browser, p
       }
     if (proving) {
       database.sql(careless);
-      await assert.rejects(run(to, { event: "sleep", rounds: 3 }), ({ message }: Error) => {
-        console.log(JSON.stringify({ careless: message.split("\n") }));
-        return /replaced .* and never saw it/.test(message);
-      });
+      for (const [i, event] of (["sleep", "restored history"] as const).entries())
+        await assert.rejects(run(to + i, { event, rounds: 3 }), ({ message }: Error) => {
+          console.log(JSON.stringify({ careless: message.split("\n") }));
+          return /replaced .* and never saw it/.test(message);
+        });
     }
     await stop();
   }

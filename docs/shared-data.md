@@ -44,9 +44,10 @@ A page needs no code of its own for any of these. It has to use the two files ab
 | Offline, asleep, hidden, or the instance was down | Asks for the changes after the last one it has |
 | A change is missing in between, or more than 200 concern this reader | Reads the list again |
 | The answer to an edit was lost | Shows it as unconfirmed and repeats the same operation. It is done once |
-| The database went back to a copy | Drops what is gone, says so, and leaves unsaved work to the person |
-| Access ended | Forgets the workspace, on the device too |
-| Another installation answers at the address | Sends nothing private and asks the person. What the device keeps stays until they decide |
+| The database went back to a copy | Drops what is gone, says so, and leaves every change that the copy lacks to the person, also one that was saved just before. It repeats none by itself |
+| Access ended | Forgets the workspace, on the device too, with its tabs, recent places, open folders and theme. Whoever comes back is a new member and starts at Home |
+| Another installation answers at the address | Sends nothing private and asks the person, but only once no form is open. What the device keeps stays until they decide |
+| Someone signs out here, forgets a connection or gives it another address | Says first how many changes may not be saved, because the device forgets them |
 
 ## When there is a lot of it
 
@@ -73,6 +74,6 @@ It runs three journeys through the real page against two instances with the same
 - [converge.mts](../apps/web/test/converge.mts) lets several clients edit at random while requests are lost, late or repeated, and something larger goes wrong in the middle. In the end each client has to equal a fresh read, and every edit has to be saved, or refused where its author can see it.
 - [pace.mts](../apps/web/test/pace.mts) measures how long changes take and what a page asks for.
 
-The first two also break the instance on purpose, and pass only if they notice. `SNOWBLOCKS_SEEDS=100-200 just test-converge` runs other sequences, each from its own seed. A failure prints its seed. Chance also lies in how fast the browsers are, so repeat a seed a few times before you call it fixed.
+The first two also break the instance on purpose, and pass only if they notice. `SNOWBLOCKS_SEEDS=100-200 just test-converge` runs other sequences, each from its own seed. A run with a restore judges what was seen before it and after it separately, so nothing is excused because the database went back. A failure prints its seed. Chance also lies in how fast the browsers are, so repeat a seed a few times before you call it fixed.
 
 For a new block, add its records to what `converge.mts` edits and compares, and to the places where `apart.mts` looks. Then break its rule for conflicts and its check of access once, and see both fail. `just test-desktop` covers what happens at one instance while another is on screen.

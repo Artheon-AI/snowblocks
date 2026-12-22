@@ -8,10 +8,11 @@ import {
   type AnyRouter,
   type RouterHistory,
 } from "@tanstack/react-router";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 
 import { themeAt } from "@/components/station/navigation";
 import { DesktopApp } from "@/components/desktop/connect";
+import { subscribe } from "@/lib/browser-store";
 import { desktopPlatform } from "@/lib/desktop";
 import { newCache } from "@/lib/query-cache";
 import { useTheme } from "@/lib/theme";
@@ -38,7 +39,9 @@ function start(apiBaseUrl: string, apiClient: SnowblocksApiClient, history?: Rou
 /** From the first frame, also while the instance is asked who is there. */
 function AddressTheme({ router }: { router: AnyRouter }) {
   const path = useRouterState({ router, select: ({ location }) => location.pathname });
-  useTheme("address", themeAt(path));
+  // They can choose another one there, and leave the page for a form at the same address.
+  const theme = useSyncExternalStore(subscribe, () => themeAt(path));
+  useTheme("address", theme);
   return null;
 }
 const show = (router: AnyRouter, cache: QueryClient) => (

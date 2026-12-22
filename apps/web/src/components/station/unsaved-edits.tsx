@@ -4,6 +4,7 @@ import { managesTeam } from "@/components/team-settings";
 import { Button } from "@/components/ui/button";
 import type { WorkspaceBlocks } from "./blocks";
 import type { Edit } from "./pending";
+import type { Queued } from "./queue";
 
 /**
  * Edits that need the person who made them, wherever they are now. An edit that
@@ -28,6 +29,8 @@ export function UnsavedEdits({
     (list.blocks?.find((b) => b.block_id === block_id) ?? before).name;
   const waiting = list.edits.find((e) => e.slow && e.state === "sending" && !e.retried);
   const isRefused = (e: Edit) => e.state === "refused";
+  /** On its way again, or about to be. Until it is answered there is nothing to press. */
+  const isAsked = (e: Queued) => e.state === "sending" || e.state === "waiting";
   // After a restore several edits to one block can be asked about again. They wait for the
   // first of them, so that is the one to say something about. With a notice for each, React
   // would also take them for the same one and leave one on screen for good.
@@ -114,7 +117,7 @@ export function UnsavedEdits({
               <Button
                 variant="ghost"
                 className="max-sm:h-11"
-                disabled={move.state === "sending"}
+                disabled={isAsked(move)}
                 onClick={() => list.arrange.discard(move.id)}
               >
                 Dismiss
@@ -123,11 +126,11 @@ export function UnsavedEdits({
                 <Button
                   variant="outline"
                   className="max-sm:h-11"
-                  disabled={move.state === "sending"}
+                  disabled={isAsked(move)}
                   focusableWhenDisabled
                   onClick={() => list.arrange.retry(move.id)}
                 >
-                  {move.state === "sending" ? "Trying again…" : "Try again"}
+                  {isAsked(move) ? "Trying again…" : "Try again"}
                 </Button>
               )}
             </div>
@@ -169,7 +172,7 @@ export function UnsavedEdits({
                 <Button
                   variant="ghost"
                   className="max-sm:h-11"
-                  disabled={edit.state === "sending"}
+                  disabled={isAsked(edit)}
                   onClick={() => list.discard(edit.id)}
                 >
                   {refused ? "Discard" : "Dismiss"}
@@ -184,11 +187,11 @@ export function UnsavedEdits({
                     <Button
                       variant="outline"
                       className="max-sm:h-11"
-                      disabled={edit.state === "sending"}
+                      disabled={isAsked(edit)}
                       focusableWhenDisabled
                       onClick={() => list.retry(edit.id)}
                     >
-                      {edit.state === "sending" ? "Trying again…" : "Try again"}
+                      {isAsked(edit) ? "Trying again…" : "Try again"}
                     </Button>
                   )
                 )}

@@ -11,7 +11,7 @@ import type { Browser, BrowserContext, Page } from "playwright";
 import { add, added, crm } from "./blocks.mts";
 import { deviceOf } from "./device.mts";
 import { inviter } from "./invitations.mts";
-import { capture } from "./station.mts";
+import { capture, captureAll } from "./station.mts";
 import { launch, post, type Session } from "./support.mts";
 import { fits, type signIn } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
@@ -265,7 +265,7 @@ export async function checkConnections<Run extends Host>(databases: Postgres[], 
     await page.getByLabel("Name", { exact: true }).press("Enter");
     await heading("Customers").waitFor();
     await switcher(gateTwo).click();
-    const waiting = row(/North.*can’t be reached now · 1 change not saved yet/);
+    const waiting = row(/North.*can’t be reached now · 1 change may not be saved/);
     await waiting.waitFor();
     await capture(page, "several-offline-switcher");
     await waiting.click();
@@ -393,12 +393,25 @@ export async function checkConnections<Run extends Host>(databases: Postgres[], 
       strange,
     );
 
-    // A fresh installation took the address of the first one.
+    // A fresh installation took the address of the first one, with an edit on its way there.
+    await go(gateNew, gateOne);
+    await heading("Clients").waitFor();
+    await button("Edit").press("Enter");
+    await page.getByLabel("Name", { exact: true }).fill("Too late");
+    const late = gateOne.hold("/blocks/edit");
+    await page.getByLabel("Name", { exact: true }).press("Enter");
+    await late.arrival;
+    await page.keyboard.press("Escape");
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
+    await go(gateOne, gateNew);
     gateOne.serve(three.running.url);
     const fresh = gateOne.heard.length;
     await button(/^North.*Switch workspace/).click();
     await row(`${gateOne.host} Another Snowblocks answers there`).click();
     await heading("Another Snowblocks answers at this address").waitFor();
+    const losing = "1 change may not be saved. This device forgets it if you go on.";
+    await page.getByText(losing).waitFor();
+    await captureAll(page, "several-replaced-losing");
     await button("Use the new one").press("Enter");
     await button("Sign in with your browser").waitFor();
     clean(

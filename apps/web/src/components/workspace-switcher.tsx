@@ -3,14 +3,8 @@ import type { components } from "@snowblocks/api-client";
 import { Check, ChevronDown, Link2, Plus, Server } from "lucide-react";
 
 import { hostOf, useDesktop } from "@/lib/desktop";
-import {
-  changes,
-  describeState,
-  goElsewhere,
-  unsaved,
-  useElsewhere,
-  type Elsewhere,
-} from "@/lib/elsewhere";
+import { describeState, goElsewhere, useElsewhere, type Elsewhere } from "@/lib/elsewhere";
+import { unsaved, unsavedIn } from "@/lib/unsaved";
 import { roleNames } from "@/lib/roles";
 
 type Workspace = components["schemas"]["Workspace"];
@@ -60,7 +54,7 @@ export default function WorkspaceSwitcher({
         <Row
           key={connection.id}
           name={one.host}
-          notes={[describeState(one), changesIn(one)]}
+          notes={[describeState(one), unsaved(unfinished)]}
           open={() => desktop!.open(connection)}
         />
       );
@@ -72,8 +66,7 @@ export default function WorkspaceSwitcher({
           roleNames[workspace.role],
           alike(workspace.name) && one.host,
           state !== "signed_in" && describeState(one).toLowerCase(),
-          changes(unfinished[workspace.membership_id]) &&
-            `${changes(unfinished[workspace.membership_id])!} not saved yet`,
+          unsavedIn(unfinished, workspace.membership_id),
         ]}
         open={() => goElsewhere(desktop!, connection, known.actor, workspace)}
       />
@@ -150,8 +143,6 @@ export default function WorkspaceSwitcher({
     </Menu.Root>
   );
 }
-
-const changesIn = (one: Elsewhere) => unsaved(one) && `${unsaved(one)!} not saved yet`;
 
 function Row({
   name,

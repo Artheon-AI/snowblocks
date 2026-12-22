@@ -1,6 +1,7 @@
 import { ChevronRight, Plus } from "lucide-react";
 import { useRef, useState } from "react";
 
+import { Losing } from "@/components/losing";
 import { StatusPanel } from "@/components/status-panel";
 import {
   AlertDialog,
@@ -11,8 +12,9 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { describeConnection, useDesktop, type Connection } from "@/lib/desktop";
-import { describeState, unsaved, useElsewhere, type Elsewhere } from "@/lib/elsewhere";
+import { describeState, useElsewhere, type Elsewhere } from "@/lib/elsewhere";
 import { continueHere } from "@/lib/focus";
+import { unsaved } from "@/lib/unsaved";
 
 /** Every instance this app knows: open one, say that it moved, or forget it. */
 export function Connections({
@@ -30,12 +32,12 @@ export function Connections({
   current: Connection | undefined;
   open: (connection: Connection) => void;
   add: () => void;
-  /** With the changes that would be lost, in words. */
-  move: (connection: Connection, lost: string | undefined) => void;
+  move: (connection: Connection) => void;
   /** Fails like `host.forget`. */
   forget: (connection: Connection) => Promise<void>;
   back: (() => void) | undefined;
 }) {
+  const desktop = useDesktop()!;
   const { list } = useElsewhere();
   const [asked, setAsked] = useState<Elsewhere>();
   const [asking, setAsking] = useState(false);
@@ -43,7 +45,6 @@ export function Connections({
   const [failure, setFailure] = useState("");
   const title = useRef<HTMLHeadingElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
-  const lost = asked && unsaved(asked);
 
   async function confirm() {
     if (pending || !asked) return;
@@ -87,7 +88,7 @@ export function Connections({
       <ul className="surface-card flex flex-col divide-y divide-hair overflow-hidden rounded-xl">
         {list.map((item) => {
           const { connection, host } = item;
-          const changes = unsaved(item);
+          const changes = unsaved(item.unfinished);
           return (
             <li key={connection.id} className="flex flex-col">
               <button
@@ -100,7 +101,7 @@ export function Connections({
                   <span className="font-medium wrap-anywhere">{host}</span>
                   <span className="wrap-anywhere text-text-2">
                     {describeState(item)}
-                    {changes && ` · ${changes} not saved yet`}
+                    {changes && ` · ${changes}`}
                   </span>
                 </span>
                 <ChevronRight aria-hidden className="size-4 shrink-0 text-icon" />
@@ -111,7 +112,7 @@ export function Connections({
                   size="sm"
                   className="max-sm:h-11"
                   aria-label={`New address for ${host}`}
-                  onClick={() => move(connection, changes)}
+                  onClick={() => move(connection)}
                 >
                   New address
                 </Button>
@@ -160,7 +161,7 @@ export function Connections({
               This app signs out there and removes your open tabs, recent places and everything else
               it keeps of it. Your account and the workspaces stay on the instance.
             </AlertDialogDescription>
-            {lost && <p className="font-medium">You will lose {lost} not saved yet.</p>}
+            <Losing cache={desktop.sessionOf(asked.connection).cache} />
             {failure && (
               <p role="alert" className="text-pretty text-destructive">
                 {failure}

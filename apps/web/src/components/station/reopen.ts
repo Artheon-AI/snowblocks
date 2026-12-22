@@ -68,7 +68,7 @@ async function catchUp(
   const known = cache.getQueryData<Work>(workKey(context)) ?? noWork;
   const seen = [...relied(known, MOST_POINTS - 1), { position, mark }];
   const { workspace_id } = context;
-  const recent = recentPlaces(context.actor, workspace_id);
+  const recent = recentPlaces(context.actor, context);
   const { data, error } = await client.POST("/api/workspaces/{workspace_id}/blocks/changes", {
     ...privateRequest,
     signal,

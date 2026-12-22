@@ -256,7 +256,12 @@ export function useBlocks({
     params: { path: { workspace_id } },
   });
   /** Nobody can decide about a refusal without what is saved now. Later changes bring the rest. */
-  const reread = () => cache.refetchQueries({ queryKey, exact: true });
+  async function reread() {
+    await cache.refetchQueries({ queryKey, exact: true });
+    // Another read took its place, and is as good because it began later.
+    while (cache.isFetching({ queryKey, exact: true }))
+      await cache.refetchQueries({ queryKey, exact: true }, { cancelRefetch: false });
+  }
   const queue = workQueue({
     work: () => cache.getQueryData<Work>(ownKey),
     // Late answers change nothing once this work was dropped with the access to it.
@@ -293,9 +298,15 @@ export function useBlocks({
     if (data) onList();
   }, [data]);
 
-  async function simple(asked: Point[], request: () => Promise<Reply>, block_id?: string) {
-    const outcome = await queue.ask(() => send(request));
-    if (typeof outcome !== "string") queue.heard(outcome, asked);
+  type Asking = { operation_id: string; seen: Point[] };
+  async function simple<Body extends Asking>(
+    body: Body,
+    request: (body: Body) => Promise<Reply>,
+    block_id?: string,
+  ) {
+    const outcome = await queue.ask(body.operation_id, body.seen, (seen) =>
+      send(() => request({ ...body, seen })),
+    );
     if (outcome === "block_unavailable" && block_id) queue.gone(block_id);
     if (outcome === "block_changed" || outcome === "restored") await reread();
     return outcome;
@@ -334,8 +345,8 @@ export function useBlocks({
     checking: list.isFetching,
     /** Try again now. */
     refresh: retryNow,
-    add: (body: components["schemas"]["AddBlock"]) =>
-      simple(body.seen, () =>
+    add: (asked: components["schemas"]["AddBlock"]) =>
+      simple(asked, (body) =>
         client.POST("/api/workspaces/{workspace_id}/blocks/add", { ...options(), body }),
       ),
     /**
@@ -347,11 +358,12 @@ export function useBlocks({
     retry: queue.retry,
     /** Give up an edit that was refused, or stop asking about one. */
     discard: queue.discard,
-    remove: async (body: components["schemas"]["RemoveBlock"]) => {
-      const { block_id } = body;
+    remove: async (asked: components["schemas"]["RemoveBlock"]) => {
+      const { block_id } = asked;
       const outcome = await simple(
-        body.seen,
-        () => client.POST("/api/workspaces/{workspace_id}/blocks/remove", { ...options(), body }),
+        asked,
+        (body) =>
+          client.POST("/api/workspaces/{workspace_id}/blocks/remove", { ...options(), body }),
         block_id,
       );
       if (typeof outcome !== "string") queue.removed(block_id);

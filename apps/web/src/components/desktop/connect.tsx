@@ -14,6 +14,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 
+import { Losing } from "@/components/losing";
 import { StatusPanel } from "@/components/status-panel";
 import { Button } from "@/components/ui/button";
 import {
@@ -81,7 +82,7 @@ export function DesktopApp({
   const [connections, setConnections] = useState<Connection[]>();
   const [visit, setVisit] = useState<{ key: number; connection: string; router: AnyRouter }>();
   const [page, setPage] = useState<Page>();
-  const [moving, setMoving] = useState<{ from: Connection; lost: string | undefined }>();
+  const [moving, setMoving] = useState<Connection>();
   const [notice, setNotice] = useState("");
   const [app] = useState(() => {
     const sessions = new Map<string, Session>();
@@ -202,7 +203,12 @@ export function DesktopApp({
         return connection;
       },
       async replace({ id }: Connection, instance: string) {
-        await refresh(await host.trust(id, instance));
+        const next = await host.trust(id, instance).catch(async (error) => {
+          // Another run of the app has just connected to it, and the page says where.
+          if (error === "known") await refresh();
+          throw error;
+        });
+        await refresh(next);
       },
       forget: async (connection: Connection) => {
         const { ended } = await host.forget(connection.id);
@@ -243,7 +249,7 @@ export function DesktopApp({
   if (page === "move" && moving)
     return (
       <Address
-        {...{ connections: context.connections, app, moved: moving.from, lost: moving.lost }}
+        {...{ connections: context.connections, app, moved: moving }}
         way="open"
         back={list}
       />
@@ -260,9 +266,9 @@ export function DesktopApp({
             setNotice("");
             setPage("add");
           }}
-          move={(from, lost) => {
+          move={(from) => {
             setNotice("");
-            setMoving({ from, lost });
+            setMoving(from);
             setPage("move");
           }}
           forget={app.forget}
@@ -273,7 +279,7 @@ export function DesktopApp({
   );
 }
 
-type App = Pick<Desktop, "open" | "join"> & {
+type App = Pick<Desktop, "open" | "join" | "sessionOf"> & {
   arrive: (connection: Connection, to?: Destination) => Promise<void>;
 };
 type ConnectProps = {
@@ -356,7 +362,6 @@ function focusHere(element: HTMLElement | null) {
 export function Address({
   way,
   moved,
-  lost,
   connections,
   app,
   back,
@@ -364,8 +369,6 @@ export function Address({
   way: Way;
   /** The connection that gets another address. */
   moved?: Connection;
-  /** Its changes that are not saved yet, in words. */
-  lost?: string | undefined;
   back: () => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
@@ -439,6 +442,7 @@ export function Address({
           </header>
         }
       >
+        <Losing cache={app.sessionOf(connection).cache} />
         {failure && (
           <p role="alert" className="text-pretty text-destructive">
             {failure}
@@ -476,13 +480,14 @@ export function Address({
           </h1>
           <p className="text-pretty text-text-2">
             {moved
-              ? `Enter where this Snowblocks is now. You sign in there again, and your tabs stay.${lost ? ` You will lose ${lost} not saved yet.` : ""}`
+              ? "Enter where this Snowblocks is now. You sign in there again, and your tabs stay."
               : joining
                 ? "Paste the link you were sent. It says where your team’s Snowblocks is."
                 : way === "create"
                   ? "Snowblocks runs on a computer you choose. Enter its address."
                   : "Enter the address of the instance you want to use."}
           </p>
+          {moved && <Losing cache={app.sessionOf(moved).cache} />}
         </header>
       }
     >

@@ -146,6 +146,8 @@ export function describeConnection(error: unknown, linked = false) {
         : "Another Snowblocks answers at this address. Nothing was sent. Check the address, or connect to it as a new one.";
     case "moved":
       return "This connection was changed or forgotten meanwhile. Go back and try again.";
+    case "known":
+      return "This app already has a connection to this Snowblocks. Open it under Connections.";
     case "storage":
       return "Could not change the system keychain or the settings of this app. Unlock the keychain, then try again.";
     default:

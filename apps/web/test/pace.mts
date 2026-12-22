@@ -16,6 +16,8 @@ import type { Postgres } from "../../../scripts/postgres.ts";
 const installed = 100;
 /** While connected, others see a change within this time. */
 const soon = 2000;
+/** The longest pause of a page that nobody answers, see `retryAfter` in `live.ts`. */
+const AWAY = 1500 * 1.25;
 
 /** Milliseconds: the one in the middle, and the slowest. */
 function summary(times: number[]) {
@@ -23,14 +25,16 @@ function summary(times: number[]) {
   return { median: sorted[sorted.length >> 1]!, slowest: sorted.at(-1)! };
 }
 
-/** Note when a block has a name on the screen, on a clock that every page shares. Runs there. */
+/**
+ * Note when the page of a block shows a name, on a clock that every page shares. Runs there.
+ * A tile in the rail has only a picture, and its name is for a screen reader.
+ */
 function watch() {
   const painted: Record<string, number> = {};
   const now = () => performance.timeOrigin + performance.now();
   const note = () => {
-    const names = Array.from(
-      document.querySelectorAll("nav [data-drag]"),
-      (tile) => /^(.*), opens /.exec(tile.getAttribute("aria-label") ?? "")?.[1],
+    const names = Array.from(document.querySelectorAll<HTMLElement>("#sheet h2"), (title) =>
+      title.checkVisibility() ? title.innerText : "",
     );
     for (const name of names)
       if (name && !(name in painted)) {
@@ -40,7 +44,7 @@ function watch() {
       }
   };
   new MutationObserver(note).observe(document, {
-    ...{ subtree: true, childList: true, attributes: true },
+    ...{ subtree: true, childList: true, characterData: true },
   });
   let pressed = 0;
   document.addEventListener(
@@ -122,6 +126,13 @@ export async function checkPace(database: Postgres, browser: Browser) {
     return { context, page, open, asked };
   }
   type Person = Awaited<ReturnType<typeof person>>;
+  /** Have a block on screen, and nothing over it. */
+  async function show(page: Page, { block_id }: { block_id: string }) {
+    const tile = page.locator(`nav [data-drag="${block_id}"]`);
+    await tile.press("Enter");
+    await page.locator(`nav [data-drag="${block_id}"][aria-current="page"]`).waitFor();
+    await page.locator("#sheet h2").waitFor();
+  }
   /** Change names with the form, and time what both of them see. */
   async function edits(author: Person, reader: Person, count: number) {
     const own: number[] = [];
@@ -133,7 +144,7 @@ export async function checkPace(database: Postgres, browser: Browser) {
     const { page } = author;
     for (let i = 0; i < count; i++) {
       const name = `Name ${String(++made)}`;
-      await page.locator(`nav [data-drag="${blocks[i]!.block_id}"]`).press("Enter");
+      await Promise.all([page, reader.page].map((one) => show(one, blocks[i]!)));
       await page.getByRole("button", { name: "Edit", exact: true }).press("Enter");
       const field = page.getByLabel("Name", { exact: true });
       await field.fill(name);
@@ -200,9 +211,11 @@ export async function checkPace(database: Postgres, browser: Browser) {
     };
 
     // Someone changes twenty blocks while they are away.
+    const away = blocks.slice(20, 40);
+    for (const page of [shown, hidden]) await show(page, away.at(-1)!);
     async function meanwhile() {
       let last = "";
-      for (const block of blocks.slice(20, 40)) {
+      for (const block of away) {
         const now = (await readAll(alex)).blocks.find((b) => b.block_id === block.block_id)!;
         last = `Name ${String(++made)}`;
         await added(await edit(alex, now as Block, { name: last }));
@@ -223,15 +236,19 @@ export async function checkPace(database: Postgres, browser: Browser) {
     const last = await meanwhile();
     await back("online_again", shown, last, () => far[1].context.setOffline(false));
     report["caught_up"] = caught;
-    // The page has no word of a server that is back, so it asks now and then.
+    // The page has no word of a server that is back, so it asks now and then: at the latest
+    // `AWAY` after it found nobody. From there on it is as quick as with any other change.
     await Promise.all([...servers].map(stop));
     await delay(3000);
     const again = await launch(database, running.port, undefined, undefined, hosting);
     const since = await clock(shown);
     const renamed = await meanwhile();
     const written = await clock(shown);
-    caught["server_back"] = Math.round((await paintedAt(shown, renamed)) - since);
+    const seen = await paintedAt(shown, renamed);
+    caught["server_back"] = Math.round(seen - since);
     caught["server_back_writing"] = Math.round(written - since);
+    const late = Math.round(seen - Math.max(since + AWAY, written));
+    assert(late < soon, `It took ${String(caught["server_back"])} ms to notice the server`);
     await again.stop();
     console.log(JSON.stringify(report));
     for (const { context } of [...direct, ...far]) await context.close();

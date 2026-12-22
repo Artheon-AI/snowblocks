@@ -1,8 +1,8 @@
 import { useState } from "react";
 
+import { Losing } from "@/components/losing";
 import { Button } from "@/components/ui/button";
 import { describeConnection, hostOf, type Desktop } from "@/lib/desktop";
-import { useUnsaved } from "@/lib/elsewhere";
 import { useWhileShown } from "@/lib/while-shown";
 
 /** Another installation answers where this connection's own was. It got nothing. */
@@ -10,7 +10,6 @@ export function Replaced({ desktop, instance }: { desktop: Desktop; instance: st
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState("");
   const whileShown = useWhileShown();
-  const lost = useUnsaved(desktop.sessionOf(desktop.connection!));
   const known = desktop.connections.find((c) => c.instance === instance);
   async function replace() {
     if (pending) return;
@@ -40,11 +39,11 @@ export function Replaced({ desktop, instance }: { desktop: Desktop; instance: st
           <code className="-mt-3 text-sm break-all">{instance}</code>
           <p className="text-pretty text-text-2">
             The new one starts with nothing here, and the app forgets the one you used before.
-            {lost && ` You will lose ${lost} not saved yet.`}
           </p>
+          <Losing cache={desktop.sessionOf(desktop.connection!).cache} />
         </>
       )}
-      {failure && (
+      {!known && failure && (
         <p role="alert" className="text-pretty text-destructive">
           {failure}
         </p>

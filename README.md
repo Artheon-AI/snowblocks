@@ -111,7 +111,7 @@ If the phone cannot connect:
 | The browser cannot open the page, or **Could not reach this address** | The phone's connection to the private network, the proxy, and that the computer is awake |
 | **HTTP 502** or a proxy error page | `just server` is running on the port the proxy uses |
 | **Snowblocks isn't set up for this address** | The address matches `SNOWBLOCKS_PUBLIC_ORIGIN` exactly and the proxy keeps the Host header |
-| The page opens but sign-in is refused | The address starts with `https://` |
+| The page opens but sign-in is refused or cannot be confirmed | The address starts with `https://`, and the proxy keeps the Host header |
 
 #### Rehearse it privately
 

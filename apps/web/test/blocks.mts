@@ -485,15 +485,21 @@ export async function visit(
   for (const end of ["requestfinished", "requestfailed"] as const)
     page.on(end as "requestfinished", (request) => checking.delete(request));
   /**
-   * The person looks at another window and at this one again. A check already on its way
-   * would answer for this one too, so that one ends first, unless a test holds it back. It
-   * asks for the workspaces and then for this one, with a moment between them.
+   * No check of their access is on its way, unless a test holds it back. One asks for the
+   * workspaces and then for this one, with a moment between them.
    */
-  const recheck = async () => {
+  const checked = async () => {
     for (let waited = 0, idle = 0; idle < 3 && waited < 3000; waited += 10) {
       await page.waitForTimeout(10);
       idle = checking.size ? 0 : idle + 1;
     }
+  };
+  /**
+   * The person looks at another window and at this one again. A check already on its way
+   * would answer for this one too, so that one ends first.
+   */
+  const recheck = async () => {
+    await checked();
     await page.evaluate(() => {
       for (const event of ["visibilitychange", "focus"]) window.dispatchEvent(new Event(event));
     });
@@ -509,7 +515,8 @@ export async function visit(
     await recheck();
     await answered;
   };
-  return { page, context, phone, button, menu, tile, heading, says, recheck, recheckAnswered };
+  const look = { button, menu, tile, heading, says };
+  return { page, context, phone, ...look, checked, recheck, recheckAnswered };
 }
 export type Visitor = Awaited<ReturnType<typeof visit>>;
 

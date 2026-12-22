@@ -873,6 +873,8 @@ export async function browserBlockRecovery(database: Postgres, browser: Browser)
       await dev.lose("add", true);
       await dev.button("Add block").click();
       await dev.says(/Could not confirm that Once was added/);
+      // They still believe that they may. A check on its way would tell them.
+      await dev.checked();
       role("viewer");
       await dev.button("Try again").click();
       await dev.says("Only the Owner and Admins can add blocks to North.");
@@ -899,6 +901,7 @@ export async function browserBlockRecovery(database: Postgres, browser: Browser)
       await dev.lose("edit", true);
       await dev.button("Save").click();
       await dev.says(/Could not confirm that your changes were saved/);
+      await dev.checked();
       role("viewer");
       await dev.button("Try again").click();
       await dev.says("Only the Owner and Admins can edit blocks in North.");
@@ -920,6 +923,7 @@ export async function browserBlockRecovery(database: Postgres, browser: Browser)
       await dev.lose("remove", false);
       await dev.confirm.getByRole("button", { name: "Remove" }).press("Enter");
       await dev.says(/Could not confirm that Contested was removed/);
+      await dev.checked();
       role("viewer");
       await dev.confirm.getByRole("button", { name: "Try again" }).press("Enter");
       await dev.says("Only the Owner and Admins can remove blocks from North.");

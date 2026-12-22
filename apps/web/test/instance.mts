@@ -2018,7 +2018,8 @@ async function runJourney(name: string) {
 /** Run every journey, a few at a time, and show the output of any that fail. */
 async function runAll() {
   // It measures how quick the pages are. On a small computer it has to be alone for that.
-  const alone = availableParallelism() < 8 ? ["pace-browser"] : [];
+  const small = availableParallelism() < 8;
+  const alone = small ? ["pace-browser"] : [];
   const waiting = Object.keys(journeys).filter((name) => !alone.includes(name));
   const last = Object.keys(journeys).filter((name) => alone.includes(name));
   const running = new Set<ReturnType<typeof spawn>>();
@@ -2054,7 +2055,7 @@ async function runAll() {
   }
   // macOS allows 32 PostgreSQL servers at once by default. A journey uses one or two.
   // The first one, which mostly waits, has a lane of its own.
-  const lanes = 1 + Math.min(6, Math.max(2, Math.floor(availableParallelism() / 2.5)));
+  const lanes = small ? 2 : 1 + Math.min(6, Math.floor(availableParallelism() / 2.5));
   await Promise.all(Array.from({ length: lanes }, next));
   waiting.push(...last);
   await next();

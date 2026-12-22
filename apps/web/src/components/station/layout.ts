@@ -1,5 +1,6 @@
 import type { components } from "@snowblocks/api-client";
 
+import type { Point } from "./live";
 import type { Block, Problem } from "./pending";
 import { createQueue, type Queued } from "./queue";
 
@@ -180,6 +181,8 @@ export type Arranging = Queued & {
   saw: Layout["changed"];
   /** The version it is checked against, and the layout to save. Set when it is sent. */
   version: number;
+  /** What both rely on. */
+  seen: Point[];
   layout?: Arrangement;
   problem?: Problem | "superseded";
 };
@@ -254,7 +257,7 @@ type Page = {
   rail: () => Rail;
   update: (change: (rail: Rail) => Rail) => void;
   /** The layout that is saved now, and the blocks, if this page knows them. */
-  saved: () => { layout: Layout; blocks: Block[]; whole: boolean } | undefined;
+  saved: () => { layout: Layout; blocks: Block[]; whole: boolean; seen: Point[] } | undefined;
   /** Nothing is returned for one that is saved. By then it has left the queue. */
   send: (arranging: Arranging) => Promise<Problem | undefined>;
   reread: () => Promise<unknown>;
@@ -264,7 +267,8 @@ type Page = {
  * One member's acts on their own rail, for the queue that edits to blocks use too.
  * There is nobody to disagree with, so no act is ever left for the person to decide
  * between two versions. It is done again on top of whatever is saved by then. Only
- * when another device of theirs changed the same thing meanwhile does it give way.
+ * when another device of theirs changed the same thing meanwhile does it give way, and
+ * after a restore it is theirs to do again, because their rail may be another one now.
  */
 export function layoutQueue({ rail, update, saved, send, reread }: Page) {
   const queue = createQueue<Arranging, Problem | "superseded">({
@@ -272,13 +276,14 @@ export function layoutQueue({ rail, update, saved, send, reread }: Page) {
     update: (change) => update((now) => ({ ...now, acts: change(now.acts) })),
     record: () => "layout",
     ready(arranging) {
+      if (arranging.lost) return "restored";
       const now = saved();
       // Another device may have placed a block that this page is yet to hear of. It
       // would lose its place in a layout made without it.
       if (!now?.whole) return undefined;
-      const { layout, blocks } = now;
+      const { layout, blocks, seen } = now;
       const next = arranged(layout, arranging, rail().made, blocks);
-      return next ? { ...arranging, version: layout.version, layout: next } : "superseded";
+      return next ? { ...arranging, version: layout.version, seen, layout: next } : "superseded";
     },
     async send(arranging) {
       const problem = await send(arranging);
@@ -287,11 +292,15 @@ export function layoutQueue({ rail, update, saved, send, reread }: Page) {
       await reread();
       return "unknown";
     },
-    reconsider: (_, problem) => Promise.resolve(problem),
+    async reconsider({ lost }, problem) {
+      if (problem === "restored" && !lost) await reread();
+      return problem;
+    },
     verdict(arranging) {
       const layout = saved()?.layout;
       if (!layout) return undefined;
       if (isArranged(layout.changed, arranging)) return "saved";
+      if (arranging.lost) return undefined;
       // An instance accepts an act only on top of the version it was sent for. With
       // another one saved, that request cannot do anything any more.
       return layout.version === arranging.version ? undefined : "unsent";
@@ -299,20 +308,24 @@ export function layoutQueue({ rail, update, saved, send, reread }: Page) {
     refuse: (acts, id, problem) =>
       problem === "superseded"
         ? acts.filter((a) => a.id !== id)
-        : acts.map((a) => (a.id === id ? { ...a, state: "refused", problem } : a)),
+        : // Said once, however many there were.
+          acts.flatMap((a) =>
+            a.id === id ? [{ ...a, state: "refused", problem }] : a.state === "refused" ? [] : [a],
+          ),
     giveUp: (acts, id) => acts.filter((a) => a.id !== id),
   });
   return {
     act(act: Act) {
       const id = crypto.randomUUID();
       const saw = saved()?.layout.changed ?? {};
-      const arranging: Arranging = { id, state: "waiting", act, saw, version: 0 };
+      const arranging: Arranging = { id, state: "waiting", act, saw, version: 0, seen: [] };
       update((now) => ({ ...now, made: [...now.made, id] }));
       // A newer act makes up for one that was refused.
       queue.add(arranging, (acts) => [...acts.filter((a) => a.state !== "refused"), arranging]);
     },
     look: queue.look,
     retry: queue.retry,
+    askAgain: queue.askAgain,
     discard: queue.discard,
   };
 }

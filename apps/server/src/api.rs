@@ -1,7 +1,7 @@
 use crate::accounts::{self, Claim, ClaimError, Readiness};
 use crate::blocks::{
     self, AddBlock, Block, BlockChange, BlockChanges, BlockFields, Blocks, EditBlock, Effect,
-    FollowBlocks, Glyph, Paint, RemoveBlock,
+    FollowBlocks, Glyph, Paint, Point, ReadBlocks, RemoveBlock,
 };
 use crate::clients::{
     self, ApproveClient, ClientAuthorization, ClientCode, ClientSession, ExchangeClientCode,
@@ -233,7 +233,8 @@ impl IntoResponse for Failure {
             | Self::OperationReused
             | Self::BlockChanged
             | Self::LayoutChanged
-            | Self::HistoryUnavailable => StatusCode::CONFLICT,
+            | Self::HistoryUnavailable
+            | Self::Restored => StatusCode::CONFLICT,
             Self::BlockUnavailable => StatusCode::NOT_FOUND,
             Self::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
         };
@@ -382,7 +383,7 @@ pub async fn open_workspace(
     params(("workspace_id" = String, Path)),
     operation_id = "listBlocks",
     tag = "blocks",
-    request_body = WorkspaceContext,
+    request_body = ReadBlocks,
     responses(
         (status = 200, description = "The blocks and the position they match.", body = Blocks),
         (status = 400, body = Failure),
@@ -400,7 +401,8 @@ pub async fn list_blocks(
     let result = async {
         let (instance, input) = request(database.acquire().await, &headers, &body)?;
         let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
-        let input = WorkspaceContext::at(input, &workspace_id)?;
+        let mut input: ReadBlocks = input;
+        input.workspace = input.workspace.at(&workspace_id)?;
         blocks::list(&instance, input, token).await.map(Json)
     }
     .await;
@@ -419,7 +421,7 @@ pub async fn list_blocks(
         (status = 400, body = Failure),
         (status = 401, body = Failure),
         (status = 403, body = Failure),
-        (status = 409, description = "The changes after this position cannot all be told. Read the blocks again.", body = Failure),
+        (status = 409, description = "The changes after this position cannot all be told, because they are too many or `seen` is not in this history. Read the blocks again.", body = Failure),
         (status = 503, body = Failure)
     )
 )]
@@ -467,7 +469,7 @@ pub async fn follow_blocks(
         (status = 400, body = Failure),
         (status = 401, body = Failure),
         (status = 403, body = Failure),
-        (status = 409, description = "This operation ID already stands for something else.", body = Failure),
+        (status = 409, description = "This operation ID already stands for something else, or `seen` is not in this history and nothing was saved. Read the blocks again.", body = Failure),
         (status = 422, description = "Check the name and the destination.", body = Failure),
         (status = 503, description = "The outcome is unknown. Repeat the same operation.", body = Failure)
     )
@@ -502,7 +504,7 @@ pub async fn add_block(
         (status = 401, body = Failure),
         (status = 403, body = Failure),
         (status = 404, description = "This workspace has no such block.", body = Failure),
-        (status = 409, description = "Someone saved another value for the same field, or the operation ID already stands for something else. Read the blocks again.", body = Failure),
+        (status = 409, description = "Someone saved another value for the same field, the operation ID already stands for something else, or `seen` is not in this history. Read the blocks again.", body = Failure),
         (status = 422, description = "Check the name and the destination.", body = Failure),
         (status = 503, description = "The outcome is unknown. Repeat the same operation.", body = Failure)
     )
@@ -537,7 +539,7 @@ pub async fn edit_block(
         (status = 401, body = Failure),
         (status = 403, body = Failure),
         (status = 404, description = "This workspace has no such block.", body = Failure),
-        (status = 409, description = "The block changed since this version, or the operation ID already stands for something else. Read the blocks again.", body = Failure),
+        (status = 409, description = "The block changed since this version, the operation ID already stands for something else, or `seen` is not in this history. Read the blocks again.", body = Failure),
         (status = 503, description = "The outcome is unknown. Repeat the same operation.", body = Failure)
     )
 )]
@@ -570,7 +572,7 @@ pub async fn remove_block(
         (status = 400, body = Failure),
         (status = 401, body = Failure),
         (status = 403, body = Failure),
-        (status = 409, description = "Another client of yours saved a layout since this version, or the operation ID already stands for something else.", body = Failure),
+        (status = 409, description = "Another client of yours saved a layout since this version, the operation ID already stands for something else, or `seen` is not in this history. Read the blocks again.", body = Failure),
         (status = 422, description = "Check the names of the folders.", body = Failure),
         (status = 503, description = "The outcome is unknown. Repeat the same operation.", body = Failure)
     )
@@ -889,6 +891,8 @@ pub async fn exchange_client_code(
         Role,
         Workspace,
         Blocks,
+        ReadBlocks,
+        Point,
         FollowBlocks,
         BlockChanges,
         Block,

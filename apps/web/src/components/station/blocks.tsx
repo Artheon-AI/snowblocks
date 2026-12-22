@@ -1,6 +1,6 @@
 import { Menu } from "@base-ui/react/menu";
 import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
-import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
+import { notifyManager, skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowUpRight,
   BookOpen,
@@ -143,13 +143,12 @@ export function useBlocks({
     refetchOnWindowFocus: true,
     structuralSharing: newest,
     queryFn: async ({ signal }): Promise<Snapshot> => {
-      const asked = cache.getQueryData<Snapshot>(queryKey)?.position;
-      const arrived = queue.asking();
+      const { seen, answered } = queue.asking();
       const { response, data, error } = await client.POST("/api/workspaces/{workspace_id}/blocks", {
         ...privateRequest,
         signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
         params: { path: { workspace_id } },
-        body: context,
+        body: { workspace: context, seen },
       });
       if (signal.aborted) throw signal.reason;
       if (response.status === 401) signedOut();
@@ -157,8 +156,17 @@ export function useBlocks({
       if (error?.error === "forbidden") denied();
       if (!data) throw new Struggling();
       reached();
-      arrived(data);
-      return { ...data, asked };
+      // Nobody sees one of them without the other.
+      notifyManager.batch(() => {
+        if (data.restored) cache.setQueryData<Snapshot>(queryKey, data);
+        answered(data);
+      });
+      if (data.restored) {
+        // So are names, roles and members. They are read elsewhere.
+        recheck();
+        void cache.invalidateQueries({ queryKey: ["members"] });
+      }
+      return { ...data, restored: false };
     },
   });
   const retryNow = useLive({
@@ -168,6 +176,8 @@ export function useBlocks({
       if (isError) throw error;
     },
     ask: async (after, wait, leaving) => {
+      const before = queue.history();
+      const { seen, answered } = queue.asking();
       const { response, data, error } = await client.POST(
         "/api/workspaces/{workspace_id}/blocks/changes",
         {
@@ -175,28 +185,33 @@ export function useBlocks({
           // The instance answers within 8 seconds. After sleep it never may.
           signal: AbortSignal.any([leaving, AbortSignal.timeout(14000)]),
           params: { path: { workspace_id } },
-          body: { workspace: context, after, wait, role },
+          body: { workspace: context, after, seen, wait, role },
         },
       );
       if (leaving.aborted) throw leaving.reason;
       if (response.status === 401) signedOut();
       if (error?.error === "forbidden") denied();
+      // It is about a history that this page has left since.
+      if (queue.history() !== before) return "again";
       if (error?.error === "history_unavailable") return "refused";
       if (!data) throw new Struggling();
       reached();
       if (data.role !== role) recheck();
-      return data;
+      const applied = () => {
+        answered(data);
+        data.changes.forEach(queue.applied);
+      };
+      return { ...data, applied };
     },
-    applied: (changes) => changes.forEach(queue.heard),
   });
   function refresh() {
     void list.refetch();
     retryNow();
   }
   /** Send one change. The feed brings what it did, so nothing is read again for it. */
-  async function send(request: Promise<Reply>): Promise<Change | Problem> {
+  async function send(request: () => Promise<Reply>): Promise<Change | Problem> {
     try {
-      const { data, error, response } = await request;
+      const { data, error, response } = await request();
       if (data) {
         // The instance can be reached again, if it could not before.
         reached();
@@ -227,18 +242,18 @@ export function useBlocks({
     // Late answers change nothing once this work was dropped with the access to it.
     update: (change) => cache.setQueryData<Work>(ownKey, (known) => known && change(known)),
     snapshot: () => cache.getQueryData<Snapshot>(queryKey),
-    send: ({ id, block_id, version, set }) =>
-      send(
+    send: ({ id, block_id, version, seen, set }) =>
+      send(() =>
         client.POST("/api/workspaces/{workspace_id}/blocks/edit", {
           ...options(),
-          body: { workspace: context, operation_id: id, block_id, version, set },
+          body: { workspace: context, operation_id: id, seen, block_id, version, set },
         }),
       ),
-    arrange: ({ id, version, layout }) =>
-      send(
+    arrange: ({ id, version, seen, layout }) =>
+      send(() =>
         client.POST("/api/workspaces/{workspace_id}/layout", {
           ...options(),
-          body: { workspace: context, operation_id: id, version, layout: layout! },
+          body: { workspace: context, operation_id: id, seen, version, layout: layout! },
         }),
       ),
     reread,
@@ -257,15 +272,20 @@ export function useBlocks({
     if (data) onList();
   }, [data]);
 
-  async function simple(request: Promise<Reply>, block_id?: string) {
-    const outcome = await send(request);
+  async function simple(request: () => Promise<Reply>, block_id?: string) {
+    const outcome = await queue.ask(() => send(request));
     if (typeof outcome !== "string") queue.heard(outcome);
     if (outcome === "block_unavailable" && block_id) queue.gone(block_id);
-    if (outcome === "block_changed") await reread();
+    if (outcome === "block_changed" || outcome === "restored") await reread();
     return outcome;
   }
   return {
     context,
+    /** What the blocks here rely on. A change made from them says so. */
+    seen: work.seen,
+    /** The instance went back to an earlier state, and the person was not told yet. */
+    restored: work.restored,
+    noted: queue.noted,
     /** The blocks as every view shows them, with this person's unfinished edits. */
     blocks,
     /** The same blocks as they are known to be saved. */
@@ -289,7 +309,9 @@ export function useBlocks({
     checking: list.isFetching,
     refresh,
     add: (body: components["schemas"]["AddBlock"]) =>
-      simple(client.POST("/api/workspaces/{workspace_id}/blocks/add", { ...options(), body })),
+      simple(() =>
+        client.POST("/api/workspaces/{workspace_id}/blocks/add", { ...options(), body }),
+      ),
     /**
      * Change some fields of a block, on every screen at once. The edit stays in
      * `edits` until it is saved or given up.
@@ -302,7 +324,7 @@ export function useBlocks({
     remove: async (body: components["schemas"]["RemoveBlock"]) => {
       const { block_id } = body;
       const outcome = await simple(
-        client.POST("/api/workspaces/{workspace_id}/blocks/remove", { ...options(), body }),
+        () => client.POST("/api/workspaces/{workspace_id}/blocks/remove", { ...options(), body }),
         block_id,
       );
       if (typeof outcome !== "string") queue.removed(block_id);

@@ -727,7 +727,7 @@ export async function browserArrange(database: Postgres, browser: Browser) {
   };
   async function fetchList(w: World, username: string) {
     const place = await (await signIn(running.url, instance_id, username)).enter(w.name);
-    return place.send("blocks", place.context);
+    return place.send("blocks", { workspace: place.context });
   }
 
   const started = performance.now();

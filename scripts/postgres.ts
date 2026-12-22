@@ -2,6 +2,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import {
   accessSync,
   constants,
+  cpSync,
   existsSync,
   mkdtempSync,
   readdirSync,
@@ -158,6 +159,30 @@ export class Postgres {
     this.stop();
     rmSync(this.#data, { recursive: true, force: true });
     this.start();
+  }
+
+  /** Set the whole data directory aside, as a file-level backup would. */
+  backUp() {
+    if (!this.#temporary) throw new Error("Cannot copy a persistent instance.");
+    this.stop();
+    rmSync(this.#data + ".backup", { recursive: true, force: true });
+    cpSync(this.#data, this.#data + ".backup", { recursive: true });
+    this.start();
+  }
+
+  /** Go back to that copy. What was written since is gone. */
+  restore() {
+    if (!this.#temporary) throw new Error("Cannot replace a persistent instance.");
+    this.stop();
+    rmSync(this.#data, { recursive: true });
+    cpSync(this.#data + ".backup", this.#data, { recursive: true });
+    this.start();
+  }
+
+  /** Start as a new cluster that holds a dump of another one. */
+  loadFrom(other: Postgres) {
+    if (!this.#temporary) throw new Error("Cannot replace a persistent instance.");
+    this.sql(other.#run("pg_dump", ["--no-owner", "snowblocks"]));
   }
 
   close() {

@@ -71,7 +71,10 @@ export async function network(page: Page) {
       const route = await request("feed", 150);
       const { position } = change;
       const { role } = (route?.request().postDataJSON() ?? {}) as { role?: string };
-      await route?.fulfill({ json: { after: position - 1, position, role, changes: [change] } });
+      const { mark } = change;
+      await route?.fulfill({
+        json: { after: position - 1, position, mark, role, changes: [change] },
+      });
       return !!route;
     },
     /** From now on nothing is held, and what waited goes to the instance. */

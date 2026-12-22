@@ -92,7 +92,11 @@ Removing a block takes it away from everyone in the workspace. The app it opened
 
 What someone adds, edits or removes appears on everyone's open pages without a reload, usually within a second. So does a new role, or the end of someone's access or session. When the connection drops, the page keeps what it had, says that it may be out of date and keeps trying, so it is current again a second or two after the instance can be reached. An instance that answers with errors is asked less and less often. Pages nobody is looking at stop asking and catch up when they are shown again.
 
-A page reads the list of blocks with its position, and then asks for the changes after that position. If a change could be missing in between, it reads the whole list again. PostgreSQL wakes the waiting requests as soon as a change commits, see [013_live_changes.sql](apps/server/migrations/013_live_changes.sql). Each one then checks the session and the membership again before it answers. A waiting request holds no database connection.
+There is no work offline. What someone changes during an interruption stays on the open page until they try again, and closing the page discards it.
+
+A page reads the list of blocks with its position, and then asks for the changes after that position. After an interruption it goes on from the last change it has. If one could be missing in between, or more than 200 were made since, it reads the whole list again. PostgreSQL wakes the waiting requests as soon as a change commits, see [013_live_changes.sql](apps/server/migrations/013_live_changes.sql). Each one then checks the session and the membership again before it answers. A waiting request holds no database connection.
+
+A page also notices when the instance went back to an earlier copy of its database, even if other changes were made since. It drops what is gone, says that the workspace was restored and leaves unsaved work to the person. [Go back to a copy of the database](docs/restore.md) says what has to be reset by hand.
 
 ### Open an instance from a phone
 

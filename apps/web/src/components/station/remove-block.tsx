@@ -57,6 +57,7 @@ export function RemoveBlock({
       return {
         workspace: list.context,
         operation_id: crypto.randomUUID(),
+        seen: list.seen,
         block_id: block.block_id,
         version: block.version,
       };
@@ -107,7 +108,9 @@ export function RemoveBlock({
                 ? list.failed
                   ? "This block changed and could not be loaded. Try again."
                   : "This block changed meanwhile. Try again."
-                : `${workspace.name} did not accept this. Check your access and try again.`}
+                : problem === "restored"
+                  ? `${workspace.name} was restored to an earlier state, and this block was not removed. Try again.`
+                  : `${workspace.name} did not accept this. Check your access and try again.`}
             </Alert>
           )
         ))

@@ -177,7 +177,7 @@ export async function rename(
       const path = { workspace_id: context.workspace_id };
       const { data } = await owner.POST("/api/workspaces/{workspace_id}/blocks", {
         params: { path },
-        body: context,
+        body: { workspace: context, seen: [] },
       });
       assert(data);
       return data;
@@ -186,10 +186,14 @@ export async function rename(
       const path = { workspace_id: context.workspace_id };
       const { data } = await owner.POST("/api/workspaces/{workspace_id}/blocks/add", {
         params: { path },
-        body: { workspace: context, operation_id: crypto.randomUUID(), ...crm, paint: "blue" },
+        body: {
+          ...{ workspace: context, operation_id: crypto.randomUUID(), seen: [] },
+          ...{ ...crm, paint: "blue" },
+        },
       });
       assert(data && "block" in data);
-      return data.block;
+      const { position, mark } = data;
+      return { ...data.block, seen: [{ position, mark }] };
     };
 
     enter("add");
@@ -223,6 +227,7 @@ export async function rename(
     const change = {
       block_id: block.block_id,
       version: block.version,
+      seen: block.seen,
       set: { name: renamed },
     };
     const editing = "POST /api/workspaces/{id}/blocks/edit";
@@ -263,7 +268,7 @@ export async function rename(
         };
         const read = await outsider.POST("/api/workspaces/{workspace_id}/blocks", {
           params,
-          body: context,
+          body: { workspace: context, seen: [] },
         });
         refused(read);
         const write = await outsider.POST("/api/workspaces/{workspace_id}/blocks/edit", {

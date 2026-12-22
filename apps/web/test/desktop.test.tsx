@@ -81,7 +81,7 @@ beforeEach(() => {
     if (args.path === `/api/workspaces/${north.workspace_id}/open`) return reply(north);
     if (args.path === `/api/workspaces/${north.workspace_id}/blocks`)
       return reply({
-        position: 1,
+        ...{ position: 1, mark: "first", restored: false },
         blocks: [crm],
         layout: { version: 0, entries: [], changed: {} },
       });

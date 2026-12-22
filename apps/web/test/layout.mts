@@ -3,7 +3,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import { edit, remove } from "./block-edits.mts";
 import { add, added, crm, hold, unarranged as none, type Block, type Place } from "./blocks.mts";
-import { ask, batch, promptly, stillWaiting, tap, type Batch } from "./live.mts";
+import { ask, batch, promptly, stillWaiting, tap, unmarked } from "./live.mts";
 import { expect, seedTeam, signIn, waitForLock } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
@@ -11,10 +11,10 @@ type Folder = { folder_id: string; name: string; paint: string | null; blocks: s
 type Entry = { block: string } | { folder: Folder };
 export type Layout = { version: number; entries: Entry[]; changed: Record<string, string> };
 type Listed = { position: number; blocks: Block[]; layout: Layout };
-type Arranged = { position: number; operation_id: string; layout: Layout };
+type Arranged = { position: number; mark: string; operation_id: string; layout: Layout };
 
 const list = async (place: Place) =>
-  JSON.parse(await expect(await place.send("blocks", place.context), 200)) as Listed;
+  JSON.parse(await expect(await place.send("blocks", { workspace: place.context }), 200)) as Listed;
 const arrange = (
   place: Place,
   version: number,
@@ -61,7 +61,7 @@ export async function checkLayout(database: Postgres) {
   await delay(200);
   const first = await saved(await arrange(camNorth, 0, entries, { changed, operation_id }));
   const layout = { version: position + 1, entries, changed };
-  assert.deepEqual(first, { position: position + 1, operation_id, layout });
+  assert.deepEqual(first, { position: position + 1, mark: first.mark, operation_id, layout });
   await promptly(own, "A layout from another device");
   assert.deepEqual(await own, {
     ...{ after: position, position: position + 1, role: "editor" },
@@ -72,12 +72,12 @@ export async function checkLayout(database: Postgres) {
   const shared = await added(await edit(north, a, { name: "A2" }));
   await promptly(others.ended, "A shared change after a private one");
   const reply = others.bytes();
-  assert.deepEqual(JSON.parse(reply.split("\r\n\r\n")[1]!), {
+  assert.deepEqual(unmarked(reply.split("\r\n\r\n")[1]!), {
     ...{ after: position, position: position + 2, role: "owner", changes: [shared] },
   });
   for (const place of [north, devNorth]) {
     const seen = JSON.stringify([
-      await (await place.send("blocks", place.context)).json(),
+      await (await place.send("blocks", { workspace: place.context })).json(),
       await batch(ask(place, 0, false)),
       reply,
     ]);
@@ -213,7 +213,7 @@ export async function checkLayout(database: Postgres) {
   const start = await list(back);
   assert.deepEqual(start.layout, none);
   await expect(await arrange(camNorth, trimmed.position, []), 403, forbidden);
-  const earlier: Batch = await batch(ask(back, 0, false));
+  const earlier = await batch(ask(back, 0, false));
   assert.equal(earlier.position, start.position);
   assert(!earlier.changes.some((change) => "layout" in change), "An earlier stay was told");
   await saved(await arrange(back, 0, [{ block: c.block_id }]));

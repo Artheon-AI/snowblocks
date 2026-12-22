@@ -106,17 +106,18 @@ test("an act whose answer was lost is not done twice", async () => {
   let work = noWork;
   const blocks = all("a b c d");
   let snapshot: Snapshot = {
-    position: 0,
+    ...{ position: 0, mark: "0", restored: false },
     blocks,
     layout: { version: 0, entries: [], changed: {} },
   };
   const sent: Arranging[] = [];
+  let outcome: Problem = "unknown";
   const queue = workQueue({
     work: () => work,
     update: (change) => void (work = change(work)),
     snapshot: () => snapshot,
     send: () => Promise.reject(new Error("nobody edits a block here")),
-    arrange: (act) => (sent.push(act), Promise.resolve("unknown")),
+    arrange: (act) => (sent.push(act), Promise.resolve(outcome)),
     reread: () => Promise.resolve(),
   });
   const shown = () => say(shownLayout(savedLayout(snapshot, work), work.rail, blocks));
@@ -126,22 +127,44 @@ test("an act whose answer was lost is not done twice", async () => {
   // It was saved. Another device then moved b, and a new list tells of both at once.
   const { id, layout } = sent[0]!;
   const changed = { ...layout!.changed, b: "other" };
-  snapshot = { position: 2, blocks, layout: { version: 2, entries: read("a d c b"), changed } };
+  snapshot = {
+    ...snapshot,
+    position: 2,
+    blocks,
+    layout: { version: 2, entries: read("a d c b"), changed },
+  };
   queue.look();
   expect(work.rail.acts, id).toEqual([]);
   expect(shown()).toBe("a d c b");
   expect(sent).toHaveLength(1);
 
-  // An instance that went back to a backup from before does not have the next one.
+  // The instance goes back to a backup from before the next one. Nobody can tell from
+  // its rail whether that one was saved, so the instance is asked the very same again.
   queue.layouts.act(moved(read("a d c b"), "a", "last"));
   await expect.poll(() => work.rail.acts[0]!.state).toBe("unknown");
-  const arrived = queue.asking();
-  snapshot = { position: 1, blocks, layout: { version: 1, ...layout! } };
-  arrived(snapshot);
+  // One more waits behind it.
+  queue.layouts.act(moved(read("d c b a"), "b", "first"));
+  await expect.poll(() => work.rail.acts[0]!.state).toBe("unknown");
+  const { answered } = queue.asking();
+  snapshot = {
+    ...{ position: 1, mark: "1", restored: true },
+    ...{ blocks, layout: { version: 1, ...layout! } },
+  };
+  outcome = "restored";
+  answered(snapshot);
   queue.look();
-  await expect.poll(() => sent.length).toBe(3);
-  expect(sent[2]).toMatchObject({ id: sent[1]!.id, version: 1 });
-  expect(shown()).toBe("b d c a");
+  await expect.poll(() => work.rail.acts[0]!.state).toBe("refused");
+  // The one behind it was made on a rail that is gone, so it is never sent.
+  expect(work.rail.acts.map((a) => [a.state, a.problem])).toEqual([["refused", "restored"]]);
+  expect(sent).toHaveLength(4);
+  const { id: same, version, seen } = sent[1]!;
+  for (const again of sent.slice(2)) expect(again).toMatchObject({ id: same, version, seen });
+  expect(shown()).toBe("a b d c");
+  // Whatever they do next is made from what is there now, and makes up for it.
+  queue.layouts.act(moved(read("a b d c"), "c", "first"));
+  await expect.poll(() => sent.length).toBe(5);
+  expect(sent[4]).toMatchObject({ version: 1, seen: [{ position: 1, mark: "1" }] });
+  expect(work.rail.acts).toHaveLength(1);
 });
 
 test("a block finds its place although another device moved the one in front of it", () => {
@@ -156,7 +179,7 @@ test("a block finds its place although another device moved the one in front of 
       state: "waiting",
       act: dropped(read("a b c d"), "a", { target: "d", zone: "after" }),
     },
-    ...{ saw: {}, version: 0 },
+    ...{ saw: {}, version: 0, seen: [] },
   };
   const rail = (changed = {}) =>
     say(shownLayout(layout("d a b c", changed), { acts: [last], made: ["mine"] }, all("a b c d")));
@@ -198,14 +221,18 @@ async function play(seed: number) {
   const now = () => states.at(-1)!;
   function record(state: State, change: object) {
     states.push(state);
-    log.push({ position: states.length - 1, ...change } as Change);
+    const position = states.length - 1;
+    log.push({ position, mark: String(position), ...change } as Change);
   }
   function arrange({ id, version, layout, saw }: Arranging, by: number): Outcome {
     const { blocks, layout: old } = now();
     const again = ops.find((o) => o.id === id);
     const body = JSON.stringify([version, layout]);
     if (again && again.body !== body) return "operation_reused";
-    if (again) return { position: again.position, operation_id: id, layout: old };
+    if (again) {
+      const { position } = again;
+      return { position, mark: String(position), operation_id: id, layout: old };
+    }
     if (version !== old.version) return "layout_changed";
     const position = states.length;
     const next = { ...layout!, version: position };
@@ -226,21 +253,21 @@ async function play(seed: number) {
 
   function device(by: number) {
     let work: Work = noWork;
-    let snapshot: Snapshot = { position: 0, ...states[0]! };
+    const at = (position: number) => ({ position, mark: String(position), restored: false });
+    let snapshot: Snapshot = { ...at(0), ...states[0]! };
     type Request = { act: Arranging; outcome?: Outcome; answer: (outcome: Outcome) => void };
     let requests: Request[] = [];
     let ghosts: Arranging[] = [];
     let reading: { waiting: (() => void)[]; arrive: () => void } | undefined;
     function reread() {
-      const asked = snapshot.position;
-      const answer: Snapshot = { position: states.length - 1, ...now(), asked };
-      const arrived = queue.asking();
+      const answer: Snapshot = { ...at(states.length - 1), ...now() };
+      const { answered } = queue.asking();
       const waiting = reading?.waiting ?? [];
       reading = {
         waiting,
         arrive() {
           reading = undefined;
-          arrived(answer);
+          answered(answer);
           snapshot = newest(snapshot, answer) as Snapshot;
           queue.look();
           for (const go of waiting) go();
@@ -298,7 +325,7 @@ async function play(seed: number) {
         const request = pick(requests.filter((r) => r.outcome));
         request?.answer(request.outcome!);
         const outcome = request?.outcome;
-        if (typeof outcome === "object" && "layout" in outcome) told = outcome.layout.version;
+        if (typeof outcome === "object" && "layout" in outcome) told = outcome.layout!.version;
       },
       lose() {
         const request = pick(requests);
@@ -317,8 +344,10 @@ async function play(seed: number) {
         const { position } = change;
         // Whichever change tells of the layout, it is always the newest one.
         const layout = "layout" in change ? now().layout : snapshot.layout;
-        snapshot = { position, blocks: states[position]!.blocks, layout };
-        queue.heard("layout" in change ? { ...change, layout } : change);
+        const { answered } = queue.asking();
+        snapshot = { ...at(position), blocks: states[position]!.blocks, layout };
+        answered(snapshot);
+        queue.applied("layout" in change ? { ...change, layout } : change);
         queue.look();
       },
       retry() {

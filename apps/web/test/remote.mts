@@ -281,9 +281,14 @@ async function followLive(page: Page, host: Hosted, link: string) {
   const reading = page.waitForResponse((response) => response.url().endsWith("/blocks"));
   await page.goto(link);
   const listed = await reading;
-  const workspace = listed.request().postDataJSON() as { workspace_id: string };
+  const { workspace } = listed.request().postDataJSON() as {
+    workspace: { workspace_id: string };
+  };
   type Block = { block_id: string; version: number; name: string };
-  let block = ((await listed.json()) as { blocks: Block[] }).blocks[0]!;
+  type Point = { position: number; mark: string };
+  const first = (await listed.json()) as Point & { blocks: Block[] };
+  let block = first.blocks[0]!;
+  let at: Point = first;
   await heading(page, block.name).waitFor();
   let loads = 0;
   page.on("load", () => loads++);
@@ -296,10 +301,13 @@ async function followLive(page: Page, host: Hosted, link: string) {
         data: {
           ...{ workspace, operation_id: crypto.randomUUID(), block_id: block.block_id },
           ...{ version: block.version, set: { name } },
+          seen: [{ position: at.position, mark: at.mark }],
         },
       });
     assert.equal(reply.status(), 200);
-    ({ block } = (await reply.json()) as { block: Block });
+    const change = (await reply.json()) as Point & { block: Block };
+    ({ block } = change);
+    at = change;
     const saved = performance.now();
     await heading(page, name).waitFor({ timeout: 2000 });
     delays.push(Math.round(performance.now() - saved));

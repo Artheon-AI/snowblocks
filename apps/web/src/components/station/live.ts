@@ -2,11 +2,13 @@ import type { components } from "@snowblocks/api-client";
 import { replaceEqualDeep, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useRef, useSyncExternalStore } from "react";
 
-export type Snapshot = components["schemas"]["Blocks"] & {
-  /** Where this page was when it asked for this complete list. */
-  asked?: number | undefined;
-};
+/** Everything at one position. Its mark tells this history from any other, see `Point`. */
+export type Snapshot = components["schemas"]["Blocks"];
+/** A position in one history, see `016_histories.sql`. Another history has another mark there. */
+export type Point = components["schemas"]["Point"];
 type Batch = components["schemas"]["BlockChanges"];
+/** Changes, and what to do once they are in the snapshot. No one can see it before that. */
+type Heard = Batch & { applied: () => void };
 
 /**
  * The snapshot with the changes after it, or nothing when some may be missing in
@@ -22,7 +24,7 @@ export function advance(known: Snapshot, batch: Batch): Snapshot | undefined {
     at = change.position;
     if (at <= known.position) continue;
     // It is always the newest one, whichever change tells of it.
-    if ("layout" in change) layout = change.layout;
+    if ("layout" in change) layout = change.layout ?? layout;
     else if ("removed" in change) blocks = blocks.filter((b) => b.block_id !== change.removed);
     else {
       const { block } = change;
@@ -30,17 +32,18 @@ export function advance(known: Snapshot, batch: Batch): Snapshot | undefined {
       blocks = found < 0 ? [...blocks, block] : blocks.with(found, block);
     }
   }
-  return batch.position > known.position ? { position: batch.position, blocks, layout } : known;
+  const { position, mark } = batch;
+  return position > known.position ? { ...known, position, mark, blocks, layout } : known;
 }
 
 /**
  * What to keep when a snapshot arrives. Changes may have carried this page past a
- * list that was on its way. Otherwise the list says what is saved now, also when
- * its position is lower, as after a restored backup.
+ * list that was on its way. Otherwise the list says what is saved now. One from another
+ * history always does, because positions there say nothing about those here.
  */
 export function newest(known: unknown, arrived: unknown): unknown {
   const [old, next] = [known as Snapshot | undefined, arrived as Snapshot];
-  if (old && old.position > next.position && old.position !== next.asked) return old;
+  if (old && old.position > next.position && !next.restored) return old;
   return replaceEqualDeep(known, arrived);
 }
 
@@ -83,30 +86,29 @@ const retryAfter = (failures: number, error: unknown) =>
 
 /**
  * Keep the snapshot under `queryKey` up to date for as long as someone can see the
- * page. Changes are applied only when they continue it. After anything else, such
- * as an interruption, a gap or a position the instance refuses, the page reads one
- * complete list and goes on from there.
+ * page. Changes are applied only when they continue it. After an interruption the page
+ * goes on from the last change it applied. When that does not work either, or after a
+ * gap or a position the instance refuses, it reads one complete list and starts there.
  */
 export function useLive({
   queryKey,
   read,
   ask,
-  applied,
 }: {
   queryKey: readonly unknown[];
   /** Read the complete list, or join a read on its way. */
   read: () => Promise<void>;
-  /** The changes after a position. "refused" if the instance cannot continue from it. */
-  ask: (after: number, wait: boolean, signal: AbortSignal) => Promise<Batch | "refused">;
-  /** These changes are in the snapshot now. Called before anyone can see it. */
-  applied: (changes: Batch["changes"]) => void;
+  /**
+   * The changes after a position. "refused" if the instance cannot continue from it,
+   * and "again" if this page has moved to another history since it asked.
+   */
+  ask: (after: number, wait: boolean, signal: AbortSignal) => Promise<Heard | "refused" | "again">;
 }) {
   const cache = useQueryClient();
   const visible = useSyncExternalStore(watchVisibility, () => !document.hidden);
   const retry = useRef<() => void>(undefined);
   const onRead = useEffectEvent(read);
   const onAsk = useEffectEvent(ask);
-  const onApplied = useEffectEvent(applied);
   const scope = JSON.stringify(queryKey);
 
   useEffect(() => {
@@ -142,27 +144,32 @@ export function useLive({
         }
         const { position } = state.data;
         const started = performance.now();
-        const reply = await inTurn((wait) => onAsk(position, wait, signal)).catch(
+        // After an interruption, do not wait to learn that the connection is back.
+        const reply = await inTurn((wait) => onAsk(position, wait && !unheard, signal)).catch(
           (error: unknown) => ({ error }),
         );
         // This page has moved on, and the answer belongs to where it was.
         if (signal.aborted) return;
+        if (reply === "again") continue;
         const known = cache.getQueryData<Snapshot>(key);
         const heard = reply !== "refused" && !("error" in reply) ? reply : undefined;
         const next = known && heard && advance(known, heard);
         if (next) {
           cache.setQueryData(key, next);
-          onApplied(heard.changes);
+          heard.applied();
           unheard = 0;
           const left = PAUSE - (performance.now() - started);
           if (!heard.changes.length && left > 0) await pause(left);
           continue;
         }
-        uncertain = true;
         unheard++;
         const failed = reply !== "refused" && "error" in reply;
-        // A gap needs a new list straight away, unless that did not help before.
-        if (failed || unheard > 1)
+        // Nobody answered, so this page may have missed nothing it cannot still be told.
+        const again = failed && unheard === 1 && !(reply.error instanceof Struggling);
+        uncertain = !again;
+        // A gap needs a new list straight away, unless that did not help before. So does a
+        // second silence, because that list says whether the page is out of date.
+        if (failed ? again || unheard > 2 || reply.error instanceof Struggling : unheard > 1)
           await pause(retryAfter(unheard, failed ? reply.error : new Struggling()));
       }
     }

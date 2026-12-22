@@ -198,7 +198,9 @@ export function EditBlock({
           problem !== "invalid_name" &&
           problem !== "invalid_destination" && (
             <Alert>
-              {workspace.name} did not accept these changes. Check your access and try again.
+              {problem === "restored"
+                ? `${workspace.name} was restored to an earlier state, and this is not saved there. Check it and save again.`
+                : `${workspace.name} did not accept these changes. Check your access and try again.`}
             </Alert>
           )
         )}

@@ -16,6 +16,7 @@ import { browserArrange } from "./arrange.mts";
 import { checkLayout } from "./layout.mts";
 import { browserLive, checkLive } from "./live.mts";
 import { browserPending } from "./pending.mts";
+import { browserReconnect, browserRestarts, browserRestore, checkHistories } from "./recovery.mts";
 import { checkRename } from "./rename.mts";
 import { desktopStation, phoneStation } from "./station.mts";
 import { browserTeam, checkTeam, upgradeTeam } from "./team.mts";
@@ -1788,6 +1789,9 @@ const browserJourneys: Record<string, Journey> = {
   "block-recovery-browser": async (a, _, open) => browserBlockRecovery(a, await open()),
   "live-browser": async (a, _, open) => browserLive(a, await open()),
   "pending-browser": async (a, _, open) => browserPending(a, await open()),
+  "restore-browser": async (a, _, open) => browserRestore(a, await open()),
+  "restarts-browser": async (a, _, open) => browserRestarts(a, await open()),
+  "reconnect-browser": async (a, _, open) => browserReconnect(a, await open()),
   "arrange-browser": async (a, _, open) => browserArrange(a, await open()),
   rename: async (a, _, open) => checkRename(a, await open()),
   "find-browser": async (a, _, open) => browserFind(a, await open()),
@@ -1827,6 +1831,7 @@ const journeys: Record<string, Journey> = {
   "block-edits": (a) => checkBlockEdits(a),
   live: (a) => checkLive(a),
   layout: (a) => checkLayout(a),
+  histories: (a, b) => checkHistories(a, b),
   ...(mode === "api"
     ? {}
     : { cookies: async (a, _, open) => checkBrowserCookies(a, await open()) }),
@@ -1917,6 +1922,6 @@ if (only) await runJourney(only);
 else {
   await runAll();
   console.log(
-    `Instance checks passed (${{ api: "API", browser: "API and Chromium, with finding blocks again", webkit: "API and WebKit" }[mode]}). Isolation, migration recovery, private setup, concurrent claims, sign-in, isolated revocation, administrator recovery, expiry, attempt limits, workspace retries, membership isolation, team roles and removal, retry-safe blocks in commit order, conflicting edits and removals, live changes, pending edits, and cleanup verified.`,
+    `Instance checks passed (${{ api: "API", browser: "API and Chromium, with finding blocks again", webkit: "API and WebKit" }[mode]}). Isolation, migration recovery, private setup, concurrent claims, sign-in, isolated revocation, administrator recovery, expiry, attempt limits, workspace retries, membership isolation, team roles and removal, retry-safe blocks in commit order, conflicting edits and removals, live changes, pending edits, restored histories, and cleanup verified.`,
   );
 }

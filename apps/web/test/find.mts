@@ -534,7 +534,7 @@ export async function browserFind(database: Postgres, browser: Browser) {
           await post(
             running.url,
             `workspaces/${north.context.workspace_id}/blocks`,
-            { ...north.context, actor: beaApi.actor, membership_id },
+            { workspace: { ...north.context, actor: beaApi.actor, membership_id }, seen: [] },
             beaApi.cookie,
           ),
           403,

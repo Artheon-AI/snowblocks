@@ -47,6 +47,24 @@ export function UnsavedEdits({
         data-notices=""
         className="pointer-events-none fixed inset-x-2 bottom-2 z-10 flex max-h-[50dvh] flex-col gap-2 overflow-y-auto sm:left-auto sm:right-[calc(var(--inset)+1rem)] sm:bottom-[calc(var(--inset)+1rem)] sm:w-88"
       >
+        {list.restored && (
+          <section
+            aria-label="Restored workspace"
+            className="pointer-events-auto flex flex-col gap-2 rounded-xl border border-hair-2 bg-popover p-3 shadow-(--sh-toast)"
+          >
+            <div className="flex flex-col gap-0.5">
+              <p className="font-medium wrap-anywhere">{workspace.name} was restored</p>
+              <p className="text-pretty text-text-2">
+                It is back at an earlier state, so some of the latest changes are gone.
+              </p>
+            </div>
+            <div className="flex justify-end">
+              <Button variant="ghost" className="max-sm:h-11" onClick={list.noted}>
+                Dismiss
+              </Button>
+            </div>
+          </section>
+        )}
         {move && (
           <section
             aria-label="Changes to your rail"
@@ -60,7 +78,9 @@ export function UnsavedEdits({
               </p>
               <p className="text-pretty text-text-2">
                 {move.state === "refused"
-                  ? "It is back as it was. You can arrange it again."
+                  ? move.problem === "restored"
+                    ? `${workspace.name} was restored. You can arrange your rail again.`
+                    : "It is back as it was. You can arrange it again."
                   : "Try again. It won’t undo anything newer."}
               </p>
             </div>
@@ -114,7 +134,9 @@ export function UnsavedEdits({
                         ? "Try again. It won’t undo anything newer."
                         : edit.problem === "block_changed"
                           ? "The block changed before this was saved."
-                          : "What you typed is still here."}
+                          : edit.problem === "restored"
+                            ? `${workspace.name} was restored. What you typed is still here.`
+                            : "What you typed is still here."}
                 </p>
               </div>
               <div className="flex justify-end gap-2">

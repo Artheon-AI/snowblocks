@@ -631,7 +631,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/WorkspaceContext"
+                "$ref": "#/components/schemas/ReadBlocks"
               }
             }
           },
@@ -752,7 +752,7 @@
             }
           },
           "409": {
-            "description": "This operation ID already stands for something else.",
+            "description": "This operation ID already stands for something else, or `seen` is not in this history and nothing was saved. Read the blocks again.",
             "content": {
               "application/json": {
                 "schema": {
@@ -849,7 +849,7 @@
             }
           },
           "409": {
-            "description": "The changes after this position cannot all be told. Read the blocks again.",
+            "description": "The changes after this position cannot all be told, because they are too many or `seen` is not in this history. Read the blocks again.",
             "content": {
               "application/json": {
                 "schema": {
@@ -945,7 +945,7 @@
             }
           },
           "409": {
-            "description": "Someone saved another value for the same field, or the operation ID already stands for something else. Read the blocks again.",
+            "description": "Someone saved another value for the same field, the operation ID already stands for something else, or `seen` is not in this history. Read the blocks again.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1052,7 +1052,7 @@
             }
           },
           "409": {
-            "description": "The block changed since this version, or the operation ID already stands for something else. Read the blocks again.",
+            "description": "The block changed since this version, the operation ID already stands for something else, or `seen` is not in this history. Read the blocks again.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1139,7 +1139,7 @@
             }
           },
           "409": {
-            "description": "Another client of yours saved a layout since this version, or the operation ID already stands for something else.",
+            "description": "Another client of yours saved a layout since this version, the operation ID already stands for something else, or `seen` is not in this history. Read the blocks again.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1507,6 +1507,7 @@
         "required": [
           "workspace",
           "operation_id",
+          "seen",
           "name",
           "destination",
           "paint"
@@ -1534,6 +1535,13 @@
           },
           "paint": {
             "$ref": "#/components/schemas/Paint"
+          },
+          "seen": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Point"
+            },
+            "description": "Every point that what the person saw relies on."
           },
           "workspace": {
             "$ref": "#/components/schemas/WorkspaceContext"
@@ -1570,6 +1578,7 @@
         "required": [
           "workspace",
           "operation_id",
+          "seen",
           "version",
           "layout"
         ],
@@ -1580,6 +1589,13 @@
           "operation_id": {
             "type": "string",
             "description": "Chosen by the client for this one change and repeated on every retry."
+          },
+          "seen": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Point"
+            },
+            "description": "Every point that the layout and the blocks in it rely on."
           },
           "version": {
             "type": "integer",
@@ -1669,9 +1685,14 @@
             "type": "object",
             "required": [
               "position",
+              "mark",
               "operation_id"
             ],
             "properties": {
+              "mark": {
+                "type": "string",
+                "description": "Names this position in this history, for `seen`."
+              },
               "operation_id": {
                 "type": "string"
               },
@@ -1690,6 +1711,7 @@
         "required": [
           "after",
           "position",
+          "mark",
           "role",
           "changes"
         ],
@@ -1704,6 +1726,10 @@
               "$ref": "#/components/schemas/BlockChange"
             },
             "description": "In the order they were committed."
+          },
+          "mark": {
+            "type": "string",
+            "description": "Names `position` in this history, for `seen`."
           },
           "position": {
             "type": "integer",
@@ -1747,6 +1773,8 @@
         "description": "Every block in one workspace at one moment, in the order they were added, and\nhow the member who asks arranged them.",
         "required": [
           "position",
+          "mark",
+          "restored",
           "blocks",
           "layout"
         ],
@@ -1760,10 +1788,18 @@
           "layout": {
             "$ref": "#/components/schemas/Layout"
           },
+          "mark": {
+            "type": "string",
+            "description": "Names this position in this history, for `seen`."
+          },
           "position": {
             "type": "integer",
             "format": "int64",
             "description": "Both contain exactly the changes up to and including this one."
+          },
+          "restored": {
+            "type": "boolean",
+            "description": "Something in `seen` is not in this history, as after an older copy of the\ndatabase was put back. Nothing the client learned before is certain any more."
           }
         }
       },
@@ -2014,6 +2050,7 @@
         "required": [
           "workspace",
           "operation_id",
+          "seen",
           "block_id",
           "version",
           "set"
@@ -2025,6 +2062,13 @@
           "operation_id": {
             "type": "string",
             "description": "Chosen by the client for this one edit and repeated on every retry."
+          },
+          "seen": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Point"
+            },
+            "description": "Every point that what the person saw relies on."
           },
           "set": {
             "$ref": "#/components/schemas/BlockFields"
@@ -2071,12 +2115,19 @@
             ],
             "properties": {
               "layout": {
-                "$ref": "#/components/schemas/Layout"
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Layout"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             }
           }
         ],
-        "description": "The block as the change left it, the ID of the one it removed, or the reader's\nown layout. Of that they always get the newest, which may be from a later change."
+        "description": "The block as the change left it, the ID of the one it removed, or the reader's\nown layout. Of that they always get the newest, which may be from a later change. In\nan answer with several, only the last one has it and the others are null."
       },
       "ExchangeClientCode": {
         "type": "object",
@@ -2283,6 +2334,20 @@
               "error": {
                 "type": "string",
                 "enum": [
+                  "restored"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
                   "rate_limited"
                 ]
               }
@@ -2344,13 +2409,14 @@
         "required": [
           "workspace",
           "after",
+          "seen",
           "wait"
         ],
         "properties": {
           "after": {
             "type": "integer",
             "format": "int64",
-            "description": "The position of what the client has."
+            "description": "The position of what the client has. It is one of `seen`, or before one."
           },
           "role": {
             "oneOf": [
@@ -2362,6 +2428,13 @@
                 "type": "null"
               }
             ]
+          },
+          "seen": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Point"
+            },
+            "description": "Every point that what the client has relies on."
           },
           "wait": {
             "type": "boolean",
@@ -2520,6 +2593,44 @@
           "slate"
         ]
       },
+      "Point": {
+        "type": "object",
+        "description": "A change that was committed, and with it everything before it. Another history can\nhave the same position but never the same mark, see `migrations/016_histories.sql`.",
+        "required": [
+          "position",
+          "mark"
+        ],
+        "properties": {
+          "mark": {
+            "type": "string"
+          },
+          "position": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReadBlocks": {
+        "type": "object",
+        "required": [
+          "workspace",
+          "seen"
+        ],
+        "properties": {
+          "seen": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Point"
+            },
+            "description": "Every point that what the client has relies on. None for a client with nothing."
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceContext"
+          }
+        },
+        "additionalProperties": false
+      },
       "Readiness": {
         "oneOf": [
           {
@@ -2663,6 +2774,7 @@
         "required": [
           "workspace",
           "operation_id",
+          "seen",
           "block_id",
           "version"
         ],
@@ -2673,6 +2785,13 @@
           "operation_id": {
             "type": "string",
             "description": "Chosen by the client for this one removal and repeated on every retry."
+          },
+          "seen": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Point"
+            },
+            "description": "Every point that what the person saw relies on."
           },
           "version": {
             "type": "integer",

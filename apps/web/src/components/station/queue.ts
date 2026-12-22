@@ -3,6 +3,9 @@
  * Those to one record go one after another. Each is on its way, waits for one that
  * is, or is left for the person to decide about. What a kind of record needs beyond
  * that, such as whether two people's changes can conflict, is in its `Rules`.
+ *
+ * It lives as long as the page. This is no queue for working offline: nothing of it is
+ * stored, a closed page forgets it, and no work on the instance may wait for it.
  */
 export type Queued = {
   /** Names the operation. Trying again repeats it. */
@@ -13,6 +16,11 @@ export type Queued = {
   slow?: boolean;
   /** Sent again after its outcome was unknown. */
   retried?: boolean;
+  /**
+   * Made from a history that the instance no longer has. What is saved now cannot tell
+   * whether it was saved then. Only the instance can, when it is asked the same again.
+   */
+  lost?: boolean;
 };
 
 /** Everything is looked up when it is needed, so a queue holds nothing itself. */
@@ -104,6 +112,8 @@ export function createQueue<E extends Queued, Problem extends string>(rules: Rul
       else next(record(edit));
     },
     retry,
+    /** Repeat all whose outcome is unknown, because the answer can be another one now. */
+    askAgain: () => all().forEach((e) => retry(e.id)),
     /** Give up an edit that was refused, or stop asking about one. */
     discard: (id: string) => {
       const edit = find(id);

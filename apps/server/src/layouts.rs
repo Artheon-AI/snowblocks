@@ -8,7 +8,7 @@ use utoipa::ToSchema;
 
 use crate::{
     accounts::digest,
-    blocks::{BlockChange, Effect, Paint},
+    blocks::{BlockChange, Effect, Paint, Point, points},
     instance::Instance,
     sessions::Failure,
     workspaces::{self, WorkspaceContext, valid_name, valid_operation},
@@ -83,6 +83,8 @@ pub(crate) struct ArrangeBlocks {
     workspace: WorkspaceContext,
     /// Chosen by the client for this one change and repeated on every retry.
     operation_id: String,
+    /// Every point that the layout and the blocks in it rely on.
+    seen: Vec<Point>,
     /// The version of the layout this one was made from. If another client of the
     /// same member saved one since, nothing is changed.
     version: i64,
@@ -142,6 +144,7 @@ pub(crate) async fn arrange(
     let ArrangeBlocks {
         workspace,
         operation_id,
+        seen,
         version,
         layout: mut arrangement,
     } = input;
@@ -164,7 +167,7 @@ pub(crate) async fn arrange(
     let row = instance
         .db()
         .query_one(
-            "SELECT * FROM arrange($1,$2,$3,$4,$5,$6,$7::text::jsonb)",
+            "SELECT * FROM arrange($1,$2,$3,$4,$5,$6,$7::text::jsonb,$8::text::jsonb)",
             &[
                 &digest(token),
                 &workspace.actor.instance_id,
@@ -173,6 +176,7 @@ pub(crate) async fn arrange(
                 &workspace.membership_id,
                 &operation_id,
                 &request.to_string(),
+                &points(&seen),
             ],
         )
         .await
@@ -180,15 +184,17 @@ pub(crate) async fn arrange(
     match row.get("outcome") {
         "ok" => Ok(BlockChange {
             position: row.get("change_position"),
+            mark: row.get("mark"),
             operation_id,
-            effect: Effect::Layout(Layout::read(
+            effect: Effect::Layout(Some(Layout::read(
                 row.get("layout_version"),
                 row.get("entries"),
                 row.get("changed"),
-            )?),
+            )?)),
         }),
         "unauthorized" => Err(Failure::Unauthorized),
         "forbidden" => Err(Failure::Forbidden),
+        "restored" => Err(Failure::Restored),
         "reused" => Err(Failure::OperationReused),
         "changed" => Err(Failure::LayoutChanged),
         _ => Err(Failure::Unavailable),

@@ -21,11 +21,10 @@ import {
   type Place,
   type Removed,
   type Visitor,
-  unarranged,
 } from "./blocks.mts";
 import { capture } from "./station.mts";
 import { launch, post, setVisible, webOrigin } from "./support.mts";
-import { expect, fits, seedTeam, signIn, touchable } from "./team.mts";
+import { expect, fits, seedTeam, seenIn, signIn, touchable } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
 const changed = { error: "block_changed" };
@@ -39,25 +38,22 @@ export function edit(
   { block_id, version }: Pick<Block, "block_id" | "version">,
   set: object,
   operation_id: string = crypto.randomUUID(),
+  seen?: object[],
 ) {
   return place.send("blocks/edit", {
-    workspace: place.context,
-    operation_id,
-    block_id,
-    version,
-    set,
+    ...{ workspace: place.context, operation_id, block_id, version, set },
+    ...(seen && { seen }),
   });
 }
 export function remove(
   place: Place,
   { block_id, version }: Pick<Block, "block_id" | "version">,
   operation_id: string = crypto.randomUUID(),
+  seen?: object[],
 ) {
   return place.send("blocks/remove", {
-    workspace: place.context,
-    operation_id,
-    block_id,
-    version,
+    ...{ workspace: place.context, operation_id, block_id, version },
+    ...(seen && { seen }),
   });
 }
 export async function removed(response: Response) {
@@ -155,9 +151,14 @@ export async function checkBlockEdits(database: Postgres) {
     ["edit", { set: { name: "Mine" } }],
     ["remove", {}],
   ] as const) {
-    const body = { operation_id: again, block_id, version: newer.block.version, ...extra };
+    const body = { operation_id: again, block_id, ...extra };
     const send = (route: string, workspace: object, cookie: string) =>
-      post(url, `workspaces/${route}/blocks/${operation}`, { workspace, ...body }, cookie);
+      post(
+        url,
+        `workspaces/${route}/blocks/${operation}`,
+        { workspace, seen: seenIn(route), version: seenIn(route)[0]!.position, ...body },
+        cookie,
+      );
     const { workspace_id } = north.context;
     await expect(await send(workspace_id, outsider, operator.cookie), 403, forbidden);
     // A request for North never lands in South, and South cannot name North's block.
@@ -183,9 +184,14 @@ export async function checkBlockEdits(database: Postgres) {
   }
   // A version this block never had proves nothing about what the person saw,
   // even when they ask for what is already saved.
-  for (const version of [wiki.block.version, 99, 0, -1])
+  for (const version of [wiki.block.version, 0, -1])
     for (const name of ["Mine", newer.block.name])
       await expect(await edit(north, { block_id, version }, { name }), 409, changed);
+
+  // Nor does one from after everything this client says it has seen.
+  await expect(await edit(north, { block_id, version: 99 }, { name: "Mine" }), 409, {
+    error: "restored",
+  });
 
   await expect(await edit(north, newer.block, { name: " " }), 422, { error: "invalid_name" });
   await expect(await edit(north, newer.block, { destination: "javascript:alert(1)" }), 422, {
@@ -241,7 +247,10 @@ export async function checkBlockEdits(database: Postgres) {
     [200, 404],
   );
   assert.deepEqual(gone.changes, [
-    { position: before.position + 2, operation_id: removing, removed: block_id },
+    {
+      ...{ position: before.position + 2, mark: gone.changes[0]!.mark },
+      ...{ operation_id: removing, removed: block_id },
+    },
   ]);
   keep(gone.changes[0]!);
   const after = { position: before.position + 2, blocks: [wiki.block] };
@@ -988,12 +997,14 @@ export async function browserBlockRecovery(database: Postgres, browser: Browser)
         .locator('button[aria-label^="Leaving, opens"]')
         .click({ modifiers: ["ControlOrMeta"] });
       await dev.page.waitForFunction(() => document.querySelectorAll('[role="tab"]').length === 2);
-      const old = await read(north);
+      const old = (await (
+        await north.send("blocks", { workspace: north.context })
+      ).json()) as object;
       let stale: Promise<void> | undefined;
       const restore = await cutOff(dev.page, async (route) => {
         if (!stale) return route.abort();
         await stale;
-        await route.fulfill({ json: { ...old, layout: unarranged } });
+        await route.fulfill({ json: old });
       });
       await create("Missed by removal");
       await dev.button("Remove").press("Enter");
@@ -1019,10 +1030,10 @@ export async function browserBlockRecovery(database: Postgres, browser: Browser)
     "edit and addition, across a gap": async () => {
       const block = await create("Before");
       const dev = await start(block);
-      const old = await read(north);
-      const restore = await cutOff(dev.page, (route) =>
-        route.fulfill({ json: { ...old, layout: unarranged } }),
-      );
+      const old = (await (
+        await north.send("blocks", { workspace: north.context })
+      ).json()) as object;
+      const restore = await cutOff(dev.page, (route) => route.fulfill({ json: old }));
       await create("Missed by edit");
       await dev.button("Edit").press("Enter");
       await dev.name.fill("After");

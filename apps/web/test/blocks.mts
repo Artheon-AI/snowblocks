@@ -21,7 +21,7 @@ export type Block = {
   glyph: string | null;
 };
 export type Snapshot = { position: number; blocks: Block[] };
-type Numbered = { position: number; operation_id: string };
+type Numbered = { position: number; mark: string; operation_id: string };
 export type Saved = Numbered & { block: Block };
 export type Removed = Numbered & { removed: string };
 export type Change = Saved | Removed;
@@ -37,9 +37,11 @@ export const unarranged = { version: 0, entries: [], changed: {} };
 export function reader(database: Postgres) {
   return async (place: Place) => {
     // How the reader arranged them is theirs alone. `layout.mts` is about that.
-    const { layout: _, ...snapshot } = JSON.parse(
-      await expect(await place.send("blocks", place.context), 200),
-    ) as Snapshot & { layout: unknown };
+    // Which history it is in is what `recovery.mts` is about.
+    const { position, blocks } = JSON.parse(
+      await expect(await place.send("blocks", { workspace: place.context }), 200),
+    ) as Snapshot;
+    const snapshot = { position, blocks };
     const recorded = JSON.parse(
       database.sql(`SELECT coalesce(json_agg(json_strip_nulls(json_build_object('position', position,
           'operation_id', operation_id, 'removed', removed))::jsonb
@@ -150,8 +152,9 @@ export async function checkBlocks(database: Postgres) {
   const saved = await added(await add(north, crm, operation));
   assert.match(saved.block.block_id, uuid);
   const { block_id, version } = saved.block;
+  assert.match(saved.mark, uuid);
   assert.deepEqual(saved, {
-    position: 1,
+    ...{ position: 1, mark: saved.mark },
     operation_id: operation,
     block: { block_id, version, ...crm },
   });
@@ -162,8 +165,8 @@ export async function checkBlocks(database: Postgres) {
   assert.deepEqual(await read(beaSouth), { position: 0, blocks: [] });
   const outsider = { ...north.context, actor: operator.actor };
   for (const [name, body] of [
-    ["blocks", outsider],
-    ["blocks/add", { workspace: outsider, operation_id: operation, ...crm }],
+    ["blocks", { workspace: outsider, seen: [] }],
+    ["blocks/add", { workspace: outsider, operation_id: operation, seen: [], ...crm }],
   ] as const)
     await expect(
       await post(url, `workspaces/${north.context.workspace_id}/${name}`, body, operator.cookie),
@@ -385,7 +388,7 @@ export async function checkBlocks(database: Postgres) {
     dev.cookie,
   );
   await expect(await add(devNorth, { ...crm, name: "By Dev" }, devOperation), 401);
-  await expect(await devNorth.send("blocks", devNorth.context), 401);
+  await expect(await devNorth.send("blocks", { workspace: devNorth.context }), 401);
   // Leaving ends it too. A retry prepared before rejoining stays refused.
   const devAgain = await person("dev");
   const stale = await devAgain.enter("North");
@@ -395,7 +398,7 @@ export async function checkBlocks(database: Postgres) {
   database.sql(`INSERT INTO memberships (workspace_id, account_id, role)
     SELECT w.id, a.id, 'admin' FROM workspaces w, accounts a
     WHERE w.name='North' AND a.username='dev'`);
-  await expect(await stale.send("blocks", stale.context), 403);
+  await expect(await stale.send("blocks", { workspace: stale.context }), 403);
   await expect(await add(stale, { ...crm, name: "By Dev" }, devOperation), 403);
 
   // After a restart another session reads the same list, and the first

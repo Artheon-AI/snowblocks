@@ -2,7 +2,7 @@ import type { components } from "@snowblocks/api-client";
 import type { QueryClient } from "@tanstack/react-query";
 
 import { blocksIn, layoutQueue, type Arranging, type Layout, type Rail } from "./layout";
-import type { Snapshot } from "./live";
+import type { Point, Snapshot } from "./live";
 import { createQueue, first, type Queued } from "./queue";
 
 export type Block = components["schemas"]["Block"];
@@ -27,8 +27,9 @@ export type Edit = Queued & {
    * left there. Anything else is news to them.
    */
   saw: Seen;
-  /** The saved version it is checked against. It stays the same once sent. */
+  /** The saved version it is checked against, and what that relies on. Both stay once sent. */
   version: number;
+  seen: Point[];
   problem?: Problem;
   /** Earlier refused edits to the same block that became part of this one. */
   joined?: string[];
@@ -37,14 +38,29 @@ export type Edit = Queued & {
 export type Work = {
   /** Answers that may be ahead of the list: a block, or null once anyone removed it. */
   confirmed: Record<string, Block | null>;
+  /** Blocks among those that the instance said it does not have, without naming a change. */
+  missing: string[];
   /** In the order they were made. */
   edits: Edit[];
   /** The newest layout an answer brought. The list may be ahead of it by now. */
   layout?: Layout | undefined;
   /** What the person did to their own rail. */
   rail: Rail;
+  /**
+   * Every point in the instance's history that this page relies on, with its list. Each
+   * request names them, and an answer proves those it was asked with. It is one point,
+   * except while answers overlap.
+   */
+  seen: Point[];
+  /** Counts the histories that this page has followed. A restored instance starts another. */
+  history: number;
+  /** The person was not told yet that the last one ended. */
+  restored: boolean;
 };
-export const noWork: Work = { confirmed: {}, edits: [], rail: { acts: [], made: [] } };
+export const noWork: Work = {
+  ...{ confirmed: {}, missing: [], edits: [], rail: { acts: [], made: [] } },
+  ...{ seen: [], history: 0, restored: false },
+};
 
 /** A block as every view shows it. */
 export type Shown = Block & {
@@ -57,8 +73,8 @@ export type Shown = Block & {
 /**
  * What is saved: the last complete list, with the answers it does not cover yet.
  * They stay apart from it, because its position promises every change up to it and
- * there may be others in between. A removed block never comes back, so no list
- * brings it back either.
+ * there may be others in between. A removed block never comes back in the same history,
+ * so no list brings it back either.
  */
 export function saved({ position, blocks }: Snapshot, { confirmed }: Work): Block[] {
   const newer = Object.values(confirmed).flatMap((b) => (b && b.version > position ? [b] : []));
@@ -128,8 +144,8 @@ const proves = (block: Block, edit: Edit) =>
 /** Take in what an operation did, from its reply or from the feed, whichever comes first. */
 export function confirm(work: Work, change: Change, position: number): Work {
   if ("layout" in change) {
-    const { layout, operation_id } = change;
-    const acts = work.rail.acts.filter((a) => a.id !== operation_id);
+    const acts = work.rail.acts.filter((a) => a.id !== change.operation_id);
+    const layout = change.layout ?? work.layout;
     return { ...work, layout, rail: { ...work.rail, acts } };
   }
   const edits = work.edits.filter((e) => e.id !== change.operation_id);
@@ -140,6 +156,8 @@ export function confirm(work: Work, change: Change, position: number): Work {
     ("block" in change &&
       // A retry answers with what it did at the time, which may be old news.
       (change.position <= position || (known && known.version >= change.block.version)));
+  if ("removed" in change && work.missing.includes(id))
+    work = { ...work, missing: work.missing.filter((m) => m !== id) };
   if (old && edits.length === work.edits.length) return work;
   return {
     ...work,
@@ -150,8 +168,8 @@ export function confirm(work: Work, change: Change, position: number): Work {
   };
 }
 
-const without = <T extends object>(values: T, fields: Field[]) =>
-  Object.fromEntries(Object.entries(values).filter(([f]) => !fields.includes(f as Field))) as T;
+const without = <T extends object>(values: T, fields: string[]) =>
+  Object.fromEntries(Object.entries(values).filter(([f]) => !fields.includes(f))) as T;
 
 /** Values that are no news either, for the fields that an edit changes. */
 function know(edit: Edit, more: (field: Field) => readonly unknown[]): Edit {
@@ -249,26 +267,44 @@ export function workQueue({ work, update, snapshot, send, arrange, reread }: Pag
     const list = snapshot();
     return list && saved(list, known()).find((b) => b.block_id === block_id);
   };
+  /**
+   * Ask for a change. An answer that arrives after the instance was restored may be
+   * about what is gone. The same operation then finds out whether it is still there.
+   */
+  async function ask(request: () => Promise<Change | Problem>): Promise<Change | Problem> {
+    const before = work()?.history;
+    const outcome = await request();
+    const now = work()?.history;
+    if (now === undefined || now === before) return outcome;
+    const again = await ask(request);
+    // Checked before anything else, so it does not say what became of the change.
+    return again === "unauthorized" || again === "forbidden" ? "unknown" : again;
+  }
+  /** The version that an edit is made from now. */
+  const at = ({ version }: Block) => ({ version, seen: known().seen });
   const queue = createQueue<Edit, Problem>({
     all: () => known().edits,
     update: (change) => update((all) => ({ ...all, edits: change(all.edits) })),
     record: (edit) => edit.block_id,
     ready(edit) {
+      // Their own later edits too, which they made on top of what is gone.
+      if (edit.lost) return "restored";
       if (!snapshot()) return edit;
       const block = find(edit);
       if (!block) return "block_unavailable";
       // The edits before this one changed the block too. Compare with what they left
       // and not with the version they started from, but never pass over anyone else.
-      return fits(edit, block) ? { ...edit, version: block.version } : "block_changed";
+      return fits(edit, block) ? { ...edit, ...at(block) } : "block_changed";
     },
     async send(edit) {
-      const outcome = await send(edit);
+      const outcome = await ask(() => send(edit));
       if (typeof outcome === "string") return outcome;
       heard(outcome);
       return undefined;
     },
     async reconsider(edit, problem) {
       if (problem === "block_unavailable") gone(edit.block_id);
+      if (problem === "restored" && !edit.lost) await reread();
       if (problem !== "block_changed") return problem;
       await reread();
       if (!snapshot()) return problem;
@@ -276,14 +312,12 @@ export function workQueue({ work, update, snapshot, send, arrange, reread }: Pag
       if (!block) return "block_unavailable";
       // What was in the way may be their own earlier edit, or not be there any more.
       const again = block.version !== edit.version && fits(edit, block);
-      return again ? { ...edit, version: block.version } : problem;
+      return again ? { ...edit, ...at(block) } : problem;
     },
     verdict(edit) {
-      if (!snapshot()) return undefined;
+      if (!snapshot() || edit.lost) return undefined;
       const block = find(edit);
       if (!block) return "block_unavailable";
-      // The instance went back to a time before this edit was sent.
-      if (block.version < edit.version) return "unsent";
       return proves(block, edit) ? "saved" : undefined;
     },
     refuse,
@@ -301,10 +335,10 @@ export function workQueue({ work, update, snapshot, send, arrange, reread }: Pag
       const here = new Set([...blocks.map((b) => b.block_id), ...Object.keys(confirmed)]);
       const whole =
         layout.version <= list.position || blocksIn(layout.entries).every((id) => here.has(id));
-      return { layout, blocks, whole };
+      return { layout, blocks, whole, seen: known().seen };
     },
     async send(arranging) {
-      const outcome = await arrange(arranging);
+      const outcome = await ask(() => arrange(arranging));
       if (typeof outcome === "string") return outcome;
       heard(outcome);
       return undefined;
@@ -315,39 +349,95 @@ export function workQueue({ work, update, snapshot, send, arrange, reread }: Pag
     queue.look();
     layouts.look();
   }
-  /** Take in what an operation did, whoever tells first. */
-  function heard(change: Change) {
+  /** Take in a change that is in the snapshot now. */
+  function applied(change: Change) {
     update((all) => confirm(all, change, snapshot()?.position ?? 0));
     look();
   }
-  /** The instance said that there is no such block any more. */
+  /**
+   * Take in the reply to an operation. The page relies on it from here on, even if its
+   * list is past that position. That may be in another history, where it never happened.
+   */
+  function heard(change: Change) {
+    const { position, mark } = change;
+    update((all) =>
+      all.seen.some((p) => p.mark === mark)
+        ? all
+        : { ...all, seen: [...all.seen, { position, mark }] },
+    );
+    applied(change);
+  }
+  /**
+   * The instance said that there is no such block any more. That names no change, so a
+   * restored instance may have the block again and nothing here would tell. A new list does.
+   */
   function gone(id: string) {
-    update((all) => ({ ...all, confirmed: { ...all.confirmed, [id]: null } }));
+    update((all) =>
+      all.confirmed[id] === null
+        ? all
+        : {
+            ...all,
+            confirmed: { ...all.confirmed, [id]: null },
+            missing: [...all.missing, id],
+          },
+    );
     look();
+    // One that fails is read again by whoever follows the changes.
+    void reread().catch(() => undefined);
   }
   return {
+    ask,
     heard,
+    applied,
     gone,
     /**
-     * Call before asking for a complete list, and the result once it arrived. A list
-     * from an earlier position than this page had means that the instance went back,
-     * as after a restored backup. Whatever the page was told before is then no longer
-     * so. Edits are settled or sent afresh when the list is on screen, see `look`.
+     * Call before asking what is saved, and `answered` once a list or changes arrived.
+     * The answer is in one history with everything named in `seen`, and stands for all of
+     * it up to there. What is further on, or was told meanwhile, stays beside it.
+     *
+     * Or the instance has another history, as after a restored backup. Then nothing the
+     * page was told holds, and the new list is on screen by now. The instance decides
+     * about what is on its way, and the person about what was not sent.
      */
     asking() {
-      const { confirmed, layout } = known();
-      const asked = snapshot()?.position ?? 0;
-      return ({ position }: Snapshot) => {
-        if (position >= asked) return;
-        update((all) => ({
-          ...all,
-          layout: all.layout === layout ? undefined : all.layout,
-          confirmed: Object.fromEntries(
-            Object.entries(all.confirmed).filter(([id, b]) => confirmed[id] !== b),
-          ),
+      const { seen, missing } = known();
+      function answered(answer: Point & { restored?: boolean; blocks?: Block[] }) {
+        const { position, mark, restored = false, blocks = [] } = answer;
+        const point = { position, mark };
+        if (!restored)
+          update((all) => {
+            // Missing before this page asked, and there all the same.
+            const back = all.missing.filter(
+              (id) => missing.includes(id) && blocks.some((b) => b.block_id === id),
+            );
+            if (!back.length) return all;
+            const still = all.missing.filter((id) => !back.includes(id));
+            return { ...all, missing: still, confirmed: without(all.confirmed, back) };
+          });
+        if (!restored)
+          return update((all) => {
+            const left = all.seen.filter((p) => p.position > position || !seen.includes(p));
+            // Nothing happened, so nothing is drawn again.
+            if (!left.length && all.seen.length === 1 && all.seen[0]!.mark === mark) return all;
+            return { ...all, seen: [...left, point] };
+          });
+        const lose = <E extends Queued>(all: E[]) =>
+          all.map((e) => (e.state === "refused" ? e : { ...e, lost: true }));
+        update(({ edits, rail, history }) => ({
+          ...{ confirmed: {}, missing: [], layout: undefined, seen: [point] },
+          ...{ history: history + 1, restored: true },
+          edits: lose(edits),
+          rail: { ...rail, acts: lose(rail.acts) },
         }));
-      };
+        queue.askAgain();
+        layouts.askAgain();
+      }
+      return { seen, answered };
     },
+    /** Which history the page is in, or nothing once its work was dropped. */
+    history: () => work()?.history,
+    /** The person read that the instance was restored. */
+    noted: () => update((all) => ({ ...all, restored: false })),
     /** Settle what the snapshot now on screen decides. */
     look,
     /** This person's own rail. */
@@ -356,7 +446,8 @@ export function workQueue({ work, update, snapshot, send, arrange, reread }: Pag
     edit: (before: Block, set: Partial<Details>, saw: Seen, replaces?: string) => {
       const id = crypto.randomUUID();
       const { block_id, version } = before;
-      const edit: Edit = { id, block_id, before, version, set, saw, state: "waiting" };
+      const { seen } = known();
+      const edit: Edit = { id, block_id, before, version, seen, set, saw, state: "waiting" };
       queue.add(edit, (edits) => enqueue(edits, edit, replaces));
       return id;
     },

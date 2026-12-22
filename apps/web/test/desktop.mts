@@ -336,7 +336,7 @@ async function checkOpening(
   for (const url of ["file:///etc/passwd", "javascript:alert(1)", "https://a:b@crm.example/"])
     await assert.rejects(host().call("open_page", { url }), /blocked/);
   assert.deepEqual(opened(), [...before, outside.url]);
-  const saved = await (await north.send("blocks", north.context)).json();
+  const saved = await (await north.send("blocks", { workspace: north.context })).json();
   assert.deepEqual((saved as { blocks: unknown[] }).blocks, [block]);
 
   // The instance answers but cannot say who it is, so it gets no session. That is

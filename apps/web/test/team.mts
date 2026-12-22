@@ -31,6 +31,15 @@ type Person = Awaited<ReturnType<typeof signIn>>;
 const fixture = (name: string) => readFileSync(`apps/server/tests/fixtures/${name}.sql`, "utf8");
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
+export type Point = { position: number; mark: string };
+const told = new Map<string, Point>();
+/** Remember the last point in a workspace's history that anyone here was told of. */
+export function tell(workspace: string, { position, mark }: Point, restored = false) {
+  if (restored || position >= (told.get(workspace)?.position ?? 0))
+    told.set(workspace, { position, mark });
+}
+export const seenIn = (workspace: string) => [told.get(workspace) ?? []].flat();
+
 /** Alex owns North and South. Bea, Cam, Dev and two accounts without access are seeded. */
 export async function seedTeam(database: Postgres, code: string, webPort?: number) {
   const running = await launch(database, 0, undefined, webPort);
@@ -62,8 +71,19 @@ export async function signIn(url: string, instance_id: string, username: string)
       workspace_id: workspace.workspace_id,
       membership_id: workspace.membership_id,
     };
-    const send = (operation: string, body: object) =>
-      post(url, `workspaces/${workspace.workspace_id}/${operation}`, body, cookie);
+    /** Like a client, say what the change is made from, unless the test says it. */
+    async function send(operation: string, body: object) {
+      const seen = operation === "blocks" ? [] : seenIn(workspace!.workspace_id);
+      const response = await post(
+        url,
+        `workspaces/${workspace!.workspace_id}/${operation}`,
+        /^(blocks|layout)/.test(operation) ? { seen, ...body } : body,
+        cookie,
+      );
+      if (response.ok && /^(blocks|layout)/.test(operation))
+        tell(workspace!.workspace_id, (await response.clone().json()) as Point);
+      return response;
+    }
     return {
       workspace,
       context,

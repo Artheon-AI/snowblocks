@@ -51,6 +51,31 @@ pub(crate) enum Glyph {
     Globe,
 }
 
+/// The most changes a client reads one by one. One that is further behind reads a new
+/// list, which is smaller by then. Each is at most a name and an address, and a layout
+/// is told once, so an answer stays well below the 8 MB that the desktop app accepts.
+const MOST_CHANGES: i64 = 200;
+
+/// A change that was committed, and with it everything before it. Another history can
+/// have the same position but never the same mark, see `migrations/016_histories.sql`.
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Point {
+    position: i64,
+    mark: String,
+}
+
+/// The points a client relies on, for the functions in `migrations/016_histories.sql`.
+/// PostgreSQL cannot read every string. One that is no mark is in no history.
+pub(crate) fn points(seen: &[Point]) -> String {
+    let known = |mark: &str| valid_operation(mark).then_some(mark.to_owned());
+    let seen: Vec<Value> = seen
+        .iter()
+        .map(|point| json!({ "position": point.position, "mark": known(&point.mark) }))
+        .collect();
+    json!(seen).to_string()
+}
+
 #[derive(Serialize, Deserialize, ToSchema)]
 pub(crate) struct Block {
     #[serde(rename = "block_id")]
@@ -70,6 +95,11 @@ pub(crate) struct Block {
 pub(crate) struct Blocks {
     /// Both contain exactly the changes up to and including this one.
     position: i64,
+    /// Names this position in this history, for `seen`.
+    mark: String,
+    /// Something in `seen` is not in this history, as after an older copy of the
+    /// database was put back. Nothing the client learned before is certain any more.
+    restored: bool,
     #[serde(rename = "blocks")]
     list: Vec<Block>,
     layout: Layout,
@@ -80,28 +110,42 @@ pub(crate) struct Blocks {
 #[derive(Serialize, ToSchema)]
 pub(crate) struct BlockChange {
     pub(crate) position: i64,
+    /// Names this position in this history, for `seen`.
+    pub(crate) mark: String,
     pub(crate) operation_id: String,
     #[serde(flatten)]
     pub(crate) effect: Effect,
 }
 
 /// The block as the change left it, the ID of the one it removed, or the reader's
-/// own layout. Of that they always get the newest, which may be from a later change.
+/// own layout. Of that they always get the newest, which may be from a later change. In
+/// an answer with several, only the last one has it and the others are null.
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Effect {
     Block(Block),
     Removed(String),
-    Layout(Layout),
+    Layout(Option<Layout>),
 }
 
 fn block(record: &str) -> Result<Block, Failure> {
     serde_json::from_str(record).map_err(|_| Failure::Unavailable)
 }
 
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ReadBlocks {
+    pub(crate) workspace: WorkspaceContext,
+    /// Every point that what the client has relies on. None for a client with nothing.
+    seen: Vec<Point>,
+}
+
 pub(crate) async fn list(
     instance: &Instance,
-    input: WorkspaceContext,
+    ReadBlocks {
+        workspace: input,
+        seen,
+    }: ReadBlocks,
     token: &str,
 ) -> Result<Blocks, Failure> {
     // One statement, so the position, the blocks and the layout come from one snapshot.
@@ -110,7 +154,8 @@ pub(crate) async fn list(
         .query_opt(
             "SELECT w.sync_position, l.version, l.entries::text, l.changed::text,
                     ARRAY(SELECT block_record(b)::text FROM blocks b
-                          WHERE b.workspace_id = w.id ORDER BY b.added_at)
+                          WHERE b.workspace_id = w.id ORDER BY b.added_at),
+                    mark_at(w.id, w.sync_position), NOT holds(w.id, $6::text::jsonb, 0)
              FROM active_membership($1,$2,$3,$4,$5) actor
              LEFT JOIN workspaces w ON w.id = actor.workspace_id
              LEFT JOIN layouts l ON l.membership_id = actor.membership_id",
@@ -120,6 +165,7 @@ pub(crate) async fn list(
                 &input.actor.account_id,
                 &input.workspace_id,
                 &input.membership_id,
+                &points(&seen),
             ],
         )
         .await
@@ -127,6 +173,8 @@ pub(crate) async fn list(
         .ok_or(Failure::Unauthorized)?;
     Ok(Blocks {
         position: row.get::<_, Option<i64>>(0).ok_or(Failure::Forbidden)?,
+        mark: row.get::<_, Option<_>>(5).ok_or(Failure::Unavailable)?,
+        restored: row.get(6),
         list: row
             .get::<_, Vec<&str>>(4)
             .into_iter()
@@ -140,8 +188,10 @@ pub(crate) async fn list(
 #[serde(deny_unknown_fields)]
 pub(crate) struct FollowBlocks {
     pub(crate) workspace: WorkspaceContext,
-    /// The position of what the client has.
+    /// The position of what the client has. It is one of `seen`, or before one.
     after: i64,
+    /// Every point that what the client has relies on.
+    seen: Vec<Point>,
     /// Whether to wait a few seconds for a change if there is none yet.
     pub(crate) wait: bool,
     /// The role the client shows. A reader who has another one is told at once.
@@ -156,6 +206,8 @@ pub(crate) struct FollowBlocks {
 pub(crate) struct BlockChanges {
     after: i64,
     position: i64,
+    /// Names `position` in this history, for `seen`.
+    mark: String,
     /// The role this reader has now. Nobody else is told when it changes.
     pub(crate) role: Role,
     /// In the order they were committed.
@@ -169,19 +221,30 @@ pub(crate) async fn changes(
     token: &str,
 ) -> Result<BlockChanges, Failure> {
     let FollowBlocks {
-        workspace, after, ..
+        workspace,
+        after,
+        seen,
+        ..
     } = input;
+    // Leaves room to count on from any number that someone sends.
+    let after = &(*after).clamp(-1, 1 << 52);
     // One statement, so access, the position and the changes come from one snapshot.
     let rows = instance
         .db()
         .query(
             "SELECT w.sync_position, c.position, c.operation_id, c.block::text, c.removed::text,
-                    actor.role, c.arranged IS NOT NULL, l.version, l.entries::text, l.changed::text
+                    actor.role, c.arranged IS NOT NULL, c.arranged = actor.membership_id,
+                    l.version, l.entries::text, l.changed::text, c.mark::text AS mark,
+                    history.latest, history.continues
              FROM active_membership($1,$2,$3,$4,$5) actor
              LEFT JOIN workspaces w ON w.id = actor.workspace_id
-             LEFT JOIN changes c ON c.workspace_id = w.id AND c.position > $6
+             -- Once, and not for every change.
+             CROSS JOIN LATERAL (SELECT mark_at(w.id, w.sync_position) AS latest,
+                holds(w.id, $7::text::jsonb, $6) AS continues OFFSET 0) history
+             LEFT JOIN changes c ON c.workspace_id = w.id
+                AND c.position > $6 AND c.position <= $6 + $8
              LEFT JOIN layouts l ON l.membership_id = c.arranged
-                AND c.arranged = actor.membership_id
+                AND c.arranged = actor.membership_id AND l.version = c.position
              ORDER BY c.position",
             &[
                 &digest(token),
@@ -190,6 +253,8 @@ pub(crate) async fn changes(
                 &workspace.workspace_id,
                 &workspace.membership_id,
                 after,
+                &points(seen),
+                &MOST_CHANGES,
             ],
         )
         .await
@@ -197,27 +262,34 @@ pub(crate) async fn changes(
     let first = rows.first().ok_or(Failure::Unauthorized)?;
     let position = first.get::<_, Option<i64>>(0).ok_or(Failure::Forbidden)?;
     let recorded: Vec<i64> = rows.iter().filter_map(|row| row.get(1)).collect();
-    // Another history, or a hole in this one. Only a new list can help.
-    if *after < 0 || *after > position || !recorded.iter().copied().eq(after + 1..=position) {
+    // Another history, too far behind, or a hole. Only a new list can help.
+    let continues: bool = first.get("continues");
+    if !continues || !recorded.iter().copied().eq(after + 1..=position) {
         return Err(Failure::HistoryUnavailable);
     }
     Ok(BlockChanges {
         after: *after,
         position,
+        mark: first
+            .get::<_, Option<_>>("latest")
+            .ok_or(Failure::Unavailable)?,
         role: Role::read(first.get(5))?,
         changes: rows
             .iter()
             .filter(|_| !recorded.is_empty())
             // Someone else's layout. Its position is counted above and nothing else is told.
-            .filter(|row| !row.get::<_, bool>(6) || row.get::<_, Option<i64>>(7).is_some())
+            .filter(|row| !row.get::<_, bool>(6) || row.get(7))
             .map(|row| {
                 Ok(BlockChange {
                     position: row.get(1),
+                    mark: row.get("mark"),
                     operation_id: row.get(2),
                     effect: match row.get(4) {
-                        _ if row.get(6) => {
-                            Effect::Layout(Layout::read(row.get(7), row.get(8), row.get(9))?)
-                        }
+                        _ if row.get(6) => Effect::Layout(
+                            row.get::<_, Option<i64>>(8)
+                                .map(|version| Layout::read(Some(version), row.get(9), row.get(10)))
+                                .transpose()?,
+                        ),
                         Some(id) => Effect::Removed(id),
                         None => Effect::Block(block(row.get(3))?),
                     },
@@ -233,6 +305,8 @@ pub(crate) struct AddBlock {
     workspace: WorkspaceContext,
     /// Chosen by the client for this one addition and repeated on every retry.
     operation_id: String,
+    /// Every point that what the person saw relies on.
+    seen: Vec<Point>,
     name: String,
     destination: String,
     paint: Paint,
@@ -285,6 +359,7 @@ pub(crate) async fn add(
         &input.workspace.at(route)?,
         token,
         input.operation_id,
+        &input.seen,
         request,
     )
     .await
@@ -333,6 +408,8 @@ pub(crate) struct EditBlock {
     workspace: WorkspaceContext,
     /// Chosen by the client for this one edit and repeated on every retry.
     operation_id: String,
+    /// Every point that what the person saw relies on.
+    seen: Vec<Point>,
     block_id: String,
     /// The version the person saw. A field someone else changed since then is
     /// never overwritten. Changes to other fields are kept together.
@@ -369,6 +446,7 @@ pub(crate) async fn edit(
         &input.workspace.at(route)?,
         token,
         input.operation_id,
+        &input.seen,
         request,
     )
     .await
@@ -380,6 +458,8 @@ pub(crate) struct RemoveBlock {
     workspace: WorkspaceContext,
     /// Chosen by the client for this one removal and repeated on every retry.
     operation_id: String,
+    /// Every point that what the person saw relies on.
+    seen: Vec<Point>,
     block_id: String,
     /// The version the person agreed to remove.
     version: i64,
@@ -398,6 +478,7 @@ pub(crate) async fn remove(
         &input.workspace.at(route)?,
         token,
         input.operation_id,
+        &input.seen,
         request,
     )
     .await
@@ -409,6 +490,7 @@ async fn change(
     workspace: &WorkspaceContext,
     token: &str,
     operation_id: String,
+    seen: &[Point],
     request: Result<Value, Failure>,
 ) -> Result<BlockChange, Failure> {
     let request = match request {
@@ -422,7 +504,7 @@ async fn change(
     let row = instance
         .db()
         .query_one(
-            "SELECT * FROM change_block($1,$2,$3,$4,$5,$6,$7::text::jsonb)",
+            "SELECT * FROM change_block($1,$2,$3,$4,$5,$6,$7::text::jsonb,$8::text::jsonb)",
             &[
                 &digest(token),
                 &workspace.actor.instance_id,
@@ -431,6 +513,7 @@ async fn change(
                 &workspace.membership_id,
                 &operation_id,
                 &request.to_string(),
+                &points(seen),
             ],
         )
         .await
@@ -438,6 +521,7 @@ async fn change(
     match row.get("outcome") {
         "ok" => Ok(BlockChange {
             position: row.get("change_position"),
+            mark: row.get("mark"),
             operation_id,
             effect: match row.get("removed") {
                 Some(id) => Effect::Removed(id),
@@ -447,6 +531,7 @@ async fn change(
         "unauthorized" => Err(Failure::Unauthorized),
         "forbidden" => Err(Failure::Forbidden),
         "reused" => Err(Failure::OperationReused),
+        "restored" => Err(Failure::Restored),
         "missing" => Err(Failure::BlockUnavailable),
         "changed" => Err(Failure::BlockChanged),
         _ => Err(Failure::Unavailable),

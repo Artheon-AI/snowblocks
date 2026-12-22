@@ -25,10 +25,15 @@ import {
 } from "./blocks.mts";
 import { capture } from "./station.mts";
 import { launch, post, setVisible, webOrigin } from "./support.mts";
-import { expect, fits, seedTeam, signIn } from "./team.mts";
+import { expect, fits, seedTeam, seenIn, signIn, type Point } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
-export type Batch = { after: number; position: number; role: string; changes: Change[] };
+export type Batch = Point & { after: number; role: string; changes: Change[] };
+/** What it says, apart from the mark of its position. `recovery.mts` is about those. */
+export const unmarked = (text: string) => {
+  const { after, position, role, changes } = JSON.parse(text) as Batch;
+  return { after, position, role, changes };
+};
 type Person = Awaited<ReturnType<typeof signIn>>;
 
 /** Long enough for a slow computer, and well under the time a quiet request waits. */
@@ -37,7 +42,7 @@ const prompt = 2000;
 export const ask = (place: Place, after: number, wait = true, role?: string) =>
   place.send("blocks/changes", { workspace: place.context, after, wait, role });
 export const batch = async (response: Response | Promise<Response>) =>
-  JSON.parse(await expect(await response, 200)) as Batch;
+  unmarked(await expect(await response, 200));
 
 /** Fails unless `work` finishes in time. Returns how long it took. */
 export async function promptly(work: Promise<unknown>, what: string, limit = prompt) {
@@ -56,7 +61,8 @@ export async function stillWaiting(work: Promise<unknown>, ms: number) {
 /** Every byte one waiting reader receives, headers and all. */
 export function tap(url: string, person: Person, place: Place, after: number) {
   const { host, port } = new URL(url);
-  const body = JSON.stringify({ workspace: place.context, after, wait: true });
+  const seen = seenIn(place.context.workspace_id);
+  const body = JSON.stringify({ workspace: place.context, after, seen, wait: true });
   const socket = connect(Number(port), "127.0.0.1");
   let bytes = "";
   socket.setEncoding("latin1").on("data", (chunk: string) => (bytes += chunk));
@@ -188,6 +194,7 @@ export async function checkLive(database: Postgres) {
     body: JSON.stringify({
       ...{ workspace: north.context, operation_id: crypto.randomUUID(), block_id: block.block_id },
       ...{ version: (await latest()).version, set: { name: "Held" } },
+      seen: seenIn(north.context.workspace_id),
     }),
   }).catch(() => {});
   await stillWaiting(held, 400);
@@ -217,7 +224,7 @@ export async function checkLive(database: Postgres) {
   const next = await rename("After Orchard");
   await promptly(northOnly.ended, "A commit after one elsewhere");
   assert(!northOnly.bytes().includes("Orchard ledger"));
-  assert.deepEqual(JSON.parse(northOnly.bytes().split("\r\n\r\n")[1]!), {
+  assert.deepEqual(unmarked(northOnly.bytes().split("\r\n\r\n")[1]!), {
     ...{ after, position: after + 1, role: "editor", changes: [next] },
   });
   // Bea works there and was told.
@@ -602,15 +609,18 @@ export async function browserLive(database: Postgres, browser: Browser) {
       const { page } = cam;
       let hidden = 0;
       await page.route("**/blocks/changes", async (route) => {
-        const asked = route.request().postDataJSON() as { after: number };
-        const response = await route.fetch({ postData: { ...asked, after: asked.after - hidden } });
+        const asked = route.request().postDataJSON() as { after: number; seen: Point[] };
+        const seen = asked.seen.map((p) => ({ ...p, position: p.position - hidden }));
+        const response = await route.fetch({
+          postData: { ...asked, after: asked.after - hidden, seen },
+        });
         const reply = (await response.json()) as Batch;
         const before = hidden;
         if (!hidden) hidden = 1;
         await route.fulfill({
           json: {
             ...{ role: reply.role, after: reply.after + before },
-            position: reply.position + hidden,
+            ...{ position: reply.position + hidden, mark: reply.mark },
             changes: reply.changes.map((c) => ({ ...c, position: c.position + hidden })),
           },
         });

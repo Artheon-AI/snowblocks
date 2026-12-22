@@ -53,6 +53,7 @@ import {
   browserReopenRestored,
   browserStores,
 } from "./reopen.mts";
+import { browserFirstEmail, browserFounder, browserTeammate } from "./start.mts";
 import { desktopStation, phoneStation } from "./station.mts";
 import { browserTeam, checkTeam, upgradeTeam } from "./team.mts";
 import {
@@ -1147,7 +1148,7 @@ async function claimThroughBrowser(database: Postgres, chromiumBrowser: Browser)
       assert((await page.innerText("main")).includes(winner.body.username));
       await page.getByText(/first workspace/i).waitFor();
     } else {
-      await page.getByText(/already claimed/i).waitFor();
+      await page.getByText("Use your account on this instance.").waitFor();
       assert(!(await page.innerText("main")).includes(winner.body.username));
     }
     assert.equal(
@@ -1301,7 +1302,7 @@ async function browserSessions(database: Postgres, browser: Browser) {
   await sibling.goto(origin);
   await waiting;
   await a.page.getByRole("button", { name: "Sign out this device" }).tap();
-  await sibling.getByText(/already claimed/i).waitFor();
+  await sibling.getByText("Use your account on this instance.").waitFor();
   await signIn(a.page, "lake", credentials.password);
   await sibling.getByText("lake", { exact: true }).waitFor();
   release();
@@ -1415,15 +1416,18 @@ async function browserWorkspaces(database: Postgres, browser: Browser, width: nu
   await submit.tap();
   const current = (name: string) => page.getByRole("heading", { name, exact: true });
   await current("North").waitFor();
+  // Whoever created it can get started, or go on Home.
+  await current("Get started").waitFor();
+  const north = page.url().replace("?page=start", "");
+  await page.goto(north);
   await page.getByRole("heading", { name: "Welcome back, alex" }).waitFor();
-  const north = page.url();
   await phoneStation(page, width);
   assert(north.startsWith(origin + "/instances/" + instance_id + "/workspaces/"));
   // With storage blocked, nothing outlives the reload.
   const recent = page
     .getByRole("region", { name: "Recently visited" })
     .getByRole("button", { name: "Keyboard shortcuts" });
-  await (width === 430 ? page.getByText("No recent places yet.") : recent).waitFor();
+  await (width === 430 ? page.getByText("No apps yet.") : recent).waitFor();
   await page.getByRole("button", { name: "Open navigation" }).tap();
   const drawer = page.getByRole("dialog", { name: "Navigation" });
   await drawer.getByRole("button", { name: "Help" }).tap();
@@ -1474,8 +1478,9 @@ async function browserWorkspaces(database: Postgres, browser: Browser, width: nu
   await field.fill("South");
   await submit.tap();
   await current("South").waitFor();
-  assert.equal(page.url(), origin + "/instances/" + instance_id + "/workspaces/" + committed);
-  const south = page.url();
+  const south = page.url().replace("?page=start", "");
+  assert.equal(south, origin + "/instances/" + instance_id + "/workspaces/" + committed);
+  assert.equal(page.url(), south + "?page=start");
   assert.notEqual(south, north);
   database.sql(readFileSync("apps/server/tests/fixtures/team.sql", "utf8"));
   if (width === 320) {
@@ -1514,7 +1519,7 @@ async function browserWorkspaces(database: Postgres, browser: Browser, width: nu
     await desktop.getByRole("button", { name: "Snowblocks instance" }).click();
     assert.equal(await desktop.getByRole("button", { name: "New workspace" }).count(), 0);
     await desktop.close();
-    assert.equal(page.url(), south);
+    assert.equal(page.url(), south + "?page=start");
   }
   await switcher.tap();
   await page.getByRole("menuitem", { name: /North/ }).waitFor();
@@ -1827,6 +1832,9 @@ const browserJourneys: Record<string, Journey> = {
   "departure-browser": async (a, _, open) => browserDeparture(a, await open()),
   "mail-browser": async (a, _, open) => browserMail(a, await open()),
   "mail-trouble-browser": async (a, _, open) => browserMailTrouble(a, await open()),
+  "founder-browser": async (a, _, open) => browserFounder(a, await open()),
+  "teammate-browser": async (a, _, open) => browserTeammate(a, await open()),
+  "first-email-browser": async (a, _, open) => browserFirstEmail(a, await open()),
   "reopen-killed": (a) => browserKilled(a),
   "reopen-combined": (a) => browserKilledAndRestored(a),
   "block-recovery-browser": async (a, _, open) => browserBlockRecovery(a, await open()),

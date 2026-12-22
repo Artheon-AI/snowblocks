@@ -3,10 +3,12 @@ import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { read, subscribe, write } from "@/lib/browser-store";
+import { roleNames } from "@/lib/roles";
 import type { WorkspaceBlocks } from "./blocks";
 
 type Actor = components["schemas"]["AccountContext"];
-export type Place = "home" | "help" | "shortcuts" | `block-${string}`;
+type Role = components["schemas"]["Role"];
+export type Place = "home" | "start" | "help" | "shortcuts" | `block-${string}`;
 export type Theme = "light" | "dark" | "system";
 /** One stop on a tab's way. Its ID tells apart two visits to the same place. */
 type Step = { step: string; place: Place };
@@ -22,6 +24,13 @@ type Device = {
   folders: string[];
   width: number;
   theme: Theme;
+  /**
+   * Whether this device offers Get started in the rail, or no longer. What is done there
+   * is never noted, only looked up.
+   */
+  start?: "offered" | "over" | undefined;
+  /** The role this person last knew they had, see `OwnerNotice`. */
+  role?: Role | undefined;
 };
 /** What a history entry stands for. An address someone typed or followed has none. */
 type Position = { tab: string; step: string; back: Step[] };
@@ -30,6 +39,8 @@ declare module "@tanstack/react-router" {
     position?: Position;
     /** Opened by returning to the workspace. Nobody asked for this very page. */
     resumed?: boolean;
+    /** Opened by joining or creating the workspace just now. */
+    arrived?: boolean;
   }
 }
 
@@ -37,6 +48,7 @@ const isText = (value: unknown) => typeof value === "string";
 function isPlace(value: unknown): value is Place {
   return (
     value === "home" ||
+    value === "start" ||
     value === "help" ||
     value === "shortcuts" ||
     (typeof value === "string" && value.startsWith("block-") && uuid.test(value.slice(6)))
@@ -83,12 +95,14 @@ function readTabs(saved: Partial<Tabs> | null): Tabs | undefined {
   return whole ? { tabs: known, active: saved.active! } : undefined;
 }
 function readDevice(saved: Partial<Device> | null): Device {
-  const { recent, folders, width, theme } = saved ?? {};
+  const { recent, folders, width, theme, start, role } = saved ?? {};
   return {
     recent: Array.isArray(recent) ? [...new Set(recent.filter(isPlace))].slice(0, 6) : [],
     folders: Array.isArray(folders) ? folders.filter(isText).slice(-200) : [],
     width: Number.isInteger(width) && width! >= 192 && width! <= 360 ? width! : 240,
     theme: theme === "light" || theme === "dark" ? theme : "system",
+    start: start === "offered" || start === "over" ? start : undefined,
+    role: role && role in roleNames ? role : undefined,
   };
 }
 function parse(text: string | null) {
@@ -275,11 +289,12 @@ export function useNavigation(
   const device = useMemo(() => readDevice(parse(text)), [text]);
 
   // A place is recent once it was opened and is known to exist. Home lists the
-  // recent places, so it is not one of them.
+  // recent places, so it is not one of them, and Get started has a tile while it is offered.
   const block = blockIn(tab.place);
   const exists =
     !!place &&
     tab.place !== "home" &&
+    tab.place !== "start" &&
     (!block || !!list.blocks?.some((item) => item.block_id === block));
   useEffect(() => {
     if (!exists) return;
@@ -334,6 +349,7 @@ export function useNavigation(
       save(key, { folders: open ? [...others, ...ids] : others });
     },
     setTheme: (theme: Theme) => save(key, { theme }),
+    note: (known: Pick<Device, "start" | "role">) => save(key, known),
   };
 }
 export type Navigation = ReturnType<typeof useNavigation>;

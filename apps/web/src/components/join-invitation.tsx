@@ -9,7 +9,7 @@ import { AccountFields, accountFields } from "@/components/claim-form";
 import { StatusPanel } from "@/components/status-panel";
 import { Button } from "@/components/ui/button";
 import { BrowserSignIn } from "@/components/desktop/sign-in";
-import { useDesktop, useInstanceHost } from "@/lib/desktop";
+import { describeConnection, useDesktop, useInstanceHost } from "@/lib/desktop";
 import { continueHere } from "@/lib/focus";
 import { drawSecret, hold, readLink, useHeldInvitation, type Invitation } from "@/lib/invitation";
 import { roleNames, withArticle } from "@/lib/roles";
@@ -70,7 +70,6 @@ type JoinProps = {
 export function JoinPage(props: JoinProps) {
   const { client, person, changed } = props;
   const invitation = useHeldInvitation();
-  const instanceHost = useInstanceHost();
   const desktop = useDesktop();
   /** One thing at a time, because each of them can change who is signed in. */
   const [busy, setBusy] = useState<Busy>();
@@ -92,28 +91,7 @@ export function JoinPage(props: JoinProps) {
       </Page>
     );
   if (invitation.instance !== props.instanceId)
-    return (
-      <Page
-        key={invitation.id}
-        alert
-        title="This invitation is for another Snowblocks"
-        text={
-          <>
-            It doesn’t belong to the instance at {instanceHost}, so nothing was sent.{" "}
-            {desktop
-              ? "To use it here, choose Use another address and connect to the address in the link. You can also open the link in your browser."
-              : "Check that you opened the link exactly as you got it. If the address is right, its Snowblocks was set up again since, and you need a new link."}
-          </>
-        }
-        choices={choices}
-      >
-        {desktop && (
-          <Button variant="outline" className="max-sm:h-11" onClick={desktop.change}>
-            Use another address
-          </Button>
-        )}
-      </Page>
-    );
+    return <Elsewhere key={invitation.id} {...{ invitation, choices }} />;
   if (desktop && !person)
     return (
       <Page
@@ -132,6 +110,64 @@ export function JoinPage(props: JoinProps) {
   // Another account or another link starts over.
   const key = `${String(invitation.id)} ${person?.actor.account_id ?? ""}`;
   return <Join key={key} {...{ ...props, invitation, choices, busy, setBusy }} />;
+}
+
+/** A link that leads somewhere else. The page knows that by itself, and has sent nothing. */
+function Elsewhere({ invitation, choices }: { invitation: Invitation; choices: ReactNode }) {
+  const { address } = invitation;
+  const instanceHost = useInstanceHost();
+  const desktop = useDesktop();
+  const [pending, setPending] = useState(false);
+  const [failure, setFailure] = useState("");
+  const host = address && new URL(address).host;
+  // Where the link leads is here, but the Snowblocks that made it is gone.
+  const replaced = host === instanceHost;
+  async function connect() {
+    if (pending || !desktop || !address) return;
+    setPending(true);
+    setFailure("");
+    try {
+      await desktop.join({ ...invitation, address });
+    } catch (error) {
+      setFailure(describeConnection(error, true));
+      setPending(false);
+    }
+  }
+  return (
+    <Page
+      alert
+      title="This invitation is for another Snowblocks"
+      text={
+        replaced
+          ? `The Snowblocks at ${instanceHost} was set up again since this link was made. Nothing was sent. Ask for a new link.`
+          : host
+            ? `It is for ${host}, and you are at ${instanceHost}. Nothing was sent. ${desktop ? "Connect there to use it." : "To use it, open the link itself in your browser."}`
+            : `It doesn’t belong to the instance at ${instanceHost}. Nothing was sent. Use the whole link, with the address at its start.`
+      }
+      choices={choices}
+    >
+      {failure && (
+        <p role="alert" className="text-pretty text-destructive">
+          {failure}
+        </p>
+      )}
+      {desktop &&
+        (host && !replaced ? (
+          <Button
+            className="max-sm:h-11"
+            disabled={pending}
+            focusableWhenDisabled
+            onClick={() => void connect()}
+          >
+            <span className="truncate">{pending ? "Connecting…" : `Connect to ${host}`}</span>
+          </Button>
+        ) : (
+          <Button variant="outline" className="max-sm:h-11" onClick={() => desktop.change()}>
+            Use another address
+          </Button>
+        ))}
+    </Page>
+  );
 }
 
 function Page({
@@ -171,7 +207,7 @@ function Page({
 
 type Busy = "join" | "leave" | undefined;
 type Working = { busy: Busy; setBusy: (busy: Busy) => void };
-const choice = "inline-flex min-h-11 items-center text-left underline sm:min-h-8";
+export const choice = "inline-flex min-h-11 items-center text-left underline sm:min-h-8";
 
 /** Who is signed in, and what someone can do besides what the page is about. */
 function Choices({
@@ -331,12 +367,13 @@ function Join({
     },
   });
 
-  function enter(workspace: Workspace) {
+  function enter(workspace: Workspace, joined: boolean) {
     void navigate({
       to: "/instances/$instanceId/workspaces/$workspaceId",
       params: { instanceId, workspaceId: workspace.workspace_id },
       // Going back must not return to a link that is spent.
       replace: true,
+      ...(joined && { state: { arrived: true } }),
     });
   }
   /** Asking again could fail, so what this answer says is on the page already. */
@@ -367,7 +404,7 @@ function Join({
         body: { actor: person.actor, secret: invitation.secret },
       });
       // Someone who was a member already is told so, and opens the workspace from there.
-      if (data?.joined) whileShown(() => enter(data.workspace));
+      if (data?.joined) whileShown(() => enter(data.workspace, true));
       else if (data) await know({ status: "member", workspace: data.workspace });
       else if (response.status === 401) whileShown(refresh);
       else await settle(error?.error);
@@ -401,7 +438,7 @@ function Join({
       const problem = error?.error;
       if (data) {
         fields.reset();
-        whileShown(() => enter(data.workspace));
+        whileShown(() => enter(data.workspace, true));
         // They are signed in, also if they went elsewhere meanwhile.
         changed();
       } else if (problem === "access_changed") whileShown(refresh);
@@ -479,7 +516,7 @@ function Join({
         text={`You are ${withArticle(role)} there, and this link changes nothing about that.`}
         choices={choices}
       >
-        <Button className="max-sm:h-11" onClick={() => enter(data.workspace)}>
+        <Button className="max-sm:h-11" onClick={() => enter(data.workspace, false)}>
           <span className="truncate">Open {name}</span>
         </Button>
       </Page>

@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef } from "react";
 import { placeLook, type WorkspaceBlocks } from "./blocks";
 import { cn } from "@/lib/utils";
 import type { Navigation } from "./navigation";
-import { places } from "./places";
+import { places, type helpPages } from "./places";
 
 const tool =
   "press grid size-7 shrink-0 place-items-center rounded-lg text-icon hover:bg-(--wash-on) hover:text-foreground disabled:opacity-40 [&_svg]:size-4";
@@ -16,10 +16,13 @@ export function TitleBar({
   nav,
   blocks,
   search,
+  pages,
 }: {
   nav: Navigation;
   blocks: WorkspaceBlocks["blocks"];
   search: () => void;
+  /** The pages of Help that are for this person. */
+  pages: ReturnType<typeof helpPages>;
 }) {
   const strip = useRef<HTMLDivElement>(null);
   const focusTab = useRef(false);
@@ -149,7 +152,7 @@ export function TitleBar({
           <Menu.Positioner align="end" sideOffset={8}>
             <Menu.Popup className={menuSurface}>
               <Menu.Group>
-                {(["help", "shortcuts"] as const).map((place) => {
+                {pages.map((place) => {
                   const { icon: Icon, title } = places[place];
                   return (
                     <Menu.Item key={place} className={menuItem} onClick={() => nav.go(place)}>

@@ -13,6 +13,7 @@ import {
   type SubmitEvent,
 } from "react";
 
+import { Leave } from "@/components/join-invitation";
 import { StatusPanel, WindowBar } from "@/components/status-panel";
 import { resume } from "@/components/station/navigation";
 import { forgetWork } from "@/components/station/pending";
@@ -141,9 +142,16 @@ export function WorkspaceAccess({
   username,
   header,
   sessions,
-}: AccessProps & { username: string; header: ReactNode; sessions: ReactNode }) {
+  creating: asked,
+}: AccessProps & {
+  username: string;
+  header: ReactNode;
+  sessions: ReactNode;
+  /** Whether they came here for a new workspace. */
+  creating: boolean;
+}) {
   const navigate = useNavigate();
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState(asked);
   const whileShown = useWhileShown();
   const [departure, setDeparture] = useState<Departure>();
   /** Asking again after a lost answer repeats the same request. */
@@ -337,6 +345,17 @@ export function WorkspaceAccess({
       ...resume(actor, workspace.workspace_id),
     });
   }
+  /** Whoever creates a workspace is its Owner, and starts with what it needs. */
+  function begin(workspace: Workspace) {
+    void navigate({
+      to: "/instances/$instanceId/workspaces/$workspaceId",
+      params: { instanceId: actor.instance_id, workspaceId: workspace.workspace_id },
+      search: { page: "start" },
+      state: { arrived: true },
+      // Going back must not return to a form that is done.
+      replace: asked,
+    });
+  }
   function landing(content: ReactNode) {
     return (
       <StatusPanel header={header}>
@@ -450,6 +469,36 @@ export function WorkspaceAccess({
       </Suspense>
     );
   }
+  if (can_create && (creating || setup)) {
+    return landing(
+      <CreateWorkspace
+        actor={actor}
+        client={client}
+        firstSetup={setup}
+        enter={begin}
+        refresh={check}
+        cancel={() => (asked ? void navigate({ to: "/" }) : setCreating(false))}
+      />,
+    );
+  }
+  if (asked)
+    return landing(
+      <section className="flex flex-col items-start gap-3">
+        <div className="flex flex-col gap-1">
+          <h2 ref={continueHere} tabIndex={-1} className="type-title text-lg outline-none">
+            You can’t create a workspace here
+          </h2>
+          <p className="text-pretty text-text-2">
+            Only the administrator of this instance can. Ask them, or join your team with the
+            invitation link you were sent.
+          </p>
+        </div>
+        <Button className="w-full max-sm:h-11" onClick={() => void navigate({ to: "/join" })}>
+          Join a workspace
+        </Button>
+        <Leave />
+      </section>,
+    );
   const last = readId("localStorage", lastKey);
   const target = workspaces.find((w) => w.workspace_id === last) ?? workspaces[0];
   if (!current && target && !denied)
@@ -461,24 +510,16 @@ export function WorkspaceAccess({
         params={{ instanceId: actor.instance_id, workspaceId: target.workspace_id }}
       />
     );
-  if (can_create && (creating || setup)) {
-    return landing(
-      <CreateWorkspace
-        actor={actor}
-        client={client}
-        firstSetup={setup}
-        enter={enter}
-        refresh={check}
-        cancel={() => setCreating(false)}
-      />,
-    );
-  }
   return landing(
     <section className="flex flex-col gap-2">
       <h2 ref={continueHere} tabIndex={-1} className="type-title text-lg outline-none">
         No workspaces yet
       </h2>
-      <p className="text-text-2">Ask a colleague for an invitation link, then use it here.</p>
+      <p className="text-pretty text-text-2">
+        {can_create
+          ? "Create one, or join one with an invitation link."
+          : "Ask a colleague for an invitation link, then use it here."}
+      </p>
       {starts}
     </section>,
   );

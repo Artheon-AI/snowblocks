@@ -70,6 +70,16 @@ Open the printed file path privately. Enter its code in the browser, choose a us
 
 Return in the same browser profile on the same host to resume setup. The session lasts 30 days. Use separate hostnames or separate browser profiles for independent instances. Cookies are shared across ports on the same host. Local setup requires a browser that accepts secure cookies on loopback. If the browser rejects them, use a supported browser such as Chromium. If an administrator was already created, sign in with that account. The browser remembers the public installation ID at this origin when storage is available and asks before using a replacement. This check cannot prevent the browser from sending cookies to the host.
 
+### Take the first steps
+
+Someone who is not signed in finds three ways in at the instance address: **Sign in**, **Join a workspace** and **Create a workspace**. `/join` and `/create` lead there directly, and stay in place through setup and sign-in. Only the instance administrator can create a workspace, and the page says so.
+
+Whoever creates a workspace lands on **Get started**, with two steps: add an app and invite a teammate. Both open the ordinary forms. What is done follows from the workspace itself: a saved block, and another member or an invitation that still works. An invitation whose email was not sent does not count. So nothing is asked for twice after an interruption, and what someone undoes is open again.
+
+The Owner has Get started at the top of the rail until both steps are done or they choose **Skip**. The browser or app remembers that for one person in one workspace, so another device may offer it once more. The Owner and Admins find the page again under **Help** and in search.
+
+An instance at a loopback address works only on that computer, and Get started says so. A team needs a computer that is always on, at an HTTPS address everyone can open. See [Open an instance from a phone](#open-an-instance-from-a-phone).
+
 ### Sign in and manage sessions
 
 Open the instance address in a browser and select **Sign in**. Use the username and password for that instance. Usernames are case-insensitive. Under **You → Active sessions**, check the device and local sign-in time. Select **Sign out** beside one session to end it on the server. To switch accounts, sign out **This device** first. Tabs on this origin share that session. An ended session requires signing in again. If the server is unreachable, restore the connection and select **Retry**.
@@ -86,7 +96,7 @@ The link is shown when it is made and never again. **New link** replaces one tha
 
 If the instance can [send email](#send-invitations-by-email), **Send email** sends the invitation to one address as well. The server does that by itself, so the page can be closed right away. The email has a link of its own, and the link on screen works beside it. Whichever is used first spends the invitation. An address limits nobody: whoever holds a link can join with it, and Snowblocks neither checks the address nor connects it to an account.
 
-A link uses the instance's own address. If that is a loopback address, only this computer can open it, and Settings says so. See [Open an instance from a phone](#open-an-instance-from-a-phone). In the desktop app, choose **Join a workspace** in the workspace menu or in search and paste the link. Someone without an account opens it in a browser instead.
+A link uses the instance's own address. If that is a loopback address, only this computer can open it, and Settings says so. See [Open an instance from a phone](#open-an-instance-from-a-phone). In the desktop app, choose **Join a workspace** on the first screen, in the workspace menu or in search, and paste the link. If it is for another instance, the page names the address and nothing is sent there or anywhere else until you choose to connect. The app then compares the installation ID before it sends the secret. Someone without an account opens it in a browser instead.
 
 The secret is in the part of the link that a browser does not send, so it reaches no proxy, log or link preview by being opened. The instance stores only a digest of it. [018_invitations.sql](apps/server/migrations/018_invitations.sql) records what happens when several things happen to one invitation at once.
 
@@ -128,7 +138,7 @@ Adding is safe to repeat. If the reply is lost, **Try again** repeats the same o
 
 Everyone finds this at the end of **Settings → Workspace**. A workspace always has exactly one Owner, which PostgreSQL enforces as well.
 
-The Owner can **transfer ownership** to any other member. In one step that member becomes the Owner and the former Owner an Admin. Only the new Owner can give it back. Open invitations for Admins from the former Owner stop working, and emails of them that still wait are not sent, until the new Owner replaces them.
+The Owner can **transfer ownership** to any other member. In one step that member becomes the Owner and the former Owner an Admin. Only the new Owner can give it back. They are told so on each device they already used for this workspace, until they confirm it. Open invitations for Admins from the former Owner stop working, and emails of them that still wait are not sent, until the new Owner replaces them.
 
 Everyone but the Owner can **leave**. They lose access at once, their own rail is deleted, and coming back takes a new invitation. Blocks they added stay. The Owner transfers ownership first, or deletes the workspace.
 
@@ -249,7 +259,7 @@ With the standalone Rust server running (`just dev` or `just server`), open the 
 just desktop
 ```
 
-`just desktop` builds the shared production web bundle (`apps/web/dist`), embeds it in `snowblocks-desktop` and opens it on the instance set by your `.env`. Pass the same variables as for `just dev` or `just server` to target another port, e.g. `SNOWBLOCKS_PORT=3101 just desktop`. Without `SNOWBLOCKS_HOST`, `SNOWBLOCKS_PORT` or `SNOWBLOCKS_API_URL`, the app asks for an instance address and remembers it. An instance on this computer may use HTTP. Any other address needs HTTPS.
+`just desktop` builds the shared production web bundle (`apps/web/dist`), embeds it in `snowblocks-desktop` and opens it on the instance set by your `.env`. Pass the same variables as for `just dev` or `just server` to target another port, e.g. `SNOWBLOCKS_PORT=3101 just desktop`. Without `SNOWBLOCKS_HOST`, `SNOWBLOCKS_PORT` or `SNOWBLOCKS_API_URL`, the app asks whether you want to create a workspace, join one or sign in, then for an instance address or an invitation link, and remembers the address. An instance on this computer may use HTTP. Any other address needs HTTPS.
 
 Select **Sign in with your browser**. The system browser opens the instance's own approval page. Sign in there if needed, check that both show the same code and select **Allow**. The app has its own session, listed as "Snowblocks desktop on Mac" or "Snowblocks desktop on Linux" under **You → Active sessions**. Sign it out there or in the app. A local instance must also have its web client running, because the approval page is part of it.
 
@@ -275,7 +285,7 @@ just test-desktop
 just desktop-trial
 ```
 
-`just test-desktop` signs the native host in through Chromium against disposable instances and the real Keychain. It covers declining, cancelling, a lost reply, relaunch, a different instance and revocation. It also runs the app's interface against that host to join with a pasted invitation link, to open a block, with a browser that works and one that does not, to keep an open form while the instance is not ready, and to rename a block in the app's own form as in [Follow one rename](#follow-one-rename). First it interrupts itself and the trial, with a stand-in for the app, and proves that nothing stays behind. It needs the desktop prerequisites, PostgreSQL and Playwright Chromium.
+`just test-desktop` signs the native host in through Chromium against disposable instances and the real Keychain. It covers declining, cancelling, a lost reply, relaunch, a different instance and revocation. It also runs the app's interface against that host to start for the first time, to join with a pasted invitation link, to move to the instance a link is for, to open a block, with a browser that works and one that does not, to keep an open form while the instance is not ready, and to rename a block in the app's own form as in [Follow one rename](#follow-one-rename). First it interrupts itself and the trial, with a stand-in for the app, and proves that nothing stays behind. It needs the desktop prerequisites, PostgreSQL and Playwright Chromium.
 
 `just desktop-trial` opens the real app in a separate profile on the same synthetic team as the automated checks. It prints the build, the address, synthetic credentials, a local sample app to use as a block, and a command that makes the browser fail. It opens approval pages in a disposable Chromium window. Install that browser first with `bun run --cwd apps/web playwright install chromium`. Pass `--system-browser` to use your default browser instead, then sign out there afterwards. Close the app and press Enter to relaunch it. Type `r` and Enter to restart the server at the same address. `--light` shows only this app in light. `--headless` hides the disposable browser. Ctrl-C deletes that profile's Keychain items, settings and webview data and the test instance. Your usual app data stays untouched.
 

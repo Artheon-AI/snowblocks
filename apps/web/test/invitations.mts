@@ -715,7 +715,16 @@ export async function visitors(
 ) {
   const port = await freePort();
   const { running, instance_id } = await seedTeam(database, name, port, hosting);
-  const origin = await webOrigin("127.0.0.1", running.url, port);
+  return receive(browser, running, instance_id, await webOrigin("127.0.0.1", running.url, port));
+}
+
+/** People who come to an instance that runs already, whoever has set it up. */
+export function receive(
+  browser: Browser,
+  running: Awaited<ReturnType<typeof launch>>,
+  instance_id: string,
+  origin: string,
+) {
   const pages: Page[] = [];
   const said: string[] = [];
   const asked: string[] = [];
@@ -888,7 +897,7 @@ export async function browserInvitations(database: Postgres, browser: Browser) {
   await alex.says("Your new link: Accepted by erin");
   await join.tap();
   await erin.titled("North");
-  await erin.titled("Welcome back, erin");
+  await erin.titled("Welcome to North, erin");
   await capture(erin.page, "joined-320-dark");
   // The Owner saw it happen without doing anything, in both lists.
   await alex.page.getByRole("combobox", { name: "Role of erin" }).waitFor();

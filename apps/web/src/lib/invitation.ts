@@ -13,10 +13,16 @@ import { useSyncExternalStore } from "react";
 export type Invitation = {
   instance: string;
   secret: string;
+  /**
+   * Where the link leads, without anything after it. Whoever wrote the link chose it, so the
+   * secret goes there only once the instance there says that it is the one above.
+   */
+  address: string | undefined;
   /** Tells one that was opened later from this one, without naming the secret. */
   id: number;
 };
-const shape = /\/join#([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.([0-9a-f]{32})/i;
+const shape =
+  /(https?:\/\/[^\s/?#]+)?\/join#([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.([0-9a-f]{32})/i;
 let count = 0;
 
 /**
@@ -25,9 +31,21 @@ let count = 0;
  * message, when the line break between them got lost on the way.
  */
 export function readLink(text: string): Invitation | undefined {
-  const [, instance, secret] = shape.exec(text) ?? [];
+  const [, address, instance, secret] = shape.exec(text) ?? [];
   if (!instance || !secret) return undefined;
-  return { instance: instance.toLowerCase(), secret: secret.toLowerCase(), id: ++count };
+  return {
+    ...{ instance: instance.toLowerCase(), secret: secret.toLowerCase(), id: ++count },
+    address: originOf(address),
+  };
+}
+
+/** Leaves out a name before an @, which can look like the address. */
+function originOf(address = "") {
+  try {
+    return new URL(address).origin;
+  } catch {
+    return undefined;
+  }
 }
 
 export const linkTo = (address: string, instance: string, secret: string) =>

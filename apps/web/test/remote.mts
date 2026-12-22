@@ -210,6 +210,13 @@ async function claimOnPhone(page: Page, host: Hosted, workspace: string) {
   await checkPhone(page);
   await page.getByRole("button", { name: "Create workspace" }).tap();
   await heading(page, workspace).waitFor();
+  // Nothing on this page may call an address local that others can open.
+  await heading(page, "Get started").waitFor();
+  assert.equal(await page.getByText(/works only on this computer/).count(), 0);
+  await checkPhone(page);
+  await capture(page, "start-" + workspace);
+  await page.getByRole("button", { name: "Skip", exact: true }).tap();
+  await heading(page, "Welcome to " + workspace + ", alex").waitFor();
   return page.url();
 }
 
@@ -282,7 +289,7 @@ async function inviteNewcomer(page: Page, host: Hosted) {
     await newcomer.getByLabel("Username").fill("erin");
     await newcomer.getByLabel("Password", { exact: true }).fill(workspacePassword);
     await newcomer.getByRole("button", { name: "Create account and join" }).tap();
-    await heading(newcomer, "Welcome back, erin").waitFor();
+    await heading(newcomer, "Welcome to North, erin").waitFor();
     await newcomer.reload();
     await heading(newcomer, "Welcome back, erin").waitFor();
     assert(!asked.join().includes(secret), "The secret was sent in an address");
@@ -707,7 +714,7 @@ try {
   // The host itself still reaches the instance, and says how far that goes.
   const host = await context.newPage();
   await host.goto(north.running.url);
-  await host.getByText("Instance already claimed").waitFor();
+  await host.getByText("Use your account on this instance.").waitFor();
   assert.equal((await context.cookies(north.running.url)).length, 0);
 
   const token = cookie.value;

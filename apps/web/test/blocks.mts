@@ -480,17 +480,20 @@ export async function visit(
   const says = (text: string | RegExp) => page.getByText(text).waitFor();
   const checking = new Set<Request>();
   page.on("request", (request) => {
-    if (request.url().endsWith("/api/workspaces")) checking.add(request);
+    if (/\/api\/workspaces(\/[^/]+\/open)?$/.test(request.url())) checking.add(request);
   });
   for (const end of ["requestfinished", "requestfailed"] as const)
     page.on(end as "requestfinished", (request) => checking.delete(request));
   /**
    * The person looks at another window and at this one again. A check already on its way
-   * would answer for this one too, so that one ends first, unless a test holds it back.
+   * would answer for this one too, so that one ends first, unless a test holds it back. It
+   * asks for the workspaces and then for this one, with a moment between them.
    */
   const recheck = async () => {
-    for (let waited = 0; checking.size && waited < 3000; waited += 10)
+    for (let waited = 0, idle = 0; idle < 3 && waited < 3000; waited += 10) {
       await page.waitForTimeout(10);
+      idle = checking.size ? 0 : idle + 1;
+    }
     await page.evaluate(() => {
       for (const event of ["visibilitychange", "focus"]) window.dispatchEvent(new Event(event));
     });

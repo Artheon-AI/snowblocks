@@ -1341,7 +1341,7 @@ export async function browserMail(database: Postgres, browser: Browser) {
   await erin.page.getByLabel("Username").fill("erin");
   await erin.page.getByLabel("Password", { exact: true }).fill(workspacePassword);
   await erin.button("Create account and join").tap();
-  await erin.titled("Welcome back, erin");
+  await erin.titled("Welcome to North, erin");
   await alex.says("Accepted by erin");
   assert.equal(await alex.page.getByText("erin@example.com").count(), 0);
   await forgets(secretIn(link), erin, alex);

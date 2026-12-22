@@ -1,5 +1,6 @@
 import { Dialog } from "@base-ui/react/dialog";
 import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
+import { useLocation } from "@tanstack/react-router";
 import { Menu, Search } from "lucide-react";
 import {
   useEffect,
@@ -12,7 +13,7 @@ import {
 
 import { cn } from "@/lib/utils";
 import WorkspaceSwitcher from "@/components/workspace-switcher";
-import { managesTeam } from "@/components/team-settings";
+import { managesTeam, type TeamProps } from "@/components/team-settings";
 import { Button } from "@/components/ui/button";
 import { AlertDialog } from "@/components/ui/alert-dialog";
 import { saveId } from "@/lib/browser-id";
@@ -20,17 +21,20 @@ import { continueHere, focusClicked } from "@/lib/focus";
 
 import { AddBlock } from "./add-block";
 import { arrangeWith, FolderSettings, ResetRail, whereabouts, type Arrange } from "./arrange";
+import { OwnerNotice } from "./owner-notice";
 import { BlockPage, Centred, useBlocks, useHeldFocus } from "./blocks";
 import { foldersIn } from "./layout";
 import { inForm, type Block, type Edit } from "./pending";
 import type { Reopened } from "./reopen";
 import { EditBlock } from "./edit-block";
 import { RemoveBlock } from "./remove-block";
-import { SearchWindow, SettingsWindow, type Scope } from "./windows";
+import { InviteWindow, SearchWindow, SettingsWindow, type Scope } from "./windows";
 import { Rail, PhoneTabs } from "./rail";
 import { TitleBar } from "./title-bar";
 import { UnsavedEdits } from "./unsaved-edits";
 import { blockIn, blockPlace, useNavigation } from "./navigation";
+import { helpPages } from "./places";
+import { StartPage, StartTile } from "./start";
 import { HomePage, HelpPage, PageList, ResizeHandle } from "./pages";
 
 type Props = Parameters<typeof WorkspaceSwitcher>[0] & {
@@ -77,14 +81,18 @@ export default function Station({
   const nav = useNavigation(actor, current.workspace_id, list, recent);
   const home = nav.tab.place === "home";
   const block = blockIn(nav.tab.place);
-  const help = !home && !block;
+  const starting = nav.tab.place === "start";
+  const help = !home && !block && !starting;
+  // Said once. The address stands for a tab from then on, and a reload is another visit.
+  const state = useLocation({ select: (next) => next.state });
+  const [arrived] = useState(!!state.arrived);
   const [sending, setSending] = useState(false);
   /** The block being edited or removed, as it was when the person asked. */
   const [target, setTarget] = useState<Block>();
   /** The edit in the form. It is gone from the list once it is saved. */
   const [editing, setEditing] = useState<string>();
   const [windowName, setWindow] = useState<
-    "search" | "settings" | "drawer" | "add" | "edit" | "remove" | "folder" | "reset"
+    "search" | "settings" | "drawer" | "add" | "invite" | "edit" | "remove" | "folder" | "reset"
   >("drawer");
   const [visible, setVisible] = useState(false);
   function open(name: typeof windowName) {
@@ -126,6 +134,13 @@ export default function Station({
     switcher.refresh();
   }
   const manages = managesTeam(current.role);
+  const pages = helpPages(current.role);
+  const people: TeamProps = {
+    ...{ client, actor, workspace: current, signedOut, recheck },
+    operates: switcher.canCreate,
+  };
+  const offered = current.role === "owner" && nav.start !== "over";
+  if (visible && windowName === "invite" && !manages) setVisible(false);
   /** Whose settings are open. */
   const [folderId, setFolderId] = useState<string>();
   const folder = foldersIn(list.rail ?? []).find((f) => f.folder_id === folderId);
@@ -156,7 +171,7 @@ export default function Station({
   const live = list.saved?.find((b) => b.block_id === target?.block_id);
   // Once the block is gone, by whoever, nothing is left to ask. This is for good.
   if (removing && !sending && list.blocks && !live) setVisible(false);
-  const form = asking || (visible && ["add", "edit", "folder"].includes(windowName));
+  const form = asking || (visible && ["add", "invite", "edit", "folder"].includes(windowName));
   // By the time a removal is confirmed they may be on another page.
   const leave = useRef<(id: string) => void>(undefined);
   useLayoutEffect(() => {
@@ -216,6 +231,7 @@ export default function Station({
     arrange,
     add,
     close,
+    start: manages && (offered || starting) && <StartTile {...{ people, list, nav, pick }} />,
   };
   useLayoutEffect(() => {
     const root = document.documentElement;
@@ -260,7 +276,7 @@ export default function Station({
   return (
     // Windows lie over everything in here, whatever layer it has.
     <main className="isolate flex h-dvh flex-col bg-frame" onClickCapture={focusClicked}>
-      <TitleBar nav={nav} blocks={list.blocks} search={search} />
+      <TitleBar nav={nav} blocks={list.blocks} search={search} pages={pages} />
       {/* Said from here, because the menu that did it may be gone. One that is still open
           hides everything from a screen reader except what has this attribute. */}
       <p role="status" aria-live="polite" className="sr-only">
@@ -281,7 +297,7 @@ export default function Station({
           {help && (
             <div className="hidden sm:flex">
               <div className="flex border-r border-hair" style={{ width: nav.width }}>
-                <PageList nav={nav} pick={pick} />
+                <PageList {...{ nav, pick, pages }} />
               </div>
               <ResizeHandle nav={nav} />
             </div>
@@ -335,7 +351,8 @@ export default function Station({
                 </Button>
               </div>
             )}
-            {nav.unavailable ? (
+            <OwnerNotice {...{ nav, workspace: current }} leave={() => sheet.current?.focus()} />
+            {nav.unavailable || (starting && !manages) ? (
               <Centred role="alert">
                 <h2 className="type-title text-lg">Page unavailable</h2>
                 <Button variant="outline" className="max-sm:h-11" onClick={() => pick("home")}>
@@ -355,11 +372,25 @@ export default function Station({
             ) : home ? (
               <HomePage
                 {...{ username, search, list, pick }}
+                {...{ arrived, add }}
                 name={current.name}
                 recent={nav.recent}
               />
+            ) : starting ? (
+              <StartPage
+                {...{ people, list, offered }}
+                add={() => add?.()}
+                invite={() => {
+                  openedBy(document.activeElement);
+                  open("invite");
+                }}
+                leave={() => {
+                  if (offered) nav.note({ start: "over" });
+                  pick("home");
+                }}
+              />
             ) : (
-              <HelpPage shortcuts={nav.tab.place === "shortcuts"} />
+              <HelpPage shortcuts={nav.tab.place === "shortcuts"} workspace={current} />
             )}
           </div>
         </div>
@@ -390,7 +421,7 @@ export default function Station({
               {panel && (
                 <div className="flex w-60 min-w-0">
                   {panel === "help" ? (
-                    <PageList nav={nav} pick={pick} />
+                    <PageList {...{ nav, pick, pages }} />
                   ) : (
                     <PhoneTabs nav={nav} blocks={list.blocks} close={close} />
                   )}
@@ -401,10 +432,13 @@ export default function Station({
             <AddBlock
               {...{ list, close, finalFocus }}
               workspace={current}
-              added={(id) => pick(blockPlace(id))}
+              // Whoever is getting started has another step there.
+              added={(id) => (starting ? close() : pick(blockPlace(id)))}
               pending={sending}
               setPending={setSending}
             />
+          ) : windowName === "invite" ? (
+            <InviteWindow {...{ people, finalFocus }} />
           ) : windowName === "edit" && target ? (
             <EditBlock
               {...{ list, close, finalFocus }}

@@ -16,14 +16,15 @@ import {
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import type WorkspaceSwitcher from "@/components/workspace-switcher";
-import { managesTeam } from "@/components/team-settings";
+import { Invitations } from "@/components/invitations";
+import { managesTeam, type TeamProps } from "@/components/team-settings";
 import { onlyThisComputer } from "@/lib/address";
 import { useDesktop, useInstanceHost } from "@/lib/desktop";
 import { modifier } from "@/lib/keys";
 import { BlockMark, hostOf, placeLook, progressNames, type WorkspaceBlocks } from "./blocks";
 import { blockPlace, type Navigation, type Place } from "./navigation";
 import type { Shown } from "./pending";
-import { places } from "./places";
+import { helpPages, places } from "./places";
 
 type Switcher = Parameters<typeof WorkspaceSwitcher>[0];
 export type Scope = "You" | "Workspace" | "Snowblocks instance";
@@ -188,7 +189,7 @@ export function SettingsWindow({
                     <p className="font-medium">Connection</p>
                     <p className="text-text-2">Use this app with an instance at another address.</p>
                   </div>
-                  <Button variant="outline" onClick={desktop.change}>
+                  <Button variant="outline" onClick={() => desktop.change()}>
                     Use another address
                   </Button>
                 </div>
@@ -196,6 +197,32 @@ export function SettingsWindow({
             </section>
           )}
         </div>
+      </div>
+    </Dialog.Popup>
+  );
+}
+/** The real invitations, for whoever comes from Get started and not from Settings. */
+export function InviteWindow({
+  people,
+  finalFocus,
+}: {
+  people: TeamProps;
+  finalFocus: () => HTMLElement | false | null;
+}) {
+  return (
+    <Dialog.Popup
+      finalFocus={finalFocus}
+      className={frame + " top-1/2 -translate-y-1/2 max-sm:h-dvh sm:max-h-[88dvh] sm:max-w-xl"}
+    >
+      <header className="flex h-12 shrink-0 items-center justify-between border-b border-hair pr-2.5 pl-4">
+        <Dialog.Title className="flex items-center gap-2 font-semibold">
+          <UsersRound aria-hidden className="size-4 text-icon" />
+          Invite a teammate
+        </Dialog.Title>
+        <Close label="Close" />
+      </header>
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
+        <Invitations {...people} />
       </div>
     </Dialog.Popup>
   );
@@ -259,7 +286,7 @@ export function SearchWindow({
       description: <BlockPreview block={block} />,
       icon: <BlockMark block={block} />,
     })),
-    ...(["home", "help", "shortcuts"] as const).map((place) => ({
+    ...(["home", ...helpPages(current.role)] as const).map((place) => ({
       ...go(place),
       ...placeLook(place, undefined),
       kind: "Page",

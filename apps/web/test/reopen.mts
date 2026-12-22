@@ -317,7 +317,7 @@ export async function browserReopen(database: Postgres, browser: Browser) {
         const token = (await context.cookies())[0]!.value;
         database.sql(`DELETE FROM sessions WHERE token_hash=sha256('${token}')`);
       },
-      says(/Your session ended|Instance already claimed/),
+      says("Use your account on this instance."),
     ),
     // The instance decides what each role sees, so a copy made for another one is no use.
     "another role meanwhile": changed(

@@ -2,17 +2,11 @@
 //! explains what is kept, and why nobody else hears of it.
 use std::collections::{BTreeMap, HashSet};
 
+use crate::blocks::{BlockChange, Effect, Paint, Point, few, points};
+use crate::platform::{Failure, Instance, WorkspaceContext, digest, valid_name, valid_operation};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use utoipa::ToSchema;
-
-use crate::{
-    accounts::digest,
-    blocks::{BlockChange, Effect, Paint, Point, few, points},
-    instance::Instance,
-    sessions::Failure,
-    workspaces::{self, WorkspaceContext, valid_name, valid_operation},
-};
 
 /// More than anyone arranges by hand. They keep one member's layout small enough
 /// to save and send as a whole, and fit the size of a request, see `lib.rs`.
@@ -167,7 +161,7 @@ pub(crate) async fn arrange(
     };
     if let Err(refused) = checked {
         // An invalid layout must not mask an ended session or lost access.
-        workspaces::open(instance, workspace, token).await?;
+        workspace.member(instance, token).await?;
         return Err(refused);
     }
     let request = json!({

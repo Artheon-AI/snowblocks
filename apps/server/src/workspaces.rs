@@ -1,40 +1,8 @@
-use crate::{
-    accounts::digest,
-    instance::Instance,
-    sessions::{AccountContext, Failure},
+use crate::platform::{
+    AccountContext, Failure, Instance, Role, WorkspaceContext, digest, valid_name, valid_operation,
 };
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
-
-#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "lowercase")]
-pub(crate) enum Role {
-    Owner,
-    Admin,
-    Editor,
-    Viewer,
-}
-
-impl Role {
-    pub(crate) fn read(value: &str) -> Result<Self, Failure> {
-        Ok(match value {
-            "owner" => Self::Owner,
-            "admin" => Self::Admin,
-            "editor" => Self::Editor,
-            "viewer" => Self::Viewer,
-            _ => return Err(Failure::Unavailable),
-        })
-    }
-
-    pub(crate) const fn name(self) -> &'static str {
-        match self {
-            Self::Owner => "owner",
-            Self::Admin => "admin",
-            Self::Editor => "editor",
-            Self::Viewer => "viewer",
-        }
-    }
-}
 
 #[derive(Serialize, ToSchema)]
 pub(crate) struct Workspace {
@@ -102,19 +70,6 @@ pub(crate) struct CreateWorkspace {
     first_setup: bool,
 }
 
-/// The name of a workspace or a block.
-pub(crate) fn valid_name(value: &str) -> bool {
-    (1..=100).contains(&value.trim().chars().count()) && !value.chars().any(char::is_control)
-}
-
-/// An identity a client gives one operation, so a retry can be recognised.
-pub(crate) fn valid_operation(value: &str) -> bool {
-    (1..=128).contains(&value.len())
-        && value
-            .bytes()
-            .all(|c| c.is_ascii_alphanumeric() || c == b'-')
-}
-
 pub(crate) async fn create(
     instance: &Instance,
     input: CreateWorkspace,
@@ -172,50 +127,6 @@ pub(crate) async fn create(
         "forbidden" => Err(Failure::Forbidden),
         "conflict" => Err(Failure::AccessChanged),
         _ => Err(Failure::Unavailable),
-    }
-}
-
-/// Where an operation applies. Every workspace operation carries it, so a
-/// request prepared during an earlier membership is refused after rejoining.
-#[derive(Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct WorkspaceContext {
-    pub(crate) actor: AccountContext,
-    pub(crate) workspace_id: String,
-    pub(crate) membership_id: String,
-}
-
-impl WorkspaceContext {
-    /// Refuse a body addressed to a different workspace than its route.
-    pub(crate) fn at(self, destination: &str) -> Result<Self, Failure> {
-        if self.workspace_id == destination {
-            Ok(self)
-        } else {
-            Err(Failure::InvalidRequest)
-        }
-    }
-
-    /// Refuse anyone but the Owner and Admins. A write checks again under lock.
-    pub(crate) async fn manager(&self, instance: &Instance, token: &str) -> Result<(), Failure> {
-        let role = instance
-            .db()
-            .query_opt(
-                "SELECT role FROM active_membership($1,$2,$3,$4,$5)",
-                &[
-                    &digest(token),
-                    &self.actor.instance_id,
-                    &self.actor.account_id,
-                    &self.workspace_id,
-                    &self.membership_id,
-                ],
-            )
-            .await
-            .map_err(|_| Failure::Unavailable)?
-            .ok_or(Failure::Unauthorized)?;
-        match role.get(0) {
-            Some("owner" | "admin") => Ok(()),
-            _ => Err(Failure::Forbidden),
-        }
     }
 }
 

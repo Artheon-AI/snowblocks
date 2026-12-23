@@ -2,35 +2,20 @@ use std::io::Write;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::Path;
 
+use crate::config::ServerConfig;
+use crate::hashing::KNOWN;
+use crate::platform::{Database, Failure, Instance, digest, operator, secret};
 use anyhow::{Context, Result, ensure};
 use email_address::{EmailAddress, Options};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
-
-use crate::{
-    ServerConfig,
-    hashing::KNOWN,
-    instance::{Database, Instance},
-    sessions::Failure,
-};
-
-pub(super) fn secret() -> Result<String> {
-    let mut bytes = [0; 16];
-    getrandom::fill(&mut bytes).map_err(|_| anyhow::anyhow!("Random source unavailable"))?;
-    Ok(format!("{:032x}", u128::from_be_bytes(bytes)))
-}
-
-pub(super) fn digest(secret: &str) -> Vec<u8> {
-    Sha256::digest(secret.as_bytes()).to_vec()
-}
 
 /// Issue a ten-minute code from the operator's local database connection.
 ///
 /// # Errors
 /// Fails if setup has closed, the database is unavailable or the file cannot be created.
 pub async fn issue_setup_code(config: &ServerConfig, path: &Path) -> Result<()> {
-    let mut db = crate::instance::operator(config.database_socket.as_deref())
+    let mut db = operator(config.database_socket.as_deref())
         .await
         .context("Check the local database socket and migration history")?;
     let code = secret()?;
@@ -321,7 +306,7 @@ pub async fn recover_admin(config: &ServerConfig, username: &str, password: Stri
         valid_password(&password, username),
         "Use 15–256 characters that are not a common password, the username or a repeated pattern"
     );
-    let db = crate::instance::operator(config.database_socket.as_deref())
+    let db = operator(config.database_socket.as_deref())
         .await
         .context("Check the local database socket and migration history")?;
     let hash = async { KNOWN.enter()?.hash(password).await }

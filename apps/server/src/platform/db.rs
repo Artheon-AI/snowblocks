@@ -6,35 +6,8 @@ use tokio::sync::{Mutex, OwnedMappedMutexGuard, OwnedMutexGuard, OwnedSemaphoreP
 use tokio::time::timeout;
 use tokio_postgres::{Client, Config, NoTls};
 
-use crate::limits;
-use crate::live::Live;
-
-const MIGRATIONS: &[&str] = &[
-    include_str!("../../migrations/001_installation.sql"),
-    include_str!("../../migrations/002_single_instance.sql"),
-    include_str!("../../migrations/003_accounts.sql"),
-    include_str!("../../migrations/004_claim.sql"),
-    include_str!("../../migrations/005_sessions.sql"),
-    include_str!("../../migrations/006_workspaces.sql"),
-    include_str!("../../migrations/007_session_expiry.sql"),
-    include_str!("../../migrations/008_client_grants.sql"),
-    include_str!("../../migrations/009_membership_lifetimes.sql"),
-    include_str!("../../migrations/010_blocks.sql"),
-    include_str!("../../migrations/011_block_edits.sql"),
-    include_str!("../../migrations/012_repeated_client_codes.sql"),
-    include_str!("../../migrations/013_live_changes.sql"),
-    include_str!("../../migrations/014_live_roles.sql"),
-    include_str!("../../migrations/015_layouts.sql"),
-    include_str!("../../migrations/016_histories.sql"),
-    include_str!("../../migrations/017_told_changes.sql"),
-    include_str!("../../migrations/018_invitations.sql"),
-    include_str!("../../migrations/019_invitation_emails.sql"),
-    include_str!("../../migrations/020_what_a_link_still_opens.sql"),
-    include_str!("../../migrations/021_handing_over.sql"),
-    include_str!("../../migrations/022_passwords.sql"),
-    include_str!("../../migrations/023_links_by_hand.sql"),
-    include_str!("../../migrations/024_either_name.sql"),
-];
+use super::live::Live;
+use super::migrate::{Problem, migrate};
 
 /// How many operations use the database at once, each with a connection of its own.
 const CONNECTIONS: usize = 8;
@@ -70,7 +43,14 @@ impl Instance {
 }
 
 impl Database {
-    pub(crate) fn start(socket: Option<PathBuf>) -> Self {
+    /// `chores` is what the features do in the background once the database is ready.
+    pub(crate) fn start<F>(
+        socket: Option<PathBuf>,
+        chores: impl FnOnce(Self) -> F + Send + 'static,
+    ) -> Self
+    where
+        F: Future<Output = ()> + Send,
+    {
         let Some(socket) = socket else {
             return Self {
                 pool: Arc::new(OnceLock::from(None)),
@@ -92,7 +72,10 @@ impl Database {
             let ready = pool.is_some();
             let _ = state.pool.set(pool);
             if ready {
-                tokio::join!(state.live.listen(socket), limits::tidy(&state));
+                tokio::join!(
+                    state.live.listen(connection(&socket)),
+                    chores(state.clone())
+                );
             }
         });
         database
@@ -153,29 +136,7 @@ async fn checked_connect(
     None
 }
 
-// Only fixed operator messages may leave the database boundary.
-struct Problem(&'static str);
-
-/// Raised by `024_either_name.sql`.
-const NO_ADDRESS: &str = "SB001";
-
-impl From<tokio_postgres::Error> for Problem {
-    fn from(error: tokio_postgres::Error) -> Self {
-        if error.code().is_some_and(|code| code.code() == NO_ADDRESS) {
-            Self(
-                "Accounts from an earlier version have no email address of their own. \
-                 They cannot be carried over, and nothing was changed. \
-                 Reset the database: stop Snowblocks, then run just reset-db",
-            )
-        } else if error.code() == Some(&tokio_postgres::error::SqlState::QUERY_CANCELED) {
-            Self("database check timed out")
-        } else {
-            Self("migration or installation check failed")
-        }
-    }
-}
-
-pub(crate) fn connection(socket: &Path) -> Config {
+fn connection(socket: &Path) -> Config {
     let mut config = Config::new();
     config
         .host_path(socket)
@@ -198,43 +159,7 @@ async fn connect(socket: &Path, expected: Option<&str>) -> Result<(Client, Strin
     });
 
     let txn = client.transaction().await?;
-    if expected.is_none() {
-        txn.batch_execute(
-            "SELECT pg_advisory_xact_lock(hashtext('snowblocks.migrations'));
-             CREATE TABLE IF NOT EXISTS schema_migrations (
-                version integer PRIMARY KEY,
-                script text NOT NULL
-             )",
-        )
-        .await?;
-    }
-    let applied = txn
-        .query(
-            "SELECT version, script FROM schema_migrations ORDER BY version",
-            &[],
-        )
-        .await?;
-    if applied.len() > MIGRATIONS.len() {
-        return Err(Problem("newer schema"));
-    }
-    for (index, script) in MIGRATIONS.iter().enumerate() {
-        let version = i32::try_from(index + 1).map_err(|_| Problem("invalid migration version"))?;
-        if let Some(row) = applied.get(index) {
-            if row.try_get::<_, i32>(0)? != version || row.try_get::<_, &str>(1)? != *script {
-                return Err(Problem("migration history mismatch"));
-            }
-            continue;
-        }
-        if expected.is_some() {
-            return Err(Problem("incomplete migration history"));
-        }
-        txn.batch_execute(script).await?;
-        txn.execute(
-            "INSERT INTO schema_migrations VALUES ($1, $2)",
-            &[&version, script],
-        )
-        .await?;
-    }
+    migrate(&txn, expected.is_none()).await?;
     let id = txn
         .query_one("SELECT id::text FROM installation", &[])
         .await?

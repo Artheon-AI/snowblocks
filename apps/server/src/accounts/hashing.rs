@@ -7,14 +7,13 @@
 //! for the work itself. Nobody may hold a database connection while they wait or work.
 use std::time::Duration;
 
+use crate::platform::Failure;
 use argon2::{
     Argon2,
     password_hash::{PasswordHasher, PasswordVerifier, phc::PasswordHash},
 };
 use tokio::sync::{Semaphore, SemaphorePermit};
 use tokio::time::timeout;
-
-use crate::sessions::Failure;
 
 /// The longest wait for a slot. With `sessions::PACE` it stays below what a request may take.
 const PATIENCE: Duration = Duration::from_secs(4);

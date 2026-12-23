@@ -1,16 +1,11 @@
 //! Change a password or an address and reset a forgotten password. `docs/adr/0004-accounts-and-sign-in.md` says
 //! why, and `migrations/023_links_by_hand.sql` and `024_either_name.sql` do what has to happen together.
+use crate::accounts::{valid_email, valid_password};
+use crate::hashing::KNOWN;
+use crate::limits::{self, ADDRESSES_OF_A_PERSON, PASSWORDS_OF_A_PERSON, PASSWORDS_WITH_A_LINK};
+use crate::platform::{AccountContext, Database, Failure, Instance, digest, is_secret};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
-
-use crate::{
-    accounts::{digest, valid_email, valid_password},
-    hashing::KNOWN,
-    instance::{Database, Instance},
-    invitations::is_secret,
-    limits::{self, ADDRESSES_OF_A_PERSON, PASSWORDS_OF_A_PERSON, PASSWORDS_WITH_A_LINK},
-    sessions::{AccountContext, Failure},
-};
 
 /// Someone who is signed in, and the password their session was checked against.
 struct Person {

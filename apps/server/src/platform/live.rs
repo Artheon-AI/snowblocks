@@ -2,15 +2,12 @@
 //! committed, see `migrations/013_live_changes.sql` and later. That is only a hint. What a
 //! reader gets, and whether it may still have it, is decided by reading again.
 use std::future::poll_fn;
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::sync::{Semaphore, SemaphorePermit, broadcast, watch};
 use tokio::time::{Instant, sleep, timeout_at};
-use tokio_postgres::{AsyncMessage, NoTls};
-
-use crate::instance::connection;
+use tokio_postgres::{AsyncMessage, Config, NoTls};
 
 /// How long a reader waits before it hears that nothing happened. Shorter than
 /// the time after which this server, the desktop app or a proxy gives up.
@@ -66,10 +63,10 @@ impl Live {
     }
 
     /// Pass on what PostgreSQL announces, until the server stops.
-    pub(crate) async fn listen(&self, socket: PathBuf) {
+    pub(crate) async fn listen(&self, database: Config) {
         let listening = async {
             loop {
-                if self.follow(&socket).await.is_err() {
+                if self.follow(&database).await.is_err() {
                     tracing::debug!(
                         "Not hearing of commits. Waiting readers look again by themselves."
                     );
@@ -83,8 +80,8 @@ impl Live {
         }
     }
 
-    async fn follow(&self, socket: &std::path::Path) -> Result<(), tokio_postgres::Error> {
-        let (client, mut connection) = connection(socket).connect(NoTls).await?;
+    async fn follow(&self, database: &Config) -> Result<(), tokio_postgres::Error> {
+        let (client, mut connection) = database.connect(NoTls).await?;
         let announced = async {
             while let Some(message) = poll_fn(|cx| connection.poll_message(cx)).await {
                 if let AsyncMessage::Notification(notice) = message? {

@@ -5,13 +5,8 @@
 //! header that says otherwise can say anything.
 use std::time::Duration;
 
+use crate::platform::{Database, Failure, Instance, digest};
 use tokio::time::sleep;
-
-use crate::{
-    accounts::digest,
-    instance::{Database, Instance},
-    sessions::Failure,
-};
 
 pub(crate) struct Limit {
     kind: &'static str,
@@ -151,7 +146,7 @@ pub(crate) async fn guessed(instance: &Instance, unknown: Failure) -> Failure {
 }
 
 /// Forget what no limit counts and no link opens any more, until the server stops.
-pub(crate) async fn tidy(database: &Database) {
+pub(crate) async fn tidy(database: Database) {
     loop {
         if let Some(instance) = database.acquire().await {
             let _ = instance

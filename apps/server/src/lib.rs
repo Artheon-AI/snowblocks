@@ -9,16 +9,12 @@ mod clients;
 mod config;
 #[path = "accounts/hashing.rs"]
 mod hashing;
-#[path = "platform/db.rs"]
-mod instance;
 #[path = "workspaces/invitations.rs"]
 mod invitations;
 #[path = "blocks/layouts.rs"]
 mod layouts;
 #[path = "accounts/limits.rs"]
 mod limits;
-#[path = "platform/live.rs"]
-mod live;
 #[path = "workspaces/members.rs"]
 mod members;
 mod origin;
@@ -26,6 +22,7 @@ mod origin;
 mod ownership;
 #[path = "accounts/passwords.rs"]
 mod passwords;
+mod platform;
 #[path = "accounts/sessions.rs"]
 mod sessions;
 mod web;
@@ -50,6 +47,7 @@ use tower_http::cors::{AllowOrigin, CorsLayer};
 use tracing::Instrument;
 
 use crate::origin::Origins;
+use crate::platform::{Database, Failure, Live};
 
 pub use crate::accounts::{Readiness, issue_setup_code, recover_admin};
 pub use crate::api::{HealthResponse, HealthStatus, openapi_document, openapi_json};
@@ -86,7 +84,7 @@ pub struct BoundServer {
     listener: TcpListener,
     local_addr: SocketAddr,
     router: Router,
-    live: Arc<live::Live>,
+    live: Arc<Live>,
 }
 
 impl BoundServer {
@@ -135,11 +133,7 @@ async fn trace_request(request: Request, next: Next) -> Response {
     .await
     .unwrap_or_else(|_| {
         tracing::error!(parent: &span, "Request timed out");
-        (
-            [(header::CACHE_CONTROL, "no-store")],
-            sessions::Failure::Unavailable,
-        )
-            .into_response()
+        ([(header::CACHE_CONTROL, "no-store")], Failure::Unavailable).into_response()
     });
     response.headers_mut().insert("x-request-id", id.into());
     let status = response.status();
@@ -152,7 +146,7 @@ async fn trace_request(request: Request, next: Next) -> Response {
 }
 
 /// Who belongs to a workspace, who is invited and who answers for it.
-fn team() -> Router<instance::Database> {
+fn team() -> Router<Database> {
     Router::new()
         .route(
             "/api/workspaces/{workspace_id}/members",
@@ -197,7 +191,7 @@ fn team() -> Router<instance::Database> {
 }
 
 /// What someone does with their own account, and an instance administrator with others.
-fn account() -> Router<instance::Database> {
+fn account() -> Router<Database> {
     Router::new()
         .route("/api/account", post(api::get_account))
         .route("/api/account/password", post(api::change_password))
@@ -208,7 +202,7 @@ fn account() -> Router<instance::Database> {
 }
 
 /// Builds the Axum router with structured request tracing and explicit origin policy.
-fn router(config: &ServerConfig, instance: instance::Database) -> Router {
+fn router(config: &ServerConfig, instance: Database) -> Router {
     let cors = CorsLayer::new()
         .allow_origin(AllowOrigin::list(config.allowed_origins.clone()))
         .allow_methods([Method::GET, Method::OPTIONS])
@@ -246,7 +240,7 @@ fn router(config: &ServerConfig, instance: instance::Database) -> Router {
         // Applies to the routes above, which issue a session or a code for one, or let someone
         // in who has none.
         .route_layer(middleware::from_fn(|request, next| {
-            origin::no_native_credential(sessions::Failure::Forbidden, request, next)
+            origin::no_native_credential(Failure::Forbidden, request, next)
         }))
         .route("/api/invitations/preview", post(api::preview_invitation))
         .route("/api/invitations/accept", post(api::accept_invitation))
@@ -286,7 +280,7 @@ fn router(config: &ServerConfig, instance: instance::Database) -> Router {
         .merge(team())
         .merge(account())
         .route_layer(middleware::from_fn(|request, next| {
-            origin::same_origin(sessions::Failure::InvalidRequest, request, next)
+            origin::same_origin(Failure::InvalidRequest, request, next)
         }));
     let router = Router::new()
         .route("/api/health", get(api::get_health))
@@ -340,7 +334,7 @@ pub async fn bind(config: &ServerConfig) -> Result<BoundServer, BindError> {
         source,
     })?;
 
-    let database = instance::Database::start(config.database_socket.clone());
+    let database = Database::start(config.database_socket.clone(), limits::tidy);
     Ok(BoundServer {
         listener,
         local_addr,

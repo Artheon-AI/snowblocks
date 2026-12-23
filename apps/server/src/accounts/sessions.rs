@@ -2,12 +2,9 @@ use serde::{Deserialize, Serialize};
 use std::time::Duration;
 use utoipa::ToSchema;
 
-use crate::{
-    accounts::{digest, secret},
-    hashing::STRANGERS,
-    instance::{Database, Instance},
-    limits::{self, PASSWORDS_FOR_A_NAME, PASSWORDS_FOR_AN_ACCOUNT},
-};
+use crate::hashing::STRANGERS;
+use crate::limits::{self, PASSWORDS_FOR_A_NAME, PASSWORDS_FOR_AN_ACCOUNT};
+use crate::platform::{AccountContext, Database, Failure, Instance, digest, secret};
 use Failure::{InvalidCredentials, Unavailable};
 
 #[derive(Deserialize, ToSchema)]
@@ -17,53 +14,6 @@ pub(crate) struct SignIn {
     /// The username or the email address of the account.
     pub(crate) username: String,
     pub(crate) password: String,
-}
-
-#[derive(Serialize, ToSchema)]
-#[serde(tag = "error", rename_all = "snake_case")]
-pub(crate) enum Failure {
-    InvalidRequest,
-    InvalidName,
-    InvalidDestination,
-    Forbidden,
-    Unauthorized,
-    InvalidCredentials,
-    AccessChanged,
-    /// The Owner cannot leave before someone else is the Owner.
-    OwnerMustTransfer,
-    OperationReused,
-    BlockChanged,
-    BlockUnavailable,
-    LayoutChanged,
-    HistoryUnavailable,
-    Restored,
-    InvalidUsername,
-    InvalidEmail,
-    InvalidPassword,
-    UsernameTaken,
-    EmailTaken,
-    InvitationUnknown,
-    InvitationUsed,
-    InvitationRevoked,
-    InvitationReplaced,
-    InvitationExpired,
-    /// The workspace has as many open invitations as it can have.
-    InvitationLimit,
-    /// Not the current password of the person who is signed in.
-    WrongPassword,
-    /// No link of this instance to set a new password.
-    ResetUnknown,
-    ResetUsed,
-    /// A newer link was made, this one was cancelled, or the password changed since.
-    ResetReplaced,
-    ResetExpired,
-    /// Too many attempts at this in the last minute.
-    RateLimited,
-    /// Too many attempts at this in the last day.
-    TooManyToday,
-    /// Too many others wait for the same work. It says nothing about whoever asks.
-    Busy,
-    Unavailable,
 }
 
 /// How long each sign-in waits while many names are tried. Together with the places in
@@ -163,13 +113,6 @@ pub(crate) async fn begin(
     } else {
         Err(Failure::AccessChanged)
     }
-}
-
-#[derive(Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct AccountContext {
-    pub(crate) instance_id: String,
-    pub(crate) account_id: String,
 }
 
 #[derive(Deserialize, ToSchema)]

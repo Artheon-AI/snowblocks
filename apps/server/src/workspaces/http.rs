@@ -6,7 +6,6 @@ use crate::blocks::{
 use crate::clients::{
     self, ApproveClient, ClientAuthorization, ClientCode, ClientSession, ExchangeClientCode,
 };
-use crate::instance::Instance;
 use crate::invitations::{
     self, AcceptInvitation, CreateInvitation, Invitation, InvitationPreview, InvitationState,
     Invitations, JoinWithInvitation, Joined, PreviewInvitation, ReplaceInvitation,
@@ -20,8 +19,12 @@ use crate::passwords::{
     self, Account, AccountDetails, AccountEvent, Accounts, CancelReset, ChangeEmail,
     ChangePassword, Happened, MadeReset, MakeReset, OpenReset, ResetPassword, ResetPreview,
 };
-use crate::sessions::{self, AccountContext, Failure, Revoke, Session, SignIn};
-use crate::workspaces::{self, CreateWorkspace, Directory, Role, Workspace, WorkspaceContext};
+use crate::platform::{
+    AccountContext, Database, Failure, Instance, Role, WorkspaceContext, json_request, request,
+    session_name, session_token,
+};
+use crate::sessions::{self, Revoke, Session, SignIn};
+use crate::workspaces::{self, CreateWorkspace, Directory, Workspace};
 use axum::Json;
 use axum::extract::State;
 use axum::response::{IntoResponse, Response};
@@ -62,32 +65,6 @@ pub async fn get_health() -> impl IntoResponse {
     )
 }
 
-fn session_name(instance: &Instance) -> String {
-    format!("__Host-snowblocks-{}", instance.id)
-}
-
-fn session_token<'a>(instance: &Instance, headers: &'a HeaderMap) -> Option<&'a str> {
-    // Browsers send cookies and native clients send a bearer token. Never fall
-    // back from a rejected native credential to a cookie.
-    if let Some(value) = headers.get(header::AUTHORIZATION) {
-        return Some(
-            value
-                .to_str()
-                .ok()
-                .and_then(|v| v.strip_prefix("Bearer "))
-                .unwrap_or_default(),
-        );
-    }
-    let name = session_name(instance);
-    headers
-        .get_all(header::COOKIE)
-        .iter()
-        .filter_map(|v| v.to_str().ok())
-        .flat_map(|value| value.split(';'))
-        .filter_map(|pair| pair.trim().split_once('='))
-        .find_map(|(key, value)| (key == name).then_some(value))
-}
-
 #[utoipa::path(
     get,
     path = "/api/readiness",
@@ -99,7 +76,7 @@ fn session_token<'a>(instance: &Instance, headers: &'a HeaderMap) -> Option<&'a 
     )
 )]
 pub async fn get_readiness(
-    State(database): State<crate::instance::Database>,
+    State(database): State<Database>,
     headers: HeaderMap,
 ) -> impl IntoResponse {
     let starting = database.starting();
@@ -143,15 +120,8 @@ impl IntoResponse for ClaimError {
     }
 }
 
-fn json_request(headers: &HeaderMap) -> bool {
-    headers
-        .get(header::CONTENT_TYPE)
-        .and_then(|v| v.to_str().ok())
-        .is_some_and(|v| v.split(';').next() == Some("application/json"))
-}
-
 async fn submit(
-    database: &crate::instance::Database,
+    database: &Database,
     headers: &HeaderMap,
     body: &[u8],
 ) -> Result<Response, ClaimError> {
@@ -190,7 +160,7 @@ fn issued(instance: &Instance, token: &str) -> Response {
     )
 )]
 pub async fn claim_instance(
-    State(database): State<crate::instance::Database>,
+    State(database): State<Database>,
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
@@ -233,59 +203,6 @@ fn device(headers: &HeaderMap) -> String {
     browser.to_owned()
 }
 
-impl IntoResponse for Failure {
-    fn into_response(self) -> Response {
-        let status = match self {
-            Self::InvalidRequest => StatusCode::BAD_REQUEST,
-            Self::InvalidCredentials | Self::Unauthorized => StatusCode::UNAUTHORIZED,
-            Self::InvalidName
-            | Self::InvalidDestination
-            | Self::InvalidUsername
-            | Self::InvalidEmail
-            | Self::InvalidPassword
-            | Self::WrongPassword => StatusCode::UNPROCESSABLE_ENTITY,
-            Self::Forbidden => StatusCode::FORBIDDEN,
-            Self::RateLimited | Self::TooManyToday | Self::Busy => StatusCode::TOO_MANY_REQUESTS,
-            Self::AccessChanged
-            | Self::OwnerMustTransfer
-            | Self::OperationReused
-            | Self::BlockChanged
-            | Self::LayoutChanged
-            | Self::HistoryUnavailable
-            | Self::Restored
-            | Self::UsernameTaken
-            | Self::EmailTaken
-            | Self::InvitationLimit => StatusCode::CONFLICT,
-            Self::BlockUnavailable | Self::InvitationUnknown | Self::ResetUnknown => {
-                StatusCode::NOT_FOUND
-            }
-            Self::InvitationUsed
-            | Self::InvitationRevoked
-            | Self::InvitationReplaced
-            | Self::InvitationExpired
-            | Self::ResetUsed
-            | Self::ResetReplaced
-            | Self::ResetExpired => StatusCode::GONE,
-            Self::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
-        };
-        (status, Json(self)).into_response()
-    }
-}
-
-fn request<T: serde::de::DeserializeOwned>(
-    instance: Option<Instance>,
-    headers: &HeaderMap,
-    body: &[u8],
-) -> Result<(Instance, T), Failure> {
-    if !json_request(headers) {
-        return Err(Failure::InvalidRequest);
-    }
-    Ok((
-        instance.ok_or(Failure::Unavailable)?,
-        serde_json::from_slice(body).map_err(|_| Failure::InvalidRequest)?,
-    ))
-}
-
 #[utoipa::path(
     post,
     path = "/api/sign-in",
@@ -303,7 +220,7 @@ fn request<T: serde::de::DeserializeOwned>(
     )
 )]
 pub async fn sign_in(
-    State(database): State<crate::instance::Database>,
+    State(database): State<Database>,
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
@@ -333,7 +250,7 @@ pub async fn sign_in(
     )
 )]
 pub async fn list_sessions(
-    State(database): State<crate::instance::Database>,
+    State(database): State<Database>,
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
@@ -360,7 +277,7 @@ pub async fn list_sessions(
     )
 )]
 pub async fn list_workspaces(
-    State(database): State<crate::instance::Database>,
+    State(database): State<Database>,
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
@@ -390,7 +307,7 @@ pub async fn list_workspaces(
 )]
 pub async fn open_workspace(
     axum::extract::Path(workspace_id): axum::extract::Path<String>,
-    State(database): State<crate::instance::Database>,
+    State(database): State<Database>,
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
@@ -421,7 +338,7 @@ pub async fn open_workspace(
 )]
 pub async fn list_blocks(
     axum::extract::Path(workspace_id): axum::extract::Path<String>,
-    State(database): State<crate::instance::Database>,
+    State(database): State<Database>,
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
@@ -454,7 +371,7 @@ pub async fn list_blocks(
 )]
 pub async fn follow_blocks(
     axum::extract::Path(workspace_id): axum::extract::Path<String>,
-    State(database): State<crate::instance::Database>,
+    State(database): State<Database>,
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
@@ -507,7 +424,7 @@ pub async fn follow_blocks(
 )]
 pub async fn add_block(
     axum::extract::Path(workspace_id): axum::extract::Path<String>,
-    State(database): State<crate::instance::Database>,
+    State(database): State<Database>,
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
@@ -542,7 +459,7 @@ pub async fn add_block(
 )]
 pub async fn edit_block(
     axum::extract::Path(workspace_id): axum::extract::Path<String>,
-    State(database): State<crate::instance::Database>,
+    State(database): State<Database>,
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
@@ -576,7 +493,7 @@ pub async fn edit_block(
 )]
 pub async fn remove_block(
     axum::extract::Path(workspace_id): axum::extract::Path<String>,
-    State(database): State<crate::instance::Database>,
+    State(database): State<Database>,
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
@@ -610,7 +527,7 @@ pub async fn remove_block(
 )]
 pub async fn arrange_blocks(
     axum::extract::Path(workspace_id): axum::extract::Path<String>,
-    State(database): State<crate::instance::Database>,
+    State(database): State<Database>,
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
@@ -642,7 +559,7 @@ pub async fn arrange_blocks(
 )]
 pub async fn list_members(
     axum::extract::Path(workspace_id): axum::extract::Path<String>,
-    State(database): State<crate::instance::Database>,
+    State(database): State<Database>,
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
@@ -674,7 +591,7 @@ pub async fn list_members(
 )]
 pub async fn change_member_role(
     axum::extract::Path(workspace_id): axum::extract::Path<String>,
-    State(database): State<crate::instance::Database>,
+    State(database): State<Database>,
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
@@ -706,7 +623,7 @@ pub async fn change_member_role(
 )]
 pub async fn remove_member(
     axum::extract::Path(workspace_id): axum::extract::Path<String>,
-    State(database): State<crate::instance::Database>,
+    State(database): State<Database>,
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
@@ -738,7 +655,7 @@ pub async fn remove_member(
 )]
 pub async fn transfer_ownership(
     axum::extract::Path(workspace_id): axum::extract::Path<String>,
-    State(database): State<crate::instance::Database>,
+    State(database): State<Database>,
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
@@ -770,7 +687,7 @@ pub async fn transfer_ownership(
 )]
 pub async fn leave_workspace(
     axum::extract::Path(workspace_id): axum::extract::Path<String>,
-    State(database): State<crate::instance::Database>,
+    State(database): State<Database>,
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
@@ -802,7 +719,7 @@ pub async fn leave_workspace(
 )]
 pub async fn delete_workspace(
     axum::extract::Path(workspace_id): axum::extract::Path<String>,
-    State(database): State<crate::instance::Database>,
+    State(database): State<Database>,
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
@@ -833,7 +750,7 @@ pub async fn delete_workspace(
 )]
 pub async fn list_invitations(
     axum::extract::Path(workspace_id): axum::extract::Path<String>,
-    State(database): State<crate::instance::Database>,
+    State(database): State<Database>,
     axum::Extension(site): axum::Extension<Site>,
     headers: HeaderMap,
     body: axum::body::Bytes,
@@ -869,7 +786,7 @@ pub async fn list_invitations(
 )]
 pub async fn create_invitation(
     axum::extract::Path(workspace_id): axum::extract::Path<String>,
-    State(database): State<crate::instance::Database>,
+    State(database): State<Database>,
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
@@ -902,7 +819,7 @@ pub async fn create_invitation(
 )]
 pub async fn replace_invitation(
     axum::extract::Path(workspace_id): axum::extract::Path<String>,
-    State(database): State<crate::instance::Database>,
+    State(database): State<Database>,
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
@@ -935,7 +852,7 @@ pub async fn replace_invitation(
 )]
 pub async fn revoke_invitation(
     axum::extract::Path(workspace_id): axum::extract::Path<String>,
-    State(database): State<crate::instance::Database>,
+    State(database): State<Database>,
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
@@ -966,7 +883,7 @@ pub async fn revoke_invitation(
     )
 )]
 pub async fn preview_invitation(
-    State(database): State<crate::instance::Database>,
+    State(database): State<Database>,
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
@@ -998,7 +915,7 @@ pub async fn preview_invitation(
     )
 )]
 pub async fn accept_invitation(
-    State(database): State<crate::instance::Database>,
+    State(database): State<Database>,
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
@@ -1032,7 +949,7 @@ pub async fn accept_invitation(
     )
 )]
 pub async fn join_with_invitation(
-    State(database): State<crate::instance::Database>,
+    State(database): State<Database>,
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
@@ -1071,7 +988,7 @@ pub async fn join_with_invitation(
     )
 )]
 pub async fn create_workspace(
-    State(database): State<crate::instance::Database>,
+    State(database): State<Database>,
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
@@ -1098,7 +1015,7 @@ pub async fn create_workspace(
     )
 )]
 pub async fn revoke_session(
-    State(database): State<crate::instance::Database>,
+    State(database): State<Database>,
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
@@ -1133,7 +1050,7 @@ pub async fn revoke_session(
     )
 )]
 pub async fn get_client_authorization(
-    State(database): State<crate::instance::Database>,
+    State(database): State<Database>,
     axum::Extension(site): axum::Extension<Site>,
 ) -> impl IntoResponse {
     let result = database
@@ -1164,7 +1081,7 @@ pub async fn get_client_authorization(
     )
 )]
 pub async fn approve_client(
-    State(database): State<crate::instance::Database>,
+    State(database): State<Database>,
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
@@ -1191,7 +1108,7 @@ pub async fn approve_client(
     )
 )]
 pub async fn exchange_client_code(
-    State(database): State<crate::instance::Database>,
+    State(database): State<Database>,
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
@@ -1223,7 +1140,7 @@ pub async fn exchange_client_code(
     )
 )]
 pub async fn get_account(
-    State(database): State<crate::instance::Database>,
+    State(database): State<Database>,
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
@@ -1254,7 +1171,7 @@ pub async fn get_account(
     )
 )]
 pub async fn change_password(
-    State(database): State<crate::instance::Database>,
+    State(database): State<Database>,
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
@@ -1285,7 +1202,7 @@ pub async fn change_password(
     )
 )]
 pub async fn change_email(
-    State(database): State<crate::instance::Database>,
+    State(database): State<Database>,
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
@@ -1314,7 +1231,7 @@ pub async fn change_email(
     )
 )]
 pub async fn list_accounts(
-    State(database): State<crate::instance::Database>,
+    State(database): State<Database>,
     axum::Extension(site): axum::Extension<Site>,
     headers: HeaderMap,
     body: axum::body::Bytes,
@@ -1350,7 +1267,7 @@ pub async fn list_accounts(
     )
 )]
 pub async fn make_reset_link(
-    State(database): State<crate::instance::Database>,
+    State(database): State<Database>,
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
@@ -1380,7 +1297,7 @@ pub async fn make_reset_link(
     )
 )]
 pub async fn cancel_reset_link(
-    State(database): State<crate::instance::Database>,
+    State(database): State<Database>,
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
@@ -1411,7 +1328,7 @@ pub async fn cancel_reset_link(
     )
 )]
 pub async fn preview_reset(
-    State(database): State<crate::instance::Database>,
+    State(database): State<Database>,
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
@@ -1441,7 +1358,7 @@ pub async fn preview_reset(
     )
 )]
 pub async fn reset_password(
-    State(database): State<crate::instance::Database>,
+    State(database): State<Database>,
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> impl IntoResponse {

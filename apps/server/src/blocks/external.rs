@@ -1,17 +1,13 @@
 //! The external apps saved in one workspace, and the ordered changes to them.
 //! `migrations/010_blocks.sql` explains how a list and its position agree.
+use crate::layouts::Layout;
+use crate::platform::{
+    Failure, Instance, Role, WorkspaceContext, digest, valid_name, valid_operation,
+};
 use serde::{Deserialize, Deserializer, Serialize, de::Error};
 use serde_json::{Value, json};
 use url::Url;
 use utoipa::ToSchema;
-
-use crate::{
-    accounts::digest,
-    instance::Instance,
-    layouts::Layout,
-    sessions::Failure,
-    workspaces::{Role, WorkspaceContext, valid_name, valid_operation},
-};
 
 /// The colour of a block's tile.
 #[derive(Clone, Copy, Serialize, Deserialize, ToSchema)]

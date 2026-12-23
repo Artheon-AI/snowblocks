@@ -1,13 +1,7 @@
 //! Hand over a workspace, leave it or delete it, see `migrations/021_handing_over.sql`.
+use crate::platform::{Failure, Instance, Role, WorkspaceContext, digest, valid_operation};
 use serde::Deserialize;
 use utoipa::ToSchema;
-
-use crate::{
-    accounts::digest,
-    instance::Instance,
-    sessions::Failure,
-    workspaces::{Role, WorkspaceContext, valid_operation},
-};
 
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]

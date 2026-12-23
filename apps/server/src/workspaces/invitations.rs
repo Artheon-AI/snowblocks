@@ -12,17 +12,17 @@
 //!   helps an honest holder and tells a guesser nothing. A link that was sent to the wrong
 //!   person stops naming the workspace when it is revoked.
 //! - Anything else, or a link of another instance: that there is no such invitation.
+use crate::accounts::{valid_email, valid_password, valid_username};
+use crate::hashing::KNOWN;
+use crate::limits::{self, NAMES_FOR_AN_INVITATION};
+use crate::platform::{
+    AccountContext, Database, Failure, Instance, Role, WorkspaceContext, digest, is_secret,
+    secret as draw, valid_operation,
+};
+use crate::sessions::{self};
+use crate::workspaces::Workspace;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
-
-use crate::{
-    accounts::{digest, secret as draw, valid_email, valid_password, valid_username},
-    hashing::KNOWN,
-    instance::{Database, Instance},
-    limits::{self, NAMES_FOR_AN_INVITATION},
-    sessions::{self, AccountContext, Failure},
-    workspaces::{Role, Workspace, WorkspaceContext, valid_operation},
-};
 
 /// The most invitations of one workspace that can be open at once. More than a small
 /// business needs, and few enough to look through.
@@ -156,14 +156,6 @@ pub(crate) async fn list(
             .map(invitation)
             .collect::<Result<_, _>>()?,
     })
-}
-
-/// Thirty-two hexadecimal digits, as `accounts::secret` writes them.
-pub(crate) fn is_secret(value: &str) -> bool {
-    value.len() == 32
-        && value
-            .bytes()
-            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 #[derive(Deserialize, ToSchema)]

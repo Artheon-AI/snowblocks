@@ -1,13 +1,7 @@
 //! Who belongs to one workspace, and which of them the Owner and Admins manage.
+use crate::platform::{Failure, Instance, Role, WorkspaceContext, digest};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
-
-use crate::{
-    accounts::digest,
-    instance::Instance,
-    sessions::Failure,
-    workspaces::{Role, WorkspaceContext},
-};
 
 /// Someone else had a hand in the password of a member. Those who answer for the workspace
 /// see that for a month, because it could have let another person in.

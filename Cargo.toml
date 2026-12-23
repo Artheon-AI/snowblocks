@@ -74,6 +74,8 @@ await_holding_refcell_ref = "warn"
 dbg_macro = "warn"
 expect_used = "warn"
 let_underscore_future = "warn"
+# A module with parts is `name.rs` beside a folder `name`, never `name/mod.rs`.
+mod_module_files = "warn"
 panic = "warn"
 print_stderr = "warn"
 print_stdout = "warn"

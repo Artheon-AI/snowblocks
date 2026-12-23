@@ -12,7 +12,7 @@ What a block has to do so that everyone sees the same and no business sees anoth
 
 ## Read
 
-Read the whole list with its position, then ask for the changes after that. [live.ts](../apps/web/src/components/station/live.ts) does both for any list that has a position, and [blocks.rs](../apps/server/src/blocks.rs) answers. Do not poll, and do not read the list again after an ordinary edit.
+Read the whole list with its position, then ask for the changes after that. [live.ts](../apps/web/src/components/station/live.ts) does both for any list that has a position, and [changes.rs](../apps/server/src/blocks/changes.rs) answers. Do not poll, and do not read the list again after an ordinary edit.
 
 - A changed record is told whole, never as a difference, so telling it twice does no harm.
 - `announce` wakes whoever waits. It carries no data. The reader who wakes is checked like any other.

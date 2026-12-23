@@ -22,7 +22,7 @@ Read the whole list with its position, then ask for the changes after that. [liv
 
 [queue.ts](../apps/web/src/sync/queue.ts) sends the changes to one record one after another, repeats a lost one under the same operation ID and keeps a refused one for the person. A new kind of record gives it `Rules`: whether an edit still fits what is saved, and what a refusal means. Blocks and rails are the two examples, in [work-queue.ts](../apps/web/src/sync/work-queue.ts) and [layout.ts](../apps/web/src/sync/layout.ts).
 
-On the server, `begin_change` checks access, locks the workspace, recognises a repeated operation and gives out the position. `record_change` writes it. Both run in the transaction that changes the record.
+On the server, a change [takes a turn](#write-through-a-turn). Blocks and rails still do that in the database functions `begin_change` and `record_change`, which take the same lock and follow the same steps.
 
 Decide for each kind of record:
 
@@ -34,6 +34,33 @@ Decide for each kind of record:
 | What if it was removed meanwhile? | The typed text stays, to copy | The act has nothing left to do |
 
 A page never drops what someone typed without telling them, and never overwrites a value they have not seen.
+
+### Write through a turn
+
+[turn.rs](../apps/server/src/platform/turn.rs) locks the workspace, checks the session and the role under that lock, recognises a repeated operation and gives out the position. The feature adds only its own rules and statements. [ADR 5](adr/0005-database-access-and-writes.md) says why it works this way.
+
+```rust
+let operation = Operation { id: &operation_id, request: &request, seen: &seen, version };
+let mut turn = match Turn::take_for(db, &workspace, token, Role::manages, &operation).await? {
+    Taken::New(turn) => turn,
+    // Saved before. Answer with what the history says about it.
+    Taken::Repeated(recorded) => return repeated(db, recorded).await,
+};
+let saved = sqlx::query!("...", turn.workspace, turn.next).fetch_optional(turn.db()).await?;
+let block = decide(saved, &request)?; // The rules, as a plain function without a database.
+// ... write it through turn.db() ...
+let recorded = turn.record(&operation, Change::Block(&block)).await?;
+```
+
+- A change that is not in the history, such as one to the team, uses `Turn::take` and ends with `commit`. [members.rs](../apps/server/src/workspaces/members.rs) is the example to copy.
+- Take the turn with the `Database`, and hold no other connection then. While it is open, hash no password and call no other service. Everyone who changes this workspace waits.
+- Returning early takes everything back. A refusal that has to save something commits first and then refuses.
+- `?` on a database error answers that the outcome is unknown, and the client repeats the operation. Ask for a conflict you expect with `ON CONFLICT DO NOTHING RETURNING`, and refuse when no row comes back.
+- Look for an ID from a request with `id()`. One that cannot be read then finds nothing, like one that does not exist.
+- Use `clock_timestamp()` for the time. `now()` is when the turn began to wait.
+- After `workspaces`, sessions and memberships, lock your own rows, always in the same order.
+
+SQLx checks each query when the server is compiled, against data saved in `apps/server/.sqlx`. After a change to a query or a migration run `just prepare-queries` and commit that folder. It starts a PostgreSQL of its own. Until then the compiler says that there is no cached data for the query. If branches conflict there, take either side and run it again. In a query with an outer join, say for each column whether it can be empty, as in `AS "name?"` or `AS "id!"`.
 
 ## Recover
 
@@ -64,6 +91,12 @@ Such records stay on the server:
 How a page of such records hears of changes is not built. Decide it with the first block that needs it, and measure it there.
 
 ## Prove it
+
+```sh
+just test-database
+```
+
+It races turns against a real PostgreSQL: many writers repeat operations and get cut off while people lose their role or their session. Nothing may be saved twice or after access ended, and the list has to match its position. Add the writes of a new block to [race.rs](../apps/server/src/database_tests/race.rs), and what it refuses beside [turn.rs](../apps/server/src/database_tests/turn.rs).
 
 ```sh
 just test-shared-data

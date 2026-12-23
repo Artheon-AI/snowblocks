@@ -32,8 +32,8 @@ use crate::accounts::{
     self, KNOWN, NAMES_FOR_AN_INVITATION, valid_email, valid_password, valid_username,
 };
 use crate::platform::{
-    AccountContext, Database, Failure, Instance, Role, Turn, WorkspaceContext, Write, digest, id,
-    is_secret, valid_operation,
+    AccountContext, Database, Failure, Role, Turn, WorkspaceContext, Write, digest, id, is_secret,
+    valid_operation,
 };
 
 /// The most invitations of one workspace that can be open at once. More than a small
@@ -436,18 +436,9 @@ pub(crate) async fn revoke(
     turn.commit().await
 }
 
-/// A connection of the old driver, which counts attempts until that moves too. Hold no other
-/// one then.
-async fn counting(db: &Database) -> Result<Instance, Failure> {
-    db.acquire().await.ok_or(Failure::Unavailable)
-}
-
 /// Count a secret that belongs to nothing, and say how that ends.
 async fn unknown(db: &Database) -> Failure {
-    match counting(db).await {
-        Ok(instance) => accounts::guessed(&instance, Failure::InvitationUnknown).await,
-        Err(failure) => failure,
-    }
+    accounts::guessed(db, Failure::InvitationUnknown).await
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -679,7 +670,6 @@ pub(crate) struct JoinWithInvitation {
 
 /// What a sign-up leaves: the session for the browser and the workspace to open.
 pub(crate) struct Welcome {
-    pub(crate) instance: Instance,
     pub(crate) token: String,
     pub(crate) joined: Joined,
 }
@@ -725,10 +715,7 @@ pub(crate) async fn join(
         return Err(Failure::InvalidPassword);
     }
     let place = KNOWN.enter()?;
-    let instance = counting(db).await?;
-    let attempt = accounts::reserve(&instance, NAMES_FOR_AN_INVITATION, &found.id).await?;
-    // Someone else can use the connection while this one works on the password.
-    drop(instance);
+    let attempt = accounts::reserve(db, NAMES_FOR_AN_INVITATION, &found.id).await?;
     let password_hash = match place.hash(input.password.clone()).await {
         Ok(hash) => hash,
         // Nobody looked at the names.
@@ -767,13 +754,8 @@ pub(crate) async fn join(
     let form = Some(digest(&input.form));
     let joined = held.spend(&mut write, newcomer, form).await?;
     write.commit().await?;
-    let instance = counting(db).await?;
-    attempt.forget(&instance).await?;
-    Ok(Welcome {
-        instance,
-        token,
-        joined,
-    })
+    attempt.forget(db).await?;
+    Ok(Welcome { token, joined })
 }
 
 /// The answer to a sign-up can get lost after it was saved, and the person sends the form
@@ -801,27 +783,19 @@ async fn repeated(
     .await?
     .ok_or(Failure::InvitationUsed)?;
     let place = KNOWN.enter()?;
-    let instance = counting(db).await?;
-    let attempt = accounts::reserve(&instance, NAMES_FOR_AN_INVITATION, &made.id).await?;
-    drop(instance);
+    let attempt = accounts::reserve(db, NAMES_FOR_AN_INVITATION, &made.id).await?;
     let hash = made.password_hash;
     let checked = place.matches(Some(hash.clone()), input.password).await;
     drop(place);
-    drop(attempt.settle(db, checked, Failure::InvitationUsed).await?);
-    let mut connection = db.pool()?.acquire().await?;
-    let token = accounts::begin(&mut connection, made.account, &hash, current, device).await?;
-    drop(connection);
+    attempt.settle(db, checked, Failure::InvitationUsed).await?;
+    let token = accounts::begin(db.pool()?, made.account, &hash, current, device).await?;
     let actor = AccountContext {
         instance_id: input.instance_id,
         account_id: made.account.to_string(),
     };
     let secret = input.secret;
     let joined = accept(db, &AcceptInvitation { actor, secret }, &token).await?;
-    Ok(Welcome {
-        instance: counting(db).await?,
-        token,
-        joined,
-    })
+    Ok(Welcome { token, joined })
 }
 
 #[cfg(test)]

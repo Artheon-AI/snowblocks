@@ -517,12 +517,9 @@ async fn join_with_invitation(
         let (instance, input) = request(database.id(), &headers, &body)?;
         let current = session_token(instance, &headers);
         let device = device(&headers);
-        let Welcome {
-            instance,
-            token,
-            joined,
-        } = invitations::join(&database, input, current, &device).await?;
-        let mut response = issued(&instance, &token);
+        let Welcome { token, joined } =
+            invitations::join(&database, input, current, &device).await?;
+        let mut response = issued(instance, &token);
         *response.status_mut() = StatusCode::OK;
         let (head, _) = response.into_parts();
         Ok::<_, Failure>((head.headers, Json(joined)))

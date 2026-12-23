@@ -1,9 +1,524 @@
-//! What protects an account when several things happen to it at once.
+//! What protects an account when several things happen to it at once, and what a refusal
+//! leaves behind.
+//!
+//! After a change to `accounts/turn.rs`, `limits.rs` or `clients.rs`, take each protection away
+//! once and watch its test fail.
+use std::pin::Pin;
+use std::time::{Duration, Instant};
+
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+use tokio::sync::Notify;
+use tokio::task::JoinSet;
+use tokio::time::sleep;
 use uuid::Uuid;
 
 use super::connect;
-use crate::accounts::{begin, create_account};
-use crate::platform::{Failure, Write, secret};
+use crate::accounts::{
+    AccountTurn, KNOWN, PASSWORDS_OF_A_PERSON, approve, begin, change, change_email,
+    create_account, exchange, make_link, reserve, reset, revoke, sign_in,
+};
+use crate::platform::{AccountContext, Database, Failure, Write, digest, secret};
+
+const OLD: &str = "the first synthetic passphrase";
+const NEW: &str = "the second synthetic passphrase";
+const OTHER: &str = "another synthetic passphrase";
+const DEVICE: &str = "Test";
+
+/// Someone with an account and the password `OLD`, signed in once.
+struct Person {
+    account: Uuid,
+    username: String,
+    actor: Value,
+    token: String,
+}
+
+fn read<T: DeserializeOwned>(value: Value) -> T {
+    serde_json::from_value(value).unwrap()
+}
+
+fn field(answer: impl Serialize, name: &str) -> String {
+    let answer = serde_json::to_value(answer).unwrap();
+    answer[name].as_str().unwrap().to_owned()
+}
+
+impl Person {
+    async fn start(db: &Database) -> Self {
+        let username = secret().unwrap();
+        let hash = KNOWN.enter().ok().unwrap().hash(OLD.into()).await.unwrap();
+        let mut write = Write::begin(db).await.unwrap();
+        let email = format!("{username}@example.test");
+        let account = create_account(write.db(), &username, &email, &hash)
+            .await
+            .unwrap();
+        let token = begin(write.db(), account, &hash, None, DEVICE)
+            .await
+            .unwrap();
+        write.commit().await.unwrap();
+        Self {
+            account,
+            username,
+            actor: json!({ "instance_id": db.id(), "account_id": account.to_string() }),
+            token,
+        }
+    }
+
+    fn context(&self) -> AccountContext {
+        read(self.actor.clone())
+    }
+
+    async fn sign_in(&self, db: &Database, password: &str) -> Result<String, Failure> {
+        let request = read(json!({
+            "instance_id": db.id(), "username": self.username, "password": password,
+        }));
+        sign_in(db, request, None, DEVICE).await
+    }
+
+    /// Change the password from `OLD` in a form of its own.
+    async fn change(&self, db: &Database, token: &str, password: &str) -> Result<(), Failure> {
+        let request = read(json!({
+            "actor": self.actor, "current": OLD, "password": password,
+            "form": secret().unwrap(),
+        }));
+        change(db, request, token).await
+    }
+
+    /// A link that sets their password, from an instance administrator.
+    async fn link(&self, db: &Database) -> String {
+        let administrator = Self::start(db).await;
+        sqlx::query!(
+            "UPDATE accounts SET instance_admin = true WHERE id = $1",
+            administrator.account
+        )
+        .execute(db.pool().unwrap())
+        .await
+        .unwrap();
+        let link = secret().unwrap();
+        let request = read(json!({
+            "actor": administrator.actor, "password": OLD, "account_id": self.account.to_string(),
+            "secret": link,
+        }));
+        assert!(make_link(db, request, &administrator.token).await.is_ok());
+        link
+    }
+
+    /// The code of a desktop app that waits with `verifier` on port 49321.
+    async fn approve(&self, db: &Database, verifier: &str) -> String {
+        let challenge = digest(verifier)
+            .iter()
+            .fold(String::new(), |text, byte| format!("{text}{byte:02x}"));
+        let request = read(json!({ "actor": self.actor, "challenge": challenge, "port": 49321 }));
+        field(
+            approve(db, request, &self.token).await.ok().unwrap(),
+            "code",
+        )
+    }
+
+    /// The digests of all their sessions.
+    async fn sessions(&self, db: &Database) -> Vec<Vec<u8>> {
+        sqlx::query_scalar!(
+            "SELECT token_hash FROM sessions WHERE account_id = $1",
+            self.account
+        )
+        .fetch_all(db.pool().unwrap())
+        .await
+        .unwrap()
+    }
+
+    /// `password` is the only one that signs in.
+    async fn has_only(&self, db: &Database, password: &str) {
+        for one in [OLD, NEW, OTHER] {
+            let signed_in = self.sign_in(db, one).await;
+            if one == password {
+                signed_in.unwrap();
+            } else {
+                assert_eq!(signed_in, Err(Failure::InvalidCredentials), "{one}");
+            }
+        }
+    }
+}
+
+async fn use_link(db: &Database, link: &str, password: &str) -> Result<(), Failure> {
+    let request = read(json!({
+        "instance_id": db.id(), "secret": link, "form": secret().unwrap(), "password": password,
+    }));
+    reset(db, request).await
+}
+
+/// Exchange a code for a session. Gives its token.
+async fn connect_app(
+    db: &Database,
+    code: &str,
+    verifier: &str,
+    port: u16,
+) -> Result<String, Failure> {
+    let request = read(json!({
+        "instance_id": db.id(), "code": code, "verifier": verifier, "port": port,
+    }));
+    let session = exchange(db, request, DEVICE).await?;
+    Ok(field(session, "token"))
+}
+
+/// Wait until so many statements wait for this turn, one behind the other. Asking also keeps
+/// PostgreSQL from ending the turn.
+async fn until_waiting(held: &mut AccountTurn, count: i64) {
+    let started = Instant::now();
+    loop {
+        let waiting = sqlx::query_scalar!(
+            r#"SELECT count(DISTINCT a.pid) AS "count!" FROM pg_locks a
+            WHERE NOT a.granted AND (pg_backend_pid() = ANY (pg_blocking_pids(a.pid))
+                OR EXISTS (SELECT FROM unnest(pg_blocking_pids(a.pid)) other
+                    WHERE pg_backend_pid() = ANY (pg_blocking_pids(other))))"#
+        )
+        .fetch_one(held.db())
+        .await
+        .unwrap();
+        if waiting == count {
+            return;
+        }
+        assert!(
+            started.elapsed() < Duration::from_secs(3),
+            "{waiting} wait and not {count}"
+        );
+        sleep(Duration::from_millis(5)).await;
+    }
+}
+
+/// Both are past every check when the account becomes free, and `first` gets it first.
+fn in_order<A, B>(
+    db: &Database,
+    person: &Person,
+    first: impl Future<Output = A>,
+    second: impl Future<Output = B>,
+) -> Pin<Box<impl Future<Output = (A, B)>>> {
+    Box::pin(async move {
+        let (mut held, _) = AccountTurn::take(db, &person.context(), &person.token)
+            .await
+            .unwrap();
+        let (next, over) = (Notify::new(), Notify::new());
+        // Whoever does not have to wait is judged by what they did.
+        let until = async |held: &mut AccountTurn, count| {
+            tokio::select! {
+                () = until_waiting(held, count) => {}
+                () = over.notified() => {}
+            }
+        };
+        let conduct = async {
+            until(&mut held, 1).await;
+            next.notify_one();
+            until(&mut held, 2).await;
+            held.commit().await.unwrap();
+        };
+        let first = async {
+            let answer = first.await;
+            over.notify_one();
+            answer
+        };
+        let second = async {
+            next.notified().await;
+            let answer = second.await;
+            over.notify_one();
+            answer
+        };
+        let (first, second, ()) = tokio::join!(first, second, conduct);
+        (first, second)
+    })
+}
+
+/// Otherwise someone who intercepts a code could go on until they guess the rest.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_wrong_proof_uses_up_the_code() {
+    let db = connect().await;
+    let person = Person::start(&db).await;
+    let (right, wrong) = ("ab".repeat(32), "cd".repeat(32));
+    for (verifier, port) in [(&wrong, 49321), (&right, 49322)] {
+        let code = person.approve(&db, &right).await;
+        let refused = connect_app(&db, &code, verifier, port).await;
+        assert_eq!(refused, Err(Failure::Forbidden));
+        let spent = connect_app(&db, &code, &right, 49321).await;
+        assert_eq!(spent, Err(Failure::Forbidden));
+        assert_eq!(person.sessions(&db).await, [digest(&person.token)]);
+    }
+}
+
+/// Two people have the code and its proof then, so neither keeps the session.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_code_that_is_used_twice_ends_its_session() {
+    let db = connect().await;
+    let person = Person::start(&db).await;
+    let verifier = "ab".repeat(32);
+    let code = person.approve(&db, &verifier).await;
+    let connecting = || connect_app(&db, &code, &verifier, 49321);
+    let (first, second) = in_order(&db, &person, connecting(), connecting()).await;
+    assert!(first.is_ok());
+    assert_eq!(second, Err(Failure::Forbidden));
+    assert_eq!(person.sessions(&db).await, [digest(&person.token)]);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn attempts_at_the_same_moment_share_one_limit() {
+    // Each like a server of its own, so that many ask PostgreSQL at once.
+    let servers = [
+        connect().await,
+        connect().await,
+        connect().await,
+        connect().await,
+    ];
+    for _ in 0..5 {
+        // Not sign-ins, because many of them slow down those of the other tests.
+        let name = secret().unwrap();
+        let mut attempts = JoinSet::new();
+        for i in 0..40 {
+            let (db, name) = (servers[i % 4].clone(), name.clone());
+            attempts.spawn(async move {
+                let attempt = reserve(&db, PASSWORDS_OF_A_PERSON, &name).await;
+                attempt.map(drop)
+            });
+        }
+        let answers = attempts.join_all().await;
+        let refused = answers.iter().filter(|a| **a == Err(Failure::RateLimited));
+        assert_eq!(refused.count(), 34);
+        assert_eq!(answers.iter().filter(|a| a.is_ok()).count(), 6);
+        // A server that starts later knows of them.
+        let later = reserve(&connect().await, PASSWORDS_OF_A_PERSON, &name).await;
+        assert_eq!(later.err(), Some(Failure::RateLimited));
+    }
+}
+
+/// In two tabs of one browser, or in two browsers.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn of_two_password_changes_one_counts() {
+    let db = connect().await;
+    for (elsewhere, refusal) in [
+        (false, Failure::WrongPassword),
+        (true, Failure::Unauthorized),
+    ] {
+        let person = Person::start(&db).await;
+        let other = if elsewhere {
+            person.sign_in(&db, OLD).await.unwrap()
+        } else {
+            person.token.clone()
+        };
+        let (first, second) = in_order(
+            &db,
+            &person,
+            person.change(&db, &person.token, NEW),
+            person.change(&db, &other, OTHER),
+        )
+        .await;
+        assert_eq!((first, second), (Ok(()), Err(refusal)));
+        assert_eq!(person.sessions(&db).await, [digest(&person.token)]);
+        person.has_only(&db, NEW).await;
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_change_that_meets_a_reset_leaves_one_password() {
+    let db = connect().await;
+    // The change ends the link.
+    let person = Person::start(&db).await;
+    let link = person.link(&db).await;
+    let answers = in_order(
+        &db,
+        &person,
+        person.change(&db, &person.token, NEW),
+        use_link(&db, &link, OTHER),
+    )
+    .await;
+    assert_eq!(answers, (Ok(()), Err(Failure::ResetReplaced)));
+    assert_eq!(person.sessions(&db).await, [digest(&person.token)]);
+    person.has_only(&db, NEW).await;
+
+    // The reset ends the session that asked for the change.
+    let person = Person::start(&db).await;
+    let link = person.link(&db).await;
+    let answers = in_order(
+        &db,
+        &person,
+        use_link(&db, &link, OTHER),
+        person.change(&db, &person.token, NEW),
+    )
+    .await;
+    assert_eq!(answers, (Ok(()), Err(Failure::Unauthorized)));
+    assert_eq!(person.sessions(&db).await, Vec::<Vec<u8>>::new());
+    person.has_only(&db, OTHER).await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_link_sets_one_password() {
+    let db = connect().await;
+    let person = Person::start(&db).await;
+    let link = person.link(&db).await;
+    let answers = in_order(
+        &db,
+        &person,
+        use_link(&db, &link, NEW),
+        use_link(&db, &link, OTHER),
+    )
+    .await;
+    assert_eq!(answers, (Ok(()), Err(Failure::ResetUsed)));
+    person.has_only(&db, NEW).await;
+}
+
+/// The old password was right a moment ago, and a new session may be under way with it.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn no_session_from_the_old_password_outlives_a_change() {
+    let db = connect().await;
+    let verifier = "ab".repeat(32);
+    for app in [false, true] {
+        for change_first in [true, false] {
+            let person = Person::start(&db).await;
+            let code = person.approve(&db, &verifier).await;
+            let entering = async {
+                if app {
+                    connect_app(&db, &code, &verifier, 49321).await
+                } else {
+                    person.sign_in(&db, OLD).await
+                }
+            };
+            let changing = person.change(&db, &person.token, NEW);
+            let (changed, entered) = if change_first {
+                in_order(&db, &person, changing, entering).await
+            } else {
+                let (entered, changed) = in_order(&db, &person, entering, changing).await;
+                (changed, entered)
+            };
+            assert_eq!(changed, Ok(()));
+            assert_eq!(
+                entered.err(),
+                change_first.then_some(if app {
+                    Failure::Forbidden
+                } else {
+                    Failure::AccessChanged
+                })
+            );
+            assert_eq!(person.sessions(&db).await, [digest(&person.token)]);
+        }
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_session_that_ends_during_the_wait_changes_nothing() {
+    let db = connect().await;
+    let person = Person::start(&db).await;
+    let other = person.sign_in(&db, OLD).await.unwrap();
+    let id = sqlx::query_scalar!(
+        "SELECT id FROM sessions WHERE token_hash = $1",
+        digest(&other)
+    )
+    .fetch_one(db.pool().unwrap())
+    .await
+    .unwrap();
+    let (mut held, _) = AccountTurn::take(&db, &person.context(), &person.token)
+        .await
+        .unwrap();
+    let (changed, ()) = tokio::join!(person.change(&db, &other, NEW), async {
+        until_waiting(&mut held, 1).await;
+        let request = read(json!({ "actor": person.actor, "session_id": id.to_string() }));
+        assert_eq!(revoke(&db, &request, &person.token).await, Ok(false));
+        held.commit().await.unwrap();
+    });
+    assert_eq!(changed, Err(Failure::Unauthorized));
+    person.has_only(&db, OLD).await;
+}
+
+/// Checking takes long on purpose. A few people would use up every connection.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn nobody_holds_a_connection_while_a_password_is_checked() {
+    let (db, side) = tokio::join!(connect(), connect());
+    // As slow as a hundred ordinary ones. No password belongs to it.
+    let slow = "$argon2id$v=19$m=19456,t=100,p=1$c3ludGhldGljIHNhbHQ\
+        $AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+    for signing_in in [true, false] {
+        let person = Person::start(&side).await;
+        sqlx::query!(
+            "UPDATE accounts SET password_hash = $2 WHERE id = $1",
+            person.account,
+            slow
+        )
+        .execute(side.pool().unwrap())
+        .await
+        .unwrap();
+        let checking = async {
+            if signing_in {
+                person.sign_in(&db, OLD).await.map(drop)
+            } else {
+                person.change(&db, &person.token, NEW).await
+            }
+        };
+        let watching = async {
+            // Counted for the account, which is the last thing before the password.
+            let counted = async || {
+                sqlx::query_scalar!(
+                    r#"SELECT EXISTS (SELECT FROM attempts WHERE subject = $1) AS "counted!""#,
+                    digest(&person.account.to_string()),
+                )
+                .fetch_one(side.pool().unwrap())
+                .await
+                .unwrap()
+            };
+            while !counted().await {
+                sleep(Duration::from_millis(1)).await;
+            }
+            // It takes a moment until a connection is back.
+            sleep(Duration::from_millis(50)).await;
+            let pool = db.pool().unwrap();
+            pool.size() as usize - pool.num_idle()
+        };
+        tokio::pin!(checking);
+        let in_use = tokio::select! {
+            in_use = watching => in_use,
+            answer = &mut checking => panic!("It was checked too fast: {answer:?}"),
+        };
+        assert_eq!(in_use, 0);
+        let refusal = if signing_in {
+            Failure::InvalidCredentials
+        } else {
+            Failure::WrongPassword
+        };
+        assert_eq!(checking.await, Err(refusal));
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn an_address_belongs_to_one_account() {
+    let db = connect().await;
+    let (person, other) = (Person::start(&db).await, Person::start(&db).await);
+    let change = async |email: &str| {
+        let request = read(json!({ "actor": person.actor, "password": OLD, "email": email }));
+        change_email(&db, request, &person.token).await
+    };
+    let taken = format!("{}@EXAMPLE.test", other.username.to_uppercase());
+    assert_eq!(change(&taken).await, Err(Failure::EmailTaken));
+    let free = format!("new.{}@example.test", person.username);
+    // Again after a lost reply.
+    for _ in 0..2 {
+        assert_eq!(change(&free).await, Ok(()));
+    }
+    let left = sqlx::query!(
+        r#"SELECT email, (SELECT count(*) FROM account_events WHERE account_id = $1) AS "events!",
+            (SELECT count(*) FROM attempts WHERE subject = $2) AS "counted!"
+        FROM accounts WHERE id = $1"#,
+        person.account,
+        digest(&person.account.to_string()),
+    )
+    .fetch_one(db.pool().unwrap())
+    .await
+    .unwrap();
+    // Only asking for the taken one still counts.
+    assert_eq!((left.email, left.events, left.counted), (free, 1, 1));
+}
 
 /// Whoever joins gets an account, a session and a membership together, or none of them.
 #[tokio::test]

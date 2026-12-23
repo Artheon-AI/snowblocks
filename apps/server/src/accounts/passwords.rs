@@ -1,71 +1,25 @@
-//! Change a password or an address and reset a forgotten password. `docs/adr/0004-accounts-and-sign-in.md` says
-//! why, and `migrations/023_links_by_hand.sql` and `024_either_name.sql` do what has to happen together.
+//! Change a password or an address and reset a forgotten password.
+//! `docs/adr/0004-accounts-and-sign-in.md` says why. Each change holds the account and looks
+//! again at what it relies on, see `turn.rs`. Passwords are checked and hashed before that.
 use serde::{Deserialize, Serialize};
+use sqlx::PgExecutor;
 use utoipa::ToSchema;
+use uuid::Uuid;
 
 use super::credentials::{valid_email, valid_password};
 use super::hashing::KNOWN;
 use super::limits::{self, ADDRESSES_OF_A_PERSON, PASSWORDS_OF_A_PERSON, PASSWORDS_WITH_A_LINK};
-use crate::platform::{AccountContext, Database, Failure, Instance, digest, is_secret};
+use super::turn::{AccountTurn, Person, person};
+use crate::platform::{AccountContext, Database, Failure, digest, id, is_secret};
 
-/// Someone who is signed in, and the password their session was checked against.
-struct Person {
-    username: String,
-    password_hash: String,
-    instance_admin: bool,
-}
-
-async fn person(
-    instance: &Instance,
-    actor: &AccountContext,
-    token: &str,
-) -> Result<Person, Failure> {
-    let row = instance
-        .db()
-        .query_opt(
-            "SELECT a.username, a.password_hash, a.instance_admin
-             FROM active_session($1,$2,$3) actor JOIN accounts a ON a.id = actor.account_id",
-            &[&digest(token), &actor.instance_id, &actor.account_id],
-        )
-        .await
-        .map_err(|_| Failure::Unavailable)?
-        .ok_or(Failure::Unauthorized)?;
-    Ok(Person {
-        username: row.get(0),
-        password_hash: row.get(1),
-        instance_admin: row.get(2),
-    })
-}
-
-/// Whoever sits at an open session has to know the password as well. Gives the connection to
-/// others meanwhile.
-async fn confirm(
-    database: &Database,
-    instance: Instance,
-    actor: &AccountContext,
-    person: &Person,
-    password: String,
-) -> Result<Instance, Failure> {
+/// Whoever sits at an open session has to know the password as well.
+async fn confirm(db: &Database, person: &Person, password: String) -> Result<(), Failure> {
     let place = KNOWN.enter()?;
-    let attempt = limits::reserve(&instance, PASSWORDS_OF_A_PERSON, &actor.account_id).await?;
-    drop(instance);
+    let attempt = limits::reserve(db, PASSWORDS_OF_A_PERSON, &person.id.to_string()).await?;
     let hash = Some(person.password_hash.clone());
     let checked = place.matches(hash, password).await;
-    attempt
-        .settle(database, checked, Failure::WrongPassword)
-        .await
-}
-
-fn outcome(state: &str) -> Result<(), Failure> {
-    Err(match state {
-        "ok" => return Ok(()),
-        "unauthorized" => Failure::Unauthorized,
-        "forbidden" => Failure::Forbidden,
-        "changed" => Failure::AccessChanged,
-        "reused" => Failure::OperationReused,
-        "taken" => Failure::EmailTaken,
-        _ => Failure::Unavailable,
-    })
+    drop(place);
+    attempt.settle(db, checked, Failure::WrongPassword).await
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -82,58 +36,51 @@ pub(crate) struct ChangePassword {
 /// Every other session of the account ends. A request that is repeated after its answer got
 /// lost hears that it happened, for as long as its password is the one in place.
 pub(crate) async fn change(
-    database: &Database,
-    instance: Instance,
+    db: &Database,
     input: ChangePassword,
     token: &str,
 ) -> Result<(), Failure> {
     let actor = &input.actor;
-    let person = person(&instance, actor, token).await?;
+    let seen = person(db, actor, token).await?;
     if !is_secret(&input.form) {
         return Err(Failure::InvalidRequest);
     }
     let form = digest(&input.form);
-    let repeated: bool = instance
-        .db()
-        .query_one(
-            "SELECT changed_with($1::text::uuid, $2)",
-            &[&actor.account_id, &form],
-        )
-        .await
-        .map_err(|_| Failure::Unavailable)?
-        .get(0);
-    if repeated {
+    if changed_with(db.pool()?, seen.id, &form).await? {
         return Ok(());
     }
-    if !valid_password(&input.password, &person.username) {
+    if !valid_password(&input.password, &seen.username) {
         return Err(Failure::InvalidPassword);
     }
-    let instance = confirm(database, instance, actor, &person, input.current).await?;
+    confirm(db, &seen, input.current).await?;
     let place = KNOWN.enter()?;
-    drop(instance);
     let hash = place.hash(input.password).await?;
     drop(place);
-    let instance = database.acquire().await.ok_or(Failure::Unavailable)?;
-    let row = instance
-        .db()
-        .query_one(
-            "SELECT change_password($1,$2,$3,$4,$5,$6)",
-            &[
-                &digest(token),
-                &actor.instance_id,
-                &actor.account_id,
-                &person.password_hash,
-                &form,
-                &hash,
-            ],
-        )
-        .await
-        .map_err(|_| Failure::Unavailable)?;
-    match row.get(0) {
-        // What they entered is not the current one any more.
-        "changed" => Err(Failure::WrongPassword),
-        state => outcome(state),
+
+    let (mut turn, now) = AccountTurn::take(db, actor, token).await?;
+    if changed_with(turn.db(), now.id, &form).await? {
+        // The same request was sent twice, and the other one was faster.
+        return Ok(());
     }
+    if now.password_hash != seen.password_hash {
+        // What they entered is not the current one any more.
+        return Err(Failure::WrongPassword);
+    }
+    turn.set_password(&hash, Happened::PasswordChanged, None, Some(&form))
+        .await?;
+    turn.commit().await
+}
+
+/// Whether the password in place is the one that this form set.
+async fn changed_with(
+    db: impl PgExecutor<'_>,
+    account: Uuid,
+    form: &[u8],
+) -> Result<bool, Failure> {
+    let same = sqlx::query_scalar!(r#"SELECT changed_with($1, $2) AS "same!""#, account, form)
+        .fetch_one(db)
+        .await?;
+    Ok(same)
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -148,41 +95,59 @@ pub(crate) struct ChangeEmail {
 /// The new address signs in from now on, and the one before does not. Repeating it changes
 /// nothing more.
 pub(crate) async fn change_email(
-    database: &Database,
-    instance: Instance,
+    db: &Database,
     input: ChangeEmail,
     token: &str,
 ) -> Result<(), Failure> {
-    let actor = &input.actor;
-    let person = person(&instance, actor, token).await?;
+    let seen = person(db, &input.actor, token).await?;
     if !valid_email(&input.email) {
         return Err(Failure::InvalidEmail);
     }
-    let instance = confirm(database, instance, actor, &person, input.password).await?;
-    let attempt = limits::reserve(&instance, ADDRESSES_OF_A_PERSON, &actor.account_id).await?;
-    let row = instance
-        .db()
-        .query_one(
-            "SELECT change_email($1,$2,$3,$4,$5)",
-            &[
-                &digest(token),
-                &actor.instance_id,
-                &actor.account_id,
-                &person.password_hash,
-                &input.email,
-            ],
-        )
-        .await
-        .map_err(|_| Failure::Unavailable)?;
-    let state: &str = row.get(0);
-    if state != "taken" {
-        attempt.forget(&instance).await?;
+    confirm(db, &seen, input.password).await?;
+    let attempt = limits::reserve(db, ADDRESSES_OF_A_PERSON, &seen.id.to_string()).await?;
+    let changed = set_email(db, &input.actor, token, &seen, &input.email).await;
+    // Only asking for a taken address counts. An unknown outcome may have been one.
+    if !matches!(changed, Err(Failure::EmailTaken | Failure::Unavailable)) {
+        attempt.forget(db).await?;
     }
-    match state {
+    changed
+}
+
+/// No session ends, because the password stays.
+async fn set_email(
+    db: &Database,
+    actor: &AccountContext,
+    token: &str,
+    seen: &Person,
+    email: &str,
+) -> Result<(), Failure> {
+    let (mut turn, now) = AccountTurn::take(db, actor, token).await?;
+    if now.password_hash != seen.password_hash {
         // What they entered is not the current one any more.
-        "changed" => Err(Failure::WrongPassword),
-        state => outcome(state),
+        return Err(Failure::WrongPassword);
     }
+    if now.email == email {
+        // They have that address. It is a retry after a lost reply.
+        return Ok(());
+    }
+    let changed = sqlx::query!(
+        "UPDATE accounts SET email = $2 WHERE id = $1",
+        now.id,
+        email
+    )
+    .execute(turn.db())
+    .await;
+    // An update cannot ask for this conflict, so here an error of the database is a refusal.
+    // Nothing more can happen in this turn then.
+    if let Err(sqlx::Error::Database(error)) = &changed
+        && error.constraint() == Some("account_email")
+    {
+        return Err(Failure::EmailTaken);
+    }
+    changed?;
+    turn.note(now.id, Happened::EmailChanged, None, None)
+        .await?;
+    turn.commit().await
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -211,48 +176,43 @@ fn refusal(state: &str) -> Failure {
 /// A link as it is now. With the digest of the form that used it, if it was used.
 struct Found {
     state: String,
-    preview: ResetPreview,
+    username: String,
+    expires_at: String,
     form: Option<Vec<u8>>,
 }
 
-async fn find(instance: &Instance, intended: &str, secret: &str) -> Result<Found, Failure> {
-    if intended != instance.id || !is_secret(secret) {
-        return Err(limits::guessed(instance, Failure::ResetUnknown).await);
-    }
-    let row = instance
-        .db()
-        .query_opt(
-            "SELECT reset_state(r), a.username,
-                    to_char(r.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'),
-                    r.form_hash
-             FROM password_resets r JOIN accounts a ON a.id = r.account_id
-             WHERE r.secret_hash = $1",
-            &[&digest(secret)],
+async fn find(db: &Database, intended: &str, secret: &str) -> Result<Found, Failure> {
+    let found = if Some(intended) == db.id() && is_secret(secret) {
+        sqlx::query_as!(
+            Found,
+            r#"SELECT reset_state(r) AS "state!", a.username,
+                to_char(r.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+                    AS "expires_at!",
+                r.form_hash AS form
+            FROM password_resets r JOIN accounts a ON a.id = r.account_id
+            WHERE r.secret_hash = $1"#,
+            digest(secret),
         )
-        .await
-        .map_err(|_| Failure::Unavailable)?;
-    match row {
-        Some(row) => Ok(Found {
-            state: row.get(0),
-            preview: ResetPreview {
-                username: row.get(1),
-                expires_at: row.get(2),
-            },
-            form: row.get(3),
-        }),
-        None => Err(limits::guessed(instance, Failure::ResetUnknown).await),
+        .fetch_optional(db.pool()?)
+        .await?
+    } else {
+        None
+    };
+    match found {
+        Some(found) => Ok(found),
+        None => Err(limits::guessed(db, Failure::ResetUnknown).await),
     }
 }
 
 /// Say whose password a link sets. That changes nothing, however often anyone asks, because
 /// mail programs and scanners open links too.
-pub(crate) async fn preview(
-    instance: &Instance,
-    input: OpenReset,
-) -> Result<ResetPreview, Failure> {
-    let found = find(instance, &input.instance_id, &input.secret).await?;
+pub(crate) async fn preview(db: &Database, input: &OpenReset) -> Result<ResetPreview, Failure> {
+    let found = find(db, &input.instance_id, &input.secret).await?;
     if found.state == "open" {
-        Ok(found.preview)
+        Ok(ResetPreview {
+            username: found.username,
+            expires_at: found.expires_at,
+        })
     } else {
         Err(refusal(&found.state))
     }
@@ -270,52 +230,67 @@ pub(crate) struct ResetPassword {
 }
 
 /// Set a new password with a link. Every session of the account ends, and none begins.
-pub(crate) async fn reset(
-    database: &Database,
-    instance: Instance,
-    input: ResetPassword,
-) -> Result<(), Failure> {
+pub(crate) async fn reset(db: &Database, input: ResetPassword) -> Result<(), Failure> {
     // Avoid password work until there is a link that works, as in `setup::claim`.
-    let found = find(&instance, &input.instance_id, &input.secret).await?;
+    let found = find(db, &input.instance_id, &input.secret).await?;
     if !is_secret(&input.form) {
         return Err(Failure::InvalidRequest);
     }
     let form = digest(&input.form);
-    match &*found.state {
-        "open" => {}
-        "used" if found.form.as_ref() == Some(&form) => return Ok(()),
-        state => return Err(refusal(state)),
+    if used_by(&found.state, found.form.as_deref(), &form)? {
+        return Ok(());
     }
-    if !valid_password(&input.password, &found.preview.username) {
+    if !valid_password(&input.password, &found.username) {
         return Err(Failure::InvalidPassword);
     }
     let place = KNOWN.enter()?;
-    let attempt = limits::reserve(&instance, PASSWORDS_WITH_A_LINK, &input.secret).await?;
-    // Someone else can use the connection while this one works on the password.
-    drop(instance);
+    let attempt = limits::reserve(db, PASSWORDS_WITH_A_LINK, &input.secret).await?;
     let hash = place.hash(input.password).await;
     drop(place);
-    let instance = attempt
-        .settle(database, Ok(true), Failure::Unavailable)
-        .await?;
+    // It is no guess, so it only counts while it works.
+    attempt.forget(db).await?;
     let hash = hash?;
-    let row = instance
-        .db()
-        .query_one(
-            "SELECT reset_password($1,$2,$3)",
-            &[&digest(&input.secret), &form, &hash],
-        )
-        .await
-        .map_err(|_| Failure::Unavailable)?;
-    match row.get(0) {
-        "ok" => Ok(()),
+
+    let mut turn = AccountTurn::for_link(db, &input.secret).await?;
+    let link = sqlx::query!(
+        r#"SELECT id, made_by, form_hash, reset_state(r) AS "state!"
+        FROM password_resets r WHERE secret_hash = $1 FOR UPDATE"#,
+        digest(&input.secret),
+    )
+    .fetch_optional(turn.db())
+    .await?
+    .ok_or(Failure::ResetUnknown)?;
+    if used_by(&link.state, link.form_hash.as_deref(), &form)? {
+        // The same form was sent twice, and the other one was faster.
+        return Ok(());
+    }
+    // Before the password, which ends every link that is still open.
+    sqlx::query!(
+        "UPDATE password_resets SET ended = 'used', ended_at = clock_timestamp(), form_hash = $2
+        WHERE id = $1",
+        link.id,
+        form,
+    )
+    .execute(turn.db())
+    .await?;
+    turn.set_password(&hash, Happened::PasswordReset, Some(link.made_by), None)
+        .await?;
+    turn.commit().await
+}
+
+/// Whether this very form used the link before. Refuses a link that does not work any more.
+fn used_by(state: &str, used: Option<&[u8]>, form: &[u8]) -> Result<bool, Failure> {
+    match state {
+        "open" => Ok(false),
+        "used" if used == Some(form) => Ok(true),
         state => Err(refusal(state)),
     }
 }
 
 /// What happened to the ways into an account.
-#[derive(Clone, Copy, Serialize, ToSchema)]
+#[derive(Clone, Copy, Debug, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
 pub(crate) enum Happened {
     PasswordChanged,
     /// With a link. `by` is the administrator who made it.
@@ -325,20 +300,6 @@ pub(crate) enum Happened {
     EmailChanged,
     LinkMade,
     LinkCancelled,
-}
-
-impl Happened {
-    fn read(what: &str) -> Result<Self, Failure> {
-        Ok(match what {
-            "password_changed" => Self::PasswordChanged,
-            "password_reset" => Self::PasswordReset,
-            "password_recovered" => Self::PasswordRecovered,
-            "email_changed" => Self::EmailChanged,
-            "link_made" => Self::LinkMade,
-            "link_cancelled" => Self::LinkCancelled,
-            _ => return Err(Failure::Unavailable),
-        })
-    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -363,43 +324,41 @@ pub(crate) struct AccountDetails {
 
 /// What the person who is signed in can see about their own account.
 pub(crate) async fn details(
-    instance: &Instance,
+    db: &Database,
     actor: &AccountContext,
     token: &str,
 ) -> Result<AccountDetails, Failure> {
-    let rows = instance
-        .db()
-        .query(
-            "SELECT v.what, maker.username,
-                    to_char(v.at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'),
-                    v.times, a.email
-             FROM active_session($1,$2,$3) actor JOIN accounts a ON a.id = actor.account_id
-             LEFT JOIN LATERAL (SELECT o.what, o.by, max(o.at) AS at, max(o.id) AS last,
-                    count(*) AS times, row_number() OVER (ORDER BY max(o.id) DESC) AS place
-                FROM account_events o WHERE o.account_id = a.id
-                GROUP BY o.what, o.by, (o.at AT TIME ZONE 'UTC')::date) v
-                ON v.place <= 10 OR v.at > now() - interval '30 days'
-             LEFT JOIN accounts maker ON maker.id = v.by
-             ORDER BY v.last DESC",
-            &[&digest(token), &actor.instance_id, &actor.account_id],
-        )
-        .await
-        .map_err(|_| Failure::Unavailable)?;
-    let first = rows.first().ok_or(Failure::Unauthorized)?;
+    let rows = sqlx::query!(
+        r#"SELECT a.email AS "email!", v.what AS "what?: Happened", maker.username AS "by?",
+            to_char(v.at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "at?",
+            v.times AS "times?"
+        FROM active_session($1,$2,$3) actor JOIN accounts a ON a.id = actor.account_id
+        LEFT JOIN LATERAL (SELECT o.what, o.by, max(o.at) AS at, max(o.id) AS last,
+                count(*) AS times, row_number() OVER (ORDER BY max(o.id) DESC) AS place
+            FROM account_events o WHERE o.account_id = a.id
+            GROUP BY o.what, o.by, (o.at AT TIME ZONE 'UTC')::date) v
+            ON v.place <= 10 OR v.at > now() - interval '30 days'
+        LEFT JOIN accounts maker ON maker.id = v.by
+        ORDER BY v.last DESC"#,
+        digest(token),
+        actor.instance_id,
+        actor.account_id,
+    )
+    .fetch_all(db.pool()?)
+    .await?;
+    let email = rows.first().ok_or(Failure::Unauthorized)?.email.clone();
+    // One row without an event is an account to which nothing happened.
+    let events = rows.into_iter().filter_map(|row| {
+        Some(AccountEvent {
+            what: row.what?,
+            by: row.by,
+            at: row.at?,
+            times: row.times?,
+        })
+    });
     Ok(AccountDetails {
-        email: first.get(4),
-        events: rows
-            .iter()
-            .filter_map(|row| {
-                let what = row.get::<_, Option<&str>>(0)?;
-                Some(Happened::read(what).map(|what| AccountEvent {
-                    what,
-                    by: row.get(1),
-                    at: row.get(2),
-                    times: row.get(3),
-                }))
-            })
-            .collect::<Result<_, _>>()?,
+        email,
+        events: events.collect(),
     })
 }
 
@@ -424,46 +383,39 @@ pub(crate) struct Accounts {
 }
 
 pub(crate) async fn list(
-    instance: &Instance,
+    db: &Database,
     actor: &AccountContext,
     token: &str,
     reset_address: String,
 ) -> Result<Accounts, Failure> {
-    if !person(instance, actor, token).await?.instance_admin {
+    if !person(db, actor, token).await?.instance_admin {
         return Err(Failure::Forbidden);
     }
-    let rows = instance
-        .db()
-        .query(
-            "SELECT a.id::text, a.username, a.instance_admin,
-                    to_char(r.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'),
-                    r.id::text
-             FROM active_session($1,$2,$3) actor
-             JOIN accounts own ON own.id = actor.account_id AND own.instance_admin
-             CROSS JOIN accounts a
-             LEFT JOIN password_resets r ON r.account_id = a.id
-                AND reset_state(r) = 'open'
-             ORDER BY lower(a.username)",
-            &[&digest(token), &actor.instance_id, &actor.account_id],
-        )
-        .await
-        .map_err(|_| Failure::Unavailable)?;
+    let accounts = sqlx::query_as!(
+        Account,
+        r#"SELECT a.id::text AS "id!", a.username AS "username!",
+            a.instance_admin AS "instance_admin!",
+            to_char(r.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+                AS "link_until?",
+            r.id::text AS "link_id?"
+        FROM active_session($1,$2,$3) actor
+        JOIN accounts own ON own.id = actor.account_id AND own.instance_admin
+        CROSS JOIN accounts a
+        LEFT JOIN password_resets r ON r.account_id = a.id AND reset_state(r) = 'open'
+        ORDER BY lower(a.username)"#,
+        digest(token),
+        actor.instance_id,
+        actor.account_id,
+    )
+    .fetch_all(db.pool()?)
+    .await?;
     // Whoever asks has an account too, so without any the session ended in between.
-    if rows.is_empty() {
+    if accounts.is_empty() {
         return Err(Failure::Unauthorized);
     }
     Ok(Accounts {
         reset_address,
-        accounts: rows
-            .iter()
-            .map(|row| Account {
-                id: row.get(0),
-                username: row.get(1),
-                instance_admin: row.get(2),
-                link_until: row.get(3),
-                link_id: row.get(4),
-            })
-            .collect(),
+        accounts,
     })
 }
 
@@ -493,60 +445,99 @@ pub(crate) struct MadeReset {
     link_id: String,
 }
 
-/// Make a link with a secret and the hash that the administrator's password was checked
-/// against, or cancel the one there is.
-async fn manage(
-    instance: &Instance,
+/// Hold the account of an instance administrator and then the one they do something about.
+/// Administrators do that neither to each other nor to themselves, so no two of them wait for
+/// each other. `checked` is the hash that their password was right for, if they entered it.
+async fn hold_target(
+    db: &Database,
     actor: &AccountContext,
     token: &str,
     target: &str,
-    making: Option<(&str, &str)>,
-) -> Result<Option<String>, Failure> {
-    let row = instance
-        .db()
-        .query_one(
-            "SELECT outcome, link::text FROM manage_reset($1,$2,$3,$4,$5,$6)",
-            &[
-                &digest(token),
-                &actor.instance_id,
-                &actor.account_id,
-                &target,
-                &making.map(|(secret, _)| digest(secret)),
-                &making.map(|(_, seen_hash)| seen_hash),
-            ],
-        )
-        .await
-        .map_err(|_| Failure::Unavailable)?;
-    outcome(row.get(0)).map(|()| row.get(1))
+    checked: Option<&str>,
+) -> Result<(AccountTurn, Uuid), Failure> {
+    let (mut turn, now) = AccountTurn::take(db, actor, token).await?;
+    if !now.instance_admin {
+        return Err(Failure::Forbidden);
+    }
+    if checked.is_some_and(|hash| hash != now.password_hash) {
+        return Err(Failure::AccessChanged);
+    }
+    let target = sqlx::query_scalar!(
+        "SELECT id FROM accounts WHERE id = $1 AND NOT instance_admin FOR NO KEY UPDATE",
+        id(target),
+    )
+    .fetch_optional(turn.db())
+    .await?
+    .ok_or(Failure::Forbidden)?;
+    Ok((turn, target))
 }
 
 pub(crate) async fn make_link(
-    database: &Database,
-    instance: Instance,
+    db: &Database,
     input: MakeReset,
     token: &str,
 ) -> Result<MadeReset, Failure> {
-    let person = person(&instance, &input.actor, token).await?;
-    if !person.instance_admin {
+    let seen = person(db, &input.actor, token).await?;
+    if !seen.instance_admin {
         return Err(Failure::Forbidden);
     }
     if !is_secret(&input.secret) {
         return Err(Failure::InvalidRequest);
     }
-    let (actor, target) = (&input.actor, &input.account_id);
-    let instance = confirm(database, instance, actor, &person, input.password).await?;
-    let making = Some((&*input.secret, &*person.password_hash));
-    let link_id = manage(&instance, actor, token, target, making)
-        .await?
-        .ok_or(Failure::Unavailable)?;
-    Ok(MadeReset { link_id })
+    confirm(db, &seen, input.password).await?;
+
+    let checked = Some(&*seen.password_hash);
+    let (mut turn, target) =
+        hold_target(db, &input.actor, token, &input.account_id, checked).await?;
+    let administrator = turn.account;
+    let secret = digest(&input.secret);
+    // A retry after a lost reply finds the link it made, whatever became of it since.
+    let made = sqlx::query!(
+        r#"SELECT id, account_id, made_by, reset_state(r) AS "state!"
+        FROM password_resets r WHERE secret_hash = $1"#,
+        secret,
+    )
+    .fetch_optional(turn.db())
+    .await?;
+    if let Some(made) = made {
+        return if made.account_id != target || made.made_by != administrator {
+            Err(Failure::OperationReused)
+        } else if made.state == "open" {
+            Ok(MadeReset {
+                link_id: made.id.to_string(),
+            })
+        } else {
+            Err(Failure::AccessChanged)
+        };
+    }
+    turn.end_link(target, "replaced").await?;
+    let link = sqlx::query_scalar!(
+        "INSERT INTO password_resets (account_id, made_by, secret_hash, expires_at)
+        VALUES ($1, $2, $3, clock_timestamp() + interval '1 day') RETURNING id",
+        target,
+        administrator,
+        secret,
+    )
+    .fetch_one(turn.db())
+    .await?;
+    turn.note(target, Happened::LinkMade, Some(administrator), None)
+        .await?;
+    turn.commit().await?;
+    Ok(MadeReset {
+        link_id: link.to_string(),
+    })
 }
 
 pub(crate) async fn cancel_link(
-    instance: &Instance,
-    input: CancelReset,
+    db: &Database,
+    input: &CancelReset,
     token: &str,
 ) -> Result<(), Failure> {
-    manage(instance, &input.actor, token, &input.account_id, None).await?;
-    Ok(())
+    let (mut turn, target) = hold_target(db, &input.actor, token, &input.account_id, None).await?;
+    if turn.end_link(target, "cancelled").await? {
+        let administrator = turn.account;
+        turn.note(target, Happened::LinkCancelled, Some(administrator), None)
+            .await?;
+    }
+    turn.commit().await
 }

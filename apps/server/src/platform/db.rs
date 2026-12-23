@@ -47,6 +47,21 @@ struct Pool {
     turns: Arc<Semaphore>,
 }
 
+impl Pool {
+    async fn open(socket: &Path) -> Option<Self> {
+        let (client, id) = initialize(socket).await?;
+        let mut first = Some(client);
+        Some(Self {
+            socket: socket.to_owned(),
+            checked: checked_pool(socket, &id, CONNECTIONS),
+            lines: std::array::from_fn(|_| Arc::new(Semaphore::new(WRITERS))),
+            id,
+            slots: std::array::from_fn(|_| Arc::new(Mutex::new(first.take()))),
+            turns: Arc::new(Semaphore::new(CONNECTIONS.into())),
+        })
+    }
+}
+
 pub(crate) struct Instance {
     db: OwnedMappedMutexGuard<Option<Client>, Client>,
     pub(crate) id: String,
@@ -78,17 +93,7 @@ impl Database {
         let database = Self::default();
         let state = database.clone();
         tokio::spawn(async move {
-            let pool = initialize(&socket).await.map(|(client, id)| {
-                let mut first = Some(client);
-                Pool {
-                    socket: socket.clone(),
-                    checked: checked_pool(&socket, &id, CONNECTIONS),
-                    lines: std::array::from_fn(|_| Arc::new(Semaphore::new(WRITERS))),
-                    id,
-                    slots: std::array::from_fn(|_| Arc::new(Mutex::new(first.take()))),
-                    turns: Arc::new(Semaphore::new(CONNECTIONS.into())),
-                }
-            });
+            let pool = Pool::open(&socket).await;
             // A listener keeps its connection for good, so it has one that nobody else counts on.
             let announcements = pool.as_ref().map(|pool| checked_pool(&socket, &pool.id, 1));
             let _ = state.pool.set(pool);
@@ -159,8 +164,13 @@ impl Database {
     }
 }
 
-pub(crate) async fn operator(socket: Option<&Path>) -> Option<Client> {
-    Some(initialize(socket?).await?.0)
+/// For a command on the host. It listens to nothing and does no chores.
+pub(crate) async fn operator(socket: Option<&Path>) -> Option<Database> {
+    let pool = Pool::open(socket?).await?;
+    Some(Database {
+        pool: Arc::new(OnceLock::from(Some(pool))),
+        ..Database::default()
+    })
 }
 
 async fn initialize(socket: &Path) -> Option<(Client, String)> {

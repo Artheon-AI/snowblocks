@@ -22,6 +22,13 @@ pub(crate) use hashing::KNOWN;
 pub(crate) use limits::{NAMES_FOR_AN_INVITATION, guessed, reserve};
 pub(crate) use sessions::begin;
 pub(crate) use turn::create_account;
+#[cfg(test)]
+pub(crate) use {
+    clients::{approve, exchange},
+    limits::PASSWORDS_OF_A_PERSON,
+    passwords::{change, change_email, make_link, reset},
+    sessions::{revoke, sign_in},
+};
 
 // For whoever does something that only their own account decides.
 pub(crate) use turn::{AccountTurn, person};

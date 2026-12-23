@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM client_grants g USING sessions s\n        WHERE g.code_hash = $1 AND s.id = g.session_id AND s.expires_at > clock_timestamp()\n        RETURNING g.expires_at > clock_timestamp() AND g.challenge = $2 AND g.port = $3\n            AS \"proven!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "proven!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "ac5edd6ac01236d84b3566f56c69400afd25c557a0efe82e3fbaf9577c26677e"
+}

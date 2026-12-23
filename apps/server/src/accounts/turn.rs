@@ -6,14 +6,12 @@
 use sqlx::PgConnection;
 use uuid::Uuid;
 
+use super::passwords::Happened;
 use crate::platform::{AccountContext, Database, Failure, Write, digest};
 
 /// What decides about someone who is signed in, at one moment.
-#[expect(
-    dead_code,
-    reason = "a change of the password is the first to look at them"
-)]
 pub(crate) struct Person {
+    pub(crate) id: Uuid,
     pub(crate) username: String,
     pub(crate) email: String,
     pub(crate) password_hash: String,
@@ -28,7 +26,7 @@ pub(crate) async fn person(
 ) -> Result<Person, Failure> {
     sqlx::query_as!(
         Person,
-        "SELECT a.username, a.email, a.password_hash, a.instance_admin
+        "SELECT a.id, a.username, a.email, a.password_hash, a.instance_admin
         FROM active_session($1,$2,$3) actor JOIN accounts a ON a.id = actor.account_id",
         digest(token),
         actor.instance_id,
@@ -45,7 +43,6 @@ pub(crate) struct AccountTurn {
     write: Write,
     pub(crate) account: Uuid,
     /// The session that asked. Nobody has one who uses a link or the host.
-    #[expect(dead_code, reason = "a change of the password keeps it")]
     session: Option<Uuid>,
 }
 
@@ -57,9 +54,9 @@ impl AccountTurn {
         token: &str,
     ) -> Result<(Self, Person), Failure> {
         let mut write = Write::begin(db).await?;
-        let waited = sqlx::query!(
+        let session = sqlx::query_scalar!(
             r#"WITH actor AS MATERIALIZED (SELECT * FROM active_session($1,$2,$3))
-            SELECT a.id AS account, (SELECT id FROM actor) AS "session!" FROM accounts a
+            SELECT (SELECT id FROM actor) AS "session!" FROM accounts a
             WHERE a.id = (SELECT account_id FROM actor) FOR NO KEY UPDATE"#,
             digest(token),
             actor.instance_id,
@@ -72,20 +69,125 @@ impl AccountTurn {
         // wait. It holds on to the session, so that does not end before this.
         let person = sqlx::query_as!(
             Person,
-            "SELECT a.username, a.email, a.password_hash, a.instance_admin
+            "SELECT a.id, a.username, a.email, a.password_hash, a.instance_admin
             FROM sessions s JOIN accounts a ON a.id = s.account_id
             WHERE s.id = $1 AND s.expires_at > clock_timestamp() FOR SHARE OF s",
-            waited.session,
+            session,
         )
         .fetch_optional(write.db())
         .await?
         .ok_or(Failure::Unauthorized)?;
         let turn = Self {
             write,
-            account: waited.account,
-            session: Some(waited.session),
+            account: person.id,
+            session: Some(session),
         };
         Ok((turn, person))
+    }
+
+    /// For whoever has a link that sets the password. Read the link after this, because it can
+    /// end while this waits.
+    pub(super) async fn for_link(db: &Database, secret: &str) -> Result<Self, Failure> {
+        let mut write = Write::begin(db).await?;
+        let account = sqlx::query_scalar!(
+            "SELECT a.id FROM accounts a WHERE a.id = (
+                SELECT r.account_id FROM password_resets r WHERE r.secret_hash = $1)
+            FOR NO KEY UPDATE",
+            digest(secret),
+        )
+        .fetch_optional(write.db())
+        .await?
+        .ok_or(Failure::ResetUnknown)?;
+        Ok(Self {
+            write,
+            account,
+            session: None,
+        })
+    }
+
+    /// For the operator of the host, who needs no session. Only for an instance administrator.
+    pub(super) async fn for_operator(db: &Database, username: &str) -> Result<Self, Failure> {
+        let mut write = Write::begin(db).await?;
+        let account = sqlx::query_scalar!(
+            "SELECT id FROM accounts
+            WHERE lower(username) = lower($1) AND instance_admin FOR NO KEY UPDATE",
+            username,
+        )
+        .fetch_optional(write.db())
+        .await?
+        .ok_or(Failure::Forbidden)?;
+        Ok(Self {
+            write,
+            account,
+            session: None,
+        })
+    }
+
+    /// The one way in which a password changes. Whatever else could get someone in ends with
+    /// the old one: every session but the one that asked, the approval of a desktop app that
+    /// it gave and nobody used, and an open link. `form` is the digest of the form that did it.
+    pub(super) async fn set_password(
+        &mut self,
+        hash: &str,
+        what: Happened,
+        by: Option<Uuid>,
+        form: Option<&[u8]>,
+    ) -> Result<(), Failure> {
+        let (account, kept) = (self.account, self.session);
+        sqlx::query!(
+            "UPDATE accounts SET password_hash = $2 WHERE id = $1",
+            account,
+            hash,
+        )
+        .execute(self.db())
+        .await?;
+        sqlx::query!(
+            "DELETE FROM sessions WHERE account_id = $1 AND id IS DISTINCT FROM $2",
+            account,
+            kept,
+        )
+        .execute(self.db())
+        .await?;
+        sqlx::query!("DELETE FROM client_grants WHERE session_id = $1", kept)
+            .execute(self.db())
+            .await?;
+        self.end_link(account, "replaced").await?;
+        self.note(account, what, by, form).await
+    }
+
+    /// End the open link of an account that this holds. Says whether there was one.
+    pub(super) async fn end_link(&mut self, account: Uuid, how: &str) -> Result<bool, Failure> {
+        let ended = sqlx::query!(
+            "UPDATE password_resets SET ended = $2, ended_at = clock_timestamp()
+            WHERE account_id = $1 AND ended IS NULL",
+            account,
+            how,
+        )
+        .execute(self.db())
+        .await?;
+        Ok(ended.rows_affected() > 0)
+    }
+
+    /// Write down what happened to the ways into an account, for the person it belongs to.
+    /// `by` is the instance administrator who had a hand in it.
+    pub(super) async fn note(
+        &mut self,
+        account: Uuid,
+        what: Happened,
+        by: Option<Uuid>,
+        form: Option<&[u8]>,
+    ) -> Result<(), Failure> {
+        sqlx::query!(
+            "INSERT INTO account_events (account_id, what, by, form_hash)
+            VALUES ($1, $2, $3, $4)",
+            account,
+            what as Happened,
+            by,
+            form,
+        )
+        .execute(self.db())
+        .await?;
+        Ok(())
     }
 
     /// The only connection that a change may use.

@@ -1,0 +1,68 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT a.email AS \"email!\", v.what AS \"what?: Happened\", maker.username AS \"by?\",\n            to_char(v.at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS \"at?\",\n            v.times AS \"times?\"\n        FROM active_session($1,$2,$3) actor JOIN accounts a ON a.id = actor.account_id\n        LEFT JOIN LATERAL (SELECT o.what, o.by, max(o.at) AS at, max(o.id) AS last,\n                count(*) AS times, row_number() OVER (ORDER BY max(o.id) DESC) AS place\n            FROM account_events o WHERE o.account_id = a.id\n            GROUP BY o.what, o.by, (o.at AT TIME ZONE 'UTC')::date) v\n            ON v.place <= 10 OR v.at > now() - interval '30 days'\n        LEFT JOIN accounts maker ON maker.id = v.by\n        ORDER BY v.last DESC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "email!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "email"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "what?: Happened",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "account_events",
+            "name": "what"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "by?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "username"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "at?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "times?",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "3a605d161a25fecdbdf5ea6eb1f50d386b7f4416aa3c02b7ed7ea40448d08bf7"
+}

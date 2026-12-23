@@ -17,7 +17,7 @@ use super::sessions::{self, Revoke, Session, SignIn};
 use super::setup::{self, Claim, ClaimError, Readiness};
 use crate::origin::Site;
 use crate::platform::{
-    AccountContext, Database, Failure, Instance, json_request, request, session_name, session_token,
+    AccountContext, Database, Failure, json_request, request, session_name, session_token,
 };
 
 /// Anyone may ask these, also from another origin that is allowed to.
@@ -77,17 +77,17 @@ async fn submit(
     if !json_request(headers) {
         return Err(ClaimError::InvalidRequest);
     }
-    let instance = database.acquire().await.ok_or(ClaimError::Unavailable)?;
+    let instance = database.id().ok_or(ClaimError::Unavailable)?;
     let input = serde_json::from_slice(body).map_err(|_| ClaimError::InvalidRequest)?;
-    let (instance, token) = setup::claim(database, instance, input, &device(headers)).await?;
-    Ok(issued(&instance, &token))
+    let token = setup::claim(database, input, &device(headers)).await?;
+    Ok(issued(instance, &token))
 }
 
-pub(crate) fn issued(instance: &Instance, token: &str) -> Response {
+pub(crate) fn issued(instance: &str, token: &str) -> Response {
     // Keep an expired proof for one extra day to explain why access ended.
     let cookie = format!(
         "{}={token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=2678400",
-        session_name(&instance.id)
+        session_name(instance)
     );
     (StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie)]).into_response()
 }
@@ -137,16 +137,12 @@ pub(crate) fn device(headers: &HeaderMap) -> String {
 )]
 async fn get_readiness(State(database): State<Database>, headers: HeaderMap) -> impl IntoResponse {
     let starting = database.starting();
-    let result = match database.acquire().await {
-        Some(instance) => tokio::time::timeout(
-            std::time::Duration::from_secs(2),
-            setup::readiness(&instance, session_token(&instance.id, &headers)),
-        )
+    let token = database.id().and_then(|id| session_token(id, &headers));
+    let asked = setup::readiness(&database, token);
+    let result = tokio::time::timeout(std::time::Duration::from_secs(2), asked)
         .await
         .ok()
-        .and_then(Result::ok),
-        None => None,
-    };
+        .and_then(Result::ok);
     let status = if result.is_some() {
         StatusCode::OK
     } else {
@@ -212,12 +208,11 @@ async fn sign_in(
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
     let result = async {
-        let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let current = session_token(&instance.id, &headers);
+        let (instance, input) = request(database.id(), &headers, &body)?;
+        let current = session_token(instance, &headers);
         let device = device(&headers);
-        let (instance, token) =
-            sessions::sign_in(&database, instance, input, current, &device).await?;
-        Ok::<_, Failure>(issued(&instance, &token))
+        let token = sessions::sign_in(&database, input, current, &device).await?;
+        Ok::<_, Failure>(issued(instance, &token))
     }
     .await;
     ([(header::CACHE_CONTROL, "no-store")], result)
@@ -242,9 +237,9 @@ async fn list_sessions(
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
     let result = async {
-        let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance.id, &headers).ok_or(Failure::Unauthorized)?;
-        sessions::list(&instance, input, token).await.map(Json)
+        let (instance, input) = request(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
+        sessions::list(&database, &input, token).await.map(Json)
     }
     .await;
     ([(header::CACHE_CONTROL, "no-store")], result)
@@ -269,13 +264,13 @@ async fn revoke_session(
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
     let result = async {
-        let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance.id, &headers).ok_or(Failure::Unauthorized)?;
+        let (instance, input) = request(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
         let mut response = StatusCode::NO_CONTENT.into_response();
-        if sessions::revoke(&instance, input, token).await? {
+        if sessions::revoke(&database, &input, token).await? {
             let cookie = format!(
                 "{}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0",
-                session_name(&instance.id)
+                session_name(instance)
             );
             response.headers_mut().insert(
                 header::SET_COOKIE,
@@ -302,16 +297,15 @@ async fn get_client_authorization(
     State(database): State<Database>,
     axum::Extension(site): axum::Extension<Site>,
 ) -> impl IntoResponse {
-    let result = database
-        .acquire()
-        .await
-        .map(|instance| {
-            Json(ClientAuthorization {
-                instance_id: instance.id.clone(),
-                authorize_url: format!("{}/authorize", site.web),
-            })
-        })
-        .ok_or(Failure::Unavailable);
+    let result = async {
+        // Nobody can sign in while the database does not answer, so say so before they try.
+        drop(database.pool()?.acquire().await?);
+        Ok::<_, Failure>(Json(ClientAuthorization {
+            instance_id: database.id().ok_or(Failure::Unavailable)?.to_owned(),
+            authorize_url: format!("{}/authorize", site.web),
+        }))
+    }
+    .await;
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
@@ -335,9 +329,9 @@ async fn approve_client(
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
     let result = async {
-        let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance.id, &headers).ok_or(Failure::Unauthorized)?;
-        clients::approve(&instance, input, token).await.map(Json)
+        let (instance, input) = request(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
+        clients::approve(&database, input, token).await.map(Json)
     }
     .await;
     ([(header::CACHE_CONTROL, "no-store")], result)
@@ -366,8 +360,8 @@ async fn exchange_client_code(
         if headers.contains_key(header::ORIGIN) || headers.contains_key("sec-fetch-site") {
             return Err(Failure::InvalidRequest);
         }
-        let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        clients::exchange(&instance, input, &device(&headers))
+        let (_, input) = request(database.id(), &headers, &body)?;
+        clients::exchange(&database, input, &device(&headers))
             .await
             .map(Json)
     }
@@ -394,10 +388,10 @@ async fn get_account(
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
     let result = async {
-        let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance.id, &headers).ok_or(Failure::Unauthorized)?;
+        let (instance, input) = request(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
         let input: AccountContext = input;
-        passwords::details(&instance, &input, token).await.map(Json)
+        passwords::details(&database, &input, token).await.map(Json)
     }
     .await;
     ([(header::CACHE_CONTROL, "no-store")], result)
@@ -425,9 +419,9 @@ async fn change_password(
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
     let result = async {
-        let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance.id, &headers).ok_or(Failure::Unauthorized)?;
-        passwords::change(&database, instance, input, token).await?;
+        let (instance, input) = request(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
+        passwords::change(&database, input, token).await?;
         Ok::<_, Failure>(StatusCode::NO_CONTENT)
     }
     .await;
@@ -456,9 +450,9 @@ async fn change_email(
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
     let result = async {
-        let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance.id, &headers).ok_or(Failure::Unauthorized)?;
-        passwords::change_email(&database, instance, input, token).await?;
+        let (instance, input) = request(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
+        passwords::change_email(&database, input, token).await?;
         Ok::<_, Failure>(StatusCode::NO_CONTENT)
     }
     .await;
@@ -486,11 +480,11 @@ async fn list_accounts(
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
     let result = async {
-        let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance.id, &headers).ok_or(Failure::Unauthorized)?;
+        let (instance, input) = request(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
         let input: AccountContext = input;
         let address = format!("{}/reset", site.shared);
-        passwords::list(&instance, &input, token, address)
+        passwords::list(&database, &input, token, address)
             .await
             .map(Json)
     }
@@ -521,9 +515,9 @@ async fn make_reset_link(
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
     let result = async {
-        let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance.id, &headers).ok_or(Failure::Unauthorized)?;
-        passwords::make_link(&database, instance, input, token)
+        let (instance, input) = request(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
+        passwords::make_link(&database, input, token)
             .await
             .map(Json)
     }
@@ -551,9 +545,9 @@ async fn cancel_reset_link(
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
     let result = async {
-        let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance.id, &headers).ok_or(Failure::Unauthorized)?;
-        passwords::cancel_link(&instance, input, token).await?;
+        let (instance, input) = request(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
+        passwords::cancel_link(&database, &input, token).await?;
         Ok::<_, Failure>(StatusCode::NO_CONTENT)
     }
     .await;
@@ -582,8 +576,8 @@ async fn preview_reset(
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
     let result = async {
-        let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        passwords::preview(&instance, input).await.map(Json)
+        let (_, input) = request(database.id(), &headers, &body)?;
+        passwords::preview(&database, &input).await.map(Json)
     }
     .await;
     ([(header::CACHE_CONTROL, "no-store")], result)
@@ -612,8 +606,8 @@ async fn reset_password(
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
     let result = async {
-        let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        passwords::reset(&database, instance, input).await?;
+        let (_, input) = request(database.id(), &headers, &body)?;
+        passwords::reset(&database, input).await?;
         Ok::<_, Failure>(StatusCode::NO_CONTENT)
     }
     .await;

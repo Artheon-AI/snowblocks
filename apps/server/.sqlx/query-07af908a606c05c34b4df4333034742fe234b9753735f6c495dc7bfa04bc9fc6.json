@@ -1,10 +1,21 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT a.username, a.email, a.password_hash, a.instance_admin\n            FROM sessions s JOIN accounts a ON a.id = s.account_id\n            WHERE s.id = $1 AND s.expires_at > clock_timestamp() FOR SHARE OF s",
+  "query": "SELECT a.id, a.username, a.email, a.password_hash, a.instance_admin\n            FROM sessions s JOIN accounts a ON a.id = s.account_id\n            WHERE s.id = $1 AND s.expires_at > clock_timestamp() FOR SHARE OF s",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
         "name": "username",
         "type_info": "Text",
         "origin": {
@@ -15,7 +26,7 @@
         }
       },
       {
-        "ordinal": 1,
+        "ordinal": 2,
         "name": "email",
         "type_info": "Text",
         "origin": {
@@ -26,7 +37,7 @@
         }
       },
       {
-        "ordinal": 2,
+        "ordinal": 3,
         "name": "password_hash",
         "type_info": "Text",
         "origin": {
@@ -37,7 +48,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "instance_admin",
         "type_info": "Bool",
         "origin": {
@@ -57,8 +68,9 @@
       false,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "b351907d898f879f1bda446fcb96e80144df44ecc3ab73f88a6bfa8cc4ff7db4"
+  "hash": "07af908a606c05c34b4df4333034742fe234b9753735f6c495dc7bfa04bc9fc6"
 }

@@ -82,7 +82,7 @@ async fn follow_blocks(
 ) -> impl IntoResponse {
     let result = async {
         let mut waiting = database.live.wait();
-        let (instance, mut input) = request::<_, FollowBlocks>(database.id(), &headers, &body)?;
+        let (instance, mut input) = request::<FollowBlocks>(database.id(), &headers, &body)?;
         let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
         input.workspace = input.workspace.at(&workspace_id)?;
         let mut last = false;

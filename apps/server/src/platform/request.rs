@@ -37,13 +37,12 @@ pub(crate) fn json_request(headers: &HeaderMap) -> bool {
         .is_some_and(|v| v.split(';').next() == Some("application/json"))
 }
 
-/// Read the body. `instance` is what the handler goes on with: `Database::id`, or a connection
-/// of the old driver.
-pub(crate) fn request<I, T: serde::de::DeserializeOwned>(
-    instance: Option<I>,
+/// Read the body, once the database is ready. `instance` is `Database::id`.
+pub(crate) fn request<'a, T: serde::de::DeserializeOwned>(
+    instance: Option<&'a str>,
     headers: &HeaderMap,
     body: &[u8],
-) -> Result<(I, T), Failure> {
+) -> Result<(&'a str, T), Failure> {
     if !json_request(headers) {
         return Err(Failure::InvalidRequest);
     }

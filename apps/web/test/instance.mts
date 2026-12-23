@@ -1832,12 +1832,16 @@ async function recovery(a: Postgres, b: Postgres, browser?: Browser) {
   }
 }
 
+/** The database that is frozen right now. An interrupt has to wake it, or it cannot be stopped. */
+let frozen: number | undefined;
+
 /** A server that is still waiting for its database stops when it is told to. */
 async function stopsWhileStarting(database: Postgres) {
   const [pid] = readFileSync(path.join(database.socket, "data/postmaster.pid"), "utf8").split("\n");
   const port = await freePort();
   // It lets everyone connect and answers nobody.
-  process.kill(Number(pid), "SIGSTOP");
+  frozen = Number(pid);
+  process.kill(frozen, "SIGSTOP");
   const child = spawn(binary, [], {
     env: {
       ...{ PATH: process.env.PATH, SNOWBLOCKS_DATABASE_SOCKET: database.socket },
@@ -1859,6 +1863,7 @@ async function stopsWhileStarting(database: Postgres) {
     assert(performance.now() - started < 3000, "It waited for the database before it stopped");
   } finally {
     process.kill(Number(pid), "SIGCONT");
+    frozen = undefined;
   }
 }
 
@@ -2006,6 +2011,7 @@ async function runJourney(name: string) {
   // without a listener the second one would end the cleanup halfway.
   for (const signal of signals)
     process.on(signal, () => {
+      if (frozen !== undefined) process.kill(frozen, "SIGCONT");
       for (const child of servers) child.kill();
       cleanupDatabases();
       process.exit(1);

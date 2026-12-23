@@ -4,8 +4,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useRef, useState, type ReactNode, type SubmitEvent } from "react";
 
-import { changeSession, SignIn, signOutHere } from "@/features/account/session-settings";
-import { AccountFields, accountFields } from "@/features/instance/claim-form";
 import { heldUp } from "@/components/field";
 import { Losing } from "@/sync/losing";
 import { StatusPanel } from "@/components/status-panel";
@@ -19,6 +17,9 @@ import { acceptsSecureCookies, cookieHelp } from "@/lib/session-cookie";
 import { useWhileShown } from "@/lib/while-shown";
 import { previewKey, refusals, usePreview, type Known } from "./queries";
 import { privateRequest } from "@/lib/api";
+import { accountFields, AccountFields } from "@/features/account/account-fields";
+import { changeSession, signOutHere } from "@/features/account/session";
+import { SignIn } from "@/features/account/sign-in";
 
 type Problem = components["schemas"]["Failure"]["error"];
 type Workspace = components["schemas"]["Workspace"];

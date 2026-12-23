@@ -7,7 +7,6 @@ import { useEffect } from "react";
 import { choice, JoinPage, Leave } from "@/features/join/join";
 import { ResetPage } from "@/features/account/reset-password";
 import { StatusPanel } from "@/components/status-panel";
-import { SignIn } from "@/features/account/session-settings";
 import { AccountSettings } from "@/features/account/account-settings";
 import { ApproveClient, type ClientRequest } from "@/features/instance/approve-client";
 import { OtherConnections } from "@/features/connections/connections";
@@ -22,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { WorkspaceAccess, Unavailable } from "./workspace-gate";
 import { useInstanceStatus } from "@/features/instance/queries";
 import { forgetWork } from "@/sync/work";
+import { SignIn } from "@/features/account/sign-in";
 
 export type InstanceStatusScreenProps = {
   apiBaseUrl: string;

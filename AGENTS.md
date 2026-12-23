@@ -55,6 +55,7 @@ When a correction repeats, add its rule here with a check. Drop a rule once its 
 | The saved queries fit the migrations. | `just check-queries`, also in CI |
 | Nothing is saved after access ended. | `just test-database` |
 | Suites share one build and stay below the PostgreSQL limit of macOS. | `just test-all` |
+| A failure keeps its log, and passing alone does not explain it. | `just test-all` for the log, review for the cause |
 | The desktop app allows exactly the operations it needs. | `apps/desktop/tests/sign_in.rs` |
 | Commits and pull requests carry no generated trailers. | `.claude/settings.json` for one agent program, otherwise review |
 | Tests fail for the right reason. | Review, with [CODING_STANDARDS.md](CODING_STANDARDS.md) |

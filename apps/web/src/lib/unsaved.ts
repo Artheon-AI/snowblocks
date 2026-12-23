@@ -1,7 +1,7 @@
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useSyncExternalStore } from "react";
 
-import type { Work, workKey } from "@/components/station/pending";
+import { worksIn, type Work } from "@/components/station/pending";
 
 /** How many changes are not known to be saved, by membership. */
 export type Unfinished = Record<string, number>;
@@ -18,13 +18,9 @@ export function useUnfinished(caches: QueryClient[]) {
       JSON.stringify(
         caches.map((cache) =>
           Object.fromEntries(
-            cache
-              .getQueriesData<Work>({ queryKey: ["work"] })
-              .flatMap(([key, work]) =>
-                work && count(work)
-                  ? [[(key as unknown as ReturnType<typeof workKey>)[1].membership_id, count(work)]]
-                  : [],
-              ),
+            worksIn(cache).flatMap(([{ membership_id }, work]) =>
+              work && count(work) ? [[membership_id, count(work)]] : [],
+            ),
           ),
         ),
       ),

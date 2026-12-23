@@ -1,6 +1,6 @@
 import { Input } from "@base-ui/react/input";
 import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState, type SubmitEvent } from "react";
 
@@ -9,15 +9,11 @@ import { heldUp } from "@/components/field";
 import { Button } from "@/components/ui/button";
 import { useLosing } from "@/lib/unsaved";
 import { useWhileShown } from "@/lib/while-shown";
+import { privateRequest } from "@/lib/api";
+import { useSessions } from "@/features/account/queries";
 
 type Session = components["schemas"]["Session"];
 type AccountProps = { client: SnowblocksApiClient; changed: () => void };
-
-export const privateRequest = {
-  cache: "no-store",
-  redirect: "error",
-  mode: "same-origin",
-} as const;
 
 // A shared cookie can change in another tab. Never queue a second sign-in
 // or sign-out behind an operation from an earlier account. Another instance has
@@ -180,23 +176,7 @@ export function SessionSettings({
   const lost = useLosing(useQueryClient());
   const [pending, setPending] = useState("");
   const [failed, setFailed] = useState(false);
-  const sessions = useQuery({
-    queryKey: ["sessions", actor],
-    gcTime: 0,
-    networkMode: "always",
-    refetchOnWindowFocus: true,
-    refetchInterval: 30000,
-    queryFn: async ({ signal }) => {
-      const { response, data } = await client.POST("/api/sessions", {
-        ...privateRequest,
-        signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
-        body: actor,
-      });
-      if (response.status === 401 && !signal.aborted) refresh();
-      if (!data) throw new Error("Sessions unavailable");
-      return data;
-    },
-  });
+  const sessions = useSessions(client, actor, refresh);
 
   async function revoke(session: Session) {
     if (pending) return;

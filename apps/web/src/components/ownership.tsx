@@ -1,9 +1,7 @@
 import { Input } from "@base-ui/react/input";
 import { useRef, useState, type ReactNode, type SubmitEvent } from "react";
 
-import { privateRequest } from "@/components/account";
-import { RowButton, useInvitations } from "@/components/invitations";
-import { useTeam } from "@/components/team-settings";
+import { RowButton } from "@/components/invitations";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -24,6 +22,8 @@ import { continueHere } from "@/lib/focus";
 import { managesTeam, roleNames, withArticle } from "@/lib/roles";
 import { useWhileShown } from "@/lib/while-shown";
 import type { Member, TeamProps } from "@/features/team/types";
+import { useInvitations, useTeam } from "@/features/team/queries";
+import { privateRequest } from "@/lib/api";
 
 export type Departing = "leave" | "delete";
 export type Departed = "done" | "refused" | "signed_out" | "unknown";

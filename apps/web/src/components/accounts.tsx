@@ -1,9 +1,7 @@
 import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type SubmitEvent } from "react";
 
-import { privateRequest } from "@/components/account";
-import { ask } from "@/components/account-settings";
 import { CopyLink } from "@/components/copy-link";
 import { LaunchFailure, useLaunch } from "@/components/desktop/outside";
 import { Field, heldUp, Whose } from "@/components/field";
@@ -21,9 +19,10 @@ import { useHandOn } from "@/lib/focus";
 import { drawSecret, linkTo } from "@/lib/invitation";
 import { useOpenForm } from "@/lib/unsaved";
 import { useWhileShown } from "@/lib/while-shown";
+import { ask, privateRequest, type Problem } from "@/lib/api";
+import { accountsKey, useAccounts } from "@/features/account/queries";
 
 type Account = components["schemas"]["Account"];
-type Problem = components["schemas"]["Failure"]["error"] | "unknown";
 type AccountsProps = {
   client: SnowblocksApiClient;
   actor: components["schemas"]["AccountContext"];
@@ -113,27 +112,9 @@ function List({
   const renewed = useRef(false);
   const copyButton = useRef<HTMLButtonElement>(null);
   const cache = useQueryClient();
-  const queryKey = ["accounts", actor];
-  const list = useQuery({
-    queryKey,
-    gcTime: 0,
-    networkMode: "always",
-    refetchOnWindowFocus: true,
-    refetchInterval: 30000,
-    queryFn: async ({ signal }) => {
-      const { response, data } = await client.POST("/api/accounts", {
-        ...privateRequest,
-        signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
-        body: actor,
-      });
-      if (response.status === 401 && !signal.aborted) whileShown(signedOut);
-      if (response.status === 403) {
-        if (!signal.aborted) whileShown(recheck);
-        return null;
-      }
-      if (!data) throw new Error("Accounts unavailable");
-      return data;
-    },
+  const list = useAccounts(client, actor, {
+    signedOut: () => whileShown(signedOut),
+    recheck: () => whileShown(recheck),
   });
   async function cancel(account: Account) {
     if (cancelling) return;
@@ -296,7 +277,7 @@ function List({
               made={async (secret, id) => {
                 setMade(undefined);
                 // The list may not come. It says whether this is still the latest one if it does.
-                cache.setQueryData<typeof data>(queryKey, (old) => {
+                cache.setQueryData<typeof data>(accountsKey(actor), (old) => {
                   const until = new Date(Date.now() + 24 * 3600_000).toISOString();
                   const accounts = old?.accounts.map((one) =>
                     one.account_id === asking.account_id

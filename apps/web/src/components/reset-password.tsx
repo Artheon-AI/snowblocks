@@ -1,9 +1,9 @@
 import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useRef, useState, type SubmitEvent } from "react";
 
-import { privateRequest, SignIn } from "@/components/account";
+import { SignIn } from "@/components/account";
 import { Field, heldUp, passwordHelp, passwordHint, Whose } from "@/components/field";
 import { focusField, Leave, Page } from "@/components/join-invitation";
 import { Losing } from "@/components/losing";
@@ -13,9 +13,10 @@ import { drawSecret, type Invitation } from "@/lib/invitation";
 import { holdReset, useHeldReset } from "@/lib/reset-link";
 import { cookieHelp } from "@/lib/session-cookie";
 import { useWhileShown } from "@/lib/while-shown";
+import { refusals, resetKey, useReset, type Known } from "@/features/account/reset-queries";
+import { privateRequest } from "@/lib/api";
 
 type Problem = components["schemas"]["Failure"]["error"];
-type Known = components["schemas"]["ResetPreview"] | { refused: Problem };
 type ResetProps = {
   client: SnowblocksApiClient;
   instanceId: string;
@@ -23,26 +24,6 @@ type ResetProps = {
   person: string | undefined;
   /** The account on this device may have changed. With a message if a session was issued. */
   changed: (message?: string) => void;
-};
-
-/** Why a link does not work. No reason says whose it was. */
-const refusals: Partial<Record<Problem, { title: string; text: string }>> = {
-  reset_unknown: {
-    title: "This link isn’t valid",
-    text: "Part of it may be missing. Open the whole link again, or ask for a new one.",
-  },
-  reset_used: {
-    title: "This link was already used",
-    text: "Each link works once. If you set a password with it, sign in with that one. If someone else used it, ask for a new link now.",
-  },
-  reset_replaced: {
-    title: "This link no longer works",
-    text: "A newer link was made, this one was cancelled, or the password changed since. Use the latest link, or ask for a new one.",
-  },
-  reset_expired: {
-    title: "This link has expired",
-    text: "Ask for a new one.",
-  },
 };
 const choices = (
   <div className="flex flex-col items-start border-t border-hair pt-3 text-text-2">
@@ -147,25 +128,9 @@ function SetPassword({
   const [failure, setFailure] = useState<Problem | "unknown">();
   /** Drawn once for what is in the form, so that sending the same again is known as that. */
   const form = useRef<string>(undefined);
-  const queryKey = ["reset", id];
-  const preview = useQuery({
-    queryKey,
-    gcTime: 0,
-    networkMode: "always",
-    // While the outcome is open the form stays, because sending it again settles that.
-    refetchOnWindowFocus: failure !== "unknown" && !pending,
-    queryFn: async ({ signal }): Promise<Known> => {
-      const { data, error } = await client.POST("/api/password/link", {
-        ...privateRequest,
-        signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
-        body: { instance_id: instanceId, secret },
-      });
-      if (data) return data;
-      if (error && (refusals[error.error] || error.error === "rate_limited"))
-        return { refused: error.error };
-      throw new Error("Cannot check the link");
-    },
-  });
+  const queryKey = resetKey(id);
+  // While the outcome is open the form stays, because sending it again settles that.
+  const preview = useReset(client, instanceId, { id, secret }, failure !== "unknown" && !pending);
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;

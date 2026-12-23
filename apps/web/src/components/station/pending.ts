@@ -601,15 +601,21 @@ export function workQueue({ work, update, snapshot, send, arrange, reread }: Pag
 }
 
 type Context = components["schemas"]["WorkspaceContext"];
+const works = ["work"] as const;
 /**
  * Where one membership's work is kept. It outlasts the page that shows it, so that
  * an answer finds its edit after the person went to another workspace and back.
  */
-export const workKey = (context: Context) => ["work", context] as const;
+export const workKey = (context: Context) => [...works, context] as const;
 /** Drop the work of every membership that this person no longer has. */
 export function forgetWork(cache: QueryClient, ended: (context: Context) => boolean) {
   cache.removeQueries({
-    queryKey: ["work"],
+    queryKey: works,
     predicate: ({ queryKey }) => ended((queryKey as ReturnType<typeof workKey>)[1]),
   });
 }
+/** The work of every membership that this cache has. */
+export const worksIn = (cache: QueryClient) =>
+  cache
+    .getQueriesData<Work>({ queryKey: works })
+    .map(([key, work]) => [(key as unknown as ReturnType<typeof workKey>)[1], work] as const);

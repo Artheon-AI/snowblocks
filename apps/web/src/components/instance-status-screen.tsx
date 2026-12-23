@@ -1,15 +1,8 @@
-import {
-  getHealth,
-  getReadiness,
-  HealthCheckError,
-  uuid,
-  type SnowblocksApiClient,
-  type Readiness,
-} from "@snowblocks/api-client";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { HealthCheckError, uuid, type SnowblocksApiClient } from "@snowblocks/api-client";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { RefreshCw } from "lucide-react";
-import { useCallback, useEffect, useRef } from "react";
+import { useEffect } from "react";
 
 import { choice, JoinPage, Leave } from "@/components/join-invitation";
 import { ResetPage } from "@/components/reset-password";
@@ -22,13 +15,13 @@ import { Replaced } from "@/components/desktop/replaced";
 import { BrowserSetup, BrowserSignIn } from "@/components/desktop/sign-in";
 import { ClaimForm } from "@/components/claim-form";
 import { onlyThisComputer } from "@/lib/address";
-import { readId, saveId } from "@/lib/browser-id";
 import { useDesktop } from "@/lib/desktop";
 import { forget } from "@/lib/kept";
 import { cookieHelp } from "@/lib/session-cookie";
 import { Button } from "@/components/ui/button";
 import { forgetWork } from "@/components/station/pending";
 import { WorkspaceAccess, Unavailable } from "@/components/workspace-access";
+import { useInstanceStatus } from "@/features/instance/queries";
 
 export type InstanceStatusScreenProps = {
   apiBaseUrl: string;
@@ -81,82 +74,8 @@ export function InstanceStatusScreen({
 }: InstanceStatusScreenProps) {
   const desktop = useDesktop();
   const local = onlyThisComputer(apiBaseUrl);
-  // On desktop the host remembers this. Earlier versions of the app did so here.
-  const connectionKey = "snowblocks:instance" + (desktop ? ":" + apiBaseUrl : "");
-  const channelName = "snowblocks:account" + (desktop ? ":" + apiBaseUrl : "");
-  const accountChannel = useRef<BroadcastChannel | null>(null);
   const cache = useQueryClient();
-  const reset = useCallback(() => {
-    void cache.resetQueries({ queryKey: ["instance-status", apiBaseUrl] });
-  }, [cache, apiBaseUrl]);
-  useEffect(() => {
-    const channel = new BroadcastChannel(channelName);
-    accountChannel.current = channel;
-    channel.onmessage = reset;
-    function restored(event: PageTransitionEvent) {
-      if (event.persisted) reset();
-    }
-    window.addEventListener("pageshow", restored);
-    return () => {
-      accountChannel.current = null;
-      channel.close();
-      window.removeEventListener("pageshow", restored);
-    };
-  }, [reset, channelName]);
-
-  const expectedSession = useRef<string | undefined>(undefined);
-  function changed(message?: string) {
-    expectedSession.current = message;
-    accountChannel.current?.postMessage("refresh");
-    reset();
-  }
-  const confirmed = useRef(desktop?.connection?.instance ?? null);
-  function confirmInstance(id: string) {
-    confirmed.current = id;
-    saveId("localStorage", connectionKey, id);
-  }
-
-  const query = useQuery<
-    (Readiness & { notice?: string }) | { status: "replacement"; instance_id: string } | null
-  >({
-    gcTime: 0,
-    refetchInterval: (query) => (query.state.data?.status === "starting" ? 500 : false),
-    queryKey: ["instance-status", apiBaseUrl],
-    queryFn: async ({ signal }) => {
-      const options = { client: apiClient, signal };
-      await getHealth(options);
-      let result = await getReadiness(options).catch(() => null);
-      if (!signal.aborted && result && "instance_id" in result) {
-        if (desktop?.connection && !confirmed.current) {
-          // The host sends this device's session only once it knows whom it is for.
-          const { instance } = await desktop.settle(
-            desktop.connection,
-            readId("localStorage", connectionKey) ?? result.instance_id,
-          );
-          confirmed.current = instance;
-          saveId("localStorage", connectionKey);
-          result = await getReadiness(options).catch(() => null);
-          if (signal.aborted || !result || !("instance_id" in result)) return result;
-        }
-        confirmed.current ??= readId("localStorage", connectionKey) ?? null;
-        if (!confirmed.current) confirmInstance(result.instance_id);
-        if (confirmed.current !== result.instance_id) {
-          // In the app its own instance can be elsewhere now, and the person decides about it.
-          if (desktop) return { status: "replacement", instance_id: result.instance_id };
-          const earlier = confirmed.current;
-          void forget((at) => at.instance_id === earlier);
-          forgetWork(cache, ({ actor }) => actor.instance_id === earlier);
-          return { status: "replacement", instance_id: result.instance_id };
-        }
-        const notice = expectedSession.current;
-        expectedSession.current = undefined;
-        if (notice && (result.status === "claimed" || result.status === "session_ended"))
-          return { ...result, notice };
-      }
-      return result;
-    },
-    networkMode: "always",
-  });
+  const { query, reset, changed, accept } = useInstanceStatus(apiBaseUrl, apiClient);
   const checking = query.isFetching || query.isPending;
   const ready = checking || query.isError ? null : query.data;
   // Who the instance says is here now. Nobody else's unfinished work stays.
@@ -353,14 +272,7 @@ export function InstanceStatusScreen({
                 Check the new instance ID with the operator before continuing.
               </p>
               <code className="text-sm break-all">{state.instance_id}</code>
-              <Button
-                className="max-sm:h-11"
-                onClick={() => {
-                  expectedSession.current = undefined;
-                  confirmInstance(state.instance_id);
-                  reset();
-                }}
-              >
+              <Button className="max-sm:h-11" onClick={() => accept(state.instance_id)}>
                 Use this instance
               </Button>
             </div>

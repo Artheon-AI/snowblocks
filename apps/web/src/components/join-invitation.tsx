@@ -1,10 +1,10 @@
 import { Input } from "@base-ui/react/input";
 import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useRef, useState, type ReactNode, type SubmitEvent } from "react";
 
-import { changeSession, privateRequest, SignIn, signOutHere } from "@/components/account";
+import { changeSession, SignIn, signOutHere } from "@/components/account";
 import { AccountFields, accountFields } from "@/components/claim-form";
 import { heldUp } from "@/components/field";
 import { Losing } from "@/components/losing";
@@ -17,44 +17,13 @@ import { drawSecret, hold, readLink, useHeldInvitation, type Invitation } from "
 import { roleNames, withArticle } from "@/lib/roles";
 import { acceptsSecureCookies, cookieHelp } from "@/lib/session-cookie";
 import { useWhileShown } from "@/lib/while-shown";
+import { previewKey, refusals, usePreview, type Known } from "@/features/join/queries";
+import { privateRequest } from "@/lib/api";
 
 type Problem = components["schemas"]["Failure"]["error"];
 type Workspace = components["schemas"]["Workspace"];
-type Preview = components["schemas"]["InvitationPreview"];
-
-/** Why a link does not work, and what to do about it. No reason names a workspace. */
-const refusals: Partial<Record<Problem, { title: string; text: string; signedIn?: string }>> = {
-  invitation_unknown: {
-    title: "This invitation link isn’t valid",
-    text: "Part of it may be missing. Copy the whole link and select Use another link, or ask whoever sent it for a new one.",
-  },
-  invitation_used: {
-    title: "This invitation was already used",
-    text: "Each link works once. If you used it yourself, sign in with that account. Otherwise ask for a new link.",
-    signedIn:
-      "Each link works once. If you used it with another account, sign out and use that one. Otherwise ask for a new link.",
-  },
-  invitation_revoked: {
-    title: "This invitation was withdrawn",
-    text: "Ask whoever sent it for a new link if you still need access.",
-  },
-  invitation_replaced: {
-    title: "This invitation was replaced by a newer one",
-    text: "Use the latest link you were sent, or ask for it again.",
-  },
-  invitation_expired: {
-    title: "This invitation has expired",
-    text: "Ask whoever sent it for a new link.",
-  },
-  rate_limited: {
-    title: "Too many attempts",
-    text: "Wait a minute, then select Retry.",
-  },
-};
 const noMoreToday =
   "This link was tried too often today. Ask whoever invited you for a new link, which works at once, or try again tomorrow.";
-/** What the instance said about the link. A refusal is an answer too. */
-type Known = Preview | { status: "refused"; error: Problem };
 
 type JoinProps = {
   client: SnowblocksApiClient;
@@ -357,28 +326,15 @@ function Join({
   const [signingIn, setSigningIn] = useState(false);
   /** Drawn once for what is in the form, so that sending the same again is known as that. */
   const form = useRef<string>(undefined);
-  const queryKey = ["invitation", invitation.id, person?.actor.account_id ?? null];
-  const preview = useQuery({
-    queryKey,
-    gcTime: 0,
-    networkMode: "always",
+  const queryKey = previewKey(invitation, person?.actor);
+  const preview = usePreview({
+    client,
+    instanceId,
+    invitation,
+    actor: person?.actor,
     // While the outcome is open the form stays, because sending it again settles that.
     refetchOnWindowFocus: !unconfirmed,
-    queryFn: async ({ signal }): Promise<Known> => {
-      const { data, error, response } = await client.POST("/api/invitations/preview", {
-        ...privateRequest,
-        signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
-        body: {
-          instance_id: instanceId,
-          secret: invitation.secret,
-          actor: person?.actor ?? null,
-        },
-      });
-      if (response.status === 401 && !signal.aborted) whileShown(refresh);
-      if (data) return data;
-      if (error && refusals[error.error]) return { status: "refused", error: error.error };
-      throw new Error("Cannot check the invitation");
-    },
+    signedOut: () => whileShown(refresh),
   });
 
   function enter(workspace: Workspace, joined: boolean) {

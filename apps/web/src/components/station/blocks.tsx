@@ -34,15 +34,16 @@ import {
   type RefObject,
 } from "react";
 
-import { privateRequest } from "@/components/account";
 import { OutsideLink } from "@/components/desktop/outside";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useDesktop } from "@/lib/desktop";
 import { knownRefusal } from "@/lib/refusal";
+import { peopleChanged } from "@/features/team/queries";
 import { useWhileShown } from "@/lib/while-shown";
 import { cn } from "@/lib/utils";
 import { Centred } from "@/components/centred";
 import type { Block, Change, Problem } from "@/sync/types";
+import { privateRequest } from "@/lib/api";
 import { shownLayout } from "./layout";
 import { newest, Struggling, useLive, type Point, type Snapshot } from "./live";
 import { useKeeping, type Reopened } from "./reopen";
@@ -142,8 +143,7 @@ export function useBlocks({
     if (people.current === now) return;
     people.current = now;
     recheck();
-    for (const list of ["members", "invitations"])
-      void cache.invalidateQueries({ queryKey: [list] });
+    peopleChanged(cache);
   }
   const list = useQuery({
     queryKey,
@@ -181,8 +181,7 @@ export function useBlocks({
         device.current.keeper?.renew();
         // So are names, roles and members. They are read elsewhere.
         recheck();
-        for (const people of ["members", "invitations"])
-          void cache.invalidateQueries({ queryKey: [people] });
+        peopleChanged(cache);
       }
       return { ...read, restored: false };
     },

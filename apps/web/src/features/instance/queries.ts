@@ -1,0 +1,115 @@
+import {
+  getHealth,
+  getReadiness,
+  type Readiness,
+  type SnowblocksApiClient,
+} from "@snowblocks/api-client";
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef } from "react";
+
+import { forgetWork } from "@/components/station/pending";
+import { readId, saveId } from "@/lib/browser-id";
+import { useDesktop } from "@/lib/desktop";
+import { forget } from "@/lib/kept";
+import { latestIn } from "@/lib/query-cache";
+
+/** Who answers at an address, and who is signed in there. */
+export type Status =
+  | (Readiness & { notice?: string })
+  | { status: "replacement"; instance_id: string };
+
+const statuses = ["instance-status"];
+const statusKey = (apiBaseUrl: string) => [...statuses, apiBaseUrl];
+export const latestStatus = (cache: QueryClient) => latestIn<Status>(cache, statuses);
+/** Find out again, unless the page is doing so or knows of another installation already. */
+export const askStatusAgain = (cache: QueryClient) =>
+  cache.resetQueries({
+    queryKey: statuses,
+    predicate: ({ state }) => !!state.data && (state.data as Status).status !== "replacement",
+  });
+
+/** The instance at this address, and the way to say that it or the account changed. */
+export function useInstanceStatus(apiBaseUrl: string, apiClient: SnowblocksApiClient) {
+  const desktop = useDesktop();
+  // On desktop the host remembers this. Earlier versions of the app did so here.
+  const connectionKey = "snowblocks:instance" + (desktop ? ":" + apiBaseUrl : "");
+  const channelName = "snowblocks:account" + (desktop ? ":" + apiBaseUrl : "");
+  const accountChannel = useRef<BroadcastChannel | null>(null);
+  const cache = useQueryClient();
+  const reset = useCallback(() => {
+    void cache.resetQueries({ queryKey: statusKey(apiBaseUrl) });
+  }, [cache, apiBaseUrl]);
+  useEffect(() => {
+    const channel = new BroadcastChannel(channelName);
+    accountChannel.current = channel;
+    channel.onmessage = reset;
+    function restored(event: PageTransitionEvent) {
+      if (event.persisted) reset();
+    }
+    window.addEventListener("pageshow", restored);
+    return () => {
+      accountChannel.current = null;
+      channel.close();
+      window.removeEventListener("pageshow", restored);
+    };
+  }, [reset, channelName]);
+
+  const expectedSession = useRef<string | undefined>(undefined);
+  function changed(message?: string) {
+    expectedSession.current = message;
+    accountChannel.current?.postMessage("refresh");
+    reset();
+  }
+  const confirmed = useRef(desktop?.connection?.instance ?? null);
+  function confirmInstance(id: string) {
+    confirmed.current = id;
+    saveId("localStorage", connectionKey, id);
+  }
+
+  const query = useQuery<Status | null>({
+    gcTime: 0,
+    refetchInterval: (query) => (query.state.data?.status === "starting" ? 500 : false),
+    queryKey: statusKey(apiBaseUrl),
+    queryFn: async ({ signal }) => {
+      const options = { client: apiClient, signal };
+      await getHealth(options);
+      let result = await getReadiness(options).catch(() => null);
+      if (!signal.aborted && result && "instance_id" in result) {
+        if (desktop?.connection && !confirmed.current) {
+          // The host sends this device's session only once it knows whom it is for.
+          const { instance } = await desktop.settle(
+            desktop.connection,
+            readId("localStorage", connectionKey) ?? result.instance_id,
+          );
+          confirmed.current = instance;
+          saveId("localStorage", connectionKey);
+          result = await getReadiness(options).catch(() => null);
+          if (signal.aborted || !result || !("instance_id" in result)) return result;
+        }
+        confirmed.current ??= readId("localStorage", connectionKey) ?? null;
+        if (!confirmed.current) confirmInstance(result.instance_id);
+        if (confirmed.current !== result.instance_id) {
+          // In the app its own instance can be elsewhere now, and the person decides about it.
+          if (desktop) return { status: "replacement", instance_id: result.instance_id };
+          const earlier = confirmed.current;
+          void forget((at) => at.instance_id === earlier);
+          forgetWork(cache, ({ actor }) => actor.instance_id === earlier);
+          return { status: "replacement", instance_id: result.instance_id };
+        }
+        const notice = expectedSession.current;
+        expectedSession.current = undefined;
+        if (notice && (result.status === "claimed" || result.status === "session_ended"))
+          return { ...result, notice };
+      }
+      return result;
+    },
+    networkMode: "always",
+  });
+  /** Another installation answers here, and the person goes on with it. */
+  function accept(id: string) {
+    expectedSession.current = undefined;
+    confirmInstance(id);
+    reset();
+  }
+  return { query, reset, changed, accept };
+}

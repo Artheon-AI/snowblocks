@@ -1,0 +1,192 @@
+import type { components, SnowblocksApiClient } from "@snowblocks/api-client";
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
+
+import { forgetPlaces, recentPlaces } from "@/components/station/navigation";
+import { forgetWork } from "@/components/station/pending";
+import { askAhead, resume as resumeList, type Reopened } from "@/components/station/reopen";
+import { privateRequest } from "@/lib/api";
+import { forget, lookUp } from "@/lib/kept";
+import { latestIn } from "@/lib/query-cache";
+
+type Workspace = components["schemas"]["Workspace"];
+/** The workspaces of an account, and the one that this page is about. */
+export type Access = components["schemas"]["Directory"] & {
+  current?: Workspace;
+  /** "ended" once this page has shown the workspace, otherwise "unavailable". */
+  denied?: "ended" | "unavailable";
+};
+
+const accesses = ["workspaces"];
+export const latestAccess = (cache: QueryClient) => latestIn<Access>(cache, accesses);
+
+/** The workspaces of this account, and its access to the one on screen, checked now and then. */
+export function useAccess({
+  client,
+  actor,
+  workspaceId,
+  signedOut,
+}: {
+  client: SnowblocksApiClient;
+  actor: components["schemas"]["AccountContext"];
+  workspaceId: string | undefined;
+  /** The session ended. */
+  signedOut: () => void;
+}) {
+  const opened = useRef<string>(undefined);
+  const cache = useQueryClient();
+  /** This device's copy of the workspace, looked up once for each time it is opened. */
+  const lookingUp = useRef<ReturnType<typeof lookUp>>(undefined);
+  const device = useRef<Reopened>({});
+  const { instance_id, account_id } = actor;
+  /** IDs are only unique within one instance, and a browser can know several. */
+  const isOwn = (at: typeof actor) =>
+    at.instance_id === instance_id && at.account_id === account_id;
+  function forgetWorkspace() {
+    lookingUp.current = undefined;
+    device.current = {};
+    void forget((at) => isOwn(at) && at.workspace_id === workspaceId);
+  }
+  /** The session ended, as the instance says. */
+  function refresh() {
+    device.current = {};
+    void forget(isOwn);
+    signedOut();
+  }
+  const queryKey = [...accesses, actor, workspaceId];
+  const access = useQuery({
+    queryKey,
+    gcTime: 0,
+    networkMode: "always",
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: "always",
+    refetchInterval: 30000,
+    queryFn: async ({ signal }): Promise<Access> => {
+      const options = {
+        ...privateRequest,
+        signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+      };
+      const open = (membership_id: string) =>
+        client.POST("/api/workspaces/{workspace_id}/open", {
+          ...options,
+          params: { path: { workspace_id: workspaceId! } },
+          body: { actor, workspace_id: workspaceId!, membership_id },
+        });
+      const opening = !opened.current;
+      if (opening && workspaceId) lookingUp.current ??= lookUp(actor, workspaceId);
+      // While the memberships are read, ask about the one this device remembers.
+      const remembered = askAhead(lookingUp.current, opening, (kept) => {
+        const { membership_id } = kept;
+        const access = open(membership_id);
+        // Whoever waits for it hears of it. Nobody may.
+        access.catch(() => {});
+        const context = { actor, workspace_id: workspaceId!, membership_id };
+        const { signal } = options;
+        return {
+          access,
+          // Before the instance is asked which of them are left.
+          recent: recentPlaces(actor, context),
+          list: resumeList({ client, cache, signal }, context, kept),
+        };
+      });
+      const { data, response } = await client.POST("/api/workspaces", {
+        ...options,
+        body: actor,
+      });
+      if (response.status === 401 && !signal.aborted) refresh();
+      if (!data) throw new Error("Cannot verify memberships");
+      const { can_create, workspaces } = data;
+      if (workspaceId === undefined) return { can_create, workspaces };
+      const found = workspaces.find((w) => w.workspace_id === workspaceId);
+      const denied = (others: Workspace[]): Access => {
+        forgetWorkspace();
+        return {
+          can_create,
+          workspaces: others,
+          denied: opened.current ? "ended" : "unavailable",
+        };
+      };
+      // This page keeps the membership it opened with. Rejoining starts another
+      // one, which the person opens themselves.
+      if (!found || (opened.current && opened.current !== found.membership_id))
+        return denied(workspaces);
+      const { membership_id } = found;
+      // Whoever gets a permit to keep anything asks for access after that.
+      const { kept, keeper, asked } = await remembered();
+      if (kept && kept.membership_id !== membership_id) keeper?.renew();
+      const ahead = kept?.membership_id === membership_id ? asked : undefined;
+      const result = await (ahead?.access ?? open(membership_id));
+      if (result.response.status === 401 && !signal.aborted) refresh();
+      if (result.response.status === 403) return denied(workspaces.filter((w) => w !== found));
+      const current = result.data;
+      if (
+        !current ||
+        current.workspace_id !== workspaceId ||
+        current.membership_id !== membership_id
+      )
+        throw new Error("Cannot verify workspace");
+      const list = await ahead?.list();
+      signal.throwIfAborted();
+      if (list === "outdated") keeper?.renew();
+      else if (list) {
+        list.accept();
+        device.current.first = list.first;
+        device.current.recent = ahead?.recent;
+      }
+      device.current.keeper = keeper;
+      opened.current = membership_id;
+      return { can_create, workspaces, current };
+    },
+  });
+  const memberships = access.data?.workspaces;
+  // What someone typed goes with their access, in this workspace and any other.
+  useEffect(() => {
+    if (memberships)
+      forgetWork(
+        cache,
+        (ended) =>
+          ended.actor.instance_id === instance_id &&
+          !memberships.some((w) => w.membership_id === ended.membership_id),
+      );
+  }, [cache, instance_id, memberships]);
+  useEffect(() => {
+    if (!memberships) return;
+    forgetPlaces({ instance_id, account_id }, memberships);
+    void forget(
+      (at, membership_id) =>
+        at.instance_id === instance_id &&
+        at.account_id === account_id &&
+        !memberships.some(
+          (w) =>
+            w.workspace_id === at.workspace_id &&
+            (!membership_id || w.membership_id === membership_id),
+        ),
+    );
+  }, [instance_id, account_id, memberships]);
+  /** The instance refused this membership. That is final, whatever the next check can reach. */
+  function lose() {
+    forgetWorkspace();
+    cache.setQueryData<Access>(
+      queryKey,
+      (known) =>
+        known && {
+          can_create: known.can_create,
+          workspaces: known.workspaces.filter((w) => w.workspace_id !== workspaceId),
+          denied: "ended",
+        },
+    );
+    // Replaces any check that began before.
+    void access.refetch();
+  }
+  /** Forget which membership this page opened with, so that it can open another one. */
+  function startOver() {
+    opened.current = undefined;
+  }
+  /** The workspace leaves the screen for a while. */
+  function putAway() {
+    // The page knows more by now, and reads it again when it is back.
+    device.current.first = undefined;
+    device.current.recent = undefined;
+  }
+  return { access, device, refresh, lose, startOver, putAway };
+}

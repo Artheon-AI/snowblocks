@@ -3,12 +3,14 @@ import { QueryClient, useQueries, type QueryClient as Cache } from "@tanstack/re
 
 import { forgetPlaces, resume } from "@/components/station/navigation";
 import { forgetWork } from "@/components/station/pending";
-import { privateRequest } from "@/components/account";
 import { hostOf, useDesktop, type Connection, type Desktop, type Session } from "@/lib/desktop";
 import { forgetNaming } from "@/lib/browser-id";
 import { removeKeys } from "@/lib/browser-store";
 import { forget } from "@/lib/kept";
 import { afterForms, useUnfinished } from "@/lib/unsaved";
+import { askStatusAgain, latestStatus } from "@/features/instance/queries";
+import { latestAccess } from "@/features/workspace/queries";
+import { privateRequest } from "./api";
 
 type Actor = components["schemas"]["AccountContext"];
 type Workspace = components["schemas"]["Workspace"];
@@ -19,7 +21,8 @@ type Overview =
 
 /** Only in memory, so it starts empty and no instance ever hears of it. */
 export const overviews = new QueryClient();
-const overviewKey = ({ id }: Connection) => ["overview", id];
+const overviewsKey = ["overview"];
+const overviewKey = ({ id }: Connection) => [...overviewsKey, id];
 
 /**
  * Drop what this device has of access that ended: unfinished work and the kept copy.
@@ -92,22 +95,20 @@ const overviewOf = (connection: Connection, { client, cache }: Session) => ({
 
 /** Remember what was on screen, so that the switcher has it at once. */
 export function leave(connection: Connection, { cache }: Session) {
-  const latest = (key: string) =>
-    cache
-      .getQueriesData<Record<string, unknown>>({ queryKey: [key] })
-      .findLast(([, data]) => !!data)?.[1];
-  const status = latest("instance-status");
+  const status = latestStatus(cache);
   // It was not on screen, so the switcher knows as much.
   if (!status) return;
-  const access = latest("workspaces");
+  const access = latestAccess(cache);
   const key = overviewKey(connection);
-  if ("account_id" in status && access)
+  if ("account_id" in status && access) {
+    const { instance_id, account_id, username } = status;
     overviews.setQueryData<Overview>(key, {
       state: "signed_in",
-      actor: { instance_id: status.instance_id as string, account_id: status.account_id as string },
-      username: status.username as string,
-      workspaces: access.workspaces as Workspace[],
+      actor: { instance_id, account_id },
+      username,
+      workspaces: access.workspaces,
     });
+  }
   // What it was before says nothing about now.
   else overviews.removeQueries({ queryKey: key });
 }
@@ -125,16 +126,7 @@ export const enter = (connection: Connection) =>
  * other installation, the form says what it could not confirm, and what they typed can be
  * copied.
  */
-export const askAgain = (cache: Cache) =>
-  afterForms(
-    cache,
-    () =>
-      void cache.resetQueries({
-        queryKey: ["instance-status"],
-        predicate: ({ state }) =>
-          !!state.data && (state.data as { status: string }).status !== "replacement",
-      }),
-  );
+export const askAgain = (cache: Cache) => afterForms(cache, () => void askStatusAgain(cache));
 
 /** Nothing of this connection may be shown or asked for again. */
 export function drop(connection: Connection, session: Session | undefined) {
@@ -182,7 +174,7 @@ export function useElsewhere(): { list: Elsewhere[]; refresh: () => void } {
         unfinished: unfinished[i]!,
       };
     }),
-    refresh: () => void overviews.refetchQueries({ queryKey: ["overview"], type: "active" }),
+    refresh: () => void overviews.refetchQueries({ queryKey: overviewsKey, type: "active" }),
   };
 }
 

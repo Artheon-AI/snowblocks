@@ -1,8 +1,6 @@
 import type { components } from "@snowblocks/api-client";
-import { useQuery } from "@tanstack/react-query";
 import { useRef, useState, type ComponentProps, type RefObject } from "react";
 
-import { privateRequest } from "@/components/account";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -28,6 +26,8 @@ import { knownRefusal } from "@/lib/refusal";
 import { roleNames, withArticle } from "@/lib/roles";
 import { useWhileShown } from "@/lib/while-shown";
 import type { TeamProps } from "@/features/team/types";
+import { useInvitations } from "@/features/team/queries";
+import { privateRequest } from "@/lib/api";
 
 type Invitation = components["schemas"]["Invitation"];
 type Role = components["schemas"]["Role"];
@@ -60,39 +60,6 @@ type Asking = { act: Act; invitation: Invitation };
 function offers({ state, manageable }: Latest): Record<Act, boolean> {
   const open = manageable && state !== "replaced";
   return { replace: open, revoke: open && state !== "expired" };
-}
-
-/** The invitations of a workspace. Whoever shows them twice reads them once. */
-export function useInvitations(
-  { client, actor, workspace, signedOut, recheck }: TeamProps,
-  enabled = true,
-) {
-  const whileShown = useWhileShown();
-  const { workspace_id, membership_id } = workspace;
-  const context = { actor, workspace_id, membership_id };
-  return useQuery({
-    enabled,
-    queryKey: ["invitations", context],
-    gcTime: 0,
-    networkMode: "always",
-    refetchOnWindowFocus: true,
-    refetchInterval: 30000,
-    queryFn: async ({ signal }) => {
-      const { response, data } = await client.POST("/api/workspaces/{workspace_id}/invitations", {
-        ...privateRequest,
-        signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
-        params: { path: { workspace_id } },
-        body: context,
-      });
-      if (response.status === 401 && !signal.aborted) whileShown(signedOut);
-      if (response.status === 403) {
-        if (!signal.aborted) whileShown(recheck);
-        return null;
-      }
-      if (!data) throw new Error("Invitations unavailable");
-      return data;
-    },
-  });
 }
 
 export function Invitations({ client, actor, workspace, signedOut, recheck }: TeamProps) {

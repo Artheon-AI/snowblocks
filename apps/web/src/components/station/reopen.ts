@@ -2,9 +2,9 @@ import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
 import type { QueryClient } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useRef, useState, type RefObject } from "react";
 
-import { privateRequest } from "@/components/account";
 import type { Keeper, Kept, lookUp } from "@/lib/kept";
 import type { Place } from "@/lib/place";
+import { privateRequest } from "@/lib/api";
 import { advance, type Snapshot } from "./live";
 import { MOST_POINTS, noWork, relied, resumed, workKey, type Work } from "./pending";
 

@@ -1,8 +1,8 @@
 import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type ReactNode, type SubmitEvent } from "react";
 
-import { privateRequest, SessionSettings } from "@/components/account";
+import { SessionSettings } from "@/components/account";
 import { LaunchFailure, useLaunch } from "@/components/desktop/outside";
 import { emailHelp, Field, heldUp, passwordHelp, passwordHint, Whose } from "@/components/field";
 import {
@@ -16,28 +16,12 @@ import { Button } from "@/components/ui/button";
 import { day } from "@/lib/dates";
 import { host, useDesktop } from "@/lib/desktop";
 import { drawSecret } from "@/lib/invitation";
-import { knownRefusal } from "@/lib/refusal";
 import { useOpenForm } from "@/lib/unsaved";
 import { useWhileShown } from "@/lib/while-shown";
+import { ask, privateRequest, type Problem } from "@/lib/api";
+import { sessionsKey, useAccount } from "@/features/account/queries";
 
-type Details = components["schemas"]["AccountDetails"];
-type Problem = components["schemas"]["Failure"]["error"] | "unknown";
 type Actor = components["schemas"]["AccountContext"];
-type Answer = { error?: { error: Problem }; response: Response };
-
-/** Send one change. Says nothing if it happened, and otherwise what is known about why not. */
-export async function ask(request: () => Promise<Answer>, signedOut: () => void) {
-  let answer: Answer;
-  try {
-    answer = await request();
-  } catch {
-    // Nobody answered. The change may have been saved.
-    return "unknown" as const;
-  }
-  if (answer.response.ok) return undefined;
-  if (answer.response.status === 401) signedOut();
-  return knownRefusal(answer) ?? "unknown";
-}
 
 const happened: Record<
   components["schemas"]["Happened"],
@@ -76,29 +60,13 @@ export function AccountSettings({
   const [notice, setNotice] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
   const opener = useRef<Element>(null);
-  const details = useQuery<Details>({
-    queryKey: ["account", actor],
-    gcTime: 0,
-    networkMode: "always",
-    refetchOnWindowFocus: true,
-    refetchInterval: 30000,
-    queryFn: async ({ signal }) => {
-      const { response, data } = await client.POST("/api/account", {
-        ...privateRequest,
-        signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
-        body: actor,
-      });
-      if (response.status === 401 && !signal.aborted) whileShown(refresh);
-      if (!data) throw new Error("Account unavailable");
-      return data;
-    },
-  });
+  const details = useAccount(client, actor, () => whileShown(refresh));
   const { data } = details;
   const signedOut = () => whileShown(refresh);
   const done = async (text: string) => {
     setNotice(text);
     // The other sessions may be over, so the list of them is not what it was.
-    await Promise.all([details.refetch(), cache.refetchQueries({ queryKey: ["sessions", actor] })]);
+    await Promise.all([details.refetch(), cache.refetchQueries({ queryKey: sessionsKey(actor) })]);
     setPending(false);
     setAsking(undefined);
   };

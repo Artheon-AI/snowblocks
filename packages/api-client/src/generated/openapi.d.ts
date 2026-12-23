@@ -180,6 +180,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/blocks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["listBlocks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/blocks/add": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["addBlock"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/blocks/edit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["editBlock"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/blocks/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["removeBlock"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/members": {
         parameters: {
             query?: never;
@@ -252,6 +316,15 @@ export interface components {
             account_id: string;
             instance_id: string;
         };
+        AddBlock: {
+            destination: string;
+            glyph?: components["schemas"]["Glyph"] | null;
+            name: string;
+            /** @description Chosen by the client for this one addition and repeated on every retry. */
+            operation_id: string;
+            paint: components["schemas"]["Paint"];
+            workspace: components["schemas"]["WorkspaceContext"];
+        };
         ApproveClient: {
             actor: components["schemas"]["AccountContext"];
             /** @description SHA-256 of the client's verifier in lowercase hexadecimal. */
@@ -261,6 +334,44 @@ export interface components {
              * @description The client's temporary listener on 127.0.0.1.
              */
             port: number;
+        };
+        Block: {
+            block_id: string;
+            /** @description Where the app lives. Saving it grants nobody access there. */
+            destination: string;
+            glyph?: components["schemas"]["Glyph"] | null;
+            name: string;
+            paint: components["schemas"]["Paint"];
+            /**
+             * Format: int64
+             * @description The position of the change that last wrote this block.
+             */
+            version: number;
+        };
+        /**
+         * @description What one operation did. A retry returns the original, so a client that has
+         *     already covered this position must keep what it has.
+         */
+        BlockChange: components["schemas"]["Effect"] & {
+            operation_id: string;
+            /** Format: int64 */
+            position: number;
+        };
+        /** @description New values for some fields of a block. The others stay as they are. */
+        BlockFields: {
+            destination?: string;
+            glyph?: components["schemas"]["Glyph"] | null;
+            name?: string;
+            paint?: components["schemas"]["Paint"];
+        };
+        /** @description Every block in one workspace at one moment, in the order they were added. */
+        Blocks: {
+            blocks: components["schemas"]["Block"][];
+            /**
+             * Format: int64
+             * @description The list contains exactly the changes up to and including this one.
+             */
+            position: number;
         };
         ChangeRole: {
             /** @description The role shown when the person chose another one. */
@@ -321,6 +432,25 @@ export interface components {
             can_create: boolean;
             workspaces: components["schemas"]["Workspace"][];
         };
+        EditBlock: {
+            block_id: string;
+            /** @description Chosen by the client for this one edit and repeated on every retry. */
+            operation_id: string;
+            set: components["schemas"]["BlockFields"];
+            /**
+             * Format: int64
+             * @description The version the person saw. A field someone else changed since then is
+             *     never overwritten. Changes to other fields are kept together.
+             */
+            version: number;
+            workspace: components["schemas"]["WorkspaceContext"];
+        };
+        /** @description The block as the change left it, or the ID of the one it removed. */
+        Effect: {
+            block: components["schemas"]["Block"];
+        } | {
+            removed: string;
+        };
         ExchangeClientCode: {
             code: string;
             instance_id: string;
@@ -336,6 +466,9 @@ export interface components {
             error: "invalid_name";
         } | {
             /** @enum {string} */
+            error: "invalid_destination";
+        } | {
+            /** @enum {string} */
             error: "forbidden";
         } | {
             /** @enum {string} */
@@ -348,11 +481,25 @@ export interface components {
             error: "access_changed";
         } | {
             /** @enum {string} */
+            error: "operation_reused";
+        } | {
+            /** @enum {string} */
+            error: "block_changed";
+        } | {
+            /** @enum {string} */
+            error: "block_unavailable";
+        } | {
+            /** @enum {string} */
             error: "rate_limited";
         } | {
             /** @enum {string} */
             error: "unavailable";
         };
+        /**
+         * @description The picture on a block's tile. Without one it shows the name's first letter.
+         * @enum {string}
+         */
+        Glyph: "contacts" | "building" | "mail" | "chat" | "phone" | "calendar" | "megaphone" | "chart" | "money" | "cart" | "document" | "folder" | "book" | "tasks" | "code" | "support" | "globe";
         /** @description JSON payload returned by `GET /api/health`. */
         HealthResponse: {
             status: components["schemas"]["HealthStatus"];
@@ -376,6 +523,11 @@ export interface components {
             role: components["schemas"]["Role"];
             username: string;
         };
+        /**
+         * @description The colour of a block's tile.
+         * @enum {string}
+         */
+        Paint: "red" | "orange" | "amber" | "green" | "teal" | "blue" | "violet" | "pink" | "slate";
         Readiness: {
             instance_id: string;
             /** @enum {string} */
@@ -406,6 +558,17 @@ export interface components {
         } | {
             /** @enum {string} */
             status: "needs_attention";
+        };
+        RemoveBlock: {
+            block_id: string;
+            /** @description Chosen by the client for this one removal and repeated on every retry. */
+            operation_id: string;
+            /**
+             * Format: int64
+             * @description The version the person agreed to remove.
+             */
+            version: number;
+            workspace: components["schemas"]["WorkspaceContext"];
         };
         RemoveMember: {
             /** @description The member to remove, not the person asking. */
@@ -585,6 +748,15 @@ export interface operations {
                     "application/json": components["schemas"]["Failure"];
                 };
             };
+            /** @description Only a browser session may approve a client. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -625,6 +797,7 @@ export interface operations {
                     "application/json": components["schemas"]["Failure"];
                 };
             };
+            /** @description The code is spent or was not issued to this client. Repeating a proven code also ends its session. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -821,6 +994,15 @@ export interface operations {
                     "application/json": components["schemas"]["Failure"];
                 };
             };
+            /** @description Not available to a native client. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -955,6 +1137,304 @@ export interface operations {
                     "application/json": components["schemas"]["Failure"];
                 };
             };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    listBlocks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceContext"];
+            };
+        };
+        responses: {
+            /** @description The blocks and the position they match. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Blocks"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    addBlock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddBlock"];
+            };
+        };
+        responses: {
+            /** @description What this operation did, also when it is repeated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlockChange"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description This operation ID already stands for something else. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Check the name and the destination. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The outcome is unknown. Repeat the same operation. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    editBlock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditBlock"];
+            };
+        };
+        responses: {
+            /** @description What this operation did, also when it is repeated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlockChange"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description This workspace has no such block. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Someone saved another value for the same field, or the operation ID already stands for something else. Read the blocks again. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Check the name and the destination. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The outcome is unknown. Repeat the same operation. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    removeBlock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoveBlock"];
+            };
+        };
+        responses: {
+            /** @description What this operation did, also when it is repeated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlockChange"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description This workspace has no such block. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The block changed since this version, or the operation ID already stands for something else. Read the blocks again. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The outcome is unknown. Repeat the same operation. */
             503: {
                 headers: {
                     [name: string]: unknown;

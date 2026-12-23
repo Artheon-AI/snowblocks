@@ -24,7 +24,7 @@ Use this procedure once all implementation phases for a spec are integrated on t
    - `just test-remote` and `just test-remote-webkit` for address, origin, cookie, proxy or phone sign-in changes. `just remote-trial` opens the same setup for a manual check.
    - `just test-browser` when web or browser behavior is affected.
    - `just desktop-check` on available native platforms when desktop, web, API client, workspace, toolchain, or CI files changed.
-   - `just test-desktop` on macOS when desktop sign-in, stored credentials or the native connection changed. Use `just desktop-trial` to exercise the real app on synthetic data.
+   - `just test-desktop` on macOS when desktop sign-in, stored credentials, links that leave the app or the native connection changed. Use `just desktop-trial` to exercise the real app on synthetic data.
    - Selective local browser or desktop UI checks when visual or native runtime behavior changed.
 3. Push the verified integration branch to the draft PR.
 4. Mark the real PR ready for review as the final local step.

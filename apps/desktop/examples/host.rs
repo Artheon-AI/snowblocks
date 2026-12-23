@@ -1,6 +1,6 @@
 //! Drives the app's real connection and system vault without a window, for
 //! `just test-desktop`. Reads one JSON command per line and prints one JSON
-//! line per answer. Links for the system browser are printed instead of opened.
+//! line per answer. `SNOWBLOCKS_DESKTOP_BROWSER` receives the links it opens.
 
 #![expect(
     clippy::print_stdout,
@@ -28,6 +28,7 @@ async fn answer(host: &Host, command: &Value) -> Result<Value> {
             )
             .await?
         ),
+        "open_page" => json!(host.open_page(text("url")).await?),
         "begin" => json!(host.begin_sign_in(text("instance")).await?),
         "cancel" => {
             host.cancel_sign_in(text("attempt"));
@@ -46,9 +47,8 @@ async fn main() -> Result<()> {
         .context("Pass a directory for this test")?
         .into();
     let service = config.identifier("ai.artheon.snowblocks.test");
-    let host = Host::new(system_vault()?, &service, &dir, None, |url| {
-        println!("{}", json!({ "opened": url }));
-        Ok(())
+    let host = Host::new(system_vault()?, &service, &dir, None, move |url| {
+        config.open_page(url)
     })?;
     let (sender, mut commands) = tokio::sync::mpsc::unbounded_channel();
     std::thread::spawn(move || {

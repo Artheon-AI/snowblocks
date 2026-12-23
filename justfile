@@ -126,13 +126,21 @@ test-web:
 test-launcher:
     bun scripts/test-postgres.ts
 
+# Interrupt the instance checks and prove that no database stays behind.
+test-runner: build-rust
+    node apps/web/test/runner.mts
+
 # Prove instance isolation, migrations and recovery with local PostgreSQL.
-test-instance: build-rust test-launcher
+test-instance: build-rust test-launcher test-runner
     node apps/web/test/instance.mts
 
 # Run the same journey through Chromium with two independent browser hosts.
 test-instance-browser: build-rust web-build test-launcher
     node apps/web/test/instance.mts --browser
+
+# Follow one rename to a second client, through a restart, and refuse an outsider. Prints one JSON report.
+test-rename: build-rust web-build
+    node apps/web/test/instance.mts --browser --only=rename
 
 # Exercise secure-cookie handling in Playwright WebKit on HTTP loopback.
 test-instance-webkit: build-rust web-build
@@ -153,6 +161,7 @@ remote-trial *args: build-rust web-build
 # Prove desktop sign-in with the real system keychain and Chromium approval (macOS, needs the desktop SDK).
 test-desktop: build-rust web-build
     cargo build --locked --package snowblocks-desktop --example host
+    node apps/web/test/runner.mts --desktop
     node apps/web/test/desktop.mts
 
 # Open the real desktop app on synthetic data in its own profile. Ctrl-C removes everything it created.

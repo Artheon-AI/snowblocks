@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { readFileSync, statSync } from "node:fs";
 import { createServer } from "node:net";
@@ -15,6 +16,23 @@ const metadata = JSON.parse(
 ) as { target_directory: string };
 export const debugDir = path.join(metadata.target_directory, "debug");
 export const binary = path.join(debugDir, "snowblocks-server");
+
+/** What is under test: the source revision and the files these checks run. */
+export function build(programs: Record<string, string> = {}) {
+  const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8" }).trim();
+  const digest = (file: string) =>
+    createHash("sha256").update(readFileSync(file)).digest("hex").slice(0, 12);
+  return {
+    revision: git("rev-parse", "HEAD"),
+    modified: git("status", "--porcelain") !== "",
+    server: digest(binary),
+    // Names every other file of the web client by its content.
+    web: digest("apps/web/dist/index.html"),
+    ...Object.fromEntries(
+      Object.entries(programs).map(([label, name]) => [label, digest(path.join(debugDir, name))]),
+    ),
+  };
+}
 
 export async function freePort() {
   const probe = createServer().listen(0, "127.0.0.1");
@@ -148,7 +166,11 @@ export async function currentActor(url: string, cookie: string) {
   return { instance_id, account_id };
 }
 
-export const previews: PreviewServer[] = [];
+const previews: PreviewServer[] = [];
+
+export async function stopPreviews() {
+  await Promise.all(previews.splice(0).map((server) => server.close()));
+}
 
 export async function webOrigin(hostname: string, api: string, port = 0) {
   port ||= await freePort();

@@ -67,8 +67,10 @@ pub(crate) async fn approve(
         .db()
         .execute(
             "INSERT INTO client_grants (session_id, code_hash, challenge, port, expires_at)
-             SELECT id, $4, $5, $6, clock_timestamp() + interval '1 minute'
-             FROM active_session($1,$2,$3)
+             SELECT s.id, $4, $5, $6, clock_timestamp() + interval '1 minute'
+             FROM active_session($1,$2,$3) actor JOIN sessions s ON s.id = actor.id
+             -- Only a browser session may approve another client.
+             WHERE s.client_proof IS NULL
              ON CONFLICT (session_id) DO UPDATE SET code_hash = excluded.code_hash,
                 challenge = excluded.challenge, port = excluded.port,
                 expires_at = excluded.expires_at",

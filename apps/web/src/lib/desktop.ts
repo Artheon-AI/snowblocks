@@ -5,12 +5,18 @@ import { createContext, use } from "react";
 // The native host owns the connection, the credential and every request. This
 // webview only names an operation and shows the result.
 type Outcome = "connected" | "denied" | "cancelled" | "expired" | "failed" | "storage";
-type Reply = { status: number; content_type: string | null; body: string };
+type Reply = {
+  status: number;
+  content_type: string | null;
+  request_id?: string | null;
+  body: string;
+};
 
 export const host = {
   connection: () => invoke<{ address: string | null }>("connection"),
   connect: (address: string) => invoke<string>("connect", { address }),
   openInstance: () => invoke<void>("open_instance"),
+  openPage: (url: string) => invoke<void>("open_page", { url }),
   begin: (instance: string) => invoke<{ id: string; check: string }>("begin_sign_in", { instance }),
   reopen: (id: string) => invoke<void>("reopen_sign_in", { id }),
   cancel: (id: string) => invoke<void>("cancel_sign_in", { id }),
@@ -38,9 +44,12 @@ export function createDesktopClient(address: string): SnowblocksApiClient {
       }),
       interrupted,
     ]);
+    const headers = new Headers();
+    if (reply.content_type) headers.set("content-type", reply.content_type);
+    if (reply.request_id) headers.set("x-request-id", reply.request_id);
     return new Response(reply.status === 204 ? null : reply.body, {
       status: reply.status,
-      headers: reply.content_type ? { "content-type": reply.content_type } : {},
+      headers,
     });
   });
 }

@@ -23,6 +23,7 @@ fn main() {
         "connect",
         "request",
         "open_instance",
+        "open_page",
         "begin_sign_in",
         "reopen_sign_in",
         "cancel_sign_in",

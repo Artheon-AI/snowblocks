@@ -32,8 +32,8 @@ const fixture = (name: string) => readFileSync(`apps/server/tests/fixtures/${nam
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 /** Alex owns North and South. Bea, Cam, Dev and two accounts without access are seeded. */
-export async function seedTeam(database: Postgres, code: string) {
-  const running = await launch(database);
+export async function seedTeam(database: Postgres, code: string, webPort?: number) {
+  const running = await launch(database, 0, undefined, webPort);
   const { instance_id } = (await (await fetch(running.url + "/api/readiness")).json()) as {
     instance_id: string;
   };
@@ -43,7 +43,7 @@ export async function seedTeam(database: Postgres, code: string) {
   return { running, instance_id };
 }
 
-async function signIn(url: string, instance_id: string, username: string) {
+export async function signIn(url: string, instance_id: string, username: string) {
   const cookie = sessionCookie(
     await post(url, "sign-in", { instance_id, username, password: workspacePassword }),
   );
@@ -79,7 +79,7 @@ async function signIn(url: string, instance_id: string, username: string) {
   return { username, cookie, actor, directory, enter };
 }
 
-async function expect(response: Response, status: number, body?: unknown) {
+export async function expect(response: Response, status: number, body?: unknown) {
   const text = await response.text();
   assert.equal(response.status, status, text);
   assert.equal(response.headers.get("cache-control"), "no-store");
@@ -109,7 +109,7 @@ async function members(place: Awaited<ReturnType<Person["enter"]>>) {
 const roles = (list: Record<string, Member>) =>
   Object.fromEntries(Object.values(list).map((m) => [m.username, m.role]));
 
-async function waitForLock(database: Postgres, count: number) {
+export async function waitForLock(database: Postgres, count: number) {
   for (let i = 0; ; i++) {
     const waiting = database.sql(
       "SELECT count(*) FROM pg_stat_activity WHERE application_name='snowblocks-server' AND wait_event_type='Lock'",
@@ -439,12 +439,12 @@ function receivedBy(page: Page) {
   return async () => (await Promise.all(bodies)).join("\n");
 }
 
-async function fits(page: Page) {
+export async function fits(page: Page) {
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
 }
 
 /** Controls a thumb has to hit, in the topmost window. */
-async function touchable(page: Page, role: "dialog" | "alertdialog") {
+export async function touchable(page: Page, role: "dialog" | "alertdialog") {
   for (const control of await page.getByRole(role).last().locator("button:visible").all()) {
     const box = await control.boundingBox();
     assert(box && box.height >= 44, `${await control.innerText()} is too small to tap`);

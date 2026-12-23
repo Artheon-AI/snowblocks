@@ -1,13 +1,18 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { availableParallelism } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { webkit, chromium, type Browser, type BrowserContext, type Page } from "playwright";
 
+import { browserBlockEdits, browserBlockRecovery, checkBlockEdits } from "./block-edits.mts";
+import { browserBlocks, checkBlocks } from "./blocks.mts";
+import { browserFind } from "./find.mts";
+import { checkRename } from "./rename.mts";
 import { desktopStation, phoneStation } from "./station.mts";
 import { browserTeam, checkTeam, upgradeTeam } from "./team.mts";
 import {
@@ -19,10 +24,10 @@ import {
   launch,
   native,
   post,
-  previews,
   servers,
   sessionCookie,
   stop,
+  stopPreviews,
   webOrigin,
   workspacePassword,
   type Session,
@@ -612,18 +617,22 @@ async function checkClientAuthorization(database: Postgres, other: string) {
     ).status,
     403,
   );
-  const issued = await exchange(code);
-  assert.equal(issued.status, 200);
-  assert.equal(issued.headers.get("cache-control"), "no-store");
-  assert(!issued.headers.has("set-cookie"));
-  const session = (await issued.json()) as { token: string };
-  assert.deepEqual(session, { instance_id, token: session.token });
-  const { token } = session;
-  assert.match(token, /^[0-9a-f]{32}$/);
-  assert.equal((await exchange(code)).status, 403);
+  const redeem = async (approved: string) => {
+    const response = await exchange(approved);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert(!response.headers.has("set-cookie"));
+    const session = (await response.json()) as { token: string };
+    assert.deepEqual(session, { instance_id, token: session.token });
+    assert.match(session.token, /^[0-9a-f]{32}$/);
+    return session.token;
+  };
+  const token = await redeem(code);
+  const works = async (proof: string) => (await native(url, "sessions", actor, proof)).status;
 
   // Any wrong binding spends the code. Expiry and replacement end it too.
-  for (const changes of [{ verifier: verifier.replace("0", "1") }, { port: 49322 }]) {
+  const wrong = [{ verifier: verifier.replace("0", "1") }, { port: 49322 }];
+  for (const changes of wrong) {
     const attempt = await grant();
     assert.equal((await exchange(attempt, changes)).status, 403);
     assert.equal((await exchange(attempt)).status, 403);
@@ -632,14 +641,45 @@ async function checkClientAuthorization(database: Postgres, other: string) {
   database.sql("UPDATE client_grants SET expires_at=now()");
   assert.equal((await exchange(expired)).status, 403);
   const replaced = await grant();
-  const racing = await grant();
+  const extra = await redeem(await grant());
   assert.equal((await exchange(replaced)).status, 403);
+
+  // The client that never saw its session asks again, which ends that session
+  // and no other. Someone who only has the code changes nothing.
+  for (const changes of wrong) assert.equal((await exchange(code, changes)).status, 403);
+  assert.equal(await works(token), 200);
+  const lost = await grant();
+  const unseen = await redeem(lost);
+  assert.equal((await exchange(lost)).status, 403);
+  assert.equal(await works(unseen), 401);
+  assert.equal((await exchange(lost)).status, 403);
+  const racing = await grant();
   const race = await Promise.all([exchange(racing), exchange(racing)]);
   assert.deepEqual(
     race.map((r) => r.status).sort((a, b) => a - b),
     [200, 403],
   );
-  const extra = ((await race.find((r) => r.ok)!.json()) as { token: string }).token;
+  const raced = ((await race.find((r) => r.ok)!.json()) as { token: string }).token;
+  assert.equal(await works(raced), 401);
+  for (const proof of [token, extra]) assert.equal(await works(proof), 200);
+
+  // A native session cannot approve another client or start a new session,
+  // even beside a browser's cookie or in place of one.
+  const spare = await grant();
+  for (const [operation, body] of [
+    ["client-authorization/approve", approval],
+    ["client-authorization/exchange", { instance_id, code: spare, verifier, port: 49321 }],
+    ["sign-in", credentials],
+    ["claim", { ...credentials, code: "synthetic-code" }],
+  ] as const)
+    for (const extraHeaders of [{}, { cookie }]) {
+      const refused = await native(url, operation, body, token, extraHeaders);
+      assert.equal(refused.status, 403, operation);
+      assert.equal(refused.headers.get("cache-control"), "no-store");
+      assert(!refused.headers.has("set-cookie"));
+    }
+  assert.equal((await approve({}, `__Host-snowblocks-${instance_id}=${token}`)).status, 401);
+  assert.equal((await exchange(spare, { port: 49322 })).status, 403);
 
   // The native session reads the same account and is revoked on its own.
   const ready = (await (
@@ -683,7 +723,7 @@ async function checkClientAuthorization(database: Postgres, other: string) {
   assert.equal((await native(url, "sessions", actor, extra)).status, 401);
   await running.stop();
   const logs = running.logs() + readFileSync(path.join(database.socket, "data/server.log"), "utf8");
-  for (const value of [token, extra, code, verifier, challenge, credentials.password])
+  for (const value of [token, extra, unseen, code, verifier, challenge, credentials.password])
     assert(!logs.includes(value), "Private authorization data in diagnostics");
 }
 
@@ -1338,7 +1378,11 @@ async function browserWorkspaces(database: Postgres, browser: Browser, width: nu
   const north = page.url();
   await phoneStation(page, width);
   assert(north.startsWith(origin + "/instances/" + instance_id + "/workspaces/"));
-  await page.getByText("No recent places yet.").waitFor();
+  // With storage blocked, nothing outlives the reload.
+  const recent = page
+    .getByRole("region", { name: "Recently visited" })
+    .getByRole("button", { name: "Keyboard shortcuts" });
+  await (width === 430 ? page.getByText("No recent places yet.") : recent).waitFor();
   await page.getByRole("button", { name: "Open navigation" }).tap();
   const drawer = page.getByRole("dialog", { name: "Navigation" });
   await drawer.getByRole("button", { name: "Help" }).tap();
@@ -1601,53 +1645,19 @@ async function retry(page: Page, message: string) {
   assert.equal(await page.locator(":focus-visible").textContent(), "Retry");
 }
 
-const browser = process.argv.includes("--browser") ? await chromium.launch() : undefined;
-const a = Postgres.disposable();
-const b = Postgres.disposable();
-const local = Postgres.local();
+assert(
+  !(process.argv.includes("--browser") && process.argv.includes("--webkit")),
+  "Choose --browser or --webkit. One run uses one engine.",
+);
+const mode = process.argv.includes("--browser")
+  ? "browser"
+  : process.argv.includes("--webkit")
+    ? "webkit"
+    : "api";
+const only = process.argv.find((argument) => argument.startsWith("--only="))?.slice(7);
 
-function cleanupDatabases() {
-  for (const db of [a, b, local]) {
-    db.close();
-    assert(!existsSync(db.socket));
-  }
-}
-
-// PostgreSQL runs outside the foreground process group.
-for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
-  process.once(signal, () => {
-    for (const child of servers) child.kill();
-    cleanupDatabases();
-    process.exit(1);
-  });
-}
-
-try {
-  assert.throws(() => local.reset(), /persistent/);
-  a.start();
+async function recovery(a: Postgres, b: Postgres, browser?: Browser) {
   b.start();
-  if (process.argv.includes("--webkit")) {
-    const engine = await webkit.launch();
-    try {
-      await checkBrowserCookies(a, engine);
-    } finally {
-      await engine.close();
-    }
-    a.reset();
-  }
-  if (browser) {
-    await checkBrowserCookies(a, browser);
-    a.reset();
-  }
-  if (browser)
-    for (const width of [320, 430]) {
-      await browserWorkspaces(a, browser, width);
-      a.reset();
-    }
-  if (browser) {
-    await browserTeam(a, browser);
-    a.reset();
-  }
   const original = await launch(a);
   const other = await launch(b);
   const first = await identity(original.url);
@@ -1731,37 +1741,7 @@ try {
   assert.equal((await fetch(recovered.url + "/api/readiness")).status, 503);
   await next.stop();
   await recovered.stop();
-  a.reset();
-  await migrateAccount(a);
-  a.reset();
-  const businesses = await setupBusinesses(a);
-  a.sql(readFileSync("apps/server/tests/fixtures/team.sql", "utf8"));
-  await checkIndependentBusiness(b, other.url, businesses);
   await other.stop();
-  b.reset();
-  const replacement = await launch(b);
-  await checkMemberships(a, businesses);
-  await businesses.server.stop();
-  a.reset();
-  await checkTeam(a);
-  a.reset();
-  await upgradeTeam(a);
-  a.reset();
-  await claimThroughApi(a, replacement.url);
-  await checkRecovery(a, b, replacement.url);
-  a.reset();
-  await checkClientAuthorization(a, replacement.url);
-  a.reset();
-  await checkGuards(a);
-  if (browser) {
-    a.reset();
-    await checkBrowserApproval(a, browser);
-    a.reset();
-    await claimThroughBrowser(a, browser);
-    a.reset();
-    await browserSessions(a, browser);
-  }
-  await replacement.stop();
   b.sql("UPDATE schema_migrations SET script = 'synthetic mismatch' WHERE version = 1");
   const incompatible = await launch(b);
   const mismatch = await fetch(incompatible.url + "/api/readiness");
@@ -1781,13 +1761,154 @@ try {
     assert.match(broken.logs(), reason);
     await broken.stop();
   }
-} finally {
-  await Promise.all([...servers].map(stop));
-  await browser?.close();
-  await Promise.all(previews.map((server) => server.close()));
-  cleanupDatabases();
 }
 
-console.log(
-  `Instance checks passed (${browser ? "API and Chromium" : process.argv.includes("--webkit") ? "API and WebKit" : "API"}). Isolation, migration recovery, private setup, concurrent claims, sign-in, isolated revocation, administrator recovery, expiry, attempt limits, workspace retries, membership isolation, team roles and removal, and cleanup verified.`,
-);
+/** Starts the browser this run is about the first time a journey asks for it. */
+type Open = () => Promise<Browser>;
+type Journey = (a: Postgres, b: Postgres, open: Open) => Promise<void>;
+
+/** Independent journeys, slowest first. Each has its own process and an empty, running `a`. */
+const browserJourneys: Record<string, Journey> = {
+  "sign-in-browser": async (a, _, open) => {
+    const browser = await open();
+    await checkBrowserApproval(a, browser);
+    a.reset();
+    await claimThroughBrowser(a, browser);
+    a.reset();
+    await browserSessions(a, browser);
+  },
+  "workspaces-320": async (a, _, open) => browserWorkspaces(a, await open(), 320),
+  "workspaces-430": async (a, _, open) => browserWorkspaces(a, await open(), 430),
+  "team-browser": async (a, _, open) => browserTeam(a, await open()),
+  "blocks-browser": async (a, _, open) => browserBlocks(a, await open()),
+  "block-edits-browser": async (a, _, open) => browserBlockEdits(a, await open()),
+  "block-recovery-browser": async (a, _, open) => browserBlockRecovery(a, await open()),
+  rename: async (a, _, open) => checkRename(a, await open()),
+  "find-browser": async (a, _, open) => browserFind(a, await open()),
+};
+const journeys: Record<string, Journey> = {
+  ...(mode === "browser" ? browserJourneys : {}),
+  "sign-in": async (a, b) => {
+    b.start();
+    const other = await launch(b);
+    await claimThroughApi(a, other.url);
+    await checkRecovery(a, b, other.url);
+    a.reset();
+    await checkClientAuthorization(a, other.url);
+    a.reset();
+    await checkGuards(a);
+    await other.stop();
+  },
+  recovery: async (a, b, open) => recovery(a, b, mode === "browser" ? await open() : undefined),
+  memberships: async (a, b) => {
+    b.start();
+    await migrateAccount(a);
+    a.reset();
+    const businesses = await setupBusinesses(a);
+    a.sql(readFileSync("apps/server/tests/fixtures/team.sql", "utf8"));
+    const other = await launch(b);
+    await checkIndependentBusiness(b, other.url, businesses);
+    await other.stop();
+    await checkMemberships(a, businesses);
+    await businesses.server.stop();
+  },
+  team: async (a) => {
+    await checkTeam(a);
+    a.reset();
+    await upgradeTeam(a);
+  },
+  blocks: (a) => checkBlocks(a),
+  "block-edits": (a) => checkBlockEdits(a),
+  ...(mode === "api"
+    ? {}
+    : { cookies: async (a, _, open) => checkBrowserCookies(a, await open()) }),
+};
+
+const signals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+
+async function runJourney(name: string) {
+  const journey = journeys[name];
+  assert(journey, `Choose one of ${Object.keys(journeys).join(", ")}`);
+  const databases: Postgres[] = [];
+  function cleanupDatabases() {
+    for (const db of databases) {
+      db.close();
+      assert(!existsSync(db.socket));
+    }
+  }
+  // PostgreSQL runs outside the foreground process group. One Ctrl-C reaches
+  // this process from the terminal and again from the runner, so keep listening:
+  // without a listener the second one would end the cleanup halfway.
+  for (const signal of signals)
+    process.on(signal, () => {
+      for (const child of servers) child.kill();
+      cleanupDatabases();
+      process.exit(1);
+    });
+  const a = Postgres.disposable();
+  const b = Postgres.disposable();
+  const local = Postgres.local();
+  databases.push(a, b, local);
+  console.log(`Databases in ${databases.map((db) => db.socket).join(" ")}`);
+  let browser: Browser | undefined;
+  try {
+    assert.throws(() => local.reset(), /persistent/);
+    a.start();
+    await journey(a, b, async () => {
+      return (browser ??= await (mode === "webkit" ? webkit : chromium).launch());
+    });
+  } finally {
+    await Promise.all([...servers].map(stop));
+    await browser?.close();
+    await stopPreviews();
+    cleanupDatabases();
+  }
+}
+
+/** Run every journey, a few at a time, and show the output of any that fail. */
+async function runAll() {
+  const waiting = Object.keys(journeys);
+  const running = new Set<ReturnType<typeof spawn>>();
+  const failed: string[] = [];
+  // Stay until every journey has cleaned up, however often this is repeated.
+  for (const signal of signals)
+    process.on(signal, () => {
+      waiting.length = 0;
+      failed.push(signal);
+      for (const child of running) child.kill(signal);
+    });
+  async function next() {
+    for (let name = waiting.shift(); name; name = waiting.shift()) {
+      const started = performance.now();
+      const child = spawn(
+        process.execPath,
+        [process.argv[1]!, ...process.argv.slice(2), `--only=${name}`],
+        { stdio: ["ignore", "pipe", "pipe"] },
+      );
+      running.add(child);
+      let output = "";
+      for (const stream of [child.stdout, child.stderr])
+        stream.setEncoding("utf8").on("data", (text: string) => (output += text));
+      const [code] = (await once(child, "close")) as [number | null];
+      running.delete(child);
+      const seconds = Math.round((performance.now() - started) / 1000);
+      console.log(`${code === 0 ? "passed" : "FAILED"} ${name} in ${seconds}s`);
+      if (code !== 0) {
+        failed.push(name);
+        console.log(output);
+      }
+    }
+  }
+  // macOS allows 32 PostgreSQL servers at once by default. A journey uses one or two.
+  const lanes = Math.min(5, Math.max(2, Math.floor(availableParallelism() / 3)));
+  await Promise.all(Array.from({ length: lanes }, next));
+  assert(!failed.length, `Failed: ${failed.join(", ")}. Repeat one with --only=NAME.`);
+}
+
+if (only) await runJourney(only);
+else {
+  await runAll();
+  console.log(
+    `Instance checks passed (${{ api: "API", browser: "API and Chromium, with finding blocks again", webkit: "API and WebKit" }[mode]}). Isolation, migration recovery, private setup, concurrent claims, sign-in, isolated revocation, administrator recovery, expiry, attempt limits, workspace retries, membership isolation, team roles and removal, retry-safe blocks in commit order, conflicting edits and removals, and cleanup verified.`,
+  );
+}

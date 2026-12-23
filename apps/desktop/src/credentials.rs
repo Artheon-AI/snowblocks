@@ -1,6 +1,8 @@
 //! This device's saved sessions. Each one is read, replaced and removed in
 //! turn, together with the copy this run uses, so a slow vault operation
 //! never undoes a newer one. Other sessions and network requests do not wait.
+//! Another run of the app may share the vault, so a change starts from what the
+//! vault holds rather than from that copy.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -30,7 +32,7 @@ enum Known {
     Unread,
     Held(Arc<str>),
     /// The person or the system refused access, or an ended session could not
-    /// be removed. We do not ask again in this run.
+    /// be removed. We do not ask again until the next sign-in.
     Unusable,
 }
 
@@ -52,13 +54,20 @@ impl Slot {
             Known::Unusable => return Ok(None),
             Known::Unread => {}
         }
+        self.read_vault()
+    }
+
+    fn read_vault(&mut self) -> keyring_core::Result<Option<Arc<str>>> {
         match self.entry().and_then(|entry| entry.get_password()) {
             Ok(token) => {
                 let token = Arc::<str>::from(token);
                 self.known = Known::Held(token.clone());
                 Ok(Some(token))
             }
-            Err(VaultError::NoEntry) => Ok(None),
+            Err(VaultError::NoEntry) => {
+                self.known = Known::Unread;
+                Ok(None)
+            }
             Err(error) => {
                 self.known = Known::Unusable;
                 Err(error)
@@ -68,6 +77,15 @@ impl Slot {
 
     fn write(&self, token: &str) -> keyring_core::Result<()> {
         self.entry()?.set_password(token)
+    }
+
+    fn forget(&mut self, ended: &str) {
+        match self.read_vault() {
+            Ok(Some(token)) if *token == *ended => self.remove(),
+            // Nothing is saved, or a newer session is and stays in use.
+            Ok(_) => {}
+            Err(_) => warn!("Could not remove an ended session from the system vault."),
+        }
     }
 
     fn remove(&mut self) {
@@ -84,7 +102,7 @@ impl Slot {
         if !wanted() {
             return Replaced::Unwanted;
         }
-        let Ok(earlier) = self.read() else {
+        let Ok(earlier) = self.read_vault() else {
             return Replaced::Refused;
         };
         if self.write(&token).is_err() {
@@ -96,12 +114,16 @@ impl Slot {
             return Replaced::Done(earlier);
         }
         match earlier {
+            None => self.forget(&token),
             Some(earlier) => {
-                if self.write(&earlier).is_err() {
+                // Another run may have saved its own session meanwhile.
+                let ours = matches!(self.read_vault(), Ok(Some(held)) if held == token);
+                if ours && self.write(&earlier).is_ok() {
+                    self.known = Known::Held(earlier);
+                } else if ours {
                     warn!("Could not restore the saved session after a cancelled sign-in.");
                 }
             }
-            None => self.remove(),
         }
         Replaced::Unwanted
     }
@@ -144,6 +166,7 @@ impl Credentials {
         .ok()
     }
 
+    /// Nothing is saved, or it cannot be read.
     pub(crate) async fn read(&self, name: &str) -> Option<Arc<str>> {
         self.with(name, |slot| {
             slot.read().unwrap_or_else(|_| {
@@ -168,11 +191,6 @@ impl Credentials {
 
     /// Remove an ended session, unless a newer one has taken its place.
     pub(crate) async fn forget(&self, name: &str, ended: Arc<str>) {
-        self.with(name, move |slot| {
-            if matches!(&slot.known, Known::Held(token) if *token == ended) {
-                slot.remove();
-            }
-        })
-        .await;
+        self.with(name, move |slot| slot.forget(&ended)).await;
     }
 }

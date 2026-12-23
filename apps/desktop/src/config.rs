@@ -97,13 +97,17 @@ impl DesktopConfig {
     ///
     /// # Errors
     ///
-    /// Returns an error if the browser cannot start.
+    /// Returns an error if the browser cannot start or reports that it failed.
     pub fn open_page(&self, url: &str) -> std::io::Result<()> {
         match &self.browser {
-            Some(program) => std::process::Command::new(program)
-                .arg(url)
-                .spawn()
-                .map(|_| ()),
+            Some(program) => {
+                let status = std::process::Command::new(program).arg(url).status()?;
+                if status.success() {
+                    Ok(())
+                } else {
+                    Err(std::io::Error::other("the browser reported a failure"))
+                }
+            }
             None => open::that_detached(url),
         }
     }

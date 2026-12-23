@@ -1,0 +1,69 @@
+import { useRef, useState, type ComponentProps, type MouseEvent } from "react";
+
+import { desktopPlatform, host } from "@/lib/desktop";
+
+/** Opens the system browser and remembers why the latest attempt failed. */
+export function useLaunch() {
+  const latest = useRef(0);
+  const [failure, setFailure] = useState<unknown>();
+  async function launch(open: () => Promise<void>) {
+    const own = ++latest.current;
+    setFailure(undefined);
+    try {
+      await open();
+    } catch (error) {
+      if (own === latest.current) setFailure(error);
+    }
+  }
+  return { failure, launch: (open: () => Promise<void>) => void launch(open) };
+}
+
+/** What the host refused or could not do, for the person who asked. */
+export function describeLaunch(error: unknown) {
+  switch (error) {
+    case "browser":
+      return "Could not open your browser. Check your default browser, then try again.";
+    case "blocked":
+      return "Snowblocks can’t open this address.";
+    case "moved":
+      return "This sign-in ended. Start a new one.";
+    default:
+      return "Could not reach the instance. Check that it is running, then try again.";
+  }
+}
+
+export function LaunchFailure({ error }: { error: unknown }) {
+  return (
+    error !== undefined && (
+      <span role="alert" className="block text-pretty text-destructive">
+        {describeLaunch(error)}
+      </span>
+    )
+  );
+}
+
+/**
+ * A link that leaves Snowblocks. On desktop the host opens it, so that it can
+ * say when nothing opened. Give it a key if its address can change.
+ */
+export function OutsideLink({ href, ...props }: ComponentProps<"a"> & { href: string }) {
+  const { failure, launch } = useLaunch();
+  function follow(event: MouseEvent) {
+    if (!desktopPlatform() || event.button > 1) return;
+    event.preventDefault();
+    launch(() => host.openPage(href));
+  }
+  return (
+    <>
+      <a
+        {...props}
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={follow}
+        onAuxClick={follow}
+      />
+      <LaunchFailure error={failure} />
+    </>
+  );
+}

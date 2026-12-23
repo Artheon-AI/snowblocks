@@ -1,4 +1,5 @@
 import { Menu } from "@base-ui/react/menu";
+import { useRef, useSyncExternalStore } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -9,16 +10,22 @@ import {
   Moon,
   PanelsTopLeft,
   Plus,
+  RotateCw,
   Settings,
   Sun,
   X,
 } from "lucide-react";
 import { useInstanceHost } from "@/lib/desktop";
 import { cn } from "@/lib/utils";
-import type { Navigation } from "./navigation";
+import { BlockMark, hostOf, OpensOutside, placeLook, type WorkspaceBlocks } from "./blocks";
+import { blockPlace, type Navigation } from "./navigation";
 import { menuItem, menuSurface } from "./title-bar";
-import { places } from "./pages";
 
+const darkSystem = matchMedia("(prefers-color-scheme: dark)");
+function onSystemTheme(changed: () => void) {
+  darkSystem.addEventListener("change", changed);
+  return () => darkSystem.removeEventListener("change", changed);
+}
 const tile =
   "press grid size-10 shrink-0 place-items-center rounded-panel text-icon hover:bg-(--wash-on) hover:text-foreground max-sm:size-11 [&_svg]:size-[1.125rem]";
 export function Rail({
@@ -26,20 +33,26 @@ export function Rail({
   username,
   pick,
   settings,
+  list,
+  add,
   panel,
   close,
 }: {
   nav: Navigation;
   username: string;
   pick: Navigation["go"];
-  settings: () => void;
+  /** Give the control to return to when it is not the one in use. */
+  settings: (opener: Element | null) => void;
+  list: WorkspaceBlocks;
+  /** Missing for people who cannot add blocks. */
+  add: (() => void) | undefined;
   panel?: (panel: "help" | "tabs") => void;
   close: () => void;
 }) {
   const instanceHost = useInstanceHost();
-  const dark =
-    nav.theme === "dark" ||
-    (nav.theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+  const systemIsDark = useSyncExternalStore(onSystemTheme, () => darkSystem.matches);
+  const dark = nav.theme === "dark" || (nav.theme === "system" && systemIsDark);
+  const account = useRef<HTMLButtonElement>(null);
   return (
     <nav
       aria-label="Workspace navigation"
@@ -58,9 +71,13 @@ export function Rail({
       >
         <Home />
       </button>
-      <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto">
+      <div className="flex w-full min-h-0 flex-1 flex-col items-center gap-2 overflow-x-hidden overflow-y-auto py-1">
+        <BlockTiles {...{ nav, pick, list, add }} />
         {panel && (
           <>
+            {(add || !!list.blocks?.length) && (
+              <span aria-hidden className="h-px w-7 shrink-0 bg-hair-2" />
+            )}
             <button className={tile} type="button" aria-label="Help" onClick={() => panel("help")}>
               <CircleHelp />
             </button>
@@ -114,12 +131,12 @@ export function Rail({
           title="Settings"
           aria-label="Settings"
           className={tile}
-          onClick={settings}
+          onClick={(event) => settings(event.currentTarget)}
         >
           <Settings />
         </button>
         <Menu.Root>
-          <Menu.Trigger aria-label={username + ", account menu"} className={tile}>
+          <Menu.Trigger ref={account} aria-label={username + ", account menu"} className={tile}>
             <span className="relative grid size-7 place-items-center rounded-full bg-(--wash-press) text-xs font-semibold text-foreground uppercase">
               {Array.from(username)[0]}
               <span className="absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2 border-frame bg-mark-green" />
@@ -144,7 +161,7 @@ export function Rail({
                     {dark ? <Sun /> : <Moon />}
                     {dark ? "Light theme" : "Dark theme"}
                   </Menu.Item>
-                  <Menu.Item className={menuItem} onClick={settings}>
+                  <Menu.Item className={menuItem} onClick={() => settings(account.current)}>
                     <Monitor />
                     Manage sessions
                   </Menu.Item>
@@ -157,23 +174,113 @@ export function Rail({
     </nav>
   );
 }
-export function PhoneTabs({ nav, close }: { nav: Navigation; close: () => void }) {
+function BlockTiles({
+  nav,
+  pick,
+  list,
+  add,
+}: {
+  nav: Navigation;
+  pick: Navigation["go"];
+  list: WorkspaceBlocks;
+  add: (() => void) | undefined;
+}) {
+  const { blocks, failed, checking, refresh } = list;
+  return (
+    <>
+      {!blocks && !failed && (
+        <>
+          <p role="status" className="sr-only">
+            Loading blocks…
+          </p>
+          {[0, 1, 2].map((index) => (
+            <span
+              key={index}
+              aria-hidden
+              className="skeleton size-10 shrink-0 rounded-panel max-sm:size-11"
+            />
+          ))}
+        </>
+      )}
+      {blocks?.map((block) => {
+        const place = blockPlace(block.block_id);
+        const open = nav.tab.place === place;
+        return (
+          <button
+            key={block.block_id}
+            type="button"
+            title={`${block.name}, ${hostOf(block)}`}
+            aria-label={`${block.name}, opens ${hostOf(block)} outside Snowblocks`}
+            aria-current={open ? "page" : undefined}
+            onClick={(event) => pick(place, event.metaKey || event.ctrlKey)}
+            className="press group relative grid w-full shrink-0 place-items-center outline-none before:absolute before:left-[3px] before:w-[3px] before:rounded-full before:bg-foreground aria-[current=page]:before:h-5"
+          >
+            <BlockMark
+              block={block}
+              className="tile-rail size-10 rounded-panel text-base group-focus-visible:outline-2 group-focus-visible:outline-offset-2 max-sm:size-11 [&_svg]:size-[1.125rem]"
+            />
+            <span className="absolute -top-1 right-3 grid size-4 place-items-center rounded-full bg-frame text-icon max-sm:right-2.5">
+              <OpensOutside className="size-3" />
+            </span>
+          </button>
+        );
+      })}
+      {failed && (
+        <button
+          type="button"
+          title="Could not check blocks. Retry"
+          aria-label="Could not check blocks. Retry"
+          disabled={checking}
+          className={cn(tile, "disabled:opacity-40")}
+          onClick={refresh}
+        >
+          <RotateCw />
+        </button>
+      )}
+      {add && blocks && (
+        <button
+          type="button"
+          title="Add a block"
+          aria-label="Add a block"
+          onClick={add}
+          className={cn(
+            tile,
+            blocks.length
+              ? "border border-dashed border-hair-3 hover:border-solid"
+              : "bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground",
+          )}
+        >
+          <Plus />
+        </button>
+      )}
+    </>
+  );
+}
+export function PhoneTabs({
+  nav,
+  blocks,
+  close,
+}: {
+  nav: Navigation;
+  blocks: WorkspaceBlocks["blocks"];
+  close: () => void;
+}) {
   return (
     <nav aria-label="Open tabs" className="flex-1 overflow-y-auto bg-panel p-2">
       {nav.tabs.map((tab) => {
-        const { title, icon: Icon } = places[tab.place];
+        const { title, icon } = placeLook(tab.place, blocks);
         return (
           <div key={tab.id} className="flex items-center">
             <button
               type="button"
               aria-current={tab.id === nav.active}
-              className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-lg px-2 aria-current:bg-(--wash-on)"
+              className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-lg px-2 aria-current:bg-(--wash-on) [&>svg]:size-4 [&>svg]:shrink-0"
               onClick={() => {
                 nav.activate(tab.id);
                 close();
               }}
             >
-              <Icon className="size-4 shrink-0" />
+              {icon}
               <span className="truncate">{title}</span>
             </button>
             {nav.tabs.length > 1 && (

@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode, type SubmitEvent 
 import { StatusPanel } from "@/components/status-panel";
 import { Button } from "@/components/ui/button";
 import { createDesktopClient, DesktopContext, host } from "@/lib/desktop";
+import { OutsideLink } from "./outside";
 
 const guide = "https://github.com/Artheon-AI/snowblocks#getting-started-macos-and-linux";
 
@@ -147,9 +148,9 @@ function Connect({
       </form>
       <p className="text-text-2">
         No instance yet?{" "}
-        <a className="text-foreground underline" href={guide} target="_blank" rel="noreferrer">
+        <OutsideLink className="text-foreground underline" href={guide}>
           Read the setup guide
-        </a>
+        </OutsideLink>
       </p>
     </StatusPanel>
   );

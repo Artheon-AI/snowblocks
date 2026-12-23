@@ -1,14 +1,24 @@
 import { Input } from "@base-ui/react/input";
 import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate, useNavigate } from "@tanstack/react-router";
-import { lazy, Suspense, useRef, useState, type ReactNode, type SubmitEvent } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type SubmitEvent,
+} from "react";
 
 import { StatusPanel, WindowBar } from "@/components/status-panel";
-import { resumeSearch } from "@/components/station/navigation";
+import { resume } from "@/components/station/navigation";
 import { privateRequest } from "@/components/account";
 import { TeamSettings } from "@/components/team-settings";
 import { readId, saveId } from "@/lib/browser-id";
+import { continueHere } from "@/lib/focus";
 import { Button } from "@/components/ui/button";
 
 const Station = lazy(() => import("@/components/station/station"));
@@ -30,7 +40,9 @@ type AccessProps = {
 export function Unavailable() {
   return (
     <div role="alert">
-      <h2 className="type-title text-lg">Workspace unavailable</h2>
+      <h2 ref={continueHere} tabIndex={-1} className="type-title text-lg outline-none">
+        Workspace unavailable
+      </h2>
       <Link to="/" className="inline-flex min-h-11 items-center underline">
         Return to this instance
       </Link>
@@ -49,7 +61,9 @@ function AccessEnded({
   return (
     <section className="flex flex-col gap-3">
       <div role="alert" className="flex flex-col gap-1">
-        <h2 className="type-title text-lg">Your access to this workspace ended</h2>
+        <h2 ref={continueHere} tabIndex={-1} className="type-title text-lg outline-none">
+          Your access to this workspace ended
+        </h2>
         <p className="text-pretty text-text-2">
           {workspaces.length
             ? "Your account still works. Open one of your workspaces to continue."
@@ -84,8 +98,11 @@ export function WorkspaceAccess({
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
   const opened = useRef<string>(undefined);
+  const [holding, setHolding] = useState(false);
+  const cache = useQueryClient();
+  const queryKey = ["workspaces", actor, workspaceId];
   const access = useQuery({
-    queryKey: ["workspaces", actor, workspaceId],
+    queryKey,
     gcTime: 0,
     networkMode: "always",
     refetchOnWindowFocus: true,
@@ -130,11 +147,38 @@ export function WorkspaceAccess({
       return { can_create, workspaces, current };
     },
   });
+  const lost = useRef(false);
+  useLayoutEffect(() => {
+    lost.current = access.isError;
+  });
+  const { refetch } = access;
+  const holdInput = useCallback(
+    (next: boolean) => {
+      setHolding(next);
+      // Saving may have been what showed that the connection is back.
+      if (!next && lost.current) void refetch();
+    },
+    [refetch],
+  );
+  /** The instance refused this membership. That is final, whatever the next check can reach. */
+  function lose() {
+    cache.setQueryData<Access>(
+      queryKey,
+      (known) =>
+        known && {
+          can_create: known.can_create,
+          workspaces: known.workspaces.filter((w) => w.workspace_id !== workspaceId),
+          denied: "ended",
+        },
+    );
+    // Replaces any check that began before.
+    void refetch();
+  }
   function enter(workspace: Workspace) {
     void navigate({
       to: "/instances/$instanceId/workspaces/$workspaceId",
       params: { instanceId: actor.instance_id, workspaceId: workspace.workspace_id },
-      search: resumeSearch(actor, workspace.workspace_id),
+      ...resume(actor, workspace.workspace_id),
     });
   }
   function landing(content: ReactNode) {
@@ -157,7 +201,10 @@ export function WorkspaceAccess({
         </p>
       </StatusPanel>
     );
-  if (access.isError)
+  // An interruption hides the workspace until access is checked again, but never
+  // throws away a form someone is filling in. It says when it cannot save. Access
+  // that ended stays ended.
+  if (access.isError && !access.data?.denied && !(holding && access.data?.current))
     return (
       <main className="flex min-h-dvh flex-col bg-frame p-(--inset)">
         <WindowBar />
@@ -201,7 +248,10 @@ export function WorkspaceAccess({
         }
       >
         <Station
-          {...{ actor, username, current, workspaces, sessions, enter, lastKey }}
+          {...{ client, actor, username, current, workspaces, sessions, enter, lastKey }}
+          signedOut={refresh}
+          denied={lose}
+          holdInput={holdInput}
           canCreate={can_create}
           create={() => setCreating(true)}
           refresh={() => void access.refetch()}
@@ -223,7 +273,7 @@ export function WorkspaceAccess({
     return (
       <Navigate
         replace
-        search={resumeSearch(actor, target.workspace_id)}
+        {...resume(actor, target.workspace_id)}
         to="/instances/$instanceId/workspaces/$workspaceId"
         params={{ instanceId: actor.instance_id, workspaceId: target.workspace_id }}
       />
@@ -242,7 +292,9 @@ export function WorkspaceAccess({
   }
   return landing(
     <section className="flex flex-col gap-2">
-      <h2 className="type-title text-lg">No workspaces yet</h2>
+      <h2 ref={continueHere} tabIndex={-1} className="type-title text-lg outline-none">
+        No workspaces yet
+      </h2>
       <p className="text-text-2">Open an invitation link to join a workspace with this account.</p>
       {can_create && (
         <Button className="max-sm:h-11" onClick={() => setCreating(true)}>

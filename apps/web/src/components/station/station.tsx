@@ -1,34 +1,68 @@
 import { Dialog } from "@base-ui/react/dialog";
-import type { components } from "@snowblocks/api-client";
+import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
 import { Menu, Search } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 import WorkspaceSwitcher from "@/components/workspace-switcher";
+import { managesTeam } from "@/components/team-settings";
+import { Button } from "@/components/ui/button";
+import { AlertDialog } from "@/components/ui/alert-dialog";
 import { saveId } from "@/lib/browser-id";
+import { continueHere, focusClicked } from "@/lib/focus";
 
+import { AddBlock } from "./add-block";
+import { BlockPage, Centred, useBlocks, useHeldFocus, type Block } from "./blocks";
+import { EditBlock } from "./edit-block";
+import { RemoveBlock } from "./remove-block";
 import { SearchWindow, SettingsWindow, type Scope } from "./windows";
 import { Rail, PhoneTabs } from "./rail";
 import { TitleBar } from "./title-bar";
-import { useNavigation } from "./navigation";
+import { blockIn, blockPlace, useNavigation } from "./navigation";
 import { HomePage, HelpPage, PageList, ResizeHandle } from "./pages";
 
 type Props = Parameters<typeof WorkspaceSwitcher>[0] & {
+  client: SnowblocksApiClient;
+  signedOut: () => void;
   actor: components["schemas"]["AccountContext"];
   username: string;
   lastKey: string;
   sessions: ReactNode;
   team: ReactNode;
+  /** The instance no longer lets this membership read the workspace. */
+  denied: () => void;
+  /** Whether this page holds something the person typed or has not finished. */
+  holdInput: (holding: boolean) => void;
 };
-export default function Station({ lastKey, actor, username, sessions, team, ...switcher }: Props) {
+export default function Station({
+  client,
+  signedOut,
+  lastKey,
+  actor,
+  username,
+  sessions,
+  team,
+  holdInput,
+  denied,
+  ...switcher
+}: Props) {
   const { current } = switcher;
   useEffect(
     () => saveId("localStorage", lastKey, current.workspace_id),
     [lastKey, current.workspace_id],
   );
-  const nav = useNavigation(actor, current.workspace_id);
+  const recheck = switcher.refresh;
+  const list = useBlocks({ client, actor, workspace: current, signedOut, recheck, denied });
+  const nav = useNavigation(actor, current.workspace_id, list);
   const home = nav.tab.place === "home";
-  const [windowName, setWindow] = useState<"search" | "settings" | "drawer">("drawer");
+  const block = blockIn(nav.tab.place);
+  const help = !home && !block;
+  const [sending, setSending] = useState(false);
+  /** The block being edited or removed, as it was when the person asked. */
+  const [target, setTarget] = useState<Block>();
+  const [windowName, setWindow] = useState<
+    "search" | "settings" | "drawer" | "add" | "edit" | "remove"
+  >("drawer");
   const [visible, setVisible] = useState(false);
   function open(name: typeof windowName) {
     setWindow(name);
@@ -42,18 +76,85 @@ export default function Station({ lastKey, actor, username, sessions, team, ...s
     nav.go(place, separate);
   };
   function search() {
+    openedBy(document.activeElement);
     open("search");
+    // Access to the other workspaces it lists may have changed.
+    switcher.refresh();
   }
   function close() {
     setVisible(false);
   }
-  function settings(next: Scope = "You") {
+  /** Note what to return to. A window opened from another one replaces it. */
+  function openedBy(control: Element | null) {
+    if (!visible) opener.current = control;
+    // On a phone the button is in the drawer, which goes away.
+    else if (windowName === "drawer") opener.current = menu.current;
+  }
+  function settings(next: Scope = "You", control = document.activeElement) {
+    openedBy(control);
     setScope(next);
     open("settings");
     // The role shown there and the controls it allows may have changed.
     switcher.refresh();
   }
-  const rail = { nav, username, pick, settings: () => settings(), close };
+  const manages = managesTeam(current.role);
+  const asking = visible && windowName === "remove";
+  const live = list.blocks?.find((b) => b.block_id === target?.block_id);
+  // Once the block is gone, by whoever, nothing is left to ask. This is for good.
+  if (asking && !sending && list.blocks && !live) setVisible(false);
+  const form = asking || (visible && (windowName === "add" || windowName === "edit"));
+  useEffect(() => {
+    if (!form) return;
+    holdInput(true);
+    return () => holdInput(false);
+  }, [form, holdInput]);
+  // By the time a removal is confirmed they may be on another page.
+  const leave = useRef<(id: string) => void>(undefined);
+  useLayoutEffect(() => {
+    leave.current = (id) => {
+      if (id === block) pick("home");
+    };
+  });
+  const sheet = useRef<HTMLDivElement>(null);
+  const onFocus = useHeldFocus(sheet);
+  const opener = useRef<Element>(null);
+  /**
+   * Return to the button that opened a window, or to the page once that is gone.
+   * Someone quick may already be using another control, which then keeps the keyboard.
+   */
+  const finalFocus = () => {
+    const now = document.activeElement;
+    if (now && now !== document.body && !now.closest('[role="dialog"], [role="alertdialog"]'))
+      return false;
+    const from = opener.current;
+    return from instanceof HTMLElement && from.isConnected && from !== document.body
+      ? from
+      : sheet.current;
+  };
+  const add = manages
+    ? () => {
+        openedBy(document.activeElement);
+        open("add");
+      }
+    : undefined;
+  const manage = (name: "edit" | "remove") => {
+    const shown = manages && list.blocks?.find((b) => b.block_id === block);
+    if (!shown) return undefined;
+    return () => {
+      opener.current = document.activeElement;
+      setTarget(shown);
+      open(name);
+    };
+  };
+  const rail = {
+    nav,
+    username,
+    pick,
+    settings: (from: Element | null) => settings("You", from),
+    list,
+    add,
+    close,
+  };
   useLayoutEffect(() => {
     const root = document.documentElement;
     if (nav.theme !== "system") root.dataset.theme = nav.theme;
@@ -68,7 +169,7 @@ export default function Station({ lastKey, actor, username, sessions, team, ...s
         visible ||
         event.defaultPrevented ||
         event.isComposing ||
-        document.querySelector('[role="menu"]') ||
+        document.querySelector('[role="menu"], [role="alertdialog"]') ||
         event.target instanceof HTMLInputElement
       )
         return;
@@ -94,19 +195,22 @@ export default function Station({ lastKey, actor, username, sessions, team, ...s
     };
   });
   return (
-    <main className="flex h-dvh flex-col bg-frame">
-      <TitleBar nav={nav} search={search} />
+    <main className="flex h-dvh flex-col bg-frame" onClickCapture={focusClicked}>
+      <TitleBar nav={nav} blocks={list.blocks} search={search} />
       <div className="flex min-h-0 flex-1">
         <div className="hidden sm:flex">
           <Rail {...rail} />
         </div>
         <div
           id="sheet"
+          ref={sheet}
+          tabIndex={-1}
+          onFocus={onFocus}
           role="tabpanel"
           aria-labelledby={"tab-" + nav.active}
-          className="flex min-w-0 flex-1 overflow-hidden bg-panel sm:surface-panel sm:mr-(--inset) sm:mb-(--inset) sm:rounded-panel"
+          className="flex min-w-0 flex-1 overflow-hidden bg-panel outline-none sm:surface-panel sm:mr-(--inset) sm:mb-(--inset) sm:rounded-panel"
         >
-          {!home && (
+          {help && (
             <div className="hidden sm:flex">
               <div className="flex border-r border-hair" style={{ width: nav.width }}>
                 <PageList nav={nav} pick={pick} />
@@ -122,13 +226,18 @@ export default function Station({ lastKey, actor, username, sessions, team, ...s
                 type="button"
                 aria-label="Open navigation"
                 onClick={() => {
-                  setPanel(home ? null : "help");
+                  setPanel(help ? "help" : null);
                   open("drawer");
                 }}
               >
                 <Menu className="size-4" />
               </button>
-              <h1 aria-label={current.name} className="min-w-0">
+              <h1
+                ref={continueHere}
+                tabIndex={-1}
+                aria-label={current.name}
+                className="min-w-0 outline-none"
+              >
                 <WorkspaceSwitcher {...switcher} />
               </h1>
               <button
@@ -141,14 +250,27 @@ export default function Station({ lastKey, actor, username, sessions, team, ...s
               </button>
             </header>
             {nav.unavailable ? (
-              <div role="alert" className="m-auto">
-                <p>Page unavailable</p>
-                <button className="underline" type="button" onClick={() => pick("home")}>
+              <Centred role="alert">
+                <h2 className="type-title text-lg">Page unavailable</h2>
+                <Button variant="outline" className="max-sm:h-11" onClick={() => pick("home")}>
                   Go Home
-                </button>
-              </div>
+                </Button>
+              </Centred>
+            ) : block ? (
+              <BlockPage
+                key={block}
+                id={block}
+                list={list}
+                home={() => pick("home")}
+                edit={manage("edit")}
+                remove={manage("remove")}
+              />
             ) : home ? (
-              <HomePage username={username} name={current.name} search={search} />
+              <HomePage
+                {...{ username, search, list, pick }}
+                name={current.name}
+                recent={nav.recent}
+              />
             ) : (
               <HelpPage shortcuts={nav.tab.place === "shortcuts"} />
             )}
@@ -156,9 +278,11 @@ export default function Station({ lastKey, actor, username, sessions, team, ...s
         </div>
       </div>
       <Dialog.Root
-        open={visible}
+        open={visible && !asking}
+        // A stray click must not throw away what someone typed.
+        disablePointerDismissal={form}
         onOpenChange={(value) => {
-          if (!value) close();
+          if (!value && !sending) close();
         }}
       >
         <Dialog.Portal>
@@ -180,18 +304,56 @@ export default function Station({ lastKey, actor, username, sessions, team, ...s
                   {panel === "help" ? (
                     <PageList nav={nav} pick={pick} />
                   ) : (
-                    <PhoneTabs nav={nav} close={close} />
+                    <PhoneTabs nav={nav} blocks={list.blocks} close={close} />
                   )}
                 </div>
               )}
             </Dialog.Popup>
+          ) : windowName === "add" ? (
+            <AddBlock
+              {...{ list, close, finalFocus }}
+              workspace={current}
+              added={(id) => pick(blockPlace(id))}
+              pending={sending}
+              setPending={setSending}
+            />
+          ) : windowName === "edit" && target ? (
+            <EditBlock
+              {...{ list, close, finalFocus }}
+              opened={target}
+              workspace={current}
+              pending={sending}
+              setPending={setSending}
+            />
           ) : windowName === "settings" ? (
-            <SettingsWindow {...{ scope, setScope, username, sessions, team, nav, switcher }} />
+            <SettingsWindow
+              {...{ scope, setScope, username, sessions, team, nav, switcher, finalFocus }}
+            />
           ) : (
-            <SearchWindow {...{ nav, switcher, settings, close }} />
+            <SearchWindow
+              {...{ list, switcher, settings, pick, add, finalFocus }}
+              recent={nav.recent}
+            />
           )}
         </Dialog.Portal>
       </Dialog.Root>
+      <AlertDialog
+        open={asking}
+        onOpenChange={(value) => {
+          if (!value && !sending) close();
+        }}
+      >
+        {asking && target && (
+          <RemoveBlock
+            {...{ list, finalFocus }}
+            block={live ?? target}
+            workspace={current}
+            removed={(id) => leave.current?.(id)}
+            pending={sending}
+            setPending={setSending}
+          />
+        )}
+      </AlertDialog>
     </main>
   );
 }

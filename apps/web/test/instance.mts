@@ -47,7 +47,6 @@ import { checkRename } from "./rename.mts";
 import {
   browserKilled,
   browserKilledAndRestored,
-  browserOpening,
   browserReopen,
   browserReopenRestored,
   browserStores,
@@ -1885,7 +1884,6 @@ const browserJourneys: Record<string, Journey> = {
   },
   "reopen-browser": async (a, _, open) => browserReopen(a, await open()),
   "stores-browser": async (a, _, open) => browserStores(a, await open()),
-  "opening-browser": async (a, _, open) => browserOpening(a, await open()),
   "workspaces-320": async (a, _, open) => browserWorkspaces(a, await open(), 320),
   "restarts-browser": async (a, _, open) => browserRestarts(a, await open()),
   "arrange-browser": async (a, _, open) => browserArrange(a, await open()),

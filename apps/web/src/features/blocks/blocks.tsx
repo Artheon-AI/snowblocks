@@ -47,17 +47,9 @@ import { privateRequest } from "@/lib/api";
 import { shownLayout } from "@/sync/layout";
 import { newest, Struggling, useLive, type Point, type Snapshot } from "@/sync/live";
 import { useKeeping, type Reopened } from "@/sync/reopen";
-import {
-  noWork,
-  relied,
-  saved,
-  savedLayout,
-  shown,
-  workKey,
-  workQueue,
-  type Shown,
-  type Work,
-} from "@/sync/work-queue";
+import { workQueue } from "@/sync/work-queue";
+import { relied, saved, savedLayout, shown, type Shown } from "@/sync/edits";
+import { noWork, workKey, type Work } from "@/sync/work";
 
 export type Glyph = components["schemas"]["Glyph"];
 export type Paint = components["schemas"]["Paint"];

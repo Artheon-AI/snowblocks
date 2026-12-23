@@ -6,7 +6,8 @@ import type { Keeper, Kept, lookUp } from "./kept";
 import type { Place } from "@/lib/place";
 import { privateRequest } from "@/lib/api";
 import { advance, type Snapshot } from "./live";
-import { MOST_POINTS, noWork, relied, resumed, workKey, type Work } from "./work-queue";
+import { MOST_POINTS, relied, resumed } from "./edits";
+import { noWork, workKey, type Work } from "./work";
 
 type Context = components["schemas"]["WorkspaceContext"];
 

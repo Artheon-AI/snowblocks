@@ -37,7 +37,6 @@ import {
 import { OwnerNotice } from "./owner-notice";
 import { BlockPage, useBlocks } from "@/features/blocks/blocks";
 import { foldersIn } from "@/sync/layout";
-import { inForm, type Edit } from "@/sync/work-queue";
 import type { Reopened } from "@/sync/reopen";
 import { EditBlock } from "@/features/blocks/edit-block";
 import { RemoveBlock } from "@/features/blocks/remove-block";
@@ -46,6 +45,8 @@ import { Rail, PhoneTabs } from "@/features/rail/rail";
 import { TitleBar } from "./title-bar";
 import { UnsavedEdits } from "@/features/blocks/unsaved-edits";
 import { useNavigation } from "@/features/tabs/model";
+import { inForm } from "@/sync/edits";
+import type { Edit } from "@/sync/work";
 import { helpPages } from "./places";
 import { StartPage, StartTile } from "./start";
 import { HomePage, HelpPage, PageList, ResizeHandle } from "./home-page";

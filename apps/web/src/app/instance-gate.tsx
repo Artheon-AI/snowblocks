@@ -19,9 +19,9 @@ import { useDesktop } from "@/lib/desktop";
 import { forget } from "@/sync/kept";
 import { cookieHelp } from "@/lib/session-cookie";
 import { Button } from "@/components/ui/button";
-import { forgetWork } from "@/sync/work-queue";
 import { WorkspaceAccess, Unavailable } from "./workspace-gate";
 import { useInstanceStatus } from "@/features/instance/queries";
+import { forgetWork } from "@/sync/work";
 
 export type InstanceStatusScreenProps = {
   apiBaseUrl: string;

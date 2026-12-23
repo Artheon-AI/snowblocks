@@ -3,11 +3,11 @@ import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-quer
 import { useEffect, useRef } from "react";
 
 import { forgetPlaces, recentPlaces } from "@/features/tabs/model";
-import { forgetWork } from "@/sync/work-queue";
 import { askAhead, resume as resumeList, type Reopened } from "@/sync/reopen";
 import { privateRequest } from "@/lib/api";
 import { forget, lookUp } from "@/sync/kept";
 import { latestIn } from "@/lib/query-cache";
+import { forgetWork } from "@/sync/work";
 
 type Workspace = components["schemas"]["Workspace"];
 /** The workspaces of an account, and the one that this page is about. */

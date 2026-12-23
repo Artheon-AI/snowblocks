@@ -1,19 +1,10 @@
 import { expect, test } from "vitest";
 
 import { newest, type Point, type Snapshot } from "../src/sync/live";
-import {
-  inForm,
-  inFront,
-  MOST_POINTS,
-  noWork,
-  relied,
-  saved,
-  shown,
-  type Edit,
-  type Work,
-  workQueue,
-} from "../src/sync/work-queue";
+import { workQueue } from "../src/sync/work-queue";
 import type { Block, Change, Details, Field, Problem, Seen } from "../src/sync/types";
+import { inForm, inFront, MOST_POINTS, relied, saved, shown } from "../src/sync/edits";
+import { noWork, type Edit, type Work } from "../src/sync/work";
 
 /** The same numbers for the same seed, so a failure can be repeated. */
 function random(seed: number) {

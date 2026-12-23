@@ -14,8 +14,10 @@ import {
   type Layout,
 } from "../src/sync/layout";
 import { advance, newest, type Point, type Snapshot } from "../src/sync/live";
-import { noWork, saved, savedLayout, workQueue, type Work } from "../src/sync/work-queue";
+import { workQueue } from "../src/sync/work-queue";
 import type { Block, Change, Problem } from "../src/sync/types";
+import { saved, savedLayout } from "../src/sync/edits";
+import { noWork, type Work } from "../src/sync/work";
 
 const block = (block_id: string): Block => ({
   block_id,

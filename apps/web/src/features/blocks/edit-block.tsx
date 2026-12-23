@@ -13,9 +13,9 @@ import { Button } from "@/components/ui/button";
 import { Alert, FormWindow } from "@/components/form-window";
 import { managesTeam } from "@/lib/roles";
 import type { Block, Details, Field, Seen } from "@/sync/types";
+import { inForm, inFront, isNews } from "@/sync/edits";
 import { address, BlockFields, focusField } from "./block-fields";
 import { BlockMark, glyphs, paints, type WorkspaceBlocks } from "./blocks";
-import { inForm, inFront, isNews } from "@/sync/work-queue";
 
 const labels: Record<Field, string> = {
   name: "name",

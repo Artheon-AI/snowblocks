@@ -9,7 +9,6 @@ import { deviceOf, type Device } from "./device.mts";
 import { invitee, inviter } from "./invitations.mts";
 import type { Layout } from "./layout.mts";
 import { holder } from "./ownership.mts";
-import { capture } from "./station.mts";
 import { launch, setVisible, webOrigin } from "./support.mts";
 import { expect, seedTeam, signIn } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
@@ -1202,9 +1201,6 @@ export async function converging(database: Postgres, browser: Browser) {
       if (account === "cam" && text.includes(secret)) problems.push(`Cam was told of ${other}`);
     }
     problems.push(...crashes);
-    if (problems.length)
-      for (const c of Object.values(clients))
-        await capture(c.page, `converge-${String(seed)}-${c.who}`).catch(() => {});
     for (const { page } of Object.values(clients)) await page.close();
     assert(!problems.length, `${label}:\n${problems.join("\n")}\n${JSON.stringify(tally)}`);
     return { seed, event, tally, ms: Math.round(performance.now() - started) };

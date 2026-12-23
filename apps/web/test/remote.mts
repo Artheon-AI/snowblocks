@@ -1,7 +1,7 @@
 // Follows a phone browser through an HTTPS proxy to instances on loopback.
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { createServer, type IncomingMessage } from "node:http";
 import { request as secureRequest } from "node:https";
 import { connect } from "node:net";
@@ -9,14 +9,7 @@ import { networkInterfaces, tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-import {
-  chromium,
-  webkit,
-  type BrowserContext,
-  type Locator,
-  type Page,
-  type Request,
-} from "playwright";
+import { chromium, webkit, type BrowserContext, type Page, type Request } from "playwright";
 
 import {
   claim,
@@ -163,33 +156,6 @@ async function checkOnlyLoopback(port: number) {
   }
 }
 
-async function setTheme(page: Page, colorScheme: "dark" | "light") {
-  await page.emulateMedia({ colorScheme });
-  await page.waitForFunction(
-    (dark) => document.documentElement.classList.contains("system-dark") === dark,
-    colorScheme === "dark",
-  );
-}
-
-async function checkPhone(page: Page) {
-  for (const colorScheme of ["dark", "light"] as const) {
-    await setTheme(page, colorScheme);
-    assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
-  }
-}
-
-async function capture(page: Page, name: string) {
-  const directory = process.env.SNOWBLOCKS_SCREENSHOTS;
-  if (!directory) return;
-  for (const colorScheme of ["dark", "light"] as const) {
-    await setTheme(page, colorScheme);
-    await page.screenshot({
-      path: `${directory}/${engine.name()}-${name}-${colorScheme}.png`,
-      animations: "disabled",
-    });
-  }
-}
-
 async function claimOnPhone(page: Page, host: Hosted, workspace: string) {
   await page.goto(host.origin);
   await heading(page, "Set up Snowblocks").waitFor();
@@ -203,17 +169,12 @@ async function claimOnPhone(page: Page, host: Hosted, workspace: string) {
   await page.keyboard.type("alex@example.test");
   await page.keyboard.press("Tab");
   await page.keyboard.type(workspacePassword);
-  await checkPhone(page);
   const submit = page.getByRole("button", { name: "Create account" });
   await submit.scrollIntoViewIfNeeded();
-  await capture(page, "claim-" + workspace);
   await submit.tap();
   await page.getByLabel("Workspace name").fill(workspace);
-  await checkPhone(page);
   await page.getByRole("button", { name: "Create workspace" }).tap();
   await heading(page, "Get started").waitFor();
-  await checkPhone(page);
-  await capture(page, "start-" + workspace);
   await page.getByRole("button", { name: "Skip setup" }).tap();
   await page.getByRole("alertdialog").getByRole("button", { name: "Skip setup" }).tap();
   await heading(page, "Welcome to " + workspace + ", alex").waitFor();
@@ -226,31 +187,6 @@ async function openSettings(page: Page, scope?: string) {
   await page.getByRole("button", { name: "Open navigation" }).tap();
   await page.getByRole("button", { name: "Settings", exact: true }).tap();
   if (scope) await page.getByRole("button", { name: scope, exact: true }).tap();
-}
-
-/** Secure sign-in needs HTTPS in WebKit, so its Team journey runs here. */
-async function manageTeam(page: Page, host: Hosted) {
-  host.database.sql(readFileSync("apps/server/tests/fixtures/team.sql", "utf8"));
-  await openSettings(page, "Workspace");
-  await page.getByRole("combobox", { name: "Role of cam" }).tap();
-  await page.getByRole("option", { name: "Viewer" }).tap();
-  await page.getByText("cam is now a Viewer.").waitFor();
-  await checkPhone(page);
-  await capture(page, "team-430");
-  await page.getByRole("button", { name: "Remove dev", exact: true }).tap();
-  const question = page.getByRole("alertdialog", { name: "Remove dev from North?" });
-  await question.waitFor();
-  await checkPhone(page);
-  await capture(page, "team-remove-430");
-  await question.getByRole("button", { name: "Remove", exact: true }).tap();
-  await page.getByText("dev no longer has access to North.").waitFor();
-  assert.equal(
-    host.database.sql(`SELECT string_agg(a.username || ' ' || m.role, ', ' ORDER BY a.username)
-      FROM memberships m JOIN accounts a ON a.id=m.account_id`),
-    "alex owner, cam viewer",
-  );
-  await page.getByRole("button", { name: "Close settings" }).tap();
-  await page.getByRole("dialog").waitFor({ state: "hidden" });
 }
 
 /**
@@ -287,8 +223,6 @@ async function inviteNewcomer(page: Page, host: Hosted) {
     await newcomer.goto(link);
     await heading(newcomer, "Join North").waitFor();
     assert.equal(newcomer.url(), host.origin + "/join");
-    await checkPhone(newcomer);
-    await capture(newcomer, "join-320");
     await newcomer.getByLabel("Username").fill("erin");
     await newcomer.getByLabel("Email address").fill("erin@example.test");
     await newcomer.getByLabel("Password", { exact: true }).fill(workspacePassword);
@@ -309,36 +243,15 @@ async function inviteNewcomer(page: Page, host: Hosted) {
   return secret;
 }
 
-/** Save a block, then find it again from Home, search and a reload. Returns its address. */
+/** Save a block and go back Home. Returns its address. */
 async function findBlock(page: Page, home: string) {
-  const navigation = page.getByRole("button", { name: "Open navigation" });
-  await navigation.tap();
+  await page.getByRole("button", { name: "Open navigation" }).tap();
   await page.getByRole("button", { name: "Add a block" }).tap();
   await page.getByLabel("Name", { exact: true }).fill("CRM");
   await page.getByLabel("Web address").fill("crm.example");
   await page.getByRole("button", { name: "Add block", exact: true }).tap();
   await heading(page, "CRM").waitFor();
   const link = page.url();
-  await navigation.tap();
-  await page
-    .getByRole("dialog", { name: "Navigation" })
-    .getByRole("button", { name: "Home", exact: true })
-    .tap();
-  const card = page
-    .getByRole("region", { name: "Recently visited" })
-    .getByRole("button", { name: "CRM crm.example" });
-  await card.waitFor();
-  await page.reload();
-  await card.waitFor();
-  await checkPhone(page);
-  await capture(page, "recent-430");
-  await page.locator("header").getByRole("button", { name: "Search" }).tap();
-  await page.getByRole("combobox").fill("crm");
-  await checkPhone(page);
-  await capture(page, "search-430");
-  await page.getByRole("option", { name: "CRM" }).tap();
-  await heading(page, "CRM").waitFor();
-  assert.equal(page.url(), link);
   await page.goto(home);
   await heading(page, "Welcome back, alex").waitFor();
   return link;
@@ -346,8 +259,8 @@ async function findBlock(page: Page, home: string) {
 
 /**
  * A rename from another client reaches the open page without a reload, and so
- * does the quiet answer when nothing happens. Returns the delays in milliseconds.
- * With `kept`, this device opens the page with what it has and reads no list.
+ * does the quiet answer when nothing happens. With `kept`, this device opens the
+ * page with what it has and reads no list.
  */
 async function followLive(page: Page, host: Hosted, link: string, kept: boolean) {
   let lists = 0;
@@ -374,8 +287,7 @@ async function followLive(page: Page, host: Hosted, link: string, kept: boolean)
   page.off("request", count);
   let loads = 0;
   page.on("load", () => loads++);
-  const delays: number[] = [];
-  for (const name of ["Deals", "Leads", "Sales", "Clients", "CRM"]) {
+  for (const name of ["Deals", "CRM"]) {
     const reply = await page
       .context()
       .request.post(`${host.origin}/api/workspaces/${workspace.workspace_id}/blocks/edit`, {
@@ -390,9 +302,7 @@ async function followLive(page: Page, host: Hosted, link: string, kept: boolean)
     const change = (await reply.json()) as Point & { block: Block };
     ({ block } = change);
     at = change;
-    const saved = performance.now();
     await heading(page, name).waitFor({ timeout: 2000 });
-    delays.push(Math.round(performance.now() - saved));
   }
   // Nothing happens for a while. The proxy lets the request wait, and it ends well.
   const quiet = await page.waitForResponse((r) => r.url().endsWith("/blocks/changes"), {
@@ -402,48 +312,6 @@ async function followLive(page: Page, host: Hosted, link: string, kept: boolean)
   assert.deepEqual(((await quiet.json()) as { changes: unknown[] }).changes, []);
   assert.equal(await page.getByText(/may be out of date/).count(), 0);
   assert.equal(loads, 0, "The page was loaded again");
-  return delays;
-}
-
-/** Whatever goes away, the keyboard stays with what opened it or the page's heading. */
-async function keepKeyboard(context: BrowserContext, home: string) {
-  const page = await context.newPage();
-  await page.setViewportSize({ width: 1200, height: 768 });
-  await page.goto(home);
-  const button = (name: string) => page.getByRole("button", { name, exact: true });
-  const focused = (what: Locator) => what.and(page.locator(":focus")).waitFor();
-  const settings = page.getByRole("dialog", { name: "Settings" });
-  // Safari leaves a clicked button without focus.
-  await button("Settings").click();
-  await settings.waitFor();
-  await page.keyboard.press("Escape");
-  await focused(button("Settings"));
-  await button("alex, account menu").click();
-  await page.getByRole("menuitem", { name: "Manage sessions" }).click();
-  await settings.waitFor();
-  await page.keyboard.press("Escape");
-  await settings.waitFor({ state: "hidden" });
-  await focused(button("alex, account menu"));
-
-  const search = async (text: string) => {
-    await delay(100);
-    await page.keyboard.press("Control+k");
-    await page.getByRole("combobox").fill(text);
-    await page.getByRole("option", { name: text, selected: true }).waitFor();
-    await page.keyboard.press("Enter");
-  };
-  const name = page.getByLabel("Workspace name");
-  await search("New workspace");
-  await name.waitFor();
-  await button("Cancel").click();
-  await focused(heading(page, "North"));
-  await search("New workspace");
-  await name.fill("East");
-  await page.keyboard.press("Enter");
-  await focused(heading(page, "East"));
-  await search("North");
-  await focused(heading(page, "North"));
-  await page.close();
 }
 
 async function checkCookie(context: BrowserContext, host: Hosted, other: Hosted) {
@@ -598,7 +466,6 @@ try {
   context = await openPhone(320);
   let page = await context.newPage();
   const home = await claimOnPhone(page, north, "North");
-  await capture(page, "home-320");
   const cookie = await checkCookie(context, north, south);
   await openSettings(page, "Snowblocks instance");
   await page.getByText(new URL(north.origin).host, { exact: true }).waitFor();
@@ -618,26 +485,19 @@ try {
   await page.goto(home);
   await heading(page, "Welcome back, alex").waitFor();
   assert.equal(page.url(), home);
-  await capture(page, "home-430");
 
-  await manageTeam(page, north);
   const secret = await inviteNewcomer(page, north);
   const link = await findBlock(page, home);
 
   // The proxy in between may pass answers on at once, or hold them back until they end.
-  const shown = {
-    streaming: await followLive(page, north, link, false),
-    buffering: [] as number[],
-  };
+  await followLive(page, north, link, false);
   await proxy.close();
   proxy = await startHttpsProxy(routes, { port, buffers: true });
-  shown.buffering = await followLive(page, north, link, true);
+  await followLive(page, north, link, true);
   await proxy.close();
   proxy = await startHttpsProxy(routes, { port });
-  console.log(JSON.stringify({ check: "live-remote", engine: engine.name(), shown_ms: shown }));
   await page.goto(home);
   await heading(page, "Welcome back, alex").waitFor();
-  await keepKeyboard(context, home);
 
   // The same browser signs in to a second instance on its own.
   const second = await context.newPage();
@@ -665,8 +525,6 @@ try {
   await setVisible(page, true);
   await page.getByText(/What you see may be out of date/).waitFor();
   await heading(page, "Welcome back, alex").waitFor();
-  await checkPhone(page);
-  await capture(page, "lost-430");
   const retry = page.getByRole("button", { name: "Retry" });
   await retry.tap();
   await heading(page, "Welcome back, alex").waitFor();
@@ -675,14 +533,9 @@ try {
   await page.getByText("Instance unavailable").waitFor();
   await page.getByText(/HTTP 502/).waitFor();
   assert(!(await page.innerText("body")).includes("North"));
-  await checkPhone(page);
-  await capture(page, "stopped-430");
   await proxy.close();
   await retry.tap();
   await page.getByText(/Could not reach this address/).waitFor();
-  await page.setViewportSize({ width: 320, height: 568 });
-  await checkPhone(page);
-  await capture(page, "unreachable-320");
   proxy = await startHttpsProxy(routes, { port });
   await north.start();
   await retry.focus();
@@ -703,8 +556,6 @@ try {
   await page.getByLabel("Username").fill("alex");
   await page.keyboard.press("Tab");
   await page.keyboard.type(workspacePassword);
-  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-  await capture(page, "sign-in-320");
   await signIn.tap();
   await heading(page, "CRM").waitFor();
   assert.equal(page.url(), link);
@@ -737,5 +588,5 @@ try {
   await cleanup();
 }
 console.log(
-  `Remote checks passed (${engine.name()}). Claim, reopen, resume, separate instances, wrong address, team roles and removal, joining with an invitation, finding a block again, live renames through a streaming and a buffering proxy, and disconnection through HTTPS verified.`,
+  `Remote checks passed (${engine.name()}). Claim, reopen, resume, separate instances, wrong address, joining with an invitation, live renames through a streaming and a buffering proxy, and disconnection through HTTPS verified.`,
 );

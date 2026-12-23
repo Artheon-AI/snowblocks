@@ -309,3 +309,39 @@ export async function setVisible(page: Page, visible: boolean) {
     visible ? "visible" : "hidden",
   );
 }
+
+/** Close a visitor's browser. A page always has a request waiting, also one that a test answers. */
+export async function leave({
+  page,
+  context,
+}: {
+  page: Page;
+  context: { close(): Promise<void> };
+}) {
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await context.close();
+}
+
+/** Run independent cases side by side. `SNOWBLOCKS_CASE` picks some by name. */
+export async function inLanes<Case>(
+  cases: Record<string, Case>,
+  run: (one: Case) => Promise<void>,
+  lanes = 4,
+) {
+  const waiting = Object.entries(cases).filter(([name]) =>
+    name.includes(process.env.SNOWBLOCKS_CASE ?? ""),
+  );
+  const lane = async () => {
+    for (let next = waiting.shift(); next; next = waiting.shift()) {
+      const [name, one] = next;
+      try {
+        await run(one);
+      } catch (cause) {
+        throw new Error(`Case "${name}" failed`, { cause });
+      }
+    }
+  };
+  const outcomes = await Promise.allSettled(Array.from({ length: lanes }, lane));
+  const failures = outcomes.flatMap((o) => (o.status === "rejected" ? [o.reason as Error] : []));
+  if (failures.length) throw new AggregateError(failures);
+}

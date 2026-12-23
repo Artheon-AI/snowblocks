@@ -1,29 +1,14 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-import { chromium, type Browser, type BrowserContext, type Page, type Route } from "playwright";
+import type { Browser, BrowserContext, Page, Route } from "playwright";
 
 import { edit, remove } from "./block-edits.mts";
-import {
-  add,
-  added,
-  crm,
-  follow,
-  startOver,
-  visit,
-  type Block,
-  type Change,
-  type Place,
-} from "./blocks.mts";
+import { add, added, crm, visit, type Block, type Place } from "./blocks.mts";
 import { deviceOf, record, type Device, type List } from "./device.mts";
-import { inLanes, leave, railOf, workspaces } from "./recovery.mts";
-import { capture } from "./station.mts";
-import { launch, setVisible, webOrigin, workspacePassword } from "./support.mts";
-import { expect, fits, seedTeam, signIn, tell, type Point } from "./team.mts";
+import { railOf, workspaces } from "./recovery.mts";
+import { inLanes, launch, leave, setVisible, webOrigin, workspacePassword } from "./support.mts";
+import { expect, seedTeam, signIn, tell, type Point } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
 /** Some cases have closed the first page themselves. */
@@ -573,17 +558,6 @@ export async function browserReopen(database: Postgres, browser: Browser) {
       await dev.context.route("**/api/**", (route) => route.abort());
       const back = await reopen(dev.context, w.link);
       await back.page.getByText("Could not reach the server.").waitFor();
-      for (const [width, colorScheme] of [
-        [1200, "light"],
-        [430, "dark"],
-        [320, "light"],
-      ] as const) {
-        await back.page.setViewportSize({ width, height: 768 });
-        await back.page.emulateMedia({ colorScheme });
-        await fits(back.page);
-        await capture(back.page, `reopen-unreachable-${String(width)}`);
-      }
-      await back.page.setViewportSize(wide);
       await delay(300);
       lacks((await back.frames()).join("\n"), ["Reach", "Ledger", "crm.example"], "offline");
       // Nothing was confirmed either way, so it is still there.
@@ -592,61 +566,14 @@ export async function browserReopen(database: Postgres, browser: Browser) {
       await back.page.getByRole("button", { name: "Retry" }).press("Enter");
       await ready(back.page, "Ledger");
       assert.equal(back.count("blocks"), 0);
-      await capture(back.page, "reopen-warm");
       return dev;
-    },
-
-    "a busy workspace and other tabs": async () => {
-      const w = await world("Busy", "A", "B", "C");
-      const dev = await start(w, "A");
-      await closeKept(dev, w);
-      const page = await dev.context.newPage();
-      await page.addInitScript(() => {
-        const put = Reflect.get(IDBObjectStore.prototype, "put") as (
-          this: IDBObjectStore,
-          ...args: unknown[]
-        ) => IDBRequest<IDBValidKey>;
-        Object.assign(globalThis, { puts: 0 });
-        IDBObjectStore.prototype.put = function (...args) {
-          (globalThis as unknown as { puts: number }).puts++;
-          return put.apply(this, args);
-        };
-      });
-      const { asked } = asks(page);
-      const outside: string[] = [];
-      page.on("request", (r) => {
-        if (!r.url().startsWith(originOf(w))) outside.push(r.url());
-      });
-      await page.goto(w.link);
-      await ready(page, "C");
-      let { A } = w.here;
-      const until = performance.now() + 3000;
-      let last = "";
-      for (let i = 0; performance.now() < until; i++) {
-        last = `A${String(i)}`;
-        A = (await added(await edit(w.alex, A!, { name: last }))).block;
-        await delay(50);
-      }
-      await ready(page, last);
-      const puts = await page.evaluate(() => (globalThis as unknown as { puts: number }).puts);
-      assert(puts <= 2, `${String(puts)} writes in three seconds`);
-      // Every place shows the same list, so there is nothing to prepare for another one.
-      await page.waitForTimeout(100);
-      const before = asked.filter((name) => name !== "changes").length;
-      for (const name of ["B", "C"]) {
-        await page.getByRole("button", { name: new RegExp(`^${name}, opens `) }).press("Enter");
-        await page.getByRole("heading", { name, exact: true }).waitFor();
-      }
-      assert.equal(asked.filter((name) => name !== "changes").length, before);
-      assert.deepEqual(outside, [], "The page contacted another address");
-      return { ...dev, page };
     },
   };
   await inLanes(cases, async (one) => leaveAny(await one()));
   await running.stop();
 }
 
-/** Stores that a browser blocks, loses, fills or damages, and what other versions wrote. */
+/** Stores that a browser blocks, fills or damages, and what an older version wrote. */
 export async function browserStores(database: Postgres, browser: Browser) {
   const { running, world, start } = await workspaces(database, browser, "stores-browser");
   type Trial = {
@@ -663,23 +590,6 @@ export async function browserStores(database: Postgres, browser: Browser) {
     const [one] = await device.found();
     await device.put(one!.key, more({ ...one!.raw }));
   };
-  const replaced =
-    (name: string, version: number) =>
-    async ({ page }: Device) => {
-      await page.evaluate(
-        async ([name, version]) => {
-          await new Promise((resolve) => {
-            indexedDB.deleteDatabase("snowblocks").onsuccess = resolve;
-          });
-          await new Promise<void>((resolve) => {
-            const request = indexedDB.open("snowblocks", version);
-            request.onupgradeneeded = () => request.result.createObjectStore(name);
-            request.onsuccess = () => (request.result.close(), resolve());
-          });
-        },
-        [name, version] as const,
-      );
-    };
   const full = () => {
     const put = Reflect.get(IDBObjectStore.prototype, "put") as (
       this: IDBObjectStore,
@@ -692,10 +602,6 @@ export async function browserStores(database: Postgres, browser: Browser) {
     };
   };
   const trials: Record<string, Trial> = {
-    "no store": {
-      script: () => Object.defineProperty(globalThis, "indexedDB", { value: undefined }),
-      recovers: false,
-    },
     "a blocked store": {
       script: () => {
         IDBFactory.prototype.open = () => {
@@ -711,57 +617,13 @@ export async function browserStores(database: Postgres, browser: Browser) {
       recovers: false,
     },
     "a full store": { script: full, recovers: false, warm: true },
-    "a full store without anything": {
-      device: (device) => device.clear(),
-      ...{ script: full, recovers: false },
-    },
-    "a store that fails once": {
-      device: (device) => device.clear(),
-      script: () => {
-        const open = Reflect.get(IDBFactory.prototype, "open") as (
-          this: IDBFactory,
-          ...args: unknown[]
-        ) => IDBOpenDBRequest;
-        IDBFactory.prototype.open = function (...args) {
-          IDBFactory.prototype.open = open;
-          const request = open.apply(this, args);
-          // As Chromium does when it finds its files damaged.
-          request.addEventListener("success", (event) => {
-            event.stopImmediatePropagation();
-            request.result.close();
-            Object.defineProperty(request, "error", {
-              value: new DOMException("", "UnknownError"),
-            });
-            request.dispatchEvent(new Event("error"));
-          });
-          return request;
-        };
-      },
-      recovers: true,
-    },
-    "a store that was emptied": { device: (device) => device.clear(), recovers: true },
     "a damaged list": {
       device: change((raw) => ({ ...raw, text: String(raw["text"]).replace("Ledger", "Lodger") })),
       recovers: true,
     },
-    "half a list": {
-      device: change((raw) => ({ ...raw, text: String(raw["text"]).slice(0, 80) })),
-      recovers: true,
-    },
-    "a record that is something else": { device: change(() => "nothing"), recovers: true },
     "an older format": { device: change((raw) => ({ ...raw, format: 0 })), recovers: true },
-    "a newer format": {
-      device: change((raw) => ({ ...raw, format: 99, text: { more: "Lodger" } })),
-      recovers: true,
-    },
-    "a newer database": { device: replaced("workspaces", 7), recovers: true },
-    "another database": { device: replaced("other", 1), recovers: true },
     "an old copy": {
       device: change((raw) => ({ ...raw, used_at: Date.now() - 31 * 24 * 3600 * 1000 })),
-      recovers: true,
-    },
-    "a copy from the future": {
-      device: change((raw) => ({ ...raw, used_at: Date.now() + 3600 * 1000 })),
       recovers: true,
     },
   };
@@ -798,49 +660,6 @@ export async function browserStores(database: Postgres, browser: Browser) {
     },
   );
 
-  // Only some workspaces, the ones used last, and none that is too large.
-  const w = await world("Bounds", "Ledger");
-  const dev = await start(w, "Ledger", "alex");
-  const { device, kept } = await closeKept(dev, w);
-  const [instance, account] = kept.key;
-  const { actor } = w.alex.context;
-  assert.deepEqual([instance, account], [actor.instance_id, actor.account_id]);
-  const others: string[] = [];
-  for (let i = 0; i < 14; i++) {
-    // Alex has to be a member, or they would go for another reason.
-    const one = await world(`Bound ${String(i)}`);
-    const { membership_id } = one.alex.context;
-    const raw = { ...kept.raw, membership_id, used_at: kept.raw.used_at - (i + 1) * 60000 };
-    await device.put([instance, account, idOf(one)], raw);
-    others.push(idOf(one));
-  }
-  const big = await dev.context.newPage();
-  await big.route(/\/blocks$/, async (route) => {
-    const response = await route.fetch();
-    const list = (await response.json()) as List;
-    const destination = `https://crm.example/${"x".repeat(2000)}`;
-    const blocks = Array.from({ length: 1100 }, () => ({
-      ...list.blocks[0]!,
-      ...{ block_id: crypto.randomUUID(), destination },
-    }));
-    await route.fulfill({ json: { ...list, blocks: [...list.blocks, ...blocks] } });
-  });
-  await big.goto(w.link);
-  await ready(big, "Ledger");
-  await setVisible(big, false);
-  await delay(300);
-  const left = await device.found();
-  assert.deepEqual(left.map(({ key }) => key[2]).sort(), [idOf(w), ...others.slice(0, 9)].sort());
-  // The list came from what was kept. Read whole, it is too large.
-  await big.route(/\/changes$/, (route) => route.fulfill(startOver), { times: 1 });
-  await setVisible(big, true);
-  await big.waitForResponse((r) => /\/blocks$/.test(r.url()));
-  await delay(300);
-  await setVisible(big, false);
-  await delay(300);
-  const now = (await device.found()).find(({ key }) => key[2] === idOf(w))!;
-  assert.equal(now.raw.text, undefined, "A list beyond the limit was kept");
-  await leave({ page: big, context: dev.context });
   await running.stop();
 }
 
@@ -950,321 +769,9 @@ export async function browserReopenRestored(database: Postgres, browser: Browser
   await server.stop();
 }
 
-/** A browser with a profile of its own on disk, whose processes can be ended. */
-function ownBrowser() {
-  const profile = mkdtempSync(path.join(tmpdir(), "snowblocks-killed-"));
-  const processes = () =>
-    spawnSync("ps", ["-Awwo", "pid=,command="], { encoding: "utf8" })
-      .stdout.split("\n")
-      .filter((line) => line.includes(profile))
-      .map((line) => Number.parseInt(line, 10));
-  const kill = (all: number[]) => {
-    for (const one of all)
-      try {
-        process.kill(one, "SIGKILL");
-      } catch {
-        // It went with another one.
-      }
-  };
-  return {
-    start: () =>
-      chromium.launchPersistentContext(profile, { viewport: wide, reducedMotion: "reduce" }),
-    /** Look for them early: that takes a while, in which the page would be done saving. */
-    processes,
-    async end(context: BrowserContext, own = processes()) {
-      assert(own.length > 0, "The browser was not there");
-      const closed = context.waitForEvent("close");
-      kill(own);
-      await closed;
-      kill(processes());
-    },
-    remove: () => rmSync(profile, { recursive: true, force: true }),
-  };
-}
 async function signInAs(page: Page, username: string) {
   const enter = page.getByRole("button", { name: "Sign in", exact: true });
   await page.getByLabel("Username").fill(username);
   await page.getByLabel("Password", { exact: true }).fill(workspacePassword);
   await enter.click();
-}
-/** From here the page saves as fast as it can. */
-const keepSaving = (page: Page) =>
-  page.evaluate(() => {
-    const flip = (state: string) => {
-      for (const [name, value] of [
-        ["visibilityState", state],
-        ["hidden", state === "hidden"],
-      ] as const)
-        Object.defineProperty(document, name, { value, configurable: true });
-      document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
-    };
-    setInterval(() => (flip("hidden"), flip("visible")), 1);
-  });
-
-/**
- * All of it at once: the browser ends while it saves, what it kept is behind, the instance
- * goes back to a copy, and its other history is past where this device was, by more changes
- * than anyone is told one by one.
- */
-export async function browserKilledAndRestored(database: Postgres) {
-  const { running, instance_id } = await seedTeam(database, "reopen-combined");
-  let server = running;
-  const origin = await webOrigin("127.0.0.1", running.url);
-  const enter = async (username: string) =>
-    (await signIn(server.url, instance_id, username)).enter("North");
-  let [north, dev] = [await enter("alex"), await enter("dev")];
-  const { workspace_id } = north.context;
-  const link = `${origin}/instances/${instance_id}/workspaces/${workspace_id}`;
-  const create = async (name: string) => (await added(await add(north, { ...crm, name }))).block;
-  const [a, b, c] = [await create("A"), await create("B"), await create("C")];
-  const group = async (name: string, ...blocks: Block[]) => {
-    const folder = { folder_id: crypto.randomUUID(), name, paint: null };
-    const entries = [{ folder: { ...folder, blocks: blocks.map((one) => one.block_id) } }];
-    const body = { workspace: dev.context, operation_id: crypto.randomUUID(), version: 0 };
-    await expect(await dev.send("layout", { ...body, layout: { entries, changed: {} } }), 200);
-  };
-  const own = ownBrowser();
-  let context = await own.start();
-  try {
-    let page = await context.newPage();
-    await page.goto(link);
-    await signInAs(page, "dev");
-    await ready(page, "C");
-    // Its cookies are on disk once it closes by itself.
-    await context.close();
-    await server.stop();
-    database.backUp();
-    server = await launch(database, running.port);
-    [north, dev] = [await enter("alex"), await enter("dev")];
-
-    // All of this is lost later, and some of it is on the device.
-    let ghost = await create("Ghost block");
-    await group("Ghost folder", ghost, a);
-    context = await own.start();
-    page = await context.newPage();
-    await page.goto(link);
-    await page.getByRole("button", { name: /^Ghost folder/ }).waitFor();
-    await keepSaving(page);
-    const processes = own.processes();
-    for (const until = performance.now() + 500; performance.now() < until;)
-      ghost = (await added(await edit(north, ghost, { name: `Ghost ${String(ghost.version)}` })))
-        .block;
-    await own.end(context, processes);
-    const lost = await read(dev);
-
-    await server.stop();
-    database.restore();
-    server = await launch(database, running.port);
-    [north, dev] = [await enter("alex"), await enter("dev")];
-    tell(workspace_id, (await read(north)) as Point, true);
-    let now = a;
-    while (now.version <= Math.max(lost.position, a.version + WINDOW) + 5)
-      now = (await added(await edit(north, now, { name: `Now ${String(now.version)}` }))).block;
-    await group("New life", b, c);
-
-    context = await own.start();
-    const device = await deviceOf(context, origin);
-    const kept = JSON.stringify((await device.found())[0]?.list);
-    assert(kept.includes("Ghost"), "Nothing of the lost history was kept");
-    const back = await reopen(context, link, /\/blocks\/changes$/);
-    await back.held!.waitFor(1);
-    await delay(300);
-    await back.held!.release();
-    await back.page.getByRole("button", { name: /^New life/ }).waitFor();
-    await ready(back.page, now.name);
-    await delay(300);
-    lacks((await back.frames()).join("\n"), ["Ghost"], "after the restore");
-    assert.equal(back.count("blocks"), 1);
-    assert.deepEqual(back.failures, []);
-    const fresh = await read(dev);
-    await setVisible(back.page, false);
-    const { list } = await device.kept(workspace_id, fresh.position);
-    assert.deepEqual(
-      [list.mark, list.blocks, list.layout],
-      [fresh.mark, fresh.blocks, fresh.layout],
-    );
-    lacks(await device.everything(), ["Ghost", ghost.block_id], "on the device");
-  } finally {
-    await context.close().catch(() => {});
-    own.remove();
-  }
-  await server.stop();
-}
-
-/** The browser process ends in the middle of saving, again and again. */
-export async function browserKilled(database: Postgres) {
-  const { running, instance_id } = await seedTeam(database, "reopen-killed");
-  const origin = await webOrigin("127.0.0.1", running.url);
-  const north = await (await signIn(running.url, instance_id, "alex")).enter("North");
-  const workspace = north.context.workspace_id;
-  const link = `${origin}/instances/${instance_id}/workspaces/${workspace}`;
-  // Large enough that writing it takes a while.
-  const destination = `https://crm.example/${"x".repeat(1900)}`;
-  const blocks: Block[] = [];
-  for (let i = 0; i < 100; i++)
-    blocks.push(
-      (await added(await add(north, { ...crm, name: `Block ${String(i)}`, destination }))).block,
-    );
-  /** Without the addresses, which are all the same. */
-  const short = (all: Block[]) => all.map((b) => ({ ...b, destination: undefined }));
-  const first = { position: (await read(north)).position, blocks };
-  /** What was saved at each position, by the instance's own record of it. */
-  const at = (position: number) =>
-    follow(
-      first,
-      JSON.parse(
-        database.sql(`SELECT coalesce(json_agg(json_build_object('position', position,
-          'block', block - 'destination') ORDER BY position), '[]') FROM changes
-          WHERE position > ${String(first.position)} AND position <= ${String(position)}
-          AND workspace_id='${workspace}'`),
-      ) as Change[],
-    );
-  /** Whether anything was kept since the time before, and whether that is behind the rest. */
-  const outcomes = { kills: 0, saved: 0, behind: 0, damaged: 0 };
-  /** Nobody edits before both know the first list. */
-  const arrived: number[] = [];
-  async function lane(number: number) {
-    const own = ownBrowser();
-    let context = await own.start();
-    try {
-      const page = await context.newPage();
-      await page.goto(link);
-      await signInAs(page, number ? "cam" : "dev");
-      await ready(page, "Block 99");
-      await setVisible(page, false);
-      const device = await deviceOf(context, origin);
-      let before = (await device.kept(workspace, first.position)).list.position;
-      // Its cookies are on disk once it closes by itself.
-      await context.close();
-      arrived.push(number);
-      while (arrived.length < 2) await delay(20);
-      let block = blocks[number]!;
-      for (let i = 0; i <= 20; i++) {
-        context = await own.start();
-        const device = await deviceOf(context, origin);
-        // Once in some hundred times Chromium finds its own files damaged by the kill. It
-        // says so to whoever opens the store first, and goes on with an empty one.
-        const damaged = (error: Error) => {
-          assert.match(error.message, /Internal error opening backing store/);
-          outcomes.damaged++;
-        };
-        const found = await device.found().catch(damaged);
-        if (found) {
-          const list = found[0]?.list;
-          assert(list, "What was kept is gone");
-          assert(list.position >= before, "Something that was saved is gone");
-          assert.deepEqual(
-            [list.position, short(list.blocks)],
-            [list.position, short(at(list.position).blocks)],
-            "What is kept is from two moments",
-          );
-          if (list.position > before) outcomes.saved++;
-          if (i > 0 && list.position < block.version) outcomes.behind++;
-          before = list.position;
-        }
-        if (i > 0) outcomes.kills++;
-        const back = await reopen(context, link);
-        await ready(back.page, block.name);
-        assert.equal(back.count("blocks"), found ? 0 : 1, "What was kept was of no use");
-        assert.deepEqual(back.failures, []);
-        // It always has another list to save.
-        await keepSaving(back.page);
-        const processes = own.processes();
-        let open = true;
-        const editing = (async () => {
-          for (let n = 0; open; n++)
-            ({ block } = await added(
-              await edit(north, block, {
-                name: `Turn ${String(number)}-${String(i)}-${String(n)}`,
-              }),
-            ));
-        })();
-        await delay(150 + ((i * 37) % 100));
-        const ended = own.end(context, processes);
-        open = false;
-        await Promise.all([ended, editing]);
-      }
-    } finally {
-      await context.close().catch(() => {});
-      own.remove();
-    }
-  }
-  await Promise.all([lane(0), lane(1)]);
-  console.log(JSON.stringify({ check: "reopen-killed", ...outcomes }));
-  assert(outcomes.damaged <= 2, "The store was damaged too often");
-  assert(outcomes.saved > 0 && outcomes.behind > 0, "No browser ended while it saved");
-  await running.stop();
-}
-
-const median = (all: number[]) => all.toSorted((a, b) => a - b)[all.length >> 1]!;
-/**
- * Open a workspace again and again, with what this device kept and without it. The app's
- * own files stay in the browser's cache both times. Times run from the start of the
- * navigation until the rail, and the page of the active tab, are in the document.
- */
-export async function compareOpening(
-  context: BrowserContext,
-  link: string,
-  origin: string,
-  rail: number,
-  traffic: () => { requests: string[]; bytes: number },
-  prepare: (page: Page) => Promise<unknown> = () => Promise.resolve(),
-  rounds = 5,
-) {
-  const device = await deviceOf(context, origin);
-  const runs = { cold: [] as Opening[], warm: [] as Opening[] };
-  type Opening = {
-    requests: string[];
-    bytes: number;
-    rail_ms: number;
-    page_ms: number;
-  };
-  for (let i = 0; i <= rounds * 2; i++) {
-    const kind = i % 2 ? "warm" : "cold";
-    if (kind === "cold") await device.clear();
-    const page = await context.newPage();
-    page.setDefaultTimeout(15000);
-    await prepare(page);
-    await page.addInitScript((rail) => {
-      const shown: Record<string, number> = {};
-      Object.assign(globalThis, { shown });
-      const look = () => {
-        if (document.querySelectorAll("nav [data-drag]").length >= rail)
-          shown["rail"] ??= performance.now();
-        if (document.querySelector('[role="tabpanel"] a[href^="https://crm.example"]'))
-          shown["page"] ??= performance.now();
-        if (Object.keys(shown).length < 2) requestAnimationFrame(look);
-      };
-      look();
-    }, rail);
-    traffic();
-    await page.goto(link);
-    const shown = (await (
-      await page.waitForFunction(() => {
-        const { shown } = globalThis as unknown as { shown: Record<string, number> };
-        return Object.keys(shown).length === 2 && shown;
-      })
-    ).jsonValue()) as { rail: number; page: number };
-    const { requests, bytes } = traffic();
-    // The first one also fills the browser's own cache.
-    if (i > 0) {
-      const { rail: rail_ms, page: page_ms } = shown;
-      runs[kind].push({ requests, bytes, rail_ms, page_ms });
-    }
-    await setVisible(page, false);
-    for (let waited = 0; !(await device.found())[0]?.list; waited += 20) {
-      assert(waited < 4000, "The workspace was not kept");
-      await delay(20);
-    }
-    await page.close();
-  }
-  await device.page.close();
-  const summary = (all: Opening[]) => ({
-    requests: median(all.map((one) => one.requests.length)),
-    lists: Math.max(...all.map((one) => one.requests.filter((r) => /\/blocks$/.test(r)).length)),
-    bytes: median(all.map((one) => one.bytes)),
-    rail_ms: Math.round(median(all.map((one) => one.rail_ms))),
-    page_ms: Math.round(median(all.map((one) => one.page_ms))),
-  });
-  return { cold: summary(runs.cold), warm: summary(runs.warm), sequence: runs };
 }

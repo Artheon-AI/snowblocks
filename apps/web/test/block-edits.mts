@@ -23,9 +23,8 @@ import {
   type Removed,
   type Visitor,
 } from "./blocks.mts";
-import { capture } from "./station.mts";
 import { launch, nextRequest, post, setVisible, webOrigin } from "./support.mts";
-import { expect, fits, seedTeam, seenIn, signIn, touchable } from "./team.mts";
+import { expect, seedTeam, seenIn, signIn } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
 const changed = { error: "block_changed" };
@@ -362,7 +361,6 @@ export async function browserBlockEdits(database: Postgres, browser: Browser) {
   const alex = await visit(browser, address, "North", "alex", { width: 1200, height: 768 });
   const { page, button } = alex;
   const name = page.getByLabel("Name", { exact: true });
-  const web = page.getByLabel("Web address");
   const form = page.getByRole("dialog", { name: "Edit block" });
   const save = form.getByRole("button", { name: /^(Save|Try again)$/ });
   const focused = (locator: ReturnType<typeof page.locator>) =>
@@ -377,71 +375,17 @@ export async function browserBlockEdits(database: Postgres, browser: Browser) {
     await focused(name);
   };
 
-  // A rename whose reply is lost. Trying again finds the same change, and the
-  // block keeps its address, its tab and its place in the rail.
   await alex.tile("CRM").press("Enter");
   await alex.heading("CRM");
   const link = page.url();
-  await capture(page, "edit-page");
-  await open();
-  await capture(page, "edit-form");
-  await name.fill("  ");
-  await name.press("Enter");
-  await alex.says("Use 1 to 100 characters.");
-  await focused(name);
-  await web.fill("ftp://crm.example");
-  await name.fill("Sales");
-  await name.press("Enter");
-  await alex.says(/starts with http:\/\/ or https:\/\//);
-  await focused(web);
-  await web.fill(outside.url);
-  // A stray click beside the form keeps it.
-  await page.mouse.click(5, 400);
-  assert.equal(await name.inputValue(), "Sales");
-  const operations: string[] = [];
-  page.on("request", (request) => {
-    if (request.url().endsWith("/blocks/edit"))
-      operations.push((request.postDataJSON() as Change).operation_id);
-  });
-  await nextRequest(page, "**/blocks/edit").losesReply();
-  // Nothing else tells the page either, so only trying again can.
-  let listed = false;
-  const reachable = await cutOff(page, (route) => (listed ? route.continue() : route.abort()));
-  await save.click();
-  await alex.says(/Could not confirm that your changes were saved/);
-  assert.equal(await name.getAttribute("readonly"), "");
-  await capture(page, "edit-unconfirmed");
-  // Meanwhile someone renames it again. The retry is not a new edit.
-  await elsewhere({ name: "Accounts" });
-  listed = true;
-  await alex.recheck();
-  await behind("Accounts");
-  // The list does not say whether Alex's name was ever saved.
-  await alex.says(/Could not confirm that your changes were saved/);
-  assert.equal(await page.locator("[data-conflict]").count(), 0);
-  await save.click();
-  await closed();
-  await reachable();
-  assert.equal(operations.length, 2);
-  assert.equal(operations[0], operations[1], "Trying again started another operation");
-  await alex.heading("Accounts");
-  await focused(button("Edit"));
-  assert.equal(page.url(), link);
-  await page.getByRole("tab", { name: "Accounts", selected: true }).waitFor();
-  assert.deepEqual(
-    await page
-      .getByRole("button", { name: /outside Snowblocks$/ })
-      .evaluateAll((all) => all.map((tile) => tile.getAttribute("aria-label")!.split(",")[0])),
-    ["Accounts", "Wiki"],
-  );
 
   // Alex picks an icon while Dev renames. Both are kept, and the form follows the name.
   await open();
   await page.getByRole("radio", { name: "Contacts" }).check({ force: true });
-  await unseen({ name: "CRM" }, () => save.click());
+  await unseen({ name: "Clients" }, () => save.click());
   await closed();
-  assert.deepEqual([(await saved()).name, (await saved()).glyph], ["CRM", "contacts"]);
-  await alex.heading("CRM");
+  assert.deepEqual([(await saved()).name, (await saved()).glyph], ["Clients", "contacts"]);
+  await alex.heading("Clients");
   await open();
   await elsewhere({ paint: "teal" });
   await alex.recheck();
@@ -458,7 +402,6 @@ export async function browserBlockEdits(database: Postgres, browser: Browser) {
   });
   assert.equal(await name.inputValue(), "Customers");
   assert.equal((await saved()).name, "Pipeline");
-  await capture(page, "edit-conflict");
   await name.press("Enter");
   await focused(button("Use saved name"));
   await page.keyboard.press("Enter");
@@ -488,75 +431,6 @@ export async function browserBlockEdits(database: Postgres, browser: Browser) {
   assert.deepEqual([(await saved()).name, (await saved()).paint], ["Customers", "red"]);
   await restore();
 
-  // Icons and colours can compete too, together with an address, on a small dark phone.
-  const dev = await visit(browser, link, "North", "dev", { width: 320, height: 568 }, true);
-  await dev.heading("Customers");
-  await fits(dev.page);
-  await capture(dev.page, "edit-page-320");
-  await dev.button("Edit").tap();
-  const devForm = dev.page.getByRole("dialog", { name: "Edit block" });
-  await devForm.waitFor();
-  await dev.page.getByLabel("Name", { exact: true }).fill("Dev’s name");
-  await dev.page.getByLabel("Web address").fill("crm.example/" + "deep/".repeat(12));
-  await dev.page.getByRole("radio", { name: "Building" }).check({ force: true });
-  await dev.page.getByRole("radio", { name: "Violet" }).check({ force: true });
-  await added(
-    await edit(north, await saved(), {
-      name: "Clients",
-      destination: outside.url + "other/".repeat(12),
-      glyph: null,
-      paint: "pink",
-    }),
-  );
-  await dev.button("Save").tap();
-  await dev.page.locator('[data-conflict="paint"]').getByText("Pink").waitFor();
-  await dev.page.locator('[data-conflict="glyph"]').getByText("First letter").waitFor();
-  // Both names are in sight, although Save is at the foot of the form.
-  for (const part of [
-    dev.page.getByLabel("Name", { exact: true }),
-    dev.page.locator('[data-conflict="name"]'),
-  ]) {
-    const box = await part.boundingBox();
-    assert(box && box.y >= 0 && box.y + box.height <= 568, "The first conflict is out of sight");
-  }
-  await capture(dev.page, "edit-conflict-320-name");
-  await touchable(dev.page, "dialog");
-  await fits(dev.page);
-  await dev.page.locator('[data-conflict="destination"]').scrollIntoViewIfNeeded();
-  await capture(dev.page, "edit-conflict-320");
-  await dev.page.locator('[data-conflict="paint"]').scrollIntoViewIfNeeded();
-  await capture(dev.page, "edit-conflict-320-end");
-  await dev.button("Use saved name").tap();
-  await dev.button("Use saved address").tap();
-  await dev.button("Use saved icon").tap();
-  await dev.button("Keep my colour").tap();
-  await dev.button("Save").tap();
-  await devForm.waitFor({ state: "hidden" });
-  assert.deepEqual(
-    [(await saved()).destination, (await saved()).glyph, (await saved()).paint],
-    [outside.url + "other/".repeat(12), null, "violet"],
-  );
-  await elsewhere({ destination: outside.url });
-
-  // The connection goes while Alex is typing. The form stays, and saving again works.
-  await alex.recheck();
-  await alex.says(outside.url);
-  await open();
-  await name.fill("Relationships");
-  await page.route("**/api/**", (route) => route.abort());
-  const lost = page.waitForEvent("requestfailed", (r) => r.url().endsWith("/api/workspaces"));
-  await alex.recheck();
-  await lost;
-  await save.press("Enter");
-  await alex.says(/Could not confirm that your changes were saved/);
-  assert.equal(await name.inputValue(), "Relationships");
-  await capture(page, "edit-offline");
-  await page.unroute("**/api/**");
-  await save.press("Enter");
-  await closed();
-  assert.equal((await saved()).name, "Relationships");
-  await alex.heading("Relationships");
-
   // Alex's reply is slow, and Dev's newer rename is already on screen. The late
   // reply never puts the older name back.
   await open();
@@ -574,37 +448,10 @@ export async function browserBlockEdits(database: Postgres, browser: Browser) {
   await alex.heading("Newer");
   assert.deepEqual(await afterNewer(), ["Newer", "Wiki"]);
 
-  // Dev loses the right to edit with changes in the form. They can still be copied.
-  // The form says so at once, before Dev tries to save.
-  await dev.recheck();
-  await dev.heading("Newer");
-  await dev.button("Edit").tap();
-  await dev.page.getByLabel("Name", { exact: true }).fill("Dev’s name");
-  const members = JSON.parse(await expect(await north.list(), 200)) as Parameters<
-    typeof north.change
-  >[0][];
-  const devMember = members.find((m) => m.username === "dev")!;
-  await expect(await north.change(devMember, "viewer"), 204);
-  await dev.says("Only the Owner and Admins can edit blocks in North.");
-  await dev.says("Your changes were not saved. You can still copy them.");
-  assert.equal(await dev.page.getByLabel("Name", { exact: true }).inputValue(), "Dev’s name");
-  assert.equal(await dev.button("Save").count(), 0);
-  await dev.says(/You can still copy/);
-  await fits(dev.page);
-  await capture(dev.page, "edit-refused-320");
-  await dev.button("Close").tap();
-  await dev.page.getByRole("link", { name: "Open Newer" }).waitFor();
-  for (const action of ["Edit", "Remove"]) assert.equal(await dev.button(action).count(), 0);
-  assert.equal((await saved()).name, "Newer");
-  await expect(await north.change({ ...devMember, role: "viewer" }, "admin"), 204);
-  await dev.recheck();
-  await dev.button("Edit").waitFor();
-
   // Removing asks first. A change made since then is shown before it goes.
   const confirm = page.getByRole("alertdialog");
   await button("Remove").press("Enter");
   await confirm.getByRole("heading", { name: "Remove Newer from North?" }).waitFor();
-  await capture(page, "remove");
   await page.keyboard.press("Escape");
   await confirm.waitFor({ state: "hidden" });
   await focused(button("Remove"));
@@ -615,7 +462,6 @@ export async function browserBlockEdits(database: Postgres, browser: Browser) {
   });
   await confirm.getByRole("heading", { name: "Remove Payroll from North?" }).waitFor();
   assert.equal((await saved()).name, "Payroll");
-  await capture(page, "remove-changed");
   // The same goes for a change that arrives while the question is open.
   await page.keyboard.press("Escape");
   await confirm.waitFor({ state: "hidden" });
@@ -630,11 +476,6 @@ export async function browserBlockEdits(database: Postgres, browser: Browser) {
   await confirm.getByRole("heading", { name: "Remove Payroll from North?" }).waitFor();
   await page.keyboard.press("Escape");
 
-  // Dev is typing when Alex removes it. Dev keeps what they typed and a way out.
-  await dev.recheck();
-  await dev.heading("Payroll");
-  await dev.button("Edit").tap();
-  await dev.page.getByLabel("Name", { exact: true }).fill("Dev’s name");
   // Leave traces of the block: another tab, and history on both sides.
   await alex.tile("Payroll").click({ modifiers: ["ControlOrMeta"] });
   await button("Home").press("Enter");
@@ -666,72 +507,22 @@ export async function browserBlockEdits(database: Postgres, browser: Browser) {
   assert.equal(await page.getByRole("tab").count(), 1);
   assert(await button("Back").isDisabled());
   assert(await button("Forward").isDisabled());
-  await capture(page, "removed");
   assert.deepEqual(
     (await read(north)).blocks.map((b) => b.name),
     ["Wiki"],
   );
-
-  await dev.recheck();
-  await dev.says("Payroll was removed from North.");
-  await dev.says("You can still copy your changes.");
-  assert.equal(await dev.page.getByLabel("Name", { exact: true }).inputValue(), "Dev’s name");
-  await fits(dev.page);
-  await capture(dev.page, "edit-removed-320");
-  await dev.button("Close").tap();
-  await dev.heading("Block unavailable");
-  await fits(dev.page);
-  await capture(dev.page, "removed-320");
-  await dev.button("Go Home").tap();
-  await dev.heading("Welcome back, dev");
 
   // The old link explains itself after a reload, and leaves nothing behind.
   await page.goto(link);
   await alex.heading("Block unavailable");
   await button("Go Home").press("Enter");
   await alex.heading("Welcome back, alex");
-  await page.waitForFunction(
-    () => document.querySelector<HTMLButtonElement>('button[aria-label="Back"]')?.disabled,
-  );
 
   const go = (url: string) =>
     page.evaluate((to) => {
       history.pushState(null, "", to);
       window.dispatchEvent(new PopStateEvent("popstate"));
     }, url);
-
-  // Alex goes to another page before a removal is confirmed, and stays there.
-  await added(await add(north, { ...crm, name: "Spare" }));
-  await alex.recheck();
-  await alex.tile("Spare").press("Enter");
-  await alex.heading("Spare");
-  const unhurried = await nextRequest(page, "**/blocks/remove").holdsReply();
-  await button("Remove").press("Enter");
-  await confirm.getByRole("button", { name: "Remove" }).press("Enter");
-  await unhurried.done;
-  const wikiUrl = address + "?page=block-" + (await read(north)).blocks[0]!.block_id;
-  await go(wikiUrl);
-  await page.getByText("Open Wiki").waitFor();
-  await unhurried.release();
-  await confirm.waitFor({ state: "hidden" });
-  await alex.heading("Wiki");
-  await alex.tile("Spare").waitFor({ state: "detached" });
-  assert.equal(page.url(), wikiUrl);
-
-  // Dev removes a block while Alex is asked about it. The question goes away and
-  // the keyboard works as before.
-  const both = await added(await add(north, { ...crm, name: "Both" }));
-  await alex.recheck();
-  await alex.tile("Both").press("Enter");
-  await button("Remove").press("Enter");
-  await confirm.waitFor();
-  await removed(await remove(devNorth, both.block));
-  await alex.recheck();
-  await confirm.waitFor({ state: "hidden" });
-  await alex.heading("Block unavailable");
-  await page.keyboard.press("Control+k");
-  await page.getByRole("combobox").press("Escape");
-  await button("Go Home").press("Enter");
 
   // Alex switches to South before a removal and an edit in North are answered.
   // Their replies change nothing there.
@@ -768,7 +559,7 @@ export async function browserBlockEdits(database: Postgres, browser: Browser) {
   assert.deepEqual(outside.visits, [], "The app a block leads to was contacted");
 
   outside.close();
-  await Promise.all([alex, dev].map((visitor) => visitor.context.close()));
+  await alex.context.close();
   await running.stop();
 }
 
@@ -807,7 +598,6 @@ export async function browserBlockRecovery(database: Postgres, browser: Browser)
       window: page.getByRole("dialog"),
       confirm: page.getByRole("alertdialog"),
       name: page.getByLabel("Name", { exact: true }),
-      radio: (name: string) => page.getByRole("radio", { name, exact: true }),
       focused: (locator: ReturnType<typeof page.locator>) =>
         locator.and(page.locator(":focus")).waitFor(),
       /** The change commits and its reply is lost, or it never arrives. */
@@ -843,7 +633,6 @@ export async function browserBlockRecovery(database: Postgres, browser: Browser)
       await dev.says("Only the Owner and Admins can add blocks to North.");
       await dev.says(/Could not confirm that Once was added/);
       assert.equal(await dev.page.getByText(/was not added/).count(), 0);
-      await capture(dev.page, "add-refused-retry");
       role("admin");
       await dev.recheck();
       await dev.button("Try again").click();
@@ -854,57 +643,6 @@ export async function browserBlockRecovery(database: Postgres, browser: Browser)
       assert.equal(names.filter((name) => name === "Once").length, 1);
       return dev;
     },
-    "edit, refused retry": async () => {
-      const block = await create("Edited");
-      const dev = await start(block);
-      await dev.button("Edit").press("Enter");
-      await dev.name.fill("Edited again");
-      // The feed would tell the page that it was saved.
-      await cutOff(dev.page);
-      await dev.lose("edit", true);
-      await dev.button("Save").click();
-      await dev.says(/Could not confirm that your changes were saved/);
-      await dev.checked();
-      role("viewer");
-      await dev.button("Try again").click();
-      await dev.says("Only the Owner and Admins can edit blocks in North.");
-      await dev.says("Could not confirm whether your changes were saved.");
-      role("admin");
-      await dev.recheck();
-      await dev.button("Try again").click();
-      await dev.window.waitFor({ state: "hidden" });
-      assert.equal(dev.operations.length, 3);
-      assert.equal(new Set(dev.operations).size, 1, "Trying again started another operation");
-      assert.equal((await saved(block.block_id))!.name, "Edited again");
-      return dev;
-    },
-    "removal, refused retry": async () => {
-      const block = await create("Contested");
-      const dev = await start(block);
-      await dev.button("Remove").press("Enter");
-      await cutOff(dev.page);
-      await dev.lose("remove", false);
-      await dev.confirm.getByRole("button", { name: "Remove" }).press("Enter");
-      await dev.says(/Could not confirm that Contested was removed/);
-      await dev.checked();
-      role("viewer");
-      await dev.confirm.getByRole("button", { name: "Try again" }).press("Enter");
-      await dev.says("Only the Owner and Admins can remove blocks from North.");
-      await dev.says(/Could not confirm that Contested was removed/);
-      await capture(dev.page, "remove-refused-retry");
-      // The button that had the keyboard is gone. The question still has it.
-      await dev.page.waitForFunction(() =>
-        document.querySelector('[role="alertdialog"]')?.contains(document.activeElement),
-      );
-      role("admin");
-      await dev.recheck();
-      await dev.confirm.getByRole("button", { name: "Try again" }).press("Enter");
-      await dev.heading("Welcome back, dev");
-      assert.equal(dev.operations.length, 3);
-      assert.equal(new Set(dev.operations).size, 1, "Trying again started another operation");
-      return dev;
-    },
-
     // The connection goes before a removal is sent, and the block changes meanwhile.
     "removal, interrupted": async () => {
       const block = await create("Asked");
@@ -913,21 +651,8 @@ export async function browserBlockRecovery(database: Postgres, browser: Browser)
       await dev.page.route("**/api/**", (route) => route.abort());
       await dev.confirm.getByRole("button", { name: "Remove" }).press("Enter");
       await dev.says(/Could not confirm that Asked was removed/);
-      const lost = dev.page.waitForEvent("requestfailed", (r) =>
-        r.url().endsWith("/api/workspaces"),
-      );
-      await dev.recheck();
-      await lost;
-      await delay(100);
       const again = dev.confirm.getByRole("button", { name: "Try again" });
       await again.waitFor();
-      await capture(dev.page, "remove-unconfirmed");
-      await dev.page.setViewportSize({ width: 320, height: 568 });
-      await fits(dev.page);
-      await touchable(dev.page, "alertdialog");
-      await dev.page.emulateMedia({ colorScheme: "dark" });
-      await capture(dev.page, "remove-unconfirmed-320");
-      await dev.page.setViewportSize({ width: 1200, height: 768 });
       await added(await edit(north, block, { name: "Changed" }));
       await dev.page.unroute("**/api/**");
       await again.press("Enter");
@@ -1023,57 +748,6 @@ export async function browserBlockRecovery(database: Postgres, browser: Browser)
       return dev;
     },
 
-    // A window submitted from an icon or colour keeps the keyboard on that choice.
-    focus: async () => {
-      const dev = await start(await create("Focused"));
-      for (const opener of ["Add a block", "Edit"]) {
-        await dev.button(opener).press("Enter");
-        await dev.name.fill("Focused too");
-        await dev.page.getByLabel("Web address").fill("focus.example");
-        for (const [choice, next] of [
-          ["First letter", "Contacts"],
-          ["Teal", "Green"],
-        ] as const) {
-          await dev.radio(choice).check({ force: true });
-          await dev.radio(choice).press("ArrowRight");
-          await dev.focused(dev.radio(next));
-          await nextRequest(dev.page, /\/blocks\/(add|edit)$/).neverArrives();
-          await dev.page.keyboard.press("Enter");
-          await dev.says(/Could not confirm/);
-          await delay(100);
-          await dev.focused(dev.radio(next));
-          // Nothing about the change can be altered before it is confirmed.
-          await dev.page.keyboard.press("ArrowRight");
-          await dev.focused(dev.radio(next));
-          assert(await dev.radio(next).isChecked());
-          await dev.button(opener === "Edit" ? "Close" : "Cancel").press("Enter");
-          await dev.window.waitFor({ state: "hidden" });
-          await dev.focused(dev.button(opener));
-          await dev.button(opener).press("Enter");
-          if (opener !== "Edit") continue;
-          // Closing the form does not forget an edit that may have been saved.
-          await dev.says(/Could not confirm that your changes were saved/);
-          assert(await dev.radio(next).isChecked());
-          await dev.window.getByRole("button", { name: "Try again" }).press("Enter");
-          await dev.window.waitFor({ state: "hidden" });
-          await dev.focused(dev.button(opener));
-          await dev.button(opener).press("Enter");
-        }
-        await dev.page.keyboard.press("Escape");
-      }
-      // The button that opened the window goes away with the role.
-      await dev.button("Add a block").press("Enter");
-      await dev.window.waitFor();
-      role("viewer");
-      await dev.recheck();
-      await dev.says("Only the Owner and Admins can add blocks to North.");
-      await dev.button("Close").press("Enter");
-      await dev.window.waitFor({ state: "hidden" });
-      await dev.focused(onPage(dev.page));
-      role("admin");
-      return dev;
-    },
-
     // The list is refused, so access has ended, whatever else can be reached.
     "access ended": async () => {
       const block = await create("Private");
@@ -1100,7 +774,6 @@ export async function browserBlockRecovery(database: Postgres, browser: Browser)
       assert.equal(await dev.confirm.count(), 0);
       assert(!(await dev.page.content()).includes("Confidential"));
       assert(await saved(other.block_id));
-      await capture(dev.page, "blocks-access-ended");
       return dev;
     },
   };

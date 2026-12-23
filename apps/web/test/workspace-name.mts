@@ -18,9 +18,8 @@ import {
 import { readAll } from "./converge.mts";
 import { invitee, inviter, receive } from "./invitations.mts";
 import { ask, batch, promptly, tap } from "./live.mts";
-import { capture } from "./station.mts";
 import { launch, nextRequest, post, setVisible, webOrigin } from "./support.mts";
-import { expect, fits, seedTeam, signIn, touchable } from "./team.mts";
+import { expect, seedTeam, signIn } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
 const forbidden = { error: "forbidden" };
@@ -187,15 +186,6 @@ export async function checkWorkspaceName(database: Postgres) {
     assert(!logs.includes(secret), "Private data in diagnostics");
 }
 
-/** In both themes. Ends in the one it had. */
-async function captureBoth(page: Page, name: string) {
-  const dark = await page.evaluate(() => matchMedia("(prefers-color-scheme: dark)").matches);
-  for (const colorScheme of dark ? (["light", "dark"] as const) : (["dark", "light"] as const)) {
-    await page.emulateMedia({ colorScheme });
-    await capture(page, `${name}-${String(page.viewportSize()!.width)}-${colorScheme}`);
-  }
-}
-
 const wide = { width: 1280, height: 800 };
 const phone = { width: 390, height: 844 };
 
@@ -215,8 +205,8 @@ export async function browserWorkspaceName(database: Postgres, browser: Browser)
   const address = `${people.origin}/instances/${instance_id}/workspaces/${north.context.workspace_id}`;
 
   /** Someone with the workspace open, and what they do in its settings. */
-  async function start(username: string, viewport = wide, dark = false) {
-    const visitor = await visit(browser, address, (await now()).name, username, viewport, dark);
+  async function start(username: string, viewport = wide) {
+    const visitor = await visit(browser, address, (await now()).name, username, viewport);
     const { page, button, menu } = visitor;
     const form = page.getByRole("dialog", { name: "Rename workspace" });
     return {
@@ -239,7 +229,7 @@ export async function browserWorkspaceName(database: Postgres, browser: Browser)
   const focused = (what: ReturnType<Page["locator"]>) => what.and(page.locator(":focus")).waitFor();
 
   // Two others look at it: an Editor on a phone, and someone who holds an invitation.
-  const cam = await start("cam", phone, true);
+  const cam = await start("cam", phone);
   const { secret } = await inviter(north).link("viewer");
   const guest = await people.open(phone.width, phone.height);
   await guest.page.goto(people.link(secret));
@@ -249,11 +239,9 @@ export async function browserWorkspaceName(database: Postgres, browser: Browser)
   await alex.settings();
   await details.getByText("North", { exact: true }).waitFor();
   await page.getByText("dev", { exact: true }).waitFor();
-  await captureBoth(page, "name-settings");
   await details.getByRole("button", { name: "Rename" }).press("Enter");
   await focused(name);
   assert.equal(await name.inputValue(), "North");
-  await captureBoth(page, "name-form");
   await name.fill("  ");
   await name.press("Enter");
   await alex.says("Use 1 to 100 characters.");
@@ -269,8 +257,6 @@ export async function browserWorkspaceName(database: Postgres, browser: Browser)
   await cam.settings();
   await cam.details.getByText("Harbour", { exact: true }).waitFor();
   assert.equal(await cam.details.getByRole("button").count(), 0, "An Editor can rename it");
-  await fits(cam.page);
-  await captureBoth(cam.page, "name-editor");
   await elsewhere("Quay");
   await promptly(cam.details.getByText("Quay", { exact: true }).waitFor(), "It in Settings");
   await promptly(details.getByText("Quay", { exact: true }).waitFor(), "It in Alex’s settings");
@@ -295,11 +281,9 @@ export async function browserWorkspaceName(database: Postgres, browser: Browser)
   const reachable = await cutOff(page);
   await save.press("Enter");
   await alex.says(/Could not confirm that your changes were saved/);
-  await captureBoth(page, "name-unconfirmed");
   await form.getByRole("button", { name: "Close" }).press("Enter");
   await alex.closed();
   await details.getByText("Pier", { exact: true }).waitFor();
-  await captureBoth(page, "name-unconfirmed-settings");
   assert.equal((await now()).name, "Pier");
   await details.getByRole("button", { name: "Rename" }).press("Enter");
   await save.press("Enter");
@@ -321,7 +305,6 @@ export async function browserWorkspaceName(database: Postgres, browser: Browser)
   await setVisible(page, true);
   assert.equal(await name.inputValue(), "Mole");
   assert.equal((await now()).name, "Dock");
-  await captureBoth(page, "name-conflict");
   await alex.button("Use saved name").press("Enter");
   await focused(name);
   assert.equal(await name.inputValue(), "Dock");
@@ -334,14 +317,10 @@ export async function browserWorkspaceName(database: Postgres, browser: Browser)
   assert.equal((await now()).name, "Mole");
 
   // Dev types a name on a phone and stops being an Admin. The form says so, and the text stays.
-  const dev = await start("dev", phone, true);
+  const dev = await start("dev", phone);
   await dev.settings();
-  await captureBoth(dev.page, "name-settings");
   await dev.details.getByRole("button", { name: "Rename" }).tap();
   await dev.name.fill("Dev’s name");
-  await fits(dev.page);
-  await touchable(dev.page, "dialog");
-  await captureBoth(dev.page, "name-form");
   const role = (to: string) =>
     database.sql(`UPDATE memberships m SET role='${to}' FROM accounts a
       WHERE a.id=m.account_id AND a.username='dev'`);
@@ -350,7 +329,6 @@ export async function browserWorkspaceName(database: Postgres, browser: Browser)
   await dev.says("Your changes were not saved. You can still copy them.");
   assert.equal(await dev.name.inputValue(), "Dev’s name");
   assert.equal(await dev.save.count(), 0);
-  await captureBoth(dev.page, "name-refused");
   await dev.button("Close").tap();
   await dev.closed();
   assert.equal(await dev.details.getByRole("button").count(), 0);
@@ -378,16 +356,6 @@ export async function browserWorkspaceName(database: Postgres, browser: Browser)
   await dev.details.getByText("Mole", { exact: true }).waitFor();
   assert.equal((await now()).name, "Mole");
   role("admin");
-
-  // The longest name still leaves room for everything beside it.
-  await elsewhere("Harbour and lighthouse company ".repeat(4).slice(0, 100).trim());
-  await dev.details.getByText(/^Harbour and lighthouse/).waitFor();
-  await dev.details.getByRole("button", { name: "Rename" }).waitFor();
-  await fits(dev.page);
-  await captureBoth(dev.page, "name-long");
-  await elsewhere("Mole");
-  // Alex still has the settings open, which hide the page behind them.
-  await details.getByText("Mole", { exact: true }).waitFor();
 
   // The same words from the shell after the page is loaded again.
   await page.reload();

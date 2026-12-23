@@ -9,7 +9,6 @@ import { expectedRail, look, readAll as read } from "./converge.mts";
 import { deviceOf } from "./device.mts";
 import { rename as renameWorkspace } from "./workspace-name.mts";
 import { invitee, inviter } from "./invitations.mts";
-import { capture } from "./station.mts";
 import { launch, post, stopPreviews, webOrigin } from "./support.mts";
 import { expect, seedTeam, signIn } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
@@ -432,7 +431,6 @@ export async function apart(
     await rename("here", "North", "Back again");
     away.never.push("Back again", "Ledger", "After Cam");
     await verify();
-    for (const [i, c] of everyone.entries()) await capture(c.page, `apart-${String(i)}`);
 
     // Cam changes their password from another device. Both of their browsers here are signed out
     // and keep nothing. Nobody else notices, and at the other instance the old one still works.
@@ -462,8 +460,6 @@ export async function apart(
     return { check: "apart", outcome: "passed", step, ms: Math.round(performance.now() - started) };
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    for (const [i, page] of pages.entries())
-      await capture(page, `apart-failed-${String(i)}`).catch(() => {});
     return {
       check: "apart",
       outcome: "failed",

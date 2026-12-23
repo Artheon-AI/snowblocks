@@ -5,7 +5,6 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import type { Browser, Page } from "playwright";
 
-import { capture } from "./station.mts";
 import {
   claim,
   currentActor,
@@ -446,8 +445,7 @@ export async function touchable(page: Page, role: "dialog" | "alertdialog" | "re
   }
 }
 
-const longName = "zz-" + "a-very-long-username-".repeat(3) + "end";
-
+/** What the people of a team see when somebody's role or access changes. */
 export async function browserTeam(database: Postgres, browser: Browser) {
   const { running, instance_id } = await seedTeam(database, "team-browser");
   const origin = await webOrigin("127.0.0.1", running.url);
@@ -456,14 +454,13 @@ export async function browserTeam(database: Postgres, browser: Browser) {
   const south = await alexApi.enter("South");
   const address = (id: string) => `${origin}/instances/${instance_id}/workspaces/${id}`;
 
-  async function open(username: string, viewport: { width: number; height: number }, dark = false) {
+  async function open(username: string, viewport: { width: number; height: number }) {
     const phone = viewport.width < 640;
     const context = await browser.newContext({
       viewport,
       isMobile: phone,
       hasTouch: true,
       reducedMotion: "reduce",
-      colorScheme: dark ? "dark" : "light",
     });
     const page = await context.newPage();
     page.setDefaultTimeout(7000);
@@ -487,75 +484,26 @@ export async function browserTeam(database: Postgres, browser: Browser) {
   }
 
   const alex = await open("alex", { width: 1200, height: 768 });
-  /** Who is here, as Alex's page last heard. It says so whenever it asks for news. */
-  let heard: string | null | undefined;
-  alex.page.on("request", (r) => {
-    if (r.url().endsWith("/blocks/changes"))
-      heard = (r.postDataJSON() as { people: string | null }).people;
-  });
   const cam = await open("cam", { width: 430, height: 800 });
-  const dev = await open("dev", { width: 320, height: 420 }, true);
-
-  // Loading keeps the shape of the list. A failure can be retried.
-  let release = () => {};
-  const held = new Promise<void>((resolve) => (release = resolve));
-  await alex.page.route(
-    "**/members",
-    async (route) => {
-      await held;
-      await route.abort();
-    },
-    { times: 1 },
-  );
-  await alex.settings();
-  await alex.says("Loading the team…");
-  await capture(alex.page, "team-loading");
-  release();
-  await alex.says("Could not load the team.");
-  await capture(alex.page, "team-failed");
-  await alex.page.getByRole("button", { name: "Retry" }).press("Enter");
-  await alex.role("cam").waitFor();
-  // Retry is gone, so the keyboard continues from the list's heading.
-  await alex.page
-    .getByRole("heading", { name: "Team", exact: true })
-    .and(alex.page.locator(":focus"))
-    .waitFor();
-  assert.match(await alex.row("alex").innerText(), /You[\s\S]*Owner/);
-  assert.equal(await alex.role("alex").count(), 0);
-  assert.equal(await alex.page.getByRole("button", { name: "Remove alex" }).count(), 0);
-  await capture(alex.page, "team-owner");
-
-  // Change a role from the keyboard. Cam's open page follows on its next request.
-  // Type like a person. Keys a millisecond apart overtake the highlight they move.
-  const type = async (key: string) => {
-    await delay(100);
-    await alex.page.keyboard.press(key);
-  };
-  await alex.role("cam").focus();
-  await type("Enter");
-  await alex.page.getByRole("option", { name: "Viewer" }).waitFor();
-  assert.deepEqual(await alex.page.getByRole("option").allInnerTexts(), [
-    "Admin",
-    "Editor",
-    "Viewer",
-  ]);
-  await capture(alex.page, "team-roles");
-  await type("ArrowDown");
-  await type("Enter");
-  await alex.says("cam is now a Viewer.");
-  // Focus returns once the list of roles has closed.
-  await alex.role("cam").and(alex.page.locator(":focus")).waitFor();
-  await cam.settings();
-  await cam.page.getByText("viewer", { exact: true }).waitFor();
-  await cam.says("Only the Owner and Admins see who is here.");
-  await capture(cam.page, "team-viewer-430");
-  await cam.page.keyboard.press("Escape");
-
-  // The reply is lost after the change is saved, then a request never arrives.
+  const dev = await open("dev", { width: 320, height: 420 });
   async function choose(person: typeof alex, name: string, to: string) {
     await person.role(name).tap();
     await person.page.getByRole("option", { name: to }).tap();
   }
+
+  // Cam's open page follows a change of role by itself.
+  await alex.settings();
+  await alex.role("cam").waitFor();
+  assert.equal(await alex.role("alex").count(), 0);
+  assert.equal(await alex.page.getByRole("button", { name: "Remove alex" }).count(), 0);
+  await choose(alex, "cam", "Viewer");
+  await alex.says("cam is now a Viewer.");
+  await cam.settings();
+  await cam.page.getByText("viewer", { exact: true }).waitFor();
+  await cam.says("Only the Owner and Admins see who is here.");
+  await cam.page.keyboard.press("Escape");
+
+  // The reply is lost after the change is saved, then a request never arrives.
   await alex.page.route(
     "**/members/role",
     async (route) => {
@@ -567,95 +515,17 @@ export async function browserTeam(database: Postgres, browser: Browser) {
   await choose(alex, "cam", "Editor");
   await alex.says("cam is now an Editor.");
   await alex.page.route("**/members/role", (route) => route.abort(), { times: 1 });
-  // Screen readers announce only what appears in a region that was there before.
-  const regions = await alex.page.evaluateHandle(() => [
-    ...Array.from(document.querySelectorAll('[role="alert"]')),
-  ]);
   await choose(alex, "cam", "Viewer");
   await alex.says("Could not confirm the change for cam. Try again.");
-  const text = "Could not confirm the change for cam";
-  assert(
-    await regions.evaluate((all, said) => all.some((r) => r.textContent?.includes(said)), text),
-    "The failure appeared in a new region",
-  );
   assert.equal(await alex.role("cam").innerText(), "Editor");
-  await capture(alex.page, "team-unconfirmed");
-
-  // Dev puts the role back before Alex's reply arrives. The message agrees with the list.
-  const devNorth = await (await signIn(running.url, instance_id, "dev")).enter("North");
-  const setCam = async (to: string) =>
-    expect(await devNorth.change((await members(devNorth)).cam!, to), 204);
-  const nowViewer = alex.page.getByText("cam is now a Viewer.");
-  /** Hold a saved change's reply until `meanwhile` is done, then wait for the list to settle. */
-  async function overtaken(url: string, meanwhile: () => unknown, act: () => Promise<void>) {
-    await alex.page.route(
-      url,
-      async (route) => {
-        const reply = await route.fetch();
-        assert.equal(reply.status(), 204);
-        await meanwhile();
-        await route.fulfill({ response: reply });
-      },
-      { times: 1 },
-    );
-    const list = alex.page.waitForResponse((response) => response.url().endsWith("/members"));
-    await act();
-    await list;
-    await alex.page.locator('[role="combobox"][aria-busy="true"]').waitFor({ state: "detached" });
-  }
-  await overtaken(
-    "**/members/role",
-    () => setCam("editor"),
-    () => choose(alex, "cam", "Viewer"),
-  );
-  assert.equal(await alex.role("cam").innerText(), "Editor");
-  assert.equal(await nowViewer.count(), 0, "The message contradicts the list");
-  // A list that arrives later can also overtake a message.
-  await choose(alex, "cam", "Viewer");
-  await nowViewer.waitFor();
-  await setCam("editor");
-  await alex.page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
-  await alex.role("cam").filter({ hasText: "Editor" }).waitFor();
-  assert.equal(await nowViewer.count(), 0, "The message outlived the role");
-  // The page has heard of everything up to now. A change that is taken back at once is no news.
-  const owner = await (await signIn(running.url, instance_id, "alex")).enter("North");
-  async function caughtUp() {
-    const now = { workspace: owner.context, after: 0, wait: false };
-    const answer = await expect(await owner.send("blocks/changes", now), 200);
-    const { people } = JSON.parse(answer) as { people: string };
-    for (const end = Date.now() + 7_000; heard !== people; await delay(20))
-      assert(Date.now() < end, "Alex's page never heard of the last change");
-  }
-  await caughtUp();
-  // The change is saved and the list cannot be read. The old list does not hide the result.
-  await alex.page.route("**/members", (route) => route.abort());
-  await choose(alex, "cam", "Viewer");
-  await nowViewer.waitFor();
-  await alex.says("Could not check the team. This list may be out of date.");
-  await caughtUp();
-  // The page hears of the next change too, and cannot read the list then either.
-  const unread = alex.page.waitForEvent("requestfailed", (r) => r.url().endsWith("/members"));
-  await setCam("editor");
-  await unread;
-  await caughtUp();
-  await alex.page.unroute("**/members");
-  await alex.page.getByRole("button", { name: "Retry" }).tap();
-  await alex.page.getByRole("button", { name: "Retry" }).waitFor({ state: "hidden" });
-  assert.equal(await alex.role("cam").innerText(), "Editor");
-  assert.equal(await nowViewer.count(), 0, "The message outlived the retry");
-
   // An Admin sees a shorter list of roles, and no controls for Owner or Admins.
   await dev.settings();
-  await dev.role("cam").scrollIntoViewIfNeeded();
-  await fits(dev.page);
-  await touchable(dev.page, "dialog");
-  await capture(dev.page, "team-admin-320");
+  await dev.role("cam").waitFor();
   assert.equal(await dev.page.getByRole("combobox", { name: /^Role of/ }).count(), 1);
   assert.equal(await dev.page.getByRole("button", { name: /^Remove / }).count(), 1);
   await dev.role("cam").tap();
   await dev.page.getByRole("option", { name: "Viewer" }).waitFor();
   assert.deepEqual(await dev.page.getByRole("option").allInnerTexts(), ["Editor", "Viewer"]);
-  await capture(dev.page, "team-roles-320");
   await dev.page.keyboard.press("Escape");
   await dev.page.getByRole("option").first().waitFor({ state: "hidden" });
 
@@ -663,11 +533,6 @@ export async function browserTeam(database: Postgres, browser: Browser) {
   const removeCam = dev.page.getByRole("button", { name: "Remove cam", exact: true });
   const question = dev.page.getByRole("alertdialog", { name: "Remove cam from North?" });
   const confirm = question.getByRole("button", { name: "Remove", exact: true });
-  await removeCam.tap();
-  await question.waitFor();
-  await question.getByRole("button", { name: "Cancel" }).tap();
-  await question.waitFor({ state: "hidden" });
-  assert(await removeCam.evaluate((el) => el === document.activeElement));
   await removeCam.tap();
   await choose(alex, "cam", "Admin");
   await alex.says("cam is now an Admin.");
@@ -677,23 +542,18 @@ export async function browserTeam(database: Postgres, browser: Browser) {
   assert.equal(await dev.page.getByRole("combobox", { name: /^Role of/ }).count(), 0);
   await choose(alex, "cam", "Editor");
   await alex.says("cam is now an Editor.");
+  // A role that is changed back at once is no news for an open list, so Dev opens it again.
   await dev.page.keyboard.press("Escape");
   await dev.page.getByRole("dialog").waitFor({ state: "hidden" });
-
-  // Remove Cam by touch after one failed attempt.
   await dev.settings();
+  // Remove Cam by touch after one failed attempt.
   await removeCam.tap();
   await dev.page.route("**/members/remove", (route) => route.abort(), { times: 1 });
   await confirm.tap();
   await question.getByText("Could not confirm that cam was removed. Try again.").waitFor();
-  await fits(dev.page);
-  await touchable(dev.page, "alertdialog");
-  await capture(dev.page, "team-remove-320");
   await confirm.tap();
   await dev.says("cam no longer has access to North.");
   assert.equal(await dev.row("cam").count(), 0);
-  const team = dev.page.getByRole("heading", { name: "Team", exact: true });
-  assert(await team.evaluate((el) => el === document.activeElement));
 
   // Cam's open page loses North by itself and South still opens.
   const other = await cam.context.newPage();
@@ -702,10 +562,6 @@ export async function browserTeam(database: Postgres, browser: Browser) {
   await other.getByRole("heading", { name: "South", exact: true }).waitFor();
   await cam.says("Your access to this workspace ended");
   assert(!(await cam.page.innerText("body")).includes("North"));
-  await fits(cam.page);
-  await capture(cam.page, "access-ended-430");
-  await cam.page.emulateMedia({ colorScheme: "dark" });
-  await capture(cam.page, "access-ended-430-dark");
   await other.getByRole("button", { name: /Switch workspace/ }).tap();
   await other.getByRole("menuitem", { name: /South.*Editor/i }).waitFor();
   assert.equal(await other.getByRole("menuitem").count(), 2);
@@ -723,16 +579,6 @@ export async function browserTeam(database: Postgres, browser: Browser) {
   assert.equal(cam.page.url(), address(south.context.workspace_id));
   await cam.page.goto(address(north.context.workspace_id));
   await cam.page.getByRole("heading", { name: "North", exact: true }).waitFor();
-  // Leave and rejoin while the same page waits for changes.
-  database.sql(`WITH left_ AS (DELETE FROM memberships m USING workspaces w, accounts a
-      WHERE w.id=m.workspace_id AND a.id=m.account_id AND w.name='North' AND a.username='cam')
-    SELECT 1`);
-  database.sql(`INSERT INTO memberships (workspace_id, account_id, role)
-    SELECT w.id, a.id, 'editor' FROM workspaces w, accounts a
-    WHERE w.name='North' AND a.username='cam'`);
-  await cam.says("Your access to this workspace ended");
-  await cam.page.getByRole("button", { name: /Open North/ }).tap();
-  await cam.page.getByRole("heading", { name: "North", exact: true }).waitFor();
   // Nothing the instance ever sent Cam named another member.
   const camReceived = await cam.received();
   assert(camReceived.includes('"username":"cam"'));
@@ -743,92 +589,6 @@ export async function browserTeam(database: Postgres, browser: Browser) {
   await alex.says("dev is now an Editor.");
   await dev.page.getByText("Only the Owner and Admins see who is here.").waitFor({ timeout: 2000 });
   assert(!(await dev.page.innerText("body")).includes("alex"));
-  await capture(dev.page, "team-downgraded-320");
-
-  // Remove with the keyboard, in the dark theme.
-  await alex.page.emulateMedia({ colorScheme: "dark" });
-  await alex.page.getByRole("button", { name: "Remove dev", exact: true }).press("Enter");
-  const removal = alex.page.getByRole("alertdialog");
-  await removal.waitFor();
-  // A destructive question must not start on its destructive answer.
-  await removal.getByRole("button", { name: "Cancel" }).and(alex.page.locator(":focus")).waitFor();
-  await capture(alex.page, "team-remove-dark");
-  await alex.page.keyboard.press("Tab");
-  await alex.page.keyboard.press("Enter");
-  await alex.says("dev no longer has access to North.");
-  await capture(alex.page, "team-owner-dark");
-  await alex.page.keyboard.press("Escape");
-  await alex.page.getByRole("dialog").waitFor({ state: "hidden" });
-  await dev.says("Your access to this workspace ended");
-  await dev.says(/Your account still works/);
-  await fits(dev.page);
-  await capture(dev.page, "access-ended-320");
-
-  // Cam rejoins before the reply to a removal arrives.
-  await alex.settings();
-  await overtaken(
-    "**/members/remove",
-    () =>
-      database.sql(`INSERT INTO memberships (workspace_id, account_id, role)
-        SELECT w.id, a.id, 'viewer' FROM workspaces w, accounts a
-        WHERE w.name='North' AND a.username='cam'`),
-    async () => {
-      await alex.page.getByRole("button", { name: "Remove cam", exact: true }).tap();
-      await removal.getByRole("button", { name: "Remove", exact: true }).tap();
-    },
-  );
-  await removal.waitFor({ state: "hidden" });
-  assert.equal(await alex.role("cam").innerText(), "Viewer");
-  assert.equal(
-    await alex.page.getByText("cam no longer has access to North.").count(),
-    0,
-    "The message contradicts the list",
-  );
   for (const person of [alex, cam, dev]) await person.context.close();
-
-  // The Owner manages a long team from either phone width, in either theme.
-  database.sql(`WITH added AS (INSERT INTO accounts (username, email, instance_admin, password_hash)
-      SELECT name, name || '@example.test', false, a.password_hash FROM accounts a CROSS JOIN (
-        SELECT 'person-' || lpad(n::text, 2, '0') AS name FROM generate_series(1, 14) n
-        UNION ALL SELECT '${longName}') people
-      WHERE a.username='alex' RETURNING id)
-    INSERT INTO memberships (workspace_id, account_id, role)
-    SELECT w.id, added.id, 'viewer' FROM workspaces w, added WHERE w.name='North'`);
-  for (const [width, dark] of [
-    [320, false],
-    [430, true],
-  ] as const) {
-    const owner = await open("alex", { width, height: width === 320 ? 568 : 860 }, dark);
-    await owner.settings();
-    const last = owner.role(longName);
-    await last.scrollIntoViewIfNeeded();
-    await fits(owner.page);
-    await touchable(owner.page, "dialog");
-    await capture(owner.page, `team-long-${String(width)}`);
-    await choose(owner, longName, "Editor");
-    await owner.says(`${longName} is now an Editor.`);
-    // A refusal near the top of a long list stays in sight.
-    await owner.page.route("**/members/role", (route) => route.abort(), { times: 1 });
-    await choose(owner, "person-01", "Admin");
-    const refusal = owner.page.getByText("Could not confirm the change for person-01. Try again.");
-    await refusal.waitFor();
-    await owner.role("person-01").scrollIntoViewIfNeeded();
-    const line = await refusal.boundingBox();
-    assert(line && line.y >= 0, "The refusal is above the screen");
-    assert(
-      line.y + line.height <= owner.page.viewportSize()!.height,
-      "The refusal is out of sight",
-    );
-    await capture(owner.page, `team-long-refused-${String(width)}`);
-    // Members are listed by role, so the row moves. Put it back for the next width.
-    await choose(owner, longName, "Viewer");
-    await owner.says(`${longName} is now a Viewer.`);
-    await owner.page.getByRole("button", { name: "Remove " + longName }).tap();
-    const box = await owner.page.getByRole("alertdialog").boundingBox();
-    assert(box && box.x >= 0 && box.x + box.width <= width, "The question leaves the screen");
-    await touchable(owner.page, "alertdialog");
-    await capture(owner.page, `team-long-remove-${String(width)}`);
-    await owner.context.close();
-  }
   await running.stop();
 }

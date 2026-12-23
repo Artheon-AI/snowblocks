@@ -48,6 +48,8 @@ Install the server tools as a normal development prerequisite. On macOS use `bre
 
 `just dev` and `just server` start PostgreSQL for this checkout, create the `snowblocks` database on first use and stop PostgreSQL when Rust exits. No system service, password or database administration is needed. The cluster lives under `.data/postgres` and accepts connections only on a private Unix socket. Use one running server per checkout. Keep the same PostgreSQL major version for that data directory. After an unclean supervisor exit, check for a surviving cluster with `pg_ctl -D .data/postgres status` and stop it with `pg_ctl -D .data/postgres -m fast stop` before restarting.
 
+To start from scratch, stop `just dev` and run `just reset-db`. It asks once, then deletes every account and workspace in `.data/postgres`. It is only for development. It refuses while the database is running, and when `SNOWBLOCKS_DATABASE_SOCKET` or `SNOWBLOCKS_PUBLIC_ORIGIN` is set.
+
 For an independently managed local cluster, set `SNOWBLOCKS_DATABASE_SOCKET` to its absolute socket directory. The Rust binary uses that directory, port 5432, role and database `snowblocks`. Use a dedicated database per installation and grant the role schema creation and migration privileges. Running the binary directly without a socket leaves setup unavailable.
 
 ### Run the server and browser client together

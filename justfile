@@ -37,6 +37,22 @@ dev:
 server:
     exec bun run scripts/dev.ts --server-only
 
+# Delete the development database of this checkout, so that just dev starts from scratch.
+[confirm("Delete every account and workspace in the development database of this checkout? [y/N]")]
+reset-db:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for name in SNOWBLOCKS_DATABASE_SOCKET SNOWBLOCKS_PUBLIC_ORIGIN; do
+        [[ -z "${!name:-}" ]] || { echo "$name is set, so this may be a real instance. Nothing was deleted." >&2; exit 1; }
+    done
+    pid="$(sed -n '1p' .data/postgres/postmaster.pid 2>/dev/null || true)"
+    if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
+        echo "The database is running. Stop just dev first. Nothing was deleted." >&2
+        exit 1
+    fi
+    rm -rf .data/postgres
+    echo "Development database deleted. Start just dev, then run just setup-code to create the first administrator."
+
 # Launch the thin Tauri desktop host against the running standalone Rust server.
 desktop:
     exec ./scripts/desktop.sh

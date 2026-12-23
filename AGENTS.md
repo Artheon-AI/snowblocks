@@ -6,6 +6,7 @@ See [README.md](README.md) for the product idea. Keep internal planning in Notio
 
 - `just setup` — check prerequisites, install pinned dependencies and prepare safe local defaults.
 - `just dev` — start the standalone Rust server and browser client.
+- `just reset-db` — delete the development database of this checkout (asks first, needs `just dev` stopped).
 - `just desktop` — launch the Tauri desktop app against the server.
 - `just verify` — run the portable verification suite locally and in CI (requires no T3 credentials or provider subscriptions).
 - `just test-all` — run every local check side by side, or only the suites you name.

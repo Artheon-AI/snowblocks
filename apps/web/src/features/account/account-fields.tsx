@@ -42,7 +42,7 @@ export const fields = [
         Run <code>just setup-code</code> on the server to get one.
       </>
     ),
-    error: "This code is wrong, or older than 10 minutes. Run just setup-code again for a new one.",
+    error: "This code is wrong, or older than 10 minutes. Get a new one with “just setup-code”.",
   },
   ...accountFields,
 ] as const;

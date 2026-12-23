@@ -144,7 +144,7 @@ export function AccountSettings({
             ))}
           </ul>
           <p className="mt-3 text-pretty text-text-2">
-            If one of these wasn’t you, change your password and tell your administrator.
+            If one of these wasn’t you, change your password.
           </p>
         </section>
       )}

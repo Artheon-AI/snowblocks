@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { privateRequest } from "@/lib/api";
+import { day } from "@/lib/dates";
 import { useWhileShown } from "@/lib/while-shown";
 import { useLosing } from "@/sync/unsaved";
 import { useSessions } from "./queries";
@@ -66,7 +67,7 @@ export function SessionSettings({
       ) : (
         <ul>
           {sessions.data.map((session) => {
-            const date = new Date(session.created_at).toLocaleString();
+            const date = day(session.created_at);
             const label = session.current
               ? "Log out this device"
               : `Log out ${session.device}, ${date}`;

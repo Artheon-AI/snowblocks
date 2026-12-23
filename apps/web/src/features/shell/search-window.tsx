@@ -339,7 +339,7 @@ export function SearchWindow({
         {preview && selected && (
           <aside
             aria-label="Preview"
-            className="hidden w-80 max-w-[42%] flex-col gap-3 overflow-y-auto border-l border-hair bg-(--wash) p-4 sm:flex [&>span]:size-8 [&>span]:rounded-lg [&>span]:text-base [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-icon"
+            className="hidden w-80 max-w-[42%] flex-col gap-3 overflow-y-auto border-l border-hair bg-(--wash) p-4 sm:flex [&>span]:size-8 [&>span]:rounded-lg [&>span]:text-base [&>span>svg]:size-4 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-icon"
           >
             {selected.icon}
             <h2 className="type-title text-base wrap-anywhere">{selected.title}</h2>

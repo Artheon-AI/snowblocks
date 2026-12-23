@@ -66,7 +66,7 @@ export function SettingsWindow({
             type="button"
             key={name}
             aria-current={scope === name}
-            className="relative flex h-11 shrink-0 items-center gap-1.5 px-2.5 text-text-2 hover:text-foreground aria-current:font-medium aria-current:text-foreground aria-current:after:absolute aria-current:after:inset-x-2.5 aria-current:after:bottom-0 aria-current:after:h-0.5 aria-current:after:bg-foreground max-sm:px-1.5 sm:h-9"
+            className="relative flex h-11 shrink-0 items-center gap-1.5 px-2.5 text-text-2 hover:text-foreground aria-current:font-medium aria-current:text-foreground aria-current:after:absolute aria-current:after:inset-x-2.5 aria-current:after:bottom-0 aria-current:after:h-0.5 aria-current:after:bg-foreground max-sm:px-1.5 max-sm:aria-current:after:inset-x-1.5 sm:h-9"
             onClick={() => setScope(name as Scope)}
           >
             {name === "Snowblocks instance" ? (
@@ -92,7 +92,7 @@ export function SettingsWindow({
           {scope === "You" ? (
             <>
               <section className="flex flex-col gap-2">
-                <h2 className="type-title text-xl">Appearance</h2>
+                <h2 className="type-title text-lg">Appearance</h2>
                 <fieldset className="surface-card flex flex-wrap items-center justify-between gap-2 rounded-xl p-4">
                   <legend className="sr-only">Theme</legend>
                   <span>Theme on this device</span>

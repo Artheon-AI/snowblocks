@@ -147,7 +147,7 @@ export function Invitations(people: TeamProps) {
         }}
       >
         <Dialog.Portal>
-          <Dialog.Backdrop className="fixed inset-0 bg-(--scrim)" />
+          <Dialog.Backdrop forceRender className="fixed inset-0 bg-(--scrim)" />
           {inviting && (
             <Invite
               key={inviting.visit}

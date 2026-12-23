@@ -501,7 +501,7 @@ function FolderRows({
     <div
       data-folder={entry.id}
       data-flip={`tray:${entry.id}`}
-      className="relative my-(--rail-tray-m) flex w-full flex-col items-center gap-(--rail-gap) py-(--rail-tray)"
+      className="relative flex w-full flex-col items-center gap-(--rail-gap) py-(--rail-tray)"
     >
       <span
         aria-hidden

@@ -1,6 +1,6 @@
 # Snowblocks shell prototype
 
-Run `just prototype` and open [the prototype](http://127.0.0.1:5173/prototype). It draws one shell over a synthetic workspace. The shell is decided except for one thing: how big the rail is. See [Rail size](#rail-size). The design system is decided too. It is called Station, and it has no options left either. Open [the design page](http://127.0.0.1:5173/design) to see every token and part, and read [DESIGN.md](../../../../DESIGN.md) for the rules.
+Run `just prototype` and open [the prototype](http://127.0.0.1:5173/prototype). It draws one shell over a synthetic workspace. The shell is decided: its layout has no options left to switch. The design system is decided too. It is called Station, and it has no options left either. Open [the design page](http://127.0.0.1:5173/design) to see every token and part, and read [DESIGN.md](../../../../DESIGN.md) for the rules.
 
 The shell borrows its layout from Discord. Blocks stand in a rail where Discord puts servers, and a block's pages fill the list where Discord puts channels. Home and Inbox are fixed at the top of that rail, your account at its foot, and the blocks scroll between them. Get started joins Home and Inbox above Home until the workspace is ready. They are pages of their own, with no page list. The title bar holds Back, Forward and search, then the tabs, with Help at the right. That is the bar of Discord's desktop app, which the web app we mapped does not have.
 
@@ -23,6 +23,7 @@ Station takes its look from a polar research station: matte steel, off-white and
 ## Decided
 
 - The rail is one list of tiles. A block's name shows on hover. Drag a block to reorder it: the rail holds still and a line shows where it would land, as in Discord. Drag it onto the middle of another to make a folder.
+- The rail is 52 wide with 32px tiles and 5 between them, so it looks as wide as the 40px title bar is high. A phone's drawer keeps larger tiles, 40 in a rail of 72, for a finger. The open block has a ring, and in the desktop rail no bar on the left edge. The measures are tokens in `theme.css`, section 6b.
 - A block lists its pages one under another. A block may file some under a plain heading, as Leads does with Sources. The list holds pages only. Nothing in it links to the Inbox.
 - The page list is always there. Drag its edge to resize it between a minimum and a maximum.
 - Tabs stand in the title bar and line up with nothing under them, as in Discord's and Wavebox's desktop apps. The open tab is a chip of the sheet's surface. A tab at rest is an icon and a name, and every tab is the same width until there are too many to fit.
@@ -35,25 +36,6 @@ Station takes its look from a polar research station: matte steel, off-white and
 - A click on an external block selects it. A preference under Settings opens it straight away instead.
 - Inbox is a list with a reading pane, with no tray in the title bar. Its filters are All, Unread and one Source menu. On a phone the list fills the screen, and an open item gets one header with Back and a stepper.
 - On a phone, the page fills the screen and one drawer holds the navigation. In a block the drawer is the rail, with your account at its foot, and the block's pages. On Home and Inbox it is the rail alone, and the page stays in view beside it, blurred.
-
-## Rail size
-
-This is open. Press `\` and pick one under "To decide". The links show a workspace with 29 blocks. "Fits" counts whole blocks in a window 900px high with no folders in the rail.
-
-| Option | Rail | Title bar | Tile | Glyph | Gap | Fits |
-| --- | --- | --- | --- | --- | --- | --- |
-| [Today](http://127.0.0.1:5173/prototype?at=b/crm/companies&scenario=many&rail=today) | 72 | 40 | 40 | 18 | 8 | 13 |
-| [Trim](http://127.0.0.1:5173/prototype?at=b/crm/companies&scenario=many&rail=trim) | 56 | 40 | 32 | 16 | 4 | 19 |
-| [Square, 48](http://127.0.0.1:5173/prototype?at=b/crm/companies&scenario=many&rail=square-48) | 48 | 48 | 32 | 18 | 8 | 17 |
-| [Square, 40](http://127.0.0.1:5173/prototype?at=b/crm/companies&scenario=many&rail=square-40) | 40 | 40 | 28 | 16 | 4 | 22 |
-| [Small](http://127.0.0.1:5173/prototype?at=b/crm/companies&scenario=many&rail=small) | 40 | 40 | 24 | 14 | 4 | 25 |
-| [Icons](http://127.0.0.1:5173/prototype?at=b/crm/companies&scenario=many&rail=icons) | 40 | 40 | none, on a 28px row | 18 | 0 | 25 |
-
-- HighLevel's collapsed sidebar, measured on its screenshots, is 56 wide with 18px icons every 36. Trim has its width and spacing with painted tiles. Icons has its idea: no tile until a block is open.
-- In both Square sizes the rail is as wide as the title bar is high, and a tile is as tall as a tab.
-- A size is one block of tokens in `theme.css`, section 6b. No component is copied. The count, the marks on the left edge, the open and focus rings, the folder tray and the drop line change with it.
-- A phone's drawer keeps today's size in every option, because its targets are for a finger.
-- Once one is picked, move its values into the first block, and delete the other blocks, the tweak and its cases in `prototype-smoke.ts`.
 
 ## Look at other states
 
@@ -88,7 +70,7 @@ bun apps/web/prototype-shot.ts "at=inbox&device=phone" /tmp/shell.png --size 128
 bun apps/web/prototype-shot.ts "at=home&theme=dark" /tmp/home.png --app --scale 2
 ```
 
-The first command walks every state and journey and loads the design page in both themes. For each rail size it also measures what the hint claims, the size of the targets and where the drop line stands. `--app` captures the app without the prototype bar, and `--scale 2` gives a sharp close look.
+The first command walks every state and journey and loads the design page in both themes. It also measures the rail's tiles and targets, and where the drop line stands. `--app` captures the app without the prototype bar, and `--scale 2` gives a sharp close look.
 
 The browser renders the app in its own frame so device sizes affect dialogs and menus. The desktop host blocks frames and draws the app inline. Use `inline=1` to exercise that path on the web. In inline mode, dialogs use the full window.
 
@@ -96,4 +78,4 @@ The browser renders the app in its own frame so device sizes affect dialogs and 
 
 The shell lives in `shells/`: `rail.tsx` lays out the frame and the phone's drawer, `rail-tiles.tsx` draws the rail, `rail-drag.tsx` moves its tiles, `rail-list.tsx` the page list, `rail-chrome.tsx` the title bar and the account, and `rail-model.ts` holds rail order, folders and page headings. Home lives in `pages/home-views.tsx`, the Inbox in `pages/inbox.tsx` and search in `shared/palette.tsx`. The shell renders `Content` from `shared/content.tsx` once. Use the actions in `nav.ts` for navigation. Keep sample data synthetic and use the local shadcn components and the theme's tokens. Write no colour, radius or shadow by hand in a component.
 
-`tweaks.ts` holds the rail size and the states above, and mirrors each one to the URL. The rail size is the only one that changes the design.
+`tweaks.ts` holds the states above and mirrors each one to the URL. Nothing in it changes the shell or the design.

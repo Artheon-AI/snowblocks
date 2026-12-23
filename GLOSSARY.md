@@ -5,16 +5,34 @@ Snowblocks is a company workspace for a solo founder or small team running a sta
 ## Language
 
 **Instance**:
-One installation of Snowblocks on a computer or server. It hosts **user accounts** and one or more **workspaces**.
+One installation of Snowblocks on a computer or server. It hosts **user accounts** and **workspaces**. Moving it to a new address preserves its identity.
 
 **User account**:
-A person's identity on one **instance**. The account can belong to several **workspaces** on that instance.
+A person's identity on one **instance**, shared across the **clients** they use to sign in there. The account can belong to several **workspaces** on that instance.
+
+**Instance administrator**:
+A person who manages an **instance** and its **user accounts**. Access to a **workspace** still requires **membership**.
 
 **Workspace**:
 An independent environment for a business or team within an **instance**. It has its own members, data, **blocks** and **automations**.
 
+**Membership**:
+The relationship between a **user account** and one **workspace** on the same **instance**. Each membership carries one **workspace role**.
+
+**Workspace role**:
+The authority a member has in a **workspace**. Owner, Admin, Editor and Viewer determine what the member can change. A workspace Admin and an **instance administrator** have separate responsibilities.
+
+**Workspace owner**:
+The member responsible for a **workspace**. The person who creates it holds the Owner role until they transfer it to another member.
+
+**Invitation**:
+An offer to join one **workspace** with a specific **workspace role**. Accepting it gives a new or existing **user account** on that **instance** a **membership**.
+
 **Client**:
-The app a person uses to open their **workspaces**. One client can connect to several **instances**.
+The app a person uses to open their **workspaces**. The desktop client can connect to several **instances**. The web client opens the **instance** at the address the person visits.
+
+**Instance connection**:
+A **client**'s remembered link to an **instance**. It can remain on the client after the person signs out. Removing it leaves the **instance** and its **user accounts** intact.
 
 **Block**:
 An independently useful app in a **workspace**. Each app is a block in its own right, whether it is a **native block**, an **external block** or a **custom block**.
@@ -33,8 +51,11 @@ A **block** that someone other than Snowblocks builds for Snowblocks, for their 
 **Community block**:
 A **custom block** that its author has published as a **plugin** for other people to install.
 
-**Group**:
-A collection of **blocks** arranged together in the workspace navigation. Grouping blocks changes their presentation only.
+**Folder**:
+A collection of **blocks** a member groups together in their **personal layout**. A folder changes where that member finds a block and has no effect on access.
+
+**Personal layout**:
+One member's arrangement of the **blocks** installed in a **workspace**. The order and **folders** follow that member across **clients** and leave other members' layouts unchanged.
 
 **Plugin**:
 An installable package that can add one or more **blocks** or extend what an existing **block** can do.

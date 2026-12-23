@@ -782,6 +782,49 @@ it("asks for the same link again after a lost answer, so the role stays", async 
   expect(chosen.textContent).toMatch(/^Editor/);
 });
 
+it("keeps a refused name until someone saw why, and goes back to where it was asked", async () => {
+  let answer!: (response: Response) => void;
+  renamed = () => new Promise((resolve) => (answer = resolve));
+  const user = open();
+  const rename = async () => {
+    await user.click(await button("Settings"));
+    await user.click(await button("Workspace"));
+    await user.click(await button("Rename"));
+    return screen.findByLabelText("Workspace name");
+  };
+  const form = () => screen.queryByLabelText("Workspace name");
+  await user.type(await rename(), " Harbour{Enter}");
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(form()).toBeNull());
+  await waitFor(async () => expect(document.activeElement).toBe(await button("Rename")));
+  await user.click(await button("Close settings"));
+  await closed();
+  answer(reply({ error: "forbidden" }, 403));
+  const notice = "Changes to the workspace name";
+  await screen.findByRole("region", { name: notice });
+
+  // Back here later the list is late, and the form cannot show anything without it.
+  await switchTo(user, "South");
+  await button("South, Switch workspace");
+  let release = () => {};
+  listing = new Promise<void>((resolve) => (release = resolve));
+  await switchTo(user, "North");
+  const region = await screen.findByRole("region", { name: notice }, { timeout: 3000 });
+  await user.click(within(region).getByRole("button", { name: "Review" }));
+  await title("Workspace details");
+  expect(form()).toBeNull();
+  await user.click(await button("Close settings"));
+  await closed();
+  await screen.findByRole("region", { name: notice });
+  release();
+  await settled();
+  await user.click(await button("Settings"));
+  await user.click(await button("Workspace"));
+  await title("Workspace details");
+  await settled();
+  expect(form()).toBeNull();
+});
+
 it("replaces the email address someone saw, and not one that came after it", async () => {
   const user = open();
   await user.click(await button("Settings"));

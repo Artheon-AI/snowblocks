@@ -174,6 +174,7 @@ export default function Station({
     // Whoever closes the form after reading that it was refused gives it up. An
     // edit that is still on its way goes on.
     if (reviewed?.state === "refused") list.discard(reviewed.id);
+    renaming.leave();
   }
   /** Note what to return to. A window opened from another one replaces it. */
   function openedBy(control: Element | null) {

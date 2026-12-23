@@ -19,7 +19,7 @@ export function useRenaming(list: WorkspaceBlocks) {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<string>();
   /** The edit in the form. Its notice would say the same beside it. */
-  const edit = open ? inForm(list.edits, editing) : undefined;
+  const edit = open && list.name ? inForm(list.edits, editing) : undefined;
   return {
     ...{ open, editing, setEditing, edit },
     start: () => {
@@ -30,6 +30,8 @@ export function useRenaming(list: WorkspaceBlocks) {
       setEditing(unfinished?.id);
       setOpen(true);
     },
+    /** The window it lies over is closed, so it does not come up in there later. */
+    leave: () => setOpen(false),
     close: () => {
       setOpen(false);
       // Whoever closes the form after reading that it was refused gives it up.
@@ -51,8 +53,9 @@ export function WorkspaceDetails({
 }) {
   const now = list.name?.shown;
   const heading = useRef<HTMLHeadingElement>(null);
+  const section = useRef<HTMLElement>(null);
   return (
-    <section aria-labelledby="details" className="flex flex-col gap-3">
+    <section ref={section} aria-labelledby="details" className="flex flex-col gap-3">
       <h2
         ref={heading}
         id="details"
@@ -97,7 +100,13 @@ export function WorkspaceDetails({
       >
         <Dialog.Portal>
           <Dialog.Backdrop forceRender className="fixed inset-0 bg-(--scrim)" />
-          {now && <RenameWorkspace {...{ list, workspace, renaming, now }} />}
+          {now && (
+            <RenameWorkspace
+              {...{ list, workspace, renaming, now }}
+              // A notice may have opened it, and its button is gone by then.
+              finalFocus={() => section.current?.querySelector("button") ?? heading.current}
+            />
+          )}
         </Dialog.Portal>
       </Dialog.Root>
     </section>
@@ -109,11 +118,13 @@ function RenameWorkspace({
   workspace,
   renaming: { close, editing, setEditing },
   now,
+  finalFocus,
 }: {
   list: WorkspaceBlocks;
   workspace: Workspace;
   renaming: Renaming;
   now: Editable;
+  finalFocus: () => HTMLElement | null;
 }) {
   const allowed = managesTeam(workspace.role);
   const form = useEditForm({
@@ -123,6 +134,7 @@ function RenameWorkspace({
   return (
     <FormWindow
       title="Rename workspace"
+      finalFocus={finalFocus}
       description={
         allowed
           ? "Everyone in the workspace sees the new name."

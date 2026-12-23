@@ -1,18 +1,32 @@
+#[path = "accounts/setup.rs"]
 mod accounts;
+#[path = "workspaces/http.rs"]
 mod api;
+#[path = "blocks/external.rs"]
 mod blocks;
+#[path = "accounts/clients.rs"]
 mod clients;
 mod config;
+#[path = "accounts/hashing.rs"]
 mod hashing;
+#[path = "platform/db.rs"]
 mod instance;
+#[path = "workspaces/invitations.rs"]
 mod invitations;
+#[path = "blocks/layouts.rs"]
 mod layouts;
+#[path = "accounts/limits.rs"]
 mod limits;
+#[path = "platform/live.rs"]
 mod live;
+#[path = "workspaces/members.rs"]
 mod members;
 mod origin;
+#[path = "workspaces/ownership.rs"]
 mod ownership;
+#[path = "accounts/passwords.rs"]
 mod passwords;
+#[path = "accounts/sessions.rs"]
 mod sessions;
 mod web;
 mod workspaces;

@@ -5,7 +5,7 @@ import type { BrowserContext, Page } from "playwright";
 
 import type { Block } from "./blocks.mts";
 
-/** What `lib/kept.ts` writes, as found in the browser's own store. */
+/** What `sync/kept.ts` writes, as found in the browser's own store. */
 export type Raw = {
   format: number;
   used_at: number;

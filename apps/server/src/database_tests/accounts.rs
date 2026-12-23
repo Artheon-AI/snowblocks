@@ -367,6 +367,31 @@ async fn a_link_sets_one_password() {
     person.has_only(&db, NEW).await;
 }
 
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_link_that_runs_out_during_the_wait_sets_nothing() {
+    let db = connect().await;
+    let person = Person::start(&db).await;
+    let link = person.link(&db).await;
+    let (mut held, _) = AccountTurn::take(&db, &person.context(), &person.token)
+        .await
+        .unwrap();
+    let (used, ()) = tokio::join!(use_link(&db, &link, NEW), async {
+        until_waiting(&mut held, 1).await;
+        // After the one who waits began, so only the time after the wait shows it.
+        sqlx::query!(
+            "UPDATE password_resets SET expires_at = clock_timestamp() WHERE account_id = $1",
+            person.account,
+        )
+        .execute(held.db())
+        .await
+        .unwrap();
+        held.commit().await.unwrap();
+    });
+    assert_eq!(used, Err(Failure::ResetExpired));
+    person.has_only(&db, OLD).await;
+}
+
 /// The old password was right a moment ago, and a new session may be under way with it.
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]

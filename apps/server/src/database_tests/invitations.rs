@@ -213,8 +213,9 @@ async fn end(held: &mut Turn, business: &Business, how: Ending) {
             "UPDATE invitations SET ended = 'replaced', ended_at = now() WHERE workspace_id = $1",
             workspace
         ),
+        // After those who wait began, so only the time after their wait shows it.
         Ending::Expired => sqlx::query!(
-            "UPDATE invitations SET expires_at = now() WHERE workspace_id = $1",
+            "UPDATE invitations SET expires_at = clock_timestamp() WHERE workspace_id = $1",
             workspace
         ),
         Ending::Demoted => {

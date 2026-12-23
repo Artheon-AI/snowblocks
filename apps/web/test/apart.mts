@@ -398,9 +398,7 @@ export async function apart(
 
     // Bea signs out and Cam signs in, in the same browser.
     await enter("another account");
-    await bea.button("bea, account menu").press("Enter");
-    await delay(100);
-    await bea.page.getByRole("menuitem", { name: "Manage sessions" }).press("Enter");
+    await bea.button("Settings").press("Enter");
     await bea.button("Log out this device").press("Enter");
     await bea.button("Sign in").waitFor();
     assert.deepEqual(await bea.device.found(), [], "Bea's copy stayed");

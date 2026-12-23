@@ -211,8 +211,7 @@ export async function checkElsewhere<Run extends Host>(databases: Postgres[], to
     await page.keyboard.press("Escape");
     await go(gateOne);
     // Signing out would make this device forget it.
-    await button("alex, account menu").press("Enter");
-    await row("Manage sessions").press("Enter");
+    await button("Settings").press("Enter");
     await page.getByText(losing).waitFor();
     own.release();
     await page.getByText(losing).waitFor({ state: "hidden" });

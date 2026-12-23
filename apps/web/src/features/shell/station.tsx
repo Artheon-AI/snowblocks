@@ -25,13 +25,12 @@ import { Invite } from "@/features/team/invite";
 import type { TeamProps } from "@/features/team/types";
 import { useRenaming, WorkspaceDetails } from "@/features/workspace/workspace-details";
 import type { Switcher } from "@/features/workspace/workspace-switcher";
+import { useLook, useTheme } from "@/lib/appearance";
 import { saveId } from "@/lib/browser-id";
 import { focusClicked, useHeldFocus } from "@/lib/focus";
-import { useLook } from "@/lib/look";
 import { useNarrow } from "@/lib/narrow";
 import { blockIn, blockPlace } from "@/lib/place";
 import { managesTeam } from "@/lib/roles";
-import { useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import { inForm } from "@/sync/edits";
 import { foldersIn } from "@/sync/layout";
@@ -193,6 +192,8 @@ export default function Station({
   const manages = managesTeam(current.role);
   const people: TeamProps = { client, actor, workspace: current, signedOut, recheck };
   const logOut = useLogOut(client, actor, loggedOut);
+  const theme = useTheme(actor);
+  const look = useLook(actor);
   /** Whether the account menu is open. */
   const [inMenu, setInMenu] = useState(false);
   const offered = useOffer(nav, manages);
@@ -292,22 +293,13 @@ export default function Station({
     arrange,
     add,
     start: offered && <StartTile {...{ nav, pick }} />,
-    account: (
-      <AccountMenu
-        {...{ username, switcher, nav, pick, logOut }}
-        shown={setInMenu}
-        settings={(from) => settings("You", from)}
-        resetRail={arrange.reset}
-      />
-    ),
+    account: <AccountMenu {...{ username, switcher, theme, pick, logOut }} shown={setInMenu} />,
   };
   const pageList = (
     <PageList {...{ nav, pick }} section={help}>
       {manages && !offered && <ShowStart show={() => pick("start")} />}
     </PageList>
   );
-  useTheme("workspace", nav.theme);
-  const look = useLook(actor);
   useShortcuts({
     off: visible,
     search,
@@ -471,7 +463,7 @@ export default function Station({
                 username,
                 sessions,
                 accounts,
-                nav,
+                theme,
                 look,
                 switcher,
                 finalFocus,

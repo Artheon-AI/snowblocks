@@ -4,7 +4,6 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it } from "vitest";
 
 import { SnowblocksApp } from "@/app";
-import { write } from "@/lib/browser-store";
 import { hold } from "@/lib/invitation";
 import { wide } from "./viewport";
 
@@ -566,8 +565,7 @@ const loses = "1 change may not be saved. This device forgets it if you go on.";
 it("says what someone would lose wherever a connection or a session is given up", async () => {
   const user = userEvent.setup();
   await unanswered(user);
-  await user.click(await button("alex, account menu"));
-  await user.click(await screen.findByRole("menuitem", { name: "Manage sessions" }));
+  await user.click(await button("Settings"));
   await button("Log out this device");
   await screen.findByText(loses);
   await user.keyboard("{Escape}");
@@ -639,7 +637,7 @@ it("starts afresh for whoever comes back as a new member", async () => {
   listed = true;
   readiness = { status: "signed_in", instance_id, ...alex };
   const tab = { id: "one", step: "s", place: "help", back: [], forward: [] };
-  const old = { tabs: [tab], active: "one", recent: ["help"], width: 300, theme: "dark" };
+  const old = { tabs: [tab], active: "one", recent: ["help"], width: 300 };
   const other = `snowblocks:layout:${instance_id}:${alex.account_id}`;
   // From a membership that ended, from before memberships were noted, and of another account.
   localStorage.setItem(layoutOf("e2b7d0a4-53d7-4601-8702-c82cee7818ba"), JSON.stringify(old));
@@ -648,7 +646,6 @@ it("starts afresh for whoever comes back as a new member", async () => {
   render(<SnowblocksApp />);
   await screen.findByRole("tab", { name: "Home", selected: true });
   expect(screen.queryByRole("tab", { name: "Getting around" })).toBeNull();
-  expect(document.documentElement.dataset["theme"]).toBeUndefined();
   await waitFor(() =>
     expect(Object.keys(localStorage).filter((k) => k.startsWith("snowblocks:layout:"))).toEqual(
       expect.arrayContaining([
@@ -662,22 +659,25 @@ it("starts afresh for whoever comes back as a new member", async () => {
   );
 });
 
-it("follows the theme that someone chooses, also at the same address", async () => {
-  const at = `/instances/${instance_id}/workspaces/${north.workspace_id}`;
-  window.history.replaceState(null, "", at);
-  localStorage.setItem(layoutOf(north.membership_id), JSON.stringify({ theme: "dark" }));
-  // Part of its name is not its name.
-  localStorage.setItem(
-    `snowblocks:layout:${instance_id}:${north.workspace_id}:other:m`,
-    JSON.stringify({ theme: "light" }),
-  );
-  known = [office];
-  const theme = () => document.documentElement.dataset["theme"];
-  render(<SnowblocksApp />);
-  await button("Sign in with your browser");
-  expect(theme()).toBe("dark");
-  write("localStorage", layoutOf(north.membership_id), JSON.stringify({ theme: "light" }));
-  await waitFor(() => expect(theme()).toBe("light"));
+it("shows the theme that an account chose, and starts with it the next time", async () => {
+  listed = true;
+  readiness = { status: "signed_in", instance_id, ...alex };
+  localStorage.setItem(`snowblocks:theme:${instance_id}:${alex.account_id}`, "dark");
+  // Of whoever was here before.
+  localStorage.setItem("snowblocks:theme", "light");
+  const user = userEvent.setup();
+  const { dataset } = document.documentElement;
+  const { unmount } = render(<SnowblocksApp />);
+  const account = await button("alex, account menu");
+  expect(dataset["theme"]).toBe("dark");
+  await user.click(account);
+  await user.click(await screen.findByRole("menuitem", { name: "Light theme" }));
+  expect(dataset["theme"]).toBe("light");
+  unmount();
+  delete dataset["theme"];
+  // @ts-expect-error A plain script, which has no types.
+  await import("../public/theme.js");
+  expect(dataset["theme"]).toBe("light");
 });
 
 it("keeps Back and Forward in a narrow window", async () => {

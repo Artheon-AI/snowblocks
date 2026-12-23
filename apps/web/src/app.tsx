@@ -4,18 +4,14 @@ import {
   createMemoryHistory,
   createRouter,
   RouterProvider,
-  useRouterState,
   type AnyRouter,
   type RouterHistory,
 } from "@tanstack/react-router";
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 
 import { DesktopApp } from "@/features/connections/desktop-app";
-import { themeAt } from "@/features/tabs/storage";
-import { subscribe } from "@/lib/browser-store";
 import { desktopPlatform } from "@/lib/desktop";
 import { newCache } from "@/lib/query-cache";
-import { useTheme } from "@/lib/theme";
 import { routeTree } from "@/routeTree.gen";
 
 export type SnowblocksAppProps = {
@@ -43,17 +39,8 @@ declare module "@tanstack/react-router" {
   }
 }
 
-/** From the first frame, also while the instance is asked who is there. */
-function AddressTheme({ router }: { router: AnyRouter }) {
-  const path = useRouterState({ router, select: ({ location }) => location.pathname });
-  // They can choose another one there, and leave the page for a form at the same address.
-  const theme = useSyncExternalStore(subscribe, () => themeAt(path));
-  useTheme("address", theme);
-  return null;
-}
 const show = (router: AnyRouter, cache: QueryClient) => (
   <QueryClientProvider client={cache}>
-    <AddressTheme router={router} />
     <RouterProvider router={router} />
   </QueryClientProvider>
 );

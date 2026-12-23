@@ -18,10 +18,12 @@ Use this procedure once all implementation phases for a spec are integrated on t
 
 ## 3. Run final local verification, push, and mark ready
 
-1. Run `just test-all`. It runs `just verify`, the desktop check and every suite, builds once and runs side by side what fits, in a few minutes. It needs local PostgreSQL server tools and Playwright Chromium and WebKit, and includes the desktop suites on macOS. The last line names the tested commit. Name suites to repeat only those, such as `just test-all test-remote`.
+1. Run `just test-all`. It runs `just verify`, the desktop check and every suite except those on demand, builds once and runs side by side what fits, in a few minutes. It needs local PostgreSQL server tools and Playwright Chromium and WebKit, and includes the desktop suites on macOS. The last line names the tested commit. Name suites to repeat only those, such as `just test-all test-remote`.
 2. Confirm a clean checkout (`git status` shows no tracked modifications). Then check by hand what no suite covers:
    - Visual or native runtime behavior that changed, in the browser or the desktop app. `just desktop-trial` opens the real app on synthetic data.
    - Phone sign-in behind your own HTTPS proxy, with `just remote-trial`, when addresses, origins, cookies or the proxy setup changed.
+   - How the checks start, stop and clean up, with `just test-runner` and `just test-runner-desktop`, when `runner.mts`, `scripts/postgres.ts` or the start of a suite changed.
+   - How fast changes arrive, with `just test-pace`, when the way they are told changed.
 3. Push the verified integration branch to the draft PR.
 4. Mark the real PR ready for review as the final local step.
 
@@ -30,6 +32,7 @@ Use this procedure once all implementation phases for a spec are integrated on t
 - Wait for GitHub Actions ([`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)) to finish with actual `success` on the latest ready head SHA.
 - A skipped draft run never counts as passing verification.
 - Confirm that `verify-linux` (clean `just verify` without desktop SDK + `just check-queries`, `just test-database`, `just test-instance-browser`, `just test-remote` and `just test-browser`) passed, and that `desktop-macos` (`just desktop-check`) passed whenever desktop-relevant files changed.
+- No desktop journey runs in CI. It would need a macOS runner with PostgreSQL, a browser and an unlocked Keychain for each pull request, to repeat what `just test-desktop` proves in under a minute as part of `just test-all` before the hand-off. The part that people would lose most by, which operations the host allows and to whom it gives a session, is tested in `apps/desktop/tests` and runs in CI with `just desktop-check`. Reconsider this when someone without a Mac changes the desktop app.
 - If any hosted check fails, reproduce it locally with the printed command, fix and re-verify locally, push the update, and wait for actual green CI on the new head SHA.
 
 ## 5. Report and respect merge authority

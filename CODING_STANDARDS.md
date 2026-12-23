@@ -8,6 +8,13 @@ For whoever reviews a change. Formatting, types and lint rules are checked by `j
 - A new protection is removed once on purpose, to see its test fail. Only the expected assertion counts, beside a run with the protection in place that passes. A refused connection or a timeout somewhere else proves nothing.
 - When the test still passes without the protection, strengthen the test, or show which second protection covers the case. It is never a reason to delete the protection.
 
+## A new browser journey
+
+- Prove a rule where it is enforced. Access, limits, conflicts and races belong in tests of the API or the database, and what one component shows belongs in a component test.
+- Add a journey only when a person would lose something and neither of those would notice, for example an edit, a session or their place, or when they would see what is not theirs. Say in the pull request why the others miss it.
+- First look for a journey that passes the same place, and add a step there. Its other steps are not repeated for another width, theme or browser engine, unless the failure needs that one.
+- Screenshots, themes, widths and measurements are looked at while building. They are not permanent tests.
+
 ## Screens that follow the data
 
 - A panel or dialog keeps an ID and derives the rest from current data. A copy outlives the change that made it wrong.

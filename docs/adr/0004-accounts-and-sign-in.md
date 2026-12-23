@@ -20,6 +20,12 @@ We compared the Rust libraries and eleven self-hosted products, and read NIST SP
 | A rate limit crate | They count in memory, so a restart forgets. Most count by network address, which behind a proxy is the same for everyone |
 | A password strength crate | At 15 characters it adds little. A short check refuses the obvious ones |
 
+### An account has two names
+
+An account has a username and an email address, and both are required. Either signs in, so forgetting one locks nobody out. A username has no `@`, so the two never collide. Both are unique whatever the letter case.
+
+An address is a name and nothing else. Nothing is sent to it, so nobody confirms it and the app never says that it is confirmed. Changing it needs the password and ends no session. One check, `valid_email`, decides what an address is. It takes ASCII only, so that comparing the letter case does not depend on the locale of PostgreSQL. Browsers turn other domains into ASCII themselves.
+
 ### A password changes in one place
 
 `set_password` in [023_links_by_hand.sql](../../apps/server/migrations/023_links_by_hand.sql) is the only way, for a person, a link and the operator. In one transaction it replaces the hash, ends sessions, ends an open link, and writes down what happened.
@@ -46,7 +52,9 @@ The cost is that someone waits for a person, and an administrator who works alon
 
 ### Limits are kept in the database
 
-A name can be tried six times a minute, whoever tries. The count is taken before the password is checked, so attempts at the same moment share it, and a restart forgets nothing. Changing a password has a count of its own, so a stranger who tries a name cannot block its owner there.
+An account can be tried six times a minute, whoever tries and with whichever name. The count is taken before the password is checked, so attempts at the same moment share it, and a restart forgets nothing. Changing a password has a count of its own, so a stranger who tries a name cannot block its owner there.
+
+Two counts make that work without telling anything. One is for the name as it was typed, and says that there were too many attempts, whether or not the name exists. The other is for the account. When only that one is used up, the password is not checked and the answer is the one for a wrong password. Otherwise someone could try a username and an address in turn and learn that they belong to one account. The cost is that the owner can read for up to a minute that a right password is wrong, so the message says to wait after several tries.
 
 ### Strangers wait apart from the others
 
@@ -56,7 +64,7 @@ Nobody holds a database connection while they wait or while a password is checke
 
 ## Consequences
 
-- A stranger can slow down sign-in for one username. We never lock an account, because that would give strangers a way to keep people out.
-- With a working invitation someone can still find out whether a username is taken, up to 20 times a day.
+- A stranger can slow down sign-in for one account. We never lock an account, because that would give strangers a way to keep people out.
+- With a working invitation someone can still find out whether a username or an address is taken, up to 20 times a day. Someone who is signed in can do the same with addresses.
 - Nobody can reset their own password. They need an administrator, and an administrator needs the host. We left out recovery codes. We would add them together with a second factor, which needs them.
 - Passkeys, one-time codes and OpenID Connect fit beside this. Each ends in the same session, and none needs another table for sessions.

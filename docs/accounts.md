@@ -10,7 +10,15 @@ If you are the only administrator, make sure you can reach the computer that run
 
 ## After an update from an earlier version
 
-Everyone stays signed in, and every password, invitation, session and copied link works as before. The database moves forward by itself, and an earlier build refuses to start on it.
+This version needs an email address for every account. A database with accounts that have none of their own cannot be carried over. Snowblocks then changes nothing, says so in its log, and shows that the instance needs attention. Start again with an empty database. In a checkout, stop Snowblocks and run `just reset-db`, which deletes every account and workspace.
+
+Otherwise everyone stays signed in, and every password, invitation, session and copied link works as before. The database moves forward by itself, and an earlier build refuses to start on it.
+
+## Two names for one account
+
+Everyone has a username and an email address, and signs in with either. Upper and lower case make no difference. No two accounts of an instance have the same one.
+
+Nobody confirms an address and nothing is sent to it, so it proves nothing about a person. Do not give someone access because of the address they entered. They change it under **Settings → You** with their password. The new one signs in at once, and the old one no longer does.
 
 ## Someone forgot their password
 
@@ -30,6 +38,7 @@ Send a link only to the person it is for, in a way you already use with them. Ca
 | Someone changes their password | Every other session of theirs, in browsers and desktop apps, and every link to set a new one. The device they used stays signed in |
 | A new password is set with a link | Every session of theirs |
 | `just recover-admin` | Every session of that administrator |
+| Someone changes their email address | Nothing |
 | An administrator makes or cancels a link | Nothing |
 
 A page that is open hears of it at once, and says that the session ended. A change that was not saved there yet is lost.
@@ -70,13 +79,14 @@ These are counted in the database, so a restart forgets none of them.
 
 | What | How often |
 | --- | --- |
-| Signing in to one username | 6 failed attempts in a minute, whoever makes them |
+| Signing in to one account | 6 failed attempts in a minute, whoever makes them and whichever name they use |
 | Entering the current password when signed in | 6 failed attempts in a minute for that person |
+| Asking for email addresses that others have, when signed in | 6 in a minute, 20 in a day for that person |
 | Setting a password with one link that works | 6 failed attempts in a minute |
 | Signing up with one invitation | 6 failed attempts in a minute, 20 in a day. A new invitation works at once |
 | Links that are not real | 30 in a minute for the whole instance |
 
-A stranger can therefore keep someone from signing in for as long as they keep trying the name. Sessions that are open go on working, and an administrator can still make a link. Put a [limit by network address](#limit-strangers-in-the-proxy) into your HTTPS proxy if that happens.
+A stranger can therefore keep someone from signing in for as long as they keep trying the name. Someone who changes to the other name after six failed attempts reads that the entries are wrong, also when they are right. Saying more would tell strangers which names belong together. It is over after a minute. Sessions that are open go on working, and an administrator can still make a link. Put a [limit by network address](#limit-strangers-in-the-proxy) into your HTTPS proxy if that happens.
 
 Checking a password takes memory and processor time on purpose, so only four are checked at once: two for sign-ins, and two for people who have shown a session, a link, an invitation or a setup code that works. In each group up to 64 wait, for at most four seconds. Whoever does not get their turn reads that the instance is busy, nothing happened, and the attempt does not count. Many sign-ins cannot keep someone from changing a password or using a link.
 
@@ -123,4 +133,4 @@ handle_errors 429 {
 
 ### What a stranger can still learn
 
-Whoever has a working invitation can find out whether a username is taken, 20 times a day.
+Whoever has a working invitation can find out whether a username or an email address is taken, 20 times a day. So can someone who has an account, for email addresses.

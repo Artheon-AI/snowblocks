@@ -178,12 +178,13 @@ function Surface({ fill = false }: { fill?: boolean }) {
     document.documentElement.classList.toggle("dark", theme === "dark");
   }, [theme]);
 
-  // A phone's drawer has a larger rail (theme.css, section 6b). It is drawn outside this tree, so
-  // the document carries the mark.
+  // The rail's size is a block of tokens in theme.css. The phone's drawer keeps today's, whose
+  // tiles are made for a finger.
+  const size = useTweak("rail");
   const phone = useDevice() === "phone";
   useLayoutEffect(() => {
-    document.documentElement.toggleAttribute("data-phone", phone);
-  }, [phone]);
+    document.documentElement.dataset.railSize = phone ? "today" : size;
+  }, [size, phone]);
 
   const surface = useRef<HTMLDivElement>(null);
   useEffect(() => (surface.current ? observeSurface(surface.current) : undefined), []);

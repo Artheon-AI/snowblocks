@@ -626,7 +626,7 @@ const SIZES = [
   ["Table cell padding", "5px above and below", "--cell-y"],
   ["Title bar", "40px", ""],
   ["Page header", "48px", ""],
-  ["Rail", "52px wide, 32px tiles 5px apart. On a phone 72px and 40px", ""],
+  ["Rail", "72px wide, 40px tiles", ""],
   ["Sheet inset from the window edge", "8px", "--inset"],
   ["Page padding", "16px, 12px when narrow", ""],
 ] as const;

@@ -117,8 +117,7 @@ spacing:
   cell-y: "5px"
   title-bar: "40px"
   page-header: "48px"
-  rail: "52px"
-  rail-phone: "72px"
+  rail: "72px"
 components:
   sheet:
     backgroundColor: "{colors.panel}"
@@ -275,13 +274,13 @@ Plex is an engineer's typeface: plain, slightly squared and very legible small. 
 
 ## Layout
 
-The window has four fixed parts. The title bar is 40px tall and holds Back, Forward and search, then the tabs, with help at the right. The rail is 52px wide, so it looks as wide as the title bar is tall. Home and Inbox are fixed at its top and the account at its foot, and one 32px tile per block, 5px apart, scrolls between them. The sheet fills the rest, set 8px in from the window's right and bottom edges. Inside the sheet, a block's page list sits on the left (240px by default, resizable) and the page takes the remainder, each under a 48px header.
+The window has four fixed parts. The title bar is 40px tall and holds Back, Forward and search, then the tabs, with help at the right. The rail is 72px wide. Home and Inbox are fixed at its top and the account at its foot, and one 40px tile per block scrolls between them. The sheet fills the rest, set 8px in from the window's right and bottom edges. Inside the sheet, a block's page list sits on the left (240px by default, resizable) and the page takes the remainder, each under a 48px header.
 
 The tabs line up with nothing under them. They start after the bar's buttons and every tab is 176px wide, sharing the width when there are too many. The bar is the same in the browser and in the desktop app, where the window's own buttons come first in it. The rail starts under the bar in both.
 
 Spacing is on a 4px unit. A page's content starts 16px in from its edge, or 12px when the page is narrower than 672px. Rows in lists and menus are 28px tall. Table rows take 5px above and below their text, and a two-line row is 40px. Gaps between related controls are 8px, and between groups 16px or 24px.
 
-Pages respond to their own width through container queries, not to the window. On a phone the page fills the screen and one drawer holds the rail and the page list. The rail there is 72px wide with 40px tiles, 8px apart, because they are pressed with a finger.
+Pages respond to their own width through container queries, not to the window. On a phone the page fills the screen and one drawer holds the rail and the page list.
 
 ## Elevation & Depth
 
@@ -316,9 +315,9 @@ A tab is 28px tall with a 5px corner and holds an icon, a name and a close butto
 
 ### Block tiles
 
-A 32px square with a 5px corner, or 40px with a 6px corner on a phone, filled with one paint under a white glyph. It has a faint lit top edge and a shaded foot, like matte paint, and no gloss. The open block has a thin ring of the window's colour and then a ring of ink. Under the pointer it brightens by 7%. A count sits on the lower right corner. A dot at the rail's edge marks a block with something unread, and a taller bar marks Home or Inbox when it is open.
+A 40px square with a 6px corner, filled with one paint under a white glyph. It has a faint lit top edge and a shaded foot, like matte paint, and no gloss. The open block has a 2px ring of the window's colour and then a ring of ink. Under the pointer it brightens by 7%. A count sits on the lower right corner. A dot at the rail's edge marks a block with something unread, and a taller bar marks the open one.
 
-Blocks are reordered by dragging, the way Discord reorders servers. The rail holds still while a block is dragged. A copy of the tile follows the pointer and the tile itself dims to 40% in its place. A 2px line of the attention colour, drawn in the gap between two tiles, marks where the block would land. The line is 42px wide, wider than a tile, so it shows either side of the copy held over it. Over the middle of another block, that block takes a ring of the attention colour and no line is drawn, and a release there makes a folder of the two. An open folder that would take the block shows a thin ring of the same colour around its tray. Where a release would change nothing, nothing is marked. On release the tiles change place once. A release away from the rail, or Escape, sends the copy back.
+Blocks are reordered by dragging, the way Discord reorders servers. The rail holds still while a block is dragged. A copy of the tile follows the pointer and the tile itself dims to 40% in its place. A 3px line of the attention colour, drawn in the gap between two tiles, marks where the block would land. The line is 56px wide, wider than a tile, so it shows either side of the copy held over it. Over the middle of another block, that block takes a ring of the attention colour and no line is drawn, and a release there makes a folder of the two. An open folder that would take the block shows a thin ring of the same colour around its tray. Where a release would change nothing, nothing is marked. On release the tiles change place once. A release away from the rail, or Escape, sends the copy back.
 
 ### Buttons
 

@@ -185,7 +185,7 @@ const folderOf = (page: Page, id: string) =>
         ?.getAttribute("data-folder") ?? null,
     id,
   );
-/** The measures of the rail that its drag and its counts depend on, in px. */
+/** The marks of a rail size that its drag and its counts depend on, in px. */
 const railNow = (page: Page) =>
   page.evaluate(() => {
     const box = (selector: string) => {
@@ -193,6 +193,7 @@ const railNow = (page: Page) =>
       if (!found) throw new Error(`No ${selector}`);
       return found;
     };
+    const list = box('nav[aria-label="Blocks"] .hover-scrollbar');
     const tiles = [...document.querySelectorAll('nav[aria-label="Blocks"] [data-block]')].map(
       (tile) => tile.getBoundingClientRect(),
     );
@@ -200,15 +201,19 @@ const railNow = (page: Page) =>
     if (!first || !second) throw new Error("The rail has fewer than two blocks");
     return {
       rail: box('nav[aria-label="Blocks"]').width,
+      bar: box("header").height,
+      tab: box('[role="tab"]').height,
       tile: first.width,
       gap: second.top - first.bottom,
+      fits: tiles.filter((tile) => tile.bottom <= list.bottom).length,
       places: box('[data-rail="home"]').width,
     };
   });
-/** The rail's size, targets, drag and folders. */
-const railSteps: Step[] = [
+/** What one size of the rail promises: its hint, targets, drag and folders. */
+const railSize = (size: string, hint: string): Step[] => [
   async (page) => {
-    // A rail with no folders in it.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    // The counts in the hints are for a rail with no folders in it.
     await page.evaluate(() =>
       window.__snowblocksProto?.set({
         railOrder: { "labs|many": [{ kind: "block", id: "leads" }] },
@@ -216,10 +221,19 @@ const railSteps: Step[] = [
     );
     await page.waitForTimeout(200);
     const now = await railNow(page);
-    if (now.rail !== 52 || now.tile !== 32 || now.gap !== 5)
-      throw new Error(`The rail is ${JSON.stringify(now)}`);
+    for (const [says, is] of [
+      [/Fits (\d+) blocks/, now.fits],
+      [/Rail (\d+)/, now.rail],
+      [/tile (\d+)/, now.tile],
+    ] as const) {
+      const said = says.exec(hint)?.[1];
+      if (said !== undefined && Number(said) !== is)
+        throw new Error(`The hint says "${says.exec(hint)?.[0] ?? ""}" and the rail has ${is}`);
+    }
     if (now.tile + now.gap < 24 || now.places < 24)
       throw new Error(`Targets are ${now.tile + now.gap} and ${now.places}, under 24`);
+    if (size.startsWith("square") && (now.rail !== now.bar || now.tile !== now.tab))
+      throw new Error(`Not square: ${JSON.stringify(now)}`);
   },
   async (page) => {
     const box = async (id: string) => {
@@ -233,7 +247,7 @@ const railSteps: Step[] = [
       await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
       await page.mouse.down();
     };
-    // Near the top edge of a tile: the line stands in the middle of the gap.
+    // Near the top edge of a tile: the line stands in the middle of the gap, whatever its size.
     await grab("booking");
     const leads = await box("outreach");
     await page.mouse.move(leads.x + 12, leads.y + leads.height / 2, { steps: 5 });
@@ -778,14 +792,14 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
       },
     ],
   },
+  ...(tweaks.find((tweak) => tweak.id === "rail")?.options ?? []).map((option) => ({
+    name: `rail size ${option.value} keeps what its hint says, its targets and its drag`,
+    query: `at=home&scenario=many&rail=${option.value}`,
+    steps: railSize(option.value, option.hint ?? ""),
+  })),
   {
-    name: "the rail keeps its size, its targets and its drag",
-    query: "at=home&scenario=many",
-    steps: railSteps,
-  },
-  {
-    name: "a phone's drawer has a larger rail",
-    query: "at=home&scenario=many&device=phone",
+    name: "a phone keeps today's rail whatever the rail size is",
+    query: "at=home&scenario=many&rail=small&device=phone",
     phone: true,
     steps: [
       click('[aria-label="Open navigation"]'),

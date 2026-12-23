@@ -52,7 +52,13 @@ function Opening({ children }: { children: string }) {
       (one) => !one.contains(here.current) && !one.hasAttribute("inert"),
     );
     for (const one of windows) one.setAttribute("inert", "");
+    // A window hears Escape from anywhere on the page, and would close with what is in it.
+    const hold = (event: KeyboardEvent) => {
+      if (event.key === "Escape") event.stopPropagation();
+    };
+    window.addEventListener("keydown", hold, true);
     return () => {
+      window.removeEventListener("keydown", hold, true);
       for (const one of windows) one.removeAttribute("inert");
     };
   }, []);

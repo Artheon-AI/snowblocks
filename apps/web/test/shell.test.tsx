@@ -795,6 +795,7 @@ it("puts an open window out of reach with the workspace it belongs to", async ()
   window.history.back();
   await screen.findByText("Opening workspace…");
   expect(dialog.closest("[inert]")).toBeTruthy();
+  await user.keyboard("{Escape}");
   window.history.forward();
   await waitFor(() => expect(screen.queryByText("Opening workspace…")).toBeNull());
   // They thought better of it, and go on where they were.

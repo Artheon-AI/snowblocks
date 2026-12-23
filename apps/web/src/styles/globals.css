@@ -493,6 +493,10 @@ html[data-desktop="macos"]:not([data-fullscreen]) .title-bar {
   html[data-desktop="macos"]:not([data-fullscreen]) .window-top {
     padding-top: 2.5rem;
   }
+  /* And these stay below them, however much is in them. */
+  html[data-desktop="macos"]:not([data-fullscreen]) .centred-window {
+    max-height: calc(100dvh - 5rem);
+  }
 }
 .station-tab:has([aria-selected="true"]) {
   background: var(--panel);

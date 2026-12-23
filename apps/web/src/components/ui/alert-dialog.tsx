@@ -17,7 +17,7 @@ export function AlertDialogContent({
       <BaseAlertDialog.Popup
         data-slot="alert-dialog-content"
         className={cn(
-          "surface-pop fixed top-1/2 left-1/2 flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 flex-col gap-2 overflow-y-auto rounded-2xl p-4 outline-none",
+          "centred-window surface-pop fixed top-1/2 left-1/2 flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 flex-col gap-2 overflow-y-auto rounded-2xl p-4 outline-none",
           className,
         )}
         {...props}

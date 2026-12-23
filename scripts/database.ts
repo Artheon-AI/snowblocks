@@ -91,6 +91,11 @@ const tasks: Record<string, () => Promise<void>> = {
     console.log(`All ${String(now.size)} saved queries fit the schema.`);
   },
   async test() {
+    // Each test is a process with up to three servers, and as many run at once as there are
+    // processors. Together they need more connections than PostgreSQL allows by itself.
+    database.sql("ALTER SYSTEM SET max_connections = 300");
+    database.stop();
+    database.start();
     // The server has to ask for the level it needs, whatever an operator chose here.
     database.sql("ALTER DATABASE snowblocks SET default_transaction_isolation = 'repeatable read'");
     const filter = ["--package", "snowblocks-server", "--lib", "--run-ignored", "only"];

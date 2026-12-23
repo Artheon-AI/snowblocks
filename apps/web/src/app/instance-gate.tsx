@@ -2,7 +2,7 @@ import { uuid, type SnowblocksApiClient } from "@snowblocks/api-client";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { RefreshCw } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { choice, Leave } from "@/components/landing";
 import { late, StatusPanel, Waiting } from "@/components/status-panel";
@@ -41,6 +41,31 @@ export type InstanceGateProps = {
   /** Someone came to create a workspace. */
   creating?: boolean;
 };
+
+/** Says that the next page is on its way. Until then nothing on screen does anything. */
+function Opening({ children }: { children: string }) {
+  const here = useRef<HTMLParagraphElement>(null);
+  // The windows of the page they leave are not in it, but beside everything else. They stay
+  // as they are, in case the person comes back.
+  useLayoutEffect(() => {
+    const windows = [...document.body.children].filter(
+      (one) => !one.contains(here.current) && !one.hasAttribute("inert"),
+    );
+    for (const one of windows) one.setAttribute("inert", "");
+    return () => {
+      for (const one of windows) one.removeAttribute("inert");
+    };
+  }, []);
+  return (
+    <p
+      ref={here}
+      role="status"
+      className={`fixed inset-x-0 bottom-6 z-50 mx-auto w-fit rounded-full border border-hair bg-popover px-3.5 py-1.5 text-text-2 shadow-(--sh-pop) ${late}`}
+    >
+      {children}
+    </p>
+  );
+}
 
 export function InstanceGate({
   apiBaseUrl,
@@ -213,13 +238,7 @@ export function InstanceGate({
       <>
         {!shown && waiting}
         {leaving && (
-          <p
-            key="opening"
-            role="status"
-            className={`fixed inset-x-0 bottom-6 z-50 mx-auto w-fit rounded-full border border-hair bg-popover px-3.5 py-1.5 text-text-2 shadow-(--sh-pop) ${late}`}
-          >
-            Opening workspace…
-          </p>
+          <Opening key="opening">{next.workspaceId ? "Opening workspace…" : "Opening…"}</Opening>
         )}
         {(leaving ? [leaving, next] : [next]).map((page) => (
           // What someone does meanwhile is meant for the next one, so it does nothing here.

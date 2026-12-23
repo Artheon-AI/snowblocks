@@ -782,6 +782,32 @@ it("asks for the same link again after a lost answer, so the role stays", async 
   expect(chosen.textContent).toMatch(/^Editor/);
 });
 
+it("puts an open window out of reach with the workspace it belongs to", async () => {
+  const at = (id: string) => `/instances/${instance_id}/workspaces/${id}`;
+  window.history.pushState(null, "", at(south.workspace_id));
+  window.history.pushState(null, "", at(north.workspace_id));
+  const apiClient = createSnowblocksClient(address, { fetch: instance });
+  render(<SnowblocksApp apiClient={apiClient} apiBaseUrl={address} />);
+  const user = userEvent.setup();
+  await user.click(await button("Settings"));
+  const dialog = await screen.findByRole("dialog");
+  const release = hold();
+  window.history.back();
+  await screen.findByText("Opening workspace…");
+  expect(dialog.closest("[inert]")).toBeTruthy();
+  window.history.forward();
+  await waitFor(() => expect(screen.queryByText("Opening workspace…")).toBeNull());
+  // They thought better of it, and go on where they were.
+  expect(dialog.isConnected).toBe(true);
+  expect(dialog.closest("[inert]")).toBeNull();
+  window.history.back();
+  await screen.findByText("Opening workspace…");
+  release();
+  await button("South, Switch workspace");
+  expect(document.querySelector("[inert]")).toBeNull();
+  window.history.replaceState(null, "", "/");
+});
+
 it("keeps a tab that another window opened for a block this one has not heard of yet", async () => {
   let release = () => {};
   listing = new Promise<void>((resolve) => (release = resolve));

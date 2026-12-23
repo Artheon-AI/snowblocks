@@ -40,6 +40,7 @@ A block receives the turn and never a connection of its own. Changes to an accou
 - **A database error is never a refusal.** The client is told that the outcome is unknown and sends the same operation again. The server itself repeats nothing. A refusal is an answer that our own code decided on.
 - **A refusal that has to save something commits first.** A wrong proof from a desktop app still uses up its code.
 - **One workspace cannot hold up the others.** At most two writers of a workspace have a database connection, one that works and one that is next. The others wait inside the server. Without this, one frozen write took all eight connections, and other workspaces waited until PostgreSQL ended it after two seconds.
+- **A write holds its workspace for two seconds at most.** Then PostgreSQL ends it, nothing of it is saved, and the next one goes on. The time counts from when it has the workspace, so whoever waits is not ended with it. PostgreSQL 16 can only limit each statement and each pause in between. The log names each request whose write took longer than half a second.
 
 ### Migrations
 
@@ -75,7 +76,7 @@ What belongs together is read in one statement, so it comes from one moment. Tha
 
 ## Consequences
 
-- **The strongest argument against this:** the lock on the workspace is now held while our server talks to the database, about five times for each write. One slow query in one block delays every shared change of that business. A database function could not pause there. And the guarantees now depend on code in our server, so someone who writes to the database directly goes around them.
+- **The strongest argument against this:** the lock on the workspace is now held while our server talks to the database, about five times for each write. One slow query in one block delays every shared change of that business, for two seconds at most. A slow query in a database function did that too, but a function could not pause between its statements. And the guarantees now depend on code in our server, so someone who writes to the database directly goes around them.
 - We measured about 5,000 new blocks a second in one workspace on one computer, and about 100 when each trip to the database took two milliseconds. The functions managed about 7,900 and 1,970. That is plenty for people who click, and too little for a machine that writes single records over a network.
 - In the finished server, over HTTP and with the same person adding, a block takes 0.21 ms in the middle and 0.50 ms for the slowest one in a hundred. With the functions it was 0.18 and 0.30 ms. Seven at once in one workspace add about 5,700 blocks a second, and 7,900 with the functions. Each then takes 1.2 ms in the middle, up from 0.4 ms, because they wait for each other. The slowest one in a hundred went down from 6.7 to 1.7 ms. Nobody notices any of this.
 - So only what people arrange and share live takes positions. Records in large numbers, such as leads or messages, will not lock the workspace. They still lock the session and the membership, and they carry an operation ID. We build that with the first block that needs it.

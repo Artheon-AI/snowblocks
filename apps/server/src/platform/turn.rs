@@ -8,6 +8,8 @@
 //! Locks are always taken in this order: workspace, account, session, membership, then
 //! everything else. While a turn is open, hash no password, call nobody and use no other
 //! connection. Everyone who changes this workspace waits for it.
+use std::time::{Duration, Instant};
+
 use serde_json::Value;
 use sqlx::{PgConnection, PgTransaction};
 use tokio::sync::OwnedSemaphorePermit;
@@ -18,9 +20,29 @@ use super::db::Database;
 use super::failure::Failure;
 use super::input::digest;
 
+/// How long a write may hold a workspace. It takes a few milliseconds, and everyone else who
+/// changes that workspace waits for it.
+const LONGEST: &str = "2s";
+/// A write that takes longer than this is worth a look.
+const SLOW: Duration = Duration::from_millis(500);
+
+/// Says in the log when a write took long, also one that failed or was given up.
+struct Watch(Instant);
+
+impl Drop for Watch {
+    fn drop(&mut self) {
+        let took = self.0.elapsed();
+        if took >= SLOW {
+            tracing::warn!(ms = took.as_millis(), "Slow write");
+        }
+    }
+}
+
 /// One transaction. Dropping it takes back everything, as when nobody waits for the answer.
 pub(crate) struct Write {
     transaction: PgTransaction<'static>,
+    /// From the start, or from when it holds its workspace. The wait before is not its fault.
+    watch: Watch,
     /// Given back after the transaction, so whoever is next finds a connection free.
     _place: Option<OwnedSemaphorePermit>,
 }
@@ -32,6 +54,7 @@ impl Write {
         let transaction = db.pool()?.begin().await?;
         Ok(Self {
             transaction,
+            watch: Watch(Instant::now()),
             _place: None,
         })
     }
@@ -50,13 +73,28 @@ impl Write {
     /// now, so read it again in a new statement.
     pub(crate) async fn holding(db: &Database, workspace: Uuid) -> Result<Option<Self>, Failure> {
         let mut write = Self::in_line(db, &workspace.to_string()).await?;
-        let held = sqlx::query_scalar!(
-            "SELECT id FROM workspaces WHERE id = $1 FOR NO KEY UPDATE",
+        let limit = write.limit();
+        let held = sqlx::query!(
+            "WITH held AS (SELECT id FROM workspaces WHERE id = $1 FOR NO KEY UPDATE)
+            SELECT id, set_config($2, $3, true) AS longest FROM held",
             workspace,
+            limit,
+            LONGEST,
         )
         .fetch_optional(write.db())
         .await?;
+        write.watch.0 = Instant::now();
         Ok(held.map(|_| write))
+    }
+
+    /// What `LONGEST` limits. The statement that locks the workspace sets it, so it counts from
+    /// then on and not during the wait. PostgreSQL 16 can only limit each statement, and each
+    /// pause in between as `db.rs` asks.
+    fn limit(&mut self) -> &'static str {
+        match self.db().server_version_num() {
+            Some(170_000..) => "transaction_timeout",
+            _ => "statement_timeout",
+        }
     }
 
     pub(crate) fn db(&mut self) -> &mut PgConnection {
@@ -162,6 +200,7 @@ impl Turn {
         operation: Option<&Operation<'_>>,
     ) -> Result<Taken, Failure> {
         let mut write = Write::in_line(db, &actor.workspace_id).await?;
+        let limit = write.limit();
         // Wait for whoever has the workspace. No row means no session, and a row without a
         // membership means no access. What else it says may be over once the wait is.
         let waited = sqlx::query!(
@@ -169,17 +208,21 @@ impl Turn {
                 held AS (SELECT w.id, w.sync_position FROM workspaces w
                     WHERE w.id = (SELECT workspace_id FROM actor) FOR NO KEY UPDATE)
             SELECT actor.session_id AS "session!", actor.membership_id AS "membership?",
-                held.id AS "workspace?", held.sync_position AS "position?"
+                held.id AS "workspace?", held.sync_position AS "position?",
+                set_config($6, $7, true) AS longest
             FROM actor LEFT JOIN held ON true"#,
             digest(token),
             actor.actor.instance_id,
             actor.actor.account_id,
             actor.workspace_id,
             actor.membership_id,
+            limit,
+            LONGEST,
         )
         .fetch_optional(write.db())
         .await?
         .ok_or(Failure::Unauthorized)?;
+        write.watch.0 = Instant::now();
         let membership = waited.membership.ok_or(Failure::Forbidden)?;
 
         // A statement of its own, because only a new one sees what was committed during the

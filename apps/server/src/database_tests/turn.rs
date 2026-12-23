@@ -191,6 +191,56 @@ async fn a_frozen_write_lets_the_next_one_through() {
     assert!(!saved.contains(&"frozen".to_owned()));
 }
 
+/// Whoever waits has more time than the write in front of them, so only that one fails.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_stuck_write_is_ended_and_the_next_one_saved() {
+    let db = connect().await;
+    let version = db.pool().unwrap().acquire().await.unwrap();
+    let limits_all = version.server_version_num() >= Some(170_000);
+    drop(version);
+    // One statement that hangs, and many that are each quick enough.
+    for (naps, seconds) in [(1, 30.0), (30, 0.3)] {
+        if naps > 1 && !limits_all {
+            continue;
+        }
+        let business = Business::start(&db).await;
+        let mut stuck = take(&db, &business.owner).await.unwrap();
+        let started = Instant::now();
+        let working = async {
+            insert_block(&mut stuck, "stuck").await.unwrap();
+            for _ in 0..naps {
+                sqlx::query!("SELECT pg_sleep($1)", seconds)
+                    .execute(stuck.db())
+                    .await?;
+            }
+            Ok::<_, sqlx::Error>(())
+        };
+        let (worked, next) = tokio::join!(working, add(&db, &business.admin, "next"));
+        let waited = started.elapsed();
+        assert!(worked.is_err());
+        assert_eq!(next.unwrap().position, 1);
+        assert!(waited > Duration::from_millis(1500), "{waited:?}");
+        assert!(waited < Duration::from_millis(3000), "{waited:?}");
+        drop(stuck);
+        assert_eq!(blocks(&db, &business).await, ["next"]);
+    }
+}
+
+/// The limit is for one write. A connection that made one goes on without it.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_connection_forgets_the_limit_of_its_write() {
+    let db = connect().await;
+    let business = Business::start(&db).await;
+    add(&db, &business.owner, "quick").await.unwrap();
+    // This pool hands out the connection that came back last.
+    sqlx::query!("SELECT pg_sleep(2.5)")
+        .execute(db.pool().unwrap())
+        .await
+        .unwrap();
+}
+
 /// Reads ask PostgreSQL which roles someone may give, and writes ask the server.
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]

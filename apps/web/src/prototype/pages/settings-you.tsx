@@ -154,10 +154,7 @@ export function PreferencesPage() {
               ]}
             />
           </SettingRow>
-          <SettingRow
-            label="Look on this device"
-            description="Compact fits more on the screen. A phone stays the same."
-          >
+          <SettingRow label="Look on this device">
             <Segmented
               label="Look on this device"
               value={look === "compact" ? "compact" : "default"}

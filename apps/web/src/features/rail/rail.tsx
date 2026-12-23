@@ -1,36 +1,22 @@
-import { Menu } from "@base-ui/react/menu";
-import { useRef, useSyncExternalStore, type ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import {
   ArrowLeft,
   ArrowRight,
   CircleHelp,
   Home,
-  Keyboard,
-  Monitor,
-  Moon,
   PanelsTopLeft,
   Plus,
-  RotateCcw,
   Settings,
-  Sun,
 } from "lucide-react";
 
-import { menuItem, menuSurface } from "@/components/menu";
 import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
 import type { Navigation } from "@/features/tabs/use-navigation";
-import { useInstanceHost } from "@/lib/desktop";
 import { cn } from "@/lib/utils";
 import type { Arrange } from "./arrange";
 import { currentTile, RailBlocks, tile } from "./rail-blocks";
 
-const darkSystem = matchMedia("(prefers-color-scheme: dark)");
-function onSystemTheme(changed: () => void) {
-  darkSystem.addEventListener("change", changed);
-  return () => darkSystem.removeEventListener("change", changed);
-}
 export function Rail({
   nav,
-  username,
   pick,
   settings,
   list,
@@ -39,9 +25,9 @@ export function Rail({
   panel,
   close,
   start,
+  account,
 }: {
   nav: Navigation;
-  username: string;
   pick: Navigation["go"];
   /** Give the control to return to when it is not the one in use. */
   settings: (opener: Element | null) => void;
@@ -53,11 +39,9 @@ export function Rail({
   close: () => void;
   /** Get started, while it is offered. */
   start: ReactNode;
+  /** The menu of whoever is signed in. */
+  account: ReactNode;
 }) {
-  const instanceHost = useInstanceHost();
-  const systemIsDark = useSyncExternalStore(onSystemTheme, () => darkSystem.matches);
-  const dark = nav.theme === "dark" || (nav.theme === "system" && systemIsDark);
-  const account = useRef<HTMLButtonElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   return (
     <nav
@@ -142,49 +126,7 @@ export function Rail({
         >
           <Settings />
         </button>
-        <Menu.Root>
-          <Menu.Trigger ref={account} aria-label={username + ", account menu"} className={tile}>
-            <span className="relative grid size-7 place-items-center rounded-full bg-(--wash-press) text-xs font-semibold text-foreground uppercase">
-              {Array.from(username)[0]}
-              <span className="absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2 border-frame bg-mark-green" />
-            </span>
-          </Menu.Trigger>
-          <Menu.Portal>
-            <Menu.Positioner align="end" side="right" sideOffset={8}>
-              <Menu.Popup className={menuSurface}>
-                <Menu.Group>
-                  <Menu.GroupLabel className="flex flex-col border-b border-hair px-2 py-2">
-                    <strong className="truncate">{username}</strong>
-                    <span className="truncate text-xs text-text-2">{instanceHost}</span>
-                  </Menu.GroupLabel>
-                  <Menu.Item className={menuItem} onClick={() => pick("shortcuts")}>
-                    <Keyboard />
-                    Keyboard shortcuts
-                  </Menu.Item>
-                  <Menu.Item
-                    className={menuItem}
-                    onClick={() => nav.setTheme(dark ? "light" : "dark")}
-                  >
-                    {dark ? <Sun /> : <Moon />}
-                    {dark ? "Light theme" : "Dark theme"}
-                  </Menu.Item>
-                  <Menu.Item className={menuItem} onClick={() => settings(account.current)}>
-                    <Monitor />
-                    Manage sessions
-                  </Menu.Item>
-                  <Menu.Item
-                    className={cn(menuItem, "data-disabled:opacity-45")}
-                    disabled={!arrange.reset}
-                    onClick={() => arrange.reset?.(account.current)}
-                  >
-                    <RotateCcw />
-                    Reset your rail…
-                  </Menu.Item>
-                </Menu.Group>
-              </Menu.Popup>
-            </Menu.Positioner>
-          </Menu.Portal>
-        </Menu.Root>
+        {account}
       </div>
     </nav>
   );

@@ -26,13 +26,14 @@ import { hostOf, progressNames } from "@/features/blocks/catalog";
 import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
 import { goElsewhere, useElsewhere } from "@/features/connections/elsewhere";
 import type { Navigation } from "@/features/tabs/use-navigation";
+import type { Switcher } from "@/features/workspace/workspace-switcher";
 import { useDesktop, useInstanceHost } from "@/lib/desktop";
 import { blockPlace, type Place } from "@/lib/place";
 import { managesTeam } from "@/lib/roles";
 import type { Shown } from "@/sync/edits";
 import { placeLook } from "./place-look";
 import { helpPages, places } from "./places";
-import { scopes, type Scope, type Switcher } from "./settings-window";
+import { scopes, type Scope } from "./settings-window";
 import { Close, frame } from "./window-frame";
 
 type Result = {

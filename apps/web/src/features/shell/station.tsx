@@ -26,7 +26,7 @@ import { Rail } from "@/features/rail/rail";
 import { ResetRail } from "@/features/rail/reset-rail";
 import { useNavigation } from "@/features/tabs/use-navigation";
 import type { TeamProps } from "@/features/team/types";
-import WorkspaceSwitcher from "@/features/workspace/workspace-switcher";
+import WorkspaceSwitcher, { type Switcher } from "@/features/workspace/workspace-switcher";
 import { saveId } from "@/lib/browser-id";
 import { continueHere, focusClicked, useHeldFocus } from "@/lib/focus";
 import { blockIn, blockPlace } from "@/lib/place";
@@ -39,6 +39,7 @@ import type { Reopened } from "@/sync/reopen";
 import type { Block } from "@/sync/types";
 import { useOpenForm } from "@/sync/unsaved";
 import type { Edit } from "@/sync/work";
+import { AccountMenu } from "./account-menu";
 import { HelpPage } from "./help-page";
 import { HomePage } from "./home-page";
 import { InviteWindow } from "./invite-window";
@@ -52,10 +53,12 @@ import { StartPage, StartTile } from "./start";
 import { TitleBar } from "./title-bar";
 import { useShortcuts } from "./use-shortcuts";
 
-type Props = Parameters<typeof WorkspaceSwitcher>[0] & {
+type Props = Switcher & {
   client: SnowblocksApiClient;
   device: RefObject<Reopened>;
   signedOut: () => void;
+  /** They ended the session of this browser or app. */
+  loggedOut: () => void;
   actor: components["schemas"]["AccountContext"];
   username: string;
   lastKey: string;
@@ -73,6 +76,7 @@ export default function Station({
   client,
   device,
   signedOut,
+  loggedOut,
   lastKey,
   actor,
   username,
@@ -242,7 +246,6 @@ export default function Station({
   }
   const rail = {
     nav,
-    username,
     pick,
     settings: (from: Element | null) => settings("You", from),
     list,
@@ -250,6 +253,13 @@ export default function Station({
     add,
     close,
     start: manages && (offered || starting) && <StartTile {...{ people, list, nav, pick }} />,
+    account: (
+      <AccountMenu
+        {...{ client, actor, username, switcher, nav, pick, loggedOut }}
+        settings={(from) => settings("You", from)}
+        resetRail={arrange.reset}
+      />
+    ),
   };
   useTheme("workspace", nav.theme);
   useShortcuts({

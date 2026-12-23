@@ -1,7 +1,8 @@
 import { Menu } from "@base-ui/react/menu";
 import type { components } from "@snowblocks/api-client";
-import { Check, ChevronDown, Link2, Plus, Server } from "lucide-react";
+import { ArrowLeftRight, Check, ChevronDown, Link2, Plus, Server } from "lucide-react";
 
+import { Submenu } from "@/components/menu";
 import {
   describeState,
   goElsewhere,
@@ -14,15 +15,10 @@ import { unsaved, unsavedIn } from "@/sync/unsaved";
 
 type Workspace = components["schemas"]["Workspace"];
 
-export default function WorkspaceSwitcher({
-  workspaces,
-  current,
-  canCreate,
-  enter,
-  create,
-  join,
-  refresh,
-}: {
+const surface =
+  "max-h-(--available-height) w-80 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-xl border border-hair bg-popover p-1 shadow-(--sh-pop)";
+
+export type Switcher = {
   workspaces: Workspace[];
   current: Workspace;
   canCreate: boolean;
@@ -31,7 +27,8 @@ export default function WorkspaceSwitcher({
   /** Use an invitation link. */
   join: () => void;
   refresh: () => void;
-}) {
+};
+function usePlaces({ workspaces }: Switcher) {
   const desktop = useDesktop();
   const elsewhere = useElsewhere();
   const host = desktop?.connection && hostOf(desktop.connection);
@@ -41,7 +38,75 @@ export default function WorkspaceSwitcher({
     [...workspaces, ...elsewhere.list.flatMap((e) => e.known?.workspaces ?? [])].filter(
       (w) => w.name === name,
     ).length > 1;
+  return { desktop, elsewhere, host, alike };
+}
+
+/** The name of the workspace, which opens the list of the others. */
+export default function WorkspaceSwitcher(switcher: Switcher) {
+  const { current, refresh } = switcher;
+  const { elsewhere, host, alike } = usePlaces(switcher);
   const place = alike(current.name) ? host : undefined;
+  return (
+    <Menu.Root
+      onOpenChange={(open) => {
+        if (!open) return;
+        refresh();
+        elsewhere.refresh();
+      }}
+    >
+      <Menu.Trigger
+        aria-label={current.name + (place ? ` at ${place}` : "") + ", Switch workspace"}
+        className="press flex h-11 min-w-0 max-w-full items-center gap-2 rounded-lg px-2 text-base font-semibold tracking-tight hover:bg-(--wash-on) aria-expanded:bg-(--wash-on) sm:h-8"
+      >
+        <span
+          aria-hidden
+          className="grid size-5 shrink-0 place-items-center rounded-md bg-(--p-slate) text-xs text-white"
+        >
+          {Array.from(current.name)[0]}
+        </span>
+        {/* On a phone the name comes first and the address goes under it. */}
+        <span className="flex min-w-0 max-sm:flex-col sm:items-center sm:gap-2">
+          <span className="truncate text-left max-sm:leading-tight">{current.name}</span>
+          {place && (
+            <span className="min-w-0 truncate text-left text-xs font-normal text-text-2 sm:shrink-[2]">
+              {place}
+            </span>
+          )}
+        </span>
+        <ChevronDown className="size-3.5 shrink-0 text-icon" aria-hidden />
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Positioner sideOffset={4} align="start">
+          <Menu.Popup className={surface}>
+            <WorkspaceItems {...switcher} />
+          </Menu.Popup>
+        </Menu.Positioner>
+      </Menu.Portal>
+    </Menu.Root>
+  );
+}
+/** The same list from another menu. */
+export function WorkspaceSubmenu(switcher: Switcher) {
+  const { elsewhere } = usePlaces(switcher);
+  return (
+    <Submenu
+      label="Switch workspace"
+      icon={<ArrowLeftRight aria-hidden />}
+      className={surface}
+      opened={() => {
+        switcher.refresh();
+        elsewhere.refresh();
+      }}
+    >
+      <WorkspaceItems {...switcher} />
+    </Submenu>
+  );
+}
+
+/** Every workspace they can go to, here and at their other instances, and the ways to more. */
+function WorkspaceItems(switcher: Switcher) {
+  const { workspaces, current, canCreate, enter, create, join } = switcher;
+  const { desktop, elsewhere, host, alike } = usePlaces(switcher);
   const own = workspaces.map((workspace) => (
     <Row
       key={workspace.workspace_id}
@@ -78,74 +143,41 @@ export default function WorkspaceSwitcher({
     ));
   };
   return (
-    <Menu.Root
-      onOpenChange={(open) => {
-        if (!open) return;
-        refresh();
-        elsewhere.refresh();
-      }}
-    >
-      <Menu.Trigger
-        aria-label={current.name + (place ? ` at ${place}` : "") + ", Switch workspace"}
-        className="press flex h-11 min-w-0 max-w-full items-center gap-2 rounded-lg px-2 text-base font-semibold tracking-tight hover:bg-(--wash-on) aria-expanded:bg-(--wash-on) sm:h-8"
+    <>
+      {/* In the order they were added, whichever is on screen. */}
+      {desktop
+        ? desktop.connections.map((connection) => {
+            const one = elsewhere.list.find((e) => e.connection.id === connection.id);
+            return one ? others(one) : own;
+          })
+        : own}
+      <Menu.Separator className="my-1 h-px bg-hair" />
+      <Menu.Item
+        onClick={join}
+        className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-2 outline-none data-highlighted:bg-muted"
       >
-        <span
-          aria-hidden
-          className="grid size-5 shrink-0 place-items-center rounded-md bg-(--p-slate) text-xs text-white"
+        <Link2 className="size-4" aria-hidden />
+        Join a workspace
+      </Menu.Item>
+      {canCreate && (
+        <Menu.Item
+          onClick={create}
+          className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-2 outline-none data-highlighted:bg-muted"
         >
-          {Array.from(current.name)[0]}
-        </span>
-        {/* On a phone the name comes first and the address goes under it. */}
-        <span className="flex min-w-0 max-sm:flex-col sm:items-center sm:gap-2">
-          <span className="truncate text-left max-sm:leading-tight">{current.name}</span>
-          {place && (
-            <span className="min-w-0 truncate text-left text-xs font-normal text-text-2 sm:shrink-[2]">
-              {place}
-            </span>
-          )}
-        </span>
-        <ChevronDown className="size-3.5 shrink-0 text-icon" aria-hidden />
-      </Menu.Trigger>
-      <Menu.Portal>
-        <Menu.Positioner sideOffset={4} align="start">
-          <Menu.Popup className="max-h-(--available-height) w-80 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-xl border border-hair bg-popover p-1 shadow-(--sh-pop)">
-            {/* In the order they were added, whichever is on screen. */}
-            {desktop
-              ? desktop.connections.map((connection) => {
-                  const one = elsewhere.list.find((e) => e.connection.id === connection.id);
-                  return one ? others(one) : own;
-                })
-              : own}
-            <Menu.Separator className="my-1 h-px bg-hair" />
-            <Menu.Item
-              onClick={join}
-              className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-2 outline-none data-highlighted:bg-muted"
-            >
-              <Link2 className="size-4" aria-hidden />
-              Join a workspace
-            </Menu.Item>
-            {canCreate && (
-              <Menu.Item
-                onClick={create}
-                className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-2 outline-none data-highlighted:bg-muted"
-              >
-                <Plus className="size-4" aria-hidden />
-                New workspace
-              </Menu.Item>
-            )}
-            {desktop && (
-              <Menu.Item
-                onClick={desktop.manage}
-                className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-2 outline-none data-highlighted:bg-muted"
-              >
-                <Server className="size-4" aria-hidden />
-                Connections
-              </Menu.Item>
-            )}
-          </Menu.Popup>
-        </Menu.Positioner>
-      </Menu.Portal>
-    </Menu.Root>
+          <Plus className="size-4" aria-hidden />
+          New workspace
+        </Menu.Item>
+      )}
+      {desktop && (
+        <Menu.Item
+          onClick={desktop.manage}
+          className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-2 outline-none data-highlighted:bg-muted"
+        >
+          <Server className="size-4" aria-hidden />
+          Connections
+        </Menu.Item>
+      )}
+    </>
   );
 }
 

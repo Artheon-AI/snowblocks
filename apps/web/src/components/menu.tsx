@@ -22,13 +22,18 @@ export function Submenu({
   label,
   icon,
   children,
+  opened,
+  className,
 }: {
   label: string;
   icon: ReactNode;
   children: ReactNode;
+  opened?: () => void;
+  /** Instead of the usual surface. */
+  className?: string;
 }) {
   return (
-    <ContextMenu.SubmenuRoot>
+    <ContextMenu.SubmenuRoot onOpenChange={(open) => open && opened?.()}>
       <ContextMenu.SubmenuTrigger className={menuItem}>
         {icon}
         <span className="min-w-0 flex-1 wrap-anywhere">{label}</span>
@@ -36,7 +41,7 @@ export function Submenu({
       </ContextMenu.SubmenuTrigger>
       <ContextMenu.Portal>
         <ContextMenu.Positioner sideOffset={4} collisionPadding={8}>
-          <MenuSurface>{children}</MenuSurface>
+          <MenuSurface {...(className && { className })}>{children}</MenuSurface>
         </ContextMenu.Positioner>
       </ContextMenu.Portal>
     </ContextMenu.SubmenuRoot>

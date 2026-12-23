@@ -4,12 +4,11 @@ import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import type { Navigation } from "@/features/tabs/use-navigation";
-import type WorkspaceSwitcher from "@/features/workspace/workspace-switcher";
+import type { Switcher } from "@/features/workspace/workspace-switcher";
 import { onlyThisComputer } from "@/lib/address";
 import { useDesktop, useInstanceHost } from "@/lib/desktop";
 import { Close, frame } from "./window-frame";
 
-export type Switcher = Parameters<typeof WorkspaceSwitcher>[0];
 export type Scope = "You" | "Workspace" | "Snowblocks instance";
 export const scopes = {
   You: UserRound,

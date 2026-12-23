@@ -178,6 +178,12 @@ export function InstanceGate({
           refresh={reset}
         />
       );
+    const loggedOut = () => {
+      void forget(
+        (at) => at.instance_id === actor.instance_id && at.account_id === actor.account_id,
+      );
+      changed();
+    };
     return (
       <WorkspaceGate
         key={state.instance_id + state.account_id + (destination?.workspaceId ?? "")}
@@ -188,18 +194,14 @@ export function InstanceGate({
         workspaceId={destination?.workspaceId}
         creating={creating}
         refresh={reset}
+        loggedOut={loggedOut}
         header={header}
         sessions={
           <AccountSettings
             client={apiClient}
             actor={actor}
             username={state.username}
-            changed={() => {
-              void forget(
-                (at) => at.instance_id === actor.instance_id && at.account_id === actor.account_id,
-              );
-              changed();
-            }}
+            changed={loggedOut}
             refresh={reset}
           />
         }

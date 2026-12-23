@@ -53,11 +53,14 @@ export function WorkspaceGate({
   firstSetup,
   refresh: check,
   username,
+  loggedOut,
   header,
   sessions,
   creating: asked,
 }: AccessProps & {
   username: string;
+  /** They ended the session of this browser or app. */
+  loggedOut: () => void;
   header: ReactNode;
   sessions: ReactNode;
   /** Whether they came here for a new workspace. */
@@ -297,6 +300,7 @@ export function WorkspaceGate({
             sessions,
             enter,
             lastKey,
+            loggedOut,
           }}
           device={device}
           signedOut={refresh}

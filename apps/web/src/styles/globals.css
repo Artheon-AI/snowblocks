@@ -348,10 +348,10 @@ html {
   --menu-y: 4px;
 }
 
-/* ================================================================== 7. RAIL
- * Every measure of the rail, and where the title bar starts above it. The marks of a tile live
- * in the space around it, so they shrink with the gap. A look is a set of these values, chosen
- * in Settings, and nothing else knows about it. */
+/* ================================================================== 7. RAIL AND WORKSPACES
+ * Every measure of the rail, of the title bar's start above it and of the list of workspaces.
+ * The marks of a tile live in the space around it, so they shrink with the gap. A look is a
+ * set of these values, chosen in Settings, and nothing else knows about it. */
 html {
   --bar-start: 10px;
   --rail-w: 72px;
@@ -382,6 +382,13 @@ html {
   --rail-rule: 28px;
   --rail-avatar: 28px;
   --rail-avatar-letter: var(--text-xs);
+  /* The list of workspaces: a workspace with its letter, and the ways to more below. */
+  --pick-w: 20rem;
+  --pick-row: 48px;
+  --pick-y: 6px;
+  --pick-mark: 32px;
+  --pick-letter: 1em;
+  --pick-way: 44px;
 }
 /* For a finger, in every look. */
 @media (width < 40rem) {
@@ -417,6 +424,12 @@ html {
     --rail-rule: 24px;
     --rail-avatar: 24px;
     --rail-avatar-letter: 0.625rem;
+    --pick-w: 15rem;
+    --pick-row: 40px;
+    --pick-y: 3px;
+    --pick-mark: 24px;
+    --pick-letter: 0.75rem;
+    --pick-way: 32px;
   }
   /* The ring of the open block stands where the focus ring would, so that one goes inside. */
   html[data-look="compact"] [aria-current="page"]:focus-visible > .tile-rail {

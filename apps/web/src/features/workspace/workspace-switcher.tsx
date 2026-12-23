@@ -15,8 +15,12 @@ import { unsaved, unsavedIn } from "@/sync/unsaved";
 
 type Workspace = components["schemas"]["Workspace"];
 
+// Every measure is a variable, see RAIL AND WORKSPACES in globals.css.
 const surface =
-  "max-h-(--available-height) w-80 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-xl border border-hair bg-popover p-1 shadow-(--sh-pop)";
+  "max-h-(--available-height) w-(--pick-w) max-w-[calc(100vw-1rem)] overflow-y-auto rounded-xl border border-hair bg-popover p-1 shadow-(--sh-pop)";
+/** A way to another workspace, below the list. */
+const way =
+  "flex min-h-(--pick-way) cursor-pointer items-center gap-2 rounded-lg px-2 outline-none data-highlighted:bg-muted";
 
 export type Switcher = {
   workspaces: Workspace[];
@@ -152,27 +156,18 @@ function WorkspaceItems(switcher: Switcher) {
           })
         : own}
       <Menu.Separator className="my-1 h-px bg-hair" />
-      <Menu.Item
-        onClick={join}
-        className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-2 outline-none data-highlighted:bg-muted"
-      >
+      <Menu.Item onClick={join} className={way}>
         <Link2 className="size-4" aria-hidden />
         Join a workspace
       </Menu.Item>
       {canCreate && (
-        <Menu.Item
-          onClick={create}
-          className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-2 outline-none data-highlighted:bg-muted"
-        >
+        <Menu.Item onClick={create} className={way}>
           <Plus className="size-4" aria-hidden />
           New workspace
         </Menu.Item>
       )}
       {desktop && (
-        <Menu.Item
-          onClick={desktop.manage}
-          className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-2 outline-none data-highlighted:bg-muted"
-        >
+        <Menu.Item onClick={desktop.manage} className={way}>
           <Server className="size-4" aria-hidden />
           Connections
         </Menu.Item>
@@ -195,11 +190,11 @@ function Row({
   return (
     <Menu.Item
       onClick={open}
-      className="flex min-h-12 cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 outline-none data-highlighted:bg-muted"
+      className="flex min-h-(--pick-row) cursor-pointer items-center gap-2.5 rounded-lg px-2 py-(--pick-y) outline-none data-highlighted:bg-muted"
     >
       <span
         aria-hidden
-        className="grid size-8 shrink-0 place-items-center rounded-lg bg-(--p-slate) font-semibold text-white"
+        className="grid size-(--pick-mark) shrink-0 place-items-center rounded-lg bg-(--p-slate) text-(length:--pick-letter) font-semibold text-white"
       >
         {Array.from(name)[0]}
       </span>

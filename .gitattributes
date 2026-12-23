@@ -1,0 +1,2 @@
+# SQLx recognises a migration by its bytes, so they are the same on every system.
+apps/server/migrations/*.sql text eol=lf

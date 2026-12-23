@@ -3,8 +3,7 @@
 //! `docs/adr/0005-database-access-and-writes.md` says why, `docs/shared-data.md` how to use it.
 //!
 //! Nothing else begins or commits a transaction or writes to `changes`. Clippy and
-//! `just check-sql` see to that. The database functions that are left take the same lock, so
-//! both kinds of writes stay in one order.
+//! `just check-sql` see to that. No function in the database writes.
 //!
 //! Locks are always taken in this order: workspace, account, session, membership, then
 //! everything else. While a turn is open, hash no password, call nobody and use no other
@@ -87,7 +86,7 @@ pub(crate) struct Operation<'a> {
     /// Another request with the same ID is refused.
     pub(crate) request: &'a Value,
     /// The points the client relies on, and the version its change was made from, for `holds`
-    /// in `migrations/016_histories.sql`.
+    /// in `migrations/003_blocks.sql`.
     pub(crate) seen: &'a Value,
     pub(crate) version: i64,
 }

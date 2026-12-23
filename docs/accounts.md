@@ -10,9 +10,9 @@ If you are the only administrator, make sure you can reach the computer that run
 
 ## After an update from an earlier version
 
-This version needs an email address for every account. A database with accounts that have none of their own cannot be carried over. Snowblocks then changes nothing, says so in its log, and shows that the instance needs attention. Start again with an empty database. In a checkout, stop Snowblocks and run `just reset-db`, which deletes every account and workspace.
+Everyone stays signed in, and every password, invitation, session and copied link works as before. The database moves forward by itself, and an earlier build refuses to start on it.
 
-Otherwise everyone stays signed in, and every password, invitation, session and copied link works as before. The database moves forward by itself, and an earlier build refuses to start on it.
+A database from before the first release cannot be carried over. Snowblocks changes nothing in it, says so in its log, and shows that the instance needs attention. Start again with an empty database. In a checkout, stop Snowblocks and run `just reset-db`, which deletes every account and workspace.
 
 ## Two names for one account
 

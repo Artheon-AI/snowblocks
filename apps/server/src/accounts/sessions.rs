@@ -129,7 +129,7 @@ pub(crate) struct Session {
     id: String,
     current: bool,
     device: String,
-    created_at: Option<String>,
+    created_at: String,
 }
 
 pub(crate) async fn list(
@@ -141,11 +141,11 @@ pub(crate) async fn list(
         Session,
         r#"SELECT s.id::text AS "id!", s.id = actor.id AS "current!", s.device,
             to_char(s.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
-                AS created_at
+                AS "created_at!"
         FROM active_session($1,$2,$3) actor
         JOIN sessions s ON s.account_id = actor.account_id
         WHERE s.expires_at > statement_timestamp()
-        ORDER BY 2 DESC, s.created_at DESC NULLS LAST, s.id"#,
+        ORDER BY 2 DESC, s.created_at DESC, s.id"#,
         digest(token),
         actor.instance_id,
         actor.account_id,

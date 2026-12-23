@@ -1,5 +1,5 @@
 //! The list of blocks in one workspace, and the ordered changes to it.
-//! `migrations/010_blocks.sql` explains how a list and its position agree.
+//! `migrations/003_blocks.sql` explains how a list and its position agree.
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};

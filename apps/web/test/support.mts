@@ -52,7 +52,7 @@ export function issueCode(database: Postgres, name: string) {
     env: { ...process.env, SNOWBLOCKS_DATABASE_SOCKET: database.socket },
     encoding: "utf8",
   });
-  assert.equal(result.status, 0, "Operator could not issue a setup code");
+  assert.equal(result.status, 0, "Operator could not issue a setup code\n" + result.stderr);
   assert.equal(statSync(file).mode & 0o777, 0o600);
   const code = readFileSync(file, "utf8").trim();
   assert(code.length >= 32);
@@ -157,7 +157,7 @@ export function sessionCookie(response: Response) {
   return cookie.split(";")[0]!;
 }
 
-export type Session = { id: string; current: boolean; device: string; created_at: string | null };
+export type Session = { id: string; current: boolean; device: string; created_at: string };
 
 export function native(url: string, operation: string, body: unknown, token = "", extra = {}) {
   return fetch(url + "/api/" + operation, {

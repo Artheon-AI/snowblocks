@@ -1,4 +1,4 @@
-//! How one member arranged the blocks for themselves. `migrations/015_layouts.sql`
+//! How one member arranged the blocks for themselves. `migrations/003_blocks.sql`
 //! explains what is kept, and why nobody else hears of it.
 use std::collections::{BTreeMap, HashSet};
 

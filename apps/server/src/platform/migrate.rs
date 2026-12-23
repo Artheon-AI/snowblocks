@@ -1,121 +1,169 @@
-//! Brings the schema up to date, or refuses a database that does not fit this server.
+//! Brings the schema up to date with the files in `migrations`, or refuses a database that does
+//! not fit this server.
+//!
+//! SQLx applies each file in a transaction of its own, together with the row that says so in
+//! `_sqlx_migrations`. A start that was cut off leaves whole files behind, and the next one goes
+//! on from there.
 use sqlx::PgConnection;
-use tokio_postgres::Transaction;
+use sqlx::error::DatabaseError;
+use sqlx::migrate::{MigrateError, Migrator};
 
-const MIGRATIONS: &[&str] = &[
-    include_str!("../../migrations/001_installation.sql"),
-    include_str!("../../migrations/002_single_instance.sql"),
-    include_str!("../../migrations/003_accounts.sql"),
-    include_str!("../../migrations/004_claim.sql"),
-    include_str!("../../migrations/005_sessions.sql"),
-    include_str!("../../migrations/006_workspaces.sql"),
-    include_str!("../../migrations/007_session_expiry.sql"),
-    include_str!("../../migrations/008_client_grants.sql"),
-    include_str!("../../migrations/009_membership_lifetimes.sql"),
-    include_str!("../../migrations/010_blocks.sql"),
-    include_str!("../../migrations/011_block_edits.sql"),
-    include_str!("../../migrations/012_repeated_client_codes.sql"),
-    include_str!("../../migrations/013_live_changes.sql"),
-    include_str!("../../migrations/014_live_roles.sql"),
-    include_str!("../../migrations/015_layouts.sql"),
-    include_str!("../../migrations/016_histories.sql"),
-    include_str!("../../migrations/017_told_changes.sql"),
-    include_str!("../../migrations/018_invitations.sql"),
-    include_str!("../../migrations/019_invitation_emails.sql"),
-    include_str!("../../migrations/020_what_a_link_still_opens.sql"),
-    include_str!("../../migrations/021_handing_over.sql"),
-    include_str!("../../migrations/022_passwords.sql"),
-    include_str!("../../migrations/023_links_by_hand.sql"),
-    include_str!("../../migrations/024_either_name.sql"),
-];
+pub(crate) static MIGRATOR: Migrator = sqlx::migrate!();
 
-// Only fixed operator messages may leave the database boundary.
-#[derive(Debug, thiserror::Error)]
+/// Why the database cannot be used, and what to do. The log shows it, so it is always a fixed
+/// text and never what PostgreSQL said.
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
 #[error("{0}")]
-pub(super) struct Problem(pub(super) &'static str);
+pub(crate) struct Problem(pub(crate) &'static str);
 
-/// Raised by `024_either_name.sql`.
-const NO_ADDRESS: &str = "SB001";
+pub(crate) const EARLIER: Problem = Problem(
+    "This database is from an earlier version of Snowblocks and cannot be carried over. \
+     Nothing in it was changed. In a development checkout stop Snowblocks, then run \
+     just reset-db. Anywhere else give Snowblocks an empty database",
+);
+pub(crate) const NEWER: Problem = Problem(
+    "A newer version of Snowblocks has used this database. Nothing in it was changed. \
+     Start that version or a later one, or restore a copy from before it, see docs/restore.md",
+);
+pub(crate) const OTHER_SCRIPTS: Problem = Problem(
+    "This database was made with other migrations than this version of Snowblocks has. \
+     Nothing in it was changed. Start the version that made it. In a development checkout \
+     you can also stop Snowblocks, then run just reset-db",
+);
+pub(crate) const FOREIGN: Problem = Problem(
+    "This database holds something else than Snowblocks. Nothing in it was changed. \
+     Give Snowblocks an empty database",
+);
+const OTHER_INSTALLATION: Problem = Problem(
+    "The database now belongs to another installation than when Snowblocks started. \
+     If that is intended, restart Snowblocks",
+);
+pub(crate) const BEHIND: Problem = Problem(
+    "The database is older than when Snowblocks started, as after a copy was restored. \
+     Restart Snowblocks to bring it up to date",
+);
+pub(super) const UNREACHABLE: Problem = Problem(
+    "Could not connect. Check that PostgreSQL runs and that SNOWBLOCKS_DATABASE_SOCKET is the \
+     folder of its socket, then restart Snowblocks",
+);
+pub(super) const TIMED_OUT: Problem =
+    Problem("PostgreSQL did not answer in time. Check that it works, then restart Snowblocks");
+const UNREADABLE: Problem =
+    Problem("Could not read the database. Check that PostgreSQL works, then restart Snowblocks");
+pub(crate) const INTERRUPTED: Problem = Problem(
+    "A migration did not finish and was undone. Restart Snowblocks to try again. If that does \
+     not help, start the version you had before",
+);
 
-impl From<tokio_postgres::Error> for Problem {
-    fn from(error: tokio_postgres::Error) -> Self {
-        if error.code().is_some_and(|code| code.code() == NO_ADDRESS) {
-            Self(
-                "Accounts from an earlier version have no email address of their own. \
-                 They cannot be carried over, and nothing was changed. \
-                 Reset the database: stop Snowblocks, then run just reset-db",
-            )
-        } else if error.code() == Some(&tokio_postgres::error::SqlState::QUERY_CANCELED) {
-            Self("database check timed out")
+/// PostgreSQL ends a statement that takes longer than the connection allows.
+const CANCELED: &str = "57014";
+
+impl From<sqlx::Error> for Problem {
+    fn from(error: sqlx::Error) -> Self {
+        let code = error.as_database_error().and_then(DatabaseError::code);
+        if code.is_some_and(|code| code == CANCELED) {
+            TIMED_OUT
         } else {
-            Self("migration or installation check failed")
+            UNREADABLE
         }
     }
 }
 
-impl From<sqlx::Error> for Problem {
-    fn from(_: sqlx::Error) -> Self {
-        Self("installation check failed")
-    }
+struct Applied {
+    version: i64,
+    checksum: Vec<u8>,
 }
 
-/// Refuse a connection to another installation than `expected`, or to one whose schema is not
-/// exactly the one this server brought about when it started.
-pub(super) async fn check(db: &mut PgConnection, expected: &str) -> Result<(), Problem> {
-    let found = sqlx::query!(
-        r#"SELECT (SELECT id::text FROM installation) AS id,
-            ARRAY(SELECT script FROM schema_migrations ORDER BY version) AS "scripts!""#
+async fn applied(db: &mut PgConnection) -> Result<Vec<Applied>, sqlx::Error> {
+    sqlx::query_as!(
+        Applied,
+        "SELECT version, checksum FROM _sqlx_migrations ORDER BY version"
     )
-    .fetch_one(db)
+    .fetch_all(db)
+    .await
+}
+
+/// Refuse anything but the first of our files, in their order and as they are now.
+fn compare(applied: &[Applied], ours: &Migrator) -> Result<(), Problem> {
+    for (index, theirs) in applied.iter().enumerate() {
+        match ours.iter().nth(index) {
+            None => return Err(NEWER),
+            Some(ours) if ours.version != theirs.version || *ours.checksum != theirs.checksum => {
+                return Err(OTHER_SCRIPTS);
+            }
+            Some(_) => {}
+        }
+    }
+    Ok(())
+}
+
+/// Refuse a database that is not ours to migrate. This only reads. SQLx has such a check too,
+/// but makes its table first, also in a database that belongs to something else.
+pub(super) async fn inspect(db: &mut PgConnection, ours: &Migrator) -> Result<(), Problem> {
+    // In this order, because another server may be migrating right now. It makes the table of
+    // SQLx before any other, and each file comes with its row.
+    let tables = sqlx::query_scalar!(
+        r#"SELECT tablename::text AS "name!" FROM pg_tables WHERE schemaname = 'public'"#
+    )
+    .fetch_all(&mut *db)
     .await?;
-    if found.scripts != MIGRATIONS {
-        Err(Problem("migration history mismatch"))
-    } else if found.id.as_deref() != Some(expected) {
-        Err(Problem("installation identity changed"))
+    let has = |name: &str| tables.iter().any(|table| table == name);
+    let applied = if has("_sqlx_migrations") {
+        applied(db).await?
+    } else {
+        Vec::new()
+    };
+    if !applied.is_empty() {
+        compare(&applied, ours)
+    } else if has("schema_migrations") {
+        Err(EARLIER)
+    } else if tables.iter().any(|table| table != "_sqlx_migrations") {
+        Err(FOREIGN)
     } else {
         Ok(())
     }
 }
 
-/// Check what was applied so far. Only with `apply` the rest follows, and otherwise its
-/// absence is a problem.
-pub(super) async fn migrate(txn: &Transaction<'_>, apply: bool) -> Result<(), Problem> {
-    if apply {
-        txn.batch_execute(
-            "SELECT pg_advisory_xact_lock(hashtext('snowblocks.migrations'));
-             CREATE TABLE IF NOT EXISTS schema_migrations (
-                version integer PRIMARY KEY,
-                script text NOT NULL
-             )",
-        )
-        .await?;
-    }
-    let applied = txn
-        .query(
-            "SELECT version, script FROM schema_migrations ORDER BY version",
-            &[],
-        )
-        .await?;
-    if applied.len() > MIGRATIONS.len() {
-        return Err(Problem("newer schema"));
-    }
-    for (index, script) in MIGRATIONS.iter().enumerate() {
-        let version = i32::try_from(index + 1).map_err(|_| Problem("invalid migration version"))?;
-        if let Some(row) = applied.get(index) {
-            if row.try_get::<_, i32>(0)? != version || row.try_get::<_, &str>(1)? != *script {
-                return Err(Problem("migration history mismatch"));
-            }
-            continue;
+/// Apply what is missing. Two servers that start together take turns.
+pub(super) async fn migrate(db: &mut PgConnection, ours: &Migrator) -> Result<(), Problem> {
+    // What `Migrator::run` calls. SQLx offers it for a task that may move between threads, where
+    // the compiler does not accept `run` itself.
+    let applied = ours.run_direct(None, db, false).await;
+    applied.map_err(|error| match error {
+        MigrateError::VersionMissing(_) => NEWER,
+        MigrateError::VersionMismatch(_) => OTHER_SCRIPTS,
+        MigrateError::ExecuteMigration(error, version) => {
+            let error = error.as_database_error();
+            let code = error.and_then(DatabaseError::code).unwrap_or_default();
+            tracing::error!(version, %code, "A migration failed.");
+            INTERRUPTED
         }
-        if !apply {
-            return Err(Problem("incomplete migration history"));
-        }
-        txn.batch_execute(script).await?;
-        txn.execute(
-            "INSERT INTO schema_migrations VALUES ($1, $2)",
-            &[&version, script],
-        )
-        .await?;
+        _ => INTERRUPTED,
+    })
+}
+
+/// Which installation this is.
+pub(super) async fn installation(db: &mut PgConnection) -> Result<String, Problem> {
+    Ok(
+        sqlx::query_scalar!(r#"SELECT id::text AS "id!" FROM installation"#)
+            .fetch_one(db)
+            .await?,
+    )
+}
+
+/// Refuse a connection to another installation than `expected`, or to one whose schema is not
+/// exactly the one this server brought about when it started.
+pub(super) async fn check(
+    db: &mut PgConnection,
+    ours: &Migrator,
+    expected: &str,
+) -> Result<(), Problem> {
+    inspect(&mut *db, ours).await?;
+    if applied(&mut *db).await?.len() != ours.iter().count() {
+        Err(BEHIND)
+    } else if installation(db).await? != expected {
+        Err(OTHER_INSTALLATION)
+    } else {
+        Ok(())
     }
-    Ok(())
 }

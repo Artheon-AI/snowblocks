@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.proname::text AS \"name!\" FROM pg_proc p\n        WHERE p.pronamespace = 'public'::regnamespace AND p.provolatile = 'v'\n          AND p.prorettype <> 'trigger'::regtype",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "329a1a45962b3325aded957a144eb94a3aaa0f69407ebe10211a2c51c22ab23b"
+}

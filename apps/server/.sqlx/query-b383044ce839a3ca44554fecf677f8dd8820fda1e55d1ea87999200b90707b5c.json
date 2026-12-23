@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT s.id::text AS \"id!\", s.id = actor.id AS \"current!\", s.device,\n            to_char(s.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')\n                AS created_at\n        FROM active_session($1,$2,$3) actor\n        JOIN sessions s ON s.account_id = actor.account_id\n        WHERE s.expires_at > statement_timestamp()\n        ORDER BY 2 DESC, s.created_at DESC NULLS LAST, s.id",
+  "query": "SELECT s.id::text AS \"id!\", s.id = actor.id AS \"current!\", s.device,\n            to_char(s.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')\n                AS \"created_at!\"\n        FROM active_session($1,$2,$3) actor\n        JOIN sessions s ON s.account_id = actor.account_id\n        WHERE s.expires_at > statement_timestamp()\n        ORDER BY 2 DESC, s.created_at DESC, s.id",
   "describe": {
     "columns": [
       {
@@ -28,7 +28,7 @@
       },
       {
         "ordinal": 3,
-        "name": "created_at",
+        "name": "created_at!",
         "type_info": "Text",
         "origin": "Expression"
       }
@@ -47,5 +47,5 @@
       null
     ]
   },
-  "hash": "901b8ca86943ae91b49c42451ac15be11fbdeefe07f15cfbe261c14591384f71"
+  "hash": "b383044ce839a3ca44554fecf677f8dd8820fda1e55d1ea87999200b90707b5c"
 }

@@ -35,7 +35,6 @@ tauri-plugin-window-state = "2.5.1"
 sqlx = { version = "0.9.1", default-features = false, features = ["derive", "json", "macros", "migrate", "postgres", "runtime-tokio", "uuid"] }
 thiserror = "2.0.21"
 tokio = { version = "1.54.2", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
-tokio-postgres = "0.7.19"
 tower = { version = "0.5.3", default-features = false }
 tower-http = { version = "0.7.1", default-features = false, features = ["cors", "fs"] }
 tracing = "0.1.44"

@@ -1,19 +1,21 @@
-//! The connections to PostgreSQL. SQLx has all of them but the one that migrates at startup,
-//! which is closed again before anyone else comes.
+//! The connections to PostgreSQL. The one that migrates at startup is closed again before
+//! anyone else comes.
 use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
+use sqlx::migrate::Migrator;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions, PgSslMode};
-use sqlx::{ConnectOptions, PgPool};
+use sqlx::{ConnectOptions, Connection, PgPool};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use tokio::time::timeout;
-use tokio_postgres::{Config, NoTls};
 
 use super::failure::Failure;
 use super::live::Live;
-use super::migrate::{Problem, check, migrate};
+use super::migrate::{
+    MIGRATOR, Problem, TIMED_OUT, UNREACHABLE, check, inspect, installation, migrate,
+};
 
 /// How many operations go on at once, each with a connection of its own.
 const CONNECTIONS: u8 = 8;
@@ -30,6 +32,29 @@ const LINE_PATIENCE: Duration = Duration::from_secs(4);
 /// Workspaces share this many lines, which costs nothing but a short wait now and then.
 const LINES: usize = 64;
 
+/// How long PostgreSQL has at the start to say what it holds.
+const ANSWER: Duration = Duration::from_secs(15);
+/// How long the migrations may take together. Later ones can go through a large table.
+const MIGRATING: Duration = Duration::from_secs(600);
+
+/// Where the database is, and what it should look like.
+#[derive(Clone)]
+pub(crate) struct Place {
+    pub(crate) socket: PathBuf,
+    pub(crate) name: &'static str,
+    pub(crate) migrations: &'static Migrator,
+}
+
+impl From<&Path> for Place {
+    fn from(socket: &Path) -> Self {
+        Self {
+            socket: socket.to_owned(),
+            name: "snowblocks",
+            migrations: &MIGRATOR,
+        }
+    }
+}
+
 #[derive(Clone, Default)]
 pub(crate) struct Database {
     pool: Arc<OnceLock<Option<Pool>>>,
@@ -43,10 +68,10 @@ struct Pool {
 }
 
 impl Pool {
-    async fn open(socket: &Path) -> Option<Self> {
-        let id = initialize(socket).await?;
-        Some(Self {
-            checked: checked_pool(socket, &id, CONNECTIONS),
+    async fn open(place: &Place) -> Result<Self, Problem> {
+        let id = initialize(place).await?;
+        Ok(Self {
+            checked: checked_pool(place, &id, CONNECTIONS),
             lines: std::array::from_fn(|_| Arc::new(Semaphore::new(WRITERS))),
             id,
         })
@@ -71,9 +96,10 @@ impl Database {
         let database = Self::default();
         let state = database.clone();
         tokio::spawn(async move {
-            let pool = Pool::open(&socket).await;
+            let place = Place::from(&*socket);
+            let pool = Pool::open(&place).await.map_err(report).ok();
             // A listener keeps its connection for good, so it has one that nobody else counts on.
-            let announcements = pool.as_ref().map(|pool| checked_pool(&socket, &pool.id, 1));
+            let announcements = pool.as_ref().map(|pool| checked_pool(&place, &pool.id, 1));
             let _ = state.pool.set(pool);
             if let Some(announcements) = announcements {
                 tokio::join!(state.live.listen(announcements), chores(state.clone()));
@@ -119,49 +145,72 @@ impl Database {
 }
 
 /// For a command on the host. It listens to nothing and does no chores.
-pub(crate) async fn operator(socket: Option<&Path>) -> Option<Database> {
-    let pool = Pool::open(socket?).await?;
-    Some(Database {
+pub(crate) async fn operator(place: &Place) -> Result<Database, Problem> {
+    let pool = Pool::open(place).await?;
+    Ok(Database {
         pool: Arc::new(OnceLock::from(Some(pool))),
         ..Database::default()
     })
 }
 
-/// Bring the schema up to date and say which installation this is.
-async fn initialize(socket: &Path) -> Option<String> {
-    if !socket.is_absolute() {
-        tracing::error!("SNOWBLOCKS_DATABASE_SOCKET must be an absolute path.");
-        return None;
-    }
-    let reason = match timeout(Duration::from_secs(15), prepare(socket)).await {
-        Ok(Ok(id)) => return Some(id),
-        Ok(Err(Problem(reason))) => reason,
-        Err(_) => "database check timed out",
-    };
+pub(crate) fn report(Problem(reason): Problem) {
     tracing::error!(reason, "Cannot use the PostgreSQL database.");
-    None
 }
 
-/// Connections that SQLx makes when they are needed, each checked like the first.
-fn checked_pool(socket: &Path, id: &str, connections: u8) -> PgPool {
-    let options = PgConnectOptions::new_without_pgpass()
-        .socket(socket)
+/// Bring the schema up to date and say which installation this is.
+async fn initialize(place: &Place) -> Result<String, Problem> {
+    if !place.socket.is_absolute() {
+        return Err(Problem(
+            "SNOWBLOCKS_DATABASE_SOCKET must be an absolute path",
+        ));
+    }
+    let options = connection(place).options([
+        ("statement_timeout", MIGRATING.as_millis().to_string()),
+        // SQLx always asks for its table, and PostgreSQL would say each time that it is there.
+        ("client_min_messages", "warning".to_owned()),
+    ]);
+    let ours = place.migrations;
+    let connect = async {
+        let mut db = options.connect().await.map_err(|_| UNREACHABLE)?;
+        inspect(&mut db, ours).await?;
+        Ok::<_, Problem>(db)
+    };
+    let mut db = timeout(ANSWER, connect).await.map_err(|_| TIMED_OUT)??;
+    let id = timeout(MIGRATING, async {
+        migrate(&mut db, ours).await?;
+        installation(&mut db).await
+    })
+    .await
+    .map_err(|_| TIMED_OUT)??;
+    // Nothing depends on how it closes.
+    let _ = db.close().await;
+    Ok(id)
+}
+
+fn connection(place: &Place) -> PgConnectOptions {
+    PgConnectOptions::new_without_pgpass()
+        .socket(&place.socket)
         .port(5432)
         .username("snowblocks")
-        .database("snowblocks")
+        .database(place.name)
         .application_name("snowblocks-server")
         // Whatever PGSSLMODE says. The socket is private.
         .ssl_mode(PgSslMode::Disable)
-        .options([
-            ("statement_timeout", "4s"),
-            // A write that froze between two statements lets the next one through.
-            ("idle_in_transaction_session_timeout", "2s"),
-            // A turn relies on it, and an operator can set another default.
-            ("default_transaction_isolation", "read committed"),
-        ])
+        // A turn relies on it, and an operator can set another default.
+        .options([("default_transaction_isolation", "read committed")])
         // Only fixed messages leave this boundary, and never a statement.
-        .disable_statement_logging();
+        .disable_statement_logging()
+}
+
+/// Connections that SQLx makes when they are needed, each checked like the first.
+fn checked_pool(place: &Place, id: &str, connections: u8) -> PgPool {
+    let options = connection(place).options([
+        ("statement_timeout", "4s"),
+        // A write that froze between two statements lets the next one through.
+        ("idle_in_transaction_session_timeout", "2s"),
+    ]);
     let id: Arc<str> = id.into();
+    let ours = place.migrations;
     PgPoolOptions::new()
         .max_connections(connections.into())
         .acquire_timeout(PATIENCE)
@@ -170,42 +219,10 @@ fn checked_pool(socket: &Path, id: &str, connections: u8) -> PgPool {
         .after_connect(move |db, _| {
             let id = id.clone();
             Box::pin(async move {
-                check(db, &id)
+                check(db, ours, &id)
                     .await
                     .map_err(|problem| sqlx::Error::Configuration(problem.into()))
             })
         })
         .connect_lazy_with(options)
-}
-
-fn connection(socket: &Path) -> Config {
-    let mut config = Config::new();
-    config
-        .host_path(socket)
-        .user("snowblocks")
-        .dbname("snowblocks")
-        .application_name("snowblocks-server")
-        .options("-c statement_timeout=15000 -c default_transaction_isolation=read\\ committed");
-    config
-}
-
-async fn prepare(socket: &Path) -> Result<String, Problem> {
-    let (mut client, connection) = connection(socket)
-        .connect(NoTls)
-        .await
-        .map_err(|_| Problem("connection failed"))?;
-    tokio::spawn(async move {
-        if connection.await.is_err() {
-            tracing::error!("Lost the PostgreSQL connection that migrates.");
-        }
-    });
-
-    let txn = client.transaction().await?;
-    migrate(&txn, true).await?;
-    let id = txn
-        .query_one("SELECT id::text FROM installation", &[])
-        .await?
-        .try_get(0)?;
-    txn.commit().await?;
-    Ok(id)
 }

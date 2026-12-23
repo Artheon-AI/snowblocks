@@ -10,9 +10,15 @@ mod request;
 mod turn;
 
 pub(crate) use access::{AccountContext, Role, WorkspaceContext};
+#[cfg(test)]
+pub(crate) use db::Place;
 pub(crate) use db::{Database, operator};
 pub(crate) use failure::Failure;
 pub(crate) use input::{digest, id, is_secret, secret, valid_name, valid_operation};
 pub(crate) use live::Live;
+#[cfg(test)]
+pub(crate) use migrate::{
+    BEHIND, EARLIER, FOREIGN, INTERRUPTED, MIGRATOR, NEWER, OTHER_SCRIPTS, Problem,
+};
 pub(crate) use request::{json_request, request, session_name, session_token};
 pub(crate) use turn::{Change, Operation, Recorded, Taken, Turn, Write};

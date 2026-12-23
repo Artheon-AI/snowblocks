@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } fro
 
 /** Everything at one position. Its mark tells this history from any other, see `Point`. */
 export type Snapshot = Omit<components["schemas"]["Blocks"], "people">;
-/** A position in one history, see `016_histories.sql`. Another history has another mark there. */
+/** A position in one history, see `003_blocks.sql`. Another history has another mark there. */
 export type Point = components["schemas"]["Point"];
 type Batch = Omit<components["schemas"]["BlockChanges"], "people">;
 /** Changes, and what to do once they are in the snapshot. No one can see it before that. */

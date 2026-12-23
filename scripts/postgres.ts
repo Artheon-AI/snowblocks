@@ -280,6 +280,12 @@ export class Postgres {
     this.start();
   }
 
+  /** The schema and every row. */
+  dump() {
+    // Newer versions begin and end it with a word that is new each time.
+    return this.#run("pg_dump", ["--no-owner", "snowblocks"]).replace(/^\\(un)?restrict .*$/gm, "");
+  }
+
   /** Start as a new cluster that holds a dump of another one. */
   loadFrom(other: Postgres) {
     if (!this.#temporary) throw new Error("Cannot replace a persistent instance.");

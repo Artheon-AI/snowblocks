@@ -187,16 +187,15 @@ pub(crate) async fn tidy(db: Database) {
 
 /// It holds no account, so it leaves whatever someone else holds for the next time.
 async fn forget_old_attempts(db: &Database) -> Result<(), Failure> {
-    // The comment tells whoever looks at a slow statement what it is for.
     sqlx::query!(
-        "/* forget_old_attempts */ DELETE FROM password_resets WHERE id IN (
+        "DELETE FROM password_resets WHERE id IN (
             SELECT id FROM password_resets
             WHERE expires_at < clock_timestamp() - interval '30 days' FOR UPDATE SKIP LOCKED)"
     )
     .execute(db.pool()?)
     .await?;
     sqlx::query!(
-        "/* forget_old_attempts */ DELETE FROM attempts WHERE id IN (
+        "DELETE FROM attempts WHERE id IN (
             SELECT id FROM attempts
             WHERE forget_at <= clock_timestamp() FOR UPDATE SKIP LOCKED)"
     )

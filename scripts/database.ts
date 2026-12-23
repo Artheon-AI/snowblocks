@@ -39,9 +39,10 @@ async function cargo(args: string[], env: Record<string, string>) {
 /** Compile the server against the database. The macros write one file for each query. */
 async function describe() {
   // Not through the server, which does not compile while a query is new.
-  database.sql(
-    "CREATE TABLE schema_migrations (version integer PRIMARY KEY, script text NOT NULL)",
-  );
+  // Its queries also read the table that SQLx makes before the first migration.
+  database.sql(`CREATE TABLE _sqlx_migrations (version bigint PRIMARY KEY, description text NOT NULL,
+    installed_on timestamptz NOT NULL DEFAULT now(), success boolean NOT NULL,
+    checksum bytea NOT NULL, execution_time bigint NOT NULL)`);
   for (const name of readdirSync(migrations).toSorted())
     if (name.endsWith(".sql")) database.sql(readFileSync(path.join(migrations, name), "utf8"));
   mkdirSync("target", { recursive: true });

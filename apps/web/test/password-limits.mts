@@ -216,8 +216,7 @@ export async function checkTidying(database: Postgres) {
       WHERE account_id = '${cam.actor.account_id}';
     UPDATE attempts SET forget_at = now() - interval '1 minute';
     CREATE FUNCTION hold() RETURNS trigger LANGUAGE plpgsql AS $$
-      BEGIN IF current_query() LIKE '%forget_old_attempts%' THEN PERFORM pg_sleep(1); END IF;
-      RETURN NULL; END $$;
+      BEGIN PERFORM pg_sleep(1); RETURN NULL; END $$;
     CREATE TRIGGER hold AFTER DELETE ON password_resets
       FOR EACH ROW EXECUTE FUNCTION hold()`);
   // Every server tidies up when it starts. Meanwhile an administrator makes a link for the

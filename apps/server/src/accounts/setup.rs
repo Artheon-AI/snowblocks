@@ -13,14 +13,19 @@ use super::turn::AccountTurn;
 use crate::config::ServerConfig;
 use crate::platform::{Database, Failure, Write, digest, operator, secret};
 
+/// The database for a command on the host.
+async fn database(config: &ServerConfig) -> Result<Database> {
+    let socket = config.database_socket.as_deref();
+    let socket = socket.context("Set SNOWBLOCKS_DATABASE_SOCKET to the folder of the socket")?;
+    Ok(operator(&socket.into()).await?)
+}
+
 /// Issue a ten-minute code from the operator's local database connection.
 ///
 /// # Errors
 /// Fails if setup has closed, the database is unavailable or the file cannot be created.
 pub async fn issue_setup_code(config: &ServerConfig, path: &Path) -> Result<()> {
-    let db = operator(config.database_socket.as_deref())
-        .await
-        .context("Check the local database socket and migration history")?;
+    let db = database(config).await?;
     let code = secret()?;
     let (write, issued) = store_setup_code(&db, &code)
         .await
@@ -236,9 +241,7 @@ pub async fn recover_admin(config: &ServerConfig, username: &str, password: Stri
         valid_password(&password, username),
         "Use 15–256 characters that are not a common password, the username or a repeated pattern"
     );
-    let db = operator(config.database_socket.as_deref())
-        .await
-        .context("Check the local database socket and migration history")?;
+    let db = database(config).await?;
     let hash = async { KNOWN.enter()?.hash(password).await }
         .await
         .ok()

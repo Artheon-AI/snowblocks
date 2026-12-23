@@ -1,5 +1,5 @@
 //! Wakes the readers that wait for changes. PostgreSQL says when something was
-//! committed, see `migrations/013_live_changes.sql` and later. That is only a hint. What a
+//! committed, see `migrations/004_announcements.sql`. That is only a hint. What a
 //! reader gets, and whether it may still have it, is decided by reading again.
 use std::sync::Arc;
 use std::time::Duration;

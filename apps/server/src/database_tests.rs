@@ -7,6 +7,7 @@ mod invitations;
 mod overlap;
 mod ownership;
 mod race;
+mod startup;
 mod turn;
 
 use std::time::Duration;

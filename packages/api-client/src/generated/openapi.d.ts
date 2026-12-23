@@ -1216,7 +1216,7 @@ export interface components {
         Paint: "red" | "orange" | "amber" | "green" | "teal" | "blue" | "violet" | "pink" | "slate";
         /**
          * @description A change that was committed, and with it everything before it. Another history can
-         *     have the same position but never the same mark, see `migrations/016_histories.sql`.
+         *     have the same position but never the same mark, see `migrations/003_blocks.sql`.
          */
         Point: {
             mark: string;
@@ -1315,7 +1315,7 @@ export interface components {
         /** @enum {string} */
         Role: "owner" | "admin" | "editor" | "viewer";
         Session: {
-            created_at?: string | null;
+            created_at: string;
             current: boolean;
             device: string;
             id: string;

@@ -209,7 +209,7 @@ type History = {
   log: Change[];
   ops: Saved[];
 };
-/** As in `016_histories.sql`. */
+/** As in `003_blocks.sql`. */
 const holds = ({ marks }: History, seen: Point[], version = 0) =>
   seen.every((p) => marks[p.position] === p.mark) &&
   Math.max(0, ...seen.map((p) => p.position)) >= version;

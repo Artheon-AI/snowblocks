@@ -4,7 +4,7 @@ import type { Point } from "./live";
 import type { Queued } from "./queue";
 import type { Block, Problem } from "./types";
 
-/** A member's arrangement as the instance keeps it, see `015_layouts.sql`. */
+/** A member's arrangement as the instance keeps it, see `003_blocks.sql`. */
 export type Layout = components["schemas"]["Layout"];
 export type Entry = components["schemas"]["LayoutEntry"];
 export type Folder = components["schemas"]["Folder"];

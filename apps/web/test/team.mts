@@ -409,59 +409,6 @@ export async function checkTeam(database: Postgres) {
     assert(!logs.includes(value), "Private team data in diagnostics");
 }
 
-/** People who joined before membership lifetimes keep their access and roles. */
-export async function upgradeTeam(database: Postgres) {
-  database.sql(
-    "CREATE TABLE schema_migrations (version integer PRIMARY KEY, script text NOT NULL)",
-  );
-  for (const [index, name] of [
-    "001_installation",
-    "002_single_instance",
-    "003_accounts",
-    "004_claim",
-    "005_sessions",
-    "006_workspaces",
-    "007_session_expiry",
-    "008_client_grants",
-  ].entries()) {
-    const script = readFileSync(`apps/server/migrations/${name}.sql`, "utf8");
-    database.sql(script);
-    database.sql(
-      `INSERT INTO schema_migrations VALUES (${String(index + 1)},$migration$${script}$migration$)`,
-    );
-  }
-  database.sql(fixture("account"));
-  database.sql("UPDATE accounts SET username='alex'; UPDATE installation SET claimed=true");
-  for (const name of ["businesses", "team", "agency"]) database.sql(fixture(name));
-  const running = await launch(database);
-  const { instance_id } = (await (await fetch(running.url + "/api/readiness")).json()) as {
-    instance_id: string;
-  };
-  const cookie = `__Host-snowblocks-${instance_id}=synthetic-session`;
-  const actor = await currentActor(running.url, cookie);
-  const { workspaces } = (await (await post(running.url, "workspaces", actor, cookie)).json()) as {
-    workspaces: Workspace[];
-  };
-  assert.equal(new Set(workspaces.map((w) => w.membership_id)).size, 2);
-  const { workspace_id, membership_id } = workspaces.find((w) => w.name === "North")!;
-  const response = await post(
-    running.url,
-    `workspaces/${workspace_id}/members`,
-    { actor, workspace_id, membership_id },
-    cookie,
-  );
-  assert.equal(response.status, 200);
-  assert.deepEqual(
-    ((await response.json()) as Member[]).map((m) => [m.username, m.role]),
-    [
-      ["alex", "owner"],
-      ["dev", "admin"],
-      ["cam", "editor"],
-    ],
-  );
-  await running.stop();
-}
-
 /** Every body the instance sent this page, whether or not it was drawn. */
 function receivedBy(page: Page) {
   const bodies: Promise<string>[] = [];

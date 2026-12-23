@@ -14,7 +14,7 @@ use crate::platform::{Failure, valid_operation};
 const MOST_POINTS: usize = 50;
 
 /// A change that was committed, and with it everything before it. Another history can
-/// have the same position but never the same mark, see `migrations/016_histories.sql`.
+/// have the same position but never the same mark, see `migrations/003_blocks.sql`.
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Point {
@@ -31,7 +31,7 @@ pub(crate) fn few<'de, D: Deserializer<'de>>(value: D) -> Result<Vec<Point>, D::
     Ok(seen)
 }
 
-/// The points a client relies on, for the functions in `migrations/016_histories.sql`.
+/// The points a client relies on, for the functions in `migrations/003_blocks.sql`.
 /// PostgreSQL cannot read every string. One that is no mark is in no history.
 pub(crate) fn points(seen: &[Point]) -> Value {
     let known = |mark: &str| valid_operation(mark).then_some(mark.to_owned());

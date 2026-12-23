@@ -4865,7 +4865,7 @@
       },
       "Point": {
         "type": "object",
-        "description": "A change that was committed, and with it everything before it. Another history can\nhave the same position but never the same mark, see `migrations/016_histories.sql`.",
+        "description": "A change that was committed, and with it everything before it. Another history can\nhave the same position but never the same mark, see `migrations/003_blocks.sql`.",
         "required": [
           "position",
           "mark"
@@ -5232,14 +5232,12 @@
         "required": [
           "id",
           "current",
-          "device"
+          "device",
+          "created_at"
         ],
         "properties": {
           "created_at": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           },
           "current": {
             "type": "boolean"

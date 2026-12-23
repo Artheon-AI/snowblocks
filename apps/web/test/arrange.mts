@@ -384,10 +384,10 @@ export async function browserArrange(database: Postgres, browser: Browser) {
         const cam = (last = await start(w, {
           viewport: { width, height: 700 },
           dark,
-          at: w.here["C"]!.block_id,
         }));
         const { page, item } = cam;
-        await cam.button("Move").tap();
+        await cam.menu();
+        await cam.choose(cam.tile("C"), "Move to");
         for (const name of called) {
           const one = page.getByRole("menuitem", { name, exact: true });
           await one.waitFor();
@@ -404,7 +404,6 @@ export async function browserArrange(database: Postgres, browser: Browser) {
         await capture(page, `menu-long-names-${String(width)}`);
         if (width === 430) await item(called[1]!).tap();
       }
-      await last!.menu();
       const folders = last!.page
         .locator("nav [data-drag][aria-expanded]")
         .filter({ visible: true });
@@ -664,15 +663,12 @@ export async function browserArrange(database: Postgres, browser: Browser) {
       await page.getByRole("combobox").press("Enter");
       await page.getByRole("combobox").waitFor({ state: "hidden" });
       await bea.heading("D");
-      // The same moves from the page of a block, for whoever finds no menu in the rail.
-      await bea.button("Move").press("Enter");
-      await item("No folder").waitFor();
-      await delay(100);
-      await capture(page, "menu-page");
-      await item("No folder").press("Enter");
-      await bea.shows("[Sales+1] D C A");
+      // Its folder is closed, so it opens first.
+      await bea.folder("Sales").press("Enter");
+      await bea.shows("[Sales: B D] C A");
+      await bea.choose(bea.tile("D"), "Move to", "No folder");
+      await bea.shows("[Sales: B] D C A");
       await says("D is 2 of 4 in your rail");
-      await bea.focused(bea.button("Move"));
       await bea.choose(bea.folder("Sales"), "Remove the folder");
       await bea.shows("B D C A");
       // Someone quick is already on another control when the closed menu hands back the keyboard.
@@ -759,18 +755,11 @@ export async function browserArrange(database: Postgres, browser: Browser) {
         await cam.shows("CRM Tasks Docs [New folder: Mail] Chat Wiki");
         await cam.focused(cam.tile("Mail"));
         await at("touch-folder");
-        // Or from the page of a block, which nobody has to discover.
-        await cam.tile("Docs").tap();
-        await cam.heading("Docs");
-        await at("touch-page");
-        await cam.button("Move").tap();
-        await item("New folder").waitFor();
-        await delay(200);
-        await at("touch-page-menu");
+        await press(cam.tile("Docs"), 700);
+        await item("Move to").tap();
         await item("New folder").tap();
-        await delay(100);
-        await cam.button("Move").tap();
-        await item("Folder New folder").tap();
+        await cam.shows("CRM Tasks [New folder: Mail Docs] Chat Wiki");
+        await press(cam.folder("New folder"), 700);
         await item("Folder settings").tap();
         const settings = page.getByRole("dialog", { name: "Folder settings" });
         await settings.waitFor();
@@ -781,7 +770,7 @@ export async function browserArrange(database: Postgres, browser: Browser) {
         await at("touch-settings");
         await settings.getByRole("button", { name: "Save" }).tap();
         await settings.waitFor({ state: "hidden" });
-        await cam.menu();
+        if (!(await cam.tile("CRM").isVisible())) await cam.menu();
         await cam.shows("CRM Tasks [A folder with a rather long name: Mail Docs] Chat Wiki");
         await at("touch-open");
         await cam.folder("A folder with a rather long name").tap();

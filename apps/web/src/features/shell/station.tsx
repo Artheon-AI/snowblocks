@@ -22,7 +22,6 @@ import { UnsavedEdits } from "@/features/blocks/unsaved-edits";
 import { useBlocks } from "@/features/blocks/use-blocks";
 import { arrangeWith, whereabouts, type Arrange } from "@/features/rail/arrange";
 import { FolderSettings } from "@/features/rail/folder-settings";
-import { MoveMenu } from "@/features/rail/move-menu";
 import { Rail } from "@/features/rail/rail";
 import { ResetRail } from "@/features/rail/reset-rail";
 import { useNavigation } from "@/features/tabs/use-navigation";
@@ -356,7 +355,6 @@ export default function Station({
                 id={block}
                 list={list}
                 home={() => pick("home")}
-                move={<MoveMenu id={block} arrange={arrange} />}
                 edit={manage("edit")}
                 remove={manage("remove")}
               />

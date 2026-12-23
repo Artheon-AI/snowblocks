@@ -1,5 +1,5 @@
 import { Pencil, Trash2 } from "lucide-react";
-import { useId, type ReactNode } from "react";
+import { useId } from "react";
 
 import { Centred } from "@/components/centred";
 import { OutsideLink } from "@/components/outside";
@@ -15,15 +15,12 @@ export function BlockPage({
   id,
   list,
   home,
-  move,
   edit,
   remove,
 }: {
   id: string;
   list: WorkspaceBlocks;
   home: () => void;
-  /** The menu that moves it in the rail. Everyone arranges their own. */
-  move: ReactNode;
   /** Missing for people who cannot change blocks. */
   edit: (() => void) | undefined;
   remove: (() => void) | undefined;
@@ -108,21 +105,18 @@ export function BlockPage({
           This address is not saved yet. You can open it as soon as it is.
         </p>
       </div>
-      <div className="flex gap-1">
-        {move}
-        {edit && remove && (
-          <>
-            <Button variant="ghost" className="max-sm:h-11" onClick={edit}>
-              <Pencil aria-hidden />
-              Edit
-            </Button>
-            <Button variant="ghost" className="max-sm:h-11" onClick={remove}>
-              <Trash2 aria-hidden />
-              Remove
-            </Button>
-          </>
-        )}
-      </div>
+      {edit && remove && (
+        <div className="flex gap-1">
+          <Button variant="ghost" className="max-sm:h-11" onClick={edit}>
+            <Pencil aria-hidden />
+            Edit
+          </Button>
+          <Button variant="ghost" className="max-sm:h-11" onClick={remove}>
+            <Trash2 aria-hidden />
+            Remove
+          </Button>
+        </div>
+      )}
     </Centred>
   );
 }

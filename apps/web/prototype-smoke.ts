@@ -63,6 +63,7 @@ cases.push("at=b/crm/companies&peek=company:halden&o=palette&theme=dark");
 cases.push("at=home&o=palette&device=phone");
 for (const set of ["you/profile", "you/preferences", "workspace/blocks", "instance/overview"]) {
   cases.push(`set=${set}`);
+  cases.push(`set=${set}&look=compact`);
   cases.push(`set=${set}&device=tablet&theme=dark`);
   cases.push(`set=${set}&device=phone`);
 }
@@ -153,7 +154,7 @@ const railOrder = (page: Page) =>
   );
 /** Drags one rail tile onto another: near its top edge to reorder, its middle to make a folder. */
 const drag =
-  (from: string, to: string, offset: number): Step =>
+  (from: string, to: string, onto: "top" | "middle"): Step =>
   async (page) => {
     const box = async (id: string) => {
       const found = await page.locator(`[data-block="${id}"]`).first().boundingBox();
@@ -162,10 +163,11 @@ const drag =
     };
     const start = await box(from);
     const end = await box(to);
-    await page.mouse.move(start.x + 20, start.y + 20);
+    const x = end.x + end.width / 2;
+    await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
     await page.mouse.down();
-    await page.mouse.move(end.x + 20, end.y + 30, { steps: 8 });
-    await page.mouse.move(end.x + 20, end.y + offset, { steps: 4 });
+    await page.mouse.move(x, end.y + end.height * 0.75, { steps: 8 });
+    await page.mouse.move(x, end.y + end.height * (onto === "top" ? 0.125 : 0.5), { steps: 4 });
     await page.mouse.up();
   };
 /** Which folder a block's tile sits in, or null when it stands alone in the rail. */
@@ -178,6 +180,37 @@ const folderOf = (page: Page, id: string) =>
         ?.getAttribute("data-folder") ?? null,
     id,
   );
+/** A measure of the look in use, in px. */
+const token = (page: Page, name: string) =>
+  page.evaluate(
+    (key) => Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue(key)),
+    name,
+  );
+const lookOf = (page: Page) => page.evaluate(() => document.documentElement.dataset.look);
+/** What has to line up in either look, and the smallest thing a pointer has to hit. */
+const linesUp: Step = async (page) => {
+  const { rows, small } = await page.evaluate(() => {
+    const middle = (each: Element) => {
+      const { top, height } = each.getBoundingClientRect();
+      return top + height / 2;
+    };
+    return {
+      // Home in the rail, the block's name over its pages, and the page's own header.
+      rows: [...document.querySelectorAll('[data-rail="home"], [class*="--head-h"]')].map(middle),
+      small: [
+        ...document.querySelectorAll('[data-block], [data-rail], [data-slot="button"], nav button'),
+      ]
+        .filter((each) => {
+          const { height } = each.getBoundingClientRect();
+          return height > 0 && height < 24;
+        })
+        .map((each) => each.getAttribute("aria-label") ?? each.textContent),
+    };
+  });
+  if (rows.length !== 3 || rows.some((row) => Math.abs(row - (rows[0] ?? 0)) > 0.5))
+    throw new Error(`Home and the two headers stand at ${rows.join(", ")}`);
+  if (small.length > 0) throw new Error(`Lower than 24px: ${small.join(", ")}`);
+};
 const listWidth = (page: Page) =>
   page.evaluate(
     () => document.querySelector('nav[aria-label="CRM pages"]')?.getBoundingClientRect().width ?? 0,
@@ -295,13 +328,13 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
     name: "drag a block above another, then onto one to make a folder",
     query: "at=b/crm/companies",
     steps: [
-      drag("booking", "leads", 5),
+      drag("booking", "leads", "top"),
       async (page) => {
         const order = await railOrder(page);
         if (order.indexOf("booking") !== order.indexOf("leads") - 1)
           throw new Error(`Booking did not land above Leads: ${order.join(", ")}`);
       },
-      drag("content", "crm", 20),
+      drag("content", "crm", "middle"),
       expectVisible('[aria-label="New folder, close folder"]'),
     ],
   },
@@ -329,10 +362,12 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
               .join(", "),
           );
         const stood = await places();
-        await page.mouse.move(box.x + 20, box.y + 20);
+        const upper = await page.locator(`[data-block="${above}"]`).boundingBox();
+        if (!upper) throw new Error(`No tile for ${above}`);
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
         await page.mouse.down();
         // To the top edge of the tile above: a release here would put Booking before it.
-        await page.mouse.move(box.x + 24, box.y - 46, { steps: 6 });
+        await page.mouse.move(box.x + box.width / 2 + 4, upper.y + 2, { steps: 6 });
         // A tile that is redrawn when its drag starts drops the drag. That was the first-drag bug.
         if (!(await tile.evaluate((element) => element.isConnected)))
           throw new Error("The tile was redrawn when its drag started");
@@ -345,7 +380,8 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
           throw new Error(`The rail moved while a block was dragged: ${during}`);
         const mark = await line.boundingBox();
         const target = await page.locator(`[data-block="${above}"]`).boundingBox();
-        if (!mark || !target || Math.abs(mark.y + mark.height / 2 - (target.y - 4)) > 1.5)
+        const gap = await token(page, "--rail-gap");
+        if (!mark || !target || Math.abs(mark.y + mark.height / 2 - (target.y - gap / 2)) > 1.5)
           throw new Error(`The line is not in the gap above ${above}`);
         if (mark.width <= box.width)
           throw new Error("The line is no wider than a tile, so the dragged tile hides it");
@@ -366,7 +402,7 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
     name: "open and close a folder of blocks",
     query: "at=home",
     steps: [
-      drag("content", "crm", 20),
+      drag("content", "crm", "middle"),
       click('[aria-label$="close folder"]'),
       click('[aria-label*="folder of"]'),
       expectVisible('[aria-label$="close folder"]'),
@@ -644,7 +680,7 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
     name: "move a block out of a folder from its menu",
     query: "at=home",
     steps: [
-      drag("content", "crm", 20),
+      drag("content", "crm", "middle"),
       async (page) => {
         if ((await folderOf(page, "content")) === null)
           throw new Error("Content did not land in a folder");
@@ -661,7 +697,7 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
     name: "name and colour a folder",
     query: "at=home",
     steps: [
-      drag("content", "crm", 20),
+      drag("content", "crm", "middle"),
       async (page) => {
         await page.locator('[aria-label$="close folder"]').first().click({ button: "right" });
       },
@@ -697,7 +733,73 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
       },
     ],
   },
+  {
+    name: "Settings and the Look tweak are one choice, and it is drawn at once",
+    query: "at=b/crm/companies",
+    steps: [
+      press("Meta+,"),
+      click("[role=dialog] button:has-text('Preferences')"),
+      async (page) => {
+        if ((await lookOf(page)) !== "default") throw new Error("It did not start in Default");
+      },
+      click('[role=dialog] button:has-text("Compact")'),
+      expectUrl("look=compact"),
+      async (page) => {
+        if ((await lookOf(page)) !== "compact" || (await token(page, "--rail-w")) !== 52)
+          throw new Error("Compact was chosen and not drawn");
+      },
+      click('[role=dialog] button:has-text("Default")'),
+      async (page) => {
+        if ((await lookOf(page)) !== "default") throw new Error("Default did not come back");
+        if (page.url().includes("look=")) throw new Error("The URL kept the look");
+      },
+    ],
+  },
+  { name: "the headers line up in Default", query: "at=b/crm/companies", steps: [linesUp] },
+  {
+    name: "a resized page list keeps its width when the look changes",
+    query: "at=b/crm/companies&look=compact",
+    steps: [
+      async (page) => {
+        const start = await listWidth(page);
+        const handle = page.locator('[aria-label="Resize the page list"]');
+        await handle.focus();
+        await page.keyboard.press("ArrowRight");
+        await page.waitForTimeout(150);
+        const wider = await listWidth(page);
+        if (Math.round(wider - start) !== 10)
+          throw new Error(`One step took the list from ${start} to ${wider}`);
+        await handle.dblclick();
+        await page.waitForTimeout(150);
+        if ((await listWidth(page)) !== start) throw new Error("A double click did not reset it");
+      },
+    ],
+  },
+  {
+    name: "a phone keeps Default, whatever was chosen",
+    query: "at=b/crm/companies&look=compact&device=phone",
+    phone: true,
+    steps: [
+      click('[aria-label="Open navigation"]'),
+      async (page) => {
+        const tile = await page.locator('[role=dialog] [data-block="crm"]').boundingBox();
+        if (tile?.height !== 40) throw new Error(`The tile is ${String(tile?.height)} high`);
+      },
+    ],
+  },
+  {
+    name: "the headers line up in Compact",
+    query: "at=b/crm/companies&look=compact",
+    steps: [linesUp],
+  },
 ];
+// Dragging measures the rail, so its journeys run in both looks.
+for (const journey of JOURNEYS.filter(({ name }) => /^(drag a block|a dragged block)/.test(name)))
+  JOURNEYS.push({
+    ...journey,
+    name: `${journey.name}, in Compact`,
+    query: `${journey.query}&look=compact`,
+  });
 let journeys = 0;
 const journeyQueue = [...JOURNEYS];
 await Promise.all(
@@ -739,28 +841,41 @@ await Promise.all(
 // The design page stands outside the shell, so it has to bring the system's tokens with it: a
 // page that loads without them still draws, in the stock theme.
 let designPages = 0;
-for (const theme of ["light", "dark"]) {
+for (const [theme, look] of [
+  ["light", "default"],
+  ["dark", "default"],
+  ["light", "compact"],
+] as const) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
     if (message.type() === "error") errors.push(message.text());
   });
-  const label = `design page, ${theme}`;
+  const label = `design page, ${theme}, ${look}`;
   try {
-    await page.goto(`http://127.0.0.1:${port}/design?theme=${theme}`, { waitUntil: "networkidle" });
+    await page.goto(`http://127.0.0.1:${port}/design?theme=${theme}&look=${look}`, {
+      waitUntil: "networkidle",
+    });
     await page.getByRole("heading", { name: "Rules" }).waitFor({ timeout: 4000 });
     await page.waitForTimeout(300);
     const root = await page.evaluate(() => ({
       scoped: document.documentElement.classList.contains("proto-doc"),
       dark: document.documentElement.classList.contains("dark"),
       font: getComputedStyle(document.body).fontFamily,
+      look: document.documentElement.dataset.look,
+      row: [...document.querySelectorAll("td")]
+        .find((cell) => cell.textContent === "Title bar")
+        ?.closest("tr")?.textContent,
     }));
     if (!root.scoped) failures.push(`${label}\n    drew without the system's tokens`);
     else if (root.dark !== (theme === "dark"))
       failures.push(`${label}\n    drew in the other theme`);
     else if (!root.font.includes("IBM Plex Sans"))
       failures.push(`${label}\n    set in ${root.font}`);
+    else if (root.look !== look) failures.push(`${label}\n    drew in the other look`);
+    else if (!root.row?.includes("40px32px"))
+      failures.push(`${label}\n    lists the title bar as ${String(root.row)}`);
     else if (errors.length > 0) failures.push(`${label}\n    ${errors[0]}`);
   } catch (error) {
     failures.push(`${label}\n    ${String(error).split("\n").slice(0, 3).join(" ")}`);

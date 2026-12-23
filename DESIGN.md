@@ -118,6 +118,16 @@ spacing:
   title-bar: "40px"
   page-header: "48px"
   rail: "72px"
+compact:
+  inset: "6px"
+  page: "12px"
+  row: "24px"
+  cell-y: "3px"
+  title-bar: "32px"
+  page-header: "36px"
+  rail: "52px"
+  block-tile: "32px"
+  button: "28px"
 components:
   sheet:
     backgroundColor: "{colors.panel}"
@@ -274,13 +284,41 @@ Plex is an engineer's typeface: plain, slightly squared and very legible small. 
 
 ## Layout
 
+The sizes in this document are those of the Default look. Compact has its own, under [Default and Compact](#default-and-compact).
+
 The window has four fixed parts. The title bar is 40px tall and holds Back, Forward and search, then the tabs, with help at the right. The rail is 72px wide. Home and Inbox are fixed at its top and the account at its foot, and one 40px tile per block scrolls between them. The sheet fills the rest, set 8px in from the window's right and bottom edges. Inside the sheet, a block's page list sits on the left (240px by default, resizable) and the page takes the remainder, each under a 48px header.
 
 The tabs line up with nothing under them. They start after the bar's buttons and every tab is 176px wide, sharing the width when there are too many. The bar is the same in the browser and in the desktop app, where the window's own buttons come first in it. The rail starts under the bar in both.
 
-Spacing is on a 4px unit. A page's content starts 16px in from its edge, or 12px when the page is narrower than 672px. Rows in lists and menus are 28px tall. Table rows take 5px above and below their text, and a two-line row is 40px. Gaps between related controls are 8px, and between groups 16px or 24px.
+Spacing is on a 4px unit. A page's content starts 16px in from its edge, or 12px when the page is narrower than 672px. Rows in lists and menus are 28px tall. Table rows take 5px above and below their text, with 40px at least, and a two-line row is 46px. Gaps between related controls are 8px, and between groups 16px or 24px.
 
 Pages respond to their own width through container queries, not to the window. On a phone the page fills the screen and one drawer holds the rail and the page list.
+
+### Default and Compact
+
+A person picks one of two looks under Settings, Preferences. The choice belongs to the device and covers every workspace. Compact is for someone who wants more on the screen. It is the same design with less blank space, and not a smaller copy of it.
+
+| Part | Default | Compact |
+| --- | --- | --- |
+| Title bar, and its tabs and buttons | 40px, 28px | 32px, 24px |
+| Page header and page list header | 48px | 36px |
+| Rail, and its tiles | 72px, 40px | 52px, 32px |
+| Page list, until it is resized | 240px | 216px |
+| Row in a list | 28px | 24px |
+| Table row with one line, with two | 40px, 46px | 32px, 40px |
+| Button and field, and the small size | 32px, 28px | 28px, 24px |
+| Page padding | 16px | 12px |
+| Between groups | 24px | 16px |
+
+- **What changes:** the height of bars, rows and controls, the rail, and the space around and between things. Small spaces give back about a quarter and large ones about a third.
+- **What stays:** type, icons, corners, colour, shadows and motion. Marks stay too: badges, avatars, counts, key caps, checkboxes and switches. So do Home's greeting, search box and cards, the width of a line of text, board columns and calendar hours.
+- **What lines up in both:** Home in the rail, the block's name over its pages and the page header stand on one line.
+- **The floor:** no text gets smaller than it is in Default, and no button, row or tab is under 24px.
+- **Phones:** a phone and a window narrower than 700px always get Default, because a finger needs the room.
+
+**The Token Rule.** A look is one list of measures in section 6b of `theme.css`, and nothing else. A component reads a token and never asks which look it is in. There is no `compact` prop and no second component.
+
+For a new screen, use the parts that exist, and `--space-*`, `--row-h`, `--head-h` and `--ctl` for what you lay out yourself. A plain Tailwind step such as `gap-2` is right for the space inside a row or a control, which is the same in both looks. Add a token only for a height that must differ, give it both values, and look at the screen in both.
 
 ## Elevation & Depth
 
@@ -321,7 +359,7 @@ Blocks are reordered by dragging, the way Discord reorders servers. The rail hol
 
 ### Buttons
 
-- **Shape:** 5px corners, 32px tall by default, with 36, 28 and 24px sizes.
+- **Shape:** 5px corners, 32px tall by default, with 36, 28 and 24px sizes. In Compact these are 28, 32, 24 and 24px.
 - **Primary:** ink fill with the sheet's colour as text. One per view, for the main action.
 - **Outline:** card surface with a hairline and a contact shadow. The default for everything else.
 - **Secondary and ghost:** a selected wash, or nothing at rest. Ghost is for toolbars and rows.
@@ -376,7 +414,7 @@ Every control shows a 2px ring of the ink at 48% alpha from the keyboard, 1px ou
 - **Do** take a colour from the nine paints, at the strength its job needs: paint, mark or ink.
 - **Do** keep orange for what needs the person.
 - **Do** use weight and colour before size to set one line above another.
-- **Do** give every control a visible keyboard ring and check each new screen in both themes.
+- **Do** give every control a visible keyboard ring and check each new screen in both themes and both looks.
 - **Do** keep small coloured text at 4.5:1 and marks at 3:1 on every surface.
 
 ### Don't:

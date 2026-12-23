@@ -9,15 +9,16 @@ The shell borrows its layout from Discord. Blocks stand in a rail where Discord 
 Station takes its look from a polar research station: matte steel, off-white and matte black, coloured equipment, one signal colour. It is minimal, with no pattern or texture, and it comes in light and dark. Press `0` to flip the theme and `\` to open the panel.
 
 - **Surfaces.** The rail and the title bar sit on the window. The sheet is one surface set into it, and it holds a block's page list and the page. Hover, selected and pressed are washes of a single ink over whatever is underneath, so they hold on every surface in both themes.
+- **Look.** Default and Compact are a person's choice for the device, under Settings, Preferences. Compact takes back blank space and keeps type, icons and colour. A phone always gets Default. Each look is one list of tokens in section 6b of `theme.css`. DESIGN.md has the rule for a new screen.
 - **Type.** IBM Plex Sans, with IBM Plex Mono for figures and keys.
 - **Shape.** Crisp corners, compact rows, ruled tables. The main button is ink.
 - **Palette.** Nine colours: red, orange, amber, green, teal, blue, violet, pink and slate. Each has three strengths of the same hue. As paint it fills a block tile under a white glyph. As a mark it is a dot, a meter or a line. As ink it is small text. Marks and ink are held to a lightness that reads on every surface.
 - **Attention.** The palette's orange marks what needs you: unread dots, counts, what is waiting. A count is a white number on that orange, deepened just enough to carry it, in both themes.
 - **Motion.** Fills change at once on hover, a press shrinks a control slightly, and windows and menus open quickly. The system's reduced-motion setting turns the rest off.
 
-- `theme.css` holds every token, in sections: motion, surfaces, palette, derived tokens, type, shape and density, block tiles, tabs. Components use the names it gives Tailwind, such as `surface-panel`, `surface-pop`, `bg-wash`, `border-hair`, `text-faint`, `bg-acc-fill` and `type-display`.
+- `theme.css` holds every token, in sections: motion, surfaces, palette, derived tokens, type, shape, density, block tiles, tabs. Components use the names it gives Tailwind, such as `surface-panel`, `surface-pop`, `bg-wash`, `border-hair`, `text-faint`, `bg-acc-fill` and `type-display`.
 - `fonts.ts` loads the typefaces.
-- `design/` is the design page at `/design`. It draws from `theme.css` and the same components, in both themes, with the loading, empty and failed states. Add a part there when a second screen needs it.
+- `design/` is the design page at `/design`. It draws from `theme.css` and the same components, in both themes and both looks, with the loading, empty and failed states. Add a part there when a second screen needs it.
 - A block's colour comes from `paletteProps` in `shared/identity.tsx`, which gives the block the palette colour nearest its hue.
 
 ## Decided
@@ -41,6 +42,7 @@ Station takes its look from a polar research station: matte steel, off-white and
 Press `\` or choose States in the bar to open the panel. It lists what to look at.
 
 - Workspace: [six months in](http://127.0.0.1:5173/prototype?at=home), [native blocks only](http://127.0.0.1:5173/prototype?scenario=native), [external tools only](http://127.0.0.1:5173/prototype?scenario=external), [one block](http://127.0.0.1:5173/prototype?scenario=one), [first visit](http://127.0.0.1:5173/prototype?scenario=first).
+- Look: [Default](http://127.0.0.1:5173/prototype?at=b/crm/companies) and [Compact](http://127.0.0.1:5173/prototype?at=b/crm/companies&look=compact). It is the same choice as in Settings, and both show what the other set.
 - [A lost connection](http://127.0.0.1:5173/prototype?conn=lost).
 - [The desktop app's window](http://127.0.0.1:5173/prototype?host=app), with the window's buttons at the start of the title bar.
 - Device and theme sit in the bar at the bottom: [phone](http://127.0.0.1:5173/prototype?at=home&device=phone), [tablet](http://127.0.0.1:5173/prototype?at=home&device=tablet), [dark](http://127.0.0.1:5173/prototype?at=home&theme=dark).
@@ -69,12 +71,12 @@ bun apps/web/prototype-shot.ts "at=inbox&device=phone" /tmp/shell.png --size 128
 bun apps/web/prototype-shot.ts "at=home&theme=dark" /tmp/home.png --app --scale 2
 ```
 
-The first command walks every state and journey and loads the design page in both themes. `--app` captures the app without the prototype bar, and `--scale 2` gives a sharp close look.
+The first command walks every state and journey and loads the design page in both themes and both looks. `--app` captures the app without the prototype bar, and `--scale 2` gives a sharp close look.
 
 The browser renders the app in its own frame so device sizes affect dialogs and menus. The desktop host blocks frames and draws the app inline. Use `inline=1` to exercise that path on the web. In inline mode, dialogs use the full window.
 
 ## Change the shell
 
-The shell lives in `shells/`: `rail.tsx` lays out the frame and the phone's drawer, `rail-tiles.tsx` draws the rail, `rail-drag.tsx` moves its tiles, `rail-list.tsx` the page list, `rail-chrome.tsx` the title bar and the account, and `rail-model.ts` holds rail order, folders and page headings. Home lives in `pages/home-views.tsx`, the Inbox in `pages/inbox.tsx` and search in `shared/palette.tsx`. The shell renders `Content` from `shared/content.tsx` once. Use the actions in `nav.ts` for navigation. Keep sample data synthetic and use the local shadcn components and the theme's tokens. Write no colour, radius or shadow by hand in a component.
+The shell lives in `shells/`: `rail.tsx` lays out the frame and the phone's drawer, `rail-tiles.tsx` draws the rail, `rail-drag.tsx` moves its tiles, `rail-list.tsx` the page list, `rail-chrome.tsx` the title bar and the account, and `rail-model.ts` holds rail order, folders and page headings. Home lives in `pages/home-views.tsx`, the Inbox in `pages/inbox.tsx` and search in `shared/palette.tsx`. The shell renders `Content` from `shared/content.tsx` once. Use the actions in `nav.ts` for navigation. Keep sample data synthetic and use the local shadcn components and the theme's tokens. Write no colour, radius or shadow by hand in a component, and never ask which look is on: read a token.
 
-`tweaks.ts` holds the states above and mirrors each one to the URL. Nothing in it changes the shell or the design.
+`tweaks.ts` holds the states above and mirrors each one to the URL. Nothing in it is an open question about the shell or the design: theme and look are choices the product keeps.

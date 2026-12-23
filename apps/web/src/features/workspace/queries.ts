@@ -6,7 +6,7 @@ import { forgetPlaces, recentPlaces } from "@/features/tabs/storage";
 import { privateRequest } from "@/lib/api";
 import { latestIn } from "@/lib/query-cache";
 import { forget, lookUp } from "@/sync/kept";
-import { askAhead, resume as resumeList, type Reopened } from "@/sync/reopen";
+import { askAhead, readFirst, resume as resumeList, type Reopened } from "@/sync/reopen";
 import { forgetWork } from "@/sync/work";
 
 type Workspace = components["schemas"]["Workspace"];
@@ -132,6 +132,11 @@ export function useAccess({
         list.accept();
         device.current.first = list.first;
         device.current.recent = ahead?.recent;
+      }
+      if (opening && !device.current.first) {
+        const context = { actor, workspace_id: workspaceId, membership_id };
+        device.current.first = await readFirst({ client, cache, signal: options.signal }, context);
+        signal.throwIfAborted();
       }
       device.current.keeper = keeper;
       opened.current = membership_id;

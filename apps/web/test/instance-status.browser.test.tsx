@@ -53,7 +53,7 @@ describe("Snowblocks status screen in a real browser", () => {
     // Stop the server, and let another window say that something changed.
     down = true;
     new BroadcastChannel("snowblocks:account").postMessage("refresh");
-    await expect.element(page.getByText("Checking local instance")).toBeVisible();
+    await expect.element(page.getByText("Checking your access…")).toBeVisible();
     finishCheck();
     await expect.element(page.getByText(/local instance unavailable/i)).toBeVisible();
     const alert = page.getByRole("alert");

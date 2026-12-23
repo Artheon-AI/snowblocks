@@ -1,5 +1,7 @@
 import type { SnowblocksApiClient } from "@snowblocks/api-client";
-import { createRootRouteWithContext, Outlet } from "@tanstack/react-router";
+import { createRootRouteWithContext, Outlet, useMatches } from "@tanstack/react-router";
+
+import { InstanceGate } from "@/app/instance-gate";
 
 export type RouterContext = {
   apiBaseUrl: string;
@@ -10,6 +12,24 @@ export const Route = createRootRouteWithContext<RouterContext>()({
   component: RootLayout,
 });
 
+/** All these pages share one gate, so going from one to another does not ask again who is here. */
 function RootLayout() {
-  return <Outlet />;
+  const { apiBaseUrl, apiClient } = Route.useRouteContext();
+  const page = useMatches({ select: (matches) => matches.at(-1)! });
+  // An approval has a page of its own, and so does an address that leads nowhere.
+  if (page.routeId === "/authorize" || page.routeId === "__root__") return <Outlet />;
+  return (
+    <>
+      <InstanceGate
+        {...{ apiBaseUrl, apiClient }}
+        {...(page.routeId === "/instances/$instanceId/workspaces/$workspaceId" && {
+          destination: page.params,
+        })}
+        joining={page.routeId === "/join"}
+        resetting={page.routeId === "/reset"}
+        creating={page.routeId === "/create"}
+      />
+      <Outlet />
+    </>
+  );
 }

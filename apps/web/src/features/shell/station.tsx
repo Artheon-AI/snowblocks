@@ -108,6 +108,10 @@ export default function Station({
     ...access,
     current,
     workspaces: access.workspaces.map((w) => (w.workspace_id === workspace_id ? current : w)),
+    enter(workspace) {
+      setVisible(false);
+      access.enter(workspace);
+    },
   };
   const renaming = useRenaming(list);
   const [recent] = useState(() => device.current.recent);

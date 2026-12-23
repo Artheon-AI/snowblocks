@@ -1216,7 +1216,6 @@ export async function compareOpening(
   type Opening = {
     requests: string[];
     bytes: number;
-    loading: boolean;
     rail_ms: number;
     page_ms: number;
   };
@@ -1228,12 +1227,7 @@ export async function compareOpening(
     await prepare(page);
     await page.addInitScript((rail) => {
       const shown: Record<string, number> = {};
-      const loading = { shown: false };
-      Object.assign(globalThis, { shown, loading });
-      new MutationObserver(() => {
-        const status = document.querySelector('[role="status"]')?.textContent;
-        if (status === "Opening workspace…") loading.shown = true;
-      }).observe(document, { childList: true, subtree: true });
+      Object.assign(globalThis, { shown });
       const look = () => {
         if (document.querySelectorAll("nav [data-drag]").length >= rail)
           shown["rail"] ??= performance.now();
@@ -1251,14 +1245,11 @@ export async function compareOpening(
         return Object.keys(shown).length === 2 && shown;
       })
     ).jsonValue()) as { rail: number; page: number };
-    const loading = await page.evaluate(
-      () => (globalThis as unknown as { loading: { shown: boolean } }).loading.shown,
-    );
     const { requests, bytes } = traffic();
     // The first one also fills the browser's own cache.
     if (i > 0) {
       const { rail: rail_ms, page: page_ms } = shown;
-      runs[kind].push({ requests, bytes, loading, rail_ms, page_ms });
+      runs[kind].push({ requests, bytes, rail_ms, page_ms });
     }
     await setVisible(page, false);
     for (let waited = 0; !(await device.found())[0]?.list; waited += 20) {
@@ -1274,7 +1265,6 @@ export async function compareOpening(
     bytes: median(all.map((one) => one.bytes)),
     rail_ms: Math.round(median(all.map((one) => one.rail_ms))),
     page_ms: Math.round(median(all.map((one) => one.page_ms))),
-    direct: all.filter((one) => !one.loading).length,
   });
   return { cold: summary(runs.cold), warm: summary(runs.warm), sequence: runs };
 }

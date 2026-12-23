@@ -1,7 +1,6 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
 
-import { InstanceGate } from "@/app/instance-gate";
 import { holdReset } from "@/features/account/reset-link";
 
 export const Route = createFileRoute("/reset")({
@@ -9,7 +8,6 @@ export const Route = createFileRoute("/reset")({
 });
 
 function ResetRoute() {
-  const { apiBaseUrl, apiClient } = Route.useRouteContext();
   const router = useRouter();
   // However someone leaves, the link stays behind.
   useEffect(
@@ -18,5 +16,5 @@ function ResetRoute() {
     },
     [router],
   );
-  return <InstanceGate {...{ apiBaseUrl, apiClient }} resetting />;
+  return null;
 }

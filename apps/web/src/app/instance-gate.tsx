@@ -2,10 +2,10 @@ import { uuid, type SnowblocksApiClient } from "@snowblocks/api-client";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { RefreshCw } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 import { choice, Leave } from "@/components/landing";
-import { StatusPanel } from "@/components/status-panel";
+import { late, StatusPanel, Waiting } from "@/components/status-panel";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { AccountSettings } from "@/features/account/account-settings";
 import { BrowserSetup, BrowserSignIn } from "@/features/account/browser-sign-in";
@@ -55,7 +55,8 @@ export function InstanceGate({
   const local = onlyThisComputer(apiBaseUrl);
   const cache = useQueryClient();
   const { query, reset, changed, accept } = useInstanceStatus(apiBaseUrl, apiClient);
-  const checking = query.isFetching || query.isPending;
+  // An instance that is starting is asked again and again, and says so meanwhile.
+  const checking = query.isPending || (query.isFetching && query.data?.status !== "starting");
   const ready = checking || query.isError ? null : query.data;
   // Who the instance says is here now. Nobody else's unfinished work stays.
   const known = !!ready && "instance_id" in ready;
@@ -80,6 +81,22 @@ export function InstanceGate({
     (destination.instanceId !== ready.instance_id || !uuid.test(destination.workspaceId));
   const state = invalidDestination ? null : ready;
   const failed = !ready || ready.status === "needs_attention";
+  /** Whether it failed the last time. The page then stays while it asks again. */
+  const [troubled, setTroubled] = useState(false);
+  if (!checking && troubled !== failed) setTroubled(failed);
+  const signedIn =
+    (state?.status === "signed_in" || state?.status === "resume_setup") && !joining && !resetting;
+  const next = {
+    account,
+    id: `${instance} ${account} ${creating ? "create" : (destination?.workspaceId ?? "")}`,
+    workspaceId: destination?.workspaceId,
+    creating,
+  };
+  /** What is on screen until `next` can be drawn. Nothing of it outlives the account. */
+  const [shown, setShown] = useState<typeof next>();
+  if (shown && !(signedIn && shown.account === account)) setShown(undefined);
+  // The key makes it the same one in every step, so that its text comes once and stays.
+  const waiting = <Waiting key="waiting" />;
 
   // The app cannot reload a page, so it always has a way to look again.
   const retry = (failed || !!desktop) && (
@@ -169,6 +186,7 @@ export function InstanceGate({
         changed={changed}
       />
     );
+  if (checking && !troubled) return <>{waiting}</>;
   if (state?.status === "signed_in" || state?.status === "resume_setup") {
     const actor = {
       instance_id: state.instance_id,
@@ -190,28 +208,47 @@ export function InstanceGate({
           loggedOut={loggedOut}
         />
       );
+    const leaving = shown && shown.id !== next.id ? shown : undefined;
     return (
-      <WorkspaceGate
-        key={state.instance_id + state.account_id + (destination?.workspaceId ?? "")}
-        client={apiClient}
-        actor={actor}
-        username={state.username}
-        firstSetup={state.status === "resume_setup"}
-        workspaceId={destination?.workspaceId}
-        creating={creating}
-        refresh={reset}
-        loggedOut={loggedOut}
-        header={header}
-        account={
-          <AccountSettings
-            client={apiClient}
-            actor={actor}
-            username={state.username}
-            changed={loggedOut}
-            refresh={reset}
-          />
-        }
-      />
+      <>
+        {!shown && waiting}
+        {leaving && (
+          <p
+            key="opening"
+            role="status"
+            className={`fixed inset-x-0 bottom-6 z-50 mx-auto w-fit rounded-full border border-hair bg-popover px-3.5 py-1.5 text-text-2 shadow-(--sh-pop) ${late}`}
+          >
+            Opening workspace…
+          </p>
+        )}
+        {(leaving ? [leaving, next] : [next]).map((page) => (
+          // What someone does meanwhile is meant for the next one, so it does nothing here.
+          <div key={page.id} className="contents" inert={page === leaving}>
+            <WorkspaceGate
+              client={apiClient}
+              actor={actor}
+              username={state.username}
+              firstSetup={state.status === "resume_setup"}
+              workspaceId={page.workspaceId}
+              creating={page.creating}
+              held={page.id !== shown?.id}
+              ready={() => setShown(page)}
+              refresh={reset}
+              loggedOut={loggedOut}
+              header={header}
+              account={
+                <AccountSettings
+                  client={apiClient}
+                  actor={actor}
+                  username={state.username}
+                  changed={loggedOut}
+                  refresh={reset}
+                />
+              }
+            />
+          </div>
+        ))}
+      </>
     );
   }
   const leaving = joining || (creating && state?.status !== "setup_required");

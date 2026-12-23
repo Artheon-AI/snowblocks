@@ -5,6 +5,7 @@ import {
   Suspense,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useRef,
   useState,
   type ComponentProps,
@@ -12,7 +13,7 @@ import {
 } from "react";
 
 import { Leave } from "@/components/landing";
-import { StatusPanel, WindowBar } from "@/components/status-panel";
+import { StatusPanel, Waiting, WindowBar } from "@/components/status-panel";
 import { Button } from "@/components/ui/button";
 import { AccountWindow } from "@/features/account/account-window";
 import { Accounts } from "@/features/account/accounts";
@@ -59,6 +60,8 @@ export function WorkspaceGate({
   header,
   account,
   creating: asked,
+  held,
+  ready,
 }: AccessProps & {
   username: string;
   /** They ended the session of this browser or app. */
@@ -68,6 +71,9 @@ export function WorkspaceGate({
   account: ReactNode;
   /** Whether they came here for a new workspace. */
   creating: boolean;
+  /** Something else is on screen until this says that it is ready. */
+  held: boolean;
+  ready: () => void;
 }) {
   const navigate = useNavigate();
   const [creating, setCreating] = useState(asked);
@@ -82,7 +88,12 @@ export function WorkspaceGate({
   }>(undefined);
   const [asking, setAsking] = useState(false);
   // It takes a while on a slow connection, and is needed whatever the answers are.
-  useEffect(() => void loadStation().catch(() => {}), []);
+  const [tried, setTried] = useState(!!loaded);
+  useEffect(() => {
+    void loadStation()
+      .catch(() => {})
+      .finally(() => setTried(true));
+  }, []);
   const { access, device, refresh, lose, startOver, putAway } = useAccess({
     client,
     actor,
@@ -212,13 +223,33 @@ export function WorkspaceGate({
       </StatusPanel>
     );
   }
-  if (access.isPending)
+  const lastKey = `snowblocks:last:${actor.instance_id}:${actor.account_id}`;
+  const last = readId("localStorage", lastKey);
+  const known = access.data?.workspaces ?? [];
+  /** Where to go on from an address that names no workspace. */
+  const target =
+    workspaceId || creating ? undefined : (known.find((w) => w.workspace_id === last) ?? known[0]);
+  const drawable = !access.isPending && !target && (tried || !access.data?.current);
+  const onDrawable = useEffectEvent(ready);
+  useLayoutEffect(() => {
+    if (held && drawable) onDrawable();
+  }, [held, drawable]);
+  if (held || access.isPending || target)
     return (
-      <StatusPanel>
-        <p role="status" className="text-center text-text-2">
-          Checking your access…
-        </p>
-      </StatusPanel>
+      <>
+        {!held && <Waiting />}
+        {target && (
+          <Navigate
+            replace
+            {...resume(actor, target)}
+            to="/instances/$instanceId/workspaces/$workspaceId"
+            params={{
+              instanceId: actor.instance_id,
+              workspaceId: target.workspace_id,
+            }}
+          />
+        )}
+      </>
     );
   // An open workspace stays during an interruption and says that it may be out of
   // date. Access that ended stays ended. Without either there is nothing to show.
@@ -282,7 +313,6 @@ export function WorkspaceGate({
       </AccessEnded>,
     );
   const setup = firstSetup && workspaces.length === 0;
-  const lastKey = `snowblocks:last:${actor.instance_id}:${actor.account_id}`;
   if (current && !creating) {
     const people = {
       ...{
@@ -294,15 +324,7 @@ export function WorkspaceGate({
       recheck: () => void access.refetch(),
     };
     return (
-      <Suspense
-        fallback={
-          <StatusPanel>
-            <p role="status" className="text-center text-text-2">
-              Opening workspace…
-            </p>
-          </StatusPanel>
-        }
-      >
+      <Suspense fallback={<Waiting />}>
         <Station
           {...{
             client,
@@ -371,20 +393,6 @@ export function WorkspaceGate({
         {joinOne}
       </section>,
       { back: true },
-    );
-  const last = readId("localStorage", lastKey);
-  const target = workspaces.find((w) => w.workspace_id === last) ?? workspaces[0];
-  if (!current && target && !denied)
-    return (
-      <Navigate
-        replace
-        {...resume(actor, target)}
-        to="/instances/$instanceId/workspaces/$workspaceId"
-        params={{
-          instanceId: actor.instance_id,
-          workspaceId: target.workspace_id,
-        }}
-      />
     );
   return landing(
     <section className="flex flex-col gap-3">

@@ -96,6 +96,35 @@ export function resume(...about: Parameters<typeof catchUp>) {
   return () => within(1000, answer);
 }
 
+/**
+ * The whole list, for a workspace that this page was not in before. Otherwise the page reads
+ * it itself, because what it did there relies on more than a list.
+ */
+export async function readFirst(
+  {
+    client,
+    cache,
+    signal,
+  }: { client: SnowblocksApiClient; cache: QueryClient; signal: AbortSignal },
+  context: Context,
+): Promise<Snapshot | undefined> {
+  if (cache.getQueryData(workKey(context))) return undefined;
+  const { workspace_id } = context;
+  const answer = client.POST("/api/workspaces/{workspace_id}/blocks", {
+    ...privateRequest,
+    signal,
+    params: { path: { workspace_id } },
+    body: { workspace: context, seen: [] },
+  });
+  // Whatever is wrong, the page asks again and learns of it there.
+  return (
+    await within(
+      1000,
+      answer.catch(() => undefined),
+    )
+  )?.data;
+}
+
 /** Until what a page opened with is kept, and then between two writes. */
 const SOON = 1000;
 const RARELY = 10000;

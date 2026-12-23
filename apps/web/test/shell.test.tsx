@@ -44,6 +44,10 @@ let listing: Promise<unknown> | undefined;
 let invitations: { [key: string]: unknown }[];
 let joinAddress: string;
 let asked: string[];
+/** Holds every answer back until it settles. */
+let slow: Promise<void> | undefined;
+/** Workspaces that the instance no longer opens. */
+let ended: string[];
 
 function reply(body: unknown, status = 200) {
   const text = status === 204 ? null : JSON.stringify(body);
@@ -52,6 +56,8 @@ function reply(body: unknown, status = 200) {
 const instance: typeof fetch = async (input) => {
   const { pathname: path } = new URL(new Request(input).url);
   asked.push(path);
+  // Changes that nobody made are not worth waiting for.
+  if (!path.endsWith("/blocks/changes")) await slow;
   if (path === "/api/health") return reply({ status: "ok" });
   if (path === "/api/readiness")
     return reply({
@@ -61,6 +67,10 @@ const instance: typeof fetch = async (input) => {
     });
   if (path === "/api/sessions")
     return reply([{ id: "here", device: "Chrome", current: true, created_at: null }]);
+  if (path === "/api/sign-in") {
+    signedIn = true;
+    return reply(null, 204);
+  }
   if (path === "/api/sessions/revoke") {
     if (revoke) return revoke();
     signedIn = false;
@@ -72,7 +82,7 @@ const instance: typeof fetch = async (input) => {
   if (path === "/api/workspaces") return reply({ can_create: false, workspaces: [mine, south] });
   for (const workspace of [mine, south]) {
     const at = `/api/workspaces/${workspace.workspace_id}`;
-    if (path === `${at}/open`) return reply(workspace);
+    if (path === `${at}/open` && !ended.includes(workspace.name)) return reply(workspace);
     if (path === `${at}/blocks`) {
       const list = {
         ...{ position: 1, mark: "first", restored: false, blocks },
@@ -115,6 +125,8 @@ beforeEach(() => {
   invitations = [];
   joinAddress = "https://north.example.test/join";
   asked = [];
+  slow = undefined;
+  ended = [];
   Object.defineProperty(navigator, "locks", {
     configurable: true,
     value: { request: (_: string, __: object, run: (lock: object) => unknown) => run({}) },
@@ -127,9 +139,11 @@ afterEach(() => {
   sessionStorage.clear();
 });
 
-function open(page = "") {
+function open(
+  page = "",
+  initialPath = `/instances/${instance_id}/workspaces/${north.workspace_id}${page && `?page=${page}`}`,
+) {
   const apiClient = createSnowblocksClient(address, { fetch: instance });
-  const initialPath = `/instances/${instance_id}/workspaces/${north.workspace_id}${page && `?page=${page}`}`;
   render(<SnowblocksApp {...{ apiClient, initialPath }} apiBaseUrl={address} />);
   return userEvent.setup();
 }
@@ -547,8 +561,8 @@ it("never goes back to the earlier name when the list of blocks comes late", asy
   let release = () => {};
   listing = new Promise<void>((resolve) => (release = resolve));
   open();
-  await button("North, Switch workspace");
-  await waitFor(() => expect(asked.some((path) => path.endsWith("/blocks"))).toBe(true));
+  // The workspace waits a second for its list, and then opens without it.
+  await screen.findByRole("button", { name: "North, Switch workspace" }, { timeout: 3000 });
   // The list was read before someone renamed it, and the list of workspaces after.
   directoryName = "Harbour";
   const before = asked.length;
@@ -578,4 +592,78 @@ it("lets only the Owner and Admins rename the workspace", async () => {
     expect(!!screen.queryByRole("button", { name: "Rename" }), who).toBe(offered);
     cleanup();
   }
+});
+
+/** Hold every answer back from here on. The function it returns lets them go. */
+function hold() {
+  let release = () => {};
+  slow = new Promise((resolve) => (release = resolve));
+  return () => {
+    slow = undefined;
+    release();
+  };
+}
+/** Every screen from here on, once for as long as it stays. */
+function watchScreens() {
+  const screens: string[] = [];
+  const look = () => {
+    const name = document
+      .querySelector('[aria-label$="Switch workspace"]')
+      ?.getAttribute("aria-label");
+    const list = document.querySelector("nav a, nav [data-drag]") ? " with its blocks" : "";
+    const now = name
+      ? name.replace(", Switch workspace", "") + list
+      : (document.querySelector("h2") ?? document.querySelector("main"))?.textContent;
+    if (now !== undefined && now !== screens.at(-1)) screens.push(now);
+  };
+  look();
+  new MutationObserver(look).observe(document, { childList: true, subtree: true });
+  return screens;
+}
+async function switchTo(user: UserEvent, name: string) {
+  await user.click(await button(/Switch workspace/));
+  await user.click(await item(new RegExp(name)));
+}
+
+it("keeps the workspace someone leaves on screen, out of reach, until the next one is there", async () => {
+  blocks = [crm];
+  const user = open();
+  await waitFor(() => expect(document.querySelector("nav [data-drag]")).toBeTruthy());
+  const screens = watchScreens();
+  const release = hold();
+  await switchTo(user, "South");
+  await screen.findByText("Opening workspace…");
+  expect(screen.getByRole("main").closest("[inert]")).toBeTruthy();
+  // The keys that work anywhere would open a window of the workspace they left.
+  await user.keyboard("{Control>}k{/Control}");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  release();
+  await button("South, Switch workspace");
+  expect(screen.queryByText("Opening workspace…")).toBeNull();
+  expect(screen.getByRole("main").closest("[inert]")).toBeNull();
+  expect(screens).toEqual(["North with its blocks", "South with its blocks"]);
+});
+
+it("says that access to the next workspace ended, and shows nothing of it", async () => {
+  ended = ["South"];
+  const user = open();
+  await button("North, Switch workspace");
+  const screens = watchScreens();
+  await switchTo(user, "South");
+  await screen.findByText("Workspace unavailable");
+  expect(screens).toEqual(["North", "Workspace unavailable"]);
+});
+
+it("waits once when the app opens and once after signing in, and asks once who is here", async () => {
+  signedIn = false;
+  const screens = watchScreens();
+  const user = open(undefined, "/");
+  await user.type(await screen.findByLabelText("Username or email"), "alex");
+  await user.type(screen.getByLabelText("Password"), "a long synthetic password");
+  asked = [];
+  await user.click(await button("Sign in"));
+  await button("North, Switch workspace");
+  const waiting = "Checking your access…";
+  expect(screens.filter(Boolean)).toEqual([waiting, "Sign in", waiting, "North"]);
+  expect(asked.filter((path) => path === "/api/readiness")).toHaveLength(1);
 });

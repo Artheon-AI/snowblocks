@@ -12,7 +12,7 @@
 //!   helps an honest holder and tells a guesser nothing. A link that was sent to the wrong
 //!   person stops naming the workspace when it is revoked.
 //! - Anything else, or a link of another instance: that there is no such invitation.
-use crate::accounts::{valid_email, valid_password, valid_username};
+use crate::credentials::{valid_email, valid_password, valid_username};
 use crate::hashing::KNOWN;
 use crate::limits::{self, NAMES_FOR_AN_INVITATION};
 use crate::platform::{

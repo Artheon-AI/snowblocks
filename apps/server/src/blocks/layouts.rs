@@ -2,9 +2,9 @@
 //! explains what is kept, and why nobody else hears of it.
 use std::collections::{BTreeMap, HashSet};
 
-use crate::blocks::{BlockChange, Effect, Paint, Point, few, points};
 use crate::platform::{Failure, Instance, WorkspaceContext, digest, valid_name, valid_operation};
-use serde::{Deserialize, Serialize};
+use crate::records::{BlockChange, Effect, Layout, LayoutEntry, Point, few, points};
+use serde::Deserialize;
 use serde_json::json;
 use utoipa::ToSchema;
 
@@ -12,26 +12,6 @@ use utoipa::ToSchema;
 /// to save and send as a whole, and fit the size of a request, see `lib.rs`.
 const MOST_FOLDERS: usize = 100;
 const MOST_BLOCKS: usize = 1000;
-
-#[derive(Serialize, Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct Folder {
-    /// Chosen by the client that made the folder.
-    #[serde(rename = "folder_id")]
-    id: String,
-    name: String,
-    paint: Option<Paint>,
-    /// Block IDs in the member's order, never none.
-    blocks: Vec<String>,
-}
-
-/// A block by its ID, or a folder of blocks.
-#[derive(Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "lowercase")]
-pub(crate) enum LayoutEntry {
-    Block(String),
-    Folder(Folder),
-}
 
 /// One member's arrangement, as they ask for it. It may name blocks that
 /// were removed since, and lack others that were added. Leave out the first and
@@ -45,31 +25,6 @@ pub(crate) struct Arrangement {
     /// the look of a folder, by `look:` and its ID, or all of it, by `reset`. It tells a
     /// client whether another one got there first.
     changed: BTreeMap<String, String>,
-}
-
-/// An arrangement as it is saved.
-#[derive(Serialize, ToSchema)]
-pub(crate) struct Layout {
-    /// The position of the change that saved it. 0 if none did.
-    version: i64,
-    entries: Vec<LayoutEntry>,
-    changed: BTreeMap<String, String>,
-}
-
-impl Layout {
-    /// The layout in one row, if this member ever saved one.
-    pub(crate) fn read(
-        version: Option<i64>,
-        entries: Option<&str>,
-        changed: Option<&str>,
-    ) -> Result<Self, Failure> {
-        let failed = |_| Failure::Unavailable;
-        Ok(Self {
-            version: version.unwrap_or(0),
-            entries: serde_json::from_str(entries.unwrap_or("[]")).map_err(failed)?,
-            changed: serde_json::from_str(changed.unwrap_or("{}")).map_err(failed)?,
-        })
-    }
 }
 
 #[derive(Deserialize, ToSchema)]

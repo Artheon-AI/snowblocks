@@ -28,7 +28,7 @@ pub(crate) async fn sign_in(
     current: Option<&str>,
     device: &str,
 ) -> Result<(Instance, String), Failure> {
-    if input.instance_id != instance.id || !crate::accounts::possible_name(&input.username) {
+    if input.instance_id != instance.id || !crate::credentials::possible_name(&input.username) {
         return Err(InvalidCredentials);
     }
     // Taken before the attempt is counted, so that only passwords that are checked count.

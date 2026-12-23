@@ -1,8 +1,6 @@
 use crate::accounts::{self, Claim, ClaimError, Readiness};
-use crate::blocks::{
-    self, AddBlock, Block, BlockChange, BlockChanges, BlockFields, Blocks, EditBlock, Effect,
-    FollowBlocks, Glyph, Paint, Point, ReadBlocks, RemoveBlock,
-};
+use crate::blocks::{self, AddBlock, BlockFields, EditBlock, RemoveBlock};
+use crate::changes::{self, BlockChanges, Blocks, FollowBlocks, ReadBlocks};
 use crate::clients::{
     self, ApproveClient, ClientAuthorization, ClientCode, ClientSession, ExchangeClientCode,
 };
@@ -11,7 +9,7 @@ use crate::invitations::{
     Invitations, JoinWithInvitation, Joined, PreviewInvitation, ReplaceInvitation,
     RevokeInvitation, Welcome,
 };
-use crate::layouts::{self, ArrangeBlocks, Arrangement, Folder, Layout, LayoutEntry};
+use crate::layouts::{self, ArrangeBlocks, Arrangement};
 use crate::members::{self, ChangeRole, Member, MemberReset, RemoveMember};
 use crate::origin::Site;
 use crate::ownership::{self, EndWorkspace, TransferOwnership};
@@ -22,6 +20,9 @@ use crate::passwords::{
 use crate::platform::{
     AccountContext, Database, Failure, Instance, Role, WorkspaceContext, json_request, request,
     session_name, session_token,
+};
+use crate::records::{
+    Block, BlockChange, Effect, Folder, Glyph, Layout, LayoutEntry, Paint, Point,
 };
 use crate::sessions::{self, Revoke, Session, SignIn};
 use crate::workspaces::{self, CreateWorkspace, Directory, Workspace};
@@ -347,7 +348,7 @@ pub async fn list_blocks(
         let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
         let mut input: ReadBlocks = input;
         input.workspace = input.workspace.at(&workspace_id)?;
-        blocks::list(&instance, input, token).await.map(Json)
+        changes::list(&instance, input, token).await.map(Json)
     }
     .await;
     ([(header::CACHE_CONTROL, "no-store")], result)
@@ -387,7 +388,7 @@ pub async fn follow_blocks(
                 request::<FollowBlocks>(database.acquire().await, &headers, &body)?;
             let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
             input.workspace = input.workspace.at(&workspace_id)?;
-            let news = blocks::changes(&instance, &input, token).await?;
+            let news = changes::changes(&instance, &input, token).await?;
             drop((instance, turn));
             let (role, people) = shown.get_or_insert_with(|| {
                 let people = input.people.take().unwrap_or_else(|| news.people.clone());

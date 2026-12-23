@@ -4,9 +4,13 @@ mod accounts;
 mod api;
 #[path = "blocks/external.rs"]
 mod blocks;
+#[path = "blocks/changes.rs"]
+mod changes;
 #[path = "accounts/clients.rs"]
 mod clients;
 mod config;
+#[path = "accounts/credentials.rs"]
+mod credentials;
 #[path = "accounts/hashing.rs"]
 mod hashing;
 #[path = "workspaces/invitations.rs"]
@@ -23,6 +27,8 @@ mod ownership;
 #[path = "accounts/passwords.rs"]
 mod passwords;
 mod platform;
+#[path = "blocks/records.rs"]
+mod records;
 #[path = "accounts/sessions.rs"]
 mod sessions;
 mod web;

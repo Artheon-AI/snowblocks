@@ -61,7 +61,7 @@ let recorded = turn.record(&operation, Change::Block(&block)).await?;
 - Use `clock_timestamp()` for the time. `now()` is when the turn began to wait.
 - After `workspaces`, sessions and memberships, lock your own rows, always in the same order.
 
-SQLx checks each query when the server is compiled, against data saved in `apps/server/.sqlx`. After a change to a query or a migration run `just prepare-queries` and commit that folder. It starts a PostgreSQL of its own. Until then the compiler says that there is no cached data for the query. If branches conflict there, take either side and run it again. In a query with an outer join, say for each column whether it can be empty, as in `AS "name?"` or `AS "id!"`.
+SQLx checks each query when the server is compiled, against data saved in `apps/server/.sqlx`. After a change to a query or a migration run `just prepare-queries` and commit that folder. It starts a PostgreSQL of its own. Until then the compiler says that there is no cached data for the query. If branches conflict there, take either side and run it again. A migration that changes blocks or layouts takes positions and writes to `changes` like a turn, and `just check-sql` refuses one that does not. In a query with an outer join, say for each column whether it can be empty, as in `AS "name?"` or `AS "id!"`.
 
 ## Recover
 

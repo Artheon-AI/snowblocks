@@ -29,7 +29,7 @@ check-api:
 check-ci:
     bun run scripts/check-ci-workflows.ts
 
-# Check what the compiler cannot see in the server's SQL: outer joins, and who writes the history.
+# Check what the compiler cannot see in the SQL: outer joins, who writes the history, and migrations.
 check-sql:
     bun run scripts/check-sql.ts
 

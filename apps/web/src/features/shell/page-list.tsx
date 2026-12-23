@@ -1,21 +1,28 @@
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
 
 import type { Navigation } from "@/features/tabs/use-navigation";
-import { places, type helpPages } from "./places";
+import { places, type Section } from "./places";
 
+const row =
+  "flex h-11 w-full items-center gap-2 rounded-lg px-2 text-left text-text-2 hover:bg-(--wash-hover) aria-[current=page]:bg-(--wash-on) aria-[current=page]:font-medium aria-[current=page]:text-foreground sm:h-(--row-h) [&>svg]:size-4 [&>svg]:shrink-0";
+
+/** The pages of one section, beside the page that is open. */
 export function PageList({
   nav,
   pick,
-  pages,
+  section: { title, pages },
+  children,
 }: {
   nav: Navigation;
   pick: Navigation["go"];
-  pages: ReturnType<typeof helpPages>;
+  section: Section;
+  /** What else belongs at the end of the list. */
+  children?: ReactNode;
 }) {
   return (
-    <nav aria-label="Help pages" className="min-w-0 flex-1 overflow-y-auto bg-panel">
+    <nav aria-label={title + " pages"} className="min-w-0 flex-1 overflow-y-auto bg-panel">
       <h2 className="flex h-12 items-center border-b border-hair px-4 text-base font-semibold">
-        Help
+        {title}
       </h2>
       <div className="flex flex-col gap-0.5 p-2">
         {pages.map((place) => {
@@ -26,15 +33,29 @@ export function PageList({
               type="button"
               aria-current={nav.tab.place === place ? "page" : undefined}
               onClick={(event) => pick(place, event.metaKey || event.ctrlKey)}
-              className="flex h-11 w-full items-center gap-2 rounded-lg px-2 text-left text-text-2 hover:bg-(--wash-hover) aria-[current=page]:bg-(--wash-on) aria-[current=page]:font-medium aria-[current=page]:text-foreground sm:h-(--row-h)"
+              className={row}
             >
-              <Icon aria-hidden className="size-4 shrink-0" />
+              <Icon aria-hidden />
               <span className="truncate">{title}</span>
             </button>
           );
         })}
+        {children}
       </div>
     </nav>
+  );
+}
+/** Puts Get started back in the rail and opens it. */
+export function ShowStart({ show }: { show: () => void }) {
+  const { icon: Icon, title } = places.start;
+  return (
+    <>
+      <span aria-hidden className="mx-2 my-1.5 h-px bg-hair" />
+      <button type="button" onClick={show} className={row}>
+        <Icon aria-hidden />
+        <span className="truncate">Show {title}</span>
+      </button>
+    </>
   );
 }
 export function ResizeHandle({ nav }: { nav: Navigation }) {

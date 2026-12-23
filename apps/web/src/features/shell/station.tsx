@@ -44,12 +44,13 @@ import { HelpPage } from "./help-page";
 import { HomePage } from "./home-page";
 import { InviteWindow } from "./invite-window";
 import { OwnerNotice } from "./owner-notice";
-import { PageList, ResizeHandle } from "./page-list";
+import { PageList, ResizeHandle, ShowStart } from "./page-list";
 import { PhoneTabs } from "./phone-tabs";
-import { helpPages } from "./places";
+import { help, sectionOf } from "./places";
 import { SearchWindow } from "./search-window";
 import { SettingsWindow, type Scope } from "./settings-window";
-import { StartPage, StartTile } from "./start";
+import { StaleNotice } from "./stale-notice";
+import { EndSetup, FirstOffer, StartPage, StartTile, useOffer } from "./start";
 import { TitleBar } from "./title-bar";
 import { useShortcuts } from "./use-shortcuts";
 
@@ -103,7 +104,7 @@ export default function Station({
   const home = nav.tab.place === "home";
   const block = blockIn(nav.tab.place);
   const starting = nav.tab.place === "start";
-  const help = !home && !block && !starting;
+  const section = nav.unavailable ? undefined : sectionOf(nav.tab.place);
   // Said once. The address stands for a tab from then on, and a reload is another visit.
   const state = useLocation({ select: (next) => next.state });
   const [arrived] = useState(!!state.arrived);
@@ -113,7 +114,17 @@ export default function Station({
   /** The edit in the form. It is gone from the list once it is saved. */
   const [editing, setEditing] = useState<string>();
   const [windowName, setWindow] = useState<
-    "search" | "settings" | "drawer" | "add" | "invite" | "edit" | "remove" | "folder" | "reset"
+    | "search"
+    | "settings"
+    | "drawer"
+    | "add"
+    | "invite"
+    | "edit"
+    | "remove"
+    | "folder"
+    | "reset"
+    | "skip"
+    | "finish"
   >("drawer");
   const [visible, setVisible] = useState(false);
   function open(name: typeof windowName) {
@@ -155,9 +166,8 @@ export default function Station({
     switcher.refresh();
   }
   const manages = managesTeam(current.role);
-  const pages = helpPages(current.role);
   const people: TeamProps = { client, actor, workspace: current, signedOut, recheck };
-  const offered = current.role === "owner" && nav.start !== "over";
+  const offered = useOffer(nav, manages);
   if (visible && windowName === "invite" && !manages) setVisible(false);
   /** Whose settings are open. */
   const [folderId, setFolderId] = useState<string>();
@@ -187,7 +197,8 @@ export default function Station({
   };
   const removing = visible && windowName === "remove";
   const resetting = visible && windowName === "reset";
-  const asking = removing || resetting;
+  const ending = visible && (windowName === "skip" || windowName === "finish") && windowName;
+  const asking = removing || resetting || !!ending;
   // Nobody removes a name or an address that may not exist.
   const live = list.saved?.find((b) => b.block_id === target?.block_id);
   // Once the block is gone, by whoever, nothing is left to ask. This is for good.
@@ -252,7 +263,7 @@ export default function Station({
     arrange,
     add,
     close,
-    start: manages && (offered || starting) && <StartTile {...{ people, list, nav, pick }} />,
+    start: offered && <StartTile {...{ nav, pick }} />,
     account: (
       <AccountMenu
         {...{ client, actor, username, switcher, nav, pick, loggedOut }}
@@ -261,6 +272,11 @@ export default function Station({
       />
     ),
   };
+  const pageList = (
+    <PageList {...{ nav, pick }} section={help}>
+      {manages && !offered && <ShowStart show={() => pick("start")} />}
+    </PageList>
+  );
   useTheme("workspace", nav.theme);
   useShortcuts({
     off: visible,
@@ -276,7 +292,10 @@ export default function Station({
   return (
     // Windows lie over everything in here, whatever layer it has.
     <main className="isolate flex h-dvh flex-col bg-frame" onClickCapture={focusClicked}>
-      <TitleBar nav={nav} blocks={list.blocks} search={search} pages={pages} />
+      <TitleBar nav={nav} blocks={list.blocks} search={search} />
+      {current.role === "owner" && !nav.start && !starting && (
+        <FirstOffer {...{ people, list, nav }} />
+      )}
       {/* Said from here, because the menu that did it may be gone. One that is still open
           hides everything from a screen reader except what has this attribute. */}
       <p role="status" aria-live="polite" className="sr-only">
@@ -294,10 +313,10 @@ export default function Station({
           aria-labelledby={"tab-" + nav.active}
           className="flex min-w-0 flex-1 overflow-hidden bg-panel outline-none sm:surface-panel sm:mr-(--inset) sm:mb-(--inset) sm:rounded-panel"
         >
-          {help && (
+          {section && (
             <div className="hidden sm:flex">
               <div className="flex border-r border-hair" style={{ width: nav.width }}>
-                <PageList {...{ nav, pick, pages }} />
+                {pageList}
               </div>
               <ResizeHandle nav={nav} />
             </div>
@@ -310,7 +329,7 @@ export default function Station({
                 type="button"
                 aria-label="Open navigation"
                 onClick={() => {
-                  setPanel(help ? "help" : null);
+                  setPanel(section ? "help" : null);
                   open("drawer");
                 }}
               >
@@ -319,10 +338,13 @@ export default function Station({
               <h1
                 ref={continueHere}
                 tabIndex={-1}
-                aria-label={current.name}
-                className="min-w-0 outline-none"
+                aria-label={section ? undefined : current.name}
+                className={cn(
+                  "min-w-0 outline-none",
+                  section && "truncate px-2 text-base font-semibold",
+                )}
               >
-                <WorkspaceSwitcher {...switcher} />
+                {section ? section.title : <WorkspaceSwitcher {...switcher} />}
               </h1>
               <button
                 type="button"
@@ -334,22 +356,12 @@ export default function Station({
               </button>
             </header>
             {stale && (
-              <div className="flex shrink-0 items-center justify-between gap-3 border-b border-hair bg-(--wash) py-1.5 pr-2 pl-4">
-                <p role="alert" className="flex min-w-0 items-center gap-2.5 text-pretty">
-                  <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-mark-amber" />
-                  Could not check for changes. What you see may be out of date.
-                </p>
-                <Button
-                  variant="outline"
-                  className="shrink-0 max-sm:h-11"
-                  onClick={() => {
-                    list.refresh();
-                    recheck();
-                  }}
-                >
-                  Retry
-                </Button>
-              </div>
+              <StaleNotice
+                retry={() => {
+                  list.refresh();
+                  recheck();
+                }}
+              />
             )}
             <OwnerNotice {...{ nav, workspace: current }} leave={() => sheet.current?.focus()} />
             {nav.unavailable || (starting && !manages) ? (
@@ -377,19 +389,19 @@ export default function Station({
               />
             ) : starting ? (
               <StartPage
-                {...{ people, list, offered }}
+                {...{ people, list }}
                 add={() => add?.()}
                 invite={() => {
                   openedBy(document.activeElement);
                   open("invite");
                 }}
-                leave={() => {
-                  if (offered) nav.note({ start: "over" });
-                  pick("home");
+                end={(how) => {
+                  openedBy(document.activeElement);
+                  open(how);
                 }}
               />
             ) : (
-              <HelpPage shortcuts={nav.tab.place === "shortcuts"} workspace={current} />
+              <HelpPage shortcuts={nav.tab.place === "shortcuts"} role={current.role} />
             )}
           </div>
         </div>
@@ -420,7 +432,7 @@ export default function Station({
               {panel && (
                 <div className="flex w-60 min-w-0">
                   {panel === "help" ? (
-                    <PageList {...{ nav, pick, pages }} />
+                    pageList
                   ) : (
                     <PhoneTabs nav={nav} blocks={list.blocks} close={close} />
                   )}
@@ -476,6 +488,16 @@ export default function Station({
           if (!value && !sending) close();
         }}
       >
+        {ending && (
+          <EndSetup
+            how={ending}
+            finalFocus={finalFocus}
+            end={() => {
+              nav.note({ start: "over" });
+              pick("home");
+            }}
+          />
+        )}
         {resetting && (
           <ResetRail
             finalFocus={finalFocus}

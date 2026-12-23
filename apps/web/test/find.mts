@@ -117,7 +117,7 @@ export async function browserFind(database: Postgres, browser: Browser) {
         await alex.tile(name).press("Enter");
         await alex.heading(name);
       }
-      await alex.button("Help").press("Enter");
+      await alex.button("alex, account menu").press("Enter");
       await alex.page.getByRole("menuitem", { name: "Keyboard shortcuts" }).press("Enter");
       await alex.heading("Keyboard shortcuts");
       await alex.button("Home").press("Enter");
@@ -171,9 +171,10 @@ export async function browserFind(database: Postgres, browser: Browser) {
 
     "the keys this computer has": async () => {
       const alex = await start("alex");
+      // A sign, and what a screen reader says for it.
       for (const [platform, search, tab] of [
-        ["Win32", "Ctrl K", "Ctrl ↵"],
-        ["MacIntel", "⌘ K", "⌘ ↵"],
+        ["Win32", "Ctrl K", "Ctrl ↵Enter"],
+        ["MacIntel", "⌘Command K", "⌘Command ↵Enter"],
       ] as const) {
         await alex.context.addInitScript(
           `Object.defineProperty(navigator, "platform", { value: "${platform}", configurable: true })`,

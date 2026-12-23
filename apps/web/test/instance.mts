@@ -1170,7 +1170,7 @@ async function signIn(
   }
   await button.tap();
   if (inWorkspace) {
-    await page.getByRole("button", { name: /Switch workspace/ }).waitFor();
+    await page.locator("#sheet").waitFor();
     return;
   }
   await page.getByText("This device").waitFor();

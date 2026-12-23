@@ -444,10 +444,9 @@ it("opens a pasted workspace link in the connection it is for, without asking it
     await screen.findByLabelText("Instance address"),
     `https://old.example.test${page}{Enter}`,
   );
-  await screen.findByRole("button", { name: /^North.*Switch workspace/ });
+  await screen.findByRole("tab", { name: "Getting around", selected: true });
   expect(made("connect")).toEqual([]);
   expect(made("select_connection").at(-1)?.payload).toEqual({ connection: office.id });
-  await screen.findByRole("tab", { name: "Getting around", selected: true });
 });
 
 it("forgets a connection with all that names it, and says when its session may be open", async () => {

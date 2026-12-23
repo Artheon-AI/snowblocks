@@ -38,16 +38,18 @@ const focused = (page: Page, part: ReturnType<Page["getByRole"]>) =>
 async function reopen({ page, button }: Visitor, phone = false) {
   if (phone) {
     await button("Open navigation").tap();
-    await button("Help").tap();
-    await page
-      .getByRole("navigation", { name: "Help pages" })
-      .getByRole("button", { name: "Get started" })
-      .tap();
-  } else {
-    await button("Help").tap();
-    await page.getByRole("menuitem", { name: "Get started" }).tap();
   }
+  await button("Help").tap();
+  await button("Show Get started").tap();
   await page.getByRole("heading", { name: "Get started", exact: true }).waitFor();
+}
+
+/** End setup, which says where to find it again. */
+async function endSetup({ page, button }: Visitor, action: "Skip setup" | "Finish setup") {
+  await button(action).tap();
+  const question = page.getByRole("alertdialog", { name: `${action}?` });
+  await question.getByText("You can find Get started again in Help.").waitFor();
+  await question.getByRole("button", { name: action }).tap();
 }
 
 /** From an empty instance to an app and an invitation, with every way to be interrupted. */
@@ -120,8 +122,7 @@ export async function browserFounder(database: Postgres, browser: Browser) {
   await invite.is("to do");
 
   // Skipping goes Home. Help has it again, and still knows what is done.
-  await alex.says("You can find this page again under Help.");
-  await alex.button("Skip").tap();
+  await endSetup(alex, "Skip setup");
   await alex.titled("Welcome back, alex");
   await tile(alex).waitFor({ state: "detached" });
   await alex.page.reload();
@@ -131,7 +132,8 @@ export async function browserFounder(database: Postgres, browser: Browser) {
   await reopen(alex);
   await app.is("done");
   await invite.is("to do");
-  assert.equal(await alex.button("Skip").count(), 0);
+  await tile(alex).waitFor();
+  await alex.page.locator("#sheet:focus").waitFor();
 
   // Another device does not know that. It offers what is left, and only that.
   const phone = await open(320, 640, "dark");
@@ -174,10 +176,16 @@ export async function browserFounder(database: Postgres, browser: Browser) {
   await phone.look("start-done-320-dark");
   assert.equal(count("invitations"), 1);
   assert.equal(count("blocks"), 1);
-  // Once both are done the tile goes, and does not come back.
+  // With both done the tile stays until someone ends it, and then does not come back.
   const drawer = phone.page.getByRole("dialog", { name: "Navigation" });
   await phone.button("Open navigation").tap();
   await drawer.getByRole("button", { name: "Home" }).tap();
+  await phone.titled("Welcome back, alex");
+  await drawer.waitFor({ state: "hidden" });
+  await phone.button("Open navigation").tap();
+  await drawer.getByRole("button", { name: "Get started" }).tap();
+  await drawer.waitFor({ state: "hidden" });
+  await endSetup(phone, "Finish setup");
   await phone.titled("Welcome back, alex");
   await drawer.waitFor({ state: "hidden" });
   await phone.button("Open navigation").tap();
@@ -198,7 +206,7 @@ export async function browserFounder(database: Postgres, browser: Browser) {
   await alex.button("Remove").tap();
   await alex.page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).tap();
   await alex.titled("Welcome back, alex");
-  await reopen(alex);
+  await tile(alex).tap();
   await app.is("to do");
   await reopen(phone, true);
   await step(phone, "Add an app").is("to do");
@@ -284,7 +292,7 @@ export async function browserTeammate(database: Postgres, browser: Browser) {
   await refused(erin);
   await erin.button("Getting around").tap();
   await erin.page.getByRole("dialog").waitFor({ state: "hidden" });
-  await erin.says(/You are a Viewer in North/);
+  await erin.says(/You are a Viewer\./);
   await erin.look("teammate-help-320");
   // Someone sends them the address of a page that is not for them.
   await erin.page.goto(erin.page.url().replace("page=help", "page=start"));

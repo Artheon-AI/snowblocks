@@ -78,7 +78,7 @@ Someone who is not signed in finds three ways in at the instance address: **Sign
 
 Whoever creates a workspace lands on **Get started**, with two steps: add an app and invite a teammate. Both open the ordinary forms. What is done follows from the workspace itself: a saved block, and another member or an invitation that still works. So nothing is asked for twice after an interruption, and what someone undoes is open again.
 
-The Owner has Get started at the top of the rail until both steps are done or they choose **Skip**. The browser or app remembers that for one person in one workspace, so another device may offer it once more. The Owner and Admins find the page again under **Help** and in search.
+The Owner has Get started at the top of the rail until they choose **Skip setup** or, once both steps are done, **Finish setup**. The browser or app remembers that for one person in one workspace, so another device may offer it once more. The Owner and Admins bring the page back with **Show Get started** in **Help**, or find it in search.
 
 An instance at a loopback address works only on that computer, and Get started says so. A team needs a computer that is always on, at an HTTPS address everyone can open. See [Open an instance from a phone](#open-an-instance-from-a-phone).
 

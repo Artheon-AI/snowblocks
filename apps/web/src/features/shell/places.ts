@@ -1,7 +1,6 @@
-import type { components } from "@snowblocks/api-client";
 import { BookOpen, Flag, Home, Keyboard } from "lucide-react";
 
-import { managesTeam } from "@/lib/roles";
+import type { Place } from "@/lib/place";
 
 /** Pages every workspace has. Blocks are places too, described by their own records. */
 export const places = {
@@ -14,7 +13,7 @@ export const places = {
   help: {
     title: "Getting around",
     icon: BookOpen,
-    description: "Help with workspaces, tabs and settings.",
+    description: "Help with the main words, and what you can do here.",
   },
   shortcuts: {
     title: "Keyboard shortcuts",
@@ -23,6 +22,17 @@ export const places = {
   },
 };
 
-/** The pages of Help, for people who can do what is on them. */
-export const helpPages = (role: components["schemas"]["Role"]) =>
-  managesTeam(role) ? (["start", "help", "shortcuts"] as const) : (["help", "shortcuts"] as const);
+/**
+ * Something with several pages of its own. Its list stands beside them, and the header
+ * names the page that is open instead of the workspace.
+ */
+export type Section = { title: string; pages: readonly (keyof typeof places)[] };
+export const help: Section = { title: "Help", pages: ["help", "shortcuts"] };
+const sections = [help];
+export function sectionOf(place: Place) {
+  for (const section of sections) {
+    const page = section.pages.find((one) => one === place);
+    if (page) return { section, title: places[page].title };
+  }
+  return undefined;
+}

@@ -91,7 +91,6 @@ export async function desktopStation(page: Page, north: string, south: string) {
   await page.evaluate(() => new Promise(requestAnimationFrame));
   await page.keyboard.press("Escape");
   await button("Help").press("Enter");
-  await page.getByRole("menuitem", { name: "Getting around" }).press("Enter");
   const box = await divider.boundingBox();
   assert(box);
   await page.mouse.move(box.x + 4, box.y + 30);
@@ -120,11 +119,12 @@ export async function desktopStation(page: Page, north: string, south: string) {
   await button("Back").click();
   await page.getByRole("heading", { name: "Getting around" }).waitFor();
   async function switchTo(name: string) {
-    await page.getByRole("button", { name: /Switch workspace/ }).click();
+    await button("alex, account menu").click();
+    await page.getByRole("menuitem", { name: "Switch workspace" }).click();
     await page.getByRole("menuitem", { name: new RegExp(name) }).click();
-    await page.getByRole("heading", { name, exact: true }).waitFor();
   }
   await switchTo("South");
+  await page.getByRole("heading", { name: "South", exact: true }).waitFor();
   assert.equal(page.url(), south);
   assert.equal(await page.getByRole("tab").count(), 1);
   await switchTo("North");

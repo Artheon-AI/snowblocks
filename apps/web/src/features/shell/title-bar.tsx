@@ -1,13 +1,11 @@
-import { Menu } from "@base-ui/react/menu";
 import { ArrowLeft, ArrowRight, CircleHelp, Plus, Search, X } from "lucide-react";
 import { useLayoutEffect, useRef } from "react";
 
-import { menuItem, menuSurface } from "@/components/menu";
 import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
 import type { Navigation } from "@/features/tabs/use-navigation";
 import { cn } from "@/lib/utils";
 import { placeLook } from "./place-look";
-import { places, type helpPages } from "./places";
+import { help, sectionOf } from "./places";
 
 const tool =
   "press grid size-7 shrink-0 place-items-center rounded-lg text-icon hover:bg-(--wash-on) hover:text-foreground disabled:opacity-40 [&_svg]:size-4";
@@ -15,13 +13,10 @@ export function TitleBar({
   nav,
   blocks,
   search,
-  pages,
 }: {
   nav: Navigation;
   blocks: WorkspaceBlocks["blocks"];
   search: () => void;
-  /** The pages of Help that are for this person. */
-  pages: ReturnType<typeof helpPages>;
 }) {
   const strip = useRef<HTMLDivElement>(null);
   const focusTab = useRef(false);
@@ -143,28 +138,19 @@ export function TitleBar({
       >
         <Plus />
       </button>
-      <Menu.Root>
-        <Menu.Trigger aria-label="Help" title="Help" className={cn(tool, "ml-auto")}>
-          <CircleHelp />
-        </Menu.Trigger>
-        <Menu.Portal>
-          <Menu.Positioner align="end" sideOffset={8}>
-            <Menu.Popup className={menuSurface}>
-              <Menu.Group>
-                {pages.map((place) => {
-                  const { icon: Icon, title } = places[place];
-                  return (
-                    <Menu.Item key={place} className={menuItem} onClick={() => nav.go(place)}>
-                      <Icon aria-hidden />
-                      {title}
-                    </Menu.Item>
-                  );
-                })}
-              </Menu.Group>
-            </Menu.Popup>
-          </Menu.Positioner>
-        </Menu.Portal>
-      </Menu.Root>
+      <button
+        type="button"
+        aria-label="Help"
+        title="Help"
+        aria-current={sectionOf(nav.tab.place)?.section === help ? "page" : undefined}
+        className={cn(
+          tool,
+          "ml-auto aria-[current=page]:bg-(--wash-press) aria-[current=page]:text-foreground",
+        )}
+        onClick={(event) => nav.go("help", event.metaKey || event.ctrlKey)}
+      >
+        <CircleHelp />
+      </button>
     </header>
   );
 }

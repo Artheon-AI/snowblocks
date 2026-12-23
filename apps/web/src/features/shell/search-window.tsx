@@ -32,7 +32,7 @@ import { blockPlace, type Place } from "@/lib/place";
 import { managesTeam } from "@/lib/roles";
 import type { Shown } from "@/sync/edits";
 import { placeLook } from "./place-look";
-import { helpPages, places } from "./places";
+import { help, places } from "./places";
 import { scopes, type Scope } from "./settings-window";
 import { Close, frame } from "./window-frame";
 
@@ -98,7 +98,9 @@ export function SearchWindow({
       description: <BlockPreview block={block} />,
       icon: <BlockMark block={block} />,
     })),
-    ...(["home", ...helpPages(current.role)] as const).map((place) => ({
+    ...(
+      ["home", ...(managesTeam(current.role) ? (["start"] as const) : []), ...help.pages] as const
+    ).map((place) => ({
       ...go(place),
       ...placeLook(place, undefined),
       kind: "Page",

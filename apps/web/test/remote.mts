@@ -217,7 +217,8 @@ async function claimOnPhone(page: Page, host: Hosted, workspace: string) {
   assert.equal(await page.getByText(/works only on this computer/).count(), 0);
   await checkPhone(page);
   await capture(page, "start-" + workspace);
-  await page.getByRole("button", { name: "Skip", exact: true }).tap();
+  await page.getByRole("button", { name: "Skip setup" }).tap();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Skip setup" }).tap();
   await heading(page, "Welcome to " + workspace + ", alex").waitFor();
   return page.url();
 }

@@ -4,7 +4,6 @@ import { useNavigate } from "@tanstack/react-router";
 import { useRef, useState, type SubmitEvent } from "react";
 
 import { Field, heldUp, passwordHelp, passwordHint, Whose } from "@/components/field";
-import { focusField, Leave, Page } from "@/features/join/join";
 import { Losing } from "@/sync/losing";
 import { Button } from "@/components/ui/button";
 import { day } from "@/lib/dates";
@@ -14,6 +13,7 @@ import { cookieHelp } from "@/lib/session-cookie";
 import { useWhileShown } from "@/lib/while-shown";
 import { refusals, resetKey, useReset, type Known } from "./reset-queries";
 import { privateRequest } from "@/lib/api";
+import { focusField, Leave, Page } from "@/components/landing";
 import { SignIn } from "./sign-in";
 
 type Problem = components["schemas"]["Failure"]["error"];

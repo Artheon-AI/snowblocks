@@ -14,7 +14,6 @@ import {
 } from "react";
 
 import { OtherConnections } from "@/features/connections/connections";
-import { Leave } from "@/features/join/join";
 import { StatusPanel, WindowBar } from "@/components/status-panel";
 import { Ownership } from "@/features/team/ownership";
 import { Accounts } from "@/features/account/accounts";
@@ -29,6 +28,7 @@ import { useAccess } from "@/features/workspace/queries";
 import { resume } from "@/features/tabs/storage";
 import type { Departed, Departing } from "@/features/team/ownership-parts";
 import { TeamSettings } from "@/features/team/team-settings";
+import { Leave } from "@/components/landing";
 
 type StationModule = typeof import("@/features/shell/station");
 let loaded: StationModule | undefined;

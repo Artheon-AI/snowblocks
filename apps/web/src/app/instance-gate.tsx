@@ -4,7 +4,6 @@ import { Link } from "@tanstack/react-router";
 import { RefreshCw } from "lucide-react";
 import { useEffect } from "react";
 
-import { choice, JoinPage, Leave } from "@/features/join/join";
 import { ResetPage } from "@/features/account/reset-password";
 import { StatusPanel } from "@/components/status-panel";
 import { AccountSettings } from "@/features/account/account-settings";
@@ -22,6 +21,8 @@ import { WorkspaceAccess, Unavailable } from "./workspace-gate";
 import { useInstanceStatus } from "@/features/instance/queries";
 import { forgetWork } from "@/sync/work";
 import { SignIn } from "@/features/account/sign-in";
+import { choice, Leave } from "@/components/landing";
+import { JoinPage } from "@/features/join/join-page";
 
 export type InstanceStatusScreenProps = {
   apiBaseUrl: string;

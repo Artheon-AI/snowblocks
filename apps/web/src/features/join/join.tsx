@@ -1,32 +1,29 @@
-import { Input } from "@base-ui/react/input";
 import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
 import { useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { useRef, useState, type ReactNode, type SubmitEvent } from "react";
 
 import { heldUp } from "@/components/field";
-import { Losing } from "@/sync/losing";
 import { StatusPanel } from "@/components/status-panel";
 import { Button } from "@/components/ui/button";
-import { BrowserSignIn } from "@/features/account/browser-sign-in";
-import { describeConnection, hostOf, useDesktop, useInstanceHost } from "@/lib/desktop";
-import { continueHere } from "@/lib/focus";
-import { drawSecret, hold, readLink, useHeldInvitation, type Invitation } from "@/lib/invitation";
+import { useInstanceHost } from "@/lib/desktop";
+import { drawSecret, type Invitation } from "@/lib/invitation";
 import { roleNames, withArticle } from "@/lib/roles";
 import { acceptsSecureCookies, cookieHelp } from "@/lib/session-cookie";
 import { useWhileShown } from "@/lib/while-shown";
 import { previewKey, refusals, usePreview, type Known } from "./queries";
 import { privateRequest } from "@/lib/api";
 import { accountFields, AccountFields } from "@/features/account/account-fields";
-import { changeSession, signOutHere } from "@/features/account/session";
+import { changeSession } from "@/features/account/session";
 import { SignIn } from "@/features/account/sign-in";
+import { Page } from "@/components/landing";
 
 type Problem = components["schemas"]["Failure"]["error"];
 type Workspace = components["schemas"]["Workspace"];
 const noMoreToday =
   "This link was tried too often today. Ask whoever invited you for a new link, which works at once, or try again tomorrow.";
 
-type JoinProps = {
+export type JoinProps = {
   client: SnowblocksApiClient;
   instanceId: string;
   /** Whoever is signed in here. */
@@ -37,276 +34,10 @@ type JoinProps = {
   refresh: () => void;
 };
 
-/**
- * Everything about one invitation, from the link to the workspace. Whatever is known about
- * it, `Choices` below says who is signed in and offers the same ways on.
- */
-export function JoinPage(props: JoinProps) {
-  const { client, person, changed } = props;
-  const invitation = useHeldInvitation();
-  const desktop = useDesktop();
-  /** One thing at a time, because each of them can change who is signed in. */
-  const [busy, setBusy] = useState<Busy>();
-  const choices = <Choices {...{ client, person, changed, busy, setBusy }} link={!!invitation} />;
-  if (!invitation || invitation === "broken")
-    return (
-      <Page
-        key="paste"
-        title="Join a workspace"
-        text={
-          invitation
-            ? "That invitation link is incomplete. Copy the whole link and paste it here."
-            : "Paste the invitation link you were sent."
-        }
-        alert={!!invitation}
-        choices={choices}
-      >
-        <PasteLink />
-      </Page>
-    );
-  if (invitation.instance !== props.instanceId)
-    return <Elsewhere key={invitation.id} {...{ invitation, choices }} />;
-  if (desktop && !person)
-    return (
-      <Page
-        key="sign-in"
-        title="Sign in to see your invitation"
-        text="Use your account on this instance. If you don’t have one yet, open the invitation link in your browser and create it there."
-        choices={choices}
-      >
-        <BrowserSignIn
-          changed={() => changed("The app didn’t keep your session. Sign in again.")}
-          refresh={props.refresh}
-        />
-      </Page>
-    );
-  // Another account or another link starts over.
-  const key = `${String(invitation.id)} ${person?.actor.account_id ?? ""}`;
-  return <Join key={key} {...{ ...props, invitation, choices, busy, setBusy }} />;
-}
+export type Busy = "join" | "leave" | undefined;
+export type Working = { busy: Busy; setBusy: (busy: Busy) => void };
 
-/** A link that leads somewhere else. The page knows that by itself, and has sent nothing. */
-function Elsewhere({ invitation, choices }: { invitation: Invitation; choices: ReactNode }) {
-  const { address } = invitation;
-  const instanceHost = useInstanceHost();
-  const desktop = useDesktop();
-  const whileShown = useWhileShown();
-  const [pending, setPending] = useState(false);
-  const [failure, setFailure] = useState("");
-  // The app may know that instance already, wherever the link says it is.
-  const known = desktop?.connections.find((c) => c.instance === invitation.instance);
-  const host = known ? hostOf(known) : address && new URL(address).host;
-  // Where the link leads is here, but the Snowblocks that made it is gone.
-  const replaced = !known && host === instanceHost;
-  async function connect() {
-    if (pending || !desktop) return;
-    setPending(true);
-    setFailure("");
-    try {
-      whileShown(await desktop.join(invitation));
-    } catch (error) {
-      setFailure(describeConnection(error, true));
-      setPending(false);
-    }
-  }
-  return (
-    <Page
-      alert
-      title="This invitation is for another Snowblocks"
-      text={
-        replaced
-          ? `The Snowblocks at ${instanceHost} was set up again since this link was made. Nothing was sent. Ask for a new link.`
-          : host
-            ? `It is for ${host}, and you are at ${instanceHost}. Nothing was sent. ${known ? "Go there to use it." : desktop ? "Connect there to use it." : "To use it, open the link itself in your browser."}`
-            : `It doesn’t belong to the instance at ${instanceHost}. Nothing was sent. Use the whole link, with the address at its start.`
-      }
-      choices={choices}
-    >
-      {failure && (
-        <p role="alert" className="text-pretty text-destructive">
-          {failure}
-        </p>
-      )}
-      {desktop &&
-        (host && !replaced ? (
-          <Button
-            className="max-sm:h-11"
-            disabled={pending}
-            focusableWhenDisabled
-            onClick={() => void connect()}
-          >
-            <span className="truncate">
-              {pending ? "Connecting…" : known ? `Go to ${host}` : `Connect to ${host}`}
-            </span>
-          </Button>
-        ) : (
-          <Button variant="outline" className="max-sm:h-11" onClick={desktop.manage}>
-            Connections
-          </Button>
-        ))}
-    </Page>
-  );
-}
-
-export function Page({
-  title,
-  text,
-  alert = false,
-  children,
-  choices,
-}: {
-  title: ReactNode;
-  text?: ReactNode;
-  alert?: boolean;
-  children?: ReactNode;
-  choices: ReactNode;
-}) {
-  return (
-    <StatusPanel
-      header={
-        <header role={alert ? "alert" : undefined} className="flex flex-col gap-1">
-          <h1
-            id="status-title"
-            ref={continueHere}
-            tabIndex={-1}
-            className="type-title text-xl text-balance wrap-anywhere outline-none"
-          >
-            {title}
-          </h1>
-          {text && <p className="text-pretty wrap-anywhere text-text-2">{text}</p>}
-        </header>
-      }
-    >
-      {children}
-      {choices}
-    </StatusPanel>
-  );
-}
-
-type Busy = "join" | "leave" | undefined;
-type Working = { busy: Busy; setBusy: (busy: Busy) => void };
-export const choice = "inline-flex min-h-11 items-center text-left underline sm:min-h-8";
-
-/** Who is signed in, and what someone can do besides what the page is about. */
-function Choices({
-  client,
-  person,
-  changed,
-  busy,
-  setBusy,
-  link,
-}: Pick<JoinProps, "client" | "person" | "changed"> & Working & { link: boolean }) {
-  const cache = useQueryClient();
-  const [failed, setFailed] = useState(false);
-  async function switchAccount() {
-    if (busy || !person) return;
-    setBusy("leave");
-    setFailed(false);
-    try {
-      await signOutHere(client, person.actor);
-      changed();
-    } catch {
-      setFailed(true);
-      setBusy(undefined);
-    }
-  }
-  return (
-    <div className="flex flex-col items-start border-t border-hair pt-3 text-text-2">
-      {person && (
-        <>
-          <p className="wrap-anywhere">
-            Signed in as <strong className="text-foreground">{person.username}</strong>
-          </p>
-          {failed && (
-            <p role="alert" className="text-pretty text-destructive">
-              Could not confirm sign-out. Try again.
-            </p>
-          )}
-          <Losing cache={cache} />
-          <button
-            type="button"
-            className={choice}
-            aria-disabled={!!busy}
-            onClick={() => void switchAccount()}
-          >
-            {busy === "leave" ? "Signing out…" : "Sign out and use another account"}
-          </button>
-        </>
-      )}
-      {link && (
-        <button
-          type="button"
-          className={choice}
-          aria-disabled={!!busy}
-          onClick={() => {
-            if (!busy) hold(undefined);
-          }}
-        >
-          Use another link
-        </button>
-      )}
-      <Leave />
-    </div>
-  );
-}
-
-/** Give up this link and go where this instance would have started. */
-export function Leave() {
-  return (
-    <Link to="/" className={`${choice} self-start`}>
-      Back to Snowblocks
-    </Link>
-  );
-}
-
-/** Open a link that someone has in a message, also where links do not open this app. */
-function PasteLink() {
-  const [invalid, setInvalid] = useState(false);
-  function submit(event: SubmitEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const field = event.currentTarget.elements.namedItem("link");
-    if (!(field instanceof HTMLInputElement)) return;
-    const invitation = readLink(field.value);
-    if (invitation) hold(invitation);
-    else {
-      setInvalid(true);
-      field.select();
-    }
-  }
-  return (
-    <form noValidate onSubmit={submit} className="surface-card flex flex-col gap-4 rounded-xl p-4">
-      <label className="flex flex-col gap-1.5 font-medium">
-        Invitation link
-        <Input
-          name="link"
-          ref={focusField}
-          autoComplete="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          inputMode="url"
-          placeholder="https://…/join#…"
-          aria-invalid={invalid}
-          aria-describedby={invalid ? "link-help" : undefined}
-          onChange={() => setInvalid(false)}
-          className="surface-field h-11 min-w-0 rounded-lg px-2.5 font-normal outline-offset-1 focus-visible:outline-2 aria-invalid:border-destructive sm:h-9"
-        />
-      </label>
-      {invalid && (
-        <p id="link-help" role="alert" className="-mt-2 text-destructive">
-          This isn’t a whole invitation link. It ends with /join# and a long code.
-        </p>
-      )}
-      <Button type="submit" className="max-sm:h-11">
-        Continue
-      </Button>
-    </form>
-  );
-}
-export function focusField(field: HTMLInputElement | null) {
-  field?.focus();
-}
-
-function Join({
+export function Join({
   client,
   instanceId,
   person,

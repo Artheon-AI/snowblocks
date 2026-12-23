@@ -1,0 +1,83 @@
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useEffect, useSyncExternalStore } from "react";
+
+import { worksIn, type Work } from "./work";
+
+/** How many changes are not known to be saved, by membership. */
+export type Unfinished = Record<string, number>;
+
+const count = ({ edits, rail }: Work) => edits.length + rail.acts.length;
+/** The same for every instance that has one of these caches. */
+export function useUnfinished(caches: QueryClient[]) {
+  const text = useSyncExternalStore(
+    (changed: () => void) => {
+      const ends = caches.map((cache) => cache.getQueryCache().subscribe(changed));
+      return () => ends.forEach((end) => end());
+    },
+    () =>
+      JSON.stringify(
+        caches.map((cache) =>
+          Object.fromEntries(
+            worksIn(cache).flatMap(([{ membership_id }, work]) =>
+              work && count(work) ? [[membership_id, count(work)]] : [],
+            ),
+          ),
+        ),
+      ),
+  );
+  return JSON.parse(text) as Unfinished[];
+}
+
+/**
+ * Some of them were refused, some are on their way, and others are saved and only the
+ * answer is missing. So these words are true of each.
+ */
+const changes = (n: number) => `${String(n)} ${n === 1 ? "change" : "changes"} may not be saved`;
+/** Those in one workspace, in words. */
+export const unsavedIn = (unfinished: Unfinished, membership_id: string) =>
+  unfinished[membership_id] ? changes(unfinished[membership_id]) : undefined;
+/** All of an instance, in words. */
+export function unsaved(unfinished: Unfinished) {
+  const all = Object.values(unfinished).reduce((sum, n) => sum + n, 0);
+  return all ? changes(all) : undefined;
+}
+/** What someone gives up by going on, if there is anything. */
+export function useLosing(cache: QueryClient) {
+  const [unfinished] = useUnfinished([cache]);
+  const all = unsaved(unfinished!);
+  return all && `${all}. This device forgets ${/^1 /.test(all) ? "it" : "them"} if you go on.`;
+}
+
+type Forms = { open: number; later?: (() => void) | undefined };
+/** By the cache of the page that they are on. */
+const forms = new WeakMap<QueryClient, Forms>();
+const formsOf = (cache: QueryClient) => {
+  const known = forms.get(cache) ?? { open: 0 };
+  forms.set(cache, known);
+  return known;
+};
+/** Do something that takes the page away, but not before the forms on it are closed. */
+export function afterForms(cache: QueryClient, act: () => void) {
+  const known = formsOf(cache);
+  if (known.open) known.later = act;
+  else act();
+}
+/** Note that a form is on screen, and that someone may be typing in it. */
+export function useOpenForm(open: boolean) {
+  const cache = useQueryClient();
+  useEffect(() => {
+    if (!open) return;
+    const known = formsOf(cache);
+    known.open++;
+    return () => {
+      known.open--;
+      // One form can open another. This page is done with its own changes by then.
+      queueMicrotask(() => {
+        if (known.open || !known.later) return;
+        const { later } = known;
+        known.later = undefined;
+        later();
+      });
+    };
+  }, [cache, open]);
+}

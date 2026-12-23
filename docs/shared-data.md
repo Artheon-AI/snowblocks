@@ -12,7 +12,7 @@ What a block has to do so that everyone sees the same and no business sees anoth
 
 ## Read
 
-Read the whole list with its position, then ask for the changes after that. [live.ts](../apps/web/src/components/station/live.ts) does both for any list that has a position, and [blocks.rs](../apps/server/src/blocks.rs) answers. Do not poll, and do not read the list again after an ordinary edit.
+Read the whole list with its position, then ask for the changes after that. [live.ts](../apps/web/src/sync/live.ts) does both for any list that has a position, and [changes.rs](../apps/server/src/blocks/changes.rs) answers. Do not poll, and do not read the list again after an ordinary edit.
 
 - A changed record is told whole, never as a difference, so telling it twice does no harm.
 - `announce` wakes whoever waits. It carries no data. The reader who wakes is checked like any other.
@@ -20,7 +20,7 @@ Read the whole list with its position, then ask for the changes after that. [liv
 
 ## Edit
 
-[queue.ts](../apps/web/src/components/station/queue.ts) sends the changes to one record one after another, repeats a lost one under the same operation ID and keeps a refused one for the person. A new kind of record gives it `Rules`: whether an edit still fits what is saved, and what a refusal means. Blocks and rails are the two examples, in [pending.ts](../apps/web/src/components/station/pending.ts) and [layout.ts](../apps/web/src/components/station/layout.ts).
+[queue.ts](../apps/web/src/sync/queue.ts) sends the changes to one record one after another, repeats a lost one under the same operation ID and keeps a refused one for the person. A new kind of record gives it `Rules`: whether an edit still fits what is saved, and what a refusal means. Blocks and rails are the two examples, in [work-queue.ts](../apps/web/src/sync/work-queue.ts) and [layout.ts](../apps/web/src/sync/layout.ts).
 
 On the server, `begin_change` checks access, locks the workspace, recognises a repeated operation and gives out the position. `record_change` writes it. Both run in the transaction that changes the record.
 

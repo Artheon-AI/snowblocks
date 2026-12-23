@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { InstanceStatusScreen } from "@/components/instance-status-screen";
+import { InstanceGate } from "@/app/instance-gate";
 
 export const Route = createFileRoute("/instances/$instanceId/workspaces/$workspaceId")({
   component: WorkspaceRoute,
@@ -9,7 +9,5 @@ export const Route = createFileRoute("/instances/$instanceId/workspaces/$workspa
 function WorkspaceRoute() {
   const { apiBaseUrl, apiClient } = Route.useRouteContext();
   const destination = Route.useParams();
-  return (
-    <InstanceStatusScreen apiBaseUrl={apiBaseUrl} apiClient={apiClient} destination={destination} />
-  );
+  return <InstanceGate apiBaseUrl={apiBaseUrl} apiClient={apiClient} destination={destination} />;
 }

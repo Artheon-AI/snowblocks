@@ -2,10 +2,11 @@ import { Dialog } from "@base-ui/react/dialog";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
-import type { WorkspaceBlocks } from "../src/components/station/blocks";
-import { EditBlock } from "../src/components/station/edit-block";
-import type { Block, Edit } from "../src/components/station/pending";
-import { UnsavedEdits } from "../src/components/station/unsaved-edits";
+import { EditBlock } from "../src/features/blocks/edit-block";
+import { UnsavedEdits } from "../src/features/blocks/unsaved-edits";
+import type { Block } from "../src/sync/types";
+import type { Edit } from "../src/sync/work";
+import type { WorkspaceBlocks } from "../src/features/blocks/use-blocks";
 
 afterEach(cleanup);
 

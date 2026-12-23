@@ -1,0 +1,127 @@
+//! Puts the routes of every feature behind the guards they need, and describes them all.
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use axum::Router;
+use axum::extract::{DefaultBodyLimit, MatchedPath, Request};
+use axum::middleware::{self, Next};
+use axum::response::{IntoResponse, Response};
+use http::{Method, header};
+use tower::ServiceBuilder;
+use tower_http::cors::{AllowOrigin, CorsLayer};
+use tracing::Instrument;
+use utoipa::OpenApi;
+use utoipa_axum::router::OpenApiRouter;
+
+use crate::accounts::{self, ClaimError};
+use crate::config::ServerConfig;
+use crate::origin::{self, Origins};
+use crate::platform::{Database, Failure};
+use crate::{blocks, health, web, workspaces};
+
+async fn trace_request(request: Request, next: Next) -> Response {
+    static NEXT_ID: AtomicU64 = AtomicU64::new(1);
+    let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+    let route = request
+        .extensions()
+        .get::<MatchedPath>()
+        .map(MatchedPath::as_str);
+    let span = tracing::info_span!("request", id, method = %request.method(), route);
+    let mut response = tokio::time::timeout(
+        std::time::Duration::from_secs(12),
+        next.run(request).instrument(span.clone()),
+    )
+    .await
+    .unwrap_or_else(|_| {
+        tracing::error!(parent: &span, "Request timed out");
+        ([(header::CACHE_CONTROL, "no-store")], Failure::Unavailable).into_response()
+    });
+    response.headers_mut().insert("x-request-id", id.into());
+    let status = response.status();
+    if status.is_server_error() {
+        tracing::error!(parent: &span, %status, "Request failed");
+    } else {
+        tracing::debug!(parent: &span, %status, "Request completed");
+    }
+    response
+}
+
+#[derive(OpenApi)]
+#[openapi(info(
+    title = "Snowblocks API",
+    version = "0.1.0",
+    description = "HTTP API exposed by the standalone Snowblocks server."
+))]
+struct ApiDoc;
+
+/// Every operation. The guards are added here, so that no feature can forget them.
+fn api() -> OpenApiRouter<Database> {
+    let claim = accounts::claim_routes()
+        .route_layer(middleware::from_fn(|request, next| {
+            origin::no_native_credential(ClaimError::InvalidCode, request, next)
+        }))
+        .route_layer(middleware::from_fn(|request, next| {
+            origin::same_origin(ClaimError::InvalidCode, request, next)
+        }));
+    let private = accounts::credential_routes()
+        .merge(workspaces::credential_routes())
+        // Applies only to the routes above.
+        .route_layer(middleware::from_fn(|request, next| {
+            origin::no_native_credential(Failure::Forbidden, request, next)
+        }))
+        .merge(accounts::routes())
+        .merge(workspaces::routes())
+        .merge(blocks::routes())
+        .route_layer(middleware::from_fn(|request, next| {
+            origin::same_origin(Failure::InvalidRequest, request, next)
+        }));
+    OpenApiRouter::with_openapi(ApiDoc::openapi())
+        .merge(health::routes())
+        .merge(accounts::open_routes())
+        .merge(claim)
+        .merge(private)
+}
+
+/// Builds the Axum router with structured request tracing and explicit origin policy.
+pub(crate) fn router(config: &ServerConfig, instance: Database) -> Router {
+    let cors = CorsLayer::new()
+        .allow_origin(AllowOrigin::list(config.allowed_origins.clone()))
+        .allow_methods([Method::GET, Method::OPTIONS])
+        .allow_headers([header::ACCEPT, header::CONTENT_TYPE]);
+
+    // A server that includes the web client is where people open it.
+    let web = config.web_dir.is_none().then(|| config.web_origin.clone());
+    let middleware = ServiceBuilder::new()
+        .layer(middleware::from_fn(trace_request))
+        .layer(middleware::from_fn_with_state(
+            Origins::new(config.public_origin.clone(), web),
+            origin::known_host,
+        ))
+        .layer(cors);
+
+    let (router, _) = api().split_for_parts();
+    let router = match &config.web_dir {
+        Some(dir) => router.merge(web::client(dir)),
+        None => router,
+    };
+    router
+        .layer(DefaultBodyLimit::max(8192))
+        .with_state(instance)
+        .layer(middleware)
+}
+
+/// Builds the deterministic `OpenAPI` document for the server's HTTP operations.
+#[must_use]
+pub fn openapi_document() -> utoipa::openapi::OpenApi {
+    api().into_openapi()
+}
+
+/// Renders the server's `OpenAPI` document as pretty-printed JSON with a trailing newline.
+///
+/// # Errors
+///
+/// Returns [`serde_json::Error`] if serialization fails.
+pub fn openapi_json() -> Result<String, serde_json::Error> {
+    let mut json = serde_json::to_string_pretty(&openapi_document())?;
+    json.push('\n');
+    Ok(json)
+}

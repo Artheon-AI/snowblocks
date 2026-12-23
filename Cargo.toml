@@ -41,6 +41,7 @@ tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["env-filter", "fmt"] }
 url = "2.5.9"
 utoipa = { version = "6.0.0", default-features = false, features = ["macros", "axum_extras"] }
+utoipa-axum = "0.3.0"
 
 # The recipes run this profile. Without optimization one password takes ten times as long to
 # check, and an attacker, who optimizes theirs, gains nothing from that.
@@ -73,6 +74,8 @@ await_holding_refcell_ref = "warn"
 dbg_macro = "warn"
 expect_used = "warn"
 let_underscore_future = "warn"
+# A module with parts is `name.rs` beside a folder `name`, never `name/mod.rs`.
+mod_module_files = "warn"
 panic = "warn"
 print_stderr = "warn"
 print_stdout = "warn"

@@ -10,8 +10,8 @@ import {
 } from "@tanstack/react-router";
 import { useState, useSyncExternalStore } from "react";
 
-import { themeAt } from "@/components/station/navigation";
-import { DesktopApp } from "@/components/desktop/connect";
+import { DesktopApp } from "@/features/connections/desktop-app";
+import { themeAt } from "@/features/tabs/storage";
 import { subscribe } from "@/lib/browser-store";
 import { desktopPlatform } from "@/lib/desktop";
 import { newCache } from "@/lib/query-cache";
@@ -36,6 +36,13 @@ function start(apiBaseUrl: string, apiClient: SnowblocksApiClient, history?: Rou
     ...(history && { history }),
   });
 }
+/** Every link and every navigation is checked against the routes that exist. */
+declare module "@tanstack/react-router" {
+  interface Register {
+    router: ReturnType<typeof start>;
+  }
+}
+
 /** From the first frame, also while the instance is asked who is there. */
 function AddressTheme({ router }: { router: AnyRouter }) {
   const path = useRouterState({ router, select: ({ location }) => location.pathname });

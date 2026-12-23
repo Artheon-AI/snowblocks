@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { SnowblocksApp } from "@/app";
 import { desktopPlatform } from "@/lib/desktop";
 import { takeInvitations } from "@/lib/invitation";
-import { takeResetLinks } from "@/lib/reset-link";
+import { takeResetLinks } from "@/features/account/reset-link";
 import "@/styles/globals.css";
 
 takeInvitations();

@@ -10,3 +10,7 @@ export const roleNames: Record<Role, string> = {
 };
 
 export const withArticle = (role: Role) => (role === "viewer" ? "a " : "an ") + roleNames[role];
+
+export function managesTeam(role: Role) {
+  return role === "owner" || role === "admin";
+}

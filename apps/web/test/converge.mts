@@ -456,7 +456,6 @@ export async function converging(database: Postgres, browser: Browser) {
       const watched = () =>
         page.evaluate(() => (globalThis as unknown as { watched: () => Watched }).watched());
       const form = page.getByRole("dialog", { name: "Edit block" });
-      const name = page.getByLabel("Name", { exact: true });
       const now = () => page.evaluate(look);
       const drawer = async () => {
         if (who === "phone" && (await button("Open navigation").isVisible()))
@@ -483,16 +482,24 @@ export async function converging(database: Postgres, browser: Browser) {
         await button("Edit").press("Enter");
         await form.waitFor();
         const next = `N${String(++made)}`;
-        // In one go, because the field follows what others save until someone types there.
-        const saw = await name.evaluate((input: HTMLInputElement, next) => {
+        // An earlier change to the block may still have no answer. Nobody can type here until
+        // there is one, and if that says it is saved the form goes away. On its way out it
+        // can be typed in again, but no longer by a person. In one go, because the field
+        // follows what others save until someone types there.
+        const typed = await page.waitForFunction((next) => {
+          const input = document.querySelector<HTMLInputElement>(
+            '[role="dialog"][data-open] form input[name="name"]',
+          );
+          if (!input || input.readOnly) return undefined;
           const before = input.value;
           Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
             input,
             next,
           );
           input.dispatchEvent(new Event("input", { bubbles: true }));
-          return before;
+          return { before };
         }, next);
+        const { before: saw } = (await typed.jsonValue())!;
         return async () => {
           const wish = { who, block_id: id, name: next, saw, at: Date.now() };
           wanted.push(wish);

@@ -8,8 +8,6 @@ use axum::response::{IntoResponse, Response};
 use http::{HeaderMap, StatusCode, header};
 use snowblocks_local::{ConfigError, is_local_authority, port};
 
-use crate::config::ServerConfig;
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PublicOrigin(String);
 
@@ -68,11 +66,8 @@ pub(crate) struct Site {
 }
 
 impl Origins {
-    pub(crate) fn new(config: &ServerConfig) -> Self {
-        Self {
-            public: config.public_origin.clone(),
-            web: config.web_dir.is_none().then(|| config.web_origin.clone()),
-        }
+    pub(crate) fn new(public: Option<PublicOrigin>, web: Option<String>) -> Self {
+        Self { public, web }
     }
 
     fn site(&self, headers: &HeaderMap) -> Option<Site> {

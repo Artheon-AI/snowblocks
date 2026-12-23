@@ -12,18 +12,12 @@ import {
   type Arranging,
   type Entry,
   type Layout,
-} from "../src/components/station/layout";
-import { advance, newest, type Point, type Snapshot } from "../src/components/station/live";
-import {
-  noWork,
-  saved,
-  savedLayout,
-  workQueue,
-  type Block,
-  type Change,
-  type Problem,
-  type Work,
-} from "../src/components/station/pending";
+} from "../src/sync/layout";
+import { advance, newest, type Point, type Snapshot } from "../src/sync/live";
+import { workQueue } from "../src/sync/work-queue";
+import type { Block, Change, Problem } from "../src/sync/types";
+import { saved, savedLayout } from "../src/sync/edits";
+import { noWork, type Work } from "../src/sync/work";
 
 const block = (block_id: string): Block => ({
   block_id,

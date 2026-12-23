@@ -1,0 +1,79 @@
+import { useQuery, type QueryClient } from "@tanstack/react-query";
+
+import { privateRequest } from "@/lib/api";
+import { useWhileShown } from "@/lib/while-shown";
+import type { TeamProps } from "./types";
+
+const invitations = ["invitations"];
+const members = ["members"];
+/** Read the lists of people again, because one of them changed. */
+export function peopleChanged(cache: QueryClient) {
+  for (const queryKey of [members, invitations]) void cache.invalidateQueries({ queryKey });
+}
+
+/** The invitations of a workspace. Whoever shows them twice reads them once. */
+export function useInvitations(
+  { client, actor, workspace, signedOut, recheck }: TeamProps,
+  enabled = true,
+) {
+  const whileShown = useWhileShown();
+  const { workspace_id, membership_id } = workspace;
+  const context = { actor, workspace_id, membership_id };
+  return useQuery({
+    enabled,
+    queryKey: [...invitations, context],
+    gcTime: 0,
+    networkMode: "always",
+    refetchOnWindowFocus: true,
+    refetchInterval: 30000,
+    queryFn: async ({ signal }) => {
+      const { response, data } = await client.POST("/api/workspaces/{workspace_id}/invitations", {
+        ...privateRequest,
+        signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+        params: { path: { workspace_id } },
+        body: context,
+      });
+      if (response.status === 401 && !signal.aborted) whileShown(signedOut);
+      if (response.status === 403) {
+        if (!signal.aborted) whileShown(recheck);
+        return null;
+      }
+      if (!data) throw new Error("Invitations unavailable");
+      return data;
+    },
+  });
+}
+
+/** The members of a workspace. Whoever shows them twice reads them once. */
+export function useTeam(
+  { client, actor, workspace, signedOut, recheck }: TeamProps,
+  enabled = true,
+) {
+  const whileShown = useWhileShown();
+  const { workspace_id, membership_id } = workspace;
+  const context = { actor, workspace_id, membership_id };
+  return useQuery({
+    enabled,
+    queryKey: [...members, context],
+    gcTime: 0,
+    networkMode: "always",
+    refetchOnWindowFocus: true,
+    refetchInterval: 30000,
+    queryFn: async ({ signal }) => {
+      const { response, data } = await client.POST("/api/workspaces/{workspace_id}/members", {
+        ...privateRequest,
+        signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+        params: { path: { workspace_id } },
+        body: context,
+      });
+      if (response.status === 401 && !signal.aborted) whileShown(signedOut);
+      if (response.status === 403) {
+        if (!signal.aborted) whileShown(recheck);
+        // Replace the list already on screen.
+        return null;
+      }
+      if (!data) throw new Error("Team unavailable");
+      return data;
+    },
+  });
+}

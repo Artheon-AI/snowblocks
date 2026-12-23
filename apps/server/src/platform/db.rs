@@ -118,12 +118,16 @@ impl Database {
         pool.as_ref().ok_or(Failure::Unavailable)
     }
 
+    /// Which line the writers of a workspace wait in.
+    pub(crate) fn line_of(workspace: &str) -> usize {
+        let hash = BuildHasherDefault::<DefaultHasher>::default().hash_one(workspace);
+        usize::try_from(hash % LINES as u64).unwrap_or_default()
+    }
+
     /// Wait to be one of the few writers of a workspace that may hold a connection.
     pub(super) async fn line(&self, workspace: &str) -> Result<OwnedSemaphorePermit, Failure> {
-        let hash = BuildHasherDefault::<DefaultHasher>::default().hash_one(workspace);
-        let lines = &self.ready()?.lines;
-        let line = usize::try_from(hash % LINES as u64).unwrap_or_default();
-        timeout(LINE_PATIENCE, lines[line].clone().acquire_owned())
+        let line = self.ready()?.lines[Self::line_of(workspace)].clone();
+        timeout(LINE_PATIENCE, line.acquire_owned())
             .await
             .ok()
             .and_then(Result::ok)

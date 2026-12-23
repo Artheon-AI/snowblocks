@@ -151,7 +151,12 @@ async fn a_swallowed_error_is_no_success() {
 #[ignore = "needs PostgreSQL: just test-database"]
 async fn a_frozen_write_lets_the_next_one_through() {
     let db = connect().await;
-    let (stuck, calm) = (Business::start(&db).await, Business::start(&db).await);
+    let (stuck, mut calm) = (Business::start(&db).await, Business::start(&db).await);
+    // Now and then two of them share a line, and then one does wait for the other.
+    let line = |business: &Business| Database::line_of(&business.owner.context.workspace_id);
+    while line(&calm) == line(&stuck) {
+        calm = Business::start(&db).await;
+    }
     let mut frozen = take(&db, &stuck.owner).await.unwrap();
     insert_block(&mut frozen, "frozen").await.unwrap();
     let started = Instant::now();

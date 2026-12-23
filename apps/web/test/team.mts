@@ -420,6 +420,8 @@ function receivedBy(page: Page) {
 
 /** Nothing is wider than the screen, and a phone does not zoom into a field on it. */
 export async function fits(page: Page) {
+  // A new width swaps the phone's parts in the next frame.
+  await page.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => drawn(null))));
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   const small = await page.evaluate(() =>
     window.innerWidth < 640

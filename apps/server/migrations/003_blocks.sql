@@ -1,4 +1,5 @@
--- The blocks of a workspace, how each member arranged them, and the history of both.
+-- The blocks of a workspace, how each member arranged them, and the history of both and of
+-- the name of the workspace.
 --
 -- A workspace counts its changes in `workspaces.sync_position`, and that lets a client go on
 -- from a list it already has:
@@ -12,8 +13,8 @@
 -- Only the turn in src/platform/turn.rs does this, see
 -- docs/adr/0005-database-access-and-writes.md.
 --
--- A later migration that changes blocks or layouts has to do the same: lock the workspace,
--- take positions and write to `changes`. Otherwise no open page ever learns of it.
+-- A later migration that changes blocks, layouts or names has to do the same: lock the
+-- workspace, take positions and write to `changes`. Otherwise no open page ever learns of it.
 
 CREATE TABLE blocks (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -58,18 +59,20 @@ CREATE TABLE changes (
     operation_id text NOT NULL,
     account_id uuid NOT NULL REFERENCES accounts,
     request jsonb NOT NULL,
-    -- One of these: the block as the change left it, the ID of a block that was removed, or
-    -- the membership whose layout it was. What that layout holds is only in `layouts`.
+    -- One of these: the block as the change left it, the ID of a block that was removed, the
+    -- membership whose layout it was, or the new name of the workspace. What that layout
+    -- holds is only in `layouts`.
     block jsonb,
     removed uuid,
     arranged uuid,
+    named text,
     PRIMARY KEY (workspace_id, position),
     UNIQUE (workspace_id, operation_id),
-    CHECK (num_nonnulls(block, removed, arranged) = 1)
+    CHECK (num_nonnulls(block, removed, arranged, named) = 1)
 );
 -- Everyone's layouts take positions, but a reader is told only about their own. These find
 -- the changes for one reader without passing over all the others.
-CREATE INDEX changes_to_blocks ON changes (workspace_id, position) WHERE arranged IS NULL;
+CREATE INDEX changes_for_everyone ON changes (workspace_id, position) WHERE arranged IS NULL;
 CREATE INDEX changes_to_layouts ON changes (arranged, position) WHERE arranged IS NOT NULL;
 
 -- Lists and changes describe a block in the same way.

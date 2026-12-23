@@ -19,6 +19,8 @@ pub(crate) enum Failure {
     OperationReused,
     BlockChanged,
     BlockUnavailable,
+    /// Someone gave the workspace another name meanwhile.
+    NameChanged,
     LayoutChanged,
     HistoryUnavailable,
     Restored,
@@ -77,6 +79,7 @@ impl IntoResponse for Failure {
             | Self::OwnerMustTransfer
             | Self::OperationReused
             | Self::BlockChanged
+            | Self::NameChanged
             | Self::LayoutChanged
             | Self::HistoryUnavailable
             | Self::Restored

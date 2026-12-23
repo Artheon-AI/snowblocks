@@ -59,15 +59,17 @@ for (const file of new Glob("migrations/*.sql").scanSync({ cwd: server })) {
       String.raw`\b(?:insert\s+into|update|delete\s+from|merge\s+into)\s+(?:only\s+)?(?:public\.)?"?${name}\b`,
       "i",
     );
-  const shared = ["blocks", "layouts"].some((name) =>
-    statements.some((statement) => writes(name).test(statement)),
+  const renames =
+    /\bupdate\s+(?:only\s+)?(?:public\.)?"?workspaces\b[^;]*?\bset\b[^;]*?\bname\s*=/i;
+  const shared = [writes("blocks"), writes("layouts"), renames].some((write) =>
+    statements.some((statement) => write.test(statement)),
   );
   const told = [writes("changes"), /\bsync_position\s*=/i].every((write) =>
     statements.some((statement) => write.test(statement)),
   );
   if (shared && !told)
     refuse(
-      "writes blocks or layouts without their history. Lock the workspace, take positions and " +
+      "writes blocks, layouts or names without their history. Lock the workspace, take positions and " +
         "write to changes as well, or no open page learns of it.",
     );
 }

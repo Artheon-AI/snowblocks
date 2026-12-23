@@ -230,6 +230,7 @@ async fn each_kind_of_change_is_recorded_at_the_next_position() {
     for (id, change) in [
         ("removed", Change::Removed(block)),
         ("arranged", Change::Arranged),
+        ("named", Change::Named("Other")),
     ] {
         let (request, seen) = (json!(id), json!([]));
         let operation = Operation {
@@ -245,7 +246,7 @@ async fn each_kind_of_change_is_recorded_at_the_next_position() {
         turn.record(&operation, change).await.unwrap();
     }
     let history = sqlx::query!(
-        "SELECT c.position, c.operation_id, c.removed, c.arranged
+        "SELECT c.position, c.operation_id, c.removed, c.arranged, c.named
         FROM changes c WHERE c.workspace_id = $1 ORDER BY c.position",
         business.workspace
     )
@@ -254,14 +255,18 @@ async fn each_kind_of_change_is_recorded_at_the_next_position() {
     .unwrap();
     let history: Vec<_> = history
         .iter()
-        .map(|c| (c.position, &*c.operation_id, c.removed, c.arranged))
+        .map(|c| {
+            let named = c.named.as_deref();
+            (c.position, &*c.operation_id, c.removed, c.arranged, named)
+        })
         .collect();
     assert_eq!(
         history,
         [
-            (1, "added", None, None),
-            (2, "removed", Some(block), None),
-            (3, "arranged", None, Some(owner.membership)),
+            (1, "added", None, None, None),
+            (2, "removed", Some(block), None, None),
+            (3, "arranged", None, Some(owner.membership), None),
+            (4, "named", None, None, Some("Other")),
         ]
     );
 }

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT b.id AS \"block?\", b.version AS \"version?\",\n                mark_at(w.id, b.version) AS \"mark?\", l.version AS \"layout?\",\n                mark_at(w.id, l.version) AS \"layout_mark?\"\n            FROM workspaces w\n            LEFT JOIN LATERAL (SELECT * FROM blocks o WHERE o.workspace_id = w.id\n                ORDER BY o.added_at LIMIT 1) b ON true\n            LEFT JOIN layouts l ON l.membership_id = $2\n            WHERE w.id = $1",
+  "query": "SELECT b.id AS \"block?\", b.version AS \"version?\",\n                mark_at(w.id, b.version) AS \"mark?\", l.version AS \"layout?\",\n                mark_at(w.id, l.version) AS \"layout_mark?\", w.named_at AS \"named_at!\",\n                mark_at(w.id, w.named_at) AS \"name_mark?\"\n            FROM workspaces w\n            LEFT JOIN LATERAL (SELECT * FROM blocks o WHERE o.workspace_id = w.id\n                ORDER BY o.added_at LIMIT 1) b ON true\n            LEFT JOIN layouts l ON l.membership_id = $2\n            WHERE w.id = $1",
   "describe": {
     "columns": [
       {
@@ -47,6 +47,23 @@
         "name": "layout_mark?",
         "type_info": "Text",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "named_at!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "workspaces",
+            "name": "named_at"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "name_mark?",
+        "type_info": "Text",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -60,8 +77,10 @@
       true,
       null,
       true,
+      null,
+      false,
       null
     ]
   },
-  "hash": "a5578d21b9a42926fd4ed08d85c9bcab5840b8bc18ff84c91015f1203a065787"
+  "hash": "9e70a03ecfcaad24df9d077984b450d803482c50ae04cd4c2a5a4933d425689d"
 }

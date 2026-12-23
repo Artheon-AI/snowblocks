@@ -12,8 +12,10 @@ use super::invitations::{
     JoinWithInvitation, Joined, PreviewInvitation, ReplaceInvitation, RevokeInvitation, Welcome,
 };
 use super::members::{self, ChangeRole, Member, RemoveMember};
+use super::name::{self, RenameWorkspace};
 use super::ownership::{self, EndWorkspace, TransferOwnership};
 use crate::accounts::{device, issued};
+use crate::blocks::BlockChange;
 use crate::origin::Site;
 use crate::platform::{
     AccountContext, Database, Failure, WorkspaceContext, request, session_token,
@@ -30,6 +32,7 @@ pub(crate) fn routes() -> OpenApiRouter<Database> {
         .routes(routes!(list_workspaces))
         .routes(routes!(create_workspace))
         .routes(routes!(open_workspace))
+        .routes(routes!(rename_workspace))
         .routes(routes!(list_members))
         .routes(routes!(change_member_role))
         .routes(routes!(remove_member))
@@ -97,6 +100,40 @@ async fn open_workspace(
         let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
         let input = WorkspaceContext::at(input, &workspace_id)?;
         directory::open(&database, input, token).await.map(Json)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/workspaces/{workspace_id}/rename",
+    params(("workspace_id" = String, Path)),
+    operation_id = "renameWorkspace",
+    tag = "workspaces",
+    request_body = RenameWorkspace,
+    responses(
+        (status = 200, description = "What this operation did, also when it is repeated.", body = BlockChange),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 403, body = Failure),
+        (status = 409, description = "Someone saved another name, the operation ID already stands for something else, or `seen` is not in this history. Read the blocks again.", body = Failure),
+        (status = 422, description = "Check the name.", body = Failure),
+        (status = 503, description = "The outcome is unknown. Repeat the same operation.", body = Failure)
+    )
+)]
+async fn rename_workspace(
+    axum::extract::Path(workspace_id): axum::extract::Path<String>,
+    State(database): State<Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
+        name::rename(&database, input, token, &workspace_id)
+            .await
+            .map(Json)
     }
     .await;
     ([(header::CACHE_CONTROL, "no-store")], result)

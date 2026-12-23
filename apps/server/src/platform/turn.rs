@@ -98,6 +98,8 @@ pub(crate) enum Change<'a> {
     Removed(Uuid),
     /// The member who took the turn arranged their own rail. Nobody else is told.
     Arranged,
+    /// The new name of the workspace.
+    Named(&'a str),
 }
 
 /// Where a change is in the history of its workspace.
@@ -252,16 +254,18 @@ impl Turn {
         operation: &Operation<'_>,
         change: Change<'_>,
     ) -> Result<Recorded, Failure> {
-        let (block, removed, arranged) = match change {
-            Change::Block(block) => (Some(block), None, None),
-            Change::Removed(id) => (None, Some(id), None),
-            Change::Arranged => (None, None, Some(self.membership)),
-        };
+        let (mut block, mut removed, mut arranged, mut named) = (None, None, None, None);
+        match change {
+            Change::Block(record) => block = Some(record),
+            Change::Removed(id) => removed = Some(id),
+            Change::Arranged => arranged = Some(self.membership),
+            Change::Named(name) => named = Some(name),
+        }
         let mark = sqlx::query_scalar!(
             "WITH counted AS (UPDATE workspaces SET sync_position = $2 WHERE id = $1)
             INSERT INTO changes (workspace_id, position, operation_id, account_id, request,
-                block, removed, arranged)
-            VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING mark",
+                block, removed, arranged, named)
+            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING mark",
             self.workspace,
             self.next,
             operation.id,
@@ -270,6 +274,7 @@ impl Turn {
             block,
             removed,
             arranged,
+            named,
         )
         .fetch_one(self.write.db())
         .await?;

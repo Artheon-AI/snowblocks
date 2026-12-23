@@ -9,7 +9,7 @@ use uuid::Uuid;
 use super::records::{Block, BlockChange, Effect, Glyph, Paint, Point, block, few, points};
 use crate::platform::{
     Change, Database, Failure, Operation, Recorded, Role, Taken, Turn, WorkspaceContext, id,
-    valid_name, valid_operation,
+    stored_name, valid_operation,
 };
 
 #[derive(Deserialize, ToSchema)]
@@ -40,12 +40,6 @@ fn destination(value: &str) -> Option<String> {
         .then_some(address)
 }
 
-/// The name as it will be stored.
-fn named(name: &str) -> Result<String, Failure> {
-    let valid = valid_name(name).then(|| name.trim().to_owned());
-    valid.ok_or(Failure::InvalidName)
-}
-
 /// The destination as it will be stored.
 fn located(address: &str) -> Result<String, Failure> {
     destination(address).ok_or(Failure::InvalidDestination)
@@ -57,7 +51,7 @@ pub(crate) async fn add(
     token: &str,
     route: &str,
 ) -> Result<BlockChange, Failure> {
-    let act = named(&input.name).and_then(|name| {
+    let act = stored_name(&input.name).and_then(|name| {
         let destination = located(&input.destination)?;
         Ok(Act::Add {
             name,
@@ -121,7 +115,7 @@ fn given<'de, D: Deserializer<'de>, T: Deserialize<'de>>(value: D) -> Result<Opt
 impl BlockFields {
     /// The fields as they will be stored. There has to be one.
     fn checked(mut self) -> Result<Self, Failure> {
-        self.name = self.name.as_deref().map(named).transpose()?;
+        self.name = self.name.as_deref().map(stored_name).transpose()?;
         self.destination = self.destination.as_deref().map(located).transpose()?;
         match self {
             Self {

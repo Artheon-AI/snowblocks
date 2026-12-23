@@ -9,7 +9,9 @@ CREATE TABLE workspaces (
     first_setup boolean NOT NULL,
     created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
     -- How many changes its history has, see 003_blocks.sql. Only a turn counts on.
-    sync_position bigint NOT NULL DEFAULT 0
+    sync_position bigint NOT NULL DEFAULT 0,
+    -- The position of the change that last renamed it. 0 if it has the name it was made with.
+    named_at bigint NOT NULL DEFAULT 0
 );
 -- Two tabs that finish the setup cannot both make the first workspace.
 CREATE UNIQUE INDEX first_setup_once ON workspaces (first_setup) WHERE first_setup;
@@ -116,12 +118,14 @@ CREATE FUNCTION invitation_state(i invitations) RETURNS text LANGUAGE sql STABLE
 $$;
 
 -- Another value than before tells a reader to look again at their workspaces and, if they are
--- a manager, at the team and its invitations. What an invitation is worth can change with
--- the role of whoever made it, and by itself when it runs out.
+-- a manager, at the team and its invitations. The name of a workspace counts too, so it also
+-- reaches members who have another one open. What an invitation is worth can change with the
+-- role of whoever made it, and by itself when it runs out.
 CREATE FUNCTION people_mark(workspace uuid, reader uuid, reader_role text) RETURNS text
 LANGUAGE sql STABLE AS $$
     SELECT md5(concat_ws('/',
-        (SELECT string_agg(m.id::text || m.role, ',' ORDER BY m.id) FROM memberships m
+        (SELECT string_agg(m.id::text || m.role || w.name, ',' ORDER BY m.id)
+         FROM memberships m JOIN workspaces w ON w.id = m.workspace_id
          WHERE m.account_id = (SELECT r.account_id FROM memberships r WHERE r.id = reader)),
         CASE WHEN reader_role IN ('owner', 'admin') THEN concat_ws('/',
             (SELECT string_agg(m.id::text || m.role, ',' ORDER BY m.id) FROM memberships m

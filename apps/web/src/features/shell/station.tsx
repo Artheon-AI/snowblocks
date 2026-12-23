@@ -157,7 +157,8 @@ export default function Station({
   const menu = useRef<HTMLButtonElement>(null);
   const pick: typeof nav.go = (place, separate) => {
     setVisible(false);
-    nav.go(place, separate);
+    // The menu of a phone opens everything in the same tab.
+    nav.go(place, separate && !(visible && windowName === "menu"));
   };
   function search() {
     openedBy(document.activeElement);

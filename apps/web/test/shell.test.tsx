@@ -383,9 +383,23 @@ it("has everything in one menu on a phone, with Help and the account below the b
   await user.keyboard("{Escape}");
   await user.keyboard("{Control>}");
   await user.click(block);
-  await user.keyboard("{/Control}");
   await closed();
   // The page is named at the top, once, and has no list of its own.
+  await title("App 3");
+  await user.keyboard("{/Control}");
+  let other = await menu(user);
+  await user.keyboard("{Control>}");
+  await user.click(other.getByRole("button", { name: "Get started" }));
+  await user.keyboard("{/Control}");
+  await title("Get started");
+  expect(screen.queryByRole("button", { name: "Open tabs" })).toBeNull();
+  other = await menu(user);
+  await user.click(other.getByRole("button", { name: "Help" }));
+  await user.keyboard("{Control>}");
+  await user.click(other.getByRole("button", { name: "Keyboard shortcuts" }));
+  await user.keyboard("{/Control}");
+  expect(screen.queryByRole("button", { name: "Open tabs" })).toBeNull();
+  await user.click((await menu(user)).getByRole("button", { name: /^App 3, opens/ }));
   await title("App 3");
   expect(screen.queryByRole("button", { name: /Switch workspace/ })).toBeNull();
   expect(screen.queryByRole("button", { name: "Open tabs" })).toBeNull();

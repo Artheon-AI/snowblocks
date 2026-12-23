@@ -13,7 +13,7 @@ export const places = {
   help: {
     title: "Getting around",
     icon: BookOpen,
-    description: "Help with the main words, and what you can do here.",
+    description: "Blocks, search, and switching between workspaces.",
   },
   shortcuts: {
     title: "Keyboard shortcuts",

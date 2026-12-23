@@ -195,7 +195,7 @@ export function ChangeEmail(
     <Question
       {...{ ...props, problem }}
       title="Change your email address"
-      text="From then on you sign in with the new one."
+      text="From then on you sign in with the new one or your username."
       doing="Changing…"
       shown={["wrong_password", "invalid_email", "email_taken"]}
       onSubmit={(event) => void submit(event)}

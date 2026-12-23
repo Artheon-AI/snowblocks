@@ -60,7 +60,7 @@ export function Whose({ username }: { username: string }) {
 export const emailHelp = "Enter a whole address, such as name@example.com.";
 export const passwordHint = "At least 15 characters.";
 export const passwordHelp =
-  "Use 15 to 256 characters, and nothing easy to guess, like a common password or your username.";
+  "Use 15 to 256 characters, and nothing easy to guess, like a common password, your username or your email address.";
 /** Why the instance did not get to it. Nothing happened then. */
 export const heldUp: Partial<Record<string, string>> = {
   rate_limited: "Too many attempts. Wait a minute and try again.",

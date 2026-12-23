@@ -124,7 +124,7 @@ function List({
     <div className="surface-card rounded-xl px-4">
       {/* Gone once this link is: used, cancelled, replaced or over. */}
       {made && latest(made.account)?.link_id === made.id && (
-        <div className="border-b border-hair">
+        <div className="border-b border-hair py-3">
           <CopyLink
             key={made.link}
             link={made.link}

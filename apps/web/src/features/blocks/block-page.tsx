@@ -97,11 +97,12 @@ export function BlockPage({
         <span className="truncate">Open {block.name}</span>
         <OpensOutside />
       </OutsideLink>
-      {/* Both take the same room, so that nothing moves when the address is saved. */}
-      <div id={help} className="grid text-xs text-pretty text-text-2 *:col-start-1 *:row-start-1">
-        <p className={cn(block.unsavedAddress && "invisible")}>
-          Opens {desktop ? "in your browser" : "in a new tab"}.
-        </p>
+      {/* The button has a sign for where it opens. The other sentence keeps its room, so that
+          nothing moves when the address is saved. */}
+      <div id={help} className="text-xs text-pretty text-text-2">
+        {!block.unsavedAddress && (
+          <p className="sr-only">Opens {desktop ? "in your browser" : "in a new tab"}.</p>
+        )}
         <p className={cn(!block.unsavedAddress && "invisible")}>
           You can open it once the new address is saved.
         </p>

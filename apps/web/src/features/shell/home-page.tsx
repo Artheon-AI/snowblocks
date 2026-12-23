@@ -1,17 +1,11 @@
 import { Search } from "lucide-react";
-import type { components } from "@snowblocks/api-client";
-import { useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { modifier } from "@/lib/keys";
-import { withArticle } from "@/lib/roles";
 import { placeLook } from "./place-look";
 import { blockIn } from "@/lib/place";
 import type { Navigation } from "@/features/tabs/use-navigation";
 import { hostOf, progressNames } from "@/features/blocks/catalog";
 import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
-import { places, type helpPages } from "./places";
-
-type Role = components["schemas"]["Role"];
 
 export function HomePage({
   username,
@@ -145,145 +139,5 @@ function Recent({
         </div>
       )}
     </section>
-  );
-}
-/** What each role is there for, in the words of the settings. */
-const abilities: Record<Role, string> = {
-  owner:
-    "You and the Admins add blocks and invite people. Only you can appoint Admins, hand the workspace over or delete it.",
-  admin: "You can add blocks for everyone and invite Editors and Viewers.",
-  editor: "You can open every block and arrange your own rail. The Owner and Admins add blocks.",
-  viewer: "You can open every block and arrange your own rail. The Owner and Admins add blocks.",
-};
-export function HelpPage({
-  shortcuts,
-  workspace: { name, role },
-}: {
-  shortcuts: boolean;
-  workspace: components["schemas"]["Workspace"];
-}) {
-  return (
-    <article className="page-scroll mx-auto w-full max-w-2xl overflow-y-auto px-5 py-8 sm:px-10">
-      <h2 className="type-title mb-5 text-xl">
-        {shortcuts ? "Keyboard shortcuts" : "Getting around"}
-      </h2>
-      {shortcuts ? (
-        <dl className="divide-y divide-hair">
-          {[
-            ["Search", "Ctrl / ⌘ K"],
-            ["Settings", "Ctrl / ⌘ ,"],
-            ["Home", "G then H"],
-            ["Back / Forward", "Ctrl / ⌘ [ or ]"],
-            ["Switch tabs", "← or → on a tab"],
-            ["Close tab", "Delete on a tab"],
-            ["Arrange a block or folder", "Shift F10 on it"],
-            ["Resize page list", "← or → on its edge"],
-            ["Dismiss a window", "Esc"],
-          ].map(([label, keys]) => (
-            <div key={label} className="flex items-center justify-between gap-4 py-3">
-              <dt>{label}</dt>
-              <dd className="text-right font-mono text-xs text-text-2">{keys}</dd>
-            </div>
-          ))}
-        </dl>
-      ) : (
-        <div className="flex flex-col gap-5 text-base text-text-2">
-          <p className="text-foreground wrap-anywhere">
-            You are {role === "owner" ? "the Owner of" : `${withArticle(role)} in`} {name}.{" "}
-            {abilities[role]}
-          </p>
-          <p>
-            Choose the workspace name to switch workspaces. Each workspace remembers your tabs and
-            theme on this device.
-          </p>
-          <p>
-            Search by name to open a block or a page, find a setting or switch workspaces. Home
-            keeps the places you opened last on this device. On a phone, open navigation at the top
-            left to see Home, your blocks and your account.
-          </p>
-          <p>
-            Choose a block to see where it leads, then open it in your browser. The Owner and Admins
-            add, edit and remove blocks for everyone.
-          </p>
-          <p>
-            Arrange your blocks as you like. Drag one to another place, or onto another block to
-            make a folder. Move on a block’s page does the same without dragging. Your rail is the
-            same on all your devices, and nobody else sees it.
-          </p>
-          <p>
-            Open Settings to review active sessions and sign out a device. The Owner and Admins
-            manage members under Workspace.
-          </p>
-        </div>
-      )}
-    </article>
-  );
-}
-export function PageList({
-  nav,
-  pick,
-  pages,
-}: {
-  nav: Navigation;
-  pick: Navigation["go"];
-  pages: ReturnType<typeof helpPages>;
-}) {
-  return (
-    <nav aria-label="Help pages" className="min-w-0 flex-1 overflow-y-auto bg-panel">
-      <h2 className="flex h-12 items-center border-b border-hair px-4 text-base font-semibold">
-        Help
-      </h2>
-      <div className="flex flex-col gap-0.5 p-2">
-        {pages.map((place) => {
-          const { title, icon: Icon } = places[place];
-          return (
-            <button
-              key={place}
-              type="button"
-              aria-current={nav.tab.place === place ? "page" : undefined}
-              onClick={(event) => pick(place, event.metaKey || event.ctrlKey)}
-              className="flex h-11 w-full items-center gap-2 rounded-lg px-2 text-left text-text-2 hover:bg-(--wash-hover) aria-[current=page]:bg-(--wash-on) aria-[current=page]:font-medium aria-[current=page]:text-foreground sm:h-(--row-h)"
-            >
-              <Icon aria-hidden className="size-4 shrink-0" />
-              <span className="truncate">{title}</span>
-            </button>
-          );
-        })}
-      </div>
-    </nav>
-  );
-}
-export function ResizeHandle({ nav }: { nav: Navigation }) {
-  const start = useRef<{ x: number; width: number } | null>(null);
-  return (
-    <div className="relative w-0">
-      <div
-        role="separator"
-        aria-orientation="vertical"
-        aria-label="Resize the page list"
-        aria-valuemin={192}
-        aria-valuemax={360}
-        aria-valuenow={nav.width}
-        tabIndex={0}
-        className="absolute inset-y-2 -left-1 z-10 w-2 touch-none cursor-ew-resize after:absolute after:inset-y-0 after:left-[3px] after:w-0.5 after:rounded-full hover:after:bg-hair-3 focus-visible:after:bg-ring"
-        onPointerDown={(event) => {
-          event.currentTarget.setPointerCapture(event.pointerId);
-          start.current = { x: event.clientX, width: nav.width };
-        }}
-        onPointerMove={(event) => {
-          if (start.current) nav.resize(start.current.width + event.clientX - start.current.x);
-        }}
-        onLostPointerCapture={() => {
-          start.current = null;
-        }}
-        onDoubleClick={() => nav.resize(240)}
-        onKeyDown={(event) => {
-          if (event.key === "ArrowLeft") nav.resize(nav.width - 10);
-          if (event.key === "ArrowRight") nav.resize(nav.width + 10);
-          if (event.key === "Home") nav.resize(192);
-          if (event.key === "End") nav.resize(360);
-        }}
-      />
-    </div>
   );
 }

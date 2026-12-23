@@ -13,12 +13,10 @@ import {
   RotateCcw,
   Settings,
   Sun,
-  X,
 } from "lucide-react";
 import { useInstanceHost } from "@/lib/desktop";
 import { cn } from "@/lib/utils";
 import { menuItem, menuSurface } from "@/components/menu";
-import { placeLook } from "@/features/shell/place-look";
 import type { Arrange } from "./arrange";
 import type { Navigation } from "@/features/tabs/use-navigation";
 import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
@@ -187,49 +185,6 @@ export function Rail({
           </Menu.Portal>
         </Menu.Root>
       </div>
-    </nav>
-  );
-}
-export function PhoneTabs({
-  nav,
-  blocks,
-  close,
-}: {
-  nav: Navigation;
-  blocks: WorkspaceBlocks["blocks"];
-  close: () => void;
-}) {
-  return (
-    <nav aria-label="Open tabs" className="flex-1 overflow-y-auto bg-panel p-2">
-      {nav.tabs.map((tab) => {
-        const { title, icon } = placeLook(tab.place, blocks);
-        return (
-          <div key={tab.id} className="flex items-center">
-            <button
-              type="button"
-              aria-current={tab.id === nav.active}
-              className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-lg px-2 aria-current:bg-(--wash-on) [&>svg]:size-4 [&>svg]:shrink-0"
-              onClick={() => {
-                nav.activate(tab.id);
-                close();
-              }}
-            >
-              {icon}
-              <span className="truncate">{title}</span>
-            </button>
-            {nav.tabs.length > 1 && (
-              <button
-                type="button"
-                className={tile}
-                aria-label={"Close " + title}
-                onClick={() => nav.close(tab.id)}
-              >
-                <X />
-              </button>
-            )}
-          </div>
-        );
-      })}
     </nav>
   );
 }

@@ -27,20 +27,14 @@ import { managesTeam } from "@/lib/roles";
 import type { Block } from "@/sync/types";
 
 import { AddBlock } from "@/features/blocks/add-block";
-import {
-  arrangeWith,
-  FolderSettings,
-  ResetRail,
-  whereabouts,
-  type Arrange,
-} from "@/features/rail/arrange";
+import { arrangeWith, whereabouts, type Arrange } from "@/features/rail/arrange";
 import { OwnerNotice } from "./owner-notice";
 import { foldersIn } from "@/sync/layout";
 import type { Reopened } from "@/sync/reopen";
 import { EditBlock } from "@/features/blocks/edit-block";
 import { RemoveBlock } from "@/features/blocks/remove-block";
-import { InviteWindow, SearchWindow, SettingsWindow, type Scope } from "./search-window";
-import { Rail, PhoneTabs } from "@/features/rail/rail";
+import { SearchWindow } from "./search-window";
+import { Rail } from "@/features/rail/rail";
 import { TitleBar } from "./title-bar";
 import { UnsavedEdits } from "@/features/blocks/unsaved-edits";
 import { inForm } from "@/sync/edits";
@@ -48,9 +42,17 @@ import type { Edit } from "@/sync/work";
 import { useNavigation } from "@/features/tabs/use-navigation";
 import { BlockPage } from "@/features/blocks/block-page";
 import { useBlocks } from "@/features/blocks/use-blocks";
+import { FolderSettings } from "@/features/rail/folder-settings";
+import { ResetRail } from "@/features/rail/reset-rail";
 import { helpPages } from "./places";
+import { useShortcuts } from "./use-shortcuts";
 import { StartPage, StartTile } from "./start";
-import { HomePage, HelpPage, PageList, ResizeHandle } from "./home-page";
+import { HomePage } from "./home-page";
+import { HelpPage } from "./help-page";
+import { InviteWindow } from "./invite-window";
+import { PageList, ResizeHandle } from "./page-list";
+import { PhoneTabs } from "./phone-tabs";
+import { SettingsWindow, type Scope } from "./settings-window";
 
 type Props = Parameters<typeof WorkspaceSwitcher>[0] & {
   client: SnowblocksApiClient;
@@ -252,37 +254,15 @@ export default function Station({
     start: manages && (offered || starting) && <StartTile {...{ people, list, nav, pick }} />,
   };
   useTheme("workspace", nav.theme);
-  useEffect(() => {
-    let prefix = 0;
-    function keydown(event: KeyboardEvent) {
-      if (
-        visible ||
-        event.defaultPrevented ||
-        event.isComposing ||
-        document.querySelector('[role="menu"], [role="alertdialog"]') ||
-        event.target instanceof HTMLInputElement
-      )
-        return;
-      const key = event.key.toLowerCase();
-      if (event.ctrlKey || event.metaKey) {
-        if (key === "k") search();
-        else if (key === ",") settings();
-        else if (key === "[" || key === "]") nav.step(key === "[" ? "back" : "forward");
-        else return;
-        event.preventDefault();
-      } else if (key === "h" && Date.now() - prefix < 1000) pick("home");
-      prefix = key === "g" ? Date.now() : 0;
-    }
-    const desktop = matchMedia("(min-width:40rem)");
-    function resize() {
-      if (desktop.matches && windowName === "drawer") close();
-    }
-    desktop.addEventListener("change", resize);
-    window.addEventListener("keydown", keydown);
-    return () => {
-      desktop.removeEventListener("change", resize);
-      window.removeEventListener("keydown", keydown);
-    };
+  useShortcuts({
+    off: visible,
+    search,
+    settings: () => settings(),
+    step: nav.step,
+    home: () => pick("home"),
+    widened: () => {
+      if (windowName === "drawer") close();
+    },
   });
   const stale = unchecked || (list.failed && !!list.blocks);
   return (

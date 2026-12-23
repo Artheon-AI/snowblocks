@@ -1,0 +1,73 @@
+import { useRef } from "react";
+
+import type { Navigation } from "@/features/tabs/use-navigation";
+import { places, type helpPages } from "./places";
+
+export function PageList({
+  nav,
+  pick,
+  pages,
+}: {
+  nav: Navigation;
+  pick: Navigation["go"];
+  pages: ReturnType<typeof helpPages>;
+}) {
+  return (
+    <nav aria-label="Help pages" className="min-w-0 flex-1 overflow-y-auto bg-panel">
+      <h2 className="flex h-12 items-center border-b border-hair px-4 text-base font-semibold">
+        Help
+      </h2>
+      <div className="flex flex-col gap-0.5 p-2">
+        {pages.map((place) => {
+          const { title, icon: Icon } = places[place];
+          return (
+            <button
+              key={place}
+              type="button"
+              aria-current={nav.tab.place === place ? "page" : undefined}
+              onClick={(event) => pick(place, event.metaKey || event.ctrlKey)}
+              className="flex h-11 w-full items-center gap-2 rounded-lg px-2 text-left text-text-2 hover:bg-(--wash-hover) aria-[current=page]:bg-(--wash-on) aria-[current=page]:font-medium aria-[current=page]:text-foreground sm:h-(--row-h)"
+            >
+              <Icon aria-hidden className="size-4 shrink-0" />
+              <span className="truncate">{title}</span>
+            </button>
+          );
+        })}
+      </div>
+    </nav>
+  );
+}
+export function ResizeHandle({ nav }: { nav: Navigation }) {
+  const start = useRef<{ x: number; width: number } | null>(null);
+  return (
+    <div className="relative w-0">
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize the page list"
+        aria-valuemin={192}
+        aria-valuemax={360}
+        aria-valuenow={nav.width}
+        tabIndex={0}
+        className="absolute inset-y-2 -left-1 z-10 w-2 touch-none cursor-ew-resize after:absolute after:inset-y-0 after:left-[3px] after:w-0.5 after:rounded-full hover:after:bg-hair-3 focus-visible:after:bg-ring"
+        onPointerDown={(event) => {
+          event.currentTarget.setPointerCapture(event.pointerId);
+          start.current = { x: event.clientX, width: nav.width };
+        }}
+        onPointerMove={(event) => {
+          if (start.current) nav.resize(start.current.width + event.clientX - start.current.x);
+        }}
+        onLostPointerCapture={() => {
+          start.current = null;
+        }}
+        onDoubleClick={() => nav.resize(240)}
+        onKeyDown={(event) => {
+          if (event.key === "ArrowLeft") nav.resize(nav.width - 10);
+          if (event.key === "ArrowRight") nav.resize(nav.width + 10);
+          if (event.key === "Home") nav.resize(192);
+          if (event.key === "End") nav.resize(360);
+        }}
+      />
+    </div>
+  );
+}

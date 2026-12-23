@@ -4,7 +4,6 @@ import type { Problem } from "@/lib/api";
 import { day } from "@/lib/dates";
 
 type Role = components["schemas"]["Role"];
-
 type Invitation = components["schemas"]["Invitation"];
 /**
  * One link someone asked for. Until its outcome is known, trying again repeats it with

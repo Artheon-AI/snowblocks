@@ -94,9 +94,9 @@ unset SNOWBLOCKS_DATABASE_SOCKET
 
 ## What needs no reset
 
-**The history of blocks and rails.** Each committed change to them has a random mark, and every client names the marks it relies on with each request. After a restore the instance finds that it does not have them, even when its positions have long passed those the client knows. It then sends a new list, and refuses any change made from what is gone. Nothing depends on anyone remembering a step here. See [003_blocks.sql](../apps/server/migrations/003_blocks.sql).
+**The history of blocks, rails and workspace names.** Each committed change to them has a random mark, and every client names the marks it relies on with each request. After a restore the instance finds that it does not have them, even when its positions have long passed those the client knows. It then sends a new list, and refuses any change made from what is gone. Nothing depends on anyone remembering a step here. See [003_blocks.sql](../apps/server/migrations/003_blocks.sql).
 
-Workspaces, memberships, roles and accounts have no such marks. A page reads them again when it hears of the restore, and shows whatever the copy says. Nobody is told what changed, so step 4 is yours to do.
+Memberships, roles and accounts have no such marks, and neither has a workspace that was created or deleted. A page reads them again when it hears of the restore, and shows whatever the copy says. Nobody is told what changed, so step 4 is yours to do.
 
 Never copy single rows of `changes` between databases, write marks yourself or change `workspaces.sync_position`. A mark promises that everything before it is there too.
 

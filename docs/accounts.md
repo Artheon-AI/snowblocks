@@ -82,7 +82,7 @@ These are counted in the database, so a restart forgets none of them.
 | Signing in to one account | 6 failed attempts in a minute, whoever makes them and whichever name they use |
 | Entering the current password when signed in | 6 failed attempts in a minute for that person |
 | Asking for email addresses that others have, when signed in | 6 in a minute, 20 in a day for that person |
-| Setting a password with one link that works | 6 failed attempts in a minute |
+| Setting a password with one link that works | 6 at the same moment |
 | Signing up with one invitation | 6 failed attempts in a minute, 20 in a day. A new invitation works at once |
 | Links that are not real | 30 in a minute for the whole instance |
 

@@ -6,8 +6,9 @@ import { modifier } from "@/lib/keys";
 import { withArticle } from "@/lib/roles";
 import { placeLook } from "./place-look";
 import { blockIn } from "@/lib/place";
-import { hostOf, progressNames, type WorkspaceBlocks } from "@/features/blocks/blocks";
 import type { Navigation } from "@/features/tabs/use-navigation";
+import { hostOf, progressNames } from "@/features/blocks/catalog";
+import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
 import { places, type helpPages } from "./places";
 
 type Role = components["schemas"]["Role"];

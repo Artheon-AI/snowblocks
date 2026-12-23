@@ -3,8 +3,8 @@ import type { ReactNode } from "react";
 
 import { Choices, field, option } from "@/components/form-window";
 import type { Details, Problem } from "@/sync/types";
-
-import { BlockMark, glyphs, paints, type Glyph, type Paint } from "./blocks";
+import { BlockMark } from "./block-mark";
+import { glyphs, paints, type Glyph, type Paint } from "./catalog";
 
 /**
  * People type "crm.example". Anything that names a scheme goes to the server as

@@ -20,8 +20,8 @@ import { cn } from "@/lib/utils";
 import { menuItem, menuSurface } from "@/components/menu";
 import { placeLook } from "@/features/shell/place-look";
 import type { Arrange } from "./arrange";
-import type { WorkspaceBlocks } from "@/features/blocks/blocks";
 import type { Navigation } from "@/features/tabs/use-navigation";
+import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
 import { currentTile, RailBlocks, tile } from "./rail-blocks";
 
 const darkSystem = matchMedia("(prefers-color-scheme: dark)");

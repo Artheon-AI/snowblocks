@@ -2,10 +2,10 @@ import type { components } from "@snowblocks/api-client";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
-import type { WorkspaceBlocks } from "@/features/blocks/blocks";
 import { read, subscribe, write } from "@/lib/browser-store";
 import { blockIn, isPlace, type Place } from "@/lib/place";
 import type { Theme } from "@/lib/theme";
+import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
 import {
   activeTab,
   arrive,

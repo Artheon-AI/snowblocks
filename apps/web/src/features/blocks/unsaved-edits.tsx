@@ -2,9 +2,9 @@ import type { components } from "@snowblocks/api-client";
 
 import { Button } from "@/components/ui/button";
 import { managesTeam } from "@/lib/roles";
-import type { WorkspaceBlocks } from "./blocks";
 import type { Queued } from "@/sync/queue";
 import type { Edit } from "@/sync/work";
+import type { WorkspaceBlocks } from "./use-blocks";
 
 /**
  * Edits that need the person who made them, wherever they are now. An edit that

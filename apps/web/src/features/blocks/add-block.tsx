@@ -6,7 +6,9 @@ import { Alert, FormWindow } from "@/components/form-window";
 import { managesTeam } from "@/lib/roles";
 import type { Details } from "@/sync/types";
 import { address, BlockFields, focusField } from "./block-fields";
-import { paints, useOperation, type Paint, type WorkspaceBlocks } from "./blocks";
+import { paints, type Paint } from "./catalog";
+import type { WorkspaceBlocks } from "./use-blocks";
+import { useOperation } from "./use-operation";
 
 export function AddBlock({
   workspace,

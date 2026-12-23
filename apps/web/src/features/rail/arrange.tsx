@@ -27,7 +27,6 @@ import { Button } from "@/components/ui/button";
 import { Choices, field, FormWindow, option } from "@/components/form-window";
 import { MenuItem, menuItem, MenuRule, Submenu } from "@/components/menu";
 import type { Block } from "@/sync/types";
-import { paints, type Paint, type WorkspaceBlocks } from "@/features/blocks/blocks";
 import {
   dropped,
   foldersIn,
@@ -42,6 +41,8 @@ import {
   type Move,
 } from "@/sync/layout";
 import type { Navigation } from "@/features/tabs/use-navigation";
+import { paints, type Paint } from "@/features/blocks/catalog";
+import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
 
 export const countOf = ({ blocks: { length } }: Folder) =>
   `${String(length)} ${length === 1 ? "block" : "blocks"}`;

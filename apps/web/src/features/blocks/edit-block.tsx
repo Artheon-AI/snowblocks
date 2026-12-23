@@ -15,7 +15,9 @@ import { managesTeam } from "@/lib/roles";
 import type { Block, Details, Field, Seen } from "@/sync/types";
 import { inForm, inFront, isNews } from "@/sync/edits";
 import { address, BlockFields, focusField } from "./block-fields";
-import { BlockMark, glyphs, paints, type WorkspaceBlocks } from "./blocks";
+import { BlockMark } from "./block-mark";
+import { glyphs, paints } from "./catalog";
+import type { WorkspaceBlocks } from "./use-blocks";
 
 const labels: Record<Field, string> = {
   name: "name",

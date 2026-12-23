@@ -3,8 +3,8 @@
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use super::records::{Block, BlockChange, Effect, Layout, Point, block, few, points};
 use crate::platform::{Failure, Instance, Role, WorkspaceContext, digest};
-use crate::records::{Block, BlockChange, Effect, Layout, Point, block, few, points};
 
 /// The most changes a client reads one by one. One that is further behind reads a new
 /// list, which is smaller by then. Each is at most a name and an address, and a layout

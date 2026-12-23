@@ -1,11 +1,12 @@
 //! Change a password or an address and reset a forgotten password. `docs/adr/0004-accounts-and-sign-in.md` says
 //! why, and `migrations/023_links_by_hand.sql` and `024_either_name.sql` do what has to happen together.
-use crate::credentials::{valid_email, valid_password};
-use crate::hashing::KNOWN;
-use crate::limits::{self, ADDRESSES_OF_A_PERSON, PASSWORDS_OF_A_PERSON, PASSWORDS_WITH_A_LINK};
-use crate::platform::{AccountContext, Database, Failure, Instance, digest, is_secret};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
+
+use super::credentials::{valid_email, valid_password};
+use super::hashing::KNOWN;
+use super::limits::{self, ADDRESSES_OF_A_PERSON, PASSWORDS_OF_A_PERSON, PASSWORDS_WITH_A_LINK};
+use crate::platform::{AccountContext, Database, Failure, Instance, digest, is_secret};
 
 /// Someone who is signed in, and the password their session was checked against.
 struct Person {
@@ -274,7 +275,7 @@ pub(crate) async fn reset(
     instance: Instance,
     input: ResetPassword,
 ) -> Result<(), Failure> {
-    // Avoid password work until there is a link that works, as in `accounts::claim`.
+    // Avoid password work until there is a link that works, as in `setup::claim`.
     let found = find(&instance, &input.instance_id, &input.secret).await?;
     if !is_secret(&input.form) {
         return Err(Failure::InvalidRequest);

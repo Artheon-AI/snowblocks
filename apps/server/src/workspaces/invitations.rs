@@ -12,17 +12,17 @@
 //!   helps an honest holder and tells a guesser nothing. A link that was sent to the wrong
 //!   person stops naming the workspace when it is revoked.
 //! - Anything else, or a link of another instance: that there is no such invitation.
-use crate::credentials::{valid_email, valid_password, valid_username};
-use crate::hashing::KNOWN;
-use crate::limits::{self, NAMES_FOR_AN_INVITATION};
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+
+use super::directory::Workspace;
+use crate::accounts::{
+    self, KNOWN, NAMES_FOR_AN_INVITATION, valid_email, valid_password, valid_username,
+};
 use crate::platform::{
     AccountContext, Database, Failure, Instance, Role, WorkspaceContext, digest, is_secret,
     secret as draw, valid_operation,
 };
-use crate::sessions::{self};
-use crate::workspaces::Workspace;
-use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
 
 /// The most invitations of one workspace that can be open at once. More than a small
 /// business needs, and few enough to look through.
@@ -334,7 +334,7 @@ fn refusal(state: &str) -> Failure {
 
 /// Count a secret that belongs to nothing, and say how that ends.
 async fn unknown(instance: &Instance) -> Failure {
-    limits::guessed(instance, Failure::InvitationUnknown).await
+    accounts::guessed(instance, Failure::InvitationUnknown).await
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -486,7 +486,7 @@ pub(crate) async fn join(
     device: &str,
 ) -> Result<Welcome, Failure> {
     let secret = digest(&input.secret);
-    // Avoid password work until there is an invitation, as in `accounts::claim`.
+    // Avoid password work until there is an invitation, as in `setup::claim`.
     if input.instance_id != instance.id || !is_secret(&input.secret) {
         return Err(unknown(&instance).await);
     }
@@ -522,7 +522,7 @@ pub(crate) async fn join(
         return Err(Failure::InvalidPassword);
     }
     let place = KNOWN.enter()?;
-    let attempt = limits::reserve(&instance, NAMES_FOR_AN_INVITATION, row.get(0)).await?;
+    let attempt = accounts::reserve(&instance, NAMES_FOR_AN_INVITATION, row.get(0)).await?;
     // Someone else can use the connection while this one works on the password.
     drop(instance);
     let password_hash = match place.hash(input.password.clone()).await {
@@ -597,7 +597,7 @@ async fn repeated(
         .filter(|row| row.get(3))
         .ok_or(Failure::InvitationUsed)?;
     let place = KNOWN.enter()?;
-    let attempt = limits::reserve(&instance, NAMES_FOR_AN_INVITATION, account.get(0)).await?;
+    let attempt = accounts::reserve(&instance, NAMES_FOR_AN_INVITATION, account.get(0)).await?;
     drop(instance);
     let hash: String = account.get(2);
     let checked = place.matches(Some(hash.clone()), input.password).await;
@@ -605,7 +605,7 @@ async fn repeated(
     let instance = attempt
         .settle(database, checked, Failure::InvitationUsed)
         .await?;
-    let token = sessions::begin(&instance, account.get(1), &hash, current, device).await?;
+    let token = accounts::begin(&instance, account.get(1), &hash, current, device).await?;
     welcome(instance, &input.username, input.secret, token).await
 }
 

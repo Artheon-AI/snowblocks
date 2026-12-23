@@ -1,9 +1,10 @@
 //! Lets a native client get its own session after a signed-in person approves
 //! it in their browser. The browser only ever sees a short-lived code bound to
 //! the client's secret verifier.
-use crate::platform::{AccountContext, Failure, Instance, digest, secret};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
+
+use crate::platform::{AccountContext, Failure, Instance, digest, secret};
 
 /// Where this instance asks a signed-in person to approve a native client.
 #[derive(Serialize, ToSchema)]

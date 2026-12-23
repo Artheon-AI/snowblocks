@@ -1,10 +1,11 @@
 //! The external apps saved in one workspace: add one, edit it or remove it.
-use crate::platform::{Failure, Instance, WorkspaceContext, digest, valid_name, valid_operation};
-use crate::records::{BlockChange, Effect, Glyph, Paint, Point, block, few, points};
 use serde::{Deserialize, Deserializer};
 use serde_json::{Value, json};
 use url::Url;
 use utoipa::ToSchema;
+
+use super::records::{BlockChange, Effect, Glyph, Paint, Point, block, few, points};
+use crate::platform::{Failure, Instance, WorkspaceContext, digest, valid_name, valid_operation};
 
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]

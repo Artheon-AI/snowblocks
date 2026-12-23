@@ -2,14 +2,15 @@
 //! explains what is kept, and why nobody else hears of it.
 use std::collections::{BTreeMap, HashSet};
 
-use crate::platform::{Failure, Instance, WorkspaceContext, digest, valid_name, valid_operation};
-use crate::records::{BlockChange, Effect, Layout, LayoutEntry, Point, few, points};
 use serde::Deserialize;
 use serde_json::json;
 use utoipa::ToSchema;
 
+use super::records::{BlockChange, Effect, Layout, LayoutEntry, Point, few, points};
+use crate::platform::{Failure, Instance, WorkspaceContext, digest, valid_name, valid_operation};
+
 /// More than anyone arranges by hand. They keep one member's layout small enough
-/// to save and send as a whole, and fit the size of a request, see `lib.rs`.
+/// to save and send as a whole, and fit the size of a request, see `http.rs`.
 const MOST_FOLDERS: usize = 100;
 const MOST_BLOCKS: usize = 1000;
 

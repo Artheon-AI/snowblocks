@@ -1,9 +1,11 @@
-use serde::{Deserialize, Serialize};
 use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::hashing::STRANGERS;
-use crate::limits::{self, PASSWORDS_FOR_A_NAME, PASSWORDS_FOR_AN_ACCOUNT};
+use super::credentials::possible_name;
+use super::hashing::STRANGERS;
+use super::limits::{self, PASSWORDS_FOR_A_NAME, PASSWORDS_FOR_AN_ACCOUNT};
 use crate::platform::{AccountContext, Database, Failure, Instance, digest, secret};
 use Failure::{InvalidCredentials, Unavailable};
 
@@ -28,7 +30,7 @@ pub(crate) async fn sign_in(
     current: Option<&str>,
     device: &str,
 ) -> Result<(Instance, String), Failure> {
-    if input.instance_id != instance.id || !crate::credentials::possible_name(&input.username) {
+    if input.instance_id != instance.id || !possible_name(&input.username) {
         return Err(InvalidCredentials);
     }
     // Taken before the attempt is counted, so that only passwords that are checked count.

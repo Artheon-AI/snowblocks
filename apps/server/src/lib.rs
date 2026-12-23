@@ -1,36 +1,10 @@
-#[path = "accounts/setup.rs"]
 mod accounts;
-#[path = "workspaces/http.rs"]
-mod api;
-#[path = "blocks/external.rs"]
 mod blocks;
-#[path = "blocks/changes.rs"]
-mod changes;
-#[path = "accounts/clients.rs"]
-mod clients;
 mod config;
-#[path = "accounts/credentials.rs"]
-mod credentials;
-#[path = "accounts/hashing.rs"]
-mod hashing;
-#[path = "workspaces/invitations.rs"]
-mod invitations;
-#[path = "blocks/layouts.rs"]
-mod layouts;
-#[path = "accounts/limits.rs"]
-mod limits;
-#[path = "workspaces/members.rs"]
-mod members;
+mod health;
 mod origin;
-#[path = "workspaces/ownership.rs"]
-mod ownership;
-#[path = "accounts/passwords.rs"]
-mod passwords;
 mod platform;
-#[path = "blocks/records.rs"]
-mod records;
-#[path = "accounts/sessions.rs"]
-mod sessions;
+mod router;
 mod web;
 mod workspaces;
 
@@ -38,26 +12,17 @@ use std::future::Future;
 use std::io::ErrorKind;
 use std::net::SocketAddr;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use axum::Router;
-use axum::extract::{MatchedPath, Request};
-use axum::middleware::{self, Next};
-use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
-use http::{Method, header};
 use thiserror::Error;
 use tokio::net::TcpListener;
-use tower::ServiceBuilder;
-use tower_http::cors::{AllowOrigin, CorsLayer};
-use tracing::Instrument;
 
-use crate::origin::Origins;
-use crate::platform::{Database, Failure, Live};
+use crate::platform::{Database, Live};
 
 pub use crate::accounts::{Readiness, issue_setup_code, recover_admin};
-pub use crate::api::{HealthResponse, HealthStatus, openapi_document, openapi_json};
 pub use crate::config::{DEFAULT_WEB_PORT, ServerConfig};
+pub use crate::health::{HealthResponse, HealthStatus};
+pub use crate::router::{openapi_document, openapi_json};
 pub use snowblocks_local::{ConfigError, DEFAULT_HOST, DEFAULT_PORT};
 
 /// Errors returned when binding the server's TCP listener fails.
@@ -124,189 +89,6 @@ impl BoundServer {
     }
 }
 
-async fn trace_request(request: Request, next: Next) -> Response {
-    static NEXT_ID: AtomicU64 = AtomicU64::new(1);
-    let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
-    let route = request
-        .extensions()
-        .get::<MatchedPath>()
-        .map(MatchedPath::as_str);
-    let span = tracing::info_span!("request", id, method = %request.method(), route);
-    let mut response = tokio::time::timeout(
-        std::time::Duration::from_secs(12),
-        next.run(request).instrument(span.clone()),
-    )
-    .await
-    .unwrap_or_else(|_| {
-        tracing::error!(parent: &span, "Request timed out");
-        ([(header::CACHE_CONTROL, "no-store")], Failure::Unavailable).into_response()
-    });
-    response.headers_mut().insert("x-request-id", id.into());
-    let status = response.status();
-    if status.is_server_error() {
-        tracing::error!(parent: &span, %status, "Request failed");
-    } else {
-        tracing::debug!(parent: &span, %status, "Request completed");
-    }
-    response
-}
-
-/// Who belongs to a workspace, who is invited and who answers for it.
-fn team() -> Router<Database> {
-    Router::new()
-        .route(
-            "/api/workspaces/{workspace_id}/members",
-            post(api::list_members),
-        )
-        .route(
-            "/api/workspaces/{workspace_id}/members/role",
-            post(api::change_member_role),
-        )
-        .route(
-            "/api/workspaces/{workspace_id}/members/remove",
-            post(api::remove_member),
-        )
-        .route(
-            "/api/workspaces/{workspace_id}/transfer",
-            post(api::transfer_ownership),
-        )
-        .route(
-            "/api/workspaces/{workspace_id}/leave",
-            post(api::leave_workspace),
-        )
-        .route(
-            "/api/workspaces/{workspace_id}/delete",
-            post(api::delete_workspace),
-        )
-        .route(
-            "/api/workspaces/{workspace_id}/invitations",
-            post(api::list_invitations),
-        )
-        .route(
-            "/api/workspaces/{workspace_id}/invitations/create",
-            post(api::create_invitation),
-        )
-        .route(
-            "/api/workspaces/{workspace_id}/invitations/replace",
-            post(api::replace_invitation),
-        )
-        .route(
-            "/api/workspaces/{workspace_id}/invitations/revoke",
-            post(api::revoke_invitation),
-        )
-}
-
-/// What someone does with their own account, and an instance administrator with others.
-fn account() -> Router<Database> {
-    Router::new()
-        .route("/api/account", post(api::get_account))
-        .route("/api/account/password", post(api::change_password))
-        .route("/api/account/email", post(api::change_email))
-        .route("/api/accounts", post(api::list_accounts))
-        .route("/api/accounts/reset", post(api::make_reset_link))
-        .route("/api/accounts/reset/cancel", post(api::cancel_reset_link))
-}
-
-/// Builds the Axum router with structured request tracing and explicit origin policy.
-fn router(config: &ServerConfig, instance: Database) -> Router {
-    let cors = CorsLayer::new()
-        .allow_origin(AllowOrigin::list(config.allowed_origins.clone()))
-        .allow_methods([Method::GET, Method::OPTIONS])
-        .allow_headers([header::ACCEPT, header::CONTENT_TYPE]);
-
-    let middleware = ServiceBuilder::new()
-        .layer(middleware::from_fn(trace_request))
-        .layer(middleware::from_fn_with_state(
-            Origins::new(config),
-            origin::known_host,
-        ))
-        .layer(cors);
-
-    let claim = Router::new()
-        .route("/api/claim", post(api::claim_instance))
-        .route_layer(middleware::from_fn(|request, next| {
-            origin::no_native_credential(accounts::ClaimError::InvalidCode, request, next)
-        }))
-        .route_layer(middleware::from_fn(|request, next| {
-            origin::same_origin(accounts::ClaimError::InvalidCode, request, next)
-        }));
-    let private = Router::new()
-        .route("/api/sign-in", post(api::sign_in))
-        .route(
-            "/api/client-authorization/approve",
-            post(api::approve_client),
-        )
-        .route(
-            "/api/client-authorization/exchange",
-            post(api::exchange_client_code),
-        )
-        .route("/api/invitations/join", post(api::join_with_invitation))
-        .route("/api/password/link", post(api::preview_reset))
-        .route("/api/password/reset", post(api::reset_password))
-        // Applies to the routes above, which issue a session or a code for one, or let someone
-        // in who has none.
-        .route_layer(middleware::from_fn(|request, next| {
-            origin::no_native_credential(Failure::Forbidden, request, next)
-        }))
-        .route("/api/invitations/preview", post(api::preview_invitation))
-        .route("/api/invitations/accept", post(api::accept_invitation))
-        .route("/api/sessions", post(api::list_sessions))
-        .route("/api/sessions/revoke", post(api::revoke_session))
-        .route("/api/workspaces", post(api::list_workspaces))
-        .route("/api/workspaces/create", post(api::create_workspace))
-        .route(
-            "/api/workspaces/{workspace_id}/open",
-            post(api::open_workspace),
-        )
-        .route(
-            "/api/workspaces/{workspace_id}/blocks",
-            post(api::list_blocks),
-        )
-        .route(
-            "/api/workspaces/{workspace_id}/blocks/changes",
-            post(api::follow_blocks),
-        )
-        .route(
-            "/api/workspaces/{workspace_id}/blocks/add",
-            post(api::add_block),
-        )
-        .route(
-            "/api/workspaces/{workspace_id}/blocks/edit",
-            post(api::edit_block),
-        )
-        .route(
-            "/api/workspaces/{workspace_id}/blocks/remove",
-            post(api::remove_block),
-        )
-        .route(
-            "/api/workspaces/{workspace_id}/layout",
-            // The largest layout that `layouts.rs` accepts, with every ID and name in it.
-            post(api::arrange_blocks).layer(axum::extract::DefaultBodyLimit::max(256 * 1024)),
-        )
-        .merge(team())
-        .merge(account())
-        .route_layer(middleware::from_fn(|request, next| {
-            origin::same_origin(Failure::InvalidRequest, request, next)
-        }));
-    let router = Router::new()
-        .route("/api/health", get(api::get_health))
-        .route("/api/readiness", get(api::get_readiness))
-        .route(
-            "/api/client-authorization",
-            get(api::get_client_authorization),
-        )
-        .merge(claim)
-        .merge(private);
-    let router = match &config.web_dir {
-        Some(dir) => router.merge(web::client(dir)),
-        None => router,
-    };
-    router
-        .layer(axum::extract::DefaultBodyLimit::max(8192))
-        .with_state(instance)
-        .layer(middleware)
-}
-
 /// Binds the standalone Snowblocks server to the configured loopback address.
 ///
 /// # Errors
@@ -340,11 +122,11 @@ pub async fn bind(config: &ServerConfig) -> Result<BoundServer, BindError> {
         source,
     })?;
 
-    let database = Database::start(config.database_socket.clone(), limits::tidy);
+    let database = Database::start(config.database_socket.clone(), accounts::tidy);
     Ok(BoundServer {
         listener,
         local_addr,
         live: database.live.clone(),
-        router: router(config, database),
+        router: router::router(config, database),
     })
 }

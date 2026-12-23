@@ -2,13 +2,14 @@ use std::io::Write;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::Path;
 
-use crate::config::ServerConfig;
-use crate::credentials::{valid_email, valid_password, valid_username};
-use crate::hashing::KNOWN;
-use crate::platform::{Database, Failure, Instance, digest, operator, secret};
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
+
+use super::credentials::{valid_email, valid_password, valid_username};
+use super::hashing::KNOWN;
+use crate::config::ServerConfig;
+use crate::platform::{Database, Failure, Instance, digest, operator, secret};
 
 /// Issue a ten-minute code from the operator's local database connection.
 ///

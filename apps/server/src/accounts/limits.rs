@@ -5,8 +5,9 @@
 //! header that says otherwise can say anything.
 use std::time::Duration;
 
-use crate::platform::{Database, Failure, Instance, digest};
 use tokio::time::sleep;
+
+use crate::platform::{Database, Failure, Instance, digest};
 
 pub(crate) struct Limit {
     kind: &'static str,

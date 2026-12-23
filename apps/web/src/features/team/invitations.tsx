@@ -1,14 +1,7 @@
 import type { components } from "@snowblocks/api-client";
-import { useRef, useState, type ComponentProps, type RefObject } from "react";
+import { useRef, useState } from "react";
 
-import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import { CopyLink } from "@/components/copy-link";
+import { AlertDialog, AlertDialogContent } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -19,48 +12,28 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { onlyThisComputer } from "@/lib/address";
-import { day } from "@/lib/dates";
-import { continueHere, useHandOn } from "@/lib/focus";
 import { drawSecret, linkTo } from "@/lib/invitation";
 import { knownRefusal } from "@/lib/refusal";
-import { roleNames, withArticle } from "@/lib/roles";
+import { roleNames } from "@/lib/roles";
 import { useWhileShown } from "@/lib/while-shown";
 import type { TeamProps } from "./types";
 import { useInvitations } from "./queries";
-import { privateRequest } from "@/lib/api";
+import { privateRequest, type Problem } from "@/lib/api";
+import {
+  describe,
+  offers,
+  refusal,
+  type Asking,
+  type Attempt,
+  type Failed,
+  type Latest,
+} from "./invitation-copy";
+import { Question } from "./invitation-question";
+import { InvitationRow } from "./invitation-row";
+import { NewLink } from "./new-invitation-link";
 
 type Invitation = components["schemas"]["Invitation"];
 type Role = components["schemas"]["Role"];
-type Problem = components["schemas"]["Failure"]["error"] | "unknown";
-/**
- * One link someone asked for. Until its outcome is known, trying again repeats it with
- * the same secret, so there is one invitation and the link on screen is the one that works.
- */
-type Attempt = {
-  operation_id: string;
-  secret: string;
-  role: Role;
-  replaces?: string;
-};
-/** An invitation as this page knows it now. The list leaves out those that were replaced. */
-type Latest = Omit<Invitation, "state"> & {
-  state: Invitation["state"] | "replaced";
-};
-type Act = "replace" | "revoke";
-/** What someone asked for that did not happen, as far as anyone knows. */
-type Failed = {
-  act: Act | "create";
-  /** The invitation as it was then. */
-  about?: Invitation | undefined;
-  problem: Problem;
-};
-type Asking = { act: Act; invitation: Invitation };
-
-/** What can be done with an invitation now. Every control and message goes by this. */
-function offers({ state, manageable }: Latest): Record<Act, boolean> {
-  const open = manageable && state !== "replaced";
-  return { replace: open, revoke: open && state !== "expired" };
-}
 
 export function Invitations({ client, actor, workspace, signedOut, recheck }: TeamProps) {
   const whileShown = useWhileShown();
@@ -277,7 +250,7 @@ export function Invitations({ client, actor, workspace, signedOut, recheck }: Te
               {invitations.length > 0 && (
                 <ul aria-label="Invitations" className="divide-y divide-hair border-t border-hair">
                   {invitations.map((invitation) => (
-                    <Row
+                    <InvitationRow
                       key={invitation.invitation_id}
                       invitation={invitation}
                       locked={pending}
@@ -365,222 +338,5 @@ export function Invitations({ client, actor, workspace, signedOut, recheck }: Te
         )}
       </AlertDialog>
     </section>
-  );
-}
-
-const questions = {
-  replace: {
-    ...{
-      title: "Make a new link?",
-      confirm: "Make new link",
-      doing: "Creating…",
-    },
-    over: "You can’t make a new link from this one",
-  },
-  revoke: {
-    ...{
-      title: "Revoke this invitation?",
-      confirm: "Revoke",
-      doing: "Revoking…",
-    },
-    over: "There is nothing left to revoke",
-  },
-};
-
-/** Why a question has no answer any more. */
-function over(now: Latest) {
-  if (now.state !== "pending") return `${describe(now)}.`;
-  return "Your access changed.";
-}
-
-/** Asks before a link that someone may already have stops working. */
-function Question({
-  act,
-  invitation,
-  now,
-  pending,
-  failed,
-  confirm,
-}: Asking & {
-  now: Latest;
-  pending: boolean;
-  failed: Failed | undefined;
-  confirm: () => Promise<void>;
-}) {
-  const question = questions[act];
-  // Whoever made a new one without hearing of it repeats that here, and gets its link.
-  const repeats = failed?.problem === "unknown" && act !== "revoke";
-  if (!pending && !repeats && !offers(now)[act])
-    return (
-      <>
-        <AlertDialogTitle>{question.over}</AlertDialogTitle>
-        <AlertDialogDescription role="alert">{over(now)}</AlertDialogDescription>
-        <AlertDialogCancel
-          ref={continueHere}
-          render={<Button variant="outline" className="mt-2 self-end max-sm:h-11 max-sm:w-full" />}
-        >
-          Close
-        </AlertDialogCancel>
-      </>
-    );
-  return (
-    <form
-      noValidate
-      className="contents"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void confirm();
-      }}
-    >
-      <AlertDialogTitle>{question.title}</AlertDialogTitle>
-      <AlertDialogDescription className="wrap-anywhere">
-        {now.state === "expired"
-          ? "The earlier link has expired."
-          : "The earlier link stops working at once."}{" "}
-        {act === "revoke"
-          ? "Nobody who joined loses access."
-          : `The new link also invites ${withArticle(invitation.role)} and works for 7 days.`}
-      </AlertDialogDescription>
-      {failed && (
-        <p role="alert" className="text-pretty text-destructive">
-          {refusal(failed)}
-        </p>
-      )}
-      <div className="mt-2 flex justify-end gap-2">
-        <AlertDialogCancel
-          disabled={pending}
-          render={<Button variant="outline" className="max-sm:h-11 max-sm:flex-1" />}
-        >
-          Cancel
-        </AlertDialogCancel>
-        <Button
-          type="submit"
-          variant={act === "revoke" ? "destructive" : "default"}
-          className="max-sm:h-11 max-sm:flex-1"
-          disabled={pending}
-          focusableWhenDisabled
-        >
-          {pending ? question.doing : question.confirm}
-        </Button>
-      </div>
-    </form>
-  );
-}
-
-function refusal({ act, problem }: Failed) {
-  if (problem === "invitation_limit")
-    return "This workspace has 50 open invitations. Revoke one you no longer need, then try again.";
-  if (problem === "forbidden" || problem === "unauthorized")
-    return "You can no longer do this. Your access changed.";
-  if (problem === "access_changed")
-    return "This invitation was used or changed since you saw it. Check the list.";
-  if (act === "revoke") return "Could not confirm that the invitation was revoked. Try again.";
-  return "Could not confirm the new link. Try again. It won’t be made twice.";
-}
-
-function describe({ state, accepted_by, invited_by, expires_at }: Latest) {
-  if (state === "accepted") return `Accepted by ${accepted_by ?? "someone"}`;
-  if (state === "revoked") return "Revoked";
-  if (state === "replaced") return "Replaced by a newer invitation";
-  if (state === "expired") return "Expired";
-  if (state === "suspended")
-    return `Doesn’t work, because ${invited_by} can’t invite this role now`;
-  return `Works until ${day(expires_at)}`;
-}
-
-function NewLink({
-  invitation: { role },
-  copyButton,
-  ...props
-}: {
-  invitation: Invitation;
-  link: string;
-  /** What gets the keyboard first. */
-  copyButton: RefObject<HTMLButtonElement | null>;
-  leave: () => void;
-  done: () => void;
-}) {
-  return (
-    <CopyLink
-      {...props}
-      first={copyButton}
-      label={`New link for ${withArticle(role)}`}
-      hint="Copy it now. It isn’t shown again after you close this."
-      copied="Copied. Send it to the person you’re inviting."
-    />
-  );
-}
-
-/** A button of one row, which can go at any time because of what someone else did. */
-export function RowButton({
-  leave,
-  ...props
-}: ComponentProps<typeof Button> & { leave: () => void }) {
-  const button = useRef<HTMLButtonElement>(null);
-  useHandOn(button, leave);
-  return (
-    <Button
-      ref={button}
-      variant="outline"
-      size="sm"
-      className="max-sm:h-11 max-sm:flex-1"
-      focusableWhenDisabled
-      {...props}
-    />
-  );
-}
-
-function Row({
-  invitation,
-  locked,
-  leave,
-  ask,
-}: {
-  invitation: Invitation;
-  locked: boolean;
-  leave: () => void;
-  ask: (act: Act) => void;
-}) {
-  const { role, invited_by, created_at } = invitation;
-  const label = `${roleNames[role]} invitation by ${invited_by} from ${day(created_at)}`;
-  const row = useRef<HTMLLIElement>(null);
-  const text = useRef<HTMLDivElement>(null);
-  useHandOn(row, leave);
-  const button = {
-    disabled: locked,
-    leave: () => text.current?.focus(),
-  };
-  const can = offers(invitation);
-  return (
-    <li ref={row} className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2 py-2.5">
-      <div ref={text} tabIndex={-1} className="min-w-0 flex-1 basis-56 outline-none">
-        <p className="wrap-anywhere">
-          <span className="font-medium">{roleNames[role]}</span>{" "}
-          <span className="text-text-2">invited by {invited_by}</span>
-        </p>
-        <p className="text-xs text-pretty wrap-anywhere text-text-2">{describe(invitation)}</p>
-      </div>
-      {can.replace && (
-        <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
-          <RowButton
-            {...button}
-            aria-label={`New link for ${label}`}
-            onClick={() => ask("replace")}
-          >
-            New link
-          </RowButton>
-          {can.revoke && (
-            <RowButton
-              {...button}
-              variant="ghost"
-              aria-label={`Revoke ${label}`}
-              onClick={() => ask("revoke")}
-            >
-              Revoke
-            </RowButton>
-          )}
-        </div>
-      )}
-    </li>
   );
 }

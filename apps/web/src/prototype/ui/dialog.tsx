@@ -48,7 +48,7 @@ function DialogContent({
       <DialogPrimitive.Popup
         data-slot="dialog-content"
         className={cn(
-          "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-2xl surface-pop p-4 text-sm text-popover-foreground outline-none sm:max-w-sm data-open:window-in data-closed:fade-out",
+          "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-(--space-4) rounded-2xl surface-pop p-(--space-4) text-sm text-popover-foreground outline-none sm:max-w-sm data-open:window-in data-closed:fade-out",
           className,
         )}
         {...props}
@@ -70,7 +70,11 @@ function DialogContent({
 
 function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
-    <div data-slot="dialog-header" className={cn("flex flex-col gap-2", className)} {...props} />
+    <div
+      data-slot="dialog-header"
+      className={cn("flex flex-col gap-(--space-2)", className)}
+      {...props}
+    />
   );
 }
 
@@ -86,7 +90,7 @@ function DialogFooter({
     <div
       data-slot="dialog-footer"
       className={cn(
-        "-mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-2xl border-t border-hair bg-(--wash) p-4 sm:flex-row sm:justify-end",
+        "-mx-(--space-4) -mb-(--space-4) flex flex-col-reverse gap-(--space-2) rounded-b-2xl border-t border-hair bg-(--wash) p-(--space-4) sm:flex-row sm:justify-end",
         className,
       )}
       {...props}

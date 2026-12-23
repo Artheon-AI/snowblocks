@@ -84,8 +84,8 @@ export type ProtoState = {
   panel: boolean;
   /** The rail as the person arranged it, keyed "ws|scenario". Unset means the default. */
   railOrder: Record<string, RailEntry[]>;
-  /** Width of the page list in px. */
-  listWidth: number;
+  /** Width of the page list in px, once its edge was dragged. Until then the look decides. */
+  listWidth: number | null;
   /** The person's setting: a click on an external block opens the app at once. */
   externalDirect: boolean;
 };
@@ -120,7 +120,7 @@ function initialState(): ProtoState {
     addedBlocks: {},
     panel: false,
     railOrder: {},
-    listWidth: 240,
+    listWidth: null,
     externalDirect: false,
   };
 }

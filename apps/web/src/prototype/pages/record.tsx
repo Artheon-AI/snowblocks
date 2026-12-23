@@ -166,7 +166,7 @@ function RecordBody({ record, mode }: { record: RecordItem; mode: Mode }) {
   if (mode === "page") return <PageLayout record={record} context={context} />;
 
   const bar = (
-    <div className="flex h-12 shrink-0 items-center gap-2 border-b pr-2 pl-3">
+    <div className="flex h-(--head-h) shrink-0 items-center gap-2 border-b pr-2 pl-3">
       <PeekHistory />
       {context.shownBlock && <BlockIcon block={context.shownBlock} variant="tile" size="sm" />}
       <p className="min-w-0 truncate text-sm">
@@ -188,14 +188,14 @@ function RecordBody({ record, mode }: { record: RecordItem; mode: Mode }) {
       <div className="flex min-h-0 flex-1 flex-col">
         {bar}
         <div className="flex min-h-0 flex-1">
-          <div className="flex min-w-0 flex-1 flex-col gap-6 overflow-y-auto px-6 py-5">
+          <div className="flex min-w-0 flex-1 flex-col gap-(--space-6) overflow-y-auto px-(--space-6) py-(--space-5)">
             <Heading record={record} context={context} />
             <StaleNotice context={context} />
             <Summary record={record} />
             <Related context={context} />
             <History context={context} />
           </div>
-          <aside className="w-80 shrink-0 overflow-y-auto border-l bg-(--wash) px-5 py-5">
+          <aside className="w-80 shrink-0 overflow-y-auto border-l bg-(--wash) px-(--space-5) py-(--space-5)">
             <Fields record={record} context={context} title="Details" />
           </aside>
         </div>
@@ -207,7 +207,7 @@ function RecordBody({ record, mode }: { record: RecordItem; mode: Mode }) {
     // On a phone the peek is a bottom sheet that sizes to its content, so it sets its own height.
     <div className={cn("flex flex-col", phone ? "h-[88dvh] flex-none" : "min-h-0 flex-1")}>
       {bar}
-      <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-5 py-5">
+      <div className="flex min-h-0 flex-1 flex-col gap-(--space-6) overflow-y-auto px-(--space-5) py-(--space-5)">
         <Heading record={record} context={context} />
         <StaleNotice context={context} />
         <Fields record={record} context={context} title="Details" />
@@ -223,13 +223,13 @@ function PageLayout({ record, context }: { record: RecordItem; context: Context 
   return (
     <div className="@container flex flex-1 flex-col">
       <div className="flex flex-1 flex-col @3xl:flex-row">
-        <div className="min-w-0 flex-1 px-6 py-6 @3xl:px-10 @3xl:py-8">
-          <div className="mx-auto flex max-w-3xl flex-col gap-6">
+        <div className="min-w-0 flex-1 px-(--space-6) py-(--space-6) @3xl:px-(--space-10) @3xl:py-(--space-8)">
+          <div className="mx-auto flex max-w-3xl flex-col gap-(--space-6)">
             <Heading record={record} context={context} large />
             <StaleNotice context={context} />
             <Tabs value={tab} onValueChange={(next) => setTab(String(next))} className="gap-5">
               <div className="border-b">
-                <TabsList variant="line" className="h-9 gap-4 p-0">
+                <TabsList variant="line" className="h-(--ctl-lg) gap-4 p-0">
                   <TabsTrigger value="overview" className="flex-none px-0 text-sm">
                     Overview
                   </TabsTrigger>
@@ -243,7 +243,7 @@ function PageLayout({ record, context }: { record: RecordItem; context: Context 
                   </TabsTrigger>
                 </TabsList>
               </div>
-              <TabsContent value="overview" className="flex flex-col gap-7">
+              <TabsContent value="overview" className="flex flex-col gap-(--space-7)">
                 <Summary record={record} />
                 <Related context={context} limit={2} onMore={() => setTab("related")} />
                 <History context={context} limit={3} onMore={() => setTab("activity")} />
@@ -263,7 +263,7 @@ function PageLayout({ record, context }: { record: RecordItem; context: Context 
             </Tabs>
           </div>
         </div>
-        <aside className="shrink-0 border-t px-6 py-6 @3xl:w-80 @3xl:border-t-0 @3xl:border-l @3xl:py-8">
+        <aside className="shrink-0 border-t px-(--space-6) py-(--space-6) @3xl:w-80 @3xl:border-t-0 @3xl:border-l @3xl:py-(--space-8)">
           <Fields record={record} context={context} title="Details" />
         </aside>
       </div>
@@ -309,7 +309,7 @@ function Heading({
 }) {
   const { workspace } = context;
   return (
-    <div className="flex flex-col gap-3.5">
+    <div className="flex flex-col gap-(--space-3-5)">
       <div className="flex flex-col gap-1">
         <h2
           className={cn(
@@ -421,7 +421,7 @@ function HandOff({ record }: { record: RecordItem }) {
         <Bot data-icon="inline-start" />
         Hand to your agent
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-84 gap-3 p-3.5">
+      <PopoverContent align="start" className="w-84 gap-3 p-(--space-3-5)">
         <PopoverHeader className="gap-1">
           <PopoverTitle>Hand to your agent</PopoverTitle>
           <PopoverDescription className="text-sm leading-relaxed">
@@ -429,7 +429,7 @@ function HandOff({ record }: { record: RecordItem }) {
             into your agent and say what you want done.
           </PopoverDescription>
         </PopoverHeader>
-        <code className="block truncate rounded-md border bg-(--wash) px-2 py-1.5 font-mono text-xs select-all">
+        <code className="block truncate rounded-md border bg-(--wash) px-2 py-(--space-1-5) font-mono text-xs select-all">
           {reference}
         </code>
         <Button size="sm" onClick={copy}>
@@ -437,7 +437,7 @@ function HandOff({ record }: { record: RecordItem }) {
           Copy reference
         </Button>
         <Separator />
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-(--space-2)">
           <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <FlaskConical className="size-3.5 shrink-0" aria-hidden />
             Prototype control, not part of the product
@@ -465,7 +465,7 @@ function StaleNotice({ context }: { context: Context }) {
   const { block } = context;
   if (!block || !context.expired) return null;
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-3 py-2.5 text-sm">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-(--space-2) rounded-lg border px-3 py-(--space-2-5) text-sm">
       <TriangleAlert className="size-4 shrink-0 text-warning" aria-hidden />
       <p className="min-w-40 flex-1">
         The {block.name} connection expired. This is what Snowblocks last saw, yesterday at 18:20.
@@ -491,7 +491,7 @@ function Fields({
 }) {
   const { change } = context;
   return (
-    <section className="flex flex-col gap-2">
+    <section className="flex flex-col gap-(--space-2)">
       <SectionTitle>{title}</SectionTitle>
       <dl className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-3 text-sm">
         {record.fields.map(([label, value], index) => {
@@ -500,7 +500,7 @@ function Fields({
             <div
               key={label}
               className={cn(
-                "col-span-2 grid grid-cols-subgrid py-1.5",
+                "col-span-2 grid grid-cols-subgrid py-(--space-1-5)",
                 changed && "-mx-2 rounded-lg bg-(--acc-soft) px-2",
               )}
             >
@@ -529,7 +529,7 @@ function Fields({
             </div>
           );
         })}
-        <div className="col-span-2 grid grid-cols-subgrid py-1.5">
+        <div className="col-span-2 grid grid-cols-subgrid py-(--space-1-5)">
           <dt className="text-muted-foreground">Updated</dt>
           <dd>{change ? "Just now" : record.updated}</dd>
         </div>
@@ -542,9 +542,9 @@ function Summary({ record }: { record: RecordItem }) {
   const notes = notesFor(record);
   if (notes.length === 0) return null;
   return (
-    <section className="flex flex-col gap-2">
+    <section className="flex flex-col gap-(--space-2)">
       <SectionTitle>Summary</SectionTitle>
-      <div className="flex max-w-prose flex-col gap-2 text-sm leading-relaxed">
+      <div className="flex max-w-prose flex-col gap-(--space-2) text-sm leading-relaxed">
         {notes.map((note) => (
           <p key={note}>{note}</p>
         ))}
@@ -572,7 +572,7 @@ function Related({
   const shown = limit === undefined ? groups : groups.slice(0, limit);
   const hidden = groups.length - shown.length;
   return (
-    <section className="flex flex-col gap-3">
+    <section className="flex flex-col gap-(--space-3)">
       {!bare && (
         <SectionTitle
           action={
@@ -611,7 +611,7 @@ function RelatedGroup({ group }: { group: LinkGroup }) {
         </span>
       </p>
       {group.expired ? (
-        <div className="ml-6 flex flex-wrap items-center gap-x-3 gap-y-2 py-1.5 text-sm">
+        <div className="ml-6 flex flex-wrap items-center gap-x-3 gap-y-(--space-2) py-(--space-1-5) text-sm">
           <p className="min-w-40 flex-1 text-muted-foreground">
             The {name} connection expired, so{" "}
             {group.records.length === 1 ? "1 record" : `${String(group.records.length)} records`}{" "}
@@ -629,7 +629,7 @@ function RelatedGroup({ group }: { group: LinkGroup }) {
               <button
                 type="button"
                 onClick={() => openRecord(linked.ref)}
-                className="group/link -mx-2 flex w-[calc(100%+1rem)] items-center gap-2 rounded-md py-1.5 pr-2 pl-8 text-left text-sm outline-none hover:bg-(--wash-hover) focus-visible:ring-2 focus-visible:ring-ring"
+                className="group/link -mx-2 flex w-[calc(100%+1rem)] items-center gap-2 rounded-md py-(--space-1-5) pr-2 pl-8 text-left text-sm outline-none hover:bg-(--wash-hover) focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate">{linked.title}</span>
@@ -667,7 +667,7 @@ function History({
   const events = limit === undefined ? context.events : context.events.slice(0, limit);
   const hidden = context.events.length - events.length;
   return (
-    <section className="flex flex-col gap-2">
+    <section className="flex flex-col gap-(--space-2)">
       {!bare && (
         <SectionTitle
           action={
@@ -681,7 +681,7 @@ function History({
         {events.map((event) => (
           <li
             key={`${event.who.name}-${event.text}-${event.when}`}
-            className="flex items-start gap-2.5 py-1.5 text-sm"
+            className="flex items-start gap-2.5 py-(--space-1-5) text-sm"
           >
             <ActorAvatar who={event.who} size="sm" />
             <p className="min-w-0 flex-1 leading-5">

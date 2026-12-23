@@ -309,7 +309,7 @@ function Approvals() {
             <button
               type="button"
               onClick={() => go(`inbox/${item.inbox}`)}
-              className="flex w-full items-start gap-3 px-4 py-3 text-left outline-none hover:bg-(--wash-hover) focus-visible:bg-(--wash-hover) focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset @max-2xl:px-3"
+              className="flex w-full items-start gap-3 px-(--space-4) py-(--space-3) text-left outline-none hover:bg-(--wash-hover) focus-visible:bg-(--wash-hover) focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset @max-2xl:px-3"
             >
               <ActorAvatar who={{ type: "automation", name: item.from }} />
               <span className="flex min-w-0 flex-1 flex-col gap-0.5 text-sm">

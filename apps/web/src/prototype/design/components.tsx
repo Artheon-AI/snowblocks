@@ -73,10 +73,10 @@ function TabsExample() {
   const [open, setOpen] = useState<string>("prospects");
   return (
     <div className="overflow-hidden rounded-lg border border-hair bg-frame">
-      <header className="flex h-10 items-center gap-2 pr-(--inset) pl-2.5">
+      <header className="flex h-(--bar-h) items-center gap-2 pr-(--inset) pl-(--bar-start)">
         <div
           aria-hidden
-          className="flex shrink-0 items-center text-icon [&>span]:grid [&>span]:size-7 [&>span]:place-items-center [&_svg]:size-4"
+          className="flex shrink-0 items-center text-icon [&>span]:grid [&>span]:size-(--bar-item) [&>span]:place-items-center [&_svg]:size-4"
         >
           <span>
             <ArrowLeft />
@@ -91,7 +91,7 @@ function TabsExample() {
         <div
           role="tablist"
           aria-label="Example tabs"
-          className="flex h-7 min-w-0 flex-1 items-stretch gap-0.5"
+          className="flex h-(--bar-item) min-w-0 flex-1 items-stretch gap-0.5"
         >
           {TABS.map(({ id, label, icon: Icon }) => (
             <button
@@ -119,8 +119,8 @@ function TabsExample() {
         </div>
       </header>
       <div className="flex pr-(--inset)">
-        <div aria-hidden className="flex w-[4.5rem] shrink-0 justify-center pt-[5px]">
-          <span className="grid size-10 place-items-center rounded-(--r-tile) bg-wash-press">
+        <div aria-hidden className="flex w-(--rail-w) shrink-0 justify-center pt-(--rail-top)">
+          <span className="grid size-(--rail-tile) place-items-center rounded-(--rail-r) bg-wash-press">
             <Home className="size-[1.125rem]" />
           </span>
         </div>
@@ -152,7 +152,7 @@ function RailExample() {
           aria-label={label}
           data-c={c}
           data-on={on ? "" : undefined}
-          className="tile tile-rail press relative grid size-10 place-items-center rounded-(--r-tile) outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid [&_svg]:size-[18px]"
+          className="tile tile-rail press relative grid size-(--rail-tile) place-items-center rounded-(--rail-r) outline-none [--icon-stroke:var(--rail-stroke)] focus-visible:outline-2 focus-visible:outline-offset-(--rail-focus) focus-visible:outline-ring focus-visible:outline-solid [&_svg]:size-(--rail-glyph)"
         >
           <Icon aria-hidden />
           {count > 0 && (
@@ -167,6 +167,76 @@ function RailExample() {
         on the corner.
       </p>
     </Stage>
+  );
+}
+
+/** A corner of the window in one look, whichever look the page itself is in. */
+export function LookExample({ look }: { look: "default" | "compact" }) {
+  return (
+    <div
+      data-look={look}
+      className="h-80 overflow-hidden rounded-lg border border-hair bg-frame text-sm"
+    >
+      <div className="flex h-(--bar-h) items-center pl-(--bar-start) text-icon [&>span]:grid [&>span]:size-(--bar-item) [&>span]:place-items-center [&_svg]:size-4">
+        <span>
+          <ArrowLeft aria-hidden />
+        </span>
+        <span>
+          <ArrowRight aria-hidden />
+        </span>
+        <span>
+          <Search aria-hidden />
+        </span>
+      </div>
+      <div className="flex h-full">
+        <div
+          aria-hidden
+          className="flex w-(--rail-w) shrink-0 flex-col items-center gap-(--rail-gap) pt-(--rail-top)"
+        >
+          <span className="grid size-(--rail-tile) place-items-center rounded-(--rail-r) text-icon">
+            <Home className="size-[1.125rem]" />
+          </span>
+          {RAIL.map(({ c, icon: Icon, label, on }) => (
+            <span
+              key={label}
+              data-c={c}
+              data-on={on ? "" : undefined}
+              className="tile tile-rail grid size-(--rail-tile) shrink-0 place-items-center rounded-(--rail-r) [--icon-stroke:var(--rail-stroke)]"
+            >
+              <Icon className="size-(--rail-glyph)" />
+            </span>
+          ))}
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col rounded-tl-(--r-panel) surface-panel">
+          <div className="flex h-(--head-h) shrink-0 items-center border-b border-hair px-(--space-4) font-semibold">
+            Companies
+          </div>
+          <div className="flex items-center gap-2 border-b border-hair px-(--space-4) py-(--space-2-5)">
+            <SearchField placeholder="Search companies" />
+            <Button size="sm">Add</Button>
+          </div>
+          <DataTable
+            head={
+              <>
+                <Th>Company</Th>
+                <Th>Stage</Th>
+              </>
+            }
+          >
+            {COMPANIES.map((company) => (
+              <Row key={company.name}>
+                <TableCell>
+                  <Stack title={<Primary>{company.name}</Primary>} sub={company.about} />
+                </TableCell>
+                <TableCell>
+                  <Status tone={company.tone}>{company.stage}</Status>
+                </TableCell>
+              </Row>
+            ))}
+          </DataTable>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -287,10 +357,10 @@ export function Components() {
             <Button disabled>Saving</Button>
           </Line>
           <Line>
-            <Button size="lg">Large, 36</Button>
-            <Button>Default, 32</Button>
-            <Button size="sm">Small, 28</Button>
-            <Button size="xs">Extra small, 24</Button>
+            <Button size="lg">Large</Button>
+            <Button>Default</Button>
+            <Button size="sm">Small</Button>
+            <Button size="xs">Extra small</Button>
             <Button variant="outline" size="icon" aria-label="Add">
               <Plus />
             </Button>

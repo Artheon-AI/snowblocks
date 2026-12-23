@@ -254,7 +254,7 @@ function ScopeTabs({ nav, onSelect }: { nav: Nav; onSelect: (id: ScopeId) => voi
             aria-current={selected ? "true" : undefined}
             onClick={() => onSelect(scope.id)}
             className={cn(
-              "relative flex h-9 shrink-0 items-center gap-1.5 px-2.5 text-sm outline-none after:absolute after:inset-x-2.5 after:bottom-0 after:h-0.5 after:rounded-full focus-visible:ring-2 focus-visible:ring-ring",
+              "relative flex h-(--ctl-lg) shrink-0 items-center gap-1.5 px-2.5 text-sm outline-none after:absolute after:inset-x-2.5 after:bottom-0 after:h-0.5 after:rounded-full focus-visible:ring-2 focus-visible:ring-ring",
               selected
                 ? "font-medium text-foreground after:bg-foreground"
                 : "text-muted-foreground hover:text-foreground",
@@ -282,7 +282,7 @@ function ScopePageNav({ scope, current }: { scope: ScopeView; current: string })
             aria-current={active ? "page" : undefined}
             onClick={() => openSettings(page.path)}
             className={cn(
-              "flex h-8 w-full items-center rounded-md px-2.5 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "flex h-(--ctl) w-full items-center rounded-md px-2.5 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",
               active
                 ? "bg-(--wash-on) font-medium text-accent-foreground"
                 : "text-muted-foreground hover:bg-(--wash-hover) hover:text-foreground",
@@ -301,7 +301,7 @@ function NarrowPageStrip({ scope, current }: { scope: ScopeView; current: string
   return (
     <nav
       aria-label={`${scope.label} pages`}
-      className="flex shrink-0 items-center gap-1 overflow-x-auto border-b px-3 py-1.5 no-scrollbar @2xl/frame:hidden"
+      className="flex shrink-0 items-center gap-1 overflow-x-auto border-b px-3 py-(--space-1-5) no-scrollbar @2xl/frame:hidden"
     >
       {scope.pages.map((page) => {
         const active = page.path === current;
@@ -312,7 +312,7 @@ function NarrowPageStrip({ scope, current }: { scope: ScopeView; current: string
             aria-current={active ? "page" : undefined}
             onClick={() => openSettings(page.path)}
             className={cn(
-              "flex h-7 shrink-0 items-center rounded-md px-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "flex h-(--ctl-sm) shrink-0 items-center rounded-md px-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",
               active
                 ? "bg-(--wash-on) font-medium text-accent-foreground"
                 : "text-muted-foreground hover:bg-(--wash-hover) hover:text-foreground",
@@ -331,7 +331,7 @@ function PageView({ page, className }: { page: PageDef; className?: string }) {
   return (
     <article
       className={cn(
-        "@container/settings mx-auto flex w-full max-w-[42rem] flex-col gap-7",
+        "@container/settings mx-auto flex w-full max-w-[42rem] flex-col gap-(--space-7)",
         className,
       )}
     >
@@ -339,7 +339,7 @@ function PageView({ page, className }: { page: PageDef; className?: string }) {
         <h2 className="type-title text-xl">{page.label}</h2>
         <p className="text-pretty text-muted-foreground">{page.description}</p>
       </header>
-      <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-(--space-5)">
         <page.Body />
       </div>
     </article>
@@ -360,13 +360,13 @@ function ScopesView({ nav }: { nav: Nav }) {
         <div className="flex min-h-0 flex-1 flex-col @2xl/frame:flex-row">
           <nav
             aria-label={`${nav.scope.label} settings`}
-            className="hidden w-52 shrink-0 overflow-y-auto border-r px-2.5 pt-3 pb-6 @2xl/frame:block"
+            className="hidden w-52 shrink-0 overflow-y-auto border-r px-2.5 pt-(--space-3) pb-(--space-6) @2xl/frame:block"
           >
             <ScopePageNav scope={nav.scope} current={nav.page.path} />
           </nav>
           <NarrowPageStrip scope={nav.scope} current={nav.page.path} />
           <div key={nav.page.path} className="min-h-0 min-w-0 flex-1 overflow-y-auto">
-            <PageView page={nav.page} className="px-6 pt-7 pb-16" />
+            <PageView page={nav.page} className="px-(--space-6) pt-(--space-7) pb-16" />
           </div>
         </div>
       </div>
@@ -408,7 +408,7 @@ function PhoneView({ nav }: { nav: Nav }) {
           title="Settings"
           icon={<SettingsIcon className="size-4 shrink-0 text-muted-foreground" />}
           below={
-            <div className="flex px-3 pb-1.5">
+            <div className="flex px-3 pb-(--space-1-5)">
               <button
                 type="button"
                 onClick={() => setView("list")}
@@ -421,7 +421,7 @@ function PhoneView({ nav }: { nav: Nav }) {
           }
         />
         <div key={nav.page.path} className="min-h-0 flex-1 overflow-y-auto">
-          <PageView page={nav.page} className="px-4 pt-3 pb-14" />
+          <PageView page={nav.page} className="px-(--space-4) pt-(--space-3) pb-14" />
         </div>
       </>
     );
@@ -434,7 +434,7 @@ function PhoneView({ nav }: { nav: Nav }) {
         icon={<SettingsIcon className="size-4 shrink-0 text-muted-foreground" />}
         below={<ScopeTabs nav={nav} onSelect={switchScopeInList} />}
       />
-      <div className="min-h-0 flex-1 overflow-y-auto px-4">
+      <div className="min-h-0 flex-1 overflow-y-auto px-(--space-4)">
         <ul className="flex flex-col divide-y border-b">
           {nav.scope.pages.map((page) => (
             <li key={page.path}>

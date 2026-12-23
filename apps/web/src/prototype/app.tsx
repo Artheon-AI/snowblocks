@@ -4,7 +4,14 @@
 // The page has two layers. The outer page (Stage) is prototype chrome: the bar at the bottom
 // and the tweaks panel. The app itself (Surface) is drawn in an iframe so it has a real viewport
 // of its own, which makes the phone and tablet sizes honest. Both share one store.
-import { lazy, useEffect, useRef, type ComponentType, type LazyExoticComponent } from "react";
+import {
+  lazy,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  type ComponentType,
+  type LazyExoticComponent,
+} from "react";
 import { toast } from "sonner";
 
 import { EXTERNAL_APPS, WORKSPACES } from "./data";
@@ -49,7 +56,8 @@ const bare = isEmbedded || query.has("bare");
 const inline = globalThis.__SNOWBLOCKS_RUNTIME_TARGET__ !== undefined || query.has("inline");
 
 export default function PrototypeApp() {
-  useEffect(() => {
+  // Before the children's effects, which measure what the tokens under this class draw.
+  useLayoutEffect(() => {
     document.documentElement.classList.add("proto-doc");
     return () => document.documentElement.classList.remove("proto-doc");
   }, []);
@@ -165,7 +173,19 @@ function Surface({ fill = false }: { fill?: boolean }) {
   const shell = useProto((s) => s.shell);
   const setupOpen = useSetupOpen();
   const theme = useTweak("theme");
+  // A phone keeps Default, whose targets are for a finger.
+  const phone = useDevice() === "phone";
+  const chosen = useTweak("look");
+  const look = !phone && chosen === "compact" ? "compact" : "default";
   useAnnouncements();
+
+  // Before paint, so a reload never shows the other look first.
+  useLayoutEffect(() => {
+    document.documentElement.dataset.look = look;
+    return () => {
+      delete document.documentElement.dataset.look;
+    };
+  }, [look]);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");

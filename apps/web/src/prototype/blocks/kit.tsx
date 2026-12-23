@@ -45,7 +45,7 @@ export function Toolbar({ children, className }: { children: ReactNode; classNam
   return (
     <div
       className={cn(
-        "flex shrink-0 flex-wrap items-center gap-2 border-b border-hair px-4 py-2.5 @max-2xl:px-3",
+        "flex shrink-0 flex-wrap items-center gap-2 border-b border-hair px-(--space-4) py-(--space-2-5) @max-2xl:px-3",
         className,
       )}
     >
@@ -67,7 +67,7 @@ export function Filter({ label, value }: { label: string; value: string }) {
 
 export function SearchField({ placeholder }: { placeholder: string }) {
   return (
-    <label className="surface-field flex h-7 w-56 items-center gap-1.5 rounded-lg px-2 text-sm @max-2xl:w-full @max-2xl:flex-1">
+    <label className="surface-field flex h-(--ctl-sm) w-56 items-center gap-1.5 rounded-lg px-2 text-sm @max-2xl:w-full @max-2xl:flex-1">
       <Search className="size-3.5 shrink-0 text-icon" />
       <input
         placeholder={placeholder}
@@ -88,7 +88,7 @@ export function Count({ children }: { children: ReactNode }) {
 
 // ---------------------------------------------------------------- table
 
-/** The table every list screen uses: 13px rows, quiet headers, 16px outer padding. */
+/** The table every list screen uses: 13px rows, quiet headers, the page's own outer padding. */
 export function DataTable({
   head,
   children,
@@ -99,12 +99,12 @@ export function DataTable({
   className?: string;
 }) {
   return (
-    // The table's rules run to the edge of the page; its first column starts 16px in, in line
+    // The table's rules run to the edge of the page. Its first column starts in line
     // with the toolbar.
     <div>
       <Table
         className={cn(
-          "text-sm [&_td:first-child]:pl-4 [&_td:last-child]:pr-4 [&_th:first-child]:pl-4 [&_th:last-child]:pr-4 @max-2xl:[&_td:first-child]:pl-3 @max-2xl:[&_td:last-child]:pr-3 @max-2xl:[&_th:first-child]:pl-3 @max-2xl:[&_th:last-child]:pr-3",
+          "text-sm [&_td:first-child]:pl-(--space-4) [&_td:last-child]:pr-(--space-4) [&_th:first-child]:pl-(--space-4) [&_th:last-child]:pr-(--space-4) @max-2xl:[&_td:first-child]:pl-3 @max-2xl:[&_td:last-child]:pr-3 @max-2xl:[&_th:first-child]:pl-3 @max-2xl:[&_th:last-child]:pr-3",
           className,
         )}
       >
@@ -118,7 +118,7 @@ export function DataTable({
 }
 
 export function Th({ children, className }: { children?: ReactNode; className?: string }) {
-  return <TableHead className={cn("h-8", className)}>{children}</TableHead>;
+  return <TableHead className={cn("h-(--th-h)", className)}>{children}</TableHead>;
 }
 
 /**
@@ -140,7 +140,11 @@ export function Row({
     <TableRow
       data-state={ref && peek === ref ? "selected" : undefined}
       onClick={ref ? () => openRecord(ref) : undefined}
-      className={cn("h-10", ref ? "cursor-pointer" : "[&:hover>td]:bg-transparent", className)}
+      className={cn(
+        "h-(--line-h)",
+        ref ? "cursor-pointer" : "[&:hover>td]:bg-transparent",
+        className,
+      )}
     >
       {children}
     </TableRow>
@@ -180,7 +184,7 @@ export function Stack({ title, sub }: { title: ReactNode; sub?: ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col leading-tight">
       <div className="truncate">{title}</div>
-      {sub && <div className="mt-0.5 truncate text-xs text-muted-foreground">{sub}</div>}
+      {sub && <div className="mt-(--stack-y) truncate text-xs text-muted-foreground">{sub}</div>}
     </div>
   );
 }
@@ -292,7 +296,7 @@ export function KindLine({ block }: { block: Block }) {
     block.kind === "community"
       ? `Community block. Installed from a ${author.charAt(0).toLowerCase()}${author.slice(1)}.`
       : `${KIND_LABEL[block.kind]} block. ${author}.`;
-  return <p className="px-4 pt-2.5 text-xs text-faint @max-2xl:px-3">{text}</p>;
+  return <p className="px-(--space-4) pt-(--space-2-5) text-xs text-faint @max-2xl:px-3">{text}</p>;
 }
 
 /** An empty section that teaches what belongs in it. */
@@ -322,7 +326,7 @@ export function SectionEmpty({
 /** A small heading inside a screen, e.g. above a group of rows. */
 export function GroupLabel({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
   return (
-    <div className="flex items-center gap-2 px-4 pt-5 pb-1.5 text-xs font-medium text-faint @max-2xl:px-3">
+    <div className="flex items-center gap-2 px-(--space-4) pt-(--space-5) pb-(--space-1-5) text-xs font-medium text-faint @max-2xl:px-3">
       {children}
       {aside && <span className="font-normal tabular-nums">{aside}</span>}
     </div>

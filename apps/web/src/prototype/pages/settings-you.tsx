@@ -137,6 +137,7 @@ export function ProfilePage() {
 
 export function PreferencesPage() {
   const theme = useTweak("theme");
+  const look = useTweak("look");
   const externalDirect = useProto((s) => s.externalDirect);
   return (
     <>
@@ -153,12 +154,16 @@ export function PreferencesPage() {
               ]}
             />
           </SettingRow>
-          <SettingRow label="Density" description="How much room lists and tables give each row.">
+          <SettingRow
+            label="Look on this device"
+            description="Compact fits more on the screen. A phone stays the same."
+          >
             <Segmented
-              label="Density"
-              defaultValue="comfortable"
+              label="Look on this device"
+              value={look === "compact" ? "compact" : "default"}
+              onChange={(next) => setTweak("look", next)}
               options={[
-                { value: "comfortable", label: "Comfortable" },
+                { value: "default", label: "Default" },
                 { value: "compact", label: "Compact" },
               ]}
             />
@@ -305,7 +310,7 @@ export function NotificationsPage() {
       >
         {senders.length === 0 ? (
           <List>
-            <li className="py-3 text-muted-foreground">
+            <li className="py-(--space-3) text-muted-foreground">
               This workspace has no blocks that send anything yet.
             </li>
           </List>
@@ -653,7 +658,7 @@ export function ShortcutsPage() {
             {rows.map((row) => (
               <li
                 key={row.label}
-                className="flex min-h-10 flex-wrap items-center justify-between gap-x-4 gap-y-1.5 py-2"
+                className="flex min-h-(--line-h) flex-wrap items-center justify-between gap-x-4 gap-y-(--space-1-5) py-(--space-2)"
               >
                 <span>{row.label}</span>
                 <span className="flex items-center gap-2">

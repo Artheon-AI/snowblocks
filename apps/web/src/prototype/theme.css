@@ -7,8 +7,8 @@
  * of one ink (--ov) at low alpha, so the same hover works on any surface. Colour comes from one
  * palette, and its orange is kept for what needs you.
  *
- * Sections: 1 motion, 2 surfaces, 3 palette, 4 derived tokens, 5 type, 6 shape and density,
- * 7 block tiles, 8 tabs, 9 small parts. Recipes such as surface-panel come first.
+ * Sections: 1 motion, 2 surfaces, 3 palette, 4 derived tokens, 5 type, 6 shape, 6b density
+ * (the Default and Compact looks), 7 block tiles, 8 tabs, 9 small parts. Recipes such as surface-panel come first.
  */
 
 @custom-variant dark (&:is(.dark *));
@@ -502,8 +502,8 @@ html.proto-doc {
   --tracking-tight: var(--track-tight);
 }
 
-/* ================================================================== 6. SHAPE AND DENSITY
- * Tight corners: rows and buttons 5, the page 6, menus 7, windows 8. Rows are short. */
+/* ================================================================== 6. SHAPE
+ * Tight corners: rows and buttons 5, the page 6, menus 7, windows 8. */
 html.proto-doc {
   --r-xs: 3px;
   --r-sm: 3px;
@@ -516,13 +516,186 @@ html.proto-doc {
   --r-panel: 6px;
   --r-tile: 6px;
   --r-pill: 5px;
-  /* How far the page sits in from the window's edge. */
-  --inset: 8px;
   --spacing: 0.25rem;
-  /* How tall a row is in lists, tables and menus. */
+}
+
+/* ================================================================== 6b. DENSITY
+ * Two looks, Default and Compact. A look is this list of measures and nothing else: a part reads
+ * a token and never asks which look it is in. app.tsx puts data-look on the root. A phone always
+ * gets Default, whose targets are for a finger. Any element can carry data-look too, which is how
+ * /design shows both. What Compact leaves alone (type, icons, corners, colour) has no token here.
+ */
+html.proto-doc,
+html.proto-doc [data-look="default"] {
+  /* The window: how far the page sits in from its edge, and the title bar with its tabs and
+     buttons. */
+  --inset: 8px;
+  --bar-h: 40px;
+  --bar-item: 28px;
+  /* Where Back starts. In Compact it stands over the middle of the rail. */
+  --bar-start: 10px;
+  /* The desktop window's own buttons. */
+  --bar-lights-x: 2px;
+  --bar-lights-w: 52px;
+  /* A page's header, and the block's name over its page list, which line up. Home in the rail
+     stands level with them. */
+  --head-h: 48px;
+  /* The page list, until someone drags its edge. */
+  --list-w: 240px;
+  /* Rows: a page, a menu entry, a table cell's padding, a table's head, a line of facts, a list
+     item, the space between the two lines of a cell. */
   --row-h: 28px;
-  --cell-y: 5px;
   --menu-y: 4px;
+  --cell-y: 5px;
+  --th-h: 32px;
+  --line-h: 40px;
+  --item-h: 48px;
+  --stack-y: 2px;
+  /* Bars inside a page, the search field at the top of a window, and a result under it. */
+  --strip-h: 40px;
+  --find-h: 48px;
+  --result-h: 36px;
+  /* Buttons and fields: large, normal, small. Extra small is 24 in both. */
+  --ctl-lg: 36px;
+  --ctl: 32px;
+  --ctl-sm: 28px;
+  /* The workspace list. */
+  --pick-w: 20rem;
+  /* Blank space between things, and inside panels, windows and pages. Named after Tailwind's
+     step, which is the size in Default. Compact gives back about a quarter of the small steps
+     and a third of the large. */
+  --space-1-5: 6px;
+  --space-2: 8px;
+  --space-2-5: 10px;
+  --space-3: 12px;
+  --space-3-5: 14px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 28px;
+  --space-8: 32px;
+  --space-10: 40px;
+  /* The rail: its tiles, glyphs and corners, and the space to the next one. A tile's marks live
+     in that space, so they shrink with it. */
+  --rail-w: 72px;
+  --rail-top: 5px;
+  --rail-tile: 40px;
+  --rail-glyph: 18px;
+  --rail-stroke: 1.6;
+  --rail-letter: var(--text-base);
+  --rail-r: var(--r-tile);
+  --rail-gap: 8px;
+  --rail-avatar: 28px;
+  --rail-avatar-letter: 0.6875rem;
+  --rail-presence: 10px;
+  --rail-rule: 28px;
+  --rail-rule-m: 0px;
+  --rail-list-top: 8px;
+  --rail-scrollbar: thin;
+  /* The mark on the left edge: under the pointer, and on the open place. In Compact it has no
+     room beside an open block's ring, so the ring says it alone. */
+  --rail-mark-x: 3px;
+  --rail-mark-hover: 14px;
+  --rail-bar: 20px;
+  --rail-bar-block: 1;
+  --rail-ring-gap: 2px;
+  /* How far out the focus ring stands. An open block has its own ring there in Compact, so its
+     focus ring goes inside, in white. */
+  --rail-focus: 2px;
+  --rail-focus-on: 2px;
+  --rail-focus-ink: var(--ring);
+  --rail-count-y: -4px;
+  --rail-count-z: auto;
+  --rail-badge: 14px;
+  --rail-badge-glyph: 12px;
+  --rail-badge-out: -4px;
+  --rail-mini-p: 6px;
+  --rail-mini-gap: 3px;
+  --rail-mini-glyph: block;
+  --rail-tray: 4px;
+  --rail-line: 3px;
+  --rail-line-in: 8px;
+}
+html.proto-doc[data-look="compact"],
+html.proto-doc [data-look="compact"] {
+  --inset: 6px;
+  --bar-h: 32px;
+  --bar-item: 24px;
+  --bar-start: 14px;
+  --bar-lights-x: 0px;
+  --head-h: 36px;
+  --list-w: 216px;
+  --row-h: 24px;
+  --menu-y: 3px;
+  --cell-y: 3px;
+  --th-h: 28px;
+  --line-h: 32px;
+  --item-h: 40px;
+  --stack-y: 0px;
+  --strip-h: 36px;
+  --find-h: 40px;
+  --result-h: 28px;
+  --ctl-lg: 32px;
+  --ctl: 28px;
+  --ctl-sm: 24px;
+  --pick-w: 15rem;
+  --space-1-5: 4px;
+  --space-2: 6px;
+  --space-2-5: 6px;
+  --space-3: 8px;
+  --space-3-5: 10px;
+  --space-4: 12px;
+  --space-5: 14px;
+  --space-6: 16px;
+  --space-7: 20px;
+  --space-8: 22px;
+  --space-10: 28px;
+  --rail-w: 52px;
+  --rail-top: 3px;
+  --rail-tile: 32px;
+  --rail-glyph: 16px;
+  --rail-stroke: 1.75;
+  --rail-letter: 0.875rem;
+  --rail-r: 5px;
+  --rail-gap: 5px;
+  --rail-avatar: 24px;
+  --rail-avatar-letter: 0.625rem;
+  --rail-presence: 9px;
+  --rail-rule: 24px;
+  --rail-rule-m: 2px;
+  --rail-list-top: 6px;
+  --rail-scrollbar: none;
+  --rail-mark-x: 2px;
+  --rail-mark-hover: 12px;
+  --rail-bar: 16px;
+  --rail-bar-block: 0;
+  --rail-ring-gap: 1.5px;
+  --rail-focus: 1px;
+  --rail-focus-on: -4px;
+  --rail-focus-ink: #fff;
+  --rail-count-y: -2px;
+  --rail-count-z: 1;
+  --rail-badge: 12px;
+  --rail-badge-glyph: 10px;
+  --rail-badge-out: -3px;
+  --rail-mini-p: 5px;
+  --rail-mini-gap: 2px;
+  --rail-mini-glyph: none;
+  --rail-line: 2px;
+  --rail-line-in: 5px;
+}
+html.proto-doc .rail-count {
+  box-shadow: 0 0 0 2px var(--frame);
+}
+/* In a narrow gap a count hangs over the next tile, so its row is drawn over that one. */
+html.proto-doc .rail-row:has(.rail-count) {
+  z-index: var(--rail-count-z);
+}
+html.proto-doc .rail-row:has(.tile-rail[data-on]) .rail-mark {
+  opacity: var(--rail-bar-block);
+}
+html.proto-doc .rail-mini > * {
+  display: var(--rail-mini-glyph);
 }
 
 @theme inline {
@@ -822,8 +995,12 @@ html.proto-doc .tile-rail[data-on] {
   box-shadow:
     inset 0 1px 0 oklch(100% 0 0 / 0.16),
     inset 0 -1px 0 oklch(0% 0 0 / 0.1),
-    0 0 0 2px var(--frame),
-    0 0 0 3.5px var(--foreground);
+    0 0 0 var(--rail-ring-gap) var(--frame),
+    0 0 0 calc(var(--rail-ring-gap) + 1.5px) var(--foreground);
+}
+html.proto-doc .tile-rail[data-on]:focus-visible {
+  outline-color: var(--rail-focus-ink);
+  outline-offset: var(--rail-focus-on);
 }
 
 /* ---- Dragging in the rail (shells/rail-drag.tsx).
@@ -838,9 +1015,9 @@ html.proto-doc [data-drag][data-lifted] {
 /* The line: wider than a tile, so it shows either side of the copy held over it. */
 html.proto-doc .rail-line {
   position: fixed;
-  top: -1.5px;
+  top: calc(var(--rail-line) / -2);
   z-index: 99;
-  height: 3px;
+  height: var(--rail-line);
   border-radius: 999px;
   background: var(--acc);
   opacity: 0;
@@ -866,7 +1043,7 @@ html.proto-doc.rail-dragging [data-drag] {
 }
 html.proto-doc.rail-dragging [data-drag][data-drop-into] {
   outline-color: var(--acc);
-  outline-offset: 2px;
+  outline-offset: var(--rail-focus);
 }
 html.proto-doc .rail-tray {
   transition: box-shadow var(--dur-fast) linear;
@@ -881,7 +1058,7 @@ html.proto-doc .rail-ghost {
   pointer-events: none;
 }
 html.proto-doc .rail-ghost > div {
-  border-radius: var(--r-tile);
+  border-radius: var(--rail-r);
   transition:
     transform var(--dur-fast) var(--ease-enter),
     opacity var(--dur-fast) linear,

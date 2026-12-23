@@ -294,7 +294,7 @@ function Mine() {
           Add task
         </Button>
       </Toolbar>
-      <div className="pb-6">
+      <div className="pb-(--space-6)">
         {groups.map(({ group, tasks }) => (
           <section key={group}>
             <GroupLabel aside={tasks.length}>{group}</GroupLabel>
@@ -302,7 +302,7 @@ function Mine() {
               {tasks.map(([title, projectName, due, done, ref]) => (
                 <li
                   key={title}
-                  className="flex h-10 items-center gap-3 border-b px-4 text-sm last:border-b-0 @max-2xl:px-3"
+                  className="flex h-(--line-h) items-center gap-3 border-b px-(--space-4) text-sm last:border-b-0 @max-2xl:px-3"
                 >
                   <Checkbox defaultChecked={done} aria-label={`Mark ${title} done`} />
                   <span

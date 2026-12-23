@@ -33,7 +33,7 @@ function WorkspaceTitle() {
         <button
           type="button"
           aria-label={`${workspace.name}, switch workspace`}
-          className="press -ml-4 flex h-8 min-w-0 items-center gap-2 rounded-lg px-2 text-base font-semibold tracking-tight outline-none hover:bg-(--wash-on) focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-(--wash-on)"
+          className="press -ml-4 flex h-(--ctl) min-w-0 items-center gap-2 rounded-lg px-2 text-base font-semibold tracking-tight outline-none hover:bg-(--wash-on) focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-(--wash-on)"
         >
           <WorkspaceAvatar workspace={workspace} size="sm" />
           <span className="truncate">{workspace.name}</span>

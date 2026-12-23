@@ -1,6 +1,6 @@
 // PROTOTYPE ONLY. The shell and its design are decided, so nothing here changes either. What
-// remains is what to look at: the workspace, the connection, the window, the device and the theme. Each is
-// mirrored to the URL. The first option is the default unless defaultValue is set.
+// remains is what to look at: the workspace, the connection, the window, the device, and the two
+// choices a person has in Settings, which are the theme and the look. Each is mirrored to the URL. The first option is the default unless defaultValue is set.
 import { store, useProto, type ShellId } from "./state";
 
 export type TweakOption = {
@@ -44,6 +44,16 @@ export const SHELLS: ShellMeta[] = [
 
 export const TWEAKS: TweakDef[] = [
   // ---- Scenario ----
+  {
+    id: "look",
+    label: "Look",
+    hint: "The same choice as in Settings, Preferences. A phone always gets Default.",
+    group: "scenario",
+    options: [
+      { value: "default", label: "Default" },
+      { value: "compact", label: "Compact" },
+    ],
+  },
   {
     id: "scenario",
     label: "Workspace",

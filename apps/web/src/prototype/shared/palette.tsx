@@ -302,7 +302,7 @@ function Foot({ children, className }: { children: ReactNode; className?: string
     <div
       className={cn(
         // Keys mean nothing on a phone.
-        "flex min-h-9 shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-t px-3 py-1.5 text-xs text-muted-foreground max-sm:hidden",
+        "flex min-h-9 shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-t px-3 py-(--space-1-5) text-xs text-muted-foreground max-sm:hidden",
         className,
       )}
     >
@@ -326,7 +326,7 @@ function BigField({
   className?: string;
 }) {
   return (
-    <div className={cn("flex items-center gap-3 px-4", className)}>
+    <div className={cn("flex items-center gap-3 px-(--space-4)", className)}>
       <Search className="size-[1.125rem] shrink-0 text-muted-foreground" />
       <CommandPrimitive.Input
         autoFocus
@@ -401,7 +401,7 @@ function PreviewPane({ item }: { item: Entry | undefined }) {
     .filter(Boolean)
     .join(" › ");
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
+    <div className="flex min-h-0 flex-1 flex-col gap-(--space-3) overflow-y-auto p-(--space-4)">
       {crumbs && <p className="truncate text-xs text-muted-foreground">{crumbs}</p>}
       <div className="flex items-start gap-2.5">
         {block && item.kind === "block" ? (
@@ -423,7 +423,7 @@ function PreviewPane({ item }: { item: Entry | undefined }) {
         </div>
       </div>
       {record && (
-        <dl className="grid grid-cols-[6.5rem_1fr] gap-x-3 gap-y-1.5 border-t pt-3 text-sm">
+        <dl className="grid grid-cols-[6.5rem_1fr] gap-x-3 gap-y-(--space-1-5) border-t pt-(--space-3) text-sm">
           {record.fields.slice(0, 6).map(([label, value]) => (
             <Fragment key={label}>
               <dt className="text-muted-foreground">{label}</dt>
@@ -433,7 +433,7 @@ function PreviewPane({ item }: { item: Entry | undefined }) {
         </dl>
       )}
       {item.kind === "block" && block && block.sections.length > 0 && (
-        <ul className="flex flex-col gap-1 border-t pt-3 text-sm">
+        <ul className="flex flex-col gap-1 border-t pt-(--space-3) text-sm">
           {block.sections.map((page) => (
             <li key={page.id} className="flex items-center gap-2 text-muted-foreground">
               <PageIcon id={page.id} />
@@ -446,14 +446,16 @@ function PreviewPane({ item }: { item: Entry | undefined }) {
         </ul>
       )}
       {item.kind === "page" && section?.count !== undefined && (
-        <p className="border-t pt-3 text-sm text-muted-foreground">{section.count} in this page.</p>
+        <p className="border-t pt-(--space-3) text-sm text-muted-foreground">
+          {section.count} in this page.
+        </p>
       )}
       {item.kind === "elsewhere" && (
-        <p className="border-t pt-3 text-sm text-muted-foreground">
+        <p className="border-t pt-(--space-3) text-sm text-muted-foreground">
           In {item.scope}. Opening it switches workspace.
         </p>
       )}
-      <p className="mt-auto pt-2 text-xs text-muted-foreground">
+      <p className="mt-auto pt-(--space-2) text-xs text-muted-foreground">
         {record
           ? `Updated ${record.updated.toLowerCase()}`
           : item.kind === "recent"
@@ -514,7 +516,12 @@ function Previewed() {
   // One line a row: what it is, a quieter note, and where it lives at the right edge. The rest is
   // the preview's to show.
   const line = (item: Entry) => (
-    <CommandItem key={item.id} value={item.id} onSelect={() => pick(item)} className="h-9 gap-2.5">
+    <CommandItem
+      key={item.id}
+      value={item.id}
+      onSelect={() => pick(item)}
+      className="h-(--result-h) gap-2.5"
+    >
       <span className="flex shrink-0 text-muted-foreground">{item.icon}</span>
       <span className="shrink-0 truncate">
         <Marked text={item.title} query={term} />
@@ -544,7 +551,7 @@ function Previewed() {
       }}
       className="p-0"
     >
-      <div className="flex h-12 shrink-0 items-center border-b pr-2">
+      <div className="flex h-(--find-h) shrink-0 items-center border-b pr-2">
         <BigField
           value={query}
           onValueChange={setQuery}
@@ -566,7 +573,7 @@ function Previewed() {
         <div className="flex min-w-0 flex-1 flex-col">
           {/* Filters wait until there is something to filter. */}
           {searching && (
-            <div className="flex shrink-0 items-center gap-0.5 px-2 pt-2">
+            <div className="flex shrink-0 items-center gap-0.5 px-2 pt-(--space-2)">
               <Chip on={only === "all"} onClick={() => setOnly("all")}>
                 All
               </Chip>

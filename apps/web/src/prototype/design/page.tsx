@@ -20,7 +20,7 @@ import { cn } from "@/lib/utils";
 import "../fonts";
 import { Button, buttonVariants } from "../ui/button";
 import { TooltipProvider } from "../ui/tooltip";
-import { Components, States } from "./components";
+import { Components, LookExample, States } from "./components";
 import {
   Chip,
   Figure,
@@ -34,11 +34,16 @@ import {
 } from "./parts";
 
 type Theme = "light" | "dark";
+type Look = "default" | "compact";
 
 function applyTheme(theme: Theme) {
   const root = document.documentElement;
   root.classList.add("proto-doc");
   root.classList.toggle("dark", theme === "dark");
+}
+
+function applyLook(look: Look) {
+  document.documentElement.dataset.look = look;
 }
 
 const SECTIONS = [
@@ -65,6 +70,18 @@ export default function DesignPage() {
     applyTheme(next);
     setTheme(next);
   };
+  const [look, setLook] = useState<Look>(() => {
+    const asked = new URLSearchParams(window.location.search).get("look");
+    const first: Look = asked === "compact" ? "compact" : "default";
+    applyLook(first);
+    return first;
+  });
+  useEffect(() => {
+    applyLook(look);
+    return () => {
+      delete document.documentElement.dataset.look;
+    };
+  }, [look]);
   // The class is put back on every mount, because the cleanup below takes it away.
   useEffect(() => {
     applyTheme(theme);
@@ -103,10 +120,22 @@ export default function DesignPage() {
     <ThemeContext value={theme}>
       <TooltipProvider delay={350}>
         <div className="flex h-dvh flex-col bg-frame text-sm text-foreground">
-          <header className="flex h-10 shrink-0 items-center gap-3 pr-(--inset) pl-4">
+          <header className="flex h-(--bar-h) shrink-0 items-center gap-3 pr-(--inset) pl-4">
             <p className="font-semibold">Snowblocks design system</p>
             <p className="text-text-2">Station</p>
             <div className="ml-auto flex items-center gap-1">
+              {(["default", "compact"] as const).map((option) => (
+                <Button
+                  key={option}
+                  variant={look === option ? "secondary" : "ghost"}
+                  size="sm"
+                  aria-pressed={look === option}
+                  onClick={() => setLook(option)}
+                >
+                  {option === "default" ? "Default" : "Compact"}
+                </Button>
+              ))}
+              <span aria-hidden className="mx-1 h-4 w-px bg-hair-2" />
               <Button
                 variant={theme === "light" ? "secondary" : "ghost"}
                 size="sm"
@@ -126,7 +155,7 @@ export default function DesignPage() {
                 Dark
               </Button>
               <a
-                href="/prototype?at=home"
+                href={`/prototype?at=home${look === "compact" ? "&look=compact" : ""}`}
                 className={cn(buttonVariants({ variant: "outline", size: "sm" }), "ml-2")}
               >
                 Open the prototype
@@ -622,21 +651,80 @@ const RADII = [
 ] as const;
 
 const SIZES = [
-  ["Row in a list or menu", "28px", "--row-h"],
-  ["Table cell padding", "5px above and below", "--cell-y"],
-  ["Title bar", "40px", ""],
-  ["Page header", "48px", ""],
-  ["Rail", "72px wide, 40px tiles", ""],
-  ["Sheet inset from the window edge", "8px", "--inset"],
-  ["Page padding", "16px, 12px when narrow", ""],
+  ["Title bar", "--bar-h"],
+  ["Tab, and a button in the bar", "--bar-item"],
+  ["Page header", "--head-h"],
+  ["Rail", "--rail-w"],
+  ["Block tile", "--rail-tile"],
+  ["Page list, until it is resized", "--list-w"],
+  ["Sheet inset from the window edge", "--inset"],
+  ["Row in a list", "--row-h"],
+  ["Menu entry, above and below", "--menu-y"],
+  ["Table cell, above and below", "--cell-y"],
+  ["Table head", "--th-h"],
+  ["Line of facts", "--line-h"],
+  ["List item", "--item-h"],
+  ["Search result", "--result-h"],
+  ["Large button", "--ctl-lg"],
+  ["Button and field", "--ctl"],
+  ["Small button", "--ctl-sm"],
+  ["Between two controls", "--space-2"],
+  ["Between fields, and page padding", "--space-4"],
+  ["Between groups", "--space-6"],
 ] as const;
+
+/** Every measure in both looks, read from the stylesheet. */
+function Sizes() {
+  const probe = useRef<HTMLDivElement>(null);
+  const [values, setValues] = useState<string[][]>([]);
+  useEffect(() => {
+    // The page puts the system's class on the root after this effect, so it reads a frame later.
+    const frame = requestAnimationFrame(() => {
+      const styles = [...(probe.current?.children ?? [])].map((each) => getComputedStyle(each));
+      setValues(
+        SIZES.map(([, token]) => styles.map((style) => style.getPropertyValue(token).trim())),
+      );
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  return (
+    <>
+      <div ref={probe} hidden>
+        <div data-look="default" />
+        <div data-look="compact" />
+      </div>
+      <table className="w-full text-sm">
+        <thead className="text-left text-xs text-text-2">
+          <tr className="border-b border-hair">
+            <th className="py-2 pr-4 font-normal">Part</th>
+            <th className="py-2 pr-4 font-normal">Default</th>
+            <th className="py-2 pr-4 font-normal">Compact</th>
+            <th className="py-2 text-right font-normal">Token</th>
+          </tr>
+        </thead>
+        <tbody>
+          {SIZES.map(([what, token], index) => (
+            <tr key={token} className="border-b border-hair last:border-0">
+              <td className="py-2 pr-4 font-medium">{what}</td>
+              <td className="py-2 pr-4 text-text-2">{values[index]?.[0]}</td>
+              <td className="py-2 pr-4 text-text-2">{values[index]?.[1]}</td>
+              <td className="py-2 text-right">
+                <Token>{token}</Token>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
+  );
+}
 
 function Shape() {
   return (
     <Section
       id="shape"
       title="Shape and density"
-      lead="Corners are tight and get one step rounder as a thing gets bigger. Rows are short, so a screen holds a working amount of data."
+      lead="Corners are tight and get one step rounder as a thing gets bigger. Rows are short, so a screen holds a working amount of data, and the Compact look holds more."
     >
       <Group title="Corners" note="Each corner is drawn at four times its size.">
         <div className="grid grid-cols-6 gap-4">
@@ -652,18 +740,21 @@ function Shape() {
           ))}
         </div>
       </Group>
+      <Group
+        title="Default and Compact"
+        note="A person picks a look for the device in Settings. Compact takes back blank space and keeps type, icons, corners and colour. A phone always gets Default."
+      >
+        <div className="grid grid-cols-2 gap-4">
+          <Figure label="Default">
+            <LookExample look="default" />
+          </Figure>
+          <Figure label="Compact">
+            <LookExample look="compact" />
+          </Figure>
+        </div>
+      </Group>
       <Group title="Sizes">
-        <table className="w-full text-sm">
-          <tbody>
-            {SIZES.map(([what, size, token]) => (
-              <tr key={what} className="border-b border-hair last:border-0">
-                <td className="py-2 pr-4 font-medium">{what}</td>
-                <td className="py-2 pr-4 text-text-2">{size}</td>
-                <td className="py-2 text-right">{token && <Token>{token}</Token>}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <Sizes />
       </Group>
     </Section>
   );

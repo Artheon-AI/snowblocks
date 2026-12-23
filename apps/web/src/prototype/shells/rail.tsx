@@ -11,7 +11,7 @@
 // account is the same in every view: the settings cog over your avatar at the foot of the rail.
 // A phone keeps all of it in one drawer; see the end of this file.
 import { Menu, Search } from "lucide-react";
-import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent, type RefObject } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -31,13 +31,12 @@ export default function RailShell() {
 /** Discord lets its list run from 192 to 360. It is always there; you can only drag its edge. */
 const LIST_MIN = 192;
 const LIST_MAX = 360;
-const LIST_DEFAULT = 240;
 
 /** Your account closes the rail in every view: the settings cog above your avatar. */
 function RailFoot() {
   return (
     <div className="flex shrink-0 flex-col items-center [--under:var(--frame)]">
-      <span aria-hidden className="h-px w-7 rounded-full bg-hair-2" />
+      <span aria-hidden className="h-px w-(--rail-rule) rounded-full bg-hair-2" />
       <AccountRow />
     </div>
   );
@@ -48,8 +47,8 @@ function RailFoot() {
 function DesktopShell() {
   const stored = useProto((s) => s.listWidth);
   const tablet = useDevice() === "tablet";
+  const list = useRef<HTMLDivElement>(null);
   const hasList = useHasList();
-  const width = tablet ? 224 : Math.min(LIST_MAX, Math.max(LIST_MIN, stored));
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-frame">
@@ -62,13 +61,17 @@ function DesktopShell() {
         <div className="relative mr-(--inset) mb-(--inset) flex min-w-0 flex-1 overflow-hidden rounded-(--r-panel) surface-panel">
           {hasList && (
             <div
-              style={{ width }}
-              className="flex min-h-0 shrink-0 flex-col overflow-hidden border-r border-hair"
+              ref={list}
+              style={tablet || stored === null ? undefined : { width: stored }}
+              className={cn(
+                "flex min-h-0 w-(--list-w) shrink-0 flex-col overflow-hidden border-r border-hair",
+                tablet && "max-w-56",
+              )}
             >
               <PageList />
             </div>
           )}
-          {hasList && !tablet && <ResizeHandle width={width} />}
+          {hasList && !tablet && <ResizeHandle list={list} />}
           <div className="relative flex min-w-0 flex-1 overflow-hidden">
             <Content />
           </div>
@@ -79,7 +82,16 @@ function DesktopShell() {
 }
 
 /** The edge of the page list. Drag it, or use the arrow keys, as in Discord. */
-function ResizeHandle({ width }: { width: number }) {
+function ResizeHandle({ list }: { list: RefObject<HTMLDivElement | null> }) {
+  // The width is a token until someone drags, so it is measured.
+  const [width, setWidth] = useState(LIST_MIN);
+  useEffect(() => {
+    const element = list.current;
+    if (!element) return;
+    const observer = new ResizeObserver(() => setWidth(element.offsetWidth));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [list]);
   const start = useRef<{ x: number; width: number } | null>(null);
   const [dragging, setDragging] = useState(false);
   const set = (next: number) =>
@@ -106,7 +118,7 @@ function ResizeHandle({ width }: { width: number }) {
           start.current = null;
           setDragging(false);
         }}
-        onDoubleClick={() => set(LIST_DEFAULT)}
+        onDoubleClick={() => store.set({ listWidth: null })}
         onKeyDown={(event) => {
           if (event.key === "ArrowLeft") set(width - 10);
           if (event.key === "ArrowRight") set(width + 10);

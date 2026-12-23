@@ -41,14 +41,14 @@ export default function Setup() {
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-(--wash)">
       {overlay === "setup" && !start.unnamed && (
-        <div className="flex justify-end px-4 pt-3">
+        <div className="flex justify-end px-(--space-4) pt-(--space-3)">
           <Button type="button" variant="ghost" size="sm" onClick={closeOverlay}>
             <X data-icon="inline-start" />
             Close
           </Button>
         </div>
       )}
-      <div className="flex min-h-0 flex-1 overflow-y-auto px-4 py-10">
+      <div className="flex min-h-0 flex-1 overflow-y-auto px-(--space-4) py-(--space-10)">
         <form onSubmit={handleSubmit} className="m-auto w-full max-w-sm">
           <Card>
             <CardHeader className="gap-3">

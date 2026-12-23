@@ -113,8 +113,8 @@ function QuickBlocksStep({ kind }: { kind: "native" | "external" }) {
   };
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+    <div className="flex flex-col gap-(--space-3)">
+      <div className="grid grid-cols-1 gap-(--space-2) sm:grid-cols-2">
         {blocks.map((block) => {
           const added = installedIds.has(block.id);
           return (
@@ -124,7 +124,7 @@ function QuickBlocksStep({ kind }: { kind: "native" | "external" }) {
               disabled={added}
               onClick={() => handleAdd(block)}
               className={cn(
-                "flex items-center gap-2.5 rounded-lg border bg-background px-3 py-2.5 text-left transition-colors",
+                "flex items-center gap-2.5 rounded-lg border bg-background px-3 py-(--space-2-5) text-left transition-colors",
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 added
                   ? "cursor-default border-hair bg-(--wash)"
@@ -198,7 +198,7 @@ function AgentStep() {
   };
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-(--space-3)">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Segmented
           label="Agent"
@@ -279,7 +279,7 @@ function DataStep() {
   };
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-(--space-3)">
       <CodeBlock
         prose
         title="Prompt for your agent"
@@ -352,10 +352,10 @@ function InviteStep() {
   };
 
   return (
-    <div className="flex flex-col gap-3">
-      <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+    <div className="flex flex-col gap-(--space-3)">
+      <form onSubmit={handleSubmit} className="flex flex-col gap-(--space-3)">
         <FieldGroup className="gap-3">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+          <div className="flex flex-col gap-(--space-2) sm:flex-row sm:items-end">
             <Field className="flex-1" {...(invalid ? { "data-invalid": true } : {})}>
               <FieldLabel htmlFor={`${id}-email`}>Email</FieldLabel>
               <Input
@@ -420,8 +420,8 @@ export function StartChecklist({ className }: { className?: string }) {
   const progressValue = total === 0 ? 0 : Math.round((resolved / total) * 100);
 
   return (
-    <div className={cn("flex flex-col gap-5", className)}>
-      <div className="flex flex-col gap-2">
+    <div className={cn("flex flex-col gap-(--space-5)", className)}>
+      <div className="flex flex-col gap-(--space-2)">
         <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
           <span>{complete ? "All set" : `${String(resolved)} of ${String(total)} steps`}</span>
           <span className="tabular-nums">{progressValue}%</span>
@@ -439,7 +439,7 @@ export function StartChecklist({ className }: { className?: string }) {
                 aria-expanded={expanded}
                 onClick={() => setOpenId(expanded ? null : step.id)}
                 className={cn(
-                  "flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors",
+                  "flex w-full items-center gap-3 px-(--space-4) py-(--space-3-5) text-left transition-colors",
                   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                   !expanded && "hover:bg-(--wash-hover)",
                 )}
@@ -466,7 +466,7 @@ export function StartChecklist({ className }: { className?: string }) {
               </button>
 
               {expanded && (
-                <div className="flex flex-col gap-3.5 px-4 pb-4 sm:pl-11">
+                <div className="flex flex-col gap-(--space-3-5) px-(--space-4) pb-(--space-4) sm:pl-11">
                   <p className="max-w-[60ch] text-sm leading-relaxed text-pretty text-muted-foreground">
                     {step.about}
                   </p>

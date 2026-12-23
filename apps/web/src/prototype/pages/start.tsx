@@ -28,7 +28,7 @@ export default function StartPage() {
       />
       <div className="min-h-0 flex-1 overflow-y-auto">
         {!start.showing ? (
-          <div className="mx-auto flex w-full max-w-[36rem] flex-col px-4 py-12 sm:px-6">
+          <div className="mx-auto flex w-full max-w-[36rem] flex-col px-(--space-4) py-12 sm:px-(--space-6)">
             <Empty>
               <EmptyHeader>
                 <EmptyMedia variant="icon">
@@ -56,7 +56,7 @@ export default function StartPage() {
             </Empty>
           </div>
         ) : (
-          <div className="mx-auto flex w-full max-w-[42rem] flex-col gap-6 px-4 py-7 sm:px-6 sm:py-10">
+          <div className="mx-auto flex w-full max-w-[42rem] flex-col gap-(--space-6) px-(--space-4) py-(--space-7) sm:px-(--space-6) sm:py-(--space-10)">
             <header className="flex flex-col gap-1.5">
               <h2 className="type-title text-xl text-balance">Get {workspace.name} ready</h2>
               <p className="max-w-[60ch] text-sm text-pretty text-muted-foreground">

@@ -200,9 +200,9 @@ const PAST = [
 
 function Updates() {
   return (
-    <div className="flex flex-col gap-6 p-4 @max-2xl:p-3">
+    <div className="flex flex-col gap-(--space-6) p-(--space-4) @max-2xl:p-(--space-3)">
       <section className="rounded-xl border">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-(--space-2) border-b px-(--space-4) py-(--space-3)">
           <div className="flex min-w-0 flex-col">
             <span className="text-sm font-medium">December 2026 update</span>
             <span className="text-xs text-muted-foreground">
@@ -220,14 +220,14 @@ function Updates() {
         </div>
         <dl className="grid grid-cols-2 divide-x divide-y @2xl:grid-cols-4 @2xl:divide-y-0">
           {FIGURES.map(([label, value, note]) => (
-            <div key={label} className="flex flex-col gap-0.5 px-4 py-3">
+            <div key={label} className="flex flex-col gap-0.5 px-(--space-4) py-(--space-3)">
               <dt className="text-xs text-muted-foreground">{label}</dt>
               <dd className="text-base font-medium tabular-nums">{value}</dd>
               <dd className="text-xs text-muted-foreground">{note}</dd>
             </div>
           ))}
         </dl>
-        <p className="flex items-start gap-2 border-t px-4 py-2.5 text-xs text-muted-foreground">
+        <p className="flex items-start gap-2 border-t px-(--space-4) py-(--space-2-5) text-xs text-muted-foreground">
           <TriangleAlert className="mt-px size-3.5 shrink-0 text-warning" />
           Revenue is from 15 December. The Stripe connection expired, so it was not refreshed.
         </p>

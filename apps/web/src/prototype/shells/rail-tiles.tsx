@@ -85,12 +85,19 @@ function Glyph({ block, small = false }: { block: Block; small?: boolean }) {
   const Icon = block.icon;
   if (block.kind === "external" || !Icon) {
     return (
-      <span className={cn("leading-none font-semibold", small ? "text-[8px]" : "text-base")}>
+      <span
+        className={cn(
+          "font-semibold",
+          small
+            ? "text-[8px] leading-none"
+            : "rail-letter text-(length:--rail-letter) leading-[1.45]",
+        )}
+      >
         {block.name.charAt(0)}
       </span>
     );
   }
-  return <Icon aria-hidden className={small ? "size-2.5" : "size-[1.125rem]"} />;
+  return <Icon aria-hidden className={small ? "size-2.5" : "size-(--rail-glyph)"} />;
 }
 
 /** The arrangement of the rail and a way to change it, for the right-click menus. */
@@ -152,11 +159,12 @@ function MoveMenu({ id, folder = false }: { id: string; folder?: boolean }) {
 
 // ---------------------------------------------------------------- one row of the rail
 
+// The measures are tokens of the look, in section 6b of theme.css.
 const TILE =
-  "press relative grid size-10 shrink-0 place-items-center rounded-(--r-tile) outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring";
+  "press relative grid size-(--rail-tile) shrink-0 place-items-center rounded-(--rail-r) outline-none [--icon-stroke:var(--rail-stroke)] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-(--rail-focus) focus-visible:outline-ring";
 /** Home, Inbox and the like are places, not blocks, so they are bare icons and not tiles. */
-const PLACE = "text-icon hover:bg-wash-on hover:text-foreground";
-const PLACE_ON = "bg-wash-press text-foreground";
+const PLACE = "size-(--rail-tile) text-icon hover:bg-wash-on hover:text-foreground";
+const PLACE_ON = "size-(--rail-tile) bg-wash-press text-foreground";
 
 function Row({
   label,
@@ -181,21 +189,21 @@ function Row({
 }) {
   const dragging = useDragging();
   const row = (
-    <div data-flip={id} className="group/row relative flex w-full flex-col items-center">
+    <div data-flip={id} className="rail-row group/row relative flex w-full flex-col items-center">
       <span
         aria-hidden
-        className="pointer-events-none absolute top-0 left-[3px] flex h-10 items-center"
+        className="pointer-events-none absolute inset-y-0 left-(--rail-mark-x) flex items-center"
       >
         {/* One mark, three lengths: a dot for something new, longer under the pointer, longest
             for where you are. */}
         <span
           className={cn(
-            "w-[3px] rounded-full transition-[height,opacity,background-color] duration-200",
+            "rail-mark w-[3px] rounded-full transition-[height,opacity,background-color] duration-200",
             active
-              ? "h-5 bg-foreground"
+              ? "h-(--rail-bar) bg-foreground"
               : unread
-                ? "h-1.5 bg-text-3 group-hover/row:h-3.5 group-hover/row:bg-foreground"
-                : "h-0 bg-foreground opacity-0 group-hover/row:h-3.5 group-hover/row:opacity-100",
+                ? "h-1.5 bg-text-3 group-hover/row:h-(--rail-mark-hover) group-hover/row:bg-foreground"
+                : "h-0 bg-foreground opacity-0 group-hover/row:h-(--rail-mark-hover) group-hover/row:opacity-100",
           )}
         />
       </span>
@@ -221,14 +229,19 @@ function Row({
 /** The count on the lower right corner of a tile. */
 function Count({ children }: { children: ReactNode }) {
   return (
-    <span className="absolute -right-1 -bottom-1 grid h-4 min-w-4 place-items-center rounded-full bg-acc-fill px-1 text-[10px] leading-none font-semibold text-on-acc tabular-nums ring-2 ring-frame">
+    <span className="rail-count absolute -right-1 bottom-(--rail-count-y) grid h-4 min-w-4 place-items-center rounded-full bg-acc-fill px-1 text-[10px] leading-none font-semibold text-on-acc tabular-nums">
       {children}
     </span>
   );
 }
 
 function Rule() {
-  return <span aria-hidden className="h-px w-7 shrink-0 rounded-full bg-hair-2" />;
+  return (
+    <span
+      aria-hidden
+      className="my-(--rail-rule-m) h-px w-(--rail-rule) shrink-0 rounded-full bg-hair-2"
+    />
+  );
 }
 
 // ---------------------------------------------------------------- blocks
@@ -305,8 +318,13 @@ function BlockTile({ block, nested = false }: { block: Block; nested?: boolean }
       >
         <Glyph block={block} />
         {external && (
-          <span className="absolute -top-1 -right-1 grid size-3.5 place-items-center rounded-full bg-frame">
-            <OpensOutside className={cn("size-3 text-faint", justOpened && "text-foreground")} />
+          <span className="absolute top-(--rail-badge-out) right-(--rail-badge-out) grid size-(--rail-badge) place-items-center rounded-full bg-frame">
+            <OpensOutside
+              className={cn(
+                "size-(--rail-badge-glyph) text-faint",
+                justOpened && "text-foreground",
+              )}
+            />
           </span>
         )}
         {needsYou > 0 && <Count>{needsYou}</Count>}
@@ -461,14 +479,14 @@ function FolderRows({
             data-needs={needsYou > 0 ? needsYou : undefined}
             onClick={onToggle}
             {...drag}
-            className={cn(TILE, "grid-cols-2 grid-rows-2 gap-[3px] p-[6px]")}
+            className={cn(TILE, "grid-cols-2 grid-rows-2 gap-(--rail-mini-gap) p-(--rail-mini-p)")}
             style={tint(holdsCurrent ? 30 : 18)}
           >
             {members.slice(0, 4).map((block) => (
               <span
                 key={block.id}
                 aria-hidden
-                className="tile grid size-full place-items-center rounded-(--r-xs)"
+                className="rail-mini tile grid size-full place-items-center rounded-(--r-xs)"
                 {...paletteProps(block.hue)}
               >
                 <Glyph block={block} small />
@@ -486,12 +504,12 @@ function FolderRows({
     <div
       data-folder={entry.id}
       data-flip={`tray:${entry.id}`}
-      className="relative flex w-full flex-col items-center gap-2 py-1"
+      className="relative flex w-full flex-col items-center gap-(--rail-gap) py-(--rail-tray)"
     >
       <span
         aria-hidden
         data-receiving={receiving ? "" : undefined}
-        className="rail-tray absolute inset-y-0 left-1/2 w-12 -translate-x-1/2 rounded-[calc(var(--r-tile)+4px)] fade-in"
+        className="rail-tray absolute inset-y-0 left-1/2 w-[calc(var(--rail-tile)+2*var(--rail-tray))] -translate-x-1/2 rounded-[calc(var(--rail-r)+var(--rail-tray))] fade-in"
         style={tint(11)}
       />
       <Row label={entry.name} hint={`${entry.name}, close folder`} id={entry.id} menu={menu}>
@@ -504,7 +522,7 @@ function FolderRows({
           className={cn(TILE, "text-icon hover:text-foreground")}
           style={entry.hue === undefined ? undefined : { color: paletteColor(entry.hue) }}
         >
-          <Folder className="size-[1.125rem]" />
+          <Folder className="size-(--rail-glyph)" />
         </button>
       </Row>
       {members.map((block) => (
@@ -669,19 +687,19 @@ export function Rail({
   return (
     <RailContext.Provider value={arrangement}>
       <DndProvider value={dnd}>
-        <nav aria-label="Blocks" className={cn("flex w-[4.5rem] shrink-0 flex-col", className)}>
+        <nav aria-label="Blocks" className={cn("flex w-(--rail-w) shrink-0 flex-col", className)}>
           {/* Home and Inbox stay put at the top, as your account does at the foot. Only the
               blocks between them scroll. */}
-          <div className="flex shrink-0 flex-col items-center gap-2 pt-[5px]">
+          <div className="flex shrink-0 flex-col items-center gap-(--rail-gap) pt-(--rail-top)">
             <TopTiles />
           </div>
           <div className="relative flex min-h-0 flex-1 flex-col">
             <div
               ref={scroller}
               // The blocks fade out under the rule above and at the foot instead of being cut off.
-              className="hover-scrollbar min-h-0 flex-1 overflow-x-hidden overflow-y-auto [mask-image:linear-gradient(to_bottom,transparent,black_0.5rem,black_calc(100%-1.25rem),transparent)]"
+              className="hover-scrollbar min-h-0 flex-1 overflow-x-hidden overflow-y-auto [scrollbar-width:var(--rail-scrollbar)] [mask-image:linear-gradient(to_bottom,transparent,black_var(--rail-list-top),black_calc(100%-1.25rem),transparent)]"
             >
-              <div className="flex w-[4.5rem] flex-col items-center gap-2 pt-2 pb-3">
+              <div className="flex w-(--rail-w) flex-col items-center gap-(--rail-gap) pt-(--rail-list-top) pb-3">
                 <RailEntries entries={entries} blocks={blocks} />
                 {blocks.length > 0 && <Rule />}
                 <Row label="Add a block" id="add">
@@ -697,7 +715,7 @@ export function Rail({
                         : "border border-dashed border-hair-3 text-icon hover:border-solid hover:bg-wash-on hover:text-foreground",
                     )}
                   >
-                    <Plus className="size-[1.125rem]" />
+                    <Plus className="size-(--rail-glyph)" />
                   </button>
                 </Row>
               </div>

@@ -227,7 +227,7 @@ function Replies() {
       </Toolbar>
       <ul className="divide-y">
         {REPLIES.map((reply) => (
-          <li key={reply.who} className="flex gap-3 px-4 py-3 @max-2xl:px-3">
+          <li key={reply.who} className="flex gap-3 px-(--space-4) py-(--space-3) @max-2xl:px-3">
             <ActorAvatar who={{ type: "person", name: reply.who }} />
             <div className="min-w-0 flex-1">
               <div className="flex items-baseline gap-2 text-sm">

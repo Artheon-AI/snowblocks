@@ -62,12 +62,12 @@ function Detail({ item, className }: { item: InboxView; className: string | unde
   return (
     <article
       className={cn(
-        "@container mx-auto flex w-full max-w-[44rem] flex-col gap-5 px-6 py-5",
+        "@container mx-auto flex w-full max-w-[44rem] flex-col gap-(--space-5) px-(--space-6) py-(--space-5)",
         className,
       )}
     >
-      <header className="flex flex-col gap-3.5">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5">
+      <header className="flex flex-col gap-(--space-3-5)">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-(--space-2-5)">
           <Sender item={item} source={source} />
           <div className="min-w-40 flex-1">
             <p className="truncate text-sm font-medium">{item.from.name}</p>
@@ -108,8 +108,8 @@ function Detail({ item, className }: { item: InboxView; className: string | unde
       {!item.updates && (
         <div
           className={cn(
-            "flex flex-col gap-2.5 text-sm leading-relaxed",
-            quoted && "rounded-xl border bg-(--wash) px-4 py-3",
+            "flex flex-col gap-(--space-2-5) text-sm leading-relaxed",
+            quoted && "rounded-xl border bg-(--wash) px-(--space-4) py-(--space-3)",
           )}
         >
           {item.body.map((paragraph) => (
@@ -147,7 +147,11 @@ function Sender({ item, source }: { item: InboxView; source: Block | undefined }
 // ---------------------------------------------------------------- what the item needs
 
 function Panel({ children }: { children: ReactNode }) {
-  return <section className="flex flex-col gap-3.5 rounded-xl border p-4">{children}</section>;
+  return (
+    <section className="flex flex-col gap-(--space-3-5) rounded-xl border p-(--space-4)">
+      {children}
+    </section>
+  );
 }
 
 function PanelTitle({ children }: { children: ReactNode }) {
@@ -321,7 +325,7 @@ function Question({ item, options }: { item: InboxView; options: string[] }) {
 function Updates({ item }: { item: InboxView }) {
   const updates = item.updates ?? [];
   return (
-    <section className="flex flex-col gap-3">
+    <section className="flex flex-col gap-(--space-3)">
       <div className="flex items-baseline gap-2">
         <h3 className="text-sm font-medium">Updates</h3>
         <span className="text-xs text-muted-foreground tabular-nums">{updates.length}</span>
@@ -351,7 +355,7 @@ function Updates({ item }: { item: InboxView }) {
                   <span className="absolute top-4 -bottom-1 w-px bg-border" />
                 )}
               </span>
-              <p className="pb-3 leading-5">{update.text}</p>
+              <p className="pb-(--space-3) leading-5">{update.text}</p>
             </li>
           );
         })}
@@ -365,12 +369,12 @@ function Updates({ item }: { item: InboxView }) {
 function RecordCard({ record, block }: { record: RecordItem; block: Block | undefined }) {
   const fields = record.fields.slice(0, 3);
   return (
-    <section className="flex flex-col gap-2">
+    <section className="flex flex-col gap-(--space-2)">
       <h3 className="text-xs font-medium text-muted-foreground">About</h3>
       <button
         type="button"
         onClick={() => openRecord(record.ref)}
-        className="group/card flex w-full flex-col gap-3 rounded-xl border p-3.5 text-left outline-none hover:bg-(--wash-hover) focus-visible:ring-2 focus-visible:ring-ring"
+        className="group/card flex w-full flex-col gap-(--space-3) rounded-xl border p-(--space-3-5) text-left outline-none hover:bg-(--wash-hover) focus-visible:ring-2 focus-visible:ring-ring"
       >
         <span className="flex items-center gap-3">
           {block && <BlockIcon block={block} variant="tile" size="md" />}
@@ -391,7 +395,7 @@ function RecordCard({ record, block }: { record: RecordItem; block: Block | unde
           </span>
         </span>
         {fields.length > 0 && (
-          <span className="grid grid-cols-3 gap-3 border-t pt-3">
+          <span className="grid grid-cols-3 gap-(--space-3) border-t pt-(--space-3)">
             {fields.map(([label, value]) => (
               <span key={label} className="flex min-w-0 flex-col gap-0.5">
                 <span className="text-xs text-muted-foreground">{label}</span>

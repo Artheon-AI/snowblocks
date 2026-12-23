@@ -80,7 +80,9 @@ export function Section({
           )}
         </CardHeader>
       )}
-      <CardContent className="@container/settings flex flex-col gap-4">{children}</CardContent>
+      <CardContent className="@container/settings flex flex-col gap-(--space-4)">
+        {children}
+      </CardContent>
       {save !== undefined && (
         <CardFooter className="flex-wrap justify-between gap-3">
           <p className="text-sm text-pretty text-muted-foreground">{save}</p>
@@ -113,7 +115,7 @@ export function Facts({ rows }: { rows: [label: string, value: ReactNode][] }) {
       {rows.map(([label, value]) => (
         <div
           key={label}
-          className="flex min-h-10 flex-wrap items-center justify-between gap-x-6 gap-y-1 py-2"
+          className="flex min-h-(--line-h) flex-wrap items-center justify-between gap-x-6 gap-y-1 py-(--space-2)"
         >
           <dt className="shrink-0 text-muted-foreground">{label}</dt>
           <dd className="min-w-0 text-right">{value}</dd>
@@ -145,7 +147,7 @@ export function ListRow({
   return (
     <li
       className={cn(
-        "grid min-h-12 items-center gap-x-3 gap-y-2 py-2.5",
+        "grid min-h-(--item-h) items-center gap-x-3 gap-y-(--space-2) py-(--space-2-5)",
         hasMedia ? "grid-cols-[auto_minmax(0,1fr)]" : "grid-cols-[minmax(0,1fr)]",
         hasEnd &&
           inline &&
@@ -217,7 +219,7 @@ export function SettingRow({
       <Field
         orientation="horizontal"
         className={cn(
-          "gap-x-6 gap-y-2.5",
+          "gap-x-6 gap-y-(--space-2-5)",
           // A label alone sits level with its control. With a description it aligns to the top.
           description === undefined && "items-center!",
           className,
@@ -450,9 +452,9 @@ export function CodeBlock({
         />
       </div>
       {prose ? (
-        <p className="p-3 text-sm leading-relaxed text-pretty select-all">{code}</p>
+        <p className="p-(--space-3) text-sm leading-relaxed text-pretty select-all">{code}</p>
       ) : (
-        <pre className="overflow-x-auto p-3 font-mono text-xs leading-relaxed select-all">
+        <pre className="overflow-x-auto p-(--space-3) font-mono text-xs leading-relaxed select-all">
           <code>{code}</code>
         </pre>
       )}

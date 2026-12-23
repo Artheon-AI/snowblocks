@@ -109,7 +109,7 @@ export function PageHeader({
   const slots = useContext(SlotsContext);
   return (
     <header className={cn("shrink-0 border-b border-hair", className)}>
-      <div className="flex h-12 items-center gap-2 pr-3 pl-4 max-sm:pl-3">
+      <div className="flex h-(--head-h) items-center gap-2 pr-3 pl-(--space-4) max-sm:pl-3">
         {leading ?? slots.leading}
         <div className="flex min-w-0 items-center gap-2 text-sm">
           {icon}

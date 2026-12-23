@@ -316,10 +316,10 @@ export function BlocksPage() {
         description="Drag to reorder or to move a block to another group. Groups only change how the navigation is arranged."
         action={addButton}
       >
-        <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-(--space-5)">
           {groups.map(({ group, blocks: members }) => (
             <div key={group} className="flex flex-col">
-              <div className="flex h-8 items-center justify-between gap-2">
+              <div className="flex h-(--ctl) items-center justify-between gap-2">
                 <span className="text-xs font-medium text-muted-foreground">{group}</span>
                 <Button variant="ghost" size="xs" className="text-muted-foreground">
                   Rename
@@ -346,7 +346,7 @@ export function BlocksPage() {
 
 function BlockRow({ block }: { block: Block }) {
   return (
-    <li className="flex min-h-11 items-center gap-2.5 py-1.5">
+    <li className="flex min-h-[calc(var(--item-h)-4px)] items-center gap-2.5 py-(--space-1-5)">
       <button
         type="button"
         aria-label={`Reorder ${block.name}`}
@@ -559,7 +559,7 @@ export function PluginsPage() {
       >
         {none ? (
           <List>
-            <li className="py-3 text-muted-foreground">
+            <li className="py-(--space-3) text-muted-foreground">
               No plugins are installed in {workspace.name}.
             </li>
           </List>

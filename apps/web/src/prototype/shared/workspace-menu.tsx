@@ -33,12 +33,14 @@ export function WorkspaceMenuItems() {
             {index > 0 && <DropdownMenuSeparator />}
             <DropdownMenuLabel className="flex items-center gap-2 font-normal">
               {instance.kind === "local" ? (
-                <Monitor className="size-3.5" />
+                <Monitor className="size-3.5 min-w-3" />
               ) : (
-                <Server className="size-3.5" />
+                <Server className="size-3.5 min-w-3" />
               )}
               <span className="truncate">{instance.host}</span>
-              <span className="ml-auto truncate text-muted-foreground">
+              <span
+                className={cn("ml-auto text-muted-foreground", signedOut ? "shrink-0" : "truncate")}
+              >
                 {signedOut ? "Signed out" : instance.account.email}
               </span>
             </DropdownMenuLabel>
@@ -116,7 +118,12 @@ export function WorkspaceMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={trigger} />
-      <DropdownMenuContent side={side} align={align} alignOffset={alignOffset} className="w-80">
+      <DropdownMenuContent
+        side={side}
+        align={align}
+        alignOffset={alignOffset}
+        className="w-(--pick-w)"
+      >
         <WorkspaceMenuItems />
       </DropdownMenuContent>
     </DropdownMenu>

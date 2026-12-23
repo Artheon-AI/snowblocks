@@ -73,7 +73,7 @@ function Avatar({ className }: { className?: string }) {
       <span
         aria-hidden
         className={cn(
-          "absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2 border-(--under,var(--panel))",
+          "absolute -right-0.5 -bottom-0.5 size-(--presence,10px) rounded-full border-2 border-(--under,var(--panel))",
           online ? "bg-mark-green" : "bg-text-3",
         )}
       />
@@ -133,7 +133,7 @@ function MainMenu({
               <WorkspaceAvatar workspace={workspace} size="xs" />
               Switch workspace
             </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent className="w-80">
+            <DropdownMenuSubContent className="w-(--pick-w)">
               <WorkspaceMenuItems />
             </DropdownMenuSubContent>
           </DropdownMenuSub>
@@ -178,7 +178,7 @@ export function AccountRow() {
           size="icon"
           aria-label="Your settings"
           onClick={() => openSettings("you/profile")}
-          className={cn(BAR_BUTTON, "size-10 rounded-(--r-tile)")}
+          className={cn(BAR_BUTTON, "size-(--rail-tile) rounded-(--rail-r)")}
         >
           <Settings className="size-[1.125rem]" />
         </Button>
@@ -190,9 +190,9 @@ export function AccountRow() {
           <button
             type="button"
             aria-label={`${instance.account.name}, account menu`}
-            className="press grid size-10 place-items-center rounded-(--r-tile) outline-none hover:bg-(--wash-on) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid aria-expanded:bg-(--wash-on)"
+            className="press grid size-(--rail-tile) place-items-center rounded-(--rail-r) outline-none hover:bg-(--wash-on) focus-visible:outline-2 focus-visible:outline-offset-(--rail-focus) focus-visible:outline-ring focus-visible:outline-solid aria-expanded:bg-(--wash-on)"
           >
-            <Avatar />
+            <Avatar className="size-(--rail-avatar) text-(length:--rail-avatar-letter) [--presence:var(--rail-presence)]" />
           </button>
         }
       />
@@ -217,7 +217,12 @@ function HelpMenu() {
     <DropdownMenu>
       <DropdownMenuTrigger
         render={
-          <Button variant="ghost" size="icon-sm" aria-label="Help" className={BAR_BUTTON}>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Help"
+            className={cn(BAR_BUTTON, "size-(--bar-item)")}
+          >
             <CircleHelp />
           </Button>
         }
@@ -271,7 +276,7 @@ function Tabs() {
       role="tablist"
       aria-label="Open tabs"
       // Every tab is the same width. With too many to fit, they share what there is.
-      className="flex h-7 min-w-0 flex-1 items-stretch gap-0.5 overflow-x-auto no-scrollbar"
+      className="flex h-(--bar-item) min-w-0 flex-1 items-stretch gap-0.5 overflow-x-auto no-scrollbar"
     >
       {tabs.map((tab) => {
         const about = describeAt(ws, tab.at, blocks);
@@ -307,7 +312,7 @@ function Tabs() {
                   closeTab(tab.id);
                 }}
                 className={cn(
-                  "ml-auto grid size-5 shrink-0 place-items-center rounded-sm text-icon hover:bg-(--wash-press) hover:text-foreground",
+                  "relative ml-auto grid size-5 shrink-0 place-items-center rounded-sm after:absolute after:-inset-0.5 text-icon hover:bg-(--wash-press) hover:text-foreground",
                   selected ? "" : "opacity-0 group-hover/tab:opacity-100",
                 )}
               >
@@ -323,7 +328,7 @@ function Tabs() {
           aria-label="New tab"
           onClick={() => openTab("home")}
           className={cn(
-            "press ml-1 grid size-7 shrink-0 place-items-center rounded-lg outline-none focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-solid disabled:opacity-40",
+            "press ml-1 grid size-(--bar-item) shrink-0 place-items-center rounded-lg outline-none focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-solid disabled:opacity-40",
             BAR_BUTTON,
           )}
         >
@@ -340,7 +345,10 @@ function Tabs() {
  */
 function WindowButtons() {
   return (
-    <div aria-hidden className="flex w-[3.25rem] shrink-0 items-center gap-2 pl-0.5">
+    <div
+      aria-hidden
+      className="flex w-(--bar-lights-w) shrink-0 items-center gap-2 pl-(--bar-lights-x)"
+    >
       <span className="size-3 rounded-full bg-mark-red" />
       <span className="size-3 rounded-full bg-mark-amber" />
       <span className="size-3 rounded-full bg-mark-green" />
@@ -353,17 +361,17 @@ export function TitleBar() {
   return (
     // One bar for the browser and the desktop app. The rail starts under it in both; only the
     // window's own buttons are added in front.
-    <header className="flex h-10 shrink-0 items-center gap-2 pr-(--inset) pl-2.5">
+    <header className="flex h-(--bar-h) shrink-0 items-center gap-2 pr-(--inset) pl-(--bar-start)">
       {desktopApp && <WindowButtons />}
       <div className="flex shrink-0 items-center">
-        <HistoryButtons />
+        <HistoryButtons className="[&>button]:size-(--bar-item)" />
         <Tip label="Search  ⌘K">
           <Button
             variant="ghost"
             size="icon-sm"
             aria-label="Search"
             onClick={() => openSearch()}
-            className={BAR_BUTTON}
+            className={cn(BAR_BUTTON, "size-(--bar-item)")}
           >
             <Search />
           </Button>

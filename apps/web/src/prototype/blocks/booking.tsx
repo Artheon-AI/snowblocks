@@ -213,7 +213,7 @@ function Week({ meetings }: { meetings: Meeting[] }) {
             <div
               key={name}
               className={cn(
-                "flex items-center gap-1.5 border-l px-2 py-2 text-xs",
+                "flex items-center gap-1.5 border-l px-2 py-(--space-2) text-xs",
                 index === TODAY ? "font-medium text-foreground" : "text-muted-foreground",
               )}
             >
@@ -280,7 +280,7 @@ function AgendaItem({ meeting }: { meeting: Meeting }) {
     <li
       onClick={record ? () => openRecord(record.ref) : undefined}
       className={cn(
-        "flex gap-3 rounded-lg px-2 py-2 text-sm",
+        "flex gap-3 rounded-lg px-2 py-(--space-2) text-sm",
         record && "cursor-pointer hover:bg-(--wash-hover)",
         record && peek === record.ref && "bg-(--wash-on)",
       )}
@@ -339,7 +339,7 @@ function Calendar() {
       </Toolbar>
       <div className="flex min-h-0 flex-1">
         <Week meetings={meetings} />
-        <aside className="w-72 shrink-0 overflow-y-auto border-l pb-4 @max-2xl:w-full @max-2xl:border-l-0">
+        <aside className="w-72 shrink-0 overflow-y-auto border-l pb-(--space-4) @max-2xl:w-full @max-2xl:border-l-0">
           <GroupLabel aside={today.length}>Today, Wednesday 16 December</GroupLabel>
           <ul className="px-2">
             {today.map((meeting) => (
@@ -436,12 +436,12 @@ const HOURS = [
 
 function Availability() {
   return (
-    <div className="grid gap-x-10 gap-y-6 p-4 @2xl:grid-cols-[minmax(0,28rem)_minmax(0,20rem)] @max-2xl:p-3">
+    <div className="grid gap-x-10 gap-y-(--space-6) p-(--space-4) @2xl:grid-cols-[minmax(0,28rem)_minmax(0,20rem)] @max-2xl:p-(--space-3)">
       <section>
         <h2 className="mb-2 text-xs font-medium text-muted-foreground">Weekly hours</h2>
         <ul className="divide-y rounded-lg border text-sm">
           {HOURS.map(([day, hours]) => (
-            <li key={day} className="flex items-center gap-3 px-3 py-2.5">
+            <li key={day} className="flex items-center gap-3 px-3 py-(--space-2-5)">
               <Switch
                 size="sm"
                 defaultChecked={Boolean(hours)}
@@ -465,7 +465,7 @@ function Availability() {
             ["Furthest booking", "6 weeks ahead"],
             ["Calendars checked", "Work, Personal"],
           ].map(([label, value]) => (
-            <div key={label} className="flex justify-between gap-4 px-3 py-2.5">
+            <div key={label} className="flex justify-between gap-4 px-3 py-(--space-2-5)">
               <dt className="text-muted-foreground">{label}</dt>
               <dd className="text-right tabular-nums">{value}</dd>
             </div>

@@ -118,8 +118,8 @@ function Catalogue() {
 
   const body = (
     <>
-      <div className="flex shrink-0 flex-col gap-2.5 border-b px-4 pb-3 sm:px-5">
-        <InputGroup className="h-9">
+      <div className="flex shrink-0 flex-col gap-(--space-2-5) border-b px-(--space-4) pb-(--space-3) sm:px-(--space-5)">
+        <InputGroup className="h-(--ctl-lg)">
           <InputGroupAddon>
             <Search />
           </InputGroupAddon>
@@ -131,12 +131,12 @@ function Catalogue() {
             autoFocus={!phone}
           />
         </InputGroup>
-        <div className="-mx-4 overflow-x-auto px-4 no-scrollbar sm:mx-0 sm:px-0">
+        <div className="-mx-(--space-4) overflow-x-auto px-(--space-4) no-scrollbar sm:mx-0 sm:px-0">
           <Segmented label="Kind of block" value={filter} onChange={setFilter} options={FILTERS} />
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 sm:px-5">
+      <div className="min-h-0 flex-1 overflow-y-auto px-(--space-4) pb-(--space-4) sm:px-(--space-5)">
         {sections.length === 0 ? (
           <Empty className="py-14">
             <EmptyHeader>
@@ -151,8 +151,8 @@ function Catalogue() {
           </Empty>
         ) : (
           sections.map((section) => (
-            <section key={section.id} className="flex flex-col pt-5">
-              <div className="flex flex-col gap-0.5 pb-2">
+            <section key={section.id} className="flex flex-col pt-(--space-5)">
+              <div className="flex flex-col gap-0.5 pb-(--space-2)">
                 <h3 className="text-sm font-semibold">{section.title}</h3>
                 <p className="text-sm text-pretty text-muted-foreground">{section.note}</p>
               </div>
@@ -171,7 +171,7 @@ function Catalogue() {
             </section>
           ))
         )}
-        <div className="pt-5">
+        <div className="pt-(--space-5)">
           <Button variant="link" className="h-auto p-0 text-muted-foreground">
             Build your own block
             <ArrowUpRight data-icon="inline-end" />
@@ -188,7 +188,7 @@ function Catalogue() {
     return (
       <Sheet open onOpenChange={onOpenChange}>
         <SheetContent side="bottom" className="gap-0 rounded-t-xl p-0 data-[side=bottom]:h-[90dvh]">
-          <SheetHeader className="pr-12 pb-3">
+          <SheetHeader className="pr-12 pb-(--space-3)">
             <SheetTitle>{title}</SheetTitle>
             <SheetDescription className="text-pretty">{description}</SheetDescription>
           </SheetHeader>
@@ -200,7 +200,7 @@ function Catalogue() {
   return (
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent className="flex h-[min(84dvh,44rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
-        <DialogHeader className="gap-1.5 px-5 pt-5 pr-12 pb-4">
+        <DialogHeader className="gap-1.5 px-(--space-5) pt-(--space-5) pr-12 pb-(--space-4)">
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription className="text-pretty">{description}</DialogDescription>
         </DialogHeader>
@@ -238,7 +238,7 @@ function CatalogueRow({
     });
   };
   return (
-    <li className="flex flex-col py-2.5">
+    <li className="flex flex-col py-(--space-2-5)">
       <div className="flex items-center gap-3">
         <BlockIcon block={block} variant="tile" />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -255,7 +255,7 @@ function CatalogueRow({
           </span>
         </div>
         {added ? (
-          <span className="flex h-7 shrink-0 items-center gap-1 px-1 text-sm text-muted-foreground">
+          <span className="flex h-(--ctl-sm) shrink-0 items-center gap-1 px-1 text-sm text-muted-foreground">
             <Check className="size-3.5" />
             Added
           </span>
@@ -275,7 +275,7 @@ function CatalogueRow({
       {open && !added && external && (
         <div
           ref={(node) => node?.scrollIntoView({ block: "nearest" })}
-          className="mt-2.5 ml-11 flex scroll-mb-4 flex-col gap-3 rounded-lg border bg-(--wash) p-3"
+          className="mt-2.5 ml-11 flex scroll-mb-4 flex-col gap-(--space-3) rounded-lg border bg-(--wash) p-(--space-3)"
         >
           <p className="text-sm text-pretty">
             {block.name} opens in your browser at {block.external?.host ?? "its own address"} and
@@ -566,11 +566,11 @@ function SignIn({ instance }: { instance: Instance }) {
           </DialogDescription>
         </DialogHeader>
         <dl className="flex flex-col divide-y rounded-lg border px-3 text-sm">
-          <div className="flex min-h-9 items-center justify-between gap-4 py-1.5">
+          <div className="flex min-h-(--ctl-lg) items-center justify-between gap-4 py-(--space-1-5)">
             <dt className="text-muted-foreground">Instance</dt>
             <dd className="truncate font-medium">{instance.host}</dd>
           </div>
-          <div className="flex min-h-9 items-center justify-between gap-4 py-1.5">
+          <div className="flex min-h-(--ctl-lg) items-center justify-between gap-4 py-(--space-1-5)">
             <dt className="text-muted-foreground">Your account there</dt>
             <dd className="truncate font-medium">{instance.account.email}</dd>
           </div>

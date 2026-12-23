@@ -237,7 +237,7 @@ function Filters({
 }) {
   const current = sources.find((source) => source.id === value);
   const item =
-    "h-7 gap-1.5 px-2 text-sm font-medium text-muted-foreground aria-pressed:text-foreground";
+    "h-(--ctl-sm) gap-1.5 px-2 text-sm font-medium text-muted-foreground aria-pressed:text-foreground";
   return (
     <div className="flex w-full items-center gap-1">
       <ToggleGroup
@@ -309,7 +309,7 @@ function Filters({
 
 function SectionTitle({ children, count }: { children: ReactNode; count?: number }) {
   return (
-    <h2 className="flex items-center gap-2 px-4 pt-3 pb-1 text-xs font-medium text-muted-foreground">
+    <h2 className="flex items-center gap-2 px-(--space-4) pt-(--space-3) pb-1 text-xs font-medium text-muted-foreground">
       {children}
       {count !== undefined && <span className="tabular-nums">{count}</span>}
     </h2>
@@ -419,7 +419,7 @@ function ItemList({ list, selectedId, select, filter, setFilter }: LayoutProps) 
     );
   }
   return (
-    <div data-inbox-nav className="min-h-0 flex-1 overflow-y-auto pb-3">
+    <div data-inbox-nav className="min-h-0 flex-1 overflow-y-auto pb-(--space-3)">
       {list.needsYou.length > 0 && (
         <section aria-label="Needs you">
           <SectionTitle count={list.needsYou.length}>
@@ -521,7 +521,7 @@ function SplitLayout({ filters, ...props }: LayoutProps & { filters: ReactNode }
         aria-label="Inbox items"
         className="flex w-[23rem] min-w-[15rem] shrink flex-col border-r"
       >
-        <div className="flex h-10 shrink-0 items-center border-b px-2">{filters}</div>
+        <div className="flex h-(--strip-h) shrink-0 items-center border-b px-2">{filters}</div>
         <ItemList {...props} selectedId={shownId} />
       </section>
       <section aria-label="Selected item" className="min-w-0 flex-1 overflow-y-auto">
@@ -620,7 +620,7 @@ function PhoneLayout({
         </div>
       )}
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <InboxDetail itemId={selectedId} className="px-4" />
+        <InboxDetail itemId={selectedId} className="px-(--space-4)" />
       </div>
     </>
   );

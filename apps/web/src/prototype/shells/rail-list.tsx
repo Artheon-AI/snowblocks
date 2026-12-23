@@ -74,7 +74,11 @@ function Line({
 
 /** A plain heading over some rows. It names them and does nothing else. */
 function Heading({ children }: { children: ReactNode }) {
-  return <h3 className="truncate px-2 pt-4 pb-1.5 text-xs font-medium text-faint">{children}</h3>;
+  return (
+    <h3 className="truncate px-2 pt-(--space-4) pb-(--space-1-5) text-xs font-medium text-faint">
+      {children}
+    </h3>
+  );
 }
 
 // ---------------------------------------------------------------- frame
@@ -83,7 +87,7 @@ function Frame({ header, children }: { header: ReactNode; children: ReactNode })
   return (
     <div className="flex h-full min-h-0 w-full flex-col">
       {header}
-      <div className="hover-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pt-2 pb-3">
+      <div className="hover-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pt-(--space-2) pb-3">
         {children}
       </div>
     </div>
@@ -91,7 +95,7 @@ function Frame({ header, children }: { header: ReactNode; children: ReactNode })
 }
 
 const HEADER =
-  "press flex h-8 min-w-0 items-center gap-1.5 rounded-lg px-2 text-left text-base font-semibold tracking-tight outline-none hover:bg-(--wash-on) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid aria-expanded:bg-(--wash-on)";
+  "press flex h-(--ctl) min-w-0 items-center gap-1.5 rounded-lg px-2 text-left text-base font-semibold tracking-tight outline-none hover:bg-(--wash-on) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid aria-expanded:bg-(--wash-on)";
 
 /** The name of what the column lists, as a button that opens its menu (Discord's server header). */
 function Header({
@@ -106,7 +110,7 @@ function Header({
   end?: ReactNode;
 }) {
   return (
-    <div className="flex h-12 shrink-0 items-center justify-between gap-1 border-b border-hair px-2">
+    <div className="flex h-(--head-h) shrink-0 items-center justify-between gap-1 border-b border-hair px-2">
       {menu(
         <button type="button" className={HEADER}>
           {icon}

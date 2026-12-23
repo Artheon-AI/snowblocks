@@ -450,7 +450,7 @@ function DealCard({ deal: item }: { deal: Deal }) {
       onClick={ref ? () => openRecord(ref) : undefined}
       data-selected={ref && peek === ref ? "" : undefined}
       className={cn(
-        "flex flex-col gap-2 rounded-lg border border-hair bg-card p-2.5 text-sm shadow-(--sh-card) data-selected:border-hair-3",
+        "flex flex-col gap-(--space-2) rounded-lg border border-hair bg-card p-(--space-2-5) text-sm shadow-(--sh-card) data-selected:border-hair-3",
         ref && "cursor-pointer hover:border-hair-3",
       )}
     >
@@ -490,7 +490,7 @@ function Deals() {
           New deal
         </Button>
       </Toolbar>
-      <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto p-4 @max-2xl:p-3">
+      <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto p-(--space-4) @max-2xl:p-(--space-3)">
         {stages.map((stage) => {
           const items = deals.filter((item) => item.stage === stage);
           const total = items.reduce((sum, item) => sum + item.value, 0);
@@ -498,7 +498,7 @@ function Deals() {
             <section
               key={stage}
               aria-label={stage}
-              className="flex w-64 min-w-56 shrink-0 flex-col gap-2 rounded-xl bg-(--wash) p-2 @2xl:flex-1"
+              className="flex w-64 min-w-56 shrink-0 flex-col gap-(--space-2) rounded-xl bg-(--wash) p-(--space-2) @2xl:flex-1"
             >
               <header className="flex items-center gap-2 px-1 pt-0.5 text-xs">
                 <Status tone={STAGE_TONE[stage] ?? "muted"}>

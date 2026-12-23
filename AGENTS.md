@@ -15,7 +15,7 @@ See [README.md](README.md) for the product idea. Keep internal planning in Notio
 ## Delivery and review workflow
 
 - Open implementation PRs as drafts and iterate locally.
-- During `/implement-spec`, invoke [`snowblocks-review`](.agents/skills/snowblocks-review/SKILL.md) once on the integrated draft in place of the built-in `code-review` and fix step. It runs the parallel review, single-implementer fixes, and sequential `/retro` then `/correct` subagents (with private session references).
+- During `/implement-spec`, invoke [`snowblocks-review`](.agents/skills/snowblocks-review/SKILL.md) once on the integrated draft in place of the built-in `code-review` and fix step. It runs the parallel review, one agent that weighs all findings and then fixes, and sequential `/retro` then `/correct` subagents (with private session references).
 - Run `just verify` and affected checks locally, push, mark the PR ready as the final local step and wait for actual green CI on the latest revision (a skipped draft run never counts). See [handoff.md](docs/agents/handoff.md) for the full handoff checklist.
 - **Merge authority**: Leave a green PR open by default. Merge only when explicitly requested; if requested during implementation or later, verify the final revision and merge once green without asking again. An unchanged PR needs no second retrospective. Keep the spec open until merge.
 
@@ -58,7 +58,7 @@ When a correction repeats, add its rule here with a check. Drop a rule once its 
 | The desktop app allows exactly the operations it needs. | `apps/desktop/tests/sign_in.rs` |
 | Commits and pull requests carry no generated trailers. | `.claude/settings.json` for one agent program, otherwise review |
 | Tests fail for the right reason. | Review, with [CODING_STANDARDS.md](CODING_STANDARDS.md) |
-| A review finding is fixed when it matters, and listed otherwise. | Judgment, with the bar in [`snowblocks-review`](.agents/skills/snowblocks-review/SKILL.md) |
+| One agent weighs all review findings together before it fixes any, and gives a reason for each decision. | Judgment, with [`snowblocks-review`](.agents/skills/snowblocks-review/SKILL.md) |
 
 ### UI checks
 

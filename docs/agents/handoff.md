@@ -11,8 +11,8 @@ Use this procedure once all implementation phases for a spec are integrated on t
 
 - Run [`snowblocks-review`](../../.agents/skills/snowblocks-review/SKILL.md) once on the integrated draft in place of the built-in review and fix step:
   1. Pin the base SHA, head SHA, full diff, originating spec, and repository standards.
-  2. Run independent read-only cross-provider reviews in parallel and verify every finding against the code and spec.
-  3. Hand confirmed, deduplicated fixes to one fresh implementer on the integration branch.
+  2. Run independent read-only cross-provider reviews in parallel. Reviewers report every real problem they can show.
+  3. Give one fresh agent the spec, the code and all reviews. It decides per cause, with a reason, and then fixes on the integration branch.
   4. Run `/retro` and then `/correct` sequentially in separate fresh subagents, passing session references privately (keep transcripts, exact model versions, personal account choices, credentials, and private tracker links out of Git).
   5. When `/correct` adds a prevention check for a recurring mistake, demonstrate that the check catches the original failure.
 
@@ -37,7 +37,7 @@ Use this procedure once all implementation phases for a spec are integrated on t
 - Hand off one concise summary containing:
   - PR URL and exact verified commit SHA.
   - Local checks, hosted CI runs (links and timings), and any manual verification performed.
-  - Known gaps, platform limitations, or unavailable reviewers.
+  - Known gaps and dismissed findings with their reasons, questions for the owner, platform limitations, or unavailable reviewers.
 - **Default**: leave the green, merge-ready PR open for maintainer review.
 - **Explicit merge request**: if merge was explicitly requested during implementation or later, verify the final revision and merge once green without asking again. An unchanged PR needs no second retrospective.
 - **Issue tracker closure**: keep delivered phases and the parent spec open until the verified PR merges. After merge, record the delivery summary (change link, checks, deviations, limits) and close the delivered phases and spec per [issue-tracker.md](issue-tracker.md).

@@ -348,6 +348,83 @@ html {
   --menu-y: 4px;
 }
 
+/* ================================================================== 7. RAIL
+ * Every measure of the rail, and where the title bar starts above it. The marks of a tile live
+ * in the space around it, so they shrink with the gap. A look is a set of these values, chosen
+ * in Settings, and nothing else knows about it. */
+html {
+  --bar-start: 10px;
+  --rail-w: 72px;
+  --rail-top: 5px;
+  --rail-gap: 8px;
+  --rail-scrollbar: auto;
+  /* A tile, and the glyph or letter of a block on it. */
+  --rail-tile: 40px;
+  --rail-r: var(--r-tile);
+  --rail-glyph: 1.125rem;
+  --rail-letter: var(--text-base);
+  /* The bar beside what is open now. A block has a ring too. */
+  --rail-bar: 20px;
+  --rail-bar-block: var(--rail-bar);
+  --rail-bar-x: -13px;
+  --rail-ring-gap: 2px;
+  --rail-focus: 2px;
+  /* On the corners of a tile. */
+  --rail-badge: 16px;
+  --rail-badge-glyph: 12px;
+  --rail-badge-out: 4px;
+  /* The small tiles on a closed folder. */
+  --rail-mini-p: 6px;
+  --rail-mini-gap: 3px;
+  --rail-mini-letter: 8px;
+  /* Where a dragged tile would land. */
+  --rail-line: 3px;
+  --rail-rule: 28px;
+  --rail-avatar: 28px;
+  --rail-avatar-letter: var(--text-xs);
+}
+/* For a finger, in every look. */
+@media (width < 40rem) {
+  html {
+    --rail-tile: 44px;
+  }
+}
+@media (width >= 40rem) {
+  html[data-look="compact"] {
+    --bar-start: 12px;
+    --rail-w: 52px;
+    --rail-top: 2px;
+    --rail-gap: 5px;
+    --rail-scrollbar: none;
+    --rail-tile: 32px;
+    --rail-r: 5px;
+    --rail-glyph: 1rem;
+    --rail-letter: 0.875rem;
+    --rail-bar: 16px;
+    /* The ring says it alone. There is no room for both. */
+    --rail-bar-block: 0px;
+    --rail-bar-x: -8px;
+    --rail-ring-gap: 1.5px;
+    --rail-focus: 1px;
+    --rail-badge: 12px;
+    --rail-badge-glyph: 10px;
+    --rail-badge-out: 3px;
+    --rail-mini-p: 5px;
+    --rail-mini-gap: 2px;
+    /* Too small to read, so only the colours are left. */
+    --rail-mini-letter: 0px;
+    --rail-line: 2px;
+    --rail-rule: 24px;
+    --rail-avatar: 24px;
+    --rail-avatar-letter: 0.625rem;
+  }
+  /* The ring of the open block stands where the focus ring would, so that one goes inside. */
+  html[data-look="compact"] [aria-current="page"]:focus-visible > .tile-rail {
+    outline-color: #fff;
+    outline-offset: -4px;
+  }
+}
+
 @keyframes sb-pop-in {
   from {
     opacity: 0;
@@ -558,8 +635,8 @@ button:hover > .tile-rail {
   box-shadow:
     inset 0 1px 0 oklch(100% 0 0 / 0.16),
     inset 0 -1px 0 oklch(0% 0 0 / 0.1),
-    0 0 0 2px var(--frame),
-    0 0 0 3.5px var(--foreground);
+    0 0 0 var(--rail-ring-gap) var(--frame),
+    0 0 0 calc(var(--rail-ring-gap) + 1.5px) var(--foreground);
 }
 /* A folder is a tray: a wash of its colour, or of the ink when it has none. */
 .rail-folder,
@@ -599,9 +676,9 @@ button > .rail-open[data-c] {
 }
 .rail-line {
   position: fixed;
-  top: -1.5px;
+  top: calc(var(--rail-line) / -2);
   z-index: 99;
-  height: 3px;
+  height: var(--rail-line);
   border-radius: 999px;
   background: var(--acc);
   opacity: 0;
@@ -626,7 +703,7 @@ button > .rail-open[data-c] {
 }
 .rail-dragging [data-drop-into] > .rail-mark {
   outline-color: var(--acc);
-  outline-offset: 2px;
+  outline-offset: var(--rail-focus);
 }
 .rail-tray {
   transition: box-shadow var(--dur-fast) linear;

@@ -27,6 +27,7 @@ import { useRenaming, WorkspaceDetails } from "@/features/workspace/workspace-de
 import type { Switcher } from "@/features/workspace/workspace-switcher";
 import { saveId } from "@/lib/browser-id";
 import { focusClicked, useHeldFocus } from "@/lib/focus";
+import { useLook } from "@/lib/look";
 import { useNarrow } from "@/lib/narrow";
 import { blockIn, blockPlace } from "@/lib/place";
 import { managesTeam } from "@/lib/roles";
@@ -306,6 +307,7 @@ export default function Station({
     </PageList>
   );
   useTheme("workspace", nav.theme);
+  const look = useLook(actor);
   useShortcuts({
     off: visible,
     search,
@@ -470,6 +472,7 @@ export default function Station({
                 sessions,
                 accounts,
                 nav,
+                look,
                 switcher,
                 finalFocus,
               }}

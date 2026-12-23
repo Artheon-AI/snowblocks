@@ -1,11 +1,12 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { Building2, Plus, Server, Settings, UserRound } from "lucide-react";
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import type { Navigation } from "@/features/tabs/use-navigation";
 import type { Switcher } from "@/features/workspace/workspace-switcher";
 import { useDesktop, useInstanceHost } from "@/lib/desktop";
+import { looks, type useLook } from "@/lib/look";
 import { Close, frame } from "./window-frame";
 
 export type Scope = "You" | "Workspace" | "Snowblocks instance";
@@ -23,6 +24,7 @@ export function SettingsWindow({
   team,
   accounts,
   nav,
+  look,
   switcher,
   finalFocus,
 }: {
@@ -36,6 +38,7 @@ export function SettingsWindow({
   /** Everyone's accounts, for whoever looks after the instance. */
   accounts: ReactNode;
   nav: Navigation;
+  look: ReturnType<typeof useLook>;
   switcher: Switcher;
   finalFocus: () => HTMLElement | false | null;
 }) {
@@ -93,27 +96,21 @@ export function SettingsWindow({
             <>
               <section className="flex flex-col gap-2">
                 <h2 className="type-title text-lg">Appearance</h2>
-                <fieldset className="surface-card flex flex-wrap items-center justify-between gap-2 rounded-xl p-4">
-                  <legend className="sr-only">Theme</legend>
-                  <span>Theme on this device</span>
-                  <div className="flex rounded-lg bg-(--wash) p-0.5">
-                    {(["system", "light", "dark"] as const).map((value) => (
-                      <label
-                        key={value}
-                        className="flex h-10 cursor-pointer items-center rounded-md px-3 capitalize has-checked:bg-panel has-checked:font-medium has-checked:shadow-(--sh-card) has-focus-visible:outline-2 sm:h-7"
-                      >
-                        <input
-                          className="sr-only"
-                          type="radio"
-                          name="theme"
-                          checked={nav.theme === value}
-                          onChange={() => nav.setTheme(value)}
-                        />
-                        {value.charAt(0).toUpperCase() + value.slice(1)}
-                      </label>
-                    ))}
-                  </div>
-                </fieldset>
+                <div className="surface-card divide-y divide-hair rounded-xl px-4">
+                  <Choice
+                    name="Theme"
+                    options={["system", "light", "dark"]}
+                    value={nav.theme}
+                    choose={nav.setTheme}
+                  />
+                  <Choice
+                    name="Look"
+                    hint="Compact fits more blocks in the rail. A narrow window stays the same."
+                    options={looks}
+                    value={look.now}
+                    choose={look.set}
+                  />
+                </div>
               </section>
               <div className="flex flex-col gap-2">
                 <p className="wrap-anywhere text-text-2">
@@ -160,5 +157,55 @@ export function SettingsWindow({
         </div>
       </div>
     </Dialog.Popup>
+  );
+}
+
+/** One of a few ways this device can show things. */
+function Choice<Value extends string>({
+  name,
+  hint,
+  options,
+  value,
+  choose,
+}: {
+  name: string;
+  hint?: string;
+  options: readonly Value[];
+  value: Value;
+  choose: (value: Value) => void;
+}) {
+  const hintId = useId();
+  return (
+    <fieldset
+      aria-describedby={hint && hintId}
+      className="flex flex-wrap items-center justify-between gap-2 py-4"
+    >
+      <legend className="sr-only">{name}</legend>
+      <div>
+        <p>{name} on this device</p>
+        {hint && (
+          <p id={hintId} className="text-text-2">
+            {hint}
+          </p>
+        )}
+      </div>
+      <div className="flex rounded-lg bg-(--wash) p-0.5">
+        {options.map((option) => (
+          <label
+            key={option}
+            className="flex h-10 cursor-pointer items-center rounded-md px-3 capitalize has-checked:bg-panel has-checked:font-medium has-checked:shadow-(--sh-card) has-focus-visible:outline-2 sm:h-7"
+          >
+            <input
+              className="sr-only"
+              type="radio"
+              name={name.toLowerCase()}
+              checked={value === option}
+              onChange={() => choose(option)}
+            />
+            {option.charAt(0).toUpperCase() + option.slice(1)}
+          </label>
+        ))}
+      </div>
+    </fieldset>
   );
 }

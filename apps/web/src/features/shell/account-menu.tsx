@@ -63,7 +63,7 @@ export function AccountMenu({
       }}
     >
       <Menu.Trigger ref={trigger} aria-label={username + ", account menu"} className={tile}>
-        <span className="relative grid size-7 place-items-center rounded-full bg-(--wash-press) text-xs font-semibold text-foreground uppercase">
+        <span className="relative grid size-(--rail-avatar) place-items-center rounded-full bg-(--wash-press) text-(length:--rail-avatar-letter) leading-[1.4] font-semibold text-foreground uppercase">
           {Array.from(username)[0]}
           <span className="absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2 border-frame bg-mark-green" />
         </span>

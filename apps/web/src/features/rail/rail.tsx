@@ -41,7 +41,7 @@ export function Rail({
   return (
     <nav
       aria-label="Workspace navigation"
-      className="flex w-18 shrink-0 flex-col items-center gap-2 pt-[5px] pb-2"
+      className="flex w-(--rail-w) shrink-0 flex-col items-center gap-(--rail-gap) pt-(--rail-top) pb-2"
     >
       {start}
       <button
@@ -57,12 +57,12 @@ export function Rail({
       {/* On a phone the end fades, because more blocks may follow just below it. */}
       <div
         ref={scroller}
-        className="relative flex w-full min-h-0 flex-1 flex-col items-center gap-2 overflow-x-hidden overflow-y-auto py-1 max-sm:pb-5 max-sm:[mask-image:linear-gradient(to_top,transparent,#000_1.25rem)]"
+        className="relative flex w-full min-h-0 flex-1 flex-col items-center gap-(--rail-gap) overflow-x-hidden overflow-y-auto py-1 [scrollbar-width:var(--rail-scrollbar)] max-sm:pb-5 max-sm:[mask-image:linear-gradient(to_top,transparent,#000_1.25rem)]"
       >
         <RailBlocks {...{ nav, pick, oneTab, list, arrange, add, scroller }} />
       </div>
       <div className="flex shrink-0 flex-col items-center gap-0.5">
-        <span aria-hidden className="mb-1 h-px w-7 bg-hair-2" />
+        <span aria-hidden className="mb-1 h-px w-(--rail-rule) bg-hair-2" />
         {help}
         <button
           type="button"

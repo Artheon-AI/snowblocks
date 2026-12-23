@@ -31,6 +31,8 @@ const crm = {
 };
 
 let signedIn: boolean;
+/** Whose browser it is. */
+let person: typeof alex;
 /** Whether the instance never had a workspace, as far as it said. */
 let fresh: boolean;
 let role: string;
@@ -76,7 +78,7 @@ const instance: typeof fetch = async (input) => {
     return reply({
       status: signedIn ? (fresh ? "resume_setup" : "signed_in") : "claimed",
       instance_id,
-      ...(signedIn && alex),
+      ...(signedIn && person),
     });
   if (path === "/api/sessions")
     return reply([{ id: "here", device: "Chrome", current: true, created_at: null }]);
@@ -137,6 +139,7 @@ const instance: typeof fetch = async (input) => {
 
 beforeEach(() => {
   signedIn = true;
+  person = alex;
   fresh = false;
   role = "owner";
   email = "alex@example.test";
@@ -907,4 +910,30 @@ it("no longer calls it the first workspace once there was one", async () => {
   await title("Your access to this workspace ended");
   await user.click(await button("New workspace"));
   await title("New workspace");
+});
+
+it("keeps the look someone chose in all their workspaces, and leaves other accounts alone", async () => {
+  const look = () => document.documentElement.dataset["look"];
+  const user = open();
+  await user.click(await button("Settings"));
+  expect(look()).toBe("default");
+  await user.click(await screen.findByRole("radio", { name: "Compact" }));
+  expect(look()).toBe("compact");
+  cleanup();
+
+  // The other workspace, after a reload.
+  const elsewhere = `/instances/${instance_id}/workspaces/${south.workspace_id}`;
+  const again = open("", elsewhere);
+  await button("South, Switch workspace");
+  expect(look()).toBe("compact");
+  await again.click(await button("Settings"));
+  expect((await screen.findByRole<HTMLInputElement>("radio", { name: "Compact" })).checked).toBe(
+    true,
+  );
+  cleanup();
+
+  person = { account_id: "0d1d6a0e-8c0b-4a35-b0a3-52b2f3c1a9d4", username: "bea" };
+  open("", elsewhere);
+  await button("bea, account menu");
+  expect(look()).toBe("default");
 });

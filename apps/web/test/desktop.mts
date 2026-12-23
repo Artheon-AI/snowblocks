@@ -25,7 +25,9 @@ import { chromium, type Browser, type BrowserContext } from "playwright";
 
 import { edit, remove } from "./block-edits.mts";
 import { add, added, crm, site } from "./blocks.mts";
+import { checkConnections, type Tools } from "./connections.mts";
 import { deviceOf, record } from "./device.mts";
+import { checkElsewhere } from "./elsewhere.mts";
 import { inviter } from "./invitations.mts";
 import { rename, settle } from "./rename.mts";
 import { compareOpening } from "./reopen.mts";
@@ -63,8 +65,10 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"])
     process.exit(ready ? 0 : 1);
   });
 const base = realpathSync(mkdtempSync(path.join(tmpdir(), "snowblocks-desktop-")));
-const [a, b] = [Postgres.disposable(), Postgres.disposable()];
-console.log(`Databases in ${a.socket} ${b.socket}, files in ${base}, profile ${identifier}`);
+const [a, b, c] = [Postgres.disposable(), Postgres.disposable(), Postgres.disposable()];
+console.log(
+  `Databases in ${[a, b, c].map((d) => d.socket).join(" ")}, files in ${base}, profile ${identifier}`,
+);
 
 // Stands in for the system browser. It writes down each page it is asked to open,
 // and refuses while the file `no-browser` exists.
@@ -86,22 +90,25 @@ type Reply = {
   body: string;
 };
 type Started = { id: string; check: string };
+type Connection = { id: string; address: string; instance: string | null };
+type Chosen = { result: "connected" | "known"; connection: Connection };
 
 /** One run of the native host. Starting another one is a relaunch. */
 class Host {
   output = "";
   #next = 0;
-  readonly #child = spawn(path.join(debugDir, "examples/host"), [path.join(base, "config")], {
-    env: {
-      ...process.env,
-      SNOWBLOCKS_DESKTOP_PROFILE: profile,
-      SNOWBLOCKS_DESKTOP_BROWSER: program,
-    },
-    stdio: ["pipe", "pipe", "pipe"],
-  });
+  readonly #child;
   readonly #waiting = new Map<number, (line: { value: unknown; error?: string }) => void>();
 
-  constructor() {
+  constructor(folder = "config") {
+    this.#child = spawn(path.join(debugDir, "examples/host"), [path.join(base, folder)], {
+      env: {
+        ...process.env,
+        SNOWBLOCKS_DESKTOP_PROFILE: profile,
+        SNOWBLOCKS_DESKTOP_BROWSER: program,
+      },
+      stdio: ["pipe", "pipe", "pipe"],
+    });
     this.#child.stderr.on("data", (chunk: Buffer) => (this.output += chunk.toString()));
     createInterface({ input: this.#child.stdout }).on("line", (line) => {
       this.output += line;
@@ -122,27 +129,40 @@ class Host {
     if (error) throw new Error(error);
     return value as T;
   }
-  async request(address: string, pathname: string, body?: unknown) {
+  known() {
+    return this.call<{ connections: Connection[]; current: string | null }>("connections");
+  }
+  /** Connect to an address. An instance it knows at another one is said to have moved. */
+  async to(address: string) {
+    const { result, connection } = await this.call<Chosen>("connect", { address });
+    if (result === "connected") return connection.id;
+    const moved = await this.call<Chosen>("connect", { address, moved: connection.id });
+    return moved.connection.id;
+  }
+  async request(connection: string, pathname: string, body?: unknown) {
     const reply = await this.call<Reply>("request", {
-      address,
+      connection,
       method: body ? "POST" : "GET",
       path: pathname,
       body: body ? JSON.stringify(body) : null,
     });
     return { status: reply.status, data: reply.body ? JSON.parse(reply.body) : null };
   }
-  async status(address: string) {
-    return (await this.request(address, "/api/readiness")).data.status as string;
+  async status(connection: string) {
+    return (await this.request(connection, "/api/readiness")).data.status as string;
   }
   quit() {
     this.#child.kill();
   }
 }
 
-function keychain(command: string) {
+function keychain(command: string, account?: string) {
   // A process group of its own, so that Ctrl-C cannot cut the cleanup short.
   const options = { stdio: "ignore", detached: true } as const;
-  return spawnSync("security", [command, "-s", identifier], options).status === 0;
+  return (
+    spawnSync("security", [command, "-s", identifier, ...(account ? ["-a", account] : [])], options)
+      .status === 0
+  );
 }
 const savedCredentials = () => keychain("find-generic-password");
 
@@ -221,15 +241,16 @@ async function approve(context: BrowserContext, started: Started) {
 }
 
 /** Sign the host in at `address` with a browser that approves. */
-async function connect(host: Host, browser: Browser, address: string, instance: string) {
-  await host.call("connect", { address });
-  const started = await host.call<Started>("begin", { instance });
+async function connect(host: Host, browser: Browser, address: string) {
+  const connection = await host.to(address);
+  const started = await host.call<Started>("begin", { connection });
   const context = await browser.newContext();
   const { page, allow } = await approve(context, started);
   await allow.click();
   await page.getByText("You’re signed in").waitFor();
   assert.equal(await host.call("finish", { attempt: started.id }), "connected");
   await context.close();
+  return connection;
 }
 
 /**
@@ -246,6 +267,9 @@ async function openApp(
     begin_sign_in: "begin",
     cancel_sign_in: "cancel",
     finish_sign_in: "finish",
+    select_connection: "select",
+    trust_instance: "trust",
+    forget_connection: "forget",
   };
   await context.exposeFunction(
     "askHost",
@@ -358,7 +382,8 @@ async function checkOpening(
   database.sql("ALTER TABLE unreadable RENAME TO installation");
   await page.getByRole("button", { name: "Try again", exact: true }).press("Enter");
   await heading("Customers");
-  assert.equal(await host().status(first.running.url), "signed_in");
+  const [connection] = (await host().known()).connections;
+  assert.equal(await host().status(connection!.id), "signed_in");
   await context.close();
   outside.close();
 }
@@ -489,6 +514,12 @@ async function checkReopening(
 /** An invitation link with a secret that nobody may hear of. */
 const linked = (at: string, instance: string, secret: string) => `${at}/join#${instance}.${secret}`;
 
+/** The app went on at this address, and starts there next time. */
+async function showing(host: Host, address: string) {
+  const { connections, current } = await host.known();
+  assert.equal(connections.find((c) => c.id === current)?.address, address);
+}
+
 /** The first start: three ways in, and an invitation that says itself where to connect. */
 async function checkArriving(
   first: Awaited<ReturnType<typeof instance>>,
@@ -518,7 +549,7 @@ async function checkArriving(
   await capture(page, "desktop-join-first");
   await field.press("Enter");
   await heading("Sign in to see your invitation");
-  assert.deepEqual(await host().call("connection"), { address: first.origin });
+  await showing(host(), first.origin);
   assert(!(host().output + first.running.logs() + page.url()).includes(secret));
   await context.close();
 }
@@ -543,7 +574,7 @@ async function checkMovingOn(
     .getByRole("button", { name: "Connect to " + new URL(second.origin).host })
     .press("Enter");
   await page.getByRole("heading", { name: "Sign in to see your invitation" }).waitFor();
-  assert.deepEqual(await host().call("connection"), { address: second.origin });
+  await showing(host(), second.origin);
   assert(!(sent.join() + first.running.logs() + second.running.logs()).includes(secret));
   await context.close();
 }
@@ -597,8 +628,9 @@ async function checkJoining(
   await heading("East");
   assert.equal(asked.at(-1), "/api/invitations/accept");
   // Only a browser may get a session with an invitation.
+  const [connection] = (await host().known()).connections;
   await assert.rejects(
-    host().request(first.running.url, "/api/invitations/join", {
+    host().request(connection!.id, "/api/invitations/join", {
       ...{ instance_id: first.instance_id, secret, form: secret },
       ...{ username: "erin", password: workspacePassword },
     }),
@@ -618,10 +650,10 @@ async function checkRename(database: Postgres, browser: Browser) {
     const report = await rename(database, browser, {
       webPort,
       programs: { host: "examples/host" },
-      connect: async ({ url, instance_id, record }) => {
-        await connect(host, browser, url, instance_id);
+      connect: async ({ url, record }) => {
+        const connection = await connect(host, browser, url);
         const ask = (method: string, pathname: string, body: string) =>
-          host.call<Reply>("request", { address: url, method, path: pathname, body });
+          host.call<Reply>("request", { connection, method, path: pathname, body });
         return {
           send: async (request) =>
             response(
@@ -663,19 +695,19 @@ async function check(a: Postgres, b: Postgres) {
   let host = new Host();
   try {
     const context = await browser.newContext();
-    assert.deepEqual(await host.call("connection"), { address: null });
+    assert.deepEqual(await host.known(), { connections: [], current: null });
     await checkArriving(first, browser, () => host);
     await assert.rejects(host.call("connect", { address: "http://example.test" }), /insecure/);
-    assert.equal(await host.call("connect", { address }), address);
-    assert.equal(await host.status(address), "claimed");
+    let connection = await host.to(address);
+    assert.equal(await host.status(connection), "claimed");
 
     // Declining and cancelling leave nothing behind, and a retry works.
-    const declined = await host.call<Started>("begin", { instance: first.instance_id });
+    const declined = await host.call<Started>("begin", { connection });
     const refusal = await approve(context, declined);
     await refusal.page.getByRole("button", { name: "Cancel" }).click();
     await refusal.page.getByText("Sign-in cancelled").waitFor();
     assert.equal(await host.call("finish", { attempt: declined.id }), "denied");
-    const cancelled = await host.call<Started>("begin", { instance: first.instance_id });
+    const cancelled = await host.call<Started>("begin", { connection });
     const ending = host.call("finish", { attempt: cancelled.id });
     await host.call("cancel", { attempt: cancelled.id });
     assert.equal(await ending, "cancelled");
@@ -690,8 +722,8 @@ async function check(a: Postgres, b: Postgres) {
     };
     const slow = await proxied(address, "held");
     try {
-      await host.call("connect", { address: slow.address });
-      const early = await host.call<Started>("begin", { instance: first.instance_id });
+      connection = await host.to(slow.address);
+      const early = await host.call<Started>("begin", { connection });
       const abandoned = await approve(context, early);
       await abandoned.allow.click();
       await Promise.race([
@@ -700,7 +732,7 @@ async function check(a: Postgres, b: Postgres) {
       ]);
       const outcome = host.call("finish", { attempt: early.id });
       await host.call("cancel", { attempt: early.id });
-      const retry = await host.call<Started>("begin", { instance: first.instance_id });
+      const retry = await host.call<Started>("begin", { connection });
       const approved = await approve(context, retry);
       await approved.allow.click();
       await approved.page.getByText("You’re signed in").waitFor();
@@ -709,27 +741,24 @@ async function check(a: Postgres, b: Postgres) {
       slow.release();
       await abandoned.page.getByText("Sign-in cancelled").waitFor();
       assert.equal(await outcome, "cancelled");
-      assert.equal(await host.status(slow.address), "signed_in");
+      assert.equal(await host.status(connection), "signed_in");
       host.quit();
       host = new Host();
-      assert.equal(await host.status(slow.address), "signed_in");
+      assert.equal(await host.status(connection), "signed_in");
       // Only the browser may approve an app or trade a code for a session,
       // however the proxy would read the address.
       const before = slow.asked.length;
       for (const operation of ["client-authorization/approve", "client-authorization/exchange"])
         for (const spelled of [`/api//${operation}`, `//api/${operation}`, `/api/./${operation}`])
-          await assert.rejects(
-            host.request(slow.address, spelled, { actor: first.actor }),
-            /block/,
-          );
+          await assert.rejects(host.request(connection, spelled, { actor: first.actor }), /block/);
       assert.equal(slow.asked.length, before);
       const [current, ...others] = await desktops();
       assert(current);
       assert.deepEqual(others, [], "The cancelled session must end");
       const signOut = { actor: first.actor, session_id: current.id };
-      const reply = await host.request(slow.address, "/api/sessions/revoke", signOut);
+      const reply = await host.request(connection, "/api/sessions/revoke", signOut);
       assert.equal(reply.status, 204);
-      assert.equal(await host.status(slow.address), "claimed");
+      assert.equal(await host.status(connection), "claimed");
       assert(!savedCredentials());
     } finally {
       slow.release();
@@ -739,8 +768,8 @@ async function check(a: Postgres, b: Postgres) {
     // When the session never arrives, the person hears so and none is left behind.
     const losing = await proxied(address, "lost");
     try {
-      await host.call("connect", { address: losing.address });
-      const lost = await host.call<Started>("begin", { instance: first.instance_id });
+      connection = await host.to(losing.address);
+      const lost = await host.call<Started>("begin", { connection });
       const { page, allow } = await approve(context, lost);
       await allow.click();
       assert.equal(await host.call("finish", { attempt: lost.id }), "failed");
@@ -749,27 +778,30 @@ async function check(a: Postgres, b: Postgres) {
       assert.equal(exchanges.length, 2, "The host asks once more");
       assert.deepEqual(await desktops(), []);
       assert(!savedCredentials());
-      await host.call("connect", { address });
+      connection = await host.to(address);
     } finally {
       losing.close();
     }
 
-    const started = await host.call<Started>("begin", { instance: first.instance_id });
+    const started = await host.call<Started>("begin", { connection });
     const { page, allow } = await approve(context, started);
     const callback = page.waitForRequest((request) => request.url().includes("/callback"));
     await allow.click();
     await page.getByText("You’re signed in").waitFor();
     assert.equal(await host.call("finish", { attempt: started.id }), "connected");
-    assert.equal(await host.status(address), "signed_in");
+    assert.equal(await host.status(connection), "signed_in");
     assert(savedCredentials());
     await assert.rejects(fetch((await callback).url()), "A used link must be dead");
 
     // A relaunch keeps the instance and the session.
     host.quit();
     host = new Host();
-    assert.deepEqual(await host.call("connection"), { address });
-    assert.equal(await host.status(address), "signed_in");
-    const { data } = await host.request(address, "/api/workspaces", first.actor);
+    assert.deepEqual(
+      (await host.known()).connections.map((c) => c.address),
+      [address],
+    );
+    assert.equal(await host.status(connection), "signed_in");
+    const { data } = await host.request(connection, "/api/workspaces", first.actor);
     assert.deepEqual((data.workspaces as { name: string }[]).map((w) => w.name).sort(), [
       "North",
       "South",
@@ -790,15 +822,13 @@ async function check(a: Postgres, b: Postgres) {
 
     await checkJoining(a, first, browser, () => host);
 
-    // Another instance never receives this one's session.
+    // Another instance never receives this one's session, and gets one of its own.
     const second = await instance(b);
-    await assert.rejects(host.request(second.running.url, "/api/readiness"), /moved/);
-    await assert.rejects(host.call("begin", { instance: second.instance_id }), /replaced/);
     await checkMovingOn(first, second, browser, () => host);
-    await host.call("connect", { address: second.running.url });
-    assert.equal(await host.status(second.running.url), "claimed");
-    await host.call("connect", { address });
-    assert.equal(await host.status(address), "signed_in");
+    const other = await host.to(second.running.url);
+    assert.equal(await host.status(other), "claimed");
+    assert.equal(await host.status(connection), "signed_in");
+    await host.call("select", { connection });
 
     // Revoking from the browser ends it here and removes the credential.
     const desktop = await desktops();
@@ -810,15 +840,22 @@ async function check(a: Postgres, b: Postgres) {
       first.cookie,
     );
     assert.equal(revoked.status, 204);
-    assert.equal(await host.status(address), "session_ended");
-    assert.equal(await host.status(address), "claimed");
+    assert.equal(await host.status(connection), "session_ended");
+    assert.equal(await host.status(connection), "claimed");
     assert(!savedCredentials());
     await ended();
     host.quit();
     assert.equal((await fetch(address + "/api/health")).status, 200);
 
-    const stored = readFileSync(path.join(base, "config/connection.json"), "utf8");
-    assert.deepEqual(JSON.parse(stored), { address });
+    // It names where the instances are, and nothing about who uses them.
+    const stored = readFileSync(path.join(base, "config/connections.json"), "utf8");
+    assert.deepEqual(JSON.parse(stored), {
+      connections: [
+        { id: connection, address, instance: first.instance_id },
+        { id: other, address: second.running.url, instance: second.instance_id },
+      ],
+      current: connection,
+    });
     const code = new URL((await callback).url()).searchParams.get("code")!;
     assert(!(host.output + first.running.logs()).includes(code));
     await first.running.stop();
@@ -826,6 +863,31 @@ async function check(a: Postgres, b: Postgres) {
     await checkRename(a, browser);
   } finally {
     host.quit();
+    await browser.close();
+  }
+}
+
+async function several() {
+  const browser = await chromium.launch();
+  try {
+    const tools: Tools<Host> = {
+      ...{ browser, instance, openApp, connect },
+      start: () => new Host("several"),
+      async approve(page) {
+        const code = await page.locator("code").innerText();
+        const context = await browser.newContext();
+        const { allow, page: approval } = await approve(context, { id: "", check: code });
+        await allow.click();
+        await approval.getByText("You’re signed in").waitFor();
+        await context.close();
+      },
+      vault: (instance, address) => keychain("find-generic-password", `${instance}@${address}`),
+    };
+    await checkConnections([a, b, c], tools);
+    a.reset();
+    b.reset();
+    await checkElsewhere([a, b], tools);
+  } finally {
     await browser.close();
   }
 }
@@ -863,7 +925,7 @@ function cleanup() {
       }
     }
   });
-  for (const database of [a, b])
+  for (const database of [a, b, c])
     attempt(() => {
       database.close();
       assert(!existsSync(database.socket));
@@ -926,6 +988,9 @@ function bundle() {
  */
 async function trial(database: Postgres) {
   const live = await instance(database);
+  const several = process.argv.includes("--several");
+  if (several) b.start();
+  const next = several ? await instance(b) : undefined;
   const outside = await site();
   const native = bundle();
   const system = process.argv.includes("--system-browser");
@@ -952,6 +1017,12 @@ async function trial(database: Postgres) {
       `  Instance address  ${live.running.url}`,
       `  Instance ID       ${live.instance_id}`,
       `  Web client        ${live.origin}`,
+      ...(next
+        ? [
+            `  Second instance   ${next.running.url}, also answers at ${next.origin}`,
+            `  Second ID         ${next.instance_id}`,
+          ]
+        : []),
       `  Username          ${username}`,
       `  Password          ${workspacePassword}`,
       "  Teammates         cam edits North and South, bea views South, dev administers North",
@@ -962,6 +1033,12 @@ async function trial(database: Postgres) {
       "Ready",
       "  Relaunch          close the window, then press Enter here (or send SIGUSR2)",
       "  Restart server    type r, then press Enter (or send SIGUSR1)",
+      ...(next
+        ? [
+            "  Stop server       type x, then press Enter. Type r to start it again",
+            "  Replace second    type n, then press Enter, for a fresh installation at its address",
+          ]
+        : []),
       "  Finish            Ctrl-C removes the profile, its credential and the test instance",
       "",
     ].join("\n"),
@@ -973,13 +1050,18 @@ async function trial(database: Postgres) {
     console.log(`Desktop app started, process ${String(child.pid)}`);
   };
   let restart = false;
+  let halt = false;
+  let renew = false;
   ready = true;
   open();
   process.on("SIGUSR2", open);
   process.on("SIGUSR1", () => (restart = true));
   if (process.stdin.isTTY)
     process.stdin.on("data", (typed) => {
-      if (typed.toString().trim() === "r") restart = true;
+      const command = typed.toString().trim();
+      if (command === "r") restart = true;
+      else if (next && command === "x") halt = true;
+      else if (next && command === "n") renew = true;
       else open();
     });
   let { running } = live;
@@ -994,6 +1076,18 @@ async function trial(database: Postgres) {
       console.log(`Browser page ${String(++seen)} opened`);
       const page = await context!.newPage();
       await page.goto(link).catch(() => console.log("The test browser could not open a link"));
+    }
+    if (halt) {
+      halt = false;
+      await running.stop();
+      console.log("Server stopped");
+    }
+    if (renew) {
+      renew = false;
+      await next!.running.stop();
+      b.reset();
+      next!.running = await launch(b, next!.running.port, undefined, next!.webPort);
+      console.log("The second address serves a fresh installation");
     }
     if (restart) {
       restart = false;
@@ -1010,13 +1104,24 @@ try {
   if (app) await trial(a);
   else {
     b.start();
-    await check(a, b);
+    // The part about several instances also runs on its own.
+    if (!process.argv.includes("--several")) {
+      await check(a, b);
+      await Promise.all([...servers].map(stop));
+      a.reset();
+      b.reset();
+    }
+    c.start();
+    await several();
   }
 } finally {
   await Promise.all([...servers].map(stop));
   await stopPreviews();
   cleanup();
 }
-console.log(
-  "Desktop checks passed: the first start, decline, cancel, late and lost replies, approval, relaunch, opening a block, a failed launch, live renames, joining with a pasted link, moving to the instance of a link, an instance that is not ready, refused addresses, instance isolation, revocation, rename in the app seen in a browser and cleanup.",
-);
+if (process.argv.includes("--several"))
+  console.log("Desktop checks passed: several instances at once, and cleanup.");
+else
+  console.log(
+    "Desktop checks passed: the first start, decline, cancel, late and lost replies, approval, relaunch, opening a block, a failed launch, live renames, joining with a pasted link, moving to the instance of a link, an instance that is not ready, refused addresses, instance isolation, revocation, several instances at once, rename in the app seen in a browser and cleanup.",
+  );

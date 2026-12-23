@@ -644,14 +644,17 @@ export async function checkInterruptedInvitations(database: Postgres) {
   const holds = invitee(running.url, instance_id);
   const kate = [two.secret, "kate", workspacePassword, "", drawSecret()] as const;
   database.sql(`CREATE FUNCTION hold() RETURNS trigger LANGUAGE plpgsql AS $$
-    BEGIN PERFORM pg_sleep(0.6); RETURN NULL; END $$;
+    BEGIN PERFORM pg_sleep(2); RETURN NULL; END $$;
     CREATE TRIGGER hold AFTER INSERT ON memberships FOR EACH ROW EXECUTE FUNCTION hold()`);
-  const cut = [holds.accept(one.secret, guest), holds.join(...kate)].map((answer) =>
+  const status = (answer: Promise<Response>) =>
     answer.then(
       (r) => r.status,
       () => 0,
-    ),
-  );
+    );
+  // A new password takes a while on a busy computer, so that one goes first.
+  const joining = status(holds.join(...kate));
+  await waitForLock(database, 1, "Timeout");
+  const cut = [joining, status(holds.accept(one.secret, guest))];
   await waitForLock(database, 1);
   running.kill();
   assert.deepEqual(await Promise.all(cut), [0, 0]);

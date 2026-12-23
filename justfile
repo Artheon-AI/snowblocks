@@ -142,7 +142,17 @@ test-instance-browser: build-rust web-build test-launcher
 test-rename: build-rust web-build
     node apps/web/test/instance.mts --browser --only=rename
 
-# Exercise secure-cookie handling in Playwright WebKit on HTTP loopback.
+# Prove that every client ends up with the same and that businesses stay apart, and time it.
+test-shared-data: build-rust web-build
+    node apps/web/test/instance.mts --browser --only=apart-browser
+    node apps/web/test/instance.mts --browser --only=converge-browser
+    node apps/web/test/instance.mts --browser --only=pace-browser
+
+# Let several clients edit at random. SNOWBLOCKS_SEEDS=100-200 chooses the sequences.
+test-converge: build-rust web-build
+    node apps/web/test/instance.mts --browser --only=converge-browser
+
+# Sign in, reopen and recover in Playwright WebKit on HTTP loopback.
 test-instance-webkit: build-rust web-build
     node apps/web/test/instance.mts --webkit
 

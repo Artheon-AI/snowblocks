@@ -8,6 +8,25 @@ export async function capture(page: Page, name: string) {
     await page.screenshot({ path: directory + "/" + name + ".png", animations: "disabled" });
   }
 }
+/** At every size that we check, in both themes. Ends as wide as the tests are, and light. */
+export async function captureAll(page: Page, name: string) {
+  for (const colorScheme of ["dark", "light"] as const) {
+    await page.emulateMedia({ colorScheme });
+    for (const width of [320, 430, 1200]) {
+      await page.setViewportSize({ width, height: 768 });
+      // An open menu or dialog follows a new width a frame or two later.
+      await page.evaluate(
+        () =>
+          new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve))),
+          ),
+      );
+      const wide = await page.evaluate(() => document.documentElement.scrollWidth);
+      if (wide > width) throw new Error(`${name} is ${String(wide)} wide at ${String(width)}`);
+      await capture(page, `${name}-${colorScheme}-${String(width)}`);
+    }
+  }
+}
 export async function desktopStation(page: Page, north: string, south: string) {
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   const active = page.getByRole("tab", { selected: true });

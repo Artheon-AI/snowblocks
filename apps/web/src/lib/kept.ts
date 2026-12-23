@@ -153,13 +153,16 @@ export async function lookUp(
   workspace_id: string,
 ): Promise<{ kept: Kept | undefined; keeper: Keeper } | undefined> {
   const key: Key = [instance_id, account_id, workspace_id];
-  const now = Date.now();
   let permit: string = crypto.randomUUID();
   const attempt = () =>
     transact<{ permit: string; kept: Kept | undefined }>((store, answer) => {
       let others = 0;
-      const current = ({ format, used_at }: { format: number; used_at: number }) =>
-        format === FORMAT && used_at <= now && now - used_at < LONGEST;
+      // Only here is it this page's turn. By an earlier time, what another window kept
+      // while this one waited would come from the future.
+      const current = ({ format, used_at }: { format: number; used_at: number }) => {
+        const age = Date.now() - used_at;
+        return format === FORMAT && age >= 0 && age < LONGEST;
+      };
       survey(
         store,
         (other, use) => {
@@ -174,7 +177,7 @@ export async function lookUp(
               const kept = read(found);
               if (kept || found.text === undefined) return answer({ permit: found.permit, kept });
             }
-            const empty = { format: FORMAT, used_at: now, membership_id: "", permit };
+            const empty = { format: FORMAT, used_at: Date.now(), membership_id: "", permit };
             store.put(empty satisfies Stored, key);
             answer({ permit, kept: undefined });
           };

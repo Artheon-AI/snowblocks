@@ -32,3 +32,8 @@ export function saveId(store: Store, key: string, id?: string) {
     }
   }
 }
+
+/** Forget what only this page remembers under a key with this ID. */
+export function forgetNaming(id: string) {
+  for (const key of memory.keys()) if (key.includes(id)) memory.delete(key);
+}

@@ -2,14 +2,14 @@ import { uuid, type components } from "@snowblocks/api-client";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
-import { read, subscribe, write } from "@/lib/browser-store";
+import { keysOf, read, removeKeys, subscribe, write } from "@/lib/browser-store";
 import { roleNames } from "@/lib/roles";
+import type { Theme } from "@/lib/theme";
 import type { WorkspaceBlocks } from "./blocks";
 
 type Actor = components["schemas"]["AccountContext"];
 type Role = components["schemas"]["Role"];
 export type Place = "home" | "start" | "help" | "shortcuts" | `block-${string}`;
-export type Theme = "light" | "dark" | "system";
 /** One stop on a tab's way. Its ID tells apart two visits to the same place. */
 type Step = { step: string; place: Place };
 /** Where a tab is, with the steps before and after it, nearest first. */
@@ -32,8 +32,13 @@ type Device = {
   /** The role this person last knew they had, see `OwnerNotice`. */
   role?: Role | undefined;
 };
-/** What a history entry stands for. An address someone typed or followed has none. */
-type Position = { tab: string; step: string; back: Step[] };
+/**
+ * What a history entry stands for. An address someone typed or followed has none. It
+ * outlives a membership, and means nothing to the next one.
+ */
+type Position = { member: string; tab: string; step: string; back: Step[] };
+/** One person's membership. Someone who comes back to a workspace has another. */
+type Member = Pick<components["schemas"]["Workspace"], "workspace_id" | "membership_id">;
 declare module "@tanstack/react-router" {
   interface HistoryState {
     position?: Position;
@@ -114,14 +119,50 @@ function parse(text: string | null) {
   }
 }
 
-function keyFor(actor: Actor, workspace: string) {
-  return `snowblocks:layout:${actor.instance_id}:${actor.account_id}:${workspace}`;
+/**
+ * Named by the membership, so that whoever comes back after their access ended starts with
+ * nothing, on every device. Entries from before that name none, and are not used again:
+ * nobody can tell whether the membership they are from has ended.
+ */
+function keyFor(actor: Actor, { workspace_id, membership_id }: Member) {
+  return `snowblocks:layout:${actor.instance_id}:${actor.account_id}:${workspace_id}:${membership_id}`;
 }
+/** What `keyFor` put together. */
+function partsOf(key: string) {
+  const [app, kind, instance, account, workspace, membership] = key.split(":");
+  return app === "snowblocks" && kind === "layout"
+    ? { instance, account, workspace, membership }
+    : undefined;
+}
+/** Remove what this device keeps of this account's memberships except those it has now. */
+export const forgetPlaces = (actor: Actor, now: Member[]) =>
+  removeKeys((key) => {
+    const its = partsOf(key);
+    return (
+      its?.instance === actor.instance_id &&
+      its.account === actor.account_id &&
+      !now.some((m) => m.workspace_id === its.workspace && m.membership_id === its.membership)
+    );
+  });
 const savedTabs = (key: string) =>
   readTabs(parse(read("sessionStorage", key))) ?? readTabs(parse(read("localStorage", key)));
 const savedDevice = (key: string) => readDevice(parse(read("localStorage", key)));
-export const recentPlaces = (actor: Actor, workspace: string) =>
-  savedDevice(keyFor(actor, workspace)).recent;
+/**
+ * The theme of the workspace at this address, before anyone knows who is signed in. With
+ * several accounts here it is only known if they agree.
+ */
+export function themeAt(path: string): Theme | undefined {
+  const [, instance, workspace] = /^\/instances\/([^/]+)\/workspaces\/([^/]+)/.exec(path) ?? [];
+  if (!instance || !workspace) return undefined;
+  const themes = keysOf("localStorage").flatMap((key) => {
+    const its = partsOf(key);
+    const isHere = its?.membership && its.instance === instance && its.workspace === workspace;
+    return isHere ? [savedDevice(key).theme] : [];
+  });
+  return new Set(themes).size === 1 ? themes[0] : undefined;
+}
+export const recentPlaces = (actor: Actor, member: Member) =>
+  savedDevice(keyFor(actor, member)).recent;
 /** Starts from what is saved now, so it keeps what other windows wrote. */
 function save(key: string, changes: Partial<Tabs & Device>) {
   const saved = read("localStorage", key);
@@ -131,14 +172,19 @@ function save(key: string, changes: Partial<Tabs & Device>) {
 }
 
 const activeTab = (layout: Tabs) => layout.tabs.find((tab) => tab.id === layout.active)!;
-const positionOf = ({ id, step, back }: Tab): Position => ({ tab: id, step, back });
+const positionOf = ({ id, step, back }: Tab, { membership_id: member }: Member): Position => ({
+  ...{ member, tab: id, step, back },
+});
 const searchFor = (place: Place) => (place === "home" ? {} : { page: place });
 /** Where a person left this workspace, for a link that returns there. */
-export function resume(actor: Actor, workspace: string) {
-  const saved = savedTabs(keyFor(actor, workspace));
+export function resume(actor: Actor, member: Member) {
+  const saved = savedTabs(keyFor(actor, member));
   if (!saved) return { search: {}, state: {} };
   const tab = activeTab(saved);
-  return { search: searchFor(tab.place), state: { position: positionOf(tab), resumed: true } };
+  return {
+    search: searchFor(tab.place),
+    state: { position: positionOf(tab, member), resumed: true },
+  };
 }
 
 const updateTab = (layout: Tabs, tab: Tab): Tabs => ({
@@ -222,22 +268,27 @@ function prune(layout: Tabs, gone: (place: Place) => boolean, asked: boolean): T
 
 export function useNavigation(
   actor: Actor,
-  workspace: string,
+  member: Member,
   list: WorkspaceBlocks,
   /** The recent places before the instance was asked for the list this page opened with. */
   before: Place[] | undefined,
 ) {
-  const key = keyFor(actor, workspace);
+  const key = keyFor(actor, member);
   const navigate = useNavigate();
   // The router publishes the next URL before it unmounts the previous workspace.
   // Never apply that destination to the workspace we are leaving.
   const location = useLocation({
     select: (next) =>
-      next.pathname === `/instances/${actor.instance_id}/workspaces/${workspace}` ? next : null,
+      next.pathname === `/instances/${actor.instance_id}/workspaces/${member.workspace_id}`
+        ? next
+        : null,
   });
   const linked = location && (new URLSearchParams(location.searchStr).get("page") ?? "home");
-  const { __TSR_key: entry, position, resumed = false } = location?.state ?? {};
-  const place = isPlace(linked) ? linked : undefined;
+  const { __TSR_key: entry, position: stands, resumed = false } = location?.state ?? {};
+  const position = stands?.member === member.membership_id ? stands : undefined;
+  // Whoever is sent back to where a membership that ended was, came back as somebody new.
+  const outdated = resumed && !position;
+  const place = outdated ? "home" : isPlace(linked) ? linked : undefined;
   const [previous, setPrevious] = useState(entry);
   const [known, setLayout] = useState(() => start(key, place, position));
   let layout = known;
@@ -261,7 +312,7 @@ export function useNavigation(
     if (!location || !latest.current) return;
     setLayout(next);
     const at = activeTab(next);
-    const state = { position: positionOf(at) };
+    const state = { position: positionOf(at, member) };
     void navigate({ to: ".", search: searchFor(at.place), state, replace });
   }
   useLayoutEffect(() => {

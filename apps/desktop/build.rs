@@ -19,8 +19,11 @@ fn main() {
     }
 
     let commands = tauri_build::AppManifest::new().commands(&[
-        "connection",
+        "connections",
         "connect",
+        "select_connection",
+        "trust_instance",
+        "forget_connection",
         "request",
         "open_instance",
         "open_page",

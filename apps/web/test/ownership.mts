@@ -821,6 +821,28 @@ export async function browserDeparture(database: Postgres, browser: Browser) {
   await cam.heading("South").waitFor();
   assert.equal(rolesIn(database, northId), "alex:owner dev:admin");
 
+  // They leave South too, and both answers are lost. The page says what it does not know, and
+  // asks for the same thing until it does.
+  await cam.settings();
+  await cam.button("Leave…").tap();
+  await cam.page.route("**/leave", unheard);
+  await cam.answer("Leave").tap();
+  await cam.titled("Could not confirm that you left South");
+  await cam.focused(cam.heading("Could not confirm that you left South"));
+  await cam.look("leave-unconfirmed-320");
+  await cam.page.emulateMedia({ colorScheme: "dark" });
+  await cam.page.setViewportSize({ width: 430, height: 850 });
+  await cam.look("leave-unconfirmed-430-dark");
+  await cam.page.emulateMedia({ colorScheme: "light" });
+  await cam.page.setViewportSize({ width: 320, height: 640 });
+  await cam.page.unroute("**/leave");
+  await cam.button("Ask again").tap();
+  await cam.titled("You left South");
+  await cam.focused(cam.heading("You left South"));
+  assert(left.length > 4, "It was never asked again");
+  assert.equal(new Set(left.slice(2)).size, 1, "It was asked as two requests");
+  assert(!(await kept()).includes(southId), "This device still has South");
+
   // Dev has an edit on its way and another in the form when Alex deletes North.
   const dev = await open("dev", northId, 430, 850);
   const devDevice = await deviceOf(dev.context, origin);
@@ -922,8 +944,12 @@ export async function browserDeparture(database: Postgres, browser: Browser) {
   await alex.settings();
   await alex.button("Delete…").tap();
   await alex.question.getByLabel("Type “South” to confirm").fill("South");
-  await alex.page.route("**/delete", unheard, { times: 1 });
+  await alex.page.route("**/delete", unheard);
   await alex.answer("Delete workspace").tap();
+  await alex.titled("Could not confirm that South was deleted");
+  await alex.look("delete-unconfirmed-after");
+  await alex.page.unroute("**/delete");
+  await alex.button("Ask again").tap();
   await alex.titled("South was deleted");
   await alex.look("deleted-last");
   await alex.button("New workspace").tap();

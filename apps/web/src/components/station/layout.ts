@@ -298,9 +298,9 @@ type Page = {
   update: (change: (rail: Rail) => Rail) => void;
   /** The layout that is saved now, and the blocks, if this page knows them. */
   saved: () => { layout: Layout; blocks: Block[]; whole: boolean; seen: Point[] } | undefined;
-  /** Nothing is returned for one that is saved. By then it has left the queue. */
-  send: (arranging: Arranging) => Promise<Problem | undefined>;
-  reread: () => Promise<unknown>;
+  /** See `Rules`, which says what these two return. */
+  send: (arranging: Arranging) => Promise<Problem | "again" | undefined>;
+  reread: () => Promise<boolean>;
 };
 
 /**
@@ -317,7 +317,6 @@ export function layoutQueue({ rail, update, saved, send, reread }: Page) {
     update: (change) => update((now) => ({ ...now, acts: change(now.acts) })),
     record: () => "layout",
     ready(arranging) {
-      if (arranging.lost) return arranging.retried ? arranging : "restored";
       const now = saved();
       // Another device may have placed a block that this page is yet to hear of. It
       // would lose its place in a layout made without it.
@@ -339,9 +338,10 @@ export function layoutQueue({ rail, update, saved, send, reread }: Page) {
       await reread();
       return rail().acts.find((a) => a.id === id)?.lost ? "restored" : "unknown";
     },
-    async reconsider({ lost }, problem) {
+    reread,
+    async reconsider(_, problem) {
       // Reused is what an instance says that did it in another form, before it was restored.
-      if ((problem === "restored" && !lost) || problem === "operation_reused") await reread();
+      if (problem === "operation_reused" && !(await reread())) return undefined;
       return problem;
     },
     verdict(arranging) {

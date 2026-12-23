@@ -1,5 +1,6 @@
 use std::fmt;
 
+use serde::{Deserialize, Serialize};
 use snowblocks_local::is_local_authority;
 use tauri::Url;
 
@@ -7,7 +8,8 @@ use crate::host::HostError;
 
 /// An instance the person chose. Loopback may use HTTP. Any other host needs
 /// HTTPS, because the app sends it a credential.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
 pub struct Address {
     base: String,
     local: bool,
@@ -71,6 +73,19 @@ impl Address {
 
     pub(crate) const fn is_local(&self) -> bool {
         self.local
+    }
+}
+
+impl TryFrom<String> for Address {
+    type Error = HostError;
+    fn try_from(raw: String) -> Result<Self, HostError> {
+        Self::parse(&raw)
+    }
+}
+
+impl From<Address> for String {
+    fn from(address: Address) -> Self {
+        address.base
     }
 }
 

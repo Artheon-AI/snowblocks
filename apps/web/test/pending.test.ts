@@ -105,10 +105,12 @@ async function play(seed: number) {
     log.push(change);
     return change;
   }
-  function act({ id, block_id, set, version, seen }: Edit): Outcome {
+  function act({ id, block_id, set, version, seen, lost }: Edit): Outcome {
     const before = instance.done.get(id);
     if (before) return before;
     if (!holds(instance, seen, version)) return "restored";
+    // The page knew of the restore, so what that took back is for the person to decide.
+    expect(lost, `seed ${String(seed)}: ${id} is saved again`).toBeFalsy();
     const block = now()[block_id];
     const saw = instance.states[version]?.[block_id];
     if (!block) return "block_unavailable";
@@ -338,7 +340,7 @@ async function play(seed: number) {
       if (!now()[id] || !holds(instance, work.seen)) return;
       const change = save(id, `r${String(drawn)}`, undefined);
       hear(change);
-      queue.heard(change);
+      queue.heard(change, [], true);
       queue.removed(id);
       typed = typed.filter((t) => t.block_id !== id);
     },
@@ -430,7 +432,13 @@ async function play(seed: number) {
     for (const edit of work.edits) {
       const front = inFront(work.edits, edit);
       // On its way, behind one that is, or in front of the person.
-      expect(["sending", "unknown", "refused"], why).toContain(front.state);
+      const isBehind = work.edits.some(
+        (e) => e.block_id === edit.block_id && e.state === "sending" && e !== front,
+      );
+      if (!isBehind) expect(["sending", "unknown", "refused"], why).toContain(front.state);
+      // Never two at once.
+      const same = work.edits.filter((e) => e.block_id === edit.block_id && e.state === "sending");
+      expect(same.length, why).toBeLessThan(2);
       if (front.state === "sending")
         expect(requests.some((r) => r.edit.id === front.id) || !!reading, why).toBe(true);
       // What is saved in one history says nothing about an edit from another.
@@ -553,7 +561,8 @@ test("what was unfinished when the instance was restored is up to the person", a
       return new Promise((resolve) => (reply = resolve));
     },
     arrange: () => Promise.reject(new Error("nobody arranges anything here")),
-    reread: () => Promise.resolve(),
+    // Read again, the list says the same.
+    reread: () => Promise.resolve(queue.asking().answered({ ...snapshot, restored: false })),
   });
   const states = (id: string) =>
     work.edits.flatMap((e) => (e.block_id === id ? [[e.state, e.problem, e.set]] : []));
@@ -586,6 +595,36 @@ test("what was unfinished when the instance was restored is up to the person", a
     .toEqual([["refused", "restored", { name: "Two", paint: "red" }]]);
   expect(sent.filter((e) => e.block_id === "b").map((e) => e.id)).toEqual([slow, slow]);
   expect(saved(snapshot, work)).toEqual([theirs, b]);
+});
+
+test("a refusal because of a restore is judged by the list from after it", async () => {
+  const block = (name: string, version: number): Block => ({
+    ...{ block_id: "a", name, version },
+    ...{ destination: "https://one.example/", glyph: null, paint: "blue" },
+  });
+  const list = (position: number, name: string, restored = false): Snapshot => ({
+    ...{ position, mark: `${name} ${String(position)}`, restored, layout },
+    blocks: [block(name, position)],
+  });
+  let snapshot = list(2, "One");
+  let work = noWork;
+  const queue = workQueue({
+    work: () => work,
+    update: (change) => void (work = change(work)),
+    snapshot: () => snapshot,
+    // The instance went back, and the page hears it from this answer first.
+    send: () => Promise.resolve("restored"),
+    arrange: () => Promise.reject(new Error("nobody arranges anything here")),
+    reread() {
+      const { answered } = queue.asking();
+      snapshot = list(5, "Two", true);
+      answered(snapshot);
+      return Promise.resolve();
+    },
+  });
+  queue.edit(block("One", 2), { name: "Two" }, { name: ["One"] });
+  // It has that name there, so there is nothing left to decide.
+  await expect.poll(() => [snapshot.position, work.edits]).toEqual([5, []]);
 });
 
 test("a request names no more points than an instance looks up, and the last ones", () => {

@@ -65,6 +65,13 @@ export type Work = {
    * go back to a copy from before it, and the page only learns that when it asks next.
    */
   replied: Replied[];
+  /**
+   * What each addition and removal relies on, by operation, until the instance answers it.
+   * They wait in a window of their own and not among the edits.
+   */
+  asked: Record<string, Point[]>;
+  /** Counts the complete lists that this page has read. */
+  lists: number;
   /** Counts the histories that this page has followed. A restored instance starts another. */
   history: number;
   /** The person was not told yet that the last one ended, and what went with it. */
@@ -73,7 +80,7 @@ export type Work = {
 };
 export const noWork: Work = {
   ...{ confirmed: {}, missing: [], edits: [], rail: { acts: [], made: [] } },
-  ...{ seen: [], replied: [], history: 0, restored: false, undone: [] },
+  ...{ seen: [], replied: [], asked: {}, lists: 0, history: 0, restored: false, undone: [] },
 };
 
 /** A block as every view shows it. */
@@ -191,6 +198,17 @@ export const MOST_POINTS = 50;
  */
 export const relied = ({ seen }: Pick<Work, "seen">, most = MOST_POINTS): Point[] =>
   seen.length <= most ? seen : seen.toSorted((a, b) => b.position - a.position).slice(0, most);
+
+/**
+ * What an operation from before a restore relies on once the page knows of that: also all
+ * that the page was told until then. The copy can end exactly where the operation was made
+ * from. To the instance it would look new, and what the restore took back would be saved
+ * again without a word. One that the copy holds is recognised before anyone looks at this.
+ */
+function ended(seen: Point[], until: Point[]): Point[] {
+  const marks = new Set(seen.map((p) => p.mark));
+  return relied({ seen: [...seen, ...until.filter((p) => !marks.has(p.mark))] });
+}
 
 /**
  * What an answer means. The instance answered at `point`, after it found all of `asked` in
@@ -317,7 +335,7 @@ export type Page = {
   snapshot: () => Snapshot | undefined;
   send: (edit: Edit) => Promise<Change | Problem>;
   arrange: (arranging: Arranging) => Promise<Change | Problem>;
-  /** Read a complete list and take it in. */
+  /** Read a complete list and take it in, if the instance answers. */
   reread: () => Promise<unknown>;
 };
 
@@ -328,18 +346,46 @@ export function workQueue({ work, update, snapshot, send, arrange, reread }: Pag
     const list = snapshot();
     return list && saved(list, known()).find((b) => b.block_id === block_id);
   };
+  /** Says whether a list arrived. Without one, what is on screen may be long gone. */
+  async function read() {
+    const { lists } = known();
+    await reread();
+    return known().lists > lists;
+  }
   /**
-   * Ask for a change. An answer that arrives after the instance was restored may be
-   * about what is gone. The same operation then finds out whether it is still there.
+   * An answer that arrives after the instance was restored may be about what is gone. The
+   * same operation then finds out whether it is still there.
    */
-  async function ask(request: () => Promise<Change | Problem>): Promise<Change | Problem> {
-    const before = work()?.history;
+  const isOld = (history: number | undefined) =>
+    work() !== undefined && work()?.history !== history;
+  /** Add or remove a block. It is not queued, so whoever asked waits for the answer. */
+  async function ask(
+    id: string,
+    seen: Point[],
+    request: (seen: Point[]) => Promise<Change | Problem>,
+  ): Promise<Change | Problem> {
+    const history = work()?.history;
+    // Trying again repeats the operation, and there may have been a restore in between.
+    const now = known().asked[id] ?? seen;
+    update((all) => ({ ...all, asked: { ...all.asked, [id]: now } }));
+    let outcome = await request(now);
+    if (isOld(history)) {
+      outcome = await ask(id, seen, request);
+      // Checked before anything else, so it does not say what became of the change.
+      if (outcome === "unauthorized" || outcome === "forbidden") outcome = "unknown";
+    }
+    if (outcome !== "unknown") update((all) => ({ ...all, asked: without(all.asked, [id]) }));
+    if (typeof outcome !== "string") heard(outcome, now, true);
+    return outcome;
+  }
+  /** Ask for a queued change and take in the reply. Says why, unless it is saved. */
+  async function settle({ seen }: { seen: Point[] }, request: () => Promise<Change | Problem>) {
+    const history = work()?.history;
     const outcome = await request();
-    const now = work()?.history;
-    if (now === undefined || now === before) return outcome;
-    const again = await ask(request);
-    // Checked before anything else, so it does not say what became of the change.
-    return again === "unauthorized" || again === "forbidden" ? "unknown" : again;
+    if (isOld(history)) return "again" as const;
+    if (typeof outcome === "string") return outcome;
+    heard(outcome, seen);
+    return undefined;
   }
   /** The version that an edit is made from now. */
   const at = ({ version }: Block) => ({ version, seen: relied(known()) });
@@ -348,9 +394,6 @@ export function workQueue({ work, update, snapshot, send, arrange, reread }: Pag
     update: (change) => update((all) => ({ ...all, edits: change(all.edits) })),
     record: (edit) => edit.block_id,
     ready(edit) {
-      // Their own later edits too, which they made on top of what is gone. One that was
-      // sent before then is asked about as it was.
-      if (edit.lost) return edit.retried ? edit : "restored";
       if (!snapshot()) return edit;
       const block = find(edit);
       if (!block) return "block_unavailable";
@@ -358,18 +401,15 @@ export function workQueue({ work, update, snapshot, send, arrange, reread }: Pag
       // and not with the version they started from, but never pass over anyone else.
       return fits(edit, block) ? { ...edit, ...at(block) } : "block_changed";
     },
-    async send(edit) {
-      const outcome = await ask(() => send(edit));
-      if (typeof outcome === "string") return outcome;
-      heard(outcome, edit.seen);
-      return undefined;
-    },
+    send: (edit) => settle(edit, () => send(edit)),
+    reread: read,
     async reconsider(edit, problem) {
       if (problem === "block_unavailable") gone(edit.block_id);
-      if (problem === "restored" && !edit.lost) await reread();
       if (problem !== "block_changed") return problem;
-      await reread();
+      await read();
       if (!snapshot()) return problem;
+      // That list is from another history, and there this edit is up to the person.
+      if (known().edits.find((e) => e.id === edit.id)?.lost) return "restored";
       const block = find(edit);
       if (!block) return "block_unavailable";
       // What was in the way may be their own earlier edit, or not be there any more.
@@ -406,13 +446,8 @@ export function workQueue({ work, update, snapshot, send, arrange, reread }: Pag
         layout.version <= list.position || blocksIn(layout.entries).every((id) => here.has(id));
       return { layout, blocks, whole, seen: relied(known()) };
     },
-    async send(arranging) {
-      const outcome = await ask(() => arrange(arranging));
-      if (typeof outcome === "string") return outcome;
-      heard(outcome, arranging.seen);
-      return undefined;
-    },
-    reread,
+    send: (arranging) => settle(arranging, () => arrange(arranging)),
+    reread: read,
   });
   function look() {
     queue.look();
@@ -427,9 +462,11 @@ export function workQueue({ work, update, snapshot, send, arrange, reread }: Pag
    * Take in the reply to an operation that was asked for with `asked`. The page relies on
    * it from here on, even if its list is past that position. That may be in another
    * history, where it never happened. Until a list or the changes tell of it too, the page
-   * remembers what it was, so that it can ask about it again.
+   * remembers what it was, so that it can ask about it again. That is an edit, an act on
+   * their rail or, if `whole`, a block that they added or removed. The reply to an edit that
+   * the page has stopped asking about looks just like one to an addition.
    */
-  function heard(change: Change, asked: Point[] = []) {
+  function heard(change: Change, asked: Point[] = [], whole = false) {
     update((all) => {
       const { operation_id: id, mark: by } = change;
       const next = proven(all, asked, change, true);
@@ -440,12 +477,12 @@ export function workQueue({ work, update, snapshot, send, arrange, reread }: Pag
         ? { edit }
         : arranging
           ? { arranging }
-          : "removed" in change
+          : whole && "removed" in change
             ? {
                 ...{ block_id: change.removed, was: "removed" as const },
                 name: list && saved(list, all).find((b) => b.block_id === change.removed)?.name,
               }
-            : "block" in change && change.block.version === change.position
+            : whole && "block" in change
               ? { block_id: change.block.block_id, name: change.block.name, was: "added" as const }
               : undefined;
       if (!told || ("name" in told && !told.name)) return next;
@@ -490,44 +527,57 @@ export function workQueue({ work, update, snapshot, send, arrange, reread }: Pag
       const seen = relied(known());
       function answered(answer: Point & { restored?: boolean; blocks?: Block[] }) {
         const { restored = false, blocks = [] } = answer;
+        const count = answer.blocks ? 1 : 0;
         const { position, mark } = answer;
         const there = (id: string) => blocks.some((b) => b.block_id === id);
         if (!restored)
           return update((all) => {
-            const next = proven(all, seen, answer);
+            const proved = proven(all, seen, answer);
+            const next = count ? { ...proved, lists: proved.lists + count } : proved;
             // Missing before this page asked, and there all the same.
             const back = all.missing.filter((id) => missing.includes(id) && there(id));
             if (!back.length) return next;
             const still = all.missing.filter((id) => !back.includes(id));
             return { ...next, missing: still, confirmed: without(all.confirmed, back) };
           });
-        const lose = <E extends Queued>(all: E[]) =>
-          all.map((e) => (e.state === "refused" ? e : { ...e, lost: true }));
-        // Finished before the others were sent. Only the instance knows whether it still is.
-        const reopen = <E extends Queued>(e: E): E => ({
-          ...e,
-          ...{ state: "waiting", retried: true, slow: false, lost: true },
-        });
-        update(({ edits, rail, history, replied, undone }) => ({
-          ...{ confirmed: {}, missing: [], layout: undefined, seen: [{ position, mark }] },
-          ...{ history: history + 1, restored: true, replied: [] },
-          edits: [...replied.flatMap((r) => ("edit" in r ? [reopen(r.edit)] : [])), ...lose(edits)],
-          rail: {
-            ...rail,
-            acts: [
-              ...replied.flatMap((r) => ("arranging" in r ? [reopen(r.arranging)] : [])),
-              ...lose(rail.acts),
-            ],
-          },
-          undone: [
-            ...undone,
-            ...replied.flatMap((r) =>
-              "was" in r && there(r.block_id) === (r.was === "removed")
-                ? [{ block_id: r.block_id, name: r.name, was: r.was }]
-                : [],
+        update(({ edits, rail, history, replied, undone, asked, lists, seen: until }) => {
+          const lose = <E extends Queued & { seen: Point[] }>(all: E[]) =>
+            all.map((e) =>
+              e.state === "refused" ? e : { ...e, lost: true, seen: ended(e.seen, until) },
+            );
+          // Finished before the others were sent. Only the instance knows whether it still is.
+          const reopen = <E extends Queued & { seen: Point[] }>(e: E): E => ({
+            ...e,
+            ...{ state: "waiting", retried: true, slow: false, lost: true },
+            seen: ended(e.seen, until),
+          });
+          return {
+            ...{ confirmed: {}, missing: [], layout: undefined, seen: [{ position, mark }] },
+            ...{ history: history + 1, restored: true, replied: [], lists: lists + count },
+            asked: Object.fromEntries(
+              Object.entries(asked).map(([id, seen]) => [id, ended(seen, until)]),
             ),
-          ],
-        }));
+            edits: [
+              ...replied.flatMap((r) => ("edit" in r ? [reopen(r.edit)] : [])),
+              ...lose(edits),
+            ],
+            rail: {
+              ...rail,
+              acts: [
+                ...replied.flatMap((r) => ("arranging" in r ? [reopen(r.arranging)] : [])),
+                ...lose(rail.acts),
+              ],
+            },
+            undone: [
+              ...undone,
+              ...replied.flatMap((r) =>
+                "was" in r && there(r.block_id) === (r.was === "removed")
+                  ? [{ block_id: r.block_id, name: r.name, was: r.was }]
+                  : [],
+              ),
+            ],
+          };
+        });
         queue.askAgain();
         layouts.askAgain();
         look();

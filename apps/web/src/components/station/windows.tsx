@@ -20,6 +20,7 @@ import { Invitations } from "@/components/invitations";
 import { managesTeam, type TeamProps } from "@/components/team-settings";
 import { onlyThisComputer } from "@/lib/address";
 import { useDesktop, useInstanceHost } from "@/lib/desktop";
+import { goElsewhere, useElsewhere } from "@/lib/elsewhere";
 import { modifier } from "@/lib/keys";
 import { BlockMark, hostOf, placeLook, progressNames, type WorkspaceBlocks } from "./blocks";
 import { blockPlace, type Navigation, type Place } from "./navigation";
@@ -186,11 +187,11 @@ export function SettingsWindow({
               {desktop && (
                 <div className="surface-card flex flex-wrap items-center justify-between gap-3 rounded-xl p-4">
                   <div>
-                    <p className="font-medium">Connection</p>
-                    <p className="text-text-2">Use this app with an instance at another address.</p>
+                    <p className="font-medium">Connections</p>
+                    <p className="text-text-2">Use several Snowblocks instances in this app.</p>
                   </div>
-                  <Button variant="outline" onClick={() => desktop.change()}>
-                    Use another address
+                  <Button variant="outline" className="max-sm:h-11" onClick={desktop.manage}>
+                    Manage connections
                   </Button>
                 </div>
               )}
@@ -261,6 +262,9 @@ export function SearchWindow({
   const [query, setQuery] = useState("");
   /** The highlighted result: the first one at hand until the person moves. */
   const [chosen, choose] = useState<string>();
+  const desktop = useDesktop();
+  const elsewhere = useElsewhere();
+  const instanceHost = useInstanceHost();
   const input = useRef<HTMLInputElement>(null);
   const options = useRef<HTMLDivElement>(null);
   const { current } = switcher;
@@ -297,11 +301,37 @@ export function SearchWindow({
       .map((w) => ({
         id: w.workspace_id,
         title: w.name,
+        ...(elsewhere.list.some((e) => e.known?.workspaces.some((o) => o.name === w.name)) && {
+          note: instanceHost,
+        }),
         kind: "Workspace",
         description: "Switch to this workspace",
         icon: <Building2 aria-hidden />,
         run: () => switcher.enter(w),
       })),
+    ...elsewhere.list.flatMap(({ connection, host, known, state }) =>
+      known
+        ? known.workspaces.map((w) => ({
+            id: connection.id + w.workspace_id,
+            title: w.name,
+            note: host,
+            kind: "Workspace",
+            description:
+              state === "offline" ? "Can’t be reached now" : `Switch to this workspace at ${host}`,
+            icon: <Building2 aria-hidden />,
+            run: () => goElsewhere(desktop!, connection, known.actor, w),
+          }))
+        : [
+            {
+              id: connection.id,
+              title: host,
+              kind: "Connection",
+              description: "Open this Snowblocks",
+              icon: <Server aria-hidden />,
+              run: () => desktop!.open(connection),
+            },
+          ],
+    ),
     ...(add && list.blocks
       ? [command("Add a block", "Save an app this team uses, for everyone here", Plus, add)]
       : []),
@@ -327,6 +357,9 @@ export function SearchWindow({
     command("Join a workspace", "Use an invitation link you were sent", Link2, switcher.join),
     ...(switcher.canCreate
       ? [command("New workspace", "Create a workspace on this instance", Plus, switcher.create)]
+      : []),
+    ...(desktop
+      ? [command("Connections", "Add, move or forget an instance", Server, desktop.manage)]
       : []),
   ];
   const term = query.trim().toLowerCase();

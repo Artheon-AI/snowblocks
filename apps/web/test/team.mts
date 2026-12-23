@@ -135,10 +135,12 @@ async function members(place: Awaited<ReturnType<Person["enter"]>>) {
 const roles = (list: Record<string, Member>) =>
   Object.fromEntries(Object.values(list).map((m) => [m.username, m.role]));
 
-export async function waitForLock(database: Postgres, count: number) {
+/** Wait until this many requests wait for others in the database, or sleep in it. */
+export async function waitForLock(database: Postgres, count: number, type = "Lock") {
   for (let i = 0; ; i++) {
     const waiting = database.sql(
-      "SELECT count(*) FROM pg_stat_activity WHERE application_name='snowblocks-server' AND wait_event_type='Lock'",
+      `SELECT count(*) FROM pg_stat_activity WHERE application_name='snowblocks-server'
+         AND state='active' AND wait_event_type='${type}'`,
     );
     if (Number(waiting) >= count) return;
     assert(i < 60, "The competing request never reached the database");

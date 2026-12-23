@@ -65,8 +65,8 @@ export function EditBlock({
   finalFocus: () => HTMLElement | false | null;
 }) {
   const live = list.blocks?.find((b) => b.block_id === opened.block_id);
-  const [saved, setSaved] = useState(opened);
-  if (live && live !== saved) setSaved(live);
+  const [latest, setLatest] = useState(opened);
+  if (live && live !== latest) setLatest(live);
   const edit = inForm(list.edits, editing);
   /** The edit that needs an answer first. This one waits behind it, or is it. */
   const front = edit && inFront(list.edits, edit);
@@ -81,14 +81,16 @@ export function EditBlock({
   }
   const form = useRef<HTMLFormElement>(null);
 
+  const pending = front?.state === "waiting" || front?.state === "sending";
+  const removed = !pending && !!list.blocks && !live;
+  // The list had this edit in it until it was refused, and it was never saved.
+  const saved = removed && refusal ? refusal.before : latest;
   const touched = Object.keys(mine) as Field[];
   const differs = touched.filter((f) => stored(f, mine[f]!) !== saved[f]);
   const allowed = managesTeam(workspace.role);
   const problem = refusal?.problem;
   const unknown = front?.state === "unknown";
   const news = differs.filter((field) => isNews(field, saved, seen));
-  const pending = front?.state === "waiting" || front?.state === "sending";
-  const removed = !pending && !!list.blocks && !live;
   const over = !allowed || removed;
   // Until the instance answers, a different value may be this person's own.
   const conflicts = pending || unknown || over ? [] : news;

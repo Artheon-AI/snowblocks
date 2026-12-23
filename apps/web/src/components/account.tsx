@@ -1,10 +1,11 @@
 import { Input } from "@base-ui/react/input";
 import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type SubmitEvent } from "react";
 
 import { acceptsSecureCookies, cookieHelp } from "@/lib/session-cookie";
 import { Button } from "@/components/ui/button";
+import { useLosing } from "@/lib/unsaved";
 import { useWhileShown } from "@/lib/while-shown";
 
 type Session = components["schemas"]["Session"];
@@ -17,12 +18,17 @@ export const privateRequest = {
 } as const;
 
 // A shared cookie can change in another tab. Never queue a second sign-in
-// or sign-out behind an operation from an earlier account.
-export function changeSession<T>(run: () => Promise<T>) {
-  return navigator.locks.request("snowblocks:account", { ifAvailable: true }, async (lock) => {
-    if (!lock) throw new Error("Another tab is changing accounts.");
-    return run();
-  });
+// or sign-out behind an operation from an earlier account. Another instance has
+// accounts of its own.
+export function changeSession<T>(instance: string, run: () => Promise<T>) {
+  return navigator.locks.request(
+    "snowblocks:account:" + instance,
+    { ifAvailable: true },
+    async (lock) => {
+      if (!lock) throw new Error("Another tab is changing accounts.");
+      return run();
+    },
+  );
 }
 
 /** End the session of this browser or app, so that someone can use another account. */
@@ -30,7 +36,7 @@ export function signOutHere(
   client: SnowblocksApiClient,
   actor: components["schemas"]["AccountContext"],
 ) {
-  return changeSession(async () => {
+  return changeSession(actor.instance_id, async () => {
     const options = { ...privateRequest, signal: AbortSignal.timeout(15000) };
     const { data, response } = await client.POST("/api/sessions", { ...options, body: actor });
     if (response.status === 401) return;
@@ -81,7 +87,7 @@ export function SignIn({
     setPending(true);
     setFailure("");
     try {
-      const { response } = await changeSession(() =>
+      const { response } = await changeSession(instanceId, () =>
         client.POST("/api/sign-in", {
           ...privateRequest,
           signal: AbortSignal.timeout(15000),
@@ -150,6 +156,7 @@ export function SessionSettings({
   refresh,
 }: AccountProps & { actor: components["schemas"]["AccountContext"]; refresh: () => void }) {
   const whileShown = useWhileShown();
+  const lost = useLosing(useQueryClient());
   const [pending, setPending] = useState("");
   const [failed, setFailed] = useState(false);
   const sessions = useQuery({
@@ -175,7 +182,7 @@ export function SessionSettings({
     setPending(session.id);
     setFailed(false);
     try {
-      const { response } = await changeSession(() =>
+      const { response } = await changeSession(actor.instance_id, () =>
         client.POST("/api/sessions/revoke", {
           ...privateRequest,
           signal: AbortSignal.timeout(15000),
@@ -227,11 +234,17 @@ export function SessionSettings({
                       {session.current ? "This device" : session.device}
                     </p>
                     <p className="text-xs text-text-2">{date ?? "Earlier session"}</p>
+                    {session.current && lost && (
+                      <p id="lost-here" className="mt-1 text-pretty">
+                        {lost}
+                      </p>
+                    )}
                   </div>
                   <Button
                     className="max-sm:h-11"
                     variant="outline"
                     aria-label={label}
+                    aria-describedby={session.current && lost ? "lost-here" : undefined}
                     disabled={!!pending}
                     focusableWhenDisabled
                     onClick={() => void revoke(session)}

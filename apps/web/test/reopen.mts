@@ -432,7 +432,9 @@ export async function browserReopen(database: Postgres, browser: Browser) {
       const cookies = (await dev.context.cookies()).map((c) => c.value);
       const people = ["alex", "bea", "cam", "dev", '"username"', '"invit'];
       const pending = ["Not saved yet", '"operation_id"', "Untouched", "Forecast", idOf(other)];
-      lacks(all, [...cookies, workspacePassword, ...people, ...pending], "on the device");
+      lacks(all, [...cookies, workspacePassword, ...pending], "on the device");
+      // An ID is random and can hold a short name like "bea".
+      lacks(all.replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, ""), people, "on the device");
       return dev;
     },
 
@@ -462,6 +464,45 @@ export async function browserReopen(database: Postgres, browser: Browser) {
       await three.page.getByText("Workspace unavailable").waitFor();
       lacks((await three.frames()).join("\n"), ["Of Cam"], "at the other address");
       return { ...cam, page: two.page };
+    },
+
+    // The later window is first at the store. What it keeps is newer than the start of the other.
+    "two windows opened at once": async () => {
+      const w = await world("First", "Ledger");
+      const next = await world("Second", "Payroll");
+      const dev = await start(w, "Ledger");
+      const device = await deviceOf(dev.context, originOf(w));
+      const slow = await dev.context.newPage();
+      await slow.addInitScript(() => {
+        const go = new Promise<void>((resolve) => Object.assign(globalThis, { go: resolve }));
+        const open = indexedDB.open.bind(indexedDB);
+        indexedDB.open = (...about) => {
+          const request = open(...about);
+          Object.defineProperty(request, "onsuccess", {
+            set(then: () => void) {
+              request.addEventListener("success", () => void go.then(() => then()));
+            },
+          });
+          return request;
+        };
+      });
+      await slow.goto(next.link);
+      await ready(slow, "Payroll");
+      const { position } = await added(
+        await edit(w.alex, w.here["Ledger"]!, { name: "Ledger today" }),
+      );
+      await ready(dev.page, "Ledger today");
+      await setVisible(dev.page, false);
+      const { raw } = await device.kept(idOf(w), position);
+      await slow.evaluate(() => (globalThis as unknown as { go: () => void }).go());
+      for (let i = 0; !(await device.found()).some(({ key }) => key[2] === idOf(next)); i++) {
+        assert(i < 100, "The slow window never got to the store");
+        await delay(20);
+      }
+      const left = (await device.found()).find(({ key }) => key[2] === idOf(w));
+      assert.deepEqual(left?.raw, raw, "One window deleted what the other had just kept");
+      await slow.close();
+      return dev;
     },
 
     "signed out while another window saves": async () => {

@@ -98,6 +98,19 @@ impl Slot {
         };
     }
 
+    /// Remove whatever is saved. Reading it may be refused where removing is not.
+    fn take(&mut self) -> keyring_core::Result<Option<Arc<str>>> {
+        let token = self.read_vault().ok().flatten();
+        let removed = self.entry().and_then(|entry| entry.delete_credential());
+        match removed {
+            Ok(()) | Err(VaultError::NoEntry) => {
+                self.known = Known::Unread;
+                Ok(token)
+            }
+            Err(error) => Err(error),
+        }
+    }
+
     fn replace(&mut self, token: Arc<str>, wanted: impl Fn() -> bool) -> Replaced {
         if !wanted() {
             return Replaced::Unwanted;
@@ -192,5 +205,12 @@ impl Credentials {
     /// Remove an ended session, unless a newer one has taken its place.
     pub(crate) async fn forget(&self, name: &str, ended: Arc<str>) {
         self.with(name, move |slot| slot.forget(&ended)).await;
+    }
+
+    /// Remove a session, whichever it is, and hand it over so that it can be
+    /// ended. Fails if the vault keeps it.
+    pub(crate) async fn take(&self, name: &str) -> Result<Option<Arc<str>>, ()> {
+        let taken = self.with(name, |slot| slot.take().map_err(|_| ())).await;
+        taken.unwrap_or(Err(()))
     }
 }

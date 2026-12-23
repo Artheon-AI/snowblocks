@@ -39,6 +39,16 @@ export function readLink(text: string): Invitation | undefined {
   };
 }
 
+/** A link to a workspace, as someone copies it from a browser. */
+export function readPlace(text: string) {
+  const url = URL.parse(text.trim());
+  const [, instance] =
+    /^\/instances\/([0-9a-f-]{36})\/workspaces\//.exec(url?.pathname ?? "") ?? [];
+  return url && instance
+    ? { instance, address: url.origin, path: url.pathname + url.search }
+    : undefined;
+}
+
 /** Leaves out a name before an @, which can look like the address. */
 function originOf(address = "") {
   try {
@@ -65,6 +75,9 @@ export function hold(invitation: typeof held) {
   held = invitation;
   for (const changed of listeners) changed();
 }
+
+/** What a page starts with. One that is incomplete is explained there again. */
+export const heldInvitation = () => held;
 
 function subscribe(changed: () => void) {
   listeners.add(changed);

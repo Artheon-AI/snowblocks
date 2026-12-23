@@ -6,6 +6,7 @@ import {
   lazy,
   Suspense,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
   type ComponentProps,
@@ -13,9 +14,10 @@ import {
   type SubmitEvent,
 } from "react";
 
+import { OtherConnections } from "@/components/desktop/connections";
 import { Leave } from "@/components/join-invitation";
 import { StatusPanel, WindowBar } from "@/components/status-panel";
-import { resume } from "@/components/station/navigation";
+import { forgetPlaces, resume } from "@/components/station/navigation";
 import { forgetWork } from "@/components/station/pending";
 import { askAhead, resume as resumeList, type Reopened } from "@/components/station/reopen";
 import { privateRequest } from "@/components/account";
@@ -24,6 +26,7 @@ import { TeamSettings } from "@/components/team-settings";
 import { readId, saveId } from "@/lib/browser-id";
 import { forget, lookUp } from "@/lib/kept";
 import { continueHere } from "@/lib/focus";
+import { useOpenForm } from "@/lib/unsaved";
 import { useWhileShown } from "@/lib/while-shown";
 import { Button } from "@/components/ui/button";
 
@@ -68,7 +71,12 @@ export function Unavailable() {
 }
 
 /** What this person does to their own access. It can end before the instance says why. */
-type Departure = { act: Departing; name: string; done: boolean };
+type Departure = {
+  act: Departing;
+  name: string;
+  /** "unknown" once nobody answered twice. It is probably done. */
+  state: "asking" | "unknown" | "done";
+};
 
 /**
  * Names no workspace this account has lost, except one that this person just left or
@@ -76,11 +84,16 @@ type Departure = { act: Departing; name: string; done: boolean };
  */
 function AccessEnded({
   departure,
+  asking,
+  ask,
   workspaces,
   open,
   children,
 }: {
   departure: Departure | undefined;
+  /** Ask once more about a departure that nobody confirmed. */
+  asking: boolean;
+  ask: () => void;
   workspaces: Workspace[];
   open: (workspace: Workspace) => void;
   /** What someone without any workspace can do. */
@@ -92,11 +105,16 @@ function AccessEnded({
         "Your access to this workspace ended",
         "You are no longer a member, or the workspace was deleted.",
       ]
-    : !departure.done
+    : departure.state === "asking"
       ? [`${leaving ? "Leaving" : "Deleting"} ${departure.name}…`, "Waiting for confirmation."]
-      : leaving
-        ? [`You left ${departure.name}`, "To come back, you need a new invitation."]
-        : [`${departure.name} was deleted`, "Nobody can open it any more."];
+      : departure.state === "unknown"
+        ? [
+            `Could not confirm that ${leaving ? `you left ${departure.name}` : `${departure.name} was deleted`}`,
+            "Your access to it ended, but the answer to your request got lost. This page asks again now and then.",
+          ]
+        : leaving
+          ? [`You left ${departure.name}`, "To come back, you need a new invitation."]
+          : [`${departure.name} was deleted`, "Nobody can open it any more."];
   const next = workspaces.length
     ? " Your account still works. Open one of your workspaces to continue."
     : departure
@@ -106,6 +124,8 @@ function AccessEnded({
     <section className="flex flex-col gap-3">
       <div role="alert" className="flex flex-col gap-1">
         <h2
+          // Another one for each title, so that it takes over from a button that goes away.
+          key={title}
           ref={continueHere}
           tabIndex={-1}
           className="type-title text-lg wrap-anywhere outline-none"
@@ -114,9 +134,20 @@ function AccessEnded({
         </h2>
         <p className="text-pretty text-text-2">
           {text}
-          {(!departure || departure.done) && next}
+          {departure?.state !== "asking" && next}
         </p>
       </div>
+      {departure?.state === "unknown" && (
+        <Button
+          variant="outline"
+          className="self-start max-sm:h-11"
+          disabled={asking}
+          focusableWhenDisabled
+          onClick={ask}
+        >
+          {asking ? "Asking…" : "Ask again"}
+        </Button>
+      )}
       {workspaces.map((workspace) => (
         <Button
           key={workspace.workspace_id}
@@ -155,7 +186,13 @@ export function WorkspaceAccess({
   const whileShown = useWhileShown();
   const [departure, setDeparture] = useState<Departure>();
   /** Asking again after a lost answer repeats the same request. */
-  const departing = useRef<{ act: Departing; operation_id: string }>(undefined);
+  const departing = useRef<{
+    act: Departing;
+    name: string;
+    membership_id: string;
+    operation_id: string;
+  }>(undefined);
+  const [asking, setAsking] = useState(false);
   const opened = useRef<string>(undefined);
   const cache = useQueryClient();
   /** This device's copy of the workspace, looked up once for each time it is opened. */
@@ -267,17 +304,18 @@ export function WorkspaceAccess({
       );
   }, [cache, instance_id, memberships]);
   useEffect(() => {
-    if (memberships)
-      void forget(
-        (at, membership_id) =>
-          at.instance_id === instance_id &&
-          at.account_id === account_id &&
-          !memberships.some(
-            (w) =>
-              w.workspace_id === at.workspace_id &&
-              (!membership_id || w.membership_id === membership_id),
-          ),
-      );
+    if (!memberships) return;
+    forgetPlaces({ instance_id, account_id }, memberships);
+    void forget(
+      (at, membership_id) =>
+        at.instance_id === instance_id &&
+        at.account_id === account_id &&
+        !memberships.some(
+          (w) =>
+            w.workspace_id === at.workspace_id &&
+            (!membership_id || w.membership_id === membership_id),
+        ),
+    );
   }, [instance_id, account_id, memberships]);
   /** The instance refused this membership. That is final, whatever the next check can reach. */
   function lose() {
@@ -301,48 +339,77 @@ export function WorkspaceAccess({
    */
   async function depart(act: Departing, { name, membership_id }: Workspace) {
     if (departing.current?.act !== act)
-      departing.current = { act, operation_id: crypto.randomUUID() };
-    const { operation_id } = departing.current;
-    setDeparture({ act, name, done: false });
-    const send = async (): Promise<Departed> => {
-      const options = {
-        ...privateRequest,
-        signal: AbortSignal.timeout(15000),
-        params: { path: { workspace_id: workspaceId! } },
-        body: { workspace: { actor, workspace_id: workspaceId!, membership_id }, operation_id },
-      };
-      try {
-        const { response, error } = await (act === "leave"
-          ? client.POST("/api/workspaces/{workspace_id}/leave", options)
-          : client.POST("/api/workspaces/{workspace_id}/delete", options));
-        if (response.status === 204) return "done";
-        if (response.status === 401) return "signed_out";
-        // Only the instance gives a reason. Something in front of it may have answered.
-        if (response.status < 500 && error?.error) return "refused";
-      } catch {
-        // Nobody answered. It may be done.
-      }
-      return "unknown";
-    };
-    let answer = await send();
+      departing.current = { act, name, membership_id, operation_id: crypto.randomUUID() };
+    const request = departing.current;
+    setDeparture({ act, name, state: "asking" });
+    let answer = await ask(request);
     if (answer === "unknown") {
       await new Promise((resolve) => setTimeout(resolve, 1000));
-      answer = await send();
+      answer = await ask(request);
     }
-    if (answer !== "unknown") departing.current = undefined;
-    whileShown(() => {
-      setDeparture(answer === "done" ? { act, name, done: true } : undefined);
-      if (answer === "done") lose();
-      else if (answer === "signed_out") refresh();
-      else void access.refetch();
-    });
+    heard(request, answer);
+    // Whether they still have access says what to tell them.
+    if (answer === "unknown") whileShown(() => void access.refetch());
     return answer;
   }
+  async function ask({
+    act,
+    membership_id,
+    operation_id,
+  }: NonNullable<typeof departing.current>): Promise<Departed> {
+    const options = {
+      ...privateRequest,
+      signal: AbortSignal.timeout(15000),
+      params: { path: { workspace_id: workspaceId! } },
+      body: { workspace: { actor, workspace_id: workspaceId!, membership_id }, operation_id },
+    };
+    try {
+      const { response, error } = await (act === "leave"
+        ? client.POST("/api/workspaces/{workspace_id}/leave", options)
+        : client.POST("/api/workspaces/{workspace_id}/delete", options));
+      if (response.status === 204) return "done";
+      if (response.status === 401) return "signed_out";
+      // Only the instance gives a reason. Something in front of it may have answered.
+      if (response.status < 500 && error?.error) return "refused";
+    } catch {
+      // Nobody answered. It may be done.
+    }
+    return "unknown";
+  }
+  /** Say what became of it, unless they went on since, with a membership that is new. */
+  function heard(request: typeof departing.current, answer: Departed) {
+    if (!request || departing.current !== request) return;
+    if (answer !== "unknown") departing.current = undefined;
+    const { act, name } = request;
+    whileShown(() => {
+      setDeparture(
+        answer === "done" || answer === "unknown" ? { act, name, state: answer } : undefined,
+      );
+      if (answer === "done") lose();
+      else if (answer === "signed_out") refresh();
+      else if (answer === "refused") void access.refetch();
+    });
+  }
+  /** Repeat a request that nobody confirmed, once the access it was about is gone. */
+  async function confirmDeparture() {
+    const request = departing.current;
+    if (!request || asking) return;
+    setAsking(true);
+    const answer = await ask(request);
+    setAsking(false);
+    heard(request, answer);
+  }
+  const { dataUpdatedAt } = access;
+  const onAccess = useEffectEvent(() => {
+    if (departure?.state === "unknown" && access.data?.denied) void confirmDeparture();
+  });
+  // The instance has just answered, so it may answer this too.
+  useEffect(() => onAccess(), [dataUpdatedAt]);
   function enter(workspace: Workspace) {
     void navigate({
       to: "/instances/$instanceId/workspaces/$workspaceId",
       params: { instanceId: actor.instance_id, workspaceId: workspace.workspace_id },
-      ...resume(actor, workspace.workspace_id),
+      ...resume(actor, workspace),
     });
   }
   /** Whoever creates a workspace is its Owner, and starts with what it needs. */
@@ -391,6 +458,7 @@ export function WorkspaceAccess({
             <Button className="max-sm:h-11" onClick={check}>
               Retry
             </Button>
+            <OtherConnections />
           </div>
         </section>
       </main>
@@ -413,11 +481,16 @@ export function WorkspaceAccess({
     return landing(
       <AccessEnded
         departure={departure}
+        asking={asking}
+        ask={() => void confirmDeparture()}
         workspaces={workspaces}
         open={(workspace) => {
           if (workspace.workspace_id !== workspaceId) return enter(workspace);
           opened.current = undefined;
+          departing.current = undefined;
           setDeparture(undefined);
+          // The address still names the page that the membership before was on.
+          void navigate({ to: ".", search: {}, state: {}, replace: true });
           void access.refetch();
         }}
       >
@@ -505,7 +578,7 @@ export function WorkspaceAccess({
     return (
       <Navigate
         replace
-        {...resume(actor, target.workspace_id)}
+        {...resume(actor, target)}
         to="/instances/$instanceId/workspaces/$workspaceId"
         params={{ instanceId: actor.instance_id, workspaceId: target.workspace_id }}
       />
@@ -549,6 +622,7 @@ function CreateWorkspace({
   }
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<"name" | "unknown">();
+  useOpenForm(true);
 
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();

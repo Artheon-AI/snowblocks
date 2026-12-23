@@ -7,9 +7,10 @@ import { createServer } from "node:net";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-import { chromium, type Browser, type Page } from "playwright";
+import { chromium, webkit, type Browser, type Page } from "playwright";
 import { preview, type PreviewServer } from "vite";
 
+import { certificate } from "../../../scripts/https-proxy.ts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
 const metadata = JSON.parse(
@@ -190,6 +191,12 @@ export async function stopPreviews() {
   await Promise.all(previews.splice(0).map((server) => server.close()));
 }
 
+/**
+ * WebKit keeps the session cookie only over HTTPS. `launchWebKit` turns this on, and the
+ * instance still sees its own web client on loopback.
+ */
+let secure = false;
+
 export async function webOrigin(hostname: string, api: string, port = 0) {
   port ||= await freePort();
   const server = await preview({
@@ -199,11 +206,24 @@ export async function webOrigin(hostname: string, api: string, port = 0) {
       host: "127.0.0.1",
       port,
       strictPort: true,
-      proxy: { "/api": { target: api, changeOrigin: false } },
+      proxy: {
+        "/api": {
+          target: api,
+          changeOrigin: false,
+          configure(proxy) {
+            if (secure)
+              proxy.on("proxyReq", (request) => {
+                const origin = request.getHeader("origin");
+                if (origin) request.setHeader("origin", String(origin).replace("https:", "http:"));
+              });
+          },
+        },
+      },
+      ...(secure && { https: certificate([hostname]) }),
     },
   });
   previews.push(server);
-  return `http://${hostname}:${port}`;
+  return `http${secure ? "s" : ""}://${hostname}:${port}`;
 }
 
 /**
@@ -219,6 +239,15 @@ export async function launchChromium(): Promise<Browser> {
     await context.route("**/never-requested", (route) => route.abort());
     return context;
   };
+  return browser;
+}
+
+/** WebKit on pages with a certificate that nothing else trusts. */
+export async function launchWebKit(): Promise<Browser> {
+  secure = true;
+  const browser = await webkit.launch();
+  const open = browser.newContext.bind(browser);
+  browser.newContext = (options) => open({ ...options, ignoreHTTPSErrors: true });
   return browser;
 }
 

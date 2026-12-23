@@ -8,35 +8,62 @@
 
 use tauri::{AppHandle, Manager, State};
 
-use crate::host::{Connection, Host, HostError, Reply};
+use crate::connections::{Connection, Known};
+use crate::host::{Chosen, Forgotten, Host, HostError, Reply};
 use crate::sign_in::{Outcome, Started};
 
 type Shared<'a> = State<'a, Host>;
 
 #[tauri::command]
-pub(crate) fn connection(host: Shared<'_>) -> Connection {
-    host.connection()
+pub(crate) fn connections(host: Shared<'_>) -> Known {
+    host.connections()
 }
 
 #[tauri::command]
-pub(crate) async fn connect(host: Shared<'_>, address: String) -> Result<String, HostError> {
-    host.connect(&address).await
+pub(crate) async fn connect(
+    host: Shared<'_>,
+    address: String,
+    moved: Option<String>,
+) -> Result<Chosen, HostError> {
+    host.connect(&address, moved.as_deref()).await
+}
+
+#[tauri::command]
+pub(crate) fn select_connection(host: Shared<'_>, connection: &str) -> Result<(), HostError> {
+    host.select(connection)
+}
+
+#[tauri::command]
+pub(crate) async fn trust_instance(
+    host: Shared<'_>,
+    connection: String,
+    instance: String,
+) -> Result<Connection, HostError> {
+    host.trust(&connection, &instance).await
+}
+
+#[tauri::command]
+pub(crate) async fn forget_connection(
+    host: Shared<'_>,
+    connection: String,
+) -> Result<Forgotten, HostError> {
+    host.forget(&connection).await
 }
 
 #[tauri::command]
 pub(crate) async fn request(
     host: Shared<'_>,
-    address: String,
+    connection: String,
     method: String,
     path: String,
     body: Option<String>,
 ) -> Result<Reply, HostError> {
-    host.request(&address, &method, &path, body).await
+    host.request(&connection, &method, &path, body).await
 }
 
 #[tauri::command]
-pub(crate) async fn open_instance(host: Shared<'_>) -> Result<(), HostError> {
-    host.open_instance().await
+pub(crate) async fn open_instance(host: Shared<'_>, connection: String) -> Result<(), HostError> {
+    host.open_instance(&connection).await
 }
 
 #[tauri::command]
@@ -47,9 +74,9 @@ pub(crate) async fn open_page(host: Shared<'_>, url: String) -> Result<(), HostE
 #[tauri::command]
 pub(crate) async fn begin_sign_in(
     host: Shared<'_>,
-    instance: String,
+    connection: String,
 ) -> Result<Started, HostError> {
-    host.begin_sign_in(&instance).await
+    host.begin_sign_in(&connection).await
 }
 
 #[tauri::command]

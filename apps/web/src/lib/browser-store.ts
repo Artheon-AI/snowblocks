@@ -24,6 +24,20 @@ export function write(store: Store, key: string, value: string) {
   for (const listener of listeners) listener();
 }
 
+/** The names of everything that is kept there. */
+export function keysOf(store: Store): string[] {
+  const own = [...memory.keys()].flatMap((k) =>
+    k.startsWith(store) ? [k.slice(store.length)] : [],
+  );
+  let saved: string[] = [];
+  try {
+    saved = Object.keys(window[store]);
+  } catch {
+    // Nothing can be there.
+  }
+  return [...new Set([...own, ...saved])];
+}
+
 /** Hear of every write to either store, here or in another window. */
 export function subscribe(listener: () => void) {
   listeners.add(listener);
@@ -32,4 +46,20 @@ export function subscribe(listener: () => void) {
     listeners.delete(listener);
     window.removeEventListener("storage", listener);
   };
+}
+
+/** Remove everything with such a key, wherever it is. */
+export function removeKeys(ended: (key: string) => boolean) {
+  let removed = false;
+  for (const store of ["localStorage", "sessionStorage"] as const)
+    for (const key of keysOf(store).filter(ended)) {
+      memory.delete(store + key);
+      try {
+        window[store].removeItem(key);
+      } catch {
+        // Nothing can be there.
+      }
+      removed = true;
+    }
+  if (removed) for (const listener of listeners) listener();
 }

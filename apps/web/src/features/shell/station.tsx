@@ -448,7 +448,7 @@ export default function Station({
               setPending={setSending}
             />
           ) : windowName === "invite" ? (
-            <Invite {...{ people, close, finalFocus }} />
+            <Invite {...{ people, close, finalFocus }} setPending={setSending} />
           ) : windowName === "edit" && target ? (
             <EditBlock
               {...{ list, close, finalFocus }}

@@ -716,6 +716,58 @@ it("takes back that it may be out of date once a question from before the outage
   await waitFor(() => expect(screen.queryByText(/What you see may be out of date/)).toBeNull());
 });
 
+it("keeps a window open until it says what became of a request", async () => {
+  const user = open("start");
+  await user.click(await button("Add an app"));
+  await user.type(await screen.findByLabelText("Name"), "CRM");
+  await user.type(screen.getByLabelText("Web address"), "crm.example");
+  let release = hold();
+  await user.click(await button("Add block"));
+  await user.keyboard("{Escape}");
+  await settled();
+  await screen.findByRole("dialog", { name: "Add a block" });
+  release();
+  await screen.findByText(/did not accept this block/);
+  await user.keyboard("{Escape}");
+  await closed();
+
+  // The link is shown once, so closing too early would lose it.
+  for (const place of ["start", "settings"]) {
+    if (place === "settings") {
+      await user.click(await button("Settings"));
+      await user.click(await button("Workspace"));
+    }
+    await user.click(await button(/^Invite (a teammate|someone else)$/));
+    const dialog = await inviting();
+    const create = dialog.getByRole("button", { name: "Create link" });
+    await waitFor(() => expect(create.getAttribute("aria-disabled")).not.toBe("true"));
+    release = hold();
+    await user.click(create);
+    await user.keyboard("{Escape}");
+    await settled();
+    release();
+    await dialog.findByRole("textbox", { name: "Link for an Editor" });
+    await user.click(dialog.getByRole("button", { name: "Done" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Invite a teammate" })).toBeNull(),
+    );
+  }
+});
+
+it("asks for the same link again after a lost answer, so the role stays", async () => {
+  const user = open("start");
+  await user.click(await button("Invite a teammate"));
+  const dialog = await inviting();
+  lost = ["/invitations/create"];
+  await user.click(await dialog.findByRole("button", { name: "Create link" }));
+  await dialog.findByRole("alert");
+  const chosen = dialog.getByRole("combobox", { name: "Role for the invitation" });
+  await user.click(chosen);
+  await user.click(await screen.findByRole("option", { name: "Viewer" }));
+  await settled();
+  expect(chosen.textContent).toMatch(/^Editor/);
+});
+
 it("replaces the email address someone saw, and not one that came after it", async () => {
   const user = open();
   await user.click(await button("Settings"));

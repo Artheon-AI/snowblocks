@@ -37,11 +37,14 @@ export function Invite({
   people,
   earlier,
   close,
+  setPending,
   finalFocus,
 }: {
   people: TeamProps;
   earlier?: Invitation | undefined;
   close: () => void;
+  /** The window stays open while a request is on its way. Its answer is the only link there is. */
+  setPending: (pending: boolean) => void;
   finalFocus: () => HTMLElement | false | null;
 }) {
   const { client, actor, workspace } = people;
@@ -76,6 +79,7 @@ export function Invite({
       signal: AbortSignal.timeout(15000),
       params: { path: { workspace_id } },
     };
+    setPending(true);
     const { data: invitation, problem } = await send<Invitation>(
       earlier ? "replace" : "create",
       earlier,
@@ -90,6 +94,7 @@ export function Invite({
               body: { ...body, role: wanted },
             }),
     );
+    setPending(false);
     if (problem !== "unknown") unanswered.current = undefined;
     if (invitation)
       setMade({ invitation, link: linkTo(data.join_address, actor.instance_id, secret) });
@@ -177,7 +182,8 @@ export function Invite({
               <Select
                 items={roleNames}
                 value={wanted}
-                readOnly={pending || !data}
+                // Trying again asks for the same link, so it has the same role.
+                readOnly={pending || !data || failed?.problem === "unknown"}
                 onValueChange={(next) => {
                   if (next) setRole(next);
                 }}

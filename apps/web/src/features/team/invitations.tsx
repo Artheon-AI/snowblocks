@@ -25,6 +25,8 @@ export function Invitations(people: TeamProps) {
   const [revoking, setRevoking] = useState<Invitation>();
   const [inviting, setInviting] = useState<{ earlier?: Invitation; visit: number }>();
   const [open, setOpen] = useState(false);
+  /** Whether that window waits for its answer. */
+  const [making, setMaking] = useState(false);
   /** What opened a window here. It can be gone when the window is. */
   const opener = useRef<Element>(null);
   const finalFocus = () =>
@@ -137,7 +139,13 @@ export function Invitations(people: TeamProps) {
           )}
         </div>
       </div>
-      <Dialog.Root open={open && !!data} onOpenChange={setOpen} disablePointerDismissal>
+      <Dialog.Root
+        open={open && !!data}
+        disablePointerDismissal
+        onOpenChange={(open) => {
+          if (!open && !making) setOpen(false);
+        }}
+      >
         <Dialog.Portal>
           <Dialog.Backdrop className="fixed inset-0 bg-(--scrim)" />
           {inviting && (
@@ -146,6 +154,7 @@ export function Invitations(people: TeamProps) {
               {...{ people, finalFocus }}
               earlier={inviting.earlier}
               close={() => setOpen(false)}
+              setPending={setMaking}
             />
           )}
         </Dialog.Portal>

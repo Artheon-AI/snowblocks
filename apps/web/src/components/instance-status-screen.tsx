@@ -10,9 +10,14 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useRef } from "react";
 
+import { StatusPanel } from "@/components/status-panel";
 import { SessionSettings, SignIn } from "@/components/account";
+import { ApproveClient, type ClientRequest } from "@/components/approve-client";
+import { BrowserSetup, BrowserSignIn } from "@/components/desktop/sign-in";
 import { ClaimForm } from "@/components/claim-form";
+import { onlyThisComputer } from "@/lib/address";
 import { readId, saveId } from "@/lib/browser-id";
+import { useDesktop } from "@/lib/desktop";
 import { cookieHelp } from "@/lib/session-cookie";
 import { Button } from "@/components/ui/button";
 import { WorkspaceAccess, Unavailable } from "@/components/workspace-access";
@@ -21,13 +26,25 @@ export type InstanceStatusScreenProps = {
   apiBaseUrl: string;
   apiClient: SnowblocksApiClient;
   destination?: { instanceId: string; workspaceId: string };
+  /** A native app waiting for approval of its own session. */
+  request?: ClientRequest;
 };
 
-function describeFailure(error: unknown): string {
+function describeFailure(error: unknown, local: boolean): string {
   if (!(error instanceof HealthCheckError)) return "The health check failed unexpectedly.";
+  if (!local) {
+    if (error.kind === "network_error" || error.kind === "timeout")
+      return "Could not reach this address. Check your connection, including any private network it needs, and that the computer running Snowblocks is awake. Then retry.";
+    if (error.kind === "invalid_response")
+      return "Something other than Snowblocks answered at this address. Check the address, then retry.";
+    if (error.statusCode === 421)
+      return "Snowblocks isn’t set up for this address. Ask the person who runs it for the right one.";
+    if (error.statusCode && error.statusCode >= 502 && error.statusCode <= 504)
+      return `This address answers, but Snowblocks behind it doesn’t (HTTP ${String(error.statusCode)}). Ask the person who runs it to check the server, then retry.`;
+  }
   switch (error.kind) {
     case "network_error":
-      return "Could not reach the local server. Confirm it is running at this address, then retry.";
+      return "Could not reach the server. Confirm it is running at this address, then retry.";
     case "invalid_response":
       return "The response did not match the Snowblocks health contract. Check which service is listening on this port.";
     case "http_error":
@@ -39,20 +56,22 @@ function describeFailure(error: unknown): string {
   }
 }
 
-const connectionKey = "snowblocks:instance";
-
 export function InstanceStatusScreen({
   apiBaseUrl,
   apiClient,
   destination,
+  request,
 }: InstanceStatusScreenProps) {
+  const desktop = useDesktop();
+  const local = onlyThisComputer(apiBaseUrl);
+  // The desktop app can point its one webview at several instances.
+  const connectionKey = "snowblocks:instance" + (desktop ? ":" + apiBaseUrl : "");
   const accountChannel = useRef<BroadcastChannel | null>(null);
   const cache = useQueryClient();
   const reset = useCallback(() => {
     void cache.resetQueries({ queryKey: ["instance-status", apiBaseUrl] });
   }, [cache, apiBaseUrl]);
   useEffect(() => {
-    if (apiBaseUrl !== window.location.origin) return;
     const channel = new BroadcastChannel("snowblocks:account");
     accountChannel.current = channel;
     channel.onmessage = reset;
@@ -65,7 +84,7 @@ export function InstanceStatusScreen({
       channel.close();
       window.removeEventListener("pageshow", restored);
     };
-  }, [reset, apiBaseUrl]);
+  }, [reset]);
 
   const expectedSession = useRef<string | undefined>(undefined);
   function changed(message?: string) {
@@ -89,12 +108,7 @@ export function InstanceStatusScreen({
       const options = { client: apiClient, signal };
       await getHealth(options);
       const result = await getReadiness(options).catch(() => null);
-      if (
-        !signal.aborted &&
-        apiBaseUrl === window.location.origin &&
-        result &&
-        "instance_id" in result
-      ) {
+      if (!signal.aborted && result && "instance_id" in result) {
         confirmed.current ??= readId("localStorage", connectionKey) ?? null;
         if (!confirmed.current) confirmInstance(result.instance_id);
         if (confirmed.current !== result.instance_id)
@@ -119,179 +133,206 @@ export function InstanceStatusScreen({
   const state = invalidDestination ? null : ready;
   const failed = !ready || ready.status === "needs_attention";
 
+  const header = (
+    <header className="flex items-center justify-between gap-2">
+      <div className="min-w-0">
+        <h1 id="status-title" className="type-title text-xl">
+          Snowblocks
+        </h1>
+        <p className="font-mono text-xs break-all text-text-2">{apiBaseUrl}</p>
+        {desktop && (
+          <button type="button" className="text-text-2 underline" onClick={desktop.change}>
+            Use another address
+          </button>
+        )}
+      </div>
+      <Button
+        type="button"
+        className="max-sm:h-11"
+        variant={failed ? "default" : "ghost"}
+        onClick={reset}
+        disabled={checking}
+        focusableWhenDisabled
+      >
+        <RefreshCw data-icon="inline-start" aria-hidden="true" />
+        Retry
+      </Button>
+    </header>
+  );
+  if (
+    request &&
+    state &&
+    "instance_id" in state &&
+    state.status !== "replacement" &&
+    state.instance_id !== request.instance
+  )
+    return (
+      <StatusPanel header={header}>
+        <div role="alert" className="flex flex-col gap-1">
+          <h2 className="type-title text-lg">The app asked for a different instance</h2>
+          <p className="text-text-2">
+            Nothing was shared. Check the address in the Snowblocks app and sign in again from
+            there.
+          </p>
+        </div>
+      </StatusPanel>
+    );
+  if (state?.status === "signed_in" || state?.status === "resume_setup") {
+    const actor = { instance_id: state.instance_id, account_id: state.account_id };
+    if (request)
+      return (
+        <ApproveClient
+          {...{ actor, request }}
+          client={apiClient}
+          username={state.username}
+          refresh={reset}
+        />
+      );
+    return (
+      <WorkspaceAccess
+        key={state.instance_id + state.account_id + (destination?.workspaceId ?? "")}
+        client={apiClient}
+        actor={actor}
+        username={state.username}
+        firstSetup={state.status === "resume_setup"}
+        workspaceId={destination?.workspaceId}
+        refresh={reset}
+        header={header}
+        sessions={
+          <SessionSettings client={apiClient} actor={actor} changed={changed} refresh={reset} />
+        }
+      />
+    );
+  }
   return (
-    <main className="flex min-h-dvh bg-panel sm:bg-frame sm:p-(--inset)">
-      <div className="flex min-w-0 flex-1 items-center justify-center px-4 py-6 sm:surface-panel sm:rounded-panel">
-        <section
-          className="flex w-full min-w-0 max-w-sm flex-col gap-4"
-          aria-labelledby="status-title"
-        >
-          <header className="flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <h1 className="type-title text-xl" id="status-title">
-                Snowblocks
-              </h1>
-              <p className="font-mono text-xs break-all text-text-2">{apiBaseUrl}</p>
-            </div>
+    <StatusPanel header={header}>
+      <div className="flex flex-col gap-2" role="status" aria-busy={checking}>
+        {failed && (
+          <p className="flex items-center gap-2 font-medium">
+            <span
+              aria-hidden="true"
+              className={`size-1.5 rounded-full ${checking ? "bg-icon" : query.isError ? "bg-mark-red" : "bg-mark-green"}`}
+            />
+            {checking
+              ? desktop || !local
+                ? "Checking the instance"
+                : "Checking local instance"
+              : query.isError
+                ? desktop || !local
+                  ? "Instance unavailable"
+                  : "Local instance unavailable"
+                : "Server reachable"}
+          </p>
+        )}
+        {checking ? (
+          <div
+            aria-hidden="true"
+            className="my-1 h-3 w-36 rounded-xs bg-secondary motion-safe:animate-pulse"
+          />
+        ) : query.isError ? (
+          <p role="alert" className="text-destructive">
+            {describeFailure(query.error, local)}
+          </p>
+        ) : state?.status === "starting" ? (
+          <p>Starting instance</p>
+        ) : invalidDestination ? (
+          <Unavailable />
+        ) : state?.status === "replacement" ? (
+          <div className="flex flex-col gap-3">
+            <h2 className="type-title text-lg">This address now serves a different instance</h2>
+            <p className="text-text-2">
+              Check the new instance ID with the operator before continuing.
+            </p>
+            <code className="text-sm break-all">{state.instance_id}</code>
             <Button
-              type="button"
               className="max-sm:h-11"
-              variant={failed ? "default" : "ghost"}
-              onClick={reset}
-              disabled={checking}
-              focusableWhenDisabled
+              onClick={() => {
+                expectedSession.current = undefined;
+                confirmInstance(state.instance_id);
+                reset();
+              }}
             >
-              <RefreshCw data-icon="inline-start" aria-hidden="true" />
-              Retry
+              Use this instance
             </Button>
-          </header>
-          <div className="flex flex-col gap-2" role="status" aria-busy={checking}>
-            {failed && (
-              <p className="flex items-center gap-2 font-medium">
-                <span
-                  aria-hidden="true"
-                  className={`size-1.5 rounded-full ${checking ? "bg-icon" : query.isError ? "bg-mark-red" : "bg-mark-green"}`}
-                />
-                {checking
-                  ? "Checking local instance"
-                  : query.isError
-                    ? "Local instance unavailable"
-                    : "Server reachable"}
-              </p>
-            )}
-            {checking ? (
-              <div
-                aria-hidden="true"
-                className="my-1 h-3 w-36 rounded-xs bg-secondary motion-safe:animate-pulse"
-              />
-            ) : query.isError ? (
+          </div>
+        ) : state?.status === "claimed" || state?.status === "session_ended" ? (
+          <div className="flex flex-col gap-1">
+            {state.notice ? (
               <p role="alert" className="text-destructive">
-                {describeFailure(query.error)}
-              </p>
-            ) : state?.status === "starting" ? (
-              <p>Starting instance</p>
-            ) : invalidDestination ? (
-              <Unavailable />
-            ) : state?.status === "replacement" ? (
-              <div className="flex flex-col gap-3">
-                <h2 className="type-title text-lg">This address now serves a different instance</h2>
-                <p className="text-text-2">
-                  Check the new instance ID with the operator before continuing.
-                </p>
-                <code className="text-sm break-all">{state.instance_id}</code>
-                <Button
-                  className="max-sm:h-11"
-                  onClick={() => {
-                    expectedSession.current = undefined;
-                    confirmInstance(state.instance_id);
-                    reset();
-                  }}
-                >
-                  Use this instance
-                </Button>
-              </div>
-            ) : state?.status === "resume_setup" || state?.status === "signed_in" ? (
-              <div className="flex flex-col gap-1">
-                <p className="wrap-anywhere text-text-2">
-                  Signed in as <strong>{state.username}</strong>
-                  {state.status === "resume_setup" ? ", the instance administrator." : "."}
-                </p>
-              </div>
-            ) : state?.status === "claimed" || state?.status === "session_ended" ? (
-              <div className="flex flex-col gap-1">
-                {state.notice ? (
-                  <p role="alert" className="text-destructive">
-                    {state.notice}
-                  </p>
-                ) : (
-                  <>
-                    <h2 className="type-title text-lg">
-                      {state.status === "claimed"
-                        ? "Instance already claimed"
-                        : "Your session ended. Sign in again."}
-                    </h2>
-                    <p className="text-text-2">
-                      Use your account on this instance. Contact the operator if you need help
-                      signing in.
-                    </p>
-                  </>
-                )}
-              </div>
-            ) : state?.status === "setup_required" ? (
-              <p className="flex items-center gap-2 font-medium">
-                <span aria-hidden="true" className="size-1.5 rounded-full bg-mark-green" />
-                Ready for first setup
+                {state.notice}
               </p>
             ) : (
-              <div role="alert" className="flex flex-col gap-1">
-                <p className="flex items-center gap-2 font-medium">
-                  <span aria-hidden="true" className="size-1.5 rounded-full bg-mark-amber" />
-                  Instance needs operator attention
-                </p>
-                <p className="pl-3.5 text-text-2">
-                  {query.data === null
-                    ? "Could not verify readiness. Check the server version and retry."
-                    : "Ask the operator to check PostgreSQL and restart the server. Then retry."}
-                </p>
-              </div>
-            )}
-          </div>
-          {(state?.status === "signed_in" || state?.status === "resume_setup") &&
-            apiBaseUrl === window.location.origin && (
               <>
-                <WorkspaceAccess
-                  key={state.instance_id + state.account_id + (destination?.workspaceId ?? "")}
-                  client={apiClient}
-                  actor={{ instance_id: state.instance_id, account_id: state.account_id }}
-                  firstSetup={state.status === "resume_setup"}
-                  workspaceId={destination?.workspaceId}
-                  refresh={reset}
-                />
-                <SessionSettings
-                  key={state.instance_id + state.account_id}
-                  client={apiClient}
-                  actor={{ instance_id: state.instance_id, account_id: state.account_id }}
-                  changed={changed}
-                  refresh={reset}
-                />
+                <h2 className="type-title text-lg">
+                  {state.status === "claimed"
+                    ? "Instance already claimed"
+                    : "Your session ended. Sign in again."}
+                </h2>
+                <p className="text-text-2">
+                  Use your account on this instance. Contact the operator if you need help signing
+                  in.
+                </p>
               </>
             )}
-          {(state?.status === "claimed" || state?.status === "session_ended") &&
-            (apiBaseUrl === window.location.origin ? (
-              <SignIn
-                key={state.instance_id}
-                client={apiClient}
-                instanceId={state.instance_id}
-                changed={(issued) =>
-                  changed(
-                    issued
-                      ? `The browser didn’t keep your session. ${cookieHelp}`
-                      : "Access changed. Sign in again.",
-                  )
-                }
-              />
-            ) : (
-              <p>Open the web client in your browser to sign in.</p>
-            ))}
-          {state?.status === "setup_required" &&
-            (apiBaseUrl !== window.location.origin ? (
-              <p>Open the web client in your browser to set up this instance.</p>
-            ) : (
-              <ClaimForm
-                key={state.instance_id}
-                client={apiClient}
-                instanceId={state.instance_id}
-                refresh={(issued) =>
-                  changed(
-                    issued
-                      ? `The administrator was created, but the browser didn’t keep your session. ${cookieHelp} Then sign in.`
-                      : undefined,
-                  )
-                }
-              />
-            ))}
-        </section>
+          </div>
+        ) : state?.status === "setup_required" ? (
+          <p className="flex items-center gap-2 font-medium">
+            <span aria-hidden="true" className="size-1.5 rounded-full bg-mark-green" />
+            Ready for first setup
+          </p>
+        ) : (
+          <div role="alert" className="flex flex-col gap-1">
+            <p className="flex items-center gap-2 font-medium">
+              <span aria-hidden="true" className="size-1.5 rounded-full bg-mark-amber" />
+              Instance needs operator attention
+            </p>
+            <p className="pl-3.5 text-text-2">
+              {query.data === null
+                ? "Could not verify readiness. Check the server version and retry."
+                : "Ask the operator to check PostgreSQL and restart the server. Then retry."}
+            </p>
+          </div>
+        )}
       </div>
-    </main>
+      {(state?.status === "claimed" || state?.status === "session_ended") &&
+        (desktop ? (
+          <BrowserSignIn
+            key={state.instance_id}
+            instanceId={state.instance_id}
+            changed={() => changed("The app didn’t keep your session. Sign in again.")}
+            refresh={reset}
+          />
+        ) : (
+          <SignIn
+            key={state.instance_id}
+            client={apiClient}
+            instanceId={state.instance_id}
+            changed={(issued) =>
+              changed(
+                issued
+                  ? `The browser didn’t keep your session. ${cookieHelp}`
+                  : "Access changed. Sign in again.",
+              )
+            }
+          />
+        ))}
+      {state?.status === "setup_required" &&
+        (desktop ? (
+          <BrowserSetup />
+        ) : (
+          <ClaimForm
+            key={state.instance_id}
+            client={apiClient}
+            instanceId={state.instance_id}
+            refresh={(issued) =>
+              changed(
+                issued
+                  ? `The administrator was created, but the browser didn’t keep your session. ${cookieHelp} Then sign in.`
+                  : undefined,
+              )
+            }
+          />
+        ))}
+    </StatusPanel>
   );
 }

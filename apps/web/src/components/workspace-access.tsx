@@ -1,16 +1,24 @@
 import { Input } from "@base-ui/react/input";
 import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
-import { lazy, Suspense, useState, type SubmitEvent } from "react";
+import { Link, Navigate, useNavigate } from "@tanstack/react-router";
+import { lazy, Suspense, useRef, useState, type ReactNode, type SubmitEvent } from "react";
 
+import { StatusPanel, WindowBar } from "@/components/status-panel";
+import { resumeSearch } from "@/components/station/navigation";
 import { privateRequest } from "@/components/account";
+import { TeamSettings } from "@/components/team-settings";
 import { readId, saveId } from "@/lib/browser-id";
 import { Button } from "@/components/ui/button";
 
-const WorkspaceSwitcher = lazy(() => import("@/components/workspace-switcher"));
+const Station = lazy(() => import("@/components/station/station"));
 
 type Workspace = components["schemas"]["Workspace"];
+type Access = components["schemas"]["Directory"] & {
+  current?: Workspace;
+  /** "ended" once this page has shown the workspace, otherwise "unavailable". */
+  denied?: "ended" | "unavailable";
+};
 type AccessProps = {
   actor: components["schemas"]["AccountContext"];
   client: SnowblocksApiClient;
@@ -30,56 +38,198 @@ export function Unavailable() {
   );
 }
 
-export function WorkspaceAccess({ actor, client, workspaceId, firstSetup, refresh }: AccessProps) {
+/** Names no workspace this account has lost. A new membership is listed like any other. */
+function AccessEnded({
+  workspaces,
+  open,
+}: {
+  workspaces: Workspace[];
+  open: (workspace: Workspace) => void;
+}) {
+  return (
+    <section className="flex flex-col gap-3">
+      <div role="alert" className="flex flex-col gap-1">
+        <h2 className="type-title text-lg">Your access to this workspace ended</h2>
+        <p className="text-pretty text-text-2">
+          {workspaces.length
+            ? "Your account still works. Open one of your workspaces to continue."
+            : "Your account still works. Ask the Owner or an Admin if you need this workspace again."}
+        </p>
+      </div>
+      {workspaces.map((workspace) => (
+        <Button
+          key={workspace.workspace_id}
+          variant="outline"
+          className="justify-start max-sm:h-11"
+          onClick={() => open(workspace)}
+        >
+          <span className="truncate">Open {workspace.name}</span>
+          <span className="ml-auto font-normal text-text-2 capitalize">{workspace.role}</span>
+        </Button>
+      ))}
+    </section>
+  );
+}
+
+export function WorkspaceAccess({
+  actor,
+  client,
+  workspaceId,
+  firstSetup,
+  refresh,
+  username,
+  header,
+  sessions,
+}: AccessProps & { username: string; header: ReactNode; sessions: ReactNode }) {
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
+  const opened = useRef<string>(undefined);
   const access = useQuery({
     queryKey: ["workspaces", actor, workspaceId],
     gcTime: 0,
     networkMode: "always",
     refetchOnWindowFocus: true,
     refetchInterval: 30000,
-    queryFn: async ({ signal }) => {
+    queryFn: async ({ signal }): Promise<Access> => {
       const options = {
         ...privateRequest,
         signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
       };
-      let current: Workspace | undefined;
-      if (workspaceId !== undefined) {
-        const destination = { workspace_id: workspaceId };
-        const opened = await client.POST("/api/workspaces/{workspace_id}/open", {
-          ...options,
-          params: { path: destination },
-          body: { actor, ...destination },
-        });
-        if (opened.response.status === 401 && !signal.aborted) refresh();
-        if (opened.response.status === 403) return null;
-        if (!opened.data || opened.data.workspace_id !== workspaceId)
-          throw new Error("Cannot verify workspace");
-        current = opened.data;
-      }
-      const result = await client.POST("/api/workspaces", { ...options, body: actor });
+      const { data, response } = await client.POST("/api/workspaces", { ...options, body: actor });
+      if (response.status === 401 && !signal.aborted) refresh();
+      if (!data) throw new Error("Cannot verify memberships");
+      const { can_create, workspaces } = data;
+      if (workspaceId === undefined) return { can_create, workspaces };
+      const found = workspaces.find((w) => w.workspace_id === workspaceId);
+      const denied = (others: Workspace[]): Access => ({
+        can_create,
+        workspaces: others,
+        denied: opened.current ? "ended" : "unavailable",
+      });
+      // This page keeps the membership it opened with. Rejoining starts another
+      // one, which the person opens themselves.
+      if (!found || (opened.current && opened.current !== found.membership_id))
+        return denied(workspaces);
+      const { membership_id } = found;
+      const destination = { workspace_id: workspaceId };
+      const result = await client.POST("/api/workspaces/{workspace_id}/open", {
+        ...options,
+        params: { path: destination },
+        body: { actor, ...destination, membership_id },
+      });
       if (result.response.status === 401 && !signal.aborted) refresh();
-      if (!result.data) throw new Error("Cannot verify memberships");
-      if (current && !result.data.workspaces.some((w) => w.workspace_id === workspaceId))
-        return null;
-      return { ...result.data, current };
+      if (result.response.status === 403) return denied(workspaces.filter((w) => w !== found));
+      const current = result.data;
+      if (
+        !current ||
+        current.workspace_id !== workspaceId ||
+        current.membership_id !== membership_id
+      )
+        throw new Error("Cannot verify workspace");
+      opened.current = membership_id;
+      return { can_create, workspaces, current };
     },
   });
   function enter(workspace: Workspace) {
     void navigate({
       to: "/instances/$instanceId/workspaces/$workspaceId",
       params: { instanceId: actor.instance_id, workspaceId: workspace.workspace_id },
+      search: resumeSearch(actor, workspace.workspace_id),
     });
   }
-  if (access.isPending) return <p role="status">Checking workspace access…</p>;
-  if (access.isError)
-    return <p role="alert">Could not check workspace access. Select Retry to reconnect.</p>;
-  if (!access.data) return <Unavailable />;
-  const { current, workspaces, can_create } = access.data;
-  const setup = firstSetup && workspaces.length === 0;
-  if (can_create && (creating || setup)) {
+  function landing(content: ReactNode) {
     return (
+      <StatusPanel header={header}>
+        <p className="wrap-anywhere text-text-2">
+          Signed in as <strong>{username}</strong>
+          {firstSetup ? ", the instance administrator." : "."}
+        </p>
+        {content}
+        {sessions}
+      </StatusPanel>
+    );
+  }
+  if (access.isPending)
+    return (
+      <StatusPanel>
+        <p role="status" className="text-center text-text-2">
+          Checking workspace access…
+        </p>
+      </StatusPanel>
+    );
+  if (access.isError)
+    return (
+      <main className="flex min-h-dvh flex-col bg-frame p-(--inset)">
+        <WindowBar />
+        <section className="surface-panel flex min-w-0 flex-1 items-center justify-center rounded-panel px-5">
+          <div className="flex max-w-sm flex-col items-center gap-3 text-center">
+            <h1 className="type-title text-xl">Connection lost</h1>
+            <p role="alert" className="text-text-2">
+              Could not check workspace access. Check your connection and try again.
+            </p>
+            <Button className="max-sm:h-11" onClick={refresh}>
+              Retry
+            </Button>
+          </div>
+        </section>
+      </main>
+    );
+  const { current, workspaces, can_create, denied } = access.data;
+  if (denied === "unavailable") return landing(<Unavailable />);
+  if (denied)
+    return landing(
+      <AccessEnded
+        workspaces={workspaces}
+        open={(workspace) => {
+          if (workspace.workspace_id !== workspaceId) return enter(workspace);
+          opened.current = undefined;
+          void access.refetch();
+        }}
+      />,
+    );
+  const setup = firstSetup && workspaces.length === 0;
+  const lastKey = `snowblocks:last:${actor.instance_id}:${actor.account_id}`;
+  if (current && !creating) {
+    return (
+      <Suspense
+        fallback={
+          <StatusPanel>
+            <p role="status" className="text-center text-text-2">
+              Opening workspace…
+            </p>
+          </StatusPanel>
+        }
+      >
+        <Station
+          {...{ actor, username, current, workspaces, sessions, enter, lastKey }}
+          canCreate={can_create}
+          create={() => setCreating(true)}
+          refresh={() => void access.refetch()}
+          team={
+            <TeamSettings
+              {...{ client, actor }}
+              workspace={current}
+              signedOut={refresh}
+              recheck={() => void access.refetch()}
+            />
+          }
+        />
+      </Suspense>
+    );
+  }
+  const last = readId("localStorage", lastKey);
+  const target = workspaces.find((w) => w.workspace_id === last) ?? workspaces[0];
+  if (!current && target)
+    return (
+      <Navigate
+        replace
+        search={resumeSearch(actor, target.workspace_id)}
+        to="/instances/$instanceId/workspaces/$workspaceId"
+        params={{ instanceId: actor.instance_id, workspaceId: target.workspace_id }}
+      />
+    );
+  if (can_create && (creating || setup)) {
+    return landing(
       <CreateWorkspace
         actor={actor}
         client={client}
@@ -87,37 +237,19 @@ export function WorkspaceAccess({ actor, client, workspaceId, firstSetup, refres
         enter={enter}
         refresh={refresh}
         cancel={() => setCreating(false)}
-      />
+      />,
     );
   }
-  if (!workspaces.length)
-    return (
-      <section className="flex flex-col gap-2">
-        <h2 className="type-title text-lg">No workspaces yet</h2>
-        <p className="text-text-2">
-          Open an invitation link to join a workspace with this account.
-        </p>
-        {can_create && (
-          <Button className="max-sm:h-11" onClick={() => setCreating(true)}>
-            New workspace
-          </Button>
-        )}
-      </section>
-    );
-  return (
+  return landing(
     <section className="flex flex-col gap-2">
-      <h2 className="type-title text-lg wrap-anywhere">{current?.name ?? "Your workspaces"}</h2>
-      <Suspense fallback={<p role="status">Loading switcher…</p>}>
-        <WorkspaceSwitcher
-          workspaces={workspaces}
-          workspaceId={workspaceId}
-          canCreate={can_create}
-          enter={enter}
-          create={() => setCreating(true)}
-          refresh={() => void access.refetch()}
-        />
-      </Suspense>
-    </section>
+      <h2 className="type-title text-lg">No workspaces yet</h2>
+      <p className="text-text-2">Open an invitation link to join a workspace with this account.</p>
+      {can_create && (
+        <Button className="max-sm:h-11" onClick={() => setCreating(true)}>
+          New workspace
+        </Button>
+      )}
+    </section>,
   );
 }
 

@@ -1,3 +1,4 @@
+use crate::address::Address;
 pub use snowblocks_local::ConfigError as DesktopConfigError;
 use snowblocks_local::{env, is_local_authority, server_addr};
 use tauri::Url;
@@ -5,7 +6,9 @@ use tauri::Url;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DesktopConfig {
     api_base_url: String,
-    connect_origin: String,
+    explicit: bool,
+    profile: Option<String>,
+    browser: Option<String>,
 }
 
 impl DesktopConfig {
@@ -27,6 +30,20 @@ impl DesktopConfig {
     where
         F: Fn(&str) -> Option<String>,
     {
+        let profile = get_var("SNOWBLOCKS_DESKTOP_PROFILE");
+        if profile.as_ref().is_some_and(|name| {
+            !(1..=32).contains(&name.len())
+                || !name
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+        }) {
+            return Err(DesktopConfigError::InvalidProfile);
+        }
+        // Keeps synthetic sign-ins out of the browser a person normally uses.
+        let browser = get_var("SNOWBLOCKS_DESKTOP_BROWSER").filter(|_| profile.is_some());
+        let explicit = ["SNOWBLOCKS_HOST", "SNOWBLOCKS_PORT", "SNOWBLOCKS_API_URL"]
+            .iter()
+            .any(|key| get_var(key).is_some());
         let addr = server_addr(&get_var)?;
         let raw = get_var("SNOWBLOCKS_API_URL").unwrap_or_else(|| format!("http://{addr}"));
         let (scheme, rest) = raw
@@ -41,17 +58,17 @@ impl DesktopConfig {
             return Err(DesktopConfigError::InvalidApiUrl);
         }
         let parsed = Url::parse(&raw).map_err(|_| DesktopConfigError::InvalidApiUrl)?;
-        // WebKit rejects bracketed IP literals in connect-src.
         if parsed.host_str() == Some("[::1]") {
             return Err(DesktopConfigError::DesktopIpv6);
         }
-        let connect_origin = parsed.origin().ascii_serialization();
+        let origin = parsed.origin().ascii_serialization();
         let trimmed_path = parsed.path().trim_end_matches('/');
-        let api_base_url = format!("{connect_origin}{trimmed_path}");
 
         Ok(Self {
-            api_base_url,
-            connect_origin,
+            api_base_url: format!("{origin}{trimmed_path}"),
+            explicit,
+            profile,
+            browser,
         })
     }
 
@@ -60,31 +77,49 @@ impl DesktopConfig {
         &self.api_base_url
     }
 
+    /// The operator's target for this launch. Without one, the app uses the
+    /// instance the person chose earlier or asks for one.
     #[must_use]
-    pub fn connect_origin(&self) -> &str {
-        &self.connect_origin
+    pub fn preset(&self) -> Option<Address> {
+        self.explicit.then(|| Address::loopback(&self.api_base_url))
     }
 
+    /// Separates preferences, webview storage and credentials of a test run
+    /// from the ones this person normally uses.
     #[must_use]
-    pub fn build_csp(&self) -> String {
-        format!(
-            "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self' {}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'",
-            self.connect_origin
-        )
+    pub fn identifier(&self, base: &str) -> String {
+        self.profile
+            .as_ref()
+            .map_or_else(|| base.to_owned(), |name| format!("{base}.{name}"))
     }
 
-    /// Builds a minimal initialization script that exposes only the validated target base URL
-    /// to the shared web client (never raw environment variables or secrets).
+    /// Opens a page in the system browser, or in the program a test profile names.
     ///
     /// # Errors
     ///
-    /// Returns [`serde_json::Error`] if serializing the target payload fails.
-    pub fn runtime_target_init_script(&self) -> Result<String, serde_json::Error> {
-        let payload = serde_json::json!({ "apiUrl": self.api_base_url });
-        let serialized = serde_json::to_string(&payload)?;
-        Ok(format!(
-            "Object.defineProperty(globalThis, \"__SNOWBLOCKS_RUNTIME_TARGET__\", {{ value: Object.freeze({serialized}), writable: false, configurable: false }});"
-        ))
+    /// Returns an error if the browser cannot start.
+    pub fn open_page(&self, url: &str) -> std::io::Result<()> {
+        match &self.browser {
+            Some(program) => std::process::Command::new(program)
+                .arg(url)
+                .spawn()
+                .map(|_| ()),
+            None => open::that_detached(url),
+        }
+    }
+
+    pub(crate) const fn has_profile(&self) -> bool {
+        self.profile.is_some()
+    }
+
+    /// Tells the shared web client that it runs in the desktop app. Exposes no
+    /// environment variables, addresses or secrets.
+    #[must_use]
+    pub fn init_script() -> String {
+        format!(
+            "Object.defineProperty(globalThis, \"__SNOWBLOCKS_DESKTOP__\", {{ value: \"{}\", writable: false, configurable: false }});",
+            std::env::consts::OS
+        )
     }
 }
 
@@ -99,4 +134,27 @@ pub fn is_allowed_webview_navigation(url: &Url) -> bool {
         (url.scheme(), url.host_str()),
         ("tauri", Some("localhost")) | ("http" | "https", Some("tauri.localhost"))
     )
+}
+
+/// Decides every link the webview wants to follow, and returns whether it stays
+/// in the app. `WebKit` asks this before it reports a new window, so links to
+/// other sites must reach the system browser from here too.
+pub fn follow(url: &Url, open: impl FnOnce(&str) -> std::io::Result<()>) -> bool {
+    if is_allowed_webview_navigation(url) {
+        return true;
+    }
+    if !is_external_page(url) || open(url.as_str()).is_err() {
+        tracing::warn!("Blocked a link that cannot open in the system browser");
+    }
+    false
+}
+
+/// A link that opens a new window goes to the system browser. Only web pages
+/// qualify, never files, scripts, other apps or the app's own origin.
+#[must_use]
+pub fn is_external_page(url: &Url) -> bool {
+    matches!(url.scheme(), "http" | "https")
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.host_str().is_some_and(|host| host != "tauri.localhost")
 }

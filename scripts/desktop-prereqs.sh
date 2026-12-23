@@ -56,7 +56,7 @@ check_desktop_prereqs() {
       if ! command -v pkg-config >/dev/null 2>&1; then
         missing+=("pkg-config")
       else
-        for pkg in webkit2gtk-4.1 gtk+-3.0 librsvg-2.0; do
+        for pkg in dbus-1 openssl webkit2gtk-4.1 gtk+-3.0 librsvg-2.0; do
           if ! pkg-config --exists "$pkg" >/dev/null 2>&1; then
             missing+=("$pkg")
           fi
@@ -64,9 +64,9 @@ check_desktop_prereqs() {
       fi
 
       if [ "${#missing[@]}" -gt 0 ]; then
-        hints+=("  - Debian/Ubuntu: sudo apt-get update && sudo apt-get install -y build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev libwebkit2gtk-4.1-dev libgtk-3-dev pkg-config")
-        hints+=("  - Fedora: sudo dnf install -y webkit2gtk4.1-devel openssl-devel curl wget file libappindicator-gtk3-devel librsvg2-devel gtk3-devel pkgconf-pkg-config")
-        hints+=("  - Arch: sudo pacman -S --needed webkit2gtk-4.1 base-devel curl wget file openssl appmenu-gtk-module libappindicator-gtk3 librsvg gtk3 pkgconf")
+        hints+=("  - Debian/Ubuntu: sudo apt-get update && sudo apt-get install -y build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev libdbus-1-dev librsvg2-dev libwebkit2gtk-4.1-dev libgtk-3-dev pkg-config")
+        hints+=("  - Fedora: sudo dnf install -y webkit2gtk4.1-devel dbus-devel openssl-devel curl wget file libappindicator-gtk3-devel librsvg2-devel gtk3-devel pkgconf-pkg-config")
+        hints+=("  - Arch: sudo pacman -S --needed webkit2gtk-4.1 dbus base-devel curl wget file openssl appmenu-gtk-module libappindicator-gtk3 librsvg gtk3 pkgconf")
       fi
       ;;
     *)

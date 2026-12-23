@@ -37,7 +37,7 @@ On macOS the Command Line Tools above suffice. For Tauri on Debian or Ubuntu, al
 ```sh
 sudo apt-get update && sudo apt-get install -y \
   wget file libxdo-dev libssl-dev libayatana-appindicator3-dev \
-  librsvg2-dev libwebkit2gtk-4.1-dev libgtk-3-dev pkg-config
+  libdbus-1-dev librsvg2-dev libwebkit2gtk-4.1-dev libgtk-3-dev pkg-config
 ```
 
 For other Linux distributions, see [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).
@@ -76,6 +76,63 @@ Open the instance address in a browser and select **Sign in**. Use the username 
 
 The local server accepts JSON requests to `POST /api/sign-in`, `POST /api/sessions` and `POST /api/sessions/revoke`. Use the same origin for the browser and API. Send the intended instance and account IDs for authenticated operations. The session list contains public IDs, never the cookie secret. Browser and device labels are estimates from the client. The server limits each username to six failed or pending checks in a rolling minute. Successful checks release their slots. After 60 failed or pending checks across the instance, each of the four password slots waits four seconds before checking another password. Sign-in also removes up to 64 expired sessions. These counters reset on server restart.
 
+### Open an instance from a phone
+
+By default an instance answers only on the computer that runs it. A loopback address, including any `localhost` name, cannot be shared with a phone or a teammate. **Settings → Snowblocks instance** says so. To reach it from elsewhere, put your own HTTPS reverse proxy in front. Snowblocks keeps listening on loopback, opens no other port and announces itself nowhere.
+
+Build the client, then set the address people will open. Put both values in `.env` to keep them.
+
+```sh
+just web-build
+SNOWBLOCKS_WEB_DIR=apps/web/dist SNOWBLOCKS_PUBLIC_ORIGIN=https://snowblocks.example.com just server
+```
+
+- `SNOWBLOCKS_WEB_DIR` serves the production client and the API from the same address. Restart after a rebuild if you change the directory.
+- `SNOWBLOCKS_PUBLIC_ORIGIN` is one exact origin, written as the browser shows it: `https`, a lowercase host name and a port only if it is not 443. IP addresses, paths and wildcards are refused.
+
+Point the proxy at `http://127.0.0.1:3001` and check these:
+
+- **Certificate.** The phone must already trust it. Never install a root certificate on a phone for this.
+- **Host header.** Pass it through unchanged. Snowblocks ignores `X-Forwarded-Host` and answers `421` at any other name.
+- **Long responses.** Later releases will keep a response open for live updates. Send each part as it arrives and allow long pauses.
+- **Reach.** Limit it to your own private network or VPN. Never point a public tunnel at an unclaimed instance.
+
+| Proxy | Host header | Long responses |
+| --- | --- | --- |
+| [Caddy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy) `reverse_proxy 127.0.0.1:3001` | Kept | Event streams are sent as they arrive |
+| [nginx](https://nginx.org/en/docs/http/ngx_http_proxy_module.html) `proxy_pass http://127.0.0.1:3001;` | Add `proxy_set_header Host $http_host;` | Add `proxy_buffering off;` and raise `proxy_read_timeout` from 60 seconds |
+
+Each host name is a separate instance to the browser, with its own session. Give two instances different names. Ports on one name share cookies. A cookie belongs to the exact host and is sent only over HTTPS, so signing in needs the HTTPS address.
+
+If the phone cannot connect:
+
+| What it shows | What to check |
+| --- | --- |
+| The browser cannot open the page, or **Could not reach this address** | The phone's connection to the private network, the proxy, and that the computer is awake |
+| **HTTP 502** or a proxy error page | `just server` is running on the port the proxy uses |
+| **Snowblocks isn't set up for this address** | The address matches `SNOWBLOCKS_PUBLIC_ORIGIN` exactly and the proxy keeps the Host header |
+| The page opens but sign-in is refused or cannot be confirmed | The address starts with `https://`, and the proxy keeps the Host header |
+
+#### Rehearse it privately
+
+`just remote-trial` starts two disposable instances with synthetic workspaces behind a throwaway HTTPS proxy on this computer. It prints the addresses and one-off credentials. The browser warns about the certificate, which nothing trusts. Ctrl-C deletes everything. For an Android emulator, run `adb reverse tcp:PORT tcp:PORT` with the printed port and open the same address there.
+
+To use a real phone, choose an HTTPS name on your private network and start one disposable instance for it:
+
+```sh
+just remote-trial --origin https://snowblocks.example.com
+```
+
+Forward that name to the printed loopback address. With [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve), for example, that is `tailscale serve --bg PORT` for `https://MACHINE.TAILNET.ts.net`, reachable only from your own tailnet. Its certificate puts the machine name in a [public ledger](https://tailscale.com/docs/how-to/set-up-https-certificates). Leave Funnel off, because it is public. Check what the machine already serves first with `tailscale serve status`, and remove only the entry you added afterwards.
+
+On the phone:
+
+1. Open the address and sign in with the printed credentials. Switch between North and East.
+2. Close the browser and reopen the address. The session is still there.
+3. Switch to another app for a minute and come back. Then lock and unlock the phone.
+4. Leave the private network. Snowblocks reports the lost connection. Rejoin and select **Retry**.
+5. Stop the trial with Ctrl-C and select **Retry**. The proxy answers without Snowblocks.
+
 ### Recover administrator access
 
 With the instance running, use `just recover-admin` on its host in the same checkout. Check the target first if you set `SNOWBLOCKS_DATABASE_SOCKET`. Access to that private PostgreSQL socket gives operator authority. Enter the existing administrator username and a new password twice at the hidden password prompts. Use 15–256 characters with at least one non-space character.
@@ -106,7 +163,7 @@ While the server is running, this prints `{"baseUrl":"http://127.0.0.1:3001","st
 
 If setup needs attention, check the PostgreSQL installation, socket and data directory, then restart the Rust server and select **Retry**. After a database restart the running server verifies the installation ID and migration history before accepting a new connection. Startup applies pending SQL and its history in one transaction. A failure rolls back the transaction and keeps setup closed until a successful restart. A newer database or changed migration history requires the matching application build. Preserve the data directory. To extend the schema, append a transactional SQL file under `apps/server/migrations` and register it in order in `apps/server/src/instance.rs`. Leave previously applied scripts unchanged.
 
-`just test-instance` runs the API checks against disposable clusters. It restarts one instance on another port, reuses its old address for a new installation, interrupts migrations with and without a synthetic account, races claims, checks isolated sessions and races administrator recovery with sign-in. The reset helper only accepts its own temporary instances. `just test-instance-browser` also drives the production web build in Chromium on `127.0.0.1` and `localhost` with independent databases, including keyboard retry and concurrent setup from two independent touch profiles at phone widths. Both commands manage their test data and ignore the normal database socket.
+`just test-instance` runs the API checks against disposable clusters. It restarts one instance on another port, reuses its old address for a new installation, interrupts migrations with and without a synthetic account, races claims, checks isolated sessions, races administrator recovery with sign-in, and checks that role changes and removals apply to one workspace from the next request. The reset helper only accepts its own temporary instances. `just test-instance-browser` also drives the production web build in Chromium on `127.0.0.1` and `localhost` with independent databases, including keyboard retry and concurrent setup from two independent touch profiles at phone widths, and manages a team in **Settings → Workspace** from desktop and phone widths. Both commands manage their test data and ignore the normal database socket.
 
 ### Launch the thin Tauri desktop app
 
@@ -116,14 +173,16 @@ With the standalone Rust server running (`just dev` or `just server`), open the 
 just desktop
 ```
 
-`just desktop` builds the shared production web bundle (`apps/web/dist`), embeds it in `snowblocks-desktop`, restricts webview CSP and navigation to the app origin plus the configured loopback server, and calls the health and readiness endpoints directly through the shared generated TypeScript client.
+`just desktop` builds the shared production web bundle (`apps/web/dist`), embeds it in `snowblocks-desktop` and opens it on the instance set by your `.env`. Pass the same variables as for `just dev` or `just server` to target another port, e.g. `SNOWBLOCKS_PORT=3101 just desktop`. Without `SNOWBLOCKS_HOST`, `SNOWBLOCKS_PORT` or `SNOWBLOCKS_API_URL`, the app asks for an instance address and remembers it. An instance on this computer may use HTTP. Any other address needs HTTPS.
 
-- Closing the desktop window stops only the desktop app; the standalone Rust server and browser client keep running.
-- Run `just desktop` again to reconnect to the same running server without starting another server.
-- To target a non-default server port or host, pass the same variables used by `just dev` or `just server`:
-  ```sh
-  SNOWBLOCKS_PORT=3101 just desktop
-  ```
+Select **Sign in with your browser**. The system browser opens the instance's own approval page. Sign in there if needed, check that both show the same code and select **Allow**. The app has its own session, listed as "Snowblocks desktop on Mac" or "Snowblocks desktop on Linux" under **You → Active sessions**. Sign it out there or in the app. A local instance must also have its web client running, because the approval page is part of it.
+
+- The app keeps its session in the macOS Keychain or the Linux Secret Service, under the installation ID and address. Without protected storage it refuses to sign in. The webview never receives the credential.
+- The webview has no network access. The native host sends API requests only to the chosen instance and asks for its installation ID before attaching the session. A different installation at the same address receives nothing.
+- Links to other sites open in the system browser.
+- Closing the window stops only the app. The server and browser client keep running. The window, tabs and theme return on the next launch.
+
+The approval follows [RFC 8252](https://www.rfc-editor.org/rfc/rfc8252) with PKCE. `GET /api/client-authorization` names the approval page. `POST /api/client-authorization/approve` issues a code to a signed-in browser. `POST /api/client-authorization/exchange` trades it for a session and rejects browser requests. A code works once, for one minute, for the client and port that asked.
 
 ### Run the repeatable native desktop check
 
@@ -132,6 +191,19 @@ just desktop-check
 ```
 
 `just desktop-check` verifies native prerequisites for macOS or Linux, builds `apps/web/dist`, checks formatting, runs Clippy and `snowblocks-desktop` tests, and compiles the native `snowblocks-desktop` binary.
+
+### Try desktop sign-in on synthetic data (macOS)
+
+```sh
+just test-desktop
+just desktop-trial
+```
+
+`just test-desktop` signs the native host in through Chromium against disposable instances and the real Keychain. It covers declining, cancelling, relaunch, a different instance and revocation. It needs the desktop prerequisites, PostgreSQL and Playwright Chromium.
+
+`just desktop-trial` opens the real app in a separate profile with a claimed instance and two workspaces. It prints the address and synthetic credentials and opens approval pages in a disposable Chromium window. Install that browser first with `bun run --cwd apps/web playwright install chromium`. Pass `--system-browser` to use your default browser instead, then sign out there afterwards. Close the app and press Enter to relaunch it. Ctrl-C deletes that profile's Keychain items, settings and webview data and the test instance. Your usual app data stays untouched.
+
+`SNOWBLOCKS_DESKTOP_PROFILE` (1 to 32 lowercase letters or digits) gives any launch its own settings, Keychain service and webview storage. On macOS this needs version 14 or later. The interface colours need the WebKit of Safari 18 or later. `SNOWBLOCKS_DESKTOP_BROWSER` names a program that receives browser links, and applies only with a profile.
 
 ### Choosing alternate ports (multiple checkouts or occupied ports)
 
@@ -143,7 +215,7 @@ SNOWBLOCKS_PORT=3101 just check-health
 SNOWBLOCKS_PORT=3101 just desktop
 ```
 
-Use `SNOWBLOCKS_HOST=127.0.0.1` for the server and both clients. The server, browser and command-line check also support `::1`. The desktop host rejects IPv6 literals because WebKit cannot allow them in its connection policy.
+Use `SNOWBLOCKS_HOST=127.0.0.1` for the server and both clients. The server, browser and command-line check also support `::1`. The desktop host rejects IPv6 literals.
 
 The browser sends requests to its own origin. Vite proxies `/api` to the loopback server. Desktop and CLI clients can override the address with `SNOWBLOCKS_API_URL`, an HTTP(S) URL on a supported loopback address or `localhost` without credentials, query or fragment. For `just dev` this URL must match the server it starts. The client retries even when the browser reports no internet connection.
 
@@ -185,10 +257,13 @@ just test              # focused portable Rust (nextest + doctests), typecheck, 
 just test-instance     # live API, PostgreSQL and migration recovery
 just test-instance-browser  # same journey in the browser, requires Chromium
 just test-instance-webkit   # loopback cookie checks, requires Playwright WebKit
+just test-remote       # phone journey through an HTTPS proxy, requires Chromium
+just test-remote-webkit     # same journey in WebKit
 just test-browser      # Vitest Browser Mode in headless Chromium (after `bun run --cwd apps/web playwright install --only-shell chromium`)
 just check-api         # check OpenAPI and generated TypeScript types without editing files
 just check-ci          # check workflow triggers, permissions, action pins and cache writes
 just deny-rust         # cargo-deny advisories, licenses, bans, and sources
+just test-desktop      # live desktop sign-in with the macOS Keychain and Chromium
 just desktop-check     # native Tauri desktop build, Clippy, and tests (requires desktop SDK)
 
 # Direct ecosystem commands:
@@ -215,7 +290,7 @@ Snowblocks runs verification on standard GitHub-hosted runners with read-only pe
 - **PR verification** ([.github/workflows/ci.yml](.github/workflows/ci.yml)):
   - Skips ordinary branch pushes and draft PR updates (draft runs consume zero hosted runner time, and a skipped draft run never satisfies verification).
   - Triggers on `opened`, `reopened`, `ready_for_review`, and `synchronize` for non-draft PRs, canceling superseded runs for the same PR (`cancel-in-progress: true`).
-  - **`verify-linux`** (`ubuntu-latest`): runs `just verify` on a clean runner without desktop SDKs, then installs headless Chromium (`bun run --cwd apps/web playwright install --with-deps --only-shell chromium`) and runs `just test-instance-browser` and Vitest Browser Mode (`just test-browser`).
+  - **`verify-linux`** (`ubuntu-latest`): runs `just verify` on a clean runner without desktop SDKs, then installs headless Chromium (`bun run --cwd apps/web playwright install --with-deps --only-shell chromium`) and runs `just test-instance-browser`, `just test-remote` and Vitest Browser Mode (`just test-browser`).
   - **`desktop-macos`** (`macos-latest`, conditional): runs `just check-locked` and `just desktop-check` after Linux passes if the PR affects desktop, web, shared packages, workspace settings, tools, or CI. The Linux job checks both sides of moves and selects macOS if the diff is unavailable ([scripts/ci-desktop-relevant.sh](scripts/ci-desktop-relevant.sh)).
 - **Trusted dependency cache refresh** ([.github/workflows/cache-refresh.yml](.github/workflows/cache-refresh.yml)):
   - Runs only on pushes to `main` when Rust/Cargo, toolchain, or Mise inputs change, avoiding full CI reruns on every merge.
@@ -228,6 +303,7 @@ To reproduce the Linux checks locally, install the PostgreSQL tools and run the 
 just verify
 bun run --cwd apps/web playwright install --only-shell chromium
 just test-instance-browser
+just test-remote
 just test-browser
 ```
 

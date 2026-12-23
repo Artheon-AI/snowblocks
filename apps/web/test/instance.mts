@@ -1,94 +1,33 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, readFileSync, statSync } from "node:fs";
-import { createServer } from "node:net";
+import { existsSync, readFileSync } from "node:fs";
+import { createServer } from "node:http";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { webkit, chromium, type Browser, type BrowserContext, type Page } from "playwright";
-import { preview, type PreviewServer } from "vite";
 
+import { desktopStation, phoneStation } from "./station.mts";
+import { browserTeam, checkTeam, upgradeTeam } from "./team.mts";
+import {
+  binary,
+  claim,
+  currentActor,
+  freePort,
+  issueCode,
+  launch,
+  native,
+  post,
+  previews,
+  servers,
+  sessionCookie,
+  stop,
+  webOrigin,
+  workspacePassword,
+  type Session,
+} from "./support.mts";
 import { Postgres } from "../../../scripts/postgres.ts";
-
-const metadata = JSON.parse(
-  execFileSync("cargo", ["metadata", "--no-deps", "--format-version", "1"], { encoding: "utf8" }),
-) as { target_directory: string };
-const binary = path.join(metadata.target_directory, "debug", "snowblocks-server");
-
-async function freePort() {
-  const probe = createServer().listen(0, "127.0.0.1");
-  await once(probe, "listening");
-  const address = probe.address();
-  assert(address && typeof address !== "string");
-  probe.close();
-  await once(probe, "close");
-  return address.port;
-}
-
-function issueCode(database: Postgres, name: string) {
-  const file = path.join(database.socket, name);
-  const result = spawnSync(binary, ["--issue-setup-code", file], {
-    env: { ...process.env, SNOWBLOCKS_DATABASE_SOCKET: database.socket },
-    encoding: "utf8",
-  });
-  assert.equal(result.status, 0, "Operator could not issue a setup code");
-  assert.equal(statSync(file).mode & 0o777, 0o600);
-  const code = readFileSync(file, "utf8").trim();
-  assert(code.length >= 32);
-  assert(!result.stdout.includes(code) && !result.stderr.includes(code));
-  return code;
-}
-
-const servers = new Set<ReturnType<typeof spawn>>();
-async function launch(
-  database: Pick<Postgres, "socket">,
-  port = 0,
-  afterSpawn?: (url: string) => Promise<void>,
-) {
-  const apiPort = port || (await freePort());
-  const url = `http://127.0.0.1:${apiPort}`;
-  const child = spawn(binary, [], {
-    env: {
-      ...process.env,
-      SNOWBLOCKS_HOST: "127.0.0.1",
-      SNOWBLOCKS_PORT: String(apiPort),
-      SNOWBLOCKS_DATABASE_SOCKET: database.socket,
-    },
-    stdio: "pipe",
-  });
-  let logs = "";
-  for (const stream of [child.stdout, child.stderr]) {
-    stream.setEncoding("utf8").on("data", (chunk: string) => {
-      logs += chunk;
-    });
-  }
-  servers.add(child);
-  await afterSpawn?.(url);
-  for (let i = 0; i < 400; i++) {
-    assert.equal(child.exitCode, null, "Server exited during startup");
-    if (
-      await fetch(url + "/api/health")
-        .then((r) => r.ok)
-        .catch(() => false)
-    ) {
-      const readiness = await fetch(url + "/api/readiness");
-      if (((await readiness.json()) as { status: string }).status !== "starting")
-        return { url, port: apiPort, logs: () => logs, stop: () => stop(child) };
-    }
-    await delay(50);
-  }
-  throw new Error("Server failed to start");
-}
-
-async function stop(child: ReturnType<typeof spawn>) {
-  if (child.exitCode === null && child.signalCode === null) {
-    const exit = once(child, "exit");
-    child.kill();
-    await exit;
-  }
-  servers.delete(child);
-}
 
 async function interruptMigration(database: Postgres, port: number, withAccount = false) {
   database.sql(readFileSync("apps/server/tests/fixtures/installation.sql", "utf8"));
@@ -160,36 +99,6 @@ async function identity(url: string) {
   assert.deepEqual(data, { status: "setup_required", instance_id: data.instance_id });
   return data.instance_id;
 }
-
-function claim(url: string, body: unknown, origin = url) {
-  return fetch(url + "/api/claim", {
-    method: "POST",
-    headers: { "content-type": "application/json", origin },
-    body: JSON.stringify(body),
-  });
-}
-
-function post(url: string, operation: string, body: unknown, cookie = "", origin = url) {
-  return fetch(url + "/api/" + operation, {
-    method: "POST",
-    headers: { "content-type": "application/json", origin, cookie },
-    body: JSON.stringify(body),
-  });
-}
-
-function sessionCookie(response: Response) {
-  assert.equal(response.status, 204);
-  const cookie = response.headers.get("set-cookie");
-  assert(
-    cookie &&
-      cookie.includes("HttpOnly") &&
-      cookie.includes("Secure") &&
-      cookie.includes("SameSite=Strict"),
-  );
-  return cookie.split(";")[0]!;
-}
-
-type Session = { id: string; current: boolean; device: string; created_at: string | null };
 
 async function checkSessions(
   url: string,
@@ -428,6 +337,114 @@ async function checkRecovery(database: Postgres, other: Postgres, otherUrl: stri
   }
 }
 
+async function checkBrowserApproval(database: Postgres, browser: Browser) {
+  const webPort = await freePort();
+  const running = await launch(database, 0, undefined, webPort);
+  const origin = await webOrigin("127.0.0.1", running.url, webPort);
+  const instance_id = await identity(running.url);
+  const login = { instance_id, username: "aspen", password: workspacePassword };
+  await claim(running.url, { ...login, code: issueCode(database, "approval") });
+  const { authorize_url } = (await (
+    await fetch(running.url + "/api/client-authorization")
+  ).json()) as { authorize_url: string };
+  assert.equal(authorize_url, origin + "/authorize");
+  // Stands in for the native app's one-time listener.
+  const callbacks: URL[] = [];
+  let result = "connected";
+  const app = createServer((request, response) => {
+    callbacks.push(new URL(request.url!, "http://127.0.0.1"));
+    response.writeHead(303, { location: authorize_url + "?result=" + result }).end();
+  }).listen(0, "127.0.0.1");
+  await once(app, "listening");
+  const address = app.address();
+  assert(address && typeof address !== "string");
+  const verifier = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
+  const challenge = "2a8abfa8cb9906290437854193ca6bca41d4d4e26d1d454bd66a35158095e737";
+  const state = "00112233445566778899aabbccddeeff";
+  const link = (changes = {}) =>
+    authorize_url +
+    "?" +
+    String(
+      new URLSearchParams({
+        instance: instance_id,
+        challenge,
+        state,
+        port: String(address.port),
+        ...changes,
+      }),
+    );
+  for (const [width, colorScheme] of [
+    [320, "dark"],
+    [430, "light"],
+  ] as const) {
+    const context = await browser.newContext({
+      hasTouch: true,
+      isMobile: true,
+      viewport: { width, height: 640 },
+      colorScheme,
+    });
+    const page = await context.newPage();
+    page.setDefaultTimeout(5000);
+    await page.goto(link());
+    await signInForApproval(page, login);
+    await page.getByText("2A8A BFA8", { exact: true }).waitFor();
+    await checkPhone(page);
+    const allow = page.getByRole("button", { name: "Allow" });
+    result = "connected";
+    await allow.focus();
+    await page.keyboard.press("Enter");
+    await page.getByText("You’re signed in").waitFor();
+    await checkPhone(page);
+    assert.equal(page.url(), authorize_url + "?result=connected");
+    const approved = callbacks.pop()!;
+    assert.equal(approved.pathname, "/callback");
+    assert.deepEqual([...approved.searchParams.keys()].sort(), ["code", "instance", "state"]);
+    assert.equal(approved.searchParams.get("state"), state);
+    const code = approved.searchParams.get("code")!;
+    const exchanged = await native(running.url, "client-authorization/exchange", {
+      instance_id,
+      code,
+      verifier,
+      port: address.port,
+    });
+    assert.equal(exchanged.status, 200);
+    const { token } = (await exchanged.json()) as { token: string };
+    assert(
+      !(await page.evaluate(() => JSON.stringify(Object.entries(localStorage)))).includes(token),
+    );
+    result = "cancelled";
+    await page.goto(link());
+    await page.getByRole("button", { name: "Cancel" }).tap();
+    await page.getByText("Sign-in cancelled").waitFor();
+    assert.equal(callbacks.pop()!.searchParams.get("error"), "access_denied");
+    await page.goto(link({ instance: crypto.randomUUID() }));
+    await page.getByText("The app asked for a different instance").waitFor();
+    assert.equal(await allow.count(), 0);
+    await page.goto(link({ port: "80" }));
+    await page.getByText("This sign-in link isn’t valid").waitFor();
+    // A page framing the approval could trick a person into allowing it.
+    await page.goto(origin);
+    await page.evaluate((src) => {
+      const frame = document.createElement("iframe");
+      frame.src = src;
+      document.body.append(frame);
+    }, link());
+    await page.frameLocator("iframe").getByText("This sign-in link isn’t valid").waitFor();
+    assert.equal(callbacks.length, 0);
+    await context.close();
+  }
+  app.close();
+  await running.stop();
+}
+
+async function signInForApproval(page: Page, login: { username: string; password: string }) {
+  const button = page.getByRole("button", { name: "Sign in", exact: true });
+  await button.tap();
+  await page.getByLabel("Username").fill(login.username);
+  await page.getByLabel("Password", { exact: true }).fill(login.password);
+  await button.tap();
+}
+
 async function checkGuards(database: Postgres) {
   const running = await launch(database);
   const { url } = running;
@@ -527,16 +544,150 @@ async function checkGuards(database: Postgres) {
   await running.stop();
 }
 
-type Workspace = { workspace_id: string; name: string; role: string };
+async function checkClientAuthorization(database: Postgres, other: string) {
+  const running = await launch(database);
+  const { url } = running;
+  const instance_id = await identity(url);
+  const metadata = await fetch(url + "/api/client-authorization");
+  assert.equal(metadata.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await metadata.json(), {
+    instance_id,
+    authorize_url: "http://127.0.0.1:5173/authorize",
+  });
+  const credentials = { instance_id, username: "aspen", password: "synthetic aspen password" };
+  const cookie = sessionCookie(
+    await claim(url, { ...credentials, code: issueCode(database, "client") }),
+  );
+  const actor = await currentActor(url, cookie);
+  // The digest is a fixed literal for this verifier, computed outside Snowblocks.
+  const verifier = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
+  const challenge = "2a8abfa8cb9906290437854193ca6bca41d4d4e26d1d454bd66a35158095e737";
+  const approval = { actor, challenge, port: 49321 };
+  const approve = (changes = {}, proof = cookie, origin = url) =>
+    post(url, "client-authorization/approve", { ...approval, ...changes }, proof, origin);
+  async function grant(proof = cookie) {
+    const response = await approve({}, proof);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    const { code } = (await response.json()) as { code: string };
+    assert.match(code, /^[0-9a-f]{32}$/);
+    return code;
+  }
+  const exchange = (code: string, changes = {}, extra = {}) =>
+    native(
+      url,
+      "client-authorization/exchange",
+      { instance_id, code, verifier, port: 49321, ...changes },
+      "",
+      { "user-agent": "Snowblocks/0.1.0 (Macintosh)", ...extra },
+    );
+  for (const [changes, status] of [
+    [{ challenge: "short" }, 400],
+    [{ port: 80 }, 400],
+    [{ port: 70000 }, 400],
+    [{ actor: { ...actor, instance_id: crypto.randomUUID() } }, 401],
+    [{ actor: { ...actor, account_id: crypto.randomUUID() } }, 401],
+  ] as const)
+    assert.equal((await approve(changes)).status, status);
+  assert.equal((await approve({}, "")).status, 401);
+  assert.equal((await approve({}, cookie, "http://127.0.0.1:49321")).status, 400);
 
-const workspacePassword = "synthetic workspace passphrase";
+  // A page can never collect the credential, even on the instance's own origin.
+  const code = await grant();
+  for (const extra of [{ origin: url }, { "sec-fetch-site": "same-origin" }])
+    assert.equal((await exchange(code, {}, extra)).status, 400);
+  const elsewhere = (await (await fetch(other + "/api/readiness")).json()) as {
+    instance_id: string;
+  };
+  assert.notEqual(elsewhere.instance_id, instance_id);
+  assert.equal((await exchange(code, { instance_id: elsewhere.instance_id })).status, 403);
+  assert.equal(
+    (
+      await native(other, "client-authorization/exchange", {
+        instance_id: elsewhere.instance_id,
+        code,
+        verifier,
+        port: 49321,
+      })
+    ).status,
+    403,
+  );
+  const issued = await exchange(code);
+  assert.equal(issued.status, 200);
+  assert.equal(issued.headers.get("cache-control"), "no-store");
+  assert(!issued.headers.has("set-cookie"));
+  const session = (await issued.json()) as { token: string };
+  assert.deepEqual(session, { instance_id, token: session.token });
+  const { token } = session;
+  assert.match(token, /^[0-9a-f]{32}$/);
+  assert.equal((await exchange(code)).status, 403);
 
-async function currentActor(url: string, cookie: string) {
-  const { instance_id, account_id } = (await (
-    await fetch(url + "/api/readiness", { headers: { cookie } })
-  ).json()) as { instance_id: string; account_id: string };
-  return { instance_id, account_id };
+  // Any wrong binding spends the code. Expiry and replacement end it too.
+  for (const changes of [{ verifier: verifier.replace("0", "1") }, { port: 49322 }]) {
+    const attempt = await grant();
+    assert.equal((await exchange(attempt, changes)).status, 403);
+    assert.equal((await exchange(attempt)).status, 403);
+  }
+  const expired = await grant();
+  database.sql("UPDATE client_grants SET expires_at=now()");
+  assert.equal((await exchange(expired)).status, 403);
+  const replaced = await grant();
+  const racing = await grant();
+  assert.equal((await exchange(replaced)).status, 403);
+  const race = await Promise.all([exchange(racing), exchange(racing)]);
+  assert.deepEqual(
+    race.map((r) => r.status).sort((a, b) => a - b),
+    [200, 403],
+  );
+  const extra = ((await race.find((r) => r.ok)!.json()) as { token: string }).token;
+
+  // The native session reads the same account and is revoked on its own.
+  const ready = (await (
+    await fetch(url + "/api/readiness", { headers: { authorization: "Bearer " + token } })
+  ).json()) as { account_id: string };
+  assert.equal(ready.account_id, actor.account_id);
+  assert.equal((await native(url, "sessions", actor, "invalid")).status, 401);
+  assert.equal(
+    (await native(url, "sessions", actor, "invalid", { cookie })).status,
+    401,
+    "A cookie must not rescue a rejected native credential",
+  );
+  const sessions = (await (await native(url, "sessions", actor, token)).json()) as Session[];
+  assert.equal(sessions.length, 3);
+  const mine = sessions.find((s) => s.current)!;
+  assert.equal(mine.device, "Snowblocks desktop on Mac");
+  const revoke = { actor, session_id: mine.id };
+  assert.equal((await post(url, "sessions/revoke", revoke, cookie)).status, 204);
+  assert.equal((await native(url, "sessions", actor, token)).status, 401);
+  assert.equal((await native(url, "sessions", actor, extra)).status, 200);
+
+  // Signing out the approving browser or recovering the account voids a live code.
+  const second = sessionCookie(await post(url, "sign-in", credentials));
+  const orphaned = await grant(second);
+  const list = (await (await post(url, "sessions", actor, second)).json()) as Session[];
+  assert.equal(
+    (
+      await post(
+        url,
+        "sessions/revoke",
+        { actor, session_id: list.find((s) => s.current)!.id },
+        second,
+      )
+    ).status,
+    204,
+  );
+  assert.equal((await exchange(orphaned)).status, 403);
+  const recovered = await grant();
+  assert.equal(recover(database.socket, "aspen", "another synthetic password"), 0);
+  assert.equal((await exchange(recovered)).status, 403);
+  assert.equal((await native(url, "sessions", actor, extra)).status, 401);
+  await running.stop();
+  const logs = running.logs() + readFileSync(path.join(database.socket, "data/server.log"), "utf8");
+  for (const value of [token, extra, code, verifier, challenge, credentials.password])
+    assert(!logs.includes(value), "Private authorization data in diagnostics");
 }
+
+type Workspace = { workspace_id: string; membership_id: string; name: string; role: string };
 
 async function setupBusinesses(database: Postgres) {
   const running = await launch(database);
@@ -591,14 +742,27 @@ async function setupBusinesses(database: Postgres) {
   assert.equal(first.status, 200);
   const north = (await first.json()) as Workspace;
   assert.match(north.workspace_id, /^[0-9a-f-]{36}$/);
-  assert.deepEqual(north, { workspace_id: north.workspace_id, name: "North", role: "owner" });
+  const owned = (name: string) =>
+    database.sql(`SELECT m.id FROM memberships m JOIN workspaces w ON w.id=m.workspace_id
+      WHERE w.name='${name}' AND m.role='owner'`);
+  assert.deepEqual(north, {
+    workspace_id: north.workspace_id,
+    membership_id: owned("North"),
+    name: "North",
+    role: "owner",
+  });
   assert.deepEqual(await retry.json(), north);
   assert.equal((await create({ name: "Changed" })).status, 409);
   assert.equal((await create({ creation_id: crypto.randomUUID() })).status, 409);
   const another = { first_setup: false, name: "South", creation_id: crypto.randomUUID() };
   const south = (await (await create(another)).json()) as Workspace;
   assert.notEqual(south.workspace_id, north.workspace_id);
-  assert.deepEqual(south, { workspace_id: south.workspace_id, name: "South", role: "owner" });
+  assert.deepEqual(south, {
+    workspace_id: south.workspace_id,
+    membership_id: owned("South"),
+    name: "South",
+    role: "owner",
+  });
   await running.stop();
   database.stop();
   database.start();
@@ -638,19 +802,37 @@ async function checkMemberships(
     request,
   } = fixture;
   const { instance_id } = alex;
-  const open = (cookie: string, actor: typeof alex, id: string, intended = id) =>
-    post(url, `workspaces/${id}/open`, { actor, workspace_id: intended }, cookie);
-  assert.deepEqual(await (await open(owner, alex, north.workspace_id)).json(), north);
-  assert.equal((await open(owner, alex, north.workspace_id, south.workspace_id)).status, 400);
+  type Place = Pick<Workspace, "workspace_id" | "membership_id">;
+  const open = (
+    cookie: string,
+    actor: typeof alex,
+    { workspace_id, membership_id }: Place,
+    intended = workspace_id,
+  ) =>
+    post(
+      url,
+      `workspaces/${workspace_id}/open`,
+      { actor, workspace_id: intended, membership_id },
+      cookie,
+    );
+  /** The instance's own record of who joined what. */
+  const joined = (username: string, workspace: Workspace, role: string) => ({
+    ...workspace,
+    membership_id: database.sql(`SELECT m.id FROM memberships m JOIN accounts a ON a.id=m.account_id
+      WHERE a.username='${username}' AND m.workspace_id='${workspace.workspace_id}'`),
+    role,
+  });
+  assert.deepEqual(await (await open(owner, alex, north)).json(), north);
+  assert.equal((await open(owner, alex, north, south.workspace_id)).status, 400);
   for (const field of ["account_id", "instance_id"]) {
     const wrong = { ...alex, [field]: crypto.randomUUID() };
-    assert.equal((await open(owner, wrong, north.workspace_id)).status, 401);
+    assert.equal((await open(owner, wrong, north)).status, 401);
     assert.equal((await post(url, "workspaces", wrong, owner)).status, 401);
   }
   for (const [username, expected] of [
-    ["bea", [{ ...south, role: "viewer" }]],
-    ["cam", [{ ...north, role: "editor" }]],
-    ["dev", [{ ...north, role: "admin" }]],
+    ["bea", [joined("bea", south, "viewer")]],
+    ["cam", [joined("cam", north, "editor")]],
+    ["dev", [joined("dev", north, "admin")]],
     ["operator", []],
     ["guest", []],
   ] as const) {
@@ -663,14 +845,16 @@ async function checkMemberships(
       can_create: username === "operator",
       workspaces: expected,
     });
-    assert.equal((await open(cookie, alex, north.workspace_id)).status, 401);
+    assert.equal((await open(cookie, alex, north)).status, 401);
     assert.equal((await post(url, "workspaces/create", request, cookie)).status, 401);
     const create = { ...request, actor, first_setup: false, creation_id: crypto.randomUUID() };
     if (username !== "operator")
       assert.equal((await post(url, "workspaces/create", create, cookie)).status, 403);
-    for (const id of [north.workspace_id, south.workspace_id, crypto.randomUUID()]) {
-      const response = await open(cookie, actor, id);
-      const allowed = expected.find((w) => w.workspace_id === id);
+    const nowhere = { workspace_id: crypto.randomUUID(), membership_id: crypto.randomUUID() };
+    // The Owner's own memberships of North and South open nothing for others.
+    for (const place of [north, south, nowhere, ...expected]) {
+      const response = await open(cookie, actor, place);
+      const allowed = expected.find((w) => w === place);
       assert.equal(response.status, allowed ? 200 : 403);
       assert.equal(response.headers.get("cache-control"), "no-store");
       assert.deepEqual(await response.json(), allowed ?? { error: "forbidden" });
@@ -687,8 +871,8 @@ async function checkMemberships(
         workspaces: [],
       });
       for (const workspace of [north, south]) {
-        assert.equal((await open(renewed, actor, workspace.workspace_id)).status, 403);
-        assert.deepEqual(await (await open(owner, alex, workspace.workspace_id)).json(), workspace);
+        assert.equal((await open(renewed, actor, workspace)).status, 403);
+        assert.deepEqual(await (await open(owner, alex, workspace)).json(), workspace);
       }
       database.sql("UPDATE accounts SET instance_admin=false WHERE username='operator'");
       for (const invalid of [{ name: " " }, { creation_id: "?" }]) {
@@ -701,14 +885,15 @@ async function checkMemberships(
       database.sql(
         "UPDATE memberships SET role='viewer' WHERE account_id=(SELECT id FROM accounts WHERE username='cam')",
       );
-      assert.deepEqual(await (await open(cookie, actor, north.workspace_id)).json(), {
-        ...north,
+      const [place] = expected;
+      assert.deepEqual(await (await open(cookie, actor, place)).json(), {
+        ...place,
         role: "viewer",
       });
       database.sql(
         "DELETE FROM memberships WHERE account_id=(SELECT id FROM accounts WHERE username='cam')",
       );
-      assert.equal((await open(cookie, actor, north.workspace_id)).status, 403);
+      assert.equal((await open(cookie, actor, place)).status, 403);
       assert.deepEqual(await (await list()).json(), { can_create: false, workspaces: [] });
     }
   }
@@ -720,8 +905,8 @@ async function checkMemberships(
     UPDATE memberships SET role='owner' WHERE account_id=(SELECT id FROM accounts WHERE username='dev');
     COMMIT`);
   assert.equal((await post(url, "workspaces/create", request, owner)).status, 409);
-  assert.equal((await open(owner, alex, north.workspace_id)).status, 403);
-  assert.deepEqual(await (await open(owner, alex, south.workspace_id)).json(), south);
+  assert.equal((await open(owner, alex, north)).status, 403);
+  assert.deepEqual(await (await open(owner, alex, south)).json(), south);
   const logs =
     fixture.server.logs() + readFileSync(path.join(database.socket, "data/server.log"), "utf8");
   for (const value of [
@@ -762,31 +947,11 @@ async function checkIndependentBusiness(
   const north = directory.workspaces.find((w) => w.name === "North")!;
   assert.equal(north.role, "owner");
   assert.notEqual(north.workspace_id, fixture.north.workspace_id);
-  const workspace_id = fixture.north.workspace_id;
-  assert.equal(
-    (await post(url, `workspaces/${workspace_id}/open`, { actor, workspace_id }, cookie)).status,
-    403,
-  );
+  const { workspace_id, membership_id } = fixture.north;
+  const elsewhere = { actor, workspace_id, membership_id };
+  assert.equal((await post(url, `workspaces/${workspace_id}/open`, elsewhere, cookie)).status, 403);
   assert.equal((await post(url, "workspaces/create", fixture.request, cookie)).status, 401);
   assert.equal((await post(url, "workspaces", actor, fixture.cookie)).status, 401);
-}
-
-const previews: PreviewServer[] = [];
-
-async function webOrigin(hostname: string, api: string) {
-  const port = await freePort();
-  const server = await preview({
-    root: path.resolve("apps/web"),
-    configFile: false,
-    preview: {
-      host: "127.0.0.1",
-      port,
-      strictPort: true,
-      proxy: { "/api": { target: api, changeOrigin: false } },
-    },
-  });
-  previews.push(server);
-  return `http://${hostname}:${port}`;
 }
 
 async function openPage(context: BrowserContext, origin: string, expectedId: string) {
@@ -916,7 +1081,13 @@ async function claimThroughBrowser(database: Postgres, chromiumBrowser: Browser)
   await restarted.stop();
 }
 
-async function signIn(page: Page, username: string, password: string, checkKeyboard = false) {
+async function signIn(
+  page: Page,
+  username: string,
+  password: string,
+  checkKeyboard = false,
+  inWorkspace = false,
+) {
   const button = page.getByRole("button", { name: "Sign in", exact: true });
   await button.tap();
   const user = page.getByLabel("Username");
@@ -937,6 +1108,10 @@ async function signIn(page: Page, username: string, password: string, checkKeybo
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   }
   await button.tap();
+  if (inWorkspace) {
+    await page.getByRole("button", { name: /Switch workspace/ }).waitFor();
+    return;
+  }
   await page.getByText("This device").waitFor();
   await page.getByText(username, { exact: true }).waitFor();
 }
@@ -1111,7 +1286,7 @@ async function browserWorkspaces(database: Postgres, browser: Browser, width: nu
       });
     }
     await page.goto(origin);
-    await signIn(page, username, workspacePassword);
+    await signIn(page, username, workspacePassword, false, username === "bea");
     return page;
   }
   const page = await signedIn("alex");
@@ -1159,8 +1334,22 @@ async function browserWorkspaces(database: Postgres, browser: Browser, width: nu
   await submit.tap();
   const current = (name: string) => page.getByRole("heading", { name, exact: true });
   await current("North").waitFor();
+  await page.getByRole("heading", { name: "Welcome back, alex" }).waitFor();
   const north = page.url();
+  await phoneStation(page, width);
   assert(north.startsWith(origin + "/instances/" + instance_id + "/workspaces/"));
+  await page.getByText("No recent places yet.").waitFor();
+  await page.getByRole("button", { name: "Open navigation" }).tap();
+  const drawer = page.getByRole("dialog", { name: "Navigation" });
+  await drawer.getByRole("button", { name: "Help" }).tap();
+  await drawer.getByRole("button", { name: "Keyboard shortcuts" }).tap();
+  await page.getByRole("heading", { name: "Keyboard shortcuts" }).waitFor();
+  const shortcuts = page.url();
+  assert.notEqual(shortcuts, north);
+  await page.reload();
+  await page.getByRole("heading", { name: "Keyboard shortcuts" }).waitFor();
+  await page.goto(north);
+  await current("North").waitFor();
   const switcher = page.getByRole("button", { name: "Switch workspace" });
   await switcher.press("Enter");
   const focusedItem = page.locator('[role="menuitem"]:focus');
@@ -1203,18 +1392,57 @@ async function browserWorkspaces(database: Postgres, browser: Browser, width: nu
   assert.equal(page.url(), origin + "/instances/" + instance_id + "/workspaces/" + committed);
   const south = page.url();
   assert.notEqual(south, north);
+  database.sql(readFileSync("apps/server/tests/fixtures/team.sql", "utf8"));
+  if (width === 320) {
+    const desktop = await browser.newPage({
+      viewport: { width: 1200, height: 768 },
+      hasTouch: true,
+    });
+    desktop.setDefaultTimeout(5000);
+    await desktop.goto(north);
+    await signIn(desktop, "alex", workspacePassword, false, true);
+    await desktopStation(desktop, north, south);
+    await desktop.getByRole("button", { name: "Settings", exact: true }).click();
+    await desktop.getByRole("button", { name: "Sign out this device" }).click();
+    await desktop.getByRole("button", { name: "Sign in" }).waitFor();
+    await desktop.goto(north + "?page=shortcuts");
+    await signIn(desktop, "cam", workspacePassword, false, true);
+    await desktop.getByRole("heading", { name: "Keyboard shortcuts" }).waitFor();
+    assert.equal(await desktop.getByRole("tab").count(), 1);
+    assert.equal(
+      await desktop
+        .getByRole("separator", { name: "Resize the page list" })
+        .getAttribute("aria-valuenow"),
+      "240",
+    );
+    await desktop.keyboard.press("Control+k");
+    const search = desktop.getByRole("combobox");
+    for (const term of ["South", "New workspace"]) {
+      await search.fill(term);
+      await desktop.getByText("No matches").waitFor();
+    }
+    await search.press("Escape");
+    await desktop.getByRole("dialog").waitFor({ state: "hidden" });
+    await desktop.keyboard.press("Control+,");
+    await desktop.getByRole("button", { name: "Workspace", exact: true }).click();
+    await desktop.getByText("editor", { exact: true }).waitFor();
+    await desktop.getByRole("button", { name: "Snowblocks instance" }).click();
+    assert.equal(await desktop.getByRole("button", { name: "New workspace" }).count(), 0);
+    await desktop.close();
+    assert.equal(page.url(), south);
+  }
   await switcher.tap();
   await page.getByRole("menuitem", { name: /North/ }).waitFor();
   assert.equal(await page.getByRole("menuitem").count(), 3);
   await checkPhone(page);
   await page.getByRole("menuitem", { name: /North/ }).tap();
   await current("North").waitFor();
+  await page.getByRole("heading", { name: "Welcome back, alex" }).waitFor();
   assert.equal(page.url(), north);
   await page.goBack();
   await current("South").waitFor();
   await page.reload();
   await current("South").waitFor();
-  database.sql(readFileSync("apps/server/tests/fixtures/team.sql", "utf8"));
   await newWorkspace();
   assert.equal(await page.getByText(/Enter the same name/).count(), 0);
   await field.fill("South");
@@ -1242,6 +1470,7 @@ async function browserWorkspaces(database: Postgres, browser: Browser, width: nu
   for (const username of ["bea", "operator", "guest"]) {
     const member = await signedIn(username);
     if (username === "bea") {
+      await member.getByRole("heading", { name: "Welcome back, bea" }).waitFor();
       await member.getByRole("button", { name: "Switch workspace" }).tap();
       await member.getByRole("menuitem", { name: /South.*Viewer/i }).waitFor();
       assert.equal(await member.getByRole("menuitem").count(), 1);
@@ -1252,7 +1481,7 @@ async function browserWorkspaces(database: Postgres, browser: Browser, width: nu
         "DELETE FROM memberships WHERE account_id=(SELECT id FROM accounts WHERE username='bea')",
       );
       await member.getByRole("button", { name: "Switch workspace" }).tap();
-      await member.getByText("Workspace unavailable").waitFor();
+      await member.getByText("Your access to this workspace ended").waitFor();
       assert(!(await member.innerText("body")).includes("South"));
     } else {
       await member.getByText("No workspaces yet").waitFor();
@@ -1415,6 +1644,10 @@ try {
       await browserWorkspaces(a, browser, width);
       a.reset();
     }
+  if (browser) {
+    await browserTeam(a, browser);
+    a.reset();
+  }
   const original = await launch(a);
   const other = await launch(b);
   const first = await identity(original.url);
@@ -1510,11 +1743,19 @@ try {
   await checkMemberships(a, businesses);
   await businesses.server.stop();
   a.reset();
+  await checkTeam(a);
+  a.reset();
+  await upgradeTeam(a);
+  a.reset();
   await claimThroughApi(a, replacement.url);
   await checkRecovery(a, b, replacement.url);
   a.reset();
+  await checkClientAuthorization(a, replacement.url);
+  a.reset();
   await checkGuards(a);
   if (browser) {
+    a.reset();
+    await checkBrowserApproval(a, browser);
     a.reset();
     await claimThroughBrowser(a, browser);
     a.reset();
@@ -1548,5 +1789,5 @@ try {
 }
 
 console.log(
-  `Instance checks passed (${browser ? "API and Chromium" : process.argv.includes("--webkit") ? "API and WebKit" : "API"}). Isolation, migration recovery, private setup, concurrent claims, sign-in, isolated revocation, administrator recovery, expiry, attempt limits, workspace retries, membership isolation and cleanup verified.`,
+  `Instance checks passed (${browser ? "API and Chromium" : process.argv.includes("--webkit") ? "API and WebKit" : "API"}). Isolation, migration recovery, private setup, concurrent claims, sign-in, isolated revocation, administrator recovery, expiry, attempt limits, workspace retries, membership isolation, team roles and removal, and cleanup verified.`,
 );

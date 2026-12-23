@@ -6,7 +6,7 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-#[derive(Serialize, ToSchema)]
+#[derive(Clone, Copy, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Role {
     Owner,
@@ -15,10 +15,33 @@ pub(crate) enum Role {
     Viewer,
 }
 
+impl Role {
+    pub(crate) fn read(value: &str) -> Result<Self, Failure> {
+        Ok(match value {
+            "owner" => Self::Owner,
+            "admin" => Self::Admin,
+            "editor" => Self::Editor,
+            "viewer" => Self::Viewer,
+            _ => return Err(Failure::Unavailable),
+        })
+    }
+
+    pub(crate) const fn name(self) -> &'static str {
+        match self {
+            Self::Owner => "owner",
+            Self::Admin => "admin",
+            Self::Editor => "editor",
+            Self::Viewer => "viewer",
+        }
+    }
+}
+
 #[derive(Serialize, ToSchema)]
 pub(crate) struct Workspace {
     #[serde(rename = "workspace_id")]
     id: String,
+    /// The account's current stay in this workspace. Rejoining issues another.
+    membership_id: String,
     name: String,
     role: Role,
 }
@@ -27,14 +50,9 @@ impl Workspace {
     fn read(row: &tokio_postgres::Row) -> Result<Self, Failure> {
         Ok(Self {
             id: row.get("workspace_id"),
+            membership_id: row.get("membership_id"),
             name: row.get("name"),
-            role: match row.get("role") {
-                "owner" => Role::Owner,
-                "admin" => Role::Admin,
-                "editor" => Role::Editor,
-                "viewer" => Role::Viewer,
-                _ => return Err(Failure::Unavailable),
-            },
+            role: Role::read(row.get("role"))?,
         })
     }
 }
@@ -53,7 +71,8 @@ pub(crate) async fn list(
     let rows = instance
         .db()
         .query(
-            "SELECT a.instance_admin, w.id::text AS workspace_id, w.name, m.role
+            "SELECT a.instance_admin, w.id::text AS workspace_id, m.id::text AS membership_id,
+                    w.name, m.role
              FROM active_session($1,$2,$3) actor
              JOIN accounts a ON a.id = actor.account_id
              LEFT JOIN memberships m ON m.account_id = a.id
@@ -151,34 +170,45 @@ pub(crate) async fn create(
     }
 }
 
+/// Where an operation applies. Every workspace operation carries it, so a
+/// request prepared during an earlier membership is refused after rejoining.
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct WorkspaceContext {
-    actor: AccountContext,
-    workspace_id: String,
+    pub(crate) actor: AccountContext,
+    pub(crate) workspace_id: String,
+    pub(crate) membership_id: String,
+}
+
+impl WorkspaceContext {
+    /// Refuse a body addressed to a different workspace than its route.
+    pub(crate) fn at(self, destination: &str) -> Result<Self, Failure> {
+        if self.workspace_id == destination {
+            Ok(self)
+        } else {
+            Err(Failure::InvalidRequest)
+        }
+    }
 }
 
 pub(crate) async fn open(
     instance: &Instance,
     input: WorkspaceContext,
     token: &str,
-    destination: &str,
 ) -> Result<Workspace, Failure> {
-    if input.workspace_id != destination {
-        return Err(Failure::InvalidRequest);
-    }
     let row = instance
         .db()
         .query_opt(
-            "SELECT w.id::text AS workspace_id, w.name, m.role
-             FROM active_session($1,$2,$3) actor
-             LEFT JOIN memberships m ON m.account_id = actor.account_id AND m.workspace_id::text = $4
-             LEFT JOIN workspaces w ON w.id = m.workspace_id",
+            "SELECT w.id::text AS workspace_id, actor.membership_id::text AS membership_id,
+                    w.name, actor.role
+             FROM active_membership($1,$2,$3,$4,$5) actor
+             LEFT JOIN workspaces w ON w.id = actor.workspace_id",
             &[
                 &digest(token),
                 &input.actor.instance_id,
                 &input.actor.account_id,
-                &destination,
+                &input.workspace_id,
+                &input.membership_id,
             ],
         )
         .await

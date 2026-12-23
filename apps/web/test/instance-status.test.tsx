@@ -1,11 +1,10 @@
-import { createSnowblocksClient } from "@snowblocks/api-client";
+import { createClientWith, createSnowblocksClient } from "@snowblocks/api-client";
 import { onlineManager } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { SnowblocksApp } from "@/app";
-import { resolveClientApiBaseUrl } from "@/lib/config";
 
 afterEach(() => {
   cleanup();
@@ -75,6 +74,25 @@ describe("Snowblocks local instance status screen", () => {
     expect(observedRequests.every((req) => req.cache === "no-store")).toBe(true);
   });
 
+  it.each([
+    ["down", /could not reach this address.*private network.*awake/i],
+    [502, /snowblocks behind it doesn’t \(HTTP 502\)/i],
+    [421, /isn’t set up for this address/i],
+    ["other", /something other than snowblocks answered/i],
+  ] as const)("explains a remote address that fails (%s)", async (failure, guidance) => {
+    const targetUrl = "https://north.example.test";
+    const apiClient = createClientWith(targetUrl, async () => {
+      if (failure === "down") throw new TypeError("Failed to fetch");
+      return failure === "other"
+        ? jsonResponse({ other: true })
+        : new Response("", { status: failure });
+    });
+    render(<SnowblocksApp apiBaseUrl={targetUrl} apiClient={apiClient} initialPath="/" />);
+    expect(await screen.findByText("Instance unavailable")).toBeTruthy();
+    expect(screen.queryByText(/local instance/i)).toBeNull();
+    expect(screen.getByRole("alert").textContent).toMatch(guidance);
+  });
+
   it("rejects HTTP 200 responses from a non-Snowblocks server visibly", async () => {
     const targetUrl = "http://127.0.0.1:4124";
     const syntheticFetch: typeof fetch = async () => jsonResponse({ other: true }, 200);
@@ -142,25 +160,20 @@ describe("Snowblocks local instance status screen", () => {
     expect(await screen.findByText("Ready for first setup", {}, { timeout: 3000 })).toBeTruthy();
   });
 
-  it("uses runtime target injected by the desktop host for non-default ports", () => {
-    const runtimeHolder = globalThis as {
-      __SNOWBLOCKS_RUNTIME_TARGET__?: { apiUrl?: string };
-    };
-    const previous = runtimeHolder.__SNOWBLOCKS_RUNTIME_TARGET__;
-
+  it("always talks to its own origin in a browser", async () => {
+    const requests: string[] = [];
+    vi.stubGlobal("fetch", async (input: Request) => {
+      requests.push(new URL(input.url).origin);
+      return jsonResponse({ status: "ok" });
+    });
+    Object.assign(globalThis, { __SNOWBLOCKS_RUNTIME_TARGET__: { port: "4199" } });
     try {
-      runtimeHolder.__SNOWBLOCKS_RUNTIME_TARGET__ = { apiUrl: "http://127.0.0.1:4199" };
-      expect(resolveClientApiBaseUrl()).toBe("http://127.0.0.1:4199");
-
-      expect(resolveClientApiBaseUrl({ host: "127.0.0.1", port: 4200 })).toBe(
-        "http://127.0.0.1:4200",
-      );
+      render(<SnowblocksApp initialPath="/" />);
+      await screen.findByText("Server reachable");
+      expect(new Set(requests)).toEqual(new Set([window.location.origin]));
     } finally {
-      if (previous === undefined) {
-        delete runtimeHolder.__SNOWBLOCKS_RUNTIME_TARGET__;
-      } else {
-        runtimeHolder.__SNOWBLOCKS_RUNTIME_TARGET__ = previous;
-      }
+      Reflect.deleteProperty(globalThis, "__SNOWBLOCKS_RUNTIME_TARGET__");
+      vi.unstubAllGlobals();
     }
   });
 });
@@ -169,6 +182,13 @@ describe("Workspace links", () => {
   const instance_id = "156c4f4a-53d7-4601-8702-c82cee7818ba";
   const account_id = "fbcc382d-6a48-437e-83c0-f320faf88b44";
   const workspace_id = "6996da09-2518-42ce-ab65-2e60e89d2fe5";
+
+  const listed = {
+    workspace_id,
+    membership_id: "0d0f7a52-3c39-4a43-9a7e-1d1ee0a7c8b1",
+    name: "North",
+    role: "viewer",
+  };
 
   function visit(instance: string, workspace: string) {
     const requests: { path: string; body: unknown }[] = [];
@@ -182,6 +202,8 @@ describe("Workspace links", () => {
           return jsonResponse({ status: "signed_in", instance_id, account_id, username: "alex" });
         if (path === "/api/sessions") return jsonResponse([]);
         requests.push({ path, body: await request.json() });
+        if (path === "/api/workspaces")
+          return jsonResponse({ can_create: false, workspaces: [listed] });
         return jsonResponse({ error: "forbidden" }, 403);
       },
     });
@@ -207,13 +229,21 @@ describe("Workspace links", () => {
     },
   );
 
-  it("binds a direct link to the current account and refuses a denied destination", async () => {
+  it("binds a direct link to the current account and membership and refuses a denied destination", async () => {
     const requests = visit(instance_id, workspace_id);
     expect(await screen.findByText("Workspace unavailable")).toBeTruthy();
     expect(requests).toEqual([
       {
+        path: "/api/workspaces",
+        body: { instance_id, account_id },
+      },
+      {
         path: `/api/workspaces/${workspace_id}/open`,
-        body: { actor: { instance_id, account_id }, workspace_id },
+        body: {
+          actor: { instance_id, account_id },
+          workspace_id,
+          membership_id: listed.membership_id,
+        },
       },
     ]);
   });

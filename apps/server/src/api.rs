@@ -1,5 +1,10 @@
 use crate::accounts::{self, Claim, ClaimError, Readiness};
+use crate::clients::{
+    self, ApproveClient, ClientAuthorization, ClientCode, ClientSession, ExchangeClientCode,
+};
 use crate::instance::Instance;
+use crate::members::{self, ChangeRole, Member, RemoveMember};
+use crate::origin::Site;
 use crate::sessions::{self, AccountContext, Failure, Revoke, Session, SignIn};
 use crate::workspaces::{self, CreateWorkspace, Directory, Role, Workspace, WorkspaceContext};
 use axum::Json;
@@ -47,6 +52,17 @@ fn session_name(instance: &Instance) -> String {
 }
 
 fn session_token<'a>(instance: &Instance, headers: &'a HeaderMap) -> Option<&'a str> {
+    // Browsers send cookies and native clients send a bearer token. Never fall
+    // back from a rejected native credential to a cookie.
+    if let Some(value) = headers.get(header::AUTHORIZATION) {
+        return Some(
+            value
+                .to_str()
+                .ok()
+                .and_then(|v| v.strip_prefix("Bearer "))
+                .unwrap_or_default(),
+        );
+    }
     let name = session_name(instance);
     headers
         .get_all(header::COOKIE)
@@ -111,19 +127,6 @@ impl IntoResponse for ClaimError {
     }
 }
 
-fn local_request(headers: &HeaderMap) -> bool {
-    let Some(host) = headers.get(header::HOST).and_then(|v| v.to_str().ok()) else {
-        return false;
-    };
-    snowblocks_local::is_local_authority("http", host)
-        && headers
-            .get(header::ORIGIN)
-            .is_none_or(|origin| *origin == format!("http://{host}"))
-        && headers
-            .get("sec-fetch-site")
-            .is_none_or(|site| site == "same-origin")
-}
-
 fn json_request(headers: &HeaderMap) -> bool {
     headers
         .get(header::CONTENT_TYPE)
@@ -136,9 +139,6 @@ async fn submit(
     headers: &HeaderMap,
     body: &[u8],
 ) -> Result<Response, ClaimError> {
-    if !local_request(headers) {
-        return Err(ClaimError::InvalidCode);
-    }
     if !json_request(headers) {
         return Err(ClaimError::InvalidRequest);
     }
@@ -190,6 +190,7 @@ fn device(headers: &HeaderMap) -> String {
         .and_then(|v| v.to_str().ok())
         .unwrap_or_default();
     let browser = [
+        ("Snowblocks/", "Snowblocks desktop"),
         ("Edg/", "Edge"),
         ("Firefox/", "Firefox"),
         ("FxiOS/", "Firefox"),
@@ -235,7 +236,7 @@ fn request<T: serde::de::DeserializeOwned>(
     headers: &HeaderMap,
     body: &[u8],
 ) -> Result<(Instance, T), Failure> {
-    if !local_request(headers) || !json_request(headers) {
+    if !json_request(headers) {
         return Err(Failure::InvalidRequest);
     }
     Ok((
@@ -357,9 +358,103 @@ pub async fn open_workspace(
     let result = async {
         let (instance, input) = request(database.acquire().await, &headers, &body)?;
         let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
-        workspaces::open(&instance, input, token, &workspace_id)
-            .await
-            .map(Json)
+        let input = WorkspaceContext::at(input, &workspace_id)?;
+        workspaces::open(&instance, input, token).await.map(Json)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/workspaces/{workspace_id}/members",
+    params(("workspace_id" = String, Path)),
+    operation_id = "listMembers",
+    tag = "workspaces",
+    request_body = WorkspaceContext,
+    responses(
+        (status = 200, description = "Members, for the Owner and Admins.", body = [Member]),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 403, body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+pub async fn list_members(
+    axum::extract::Path(workspace_id): axum::extract::Path<String>,
+    State(database): State<crate::instance::Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(database.acquire().await, &headers, &body)?;
+        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        let input = WorkspaceContext::at(input, &workspace_id)?;
+        members::list(&instance, input, token).await.map(Json)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/workspaces/{workspace_id}/members/role",
+    params(("workspace_id" = String, Path)),
+    operation_id = "changeMemberRole",
+    tag = "workspaces",
+    request_body = ChangeRole,
+    responses(
+        (status = 204, description = "The member has the requested role."),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 403, body = Failure),
+        (status = 409, description = "The member left or their role changed. Read the list again.", body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+pub async fn change_member_role(
+    axum::extract::Path(workspace_id): axum::extract::Path<String>,
+    State(database): State<crate::instance::Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(database.acquire().await, &headers, &body)?;
+        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        members::change_role(&instance, input, token, &workspace_id).await?;
+        Ok::<_, Failure>(StatusCode::NO_CONTENT)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/workspaces/{workspace_id}/members/remove",
+    params(("workspace_id" = String, Path)),
+    operation_id = "removeMember",
+    tag = "workspaces",
+    request_body = RemoveMember,
+    responses(
+        (status = 204, description = "That membership ended."),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 403, body = Failure),
+        (status = 409, description = "That membership already ended. Read the list again.", body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+pub async fn remove_member(
+    axum::extract::Path(workspace_id): axum::extract::Path<String>,
+    State(database): State<crate::instance::Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(database.acquire().await, &headers, &body)?;
+        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        members::remove(&instance, input, token, &workspace_id).await?;
+        Ok::<_, Failure>(StatusCode::NO_CONTENT)
     }
     .await;
     ([(header::CACHE_CONTROL, "no-store")], result)
@@ -433,6 +528,92 @@ pub async fn revoke_session(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
+#[utoipa::path(
+    get,
+    path = "/api/client-authorization",
+    operation_id = "getClientAuthorization",
+    tag = "clients",
+    responses(
+        (status = 200, body = ClientAuthorization),
+        (status = 503, body = Failure)
+    )
+)]
+pub async fn get_client_authorization(
+    State(database): State<crate::instance::Database>,
+    axum::Extension(site): axum::Extension<Site>,
+) -> impl IntoResponse {
+    let result = database
+        .acquire()
+        .await
+        .map(|instance| {
+            Json(ClientAuthorization {
+                instance_id: instance.id.clone(),
+                authorize_url: format!("{}/authorize", site.web),
+            })
+        })
+        .ok_or(Failure::Unavailable);
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/client-authorization/approve",
+    operation_id = "approveClient",
+    tag = "clients",
+    request_body = ApproveClient,
+    responses(
+        (status = 200, body = ClientCode),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+pub async fn approve_client(
+    State(database): State<crate::instance::Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(database.acquire().await, &headers, &body)?;
+        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        clients::approve(&instance, input, token).await.map(Json)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/client-authorization/exchange",
+    operation_id = "exchangeClientCode",
+    tag = "clients",
+    request_body = ExchangeClientCode,
+    responses(
+        (status = 200, description = "Session for the native client that started the request.", body = ClientSession),
+        (status = 400, body = Failure),
+        (status = 403, body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+pub async fn exchange_client_code(
+    State(database): State<crate::instance::Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        // Browsers always identify themselves here. Keep the credential out of pages.
+        if headers.contains_key(header::ORIGIN) || headers.contains_key("sec-fetch-site") {
+            return Err(Failure::InvalidRequest);
+        }
+        let (instance, input) = request(database.acquire().await, &headers, &body)?;
+        clients::exchange(&instance, input, &device(&headers))
+            .await
+            .map(Json)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
 #[derive(OpenApi)]
 #[openapi(
     info(
@@ -449,7 +630,13 @@ pub async fn revoke_session(
         revoke_session,
         create_workspace,
         open_workspace,
-        list_workspaces
+        list_workspaces,
+        list_members,
+        change_member_role,
+        remove_member,
+        get_client_authorization,
+        approve_client,
+        exchange_client_code
     ),
     components(schemas(
         HealthResponse,
@@ -466,7 +653,15 @@ pub async fn revoke_session(
         Session,
         Directory,
         Role,
-        Workspace
+        Workspace,
+        Member,
+        ChangeRole,
+        RemoveMember,
+        ClientAuthorization,
+        ApproveClient,
+        ClientCode,
+        ExchangeClientCode,
+        ClientSession
     ))
 )]
 struct ApiDoc;

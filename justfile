@@ -138,6 +138,28 @@ test-instance-browser: build-rust web-build test-launcher
 test-instance-webkit: build-rust web-build
     node apps/web/test/instance.mts --webkit
 
+# Follow a phone browser through a disposable HTTPS proxy to two instances in Chromium.
+test-remote: build-rust web-build
+    node apps/web/test/remote.mts
+
+# Run the same remote journey, including sign-in, in Playwright WebKit.
+test-remote-webkit: build-rust web-build
+    node apps/web/test/remote.mts --webkit
+
+# Try the remote setup on synthetic data. Pass --origin https://NAME to use your own HTTPS proxy.
+remote-trial *args: build-rust web-build
+    node apps/web/test/remote.mts --trial {{args}}
+
+# Prove desktop sign-in with the real system keychain and Chromium approval (macOS, needs the desktop SDK).
+test-desktop: build-rust web-build
+    cargo build --locked --package snowblocks-desktop --example host
+    node apps/web/test/desktop.mts
+
+# Open the real desktop app on synthetic data in its own profile. Ctrl-C removes everything it created.
+desktop-trial *args: build-rust web-build
+    cargo build --locked --package snowblocks-desktop --bin snowblocks-desktop
+    node apps/web/test/desktop.mts --app {{args}}
+
 # Run Vitest Browser Mode checks in headless Chromium (requires `bun run --cwd apps/web playwright install --only-shell chromium`).
 test-browser:
     bun run test:browser

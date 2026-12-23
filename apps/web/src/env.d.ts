@@ -1,7 +1,8 @@
 /// <reference types="vite/client" />
 
 declare global {
-  var __SNOWBLOCKS_RUNTIME_TARGET__: import("@snowblocks/api-client").ApiTargetEnv | undefined;
+  /** Set by the native desktop host only. */
+  var __SNOWBLOCKS_DESKTOP__: "macos" | "linux" | undefined;
 }
 
 export {};

@@ -1,0 +1,167 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
+import { readFileSync, statSync } from "node:fs";
+import { createServer } from "node:net";
+import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+
+import { preview, type PreviewServer } from "vite";
+
+import type { Postgres } from "../../../scripts/postgres.ts";
+
+const metadata = JSON.parse(
+  execFileSync("cargo", ["metadata", "--no-deps", "--format-version", "1"], { encoding: "utf8" }),
+) as { target_directory: string };
+export const debugDir = path.join(metadata.target_directory, "debug");
+export const binary = path.join(debugDir, "snowblocks-server");
+
+export async function freePort() {
+  const probe = createServer().listen(0, "127.0.0.1");
+  await once(probe, "listening");
+  const address = probe.address();
+  assert(address && typeof address !== "string");
+  probe.close();
+  await once(probe, "close");
+  return address.port;
+}
+
+export function issueCode(database: Postgres, name: string) {
+  const file = path.join(database.socket, name);
+  const result = spawnSync(binary, ["--issue-setup-code", file], {
+    env: { ...process.env, SNOWBLOCKS_DATABASE_SOCKET: database.socket },
+    encoding: "utf8",
+  });
+  assert.equal(result.status, 0, "Operator could not issue a setup code");
+  assert.equal(statSync(file).mode & 0o777, 0o600);
+  const code = readFileSync(file, "utf8").trim();
+  assert(code.length >= 32);
+  assert(!result.stdout.includes(code) && !result.stderr.includes(code));
+  return code;
+}
+
+export const servers = new Set<ReturnType<typeof spawn>>();
+export async function launch(
+  database: Pick<Postgres, "socket">,
+  port = 0,
+  afterSpawn?: (url: string) => Promise<void>,
+  webPort = 5173,
+  hosting: { SNOWBLOCKS_PUBLIC_ORIGIN?: string; SNOWBLOCKS_WEB_DIR?: string } = {},
+) {
+  const apiPort = port || (await freePort());
+  const url = `http://127.0.0.1:${apiPort}`;
+  const child = spawn(binary, [], {
+    env: {
+      ...process.env,
+      // Ignore how this checkout is hosted.
+      SNOWBLOCKS_PUBLIC_ORIGIN: undefined,
+      SNOWBLOCKS_WEB_DIR: undefined,
+      ...hosting,
+      SNOWBLOCKS_HOST: "127.0.0.1",
+      SNOWBLOCKS_PORT: String(apiPort),
+      SNOWBLOCKS_WEB_PORT: String(webPort),
+      SNOWBLOCKS_DATABASE_SOCKET: database.socket,
+    },
+    stdio: "pipe",
+  });
+  let logs = "";
+  for (const stream of [child.stdout, child.stderr]) {
+    stream.setEncoding("utf8").on("data", (chunk: string) => {
+      logs += chunk;
+    });
+  }
+  servers.add(child);
+  await afterSpawn?.(url);
+  for (let i = 0; i < 400; i++) {
+    assert.equal(child.exitCode, null, "Server exited during startup\n" + logs);
+    if (
+      await fetch(url + "/api/health")
+        .then((r) => r.ok)
+        .catch(() => false)
+    ) {
+      const readiness = await fetch(url + "/api/readiness");
+      if (((await readiness.json()) as { status: string }).status !== "starting")
+        return { url, port: apiPort, logs: () => logs, stop: () => stop(child) };
+    }
+    await delay(50);
+  }
+  throw new Error("Server failed to start");
+}
+
+export async function stop(child: ReturnType<typeof spawn>) {
+  if (child.exitCode === null && child.signalCode === null) {
+    const exit = once(child, "exit");
+    child.kill();
+    await exit;
+  }
+  servers.delete(child);
+}
+
+export function claim(url: string, body: unknown, origin = url) {
+  return fetch(url + "/api/claim", {
+    method: "POST",
+    headers: { "content-type": "application/json", origin },
+    body: JSON.stringify(body),
+  });
+}
+
+export function post(url: string, operation: string, body: unknown, cookie = "", origin = url) {
+  return fetch(url + "/api/" + operation, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin, cookie },
+    body: JSON.stringify(body),
+  });
+}
+
+export function sessionCookie(response: Response) {
+  assert.equal(response.status, 204);
+  const cookie = response.headers.get("set-cookie");
+  assert(
+    cookie &&
+      cookie.includes("HttpOnly") &&
+      cookie.includes("Secure") &&
+      cookie.includes("SameSite=Strict"),
+  );
+  return cookie.split(";")[0]!;
+}
+
+export type Session = { id: string; current: boolean; device: string; created_at: string | null };
+
+export function native(url: string, operation: string, body: unknown, token = "", extra = {}) {
+  return fetch(url + "/api/" + operation, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      ...(token && { authorization: "Bearer " + token }),
+      ...extra,
+    },
+    body: JSON.stringify(body),
+  });
+}
+
+export const workspacePassword = "synthetic workspace passphrase";
+
+export async function currentActor(url: string, cookie: string) {
+  const { instance_id, account_id } = (await (
+    await fetch(url + "/api/readiness", { headers: { cookie } })
+  ).json()) as { instance_id: string; account_id: string };
+  return { instance_id, account_id };
+}
+
+export const previews: PreviewServer[] = [];
+
+export async function webOrigin(hostname: string, api: string, port = 0) {
+  port ||= await freePort();
+  const server = await preview({
+    root: path.resolve("apps/web"),
+    configFile: false,
+    preview: {
+      host: "127.0.0.1",
+      port,
+      strictPort: true,
+      proxy: { "/api": { target: api, changeOrigin: false } },
+    },
+  });
+  previews.push(server);
+  return `http://${hostname}:${port}`;
+}

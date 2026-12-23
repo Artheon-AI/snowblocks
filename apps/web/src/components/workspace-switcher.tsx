@@ -1,21 +1,19 @@
 import { Menu } from "@base-ui/react/menu";
 import type { components } from "@snowblocks/api-client";
-import { Check, ChevronsUpDown, Plus } from "lucide-react";
-
-import { Button } from "@/components/ui/button";
+import { Check, ChevronDown, Plus } from "lucide-react";
 
 type Workspace = components["schemas"]["Workspace"];
 
 export default function WorkspaceSwitcher({
   workspaces,
-  workspaceId,
+  current,
   canCreate,
   enter,
   create,
   refresh,
 }: {
   workspaces: Workspace[];
-  workspaceId: string | undefined;
+  current: Workspace;
   canCreate: boolean;
   enter: (workspace: Workspace) => void;
   create: () => void;
@@ -27,12 +25,22 @@ export default function WorkspaceSwitcher({
         if (open) refresh();
       }}
     >
-      <Menu.Trigger render={<Button variant="outline" className="h-11 justify-between" />}>
-        Switch workspace <ChevronsUpDown aria-hidden />
+      <Menu.Trigger
+        aria-label={current.name + ", Switch workspace"}
+        className="press flex h-11 min-w-0 max-w-full items-center gap-2 rounded-lg px-2 text-base font-semibold tracking-tight hover:bg-(--wash-on) aria-expanded:bg-(--wash-on) sm:h-8"
+      >
+        <span
+          aria-hidden
+          className="grid size-5 shrink-0 place-items-center rounded-md bg-(--p-slate) text-xs text-white"
+        >
+          {Array.from(current.name)[0]}
+        </span>
+        <span className="truncate">{current.name}</span>
+        <ChevronDown className="size-3.5 shrink-0 text-icon" aria-hidden />
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Positioner sideOffset={4} align="start">
-          <Menu.Popup className="max-h-(--available-height) w-(--anchor-width) overflow-y-auto rounded-xl border border-hair bg-popover p-1 shadow-(--sh-pop)">
+          <Menu.Popup className="max-h-(--available-height) w-80 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-xl border border-hair bg-popover p-1 shadow-(--sh-pop)">
             {workspaces.map((workspace) => (
               <Menu.Item
                 key={workspace.workspace_id}
@@ -49,7 +57,7 @@ export default function WorkspaceSwitcher({
                   <span className="truncate font-medium">{workspace.name}</span>
                   <span className="text-xs text-text-2 capitalize">{workspace.role}</span>
                 </span>
-                {workspace.workspace_id === workspaceId && (
+                {workspace.workspace_id === current.workspace_id && (
                   <Check className="ml-auto size-4 shrink-0" aria-label="Current" />
                 )}
               </Menu.Item>

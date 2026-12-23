@@ -1,0 +1,496 @@
+// Follows a phone browser through an HTTPS proxy to instances on loopback.
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createServer, type IncomingMessage } from "node:http";
+import { request as secureRequest } from "node:https";
+import { connect } from "node:net";
+import { networkInterfaces, tmpdir } from "node:os";
+import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+
+import { chromium, webkit, type BrowserContext, type Page } from "playwright";
+
+import {
+  claim,
+  currentActor,
+  freePort,
+  issueCode,
+  launch,
+  post,
+  servers,
+  sessionCookie,
+  stop,
+  workspacePassword,
+} from "./support.mts";
+import { startHttpsProxy } from "../../../scripts/https-proxy.ts";
+import { Postgres } from "../../../scripts/postgres.ts";
+
+const webDir = path.resolve("apps/web/dist");
+const engine = process.argv.includes("--webkit") ? webkit : chromium;
+
+type Proxy = Awaited<ReturnType<typeof startHttpsProxy>>;
+type Running = Awaited<ReturnType<typeof launch>>;
+
+/** One instance behind its own host name, as an operator would configure it. */
+class Hosted {
+  readonly database: Postgres;
+  readonly origin: string;
+  #running?: Running;
+  #port = 0;
+  logs = "";
+  constructor(database: Postgres, origin: string) {
+    this.database = database;
+    this.origin = origin;
+  }
+  async start(port = this.#port) {
+    this.#port = port;
+    this.#running = await launch(this.database, port, undefined, undefined, {
+      SNOWBLOCKS_PUBLIC_ORIGIN: this.origin,
+      SNOWBLOCKS_WEB_DIR: webDir,
+    });
+  }
+  get running() {
+    assert(this.#running);
+    return this.#running;
+  }
+  async halt() {
+    await this.running.stop();
+    this.logs += this.running.logs();
+  }
+}
+
+/** Streams an answer that never ends by itself, as live updates will. */
+async function checkStreaming() {
+  let ended = false;
+  const upstream = createServer((request, response) => {
+    response.writeHead(200, { "content-type": "text/event-stream" }).flushHeaders();
+    request.on("close", () => (ended = true));
+    void delay(300).then(() => response.write("data: first\n\n"));
+    void delay(1500).then(() =>
+      request.url === "/broken" ? response.destroy() : response.write("data: second\n\n"),
+    );
+  }).listen(0, "127.0.0.1");
+  await once(upstream, "listening");
+  const address = upstream.address();
+  assert(address && typeof address !== "string");
+  const streaming = await startHttpsProxy({
+    localhost: `http://127.0.0.1:${String(address.port)}`,
+  });
+  async function open(pathname: string) {
+    const started = Date.now();
+    const client = secureRequest({
+      ...{ host: "127.0.0.1", port: streaming.port, path: pathname },
+      ...{ headers: { host: "localhost" }, rejectUnauthorized: false },
+    }).end();
+    const [response] = (await once(client, "response")) as [IncomingMessage];
+    // The headers arrive before the first event, and each event on its own.
+    assert(Date.now() - started < 290, "The proxy held back an open response");
+    response.setEncoding("utf8");
+    assert.deepEqual(await once(response, "data"), ["data: first\n\n"]);
+    assert(Date.now() - started < 1400, "The proxy held back an event");
+    return { client, response };
+  }
+  try {
+    const live = await open("/");
+    assert.deepEqual(await once(live.response, "data"), ["data: second\n\n"]);
+    assert(!ended);
+    live.response.on("error", () => {});
+    live.client.on("error", () => {}).destroy();
+    for (let i = 0; i < 40 && !ended; i++) await delay(25);
+    assert(ended, "The server never learned that the client left");
+    // An interrupted answer must not look complete.
+    const broken = await open("/broken");
+    const [error] = (await once(broken.response, "error")) as [NodeJS.ErrnoException];
+    assert.equal(error.code, "ECONNRESET");
+  } finally {
+    await streaming.close();
+    upstream.closeAllConnections();
+    upstream.close();
+  }
+}
+
+/** Resolves synthetic host names for the browser, as private DNS would. */
+async function startNames(port: () => number) {
+  const server = createServer();
+  server.on("connect", (_request, socket) => {
+    const target = connect(port(), "127.0.0.1", () => {
+      socket.write("HTTP/1.1 200 OK\r\n\r\n");
+      target.pipe(socket).pipe(target);
+    });
+    target.on("error", () => socket.destroy());
+    socket.on("error", () => target.destroy());
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  assert(address && typeof address !== "string");
+  return { server: `http://127.0.0.1:${String(address.port)}`, close: () => server.close() };
+}
+
+/** Other machines on the network must find nothing at the instance's port. */
+async function checkOnlyLoopback(port: number) {
+  const addresses = Object.values(networkInterfaces())
+    .flatMap((list) => list ?? [])
+    .filter((entry) => entry.family === "IPv4" && !entry.internal);
+  for (const { address } of addresses) {
+    const socket = connect({ host: address, port, timeout: 1000 });
+    const reached = await new Promise<boolean>((resolve) => {
+      socket.on("connect", () => resolve(true));
+      socket.on("error", () => resolve(false)).on("timeout", () => resolve(false));
+    });
+    socket.destroy();
+    assert(!reached, "The instance listens outside loopback");
+  }
+}
+
+async function setTheme(page: Page, colorScheme: "dark" | "light") {
+  await page.emulateMedia({ colorScheme });
+  await page.waitForFunction(
+    (dark) => document.documentElement.classList.contains("system-dark") === dark,
+    colorScheme === "dark",
+  );
+}
+
+async function checkPhone(page: Page) {
+  for (const colorScheme of ["dark", "light"] as const) {
+    await setTheme(page, colorScheme);
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  }
+}
+
+async function capture(page: Page, name: string) {
+  const directory = process.env.SNOWBLOCKS_SCREENSHOTS;
+  if (!directory) return;
+  for (const colorScheme of ["dark", "light"] as const) {
+    await setTheme(page, colorScheme);
+    await page.screenshot({
+      path: `${directory}/${engine.name()}-${name}-${colorScheme}.png`,
+      animations: "disabled",
+    });
+  }
+}
+
+async function claimOnPhone(page: Page, host: Hosted, workspace: string) {
+  await page.goto(host.origin);
+  await page.getByText("Ready for first setup").waitFor();
+  await page.getByText(host.origin, { exact: true }).waitFor();
+  const code = page.getByLabel("Setup code");
+  await code.tap();
+  await code.fill(issueCode(host.database, "phone"));
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("alex");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type(workspacePassword);
+  await checkPhone(page);
+  const submit = page.getByRole("button", { name: "Create administrator" });
+  await submit.scrollIntoViewIfNeeded();
+  await capture(page, "claim-" + workspace);
+  await submit.tap();
+  await page.getByLabel("Workspace name").fill(workspace);
+  await checkPhone(page);
+  await page.getByRole("button", { name: "Create workspace" }).tap();
+  await heading(page, workspace).waitFor();
+  return page.url();
+}
+
+const heading = (page: Page, name: string) => page.getByRole("heading", { name, exact: true });
+
+async function openSettings(page: Page, scope?: string) {
+  await page.getByRole("button", { name: "Open navigation" }).tap();
+  await page.getByRole("button", { name: "Settings", exact: true }).tap();
+  if (scope) await page.getByRole("button", { name: scope, exact: true }).tap();
+}
+
+/** Secure sign-in needs HTTPS in WebKit, so its Team journey runs here. */
+async function manageTeam(page: Page, host: Hosted) {
+  host.database.sql(readFileSync("apps/server/tests/fixtures/team.sql", "utf8"));
+  await openSettings(page, "Workspace");
+  await page.getByRole("combobox", { name: "Role of cam" }).tap();
+  await page.getByRole("option", { name: "Viewer" }).tap();
+  await page.getByText("cam is now a Viewer.").waitFor();
+  await checkPhone(page);
+  await capture(page, "team-430");
+  await page.getByRole("button", { name: "Remove dev", exact: true }).tap();
+  const question = page.getByRole("alertdialog", { name: "Remove dev from North?" });
+  await question.waitFor();
+  await checkPhone(page);
+  await capture(page, "team-remove-430");
+  await question.getByRole("button", { name: "Remove", exact: true }).tap();
+  await page.getByText("dev no longer has access to North.").waitFor();
+  assert.equal(
+    host.database.sql(`SELECT string_agg(a.username || ' ' || m.role, ', ' ORDER BY a.username)
+      FROM memberships m JOIN accounts a ON a.id=m.account_id`),
+    "alex owner, cam viewer",
+  );
+  await page.getByRole("button", { name: "Close settings" }).tap();
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
+}
+
+/** Playwright pages never lose focus, so report the change browsers would. */
+async function setVisible(page: Page, visible: boolean) {
+  await page.evaluate(
+    (state) => {
+      Object.defineProperty(document, "visibilityState", { value: state, configurable: true });
+      Object.defineProperty(document, "hidden", { value: state === "hidden", configurable: true });
+      document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+    },
+    visible ? "visible" : "hidden",
+  );
+}
+
+async function checkCookie(context: BrowserContext, host: Hosted, other: Hosted) {
+  const cookies = await context.cookies(host.origin);
+  assert.equal(cookies.length, 1);
+  const cookie = cookies[0]!;
+  // A leading dot would share the session with sibling host names.
+  assert.equal(cookie.domain, new URL(host.origin).hostname);
+  assert.match(cookie.name, /^__Host-snowblocks-/);
+  assert.equal(cookie.path, "/");
+  assert.equal(cookie.sameSite, "Strict");
+  assert(cookie.secure && cookie.httpOnly);
+  assert((await context.cookies(other.origin)).every(({ value }) => value !== cookie.value));
+  return cookie;
+}
+
+/** A page on one instance cannot read or change another one. */
+async function checkSeparate(page: Page, other: Hosted) {
+  const outcomes = await page.evaluate(async (origin) => {
+    const attempt = (path: string, init: RequestInit) =>
+      fetch(origin + path, { credentials: "include", ...init }).then(
+        (response) => `${response.type} ${String(response.status)}`,
+        () => "blocked",
+      );
+    return Promise.all([
+      attempt("/api/readiness", {}),
+      attempt("/api/sessions", { method: "POST", body: "{}" }),
+      attempt("/api/sessions", {
+        method: "POST",
+        body: "{}",
+        headers: { "content-type": "application/json" },
+      }),
+    ]);
+  }, other.origin);
+  assert.deepEqual(outcomes, ["blocked", "blocked", "blocked"]);
+}
+
+const databases = [Postgres.disposable(), Postgres.disposable()] as const;
+const profiles = mkdtempSync(path.join(tmpdir(), "snowblocks-phone-"));
+let proxy: Proxy | undefined;
+let context: BrowserContext | undefined;
+let names: Awaited<ReturnType<typeof startNames>> | undefined;
+
+async function cleanup() {
+  await context?.close().catch(() => {});
+  names?.close();
+  await proxy?.close();
+  await Promise.all([...servers].map(stop));
+  for (const database of databases) database.close();
+  rmSync(profiles, { recursive: true, force: true });
+}
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"])
+  process.once(signal, () => void cleanup().finally(() => process.exit(1)));
+
+async function openPhone(width: number) {
+  const opened = await engine.launchPersistentContext(path.join(profiles, "phone"), {
+    hasTouch: true,
+    isMobile: true,
+    // Accepts the throwaway certificate here without trusting it anywhere else.
+    ignoreHTTPSErrors: true,
+    proxy: { server: names!.server, bypass: "127.0.0.1" },
+    viewport: { width, height: width === 320 ? 568 : 860 },
+    reducedMotion: "reduce",
+  });
+  opened.setDefaultTimeout(7000);
+  return opened;
+}
+
+/** Claims an instance and names two workspaces with one-off credentials. */
+async function seed(host: Hosted, workspaces: string[], password: string) {
+  const { url } = host.running;
+  const { instance_id } = (await (await fetch(url + "/api/readiness")).json()) as {
+    instance_id: string;
+  };
+  const code = issueCode(host.database, "trial");
+  const cookie = sessionCookie(await claim(url, { instance_id, username: "alex", password, code }));
+  const actor = await currentActor(url, cookie);
+  for (const [index, name] of workspaces.entries()) {
+    const creation = { creation_id: crypto.randomUUID(), first_setup: !index };
+    const created = await post(url, "workspaces/create", { actor, name, ...creation }, cookie);
+    assert.equal(created.status, 200);
+  }
+}
+
+/** Keeps fresh synthetic instances open for a person until Ctrl-C. */
+async function trial(origin?: string) {
+  const password = crypto.randomUUID();
+  const ports = [await freePort(), await freePort()] as const;
+  const upstream = (index: 0 | 1) => `http://127.0.0.1:${String(ports[index])}`;
+  let hosts: Hosted[];
+  if (origin) hosts = [new Hosted(databases[0], origin)];
+  else {
+    // These names already mean this computer, without any DNS or hosts entry.
+    proxy = await startHttpsProxy({
+      "north.localhost": upstream(0),
+      "south.localhost": upstream(1),
+    });
+    const { port } = proxy;
+    hosts = databases.map(
+      (database, index) =>
+        new Hosted(database, `https://${index ? "south" : "north"}.localhost:${String(port)}`),
+    );
+  }
+  for (const [index, host] of hosts.entries()) {
+    host.database.start();
+    await host.start(ports[index]);
+    await seed(host, index ? ["South"] : ["North", "East"], password);
+  }
+  console.log(`
+Snowblocks remote trial on synthetic data
+  Address  : ${hosts.map((host) => host.origin).join("  and  ")}
+  Username : alex
+  Password : ${password}`);
+  console.log(
+    origin
+      ? `  Next     : forward ${origin} to ${upstream(0)} and keep the Host header`
+      : "  Note     : only this computer can open these, and browsers warn about the throwaway certificate",
+  );
+  console.log("  Stop     : Ctrl-C deletes both the data and the sessions\n");
+  await new Promise(() => setInterval(() => {}, 60_000));
+}
+
+try {
+  if (process.argv.includes("--trial")) {
+    const index = process.argv.indexOf("--origin");
+    await trial(index < 0 ? undefined : (process.argv[index + 1] ?? ""));
+  }
+  await checkStreaming();
+  for (const database of databases) database.start();
+  const [northPort, southPort] = [await freePort(), await freePort()];
+  const routes = {
+    "north.snowblocks.test": `http://127.0.0.1:${String(northPort)}`,
+    "south.snowblocks.test": `http://127.0.0.1:${String(southPort)}`,
+    // Resolves to the same machine, but no instance is configured for it.
+    "wrong.snowblocks.test": `http://127.0.0.1:${String(northPort)}`,
+  };
+  proxy = await startHttpsProxy(routes);
+  const { port } = proxy;
+  names = await startNames(() => port);
+  const origin = (name: string) => `https://${name}.snowblocks.test:${String(port)}`;
+  const north = new Hosted(databases[0], origin("north"));
+  const south = new Hosted(databases[1], origin("south"));
+  await Promise.all([north.start(northPort), south.start(southPort)]);
+  for (const checked of [northPort, southPort, port]) await checkOnlyLoopback(checked);
+
+  context = await openPhone(320);
+  let page = await context.newPage();
+  const home = await claimOnPhone(page, north, "North");
+  await capture(page, "home-320");
+  const cookie = await checkCookie(context, north, south);
+  await openSettings(page, "Snowblocks instance");
+  await page.getByText(new URL(north.origin).host, { exact: true }).waitFor();
+  assert.equal(await page.getByText(/Only this computer/).count(), 0);
+
+  // The desktop app is sent to the origin it connected to, never another one.
+  const target = "/api/client-authorization";
+  const remote = await (await context.request.get(north.origin + target)).json();
+  assert.equal(remote.authorize_url, north.origin + "/authorize");
+  const local = (await (await fetch(north.running.url + target)).json()) as typeof remote;
+  assert.equal(local.authorize_url, north.running.url + "/authorize");
+
+  // Closing the browser keeps the session. Reopen the saved address.
+  await context.close();
+  context = await openPhone(430);
+  page = await context.newPage();
+  await page.goto(home);
+  await heading(page, "Welcome back, alex").waitFor();
+  assert.equal(page.url(), home);
+  await capture(page, "home-430");
+
+  await manageTeam(page, north);
+
+  // The same browser signs in to a second instance on its own.
+  const second = await context.newPage();
+  await claimOnPhone(second, south, "South");
+  await checkCookie(context, south, north);
+  await checkSeparate(second, north);
+  assert.equal((await context.cookies(north.origin))[0]?.value, cookie.value);
+  await openSettings(second);
+  await second.getByRole("button", { name: "Sign out this device" }).tap();
+  await second.getByRole("button", { name: "Sign in", exact: true }).waitFor();
+  await page.reload();
+  await heading(page, "Welcome back, alex").waitFor();
+  assert.equal((await context.cookies(south.origin)).length, 0);
+
+  // Another name for the same machine gets no app, data or hint of the right one.
+  const wrong = await second.goto(origin("wrong"));
+  assert.equal(wrong?.status(), 421);
+  await second.getByText(/isn't set up for this address/).waitFor();
+  assert(!(await second.content()).includes("north"));
+  await second.close();
+
+  // Leave for another app while the host goes away, then come back.
+  await setVisible(page, false);
+  await north.halt();
+  await setVisible(page, true);
+  await page.getByRole("heading", { name: "Connection lost" }).waitFor();
+  await checkPhone(page);
+  await capture(page, "lost-430");
+  const retry = page.getByRole("button", { name: "Retry" });
+  await retry.tap();
+  await page.getByText("Instance unavailable").waitFor();
+  await page.getByText(/HTTP 502/).waitFor();
+  assert(!(await page.innerText("body")).includes("North"));
+  await checkPhone(page);
+  await capture(page, "stopped-430");
+  await proxy.close();
+  await retry.tap();
+  await page.getByText(/Could not reach this address/).waitFor();
+  await page.setViewportSize({ width: 320, height: 568 });
+  await checkPhone(page);
+  await capture(page, "unreachable-320");
+  proxy = await startHttpsProxy(routes, port);
+  await north.start();
+  await retry.focus();
+  await page.keyboard.press("Enter");
+  await heading(page, "Welcome back, alex").waitFor();
+  assert.equal(page.url(), home);
+
+  // Resuming rechecks access before showing the workspace again.
+  await setVisible(page, false);
+  north.database.sql("UPDATE sessions SET expires_at = now()");
+  await setVisible(page, true);
+  await page.getByText("Your session ended. Sign in again.").waitFor();
+  assert(!(await page.innerText("body")).includes("North"));
+  const signIn = page.getByRole("button", { name: "Sign in", exact: true });
+  await signIn.tap();
+  await page.getByLabel("Username").fill("alex");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type(workspacePassword);
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await capture(page, "sign-in-320");
+  await signIn.tap();
+  await heading(page, "Welcome back, alex").waitFor();
+  assert.equal(page.url(), home);
+  // Back from another site restores the page the browser kept.
+  await page.goto("about:blank");
+  await page.goBack();
+  await heading(page, "Welcome back, alex").waitFor();
+
+  // The host itself still reaches the instance, and says how far that goes.
+  const host = await context.newPage();
+  await host.goto(north.running.url);
+  await host.getByText("Instance already claimed").waitFor();
+  assert.equal((await context.cookies(north.running.url)).length, 0);
+
+  const token = cookie.value;
+  await Promise.all([north.halt(), south.halt()]);
+  const logs = north.logs + south.logs;
+  for (const value of [token, workspacePassword, "snowblocks.test", home.split("/").at(-1)!])
+    assert(!logs.includes(value), "Private value in diagnostics");
+} finally {
+  await cleanup();
+}
+console.log(
+  `Remote checks passed (${engine.name()}). Claim, reopen, resume, separate instances, wrong address, team roles and removal, disconnection and streaming through HTTPS verified.`,
+);

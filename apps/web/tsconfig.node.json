@@ -5,5 +5,12 @@
     "allowImportingTsExtensions": true,
     "types": ["node"]
   },
-  "include": ["vite.config.ts", "vitest.config.ts", "vitest.browser.config.ts", "test/instance.mts"]
+  "include": [
+    "vite.config.ts",
+    "vitest.config.ts",
+    "vitest.browser.config.ts",
+    "test/instance.mts",
+    "test/desktop.mts",
+    "test/remote.mts"
+  ]
 }

@@ -12,10 +12,27 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow.workspace = true
+axum.workspace = true
+getrandom.workspace = true
+http.workspace = true
+keyring-core.workspace = true
+open.workspace = true
+reqwest.workspace = true
+serde.workspace = true
 serde_json.workspace = true
-tauri.workspace = true
-tracing.workspace = true
+sha2.workspace = true
 snowblocks-local.workspace = true
+tauri.workspace = true
+tauri-plugin-window-state.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+apple-native-keyring-store.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+dbus-secret-service-keyring-store.workspace = true
 
 [build-dependencies]
 tauri-build.workspace = true

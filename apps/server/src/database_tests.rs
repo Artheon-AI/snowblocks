@@ -3,11 +3,13 @@
 //!
 //! Each test makes a business of its own, so they can run side by side in one database.
 mod accounts;
+mod ownership;
 mod race;
 mod turn;
 
 use std::time::Duration;
 
+use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tokio::time::sleep;
 use uuid::Uuid;
@@ -34,6 +36,27 @@ struct Person {
     membership: Uuid,
     token: String,
     context: WorkspaceContext,
+}
+
+impl Person {
+    /// A request of theirs, as it arrives. `more` is what it says beside who asks for what.
+    fn asks<T: DeserializeOwned>(&self, more: Value) -> T {
+        let WorkspaceContext {
+            actor,
+            workspace_id,
+            membership_id,
+        } = &self.context;
+        let mut body = json!({ "workspace": {
+            "actor": { "instance_id": actor.instance_id, "account_id": actor.account_id },
+            "workspace_id": workspace_id,
+            "membership_id": membership_id,
+        }});
+        let Value::Object(more) = more else {
+            panic!("{more} is no body");
+        };
+        body.as_object_mut().unwrap().extend(more);
+        serde_json::from_value(body).unwrap()
+    }
 }
 
 /// A new business with an Owner and an Admin.
@@ -172,4 +195,19 @@ async fn blocks(db: &Database, business: &Business) -> Vec<String> {
     .fetch_all(db.pool().unwrap())
     .await
     .unwrap()
+}
+
+/// Who belongs to a workspace, by role.
+async fn team(db: &Database, business: &Business) -> Vec<(Uuid, String)> {
+    sqlx::query!(
+        "SELECT account_id, role FROM memberships WHERE workspace_id = $1
+        ORDER BY array_position(ARRAY['owner','admin','editor','viewer'], role), account_id",
+        business.workspace,
+    )
+    .fetch_all(db.pool().unwrap())
+    .await
+    .unwrap()
+    .into_iter()
+    .map(|member| (member.account_id, member.role))
+    .collect()
 }

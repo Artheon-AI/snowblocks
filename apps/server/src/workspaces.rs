@@ -7,4 +7,7 @@ mod ownership;
 
 pub(crate) use self::http::{credential_routes, routes};
 #[cfg(test)]
-pub(crate) use self::members::change_role;
+pub(crate) use self::{
+    members::change_role,
+    ownership::{delete, leave, transfer},
+};

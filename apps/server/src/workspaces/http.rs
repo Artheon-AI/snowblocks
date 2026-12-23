@@ -220,9 +220,9 @@ async fn transfer_ownership(
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
     let result = async {
-        let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance.id, &headers).ok_or(Failure::Unauthorized)?;
-        ownership::transfer(&instance, input, token, &workspace_id).await?;
+        let (instance, input) = request(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
+        ownership::transfer(&database, input, token, &workspace_id).await?;
         Ok::<_, Failure>(StatusCode::NO_CONTENT)
     }
     .await;
@@ -252,9 +252,9 @@ async fn leave_workspace(
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
     let result = async {
-        let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance.id, &headers).ok_or(Failure::Unauthorized)?;
-        ownership::leave(&instance, input, token, &workspace_id).await?;
+        let (instance, input) = request(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
+        ownership::leave(&database, input, token, &workspace_id).await?;
         Ok::<_, Failure>(StatusCode::NO_CONTENT)
     }
     .await;
@@ -284,9 +284,9 @@ async fn delete_workspace(
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
     let result = async {
-        let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance.id, &headers).ok_or(Failure::Unauthorized)?;
-        ownership::delete(&instance, input, token, &workspace_id).await?;
+        let (instance, input) = request(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
+        ownership::delete(&database, input, token, &workspace_id).await?;
         Ok::<_, Failure>(StatusCode::NO_CONTENT)
     }
     .await;

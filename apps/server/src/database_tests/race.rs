@@ -121,8 +121,7 @@ impl Asked {
                 (Kind::Add, None, None, change)
             }
         };
-        let mut body = change;
-        body["workspace"] = workspace(who);
+        let mut body: Value = who.asks(change);
         body["operation_id"] = json!(id);
         body["seen"] = mark.map_or(
             json!([]),
@@ -155,18 +154,6 @@ fn read_as<T: serde::de::DeserializeOwned>(body: Value) -> T {
     serde_json::from_value(body).unwrap()
 }
 
-/// How a request says who asks, and where.
-fn workspace(who: &Person) -> Value {
-    json!({
-        "actor": {
-            "instance_id": who.context.actor.instance_id,
-            "account_id": who.context.actor.account_id,
-        },
-        "workspace_id": who.context.workspace_id,
-        "membership_id": who.context.membership_id,
-    })
-}
-
 /// How much this person saved. Whoever lost only the role still arranges their own rail.
 async fn saved_by(db: &Database, business: &Business, who: &Person, how: Ending) -> i64 {
     let still_arranges = matches!(how, Ending::Demoted | Ending::DemotedByHand);
@@ -187,8 +174,7 @@ async fn end(db: &Database, business: &Business, how: Ending) {
     let pool = db.pool().unwrap();
     match how {
         Ending::Demoted => {
-            let request = read_as(json!({
-                "workspace": workspace(owner),
+            let request = owner.asks(json!({
                 "membership_id": admin.context.membership_id,
                 "from": "admin",
                 "to": "viewer",

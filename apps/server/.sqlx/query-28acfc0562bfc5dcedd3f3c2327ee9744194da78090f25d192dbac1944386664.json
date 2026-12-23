@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO settled_requests (account_id, operation_id, request) VALUES ($1, 'same', '')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "28acfc0562bfc5dcedd3f3c2327ee9744194da78090f25d192dbac1944386664"
+}

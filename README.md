@@ -116,7 +116,7 @@ Everyone but the Owner can **leave**. They lose access at once, their own rail i
 
 The Owner can **delete** the workspace after typing its name. Its blocks, everyone's rails, memberships and invitations are deleted for good. Accounts, other workspaces and the apps that blocks open stay as they are. Old links behave as if the workspace had never existed. A [copy of the database](docs/restore.md) made earlier still has the workspace.
 
-Repeating any of the three after a lost reply does nothing twice, even for someone who has no access any more. [021_handing_over.sql](apps/server/migrations/021_handing_over.sql) records how that works and what happens when several of them, a removal or a role change meet.
+Repeating any of the three after a lost reply does nothing twice, even for someone who has no access any more. [ownership.rs](apps/server/src/workspaces/ownership.rs) records how that works and what happens when several of them, a removal or a role change meet.
 
 ### Edit or remove a block
 

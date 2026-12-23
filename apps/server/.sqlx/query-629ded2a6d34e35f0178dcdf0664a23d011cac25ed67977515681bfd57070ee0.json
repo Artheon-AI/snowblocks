@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT reset_state(r) AS \"state!\", a.username,\n                to_char(r.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')\n                    AS \"expires_at!\",\n                r.form_hash AS form\n            FROM password_resets r JOIN accounts a ON a.id = r.account_id\n            WHERE r.secret_hash = $1",
+  "query": "SELECT reset_state(r) AS \"state!\", a.username, a.email,\n                to_char(r.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')\n                    AS \"expires_at!\",\n                r.form_hash AS form\n            FROM password_resets r JOIN accounts a ON a.id = r.account_id\n            WHERE r.secret_hash = $1",
   "describe": {
     "columns": [
       {
@@ -22,12 +22,23 @@
       },
       {
         "ordinal": 2,
+        "name": "email",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "email"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
         "name": "expires_at!",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "form",
         "type_info": "Bytea",
         "origin": {
@@ -46,9 +57,10 @@
     "nullable": [
       null,
       false,
+      false,
       null,
       true
     ]
   },
-  "hash": "bd6b2c8bc94a37cf23b945c81af34779cfd7780952200a841e2c19e045805054"
+  "hash": "629ded2a6d34e35f0178dcdf0664a23d011cac25ed67977515681bfd57070ee0"
 }

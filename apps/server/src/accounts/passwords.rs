@@ -49,7 +49,7 @@ pub(crate) async fn change(
     if changed_with(db.pool()?, seen.id, &form).await? {
         return Ok(());
     }
-    if !valid_password(&input.password, &seen.username) {
+    if !valid_password(&input.password, &seen.username, &seen.email) {
         return Err(Failure::InvalidPassword);
     }
     confirm(db, &seen, input.current).await?;
@@ -177,6 +177,7 @@ fn refusal(state: &str) -> Failure {
 struct Found {
     state: String,
     username: String,
+    email: String,
     expires_at: String,
     form: Option<Vec<u8>>,
 }
@@ -185,7 +186,7 @@ async fn find(db: &Database, intended: &str, secret: &str) -> Result<Found, Fail
     let found = if Some(intended) == db.id() && is_secret(secret) {
         sqlx::query_as!(
             Found,
-            r#"SELECT reset_state(r) AS "state!", a.username,
+            r#"SELECT reset_state(r) AS "state!", a.username, a.email,
                 to_char(r.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
                     AS "expires_at!",
                 r.form_hash AS form
@@ -240,7 +241,7 @@ pub(crate) async fn reset(db: &Database, input: ResetPassword) -> Result<(), Fai
     if used_by(&found.state, found.form.as_deref(), &form)? {
         return Ok(());
     }
-    if !valid_password(&input.password, &found.username) {
+    if !valid_password(&input.password, &found.username, &found.email) {
         return Err(Failure::InvalidPassword);
     }
     let place = KNOWN.enter()?;

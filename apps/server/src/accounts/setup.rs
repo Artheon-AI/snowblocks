@@ -177,7 +177,7 @@ impl Claim {
         if !valid_email(&self.email) {
             return Err(ClaimError::InvalidEmail);
         }
-        if !valid_password(&self.password, &self.username) {
+        if !valid_password(&self.password, &self.username, &self.email) {
             return Err(ClaimError::InvalidPassword);
         }
         Ok(())
@@ -238,7 +238,7 @@ pub(crate) async fn claim(db: &Database, input: Claim, device: &str) -> Result<S
 /// or the database cannot commit both changes together.
 pub async fn recover_admin(config: &ServerConfig, username: &str, password: String) -> Result<()> {
     ensure!(
-        valid_password(&password, username),
+        valid_password(&password, username, username),
         "Use 15–256 characters that are not a common password, the username or a repeated pattern"
     );
     let db = database(config).await?;

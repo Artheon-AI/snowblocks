@@ -711,7 +711,7 @@ pub(crate) async fn join(
     if !valid_email(&input.email) {
         return Err(Failure::InvalidEmail);
     }
-    if !valid_password(&input.password, &input.username) {
+    if !valid_password(&input.password, &input.username, &input.email) {
         return Err(Failure::InvalidPassword);
     }
     let place = KNOWN.enter()?;

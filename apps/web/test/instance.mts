@@ -44,6 +44,7 @@ import {
 import { checkAttempts, checkFlood, checkTidying } from "./password-limits.mts";
 import { checkInterruptedPasswords, checkPasswords, checkRestoredPasswords } from "./passwords.mts";
 import { checkRename } from "./rename.mts";
+import { browserWorkspaceName, checkWorkspaceName } from "./workspace-name.mts";
 import {
   browserKilled,
   browserKilledAndRestored,
@@ -1903,6 +1904,7 @@ const browserJourneys: Record<string, Journey> = {
     await browserSessions(a, browser);
   },
   "block-edits-browser": async (a, _, open) => browserBlockEdits(a, await open()),
+  "workspace-name-browser": async (a, _, open) => browserWorkspaceName(a, await open()),
 };
 /** Those about coming back, where each browser has its own ways to sleep and to store. */
 const webkitJourneys: Record<string, Journey> = Object.fromEntries(
@@ -1967,6 +1969,7 @@ const journeys: Record<string, Journey> = {
   "block-edits": (a) => checkBlockEdits(a),
   live: (a) => checkLive(a),
   layout: (a) => checkLayout(a),
+  "workspace-name": (a) => checkWorkspaceName(a),
   histories: (a, b) => checkHistories(a, b),
   ...(mode === "api"
     ? {}

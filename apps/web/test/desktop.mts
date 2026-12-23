@@ -29,7 +29,9 @@ import { checkConnections, type Tools } from "./connections.mts";
 import { deviceOf, record } from "./device.mts";
 import { checkElsewhere } from "./elsewhere.mts";
 import { inviter } from "./invitations.mts";
+import { readAll } from "./converge.mts";
 import { rename, settle } from "./rename.mts";
+import { rename as renameWorkspace } from "./workspace-name.mts";
 import { compareOpening } from "./reopen.mts";
 import { capture } from "./station.mts";
 import {
@@ -381,6 +383,20 @@ async function checkOpening(
   database.sql("ALTER TABLE unreadable RENAME TO installation");
   await page.getByRole("button", { name: "Try again", exact: true }).press("Enter");
   await heading("Customers");
+
+  // The workspace gets another name in the app, and then from a browser elsewhere.
+  const press = (name: string) =>
+    page.getByRole("button", { name, exact: true }).first().press("Enter");
+  for (const name of ["Settings", "Workspace", "Rename"]) await press(name);
+  await page.getByLabel("Workspace name").fill("Harbour");
+  await page.getByLabel("Workspace name").press("Enter");
+  await page.getByLabel("Workspace name").waitFor({ state: "hidden" });
+  const { workspace } = await readAll(north);
+  assert.equal(workspace.name, "Harbour");
+  assert.equal((await renameWorkspace(north, "North", workspace.version)).status, 200);
+  await page.getByRole("definition").getByText("North", { exact: true }).waitFor();
+  await press("Close settings");
+  await page.getByRole("button", { name: /^North.*Switch workspace$/ }).waitFor();
   const [connection] = (await host().known()).connections;
   assert.equal(await host().status(connection!.id), "signed_in");
   await context.close();

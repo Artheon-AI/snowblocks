@@ -71,9 +71,11 @@ export async function signIn(
       can_create: boolean;
       workspaces: Workspace[];
     };
-  /** Read the live membership once, as a page does when it opens. */
+  /** Read the live membership once, as a page does when it opens. By the name or the ID. */
   async function enter(name: string) {
-    const workspace = (await directory()).workspaces.find((w) => w.name === name);
+    const workspace = (await directory()).workspaces.find(
+      (w) => w.name === name || w.workspace_id === name,
+    );
     assert(workspace, `${username} has no membership in ${name}`);
     const context = {
       actor,
@@ -82,14 +84,15 @@ export async function signIn(
     };
     /** Like a client, say what the change is made from, unless the test says it. */
     async function send(operation: string, body: object) {
+      const recorded = /^(blocks|layout|rename)/.test(operation);
       const seen = operation === "blocks" ? [] : seenIn(workspace!.workspace_id);
       const response = await post(
         url,
         `workspaces/${workspace!.workspace_id}/${operation}`,
-        /^(blocks|layout)/.test(operation) ? { seen, ...body } : body,
+        recorded ? { seen, ...body } : body,
         cookie,
       );
-      if (response.ok && /^(blocks|layout)/.test(operation))
+      if (response.ok && recorded)
         tell(workspace!.workspace_id, (await response.clone().json()) as Point);
       return response;
     }

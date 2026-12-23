@@ -24,7 +24,9 @@ export type Snapshot = { position: number; blocks: Block[] };
 type Numbered = { position: number; mark: string; operation_id: string };
 export type Saved = Numbered & { block: Block };
 export type Removed = Numbered & { removed: string };
-export type Change = Saved | Removed;
+/** The workspace has another name. Its blocks stay as they are. */
+export type Renamed = Numbered & { workspace: { name: string; version: number } };
+export type Change = Saved | Removed | Renamed;
 export type Place = Awaited<ReturnType<Awaited<ReturnType<typeof signIn>>["enter"]>>;
 
 export const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -44,7 +46,7 @@ export function reader(database: Postgres) {
     const snapshot = { position, blocks };
     const recorded = JSON.parse(
       database.sql(`SELECT coalesce(json_agg(json_strip_nulls(json_build_object('position', position,
-          'operation_id', operation_id, 'removed', removed))::jsonb
+          'operation_id', operation_id, 'removed', removed, 'workspace', named))::jsonb
           || CASE WHEN block IS NULL THEN '{}' ELSE jsonb_build_object('block', block) END), '[]')
         FROM changes WHERE workspace_id='${place.context.workspace_id}'
           AND position <= ${String(snapshot.position)}`),
@@ -67,6 +69,7 @@ export function follow(snapshot: Snapshot, changes: Change[]): Snapshot {
     if (change.position <= position) continue;
     assert.equal(change.position, position + 1, "A change is missing between two positions");
     position = change.position;
+    if ("workspace" in change) continue;
     if ("removed" in change) blocks = blocks.filter((b) => b.block_id !== change.removed);
     else if (blocks.some((b) => b.block_id === change.block.block_id))
       blocks = blocks.map((b) => (b.block_id === change.block.block_id ? change.block : b));

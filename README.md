@@ -122,6 +122,8 @@ Repeating any of the three after a lost reply does nothing twice, even for someo
 
 The Owner and Admins find **Edit** and **Remove** on the block's page. A block keeps its link and its place when it is renamed. If two people change different fields, both changes are saved. If they change the same field, the second person sees the saved value beside their own and chooses which to keep. What they typed also stays when the block is removed, their role changes or the connection drops while the form is open. A change whose answer never arrived is shown as unconfirmed until the instance settles it, and trying again never makes it twice. Later changes to that block wait behind it and are saved once it is settled, and so does removing the block.
 
+The Owner and Admins rename the workspace in **Settings → Workspace**. Everyone sees the new name at once, and a rename that fails or competes with another one is handled like that of a block.
+
 Removing a block takes it away from everyone in the workspace. The app it opened and its data stay as they are. An old link to the block says it is unavailable. [external.rs](apps/server/src/blocks/external.rs) records how conflicts are found, and [changes.rs](apps/server/src/blocks/changes.rs) how a client learns about a removal.
 
 ### See changes as they happen

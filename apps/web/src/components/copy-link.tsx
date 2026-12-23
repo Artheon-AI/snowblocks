@@ -1,5 +1,5 @@
 import { Input } from "@base-ui/react/input";
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 
 import { Button } from "@/components/ui/button";
 import { useHandOn } from "@/lib/focus";
@@ -10,24 +10,19 @@ export function CopyLink({
   link,
   hint,
   copied: after,
-  copyFirst = true,
   first,
   leave,
   done,
-  children,
 }: {
   label: string;
   link: string;
   /** What to know before copying it, and after. */
   hint: string;
   copied: string;
-  /** Whether copying is what someone does next. */
-  copyFirst?: boolean;
   /** What gets the keyboard first. */
   first: RefObject<HTMLButtonElement | null>;
   leave: () => void;
   done: () => void;
-  children?: ReactNode;
 }) {
   const field = useRef<HTMLInputElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -51,31 +46,8 @@ export function CopyLink({
       setCopied(done);
     }
   }
-  const copies = (
-    <Button
-      ref={copyFirst ? first : undefined}
-      size="sm"
-      variant={copyFirst ? "default" : "outline"}
-      className="max-sm:h-11 max-sm:flex-1"
-      onClick={() => void copy()}
-    >
-      Copy link
-    </Button>
-  );
-  const closes = (
-    <Button
-      ref={copyFirst ? undefined : first}
-      size="sm"
-      variant={copyFirst ? "ghost" : "default"}
-      className="max-sm:h-11 max-sm:flex-1"
-      onClick={done}
-    >
-      Done
-    </Button>
-  );
   return (
     <div ref={panel} className="flex flex-col gap-2 py-3">
-      {children}
       <label className="flex flex-col gap-1.5 font-medium wrap-anywhere">
         {label}
         <Input
@@ -95,8 +67,17 @@ export function CopyLink({
             : hint}
       </p>
       <div className="flex gap-2">
-        {copyFirst ? copies : closes}
-        {copyFirst ? closes : copies}
+        <Button
+          ref={first}
+          size="sm"
+          className="max-sm:h-11 max-sm:flex-1"
+          onClick={() => void copy()}
+        >
+          Copy link
+        </Button>
+        <Button size="sm" variant="ghost" className="max-sm:h-11 max-sm:flex-1" onClick={done}>
+          Done
+        </Button>
       </div>
     </div>
   );

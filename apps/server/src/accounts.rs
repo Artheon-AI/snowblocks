@@ -318,13 +318,8 @@ pub async fn recover_admin(config: &ServerConfig, username: &str, password: Stri
         .await
         .ok()
         .context("Password hashing failed")?;
-    // The server that is running sends the email, if there is one to send.
-    let can_send = matches!(config.mail, crate::mail::MailSetting::On(_));
     let recovered: bool = db
-        .query_one(
-            "SELECT recover_administrator($1,$2,$3)",
-            &[&username, &hash, &can_send],
-        )
+        .query_one("SELECT recover_administrator($1,$2)", &[&username, &hash])
         .await
         .ok()
         .context("Could not reset this administrator")?

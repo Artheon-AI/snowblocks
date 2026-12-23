@@ -9,7 +9,6 @@ import { focusField, Leave, Page } from "@/components/join-invitation";
 import { Losing } from "@/components/losing";
 import { Button } from "@/components/ui/button";
 import { day } from "@/lib/dates";
-import { useInstanceHost } from "@/lib/desktop";
 import { drawSecret, type Invitation } from "@/lib/invitation";
 import { holdReset, useHeldReset } from "@/lib/reset-link";
 import { cookieHelp } from "@/lib/session-cookie";
@@ -56,10 +55,10 @@ const askAgain = (
   </Button>
 );
 
-/** Everything about a forgotten password, from asking for a link to signing in again. */
+/** Everything about a forgotten password, from whom to ask to signing in again. */
 export function ResetPage(props: ResetProps) {
   const link = useHeldReset();
-  if (!link) return <Ask {...props} />;
+  if (!link) return <Ask />;
   if (link === "done") return <Done {...props} />;
   if (link === "broken")
     return (
@@ -88,109 +87,20 @@ export function ResetPage(props: ResetProps) {
   return <SetPassword key={link.id} {...props} link={link} />;
 }
 
-function Ask({ client, instanceId }: ResetProps) {
-  const instanceHost = useInstanceHost();
-  const [pending, setPending] = useState(false);
-  const [state, setState] = useState<"asked" | "off" | Problem | "unknown">();
-  async function submit(event: SubmitEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (pending) return;
-    const field = event.currentTarget.elements.namedItem("username") as HTMLInputElement;
-    const username = field.value.trim();
-    if (!username) return field.focus();
-    setPending(true);
-    setState(undefined);
-    try {
-      const { response, error } = await client.POST("/api/password/forgot", {
-        ...privateRequest,
-        signal: AbortSignal.timeout(15000),
-        body: { instance_id: instanceId, username },
-      });
-      if (response.status === 204) setState("asked");
-      else if (error?.error === "email_off") setState("off");
-      else {
-        setState(error?.error ?? "unknown");
-        if (error?.error === "invalid_username") field.select();
-      }
-    } catch {
-      setState("unknown");
-    } finally {
-      setPending(false);
-    }
-  }
-  const others = (
-    <ul className="flex list-disc flex-col gap-1.5 pl-4 text-pretty text-text-2">
-      <li>An administrator of this instance can make a link for you to set a new password.</li>
-      <li>
-        If you are the administrator, run{" "}
-        <code className="font-mono text-xs">just recover-admin</code> on the computer that runs
-        Snowblocks.
-      </li>
-    </ul>
-  );
-  if (state === "asked")
-    return (
-      <Page
-        key="asked"
-        title="Check your email"
-        text={`If this account has a confirmed email address, a link is on its way there. It works once, for an hour. You can ask for another in five minutes.`}
-        choices={choices}
-      >
-        <section className="surface-card flex flex-col gap-2 rounded-xl p-4">
-          <h2 className="font-medium">No email?</h2>
-          {others}
-        </section>
-        <Button variant="outline" className="max-sm:h-11" onClick={() => setState(undefined)}>
-          Try another username
-        </Button>
-      </Page>
-    );
-  if (state === "off")
-    return (
-      <Page
-        key="off"
-        title="Ask for a link"
-        text={`The Snowblocks at ${instanceHost} doesn’t send email.`}
-        choices={choices}
-      >
-        <section aria-label="Ways to a new password" className="surface-card rounded-xl p-4">
-          {others}
-        </section>
-      </Page>
-    );
+/** Says the same to everyone, so it tells nobody whether an account exists. */
+function Ask() {
   return (
     <Page
       key="ask"
       title="Forgot your password?"
-      text="Enter your username. We send a link to the email address you confirmed."
+      text="Ask the instance administrator for a link to set a new one."
       choices={choices}
     >
-      <form
-        method="post"
-        noValidate
-        onSubmit={(event) => void submit(event)}
-        className="surface-card flex flex-col gap-4 rounded-xl p-4"
-      >
-        <Field
-          label="Username"
-          name="username"
-          ref={focusField}
-          autoComplete="username"
-          readOnly={pending}
-          error={
-            state === "invalid_username" &&
-            "Enter your username, not an email address. It has only letters, digits, dots, hyphens and underscores."
-          }
-        />
-        {state && state !== "invalid_username" && (
-          <p role="alert" className="text-pretty text-destructive">
-            {heldUp[state] ?? "Could not send your request. Try again."}
-          </p>
-        )}
-        <Button type="submit" className="max-sm:h-11" disabled={pending} focusableWhenDisabled>
-          {pending ? "Sending…" : "Send link"}
-        </Button>
-      </form>
+      <p className="surface-card rounded-xl p-4 text-pretty text-text-2">
+        If you are the administrator, run{" "}
+        <code className="font-mono text-xs">just recover-admin</code> on the computer that runs
+        Snowblocks.
+      </p>
     </Page>
   );
 }

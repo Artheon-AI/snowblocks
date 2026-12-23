@@ -3,6 +3,10 @@
 //!
 //! Nothing here counts by network address. Behind a proxy everyone has the same one, and a
 //! header that says otherwise can say anything.
+use std::time::Duration;
+
+use tokio::time::sleep;
+
 use crate::{
     accounts::digest,
     instance::{Database, Instance},
@@ -50,6 +54,9 @@ const GUESSES: Limit = Limit {
     per_minute: 30,
     per_day: None,
 };
+
+/// How often attempts and links that nobody needs any more are looked for.
+const TIDY: Duration = Duration::from_hours(1);
 
 pub(crate) struct Attempt {
     id: String,
@@ -122,5 +129,21 @@ pub(crate) async fn guessed(instance: &Instance, unknown: Failure) -> Failure {
     match reserve(instance, GUESSES, "").await {
         Ok(_) => unknown,
         Err(limited) => limited,
+    }
+}
+
+/// Forget what no limit counts and no link opens any more, until the server stops.
+pub(crate) async fn tidy(database: &Database) {
+    loop {
+        if let Some(instance) = database.acquire().await {
+            let _ = instance
+                .db()
+                .execute("SELECT forget_old_attempts()", &[])
+                .await;
+        }
+        tokio::select! {
+            () = sleep(TIDY) => {}
+            () = database.live.stopped() => return,
+        }
     }
 }

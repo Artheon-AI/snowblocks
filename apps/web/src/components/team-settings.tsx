@@ -30,8 +30,6 @@ export type TeamProps = {
   client: SnowblocksApiClient;
   actor: components["schemas"]["AccountContext"];
   workspace: components["schemas"]["Workspace"];
-  /** Whether this person looks after the instance itself, not only this workspace. */
-  operates: boolean;
   /** The session ended. */
   signedOut: () => void;
   /** This person's own access may have changed. */
@@ -80,7 +78,7 @@ export function TeamSettings(props: TeamProps) {
 
 /** The members of a workspace. Whoever shows them twice reads them once. */
 export function useTeam(
-  { client, actor, workspace, signedOut, recheck }: Omit<TeamProps, "operates">,
+  { client, actor, workspace, signedOut, recheck }: TeamProps,
   enabled = true,
 ) {
   const whileShown = useWhileShown();

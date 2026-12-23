@@ -29,12 +29,7 @@ function useProgress(people: TeamProps, list: WorkspaceBlocks, all: boolean) {
   const team = useTeam(people, all || !!apps?.length);
   const others = team.data && team.data.length - 1;
   const invitations = useInvitations(people, others === 0);
-  const sends = invitations.data?.email === "on";
-  const open = invitations.data?.invitations.filter(({ state }) => state === "pending");
-  // Nobody can be waiting for an email that was not sent.
-  const waiting = open?.filter(
-    ({ email }) => !email || (email.state !== "failed" && (email.state !== "queued" || sends)),
-  ).length;
+  const waiting = invitations.data?.invitations.filter(({ state }) => state === "pending").length;
 
   const app: Step = !apps
     ? { done: undefined, text: "Could not load the apps.", failed: list.failed }
@@ -68,9 +63,7 @@ function useProgress(people: TeamProps, list: WorkspaceBlocks, all: boolean) {
           }
         : {
             done: false,
-            text: open?.length
-              ? "The email to them wasn’t sent. Open the invitation to send it again."
-              : "Choose what they can do here, and send them a link.",
+            text: "Choose what they can do here, and send them a link.",
           };
   return {
     app,

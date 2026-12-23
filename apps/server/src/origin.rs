@@ -44,10 +44,6 @@ impl PublicOrigin {
         Ok(Self(raw.to_owned()))
     }
 
-    pub(crate) fn as_str(&self) -> &str {
-        &self.0
-    }
-
     fn authority(&self) -> &str {
         self.0.trim_start_matches("https://")
     }

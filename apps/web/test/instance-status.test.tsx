@@ -225,8 +225,7 @@ describe("Workspace links", () => {
         if (path === "/api/readiness")
           return jsonResponse({ status: "signed_in", instance_id, account_id, username: "alex" });
         if (path === "/api/sessions") return jsonResponse([]);
-        if (path === "/api/account")
-          return jsonResponse({ email_confirmed: false, sending: "off", events: [] });
+        if (path === "/api/account") return jsonResponse({ events: [] });
         requests.push({ path, body: await request.json() });
         if (path === "/api/workspaces")
           return jsonResponse({ can_create: false, workspaces: [listed] });

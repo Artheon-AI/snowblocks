@@ -28,19 +28,6 @@ import { browserLive, checkLive } from "./live.mts";
 import { browserPending } from "./pending.mts";
 import { browserReconnect, browserRestarts, browserRestore, checkHistories } from "./recovery.mts";
 import {
-  browserMail,
-  browserMailTrouble,
-  checkMail,
-  checkMailCrashes,
-  checkMailDeletion,
-  checkMailHandovers,
-  checkMailRaces,
-  checkMailRefusals,
-  checkMailRestore,
-  checkMailSetup,
-  checkMailStalls,
-} from "./mail.mts";
-import {
   browserDeparture,
   browserTransfer,
   checkInterruptedOwnership,
@@ -53,14 +40,8 @@ import {
   browserPasswords,
   browserReset,
 } from "./passwords-browser.mts";
-import { checkAttempts, checkFlood, checkResetRequests } from "./password-limits.mts";
-import {
-  checkInterruptedPasswords,
-  checkPasswordEmails,
-  checkPasswordMailTrouble,
-  checkPasswords,
-  upgradePasswords,
-} from "./passwords.mts";
+import { checkAttempts, checkFlood, checkTidying } from "./password-limits.mts";
+import { checkInterruptedPasswords, checkPasswords, upgradePasswords } from "./passwords.mts";
 import { checkRename } from "./rename.mts";
 import {
   browserKilled,
@@ -70,7 +51,7 @@ import {
   browserReopenRestored,
   browserStores,
 } from "./reopen.mts";
-import { browserFirstEmail, browserFounder, browserTeammate } from "./start.mts";
+import { browserFounder, browserTeammate } from "./start.mts";
 import { desktopStation, phoneStation } from "./station.mts";
 import { browserTeam, checkTeam, upgradeTeam } from "./team.mts";
 import {
@@ -1827,6 +1808,36 @@ async function recovery(a: Postgres, b: Postgres, browser?: Browser) {
   }
 }
 
+/** A server that is still waiting for its database stops when it is told to. */
+async function stopsWhileStarting(database: Postgres) {
+  const [pid] = readFileSync(path.join(database.socket, "data/postmaster.pid"), "utf8").split("\n");
+  const port = await freePort();
+  // It lets everyone connect and answers nobody.
+  process.kill(Number(pid), "SIGSTOP");
+  const child = spawn(binary, [], {
+    env: {
+      ...{ PATH: process.env.PATH, SNOWBLOCKS_DATABASE_SOCKET: database.socket },
+      ...{ SNOWBLOCKS_HOST: "127.0.0.1", SNOWBLOCKS_PORT: String(port) },
+    },
+    stdio: "ignore",
+  });
+  servers.add(child);
+  try {
+    let status = "";
+    for (let i = 0; status !== "starting" && i < 100; i++) {
+      await delay(50);
+      const answer = await fetch(`http://127.0.0.1:${port}/api/readiness`).catch(() => undefined);
+      status = answer ? ((await answer.json()) as { status: string }).status : "";
+    }
+    assert.equal(status, "starting");
+    const started = performance.now();
+    await stop(child);
+    assert(performance.now() - started < 3000, "It waited for the database before it stopped");
+  } finally {
+    process.kill(Number(pid), "SIGCONT");
+  }
+}
+
 /** Starts the browser this run is about the first time a journey asks for it. */
 type Open = () => Promise<Browser>;
 type Journey = (a: Postgres, b: Postgres, open: Open) => Promise<void>;
@@ -1859,11 +1870,8 @@ const browserJourneys: Record<string, Journey> = {
   "reset-browser": async (a, _, open) => browserReset(a, await open()),
   "held-up-browser": async (a, _, open) => browserHeldUp(a, await open()),
   "helper-browser": async (a, _, open) => browserHelper(a, await open()),
-  "mail-browser": async (a, _, open) => browserMail(a, await open()),
-  "mail-trouble-browser": async (a, _, open) => browserMailTrouble(a, await open()),
   "founder-browser": async (a, _, open) => browserFounder(a, await open()),
   "teammate-browser": async (a, _, open) => browserTeammate(a, await open()),
-  "first-email-browser": async (a, _, open) => browserFirstEmail(a, await open()),
   "reopen-killed": (a) => browserKilled(a),
   "reopen-combined": (a) => browserKilledAndRestored(a),
   "block-recovery-browser": async (a, _, open) => browserBlockRecovery(a, await open()),
@@ -1902,8 +1910,6 @@ webkitJourneys["converge-browser"] = async (a, b, open) => {
   await browserConverge([a, b], await open(), false);
 };
 const journeys: Record<string, Journey> = {
-  // Waits for as long as the server does.
-  "mail-stalls": (a, b) => checkMailStalls(a, b),
   ...(mode === "browser" ? browserJourneys : {}),
   ...(mode === "webkit" ? webkitJourneys : {}),
   "sign-in": async (a, b) => {
@@ -1918,6 +1924,7 @@ const journeys: Record<string, Journey> = {
     await other.stop();
   },
   recovery: async (a, b, open) => recovery(a, b, mode === "browser" ? await open() : undefined),
+  "stops-while-starting": (a) => stopsWhileStarting(a),
   memberships: async (a, b) => {
     b.start();
     await migrateAccount(a);
@@ -1945,21 +1952,8 @@ const journeys: Record<string, Journey> = {
   "passwords-interrupted": (a) => checkInterruptedPasswords(a),
   "password-flood": (a) => checkFlood(a),
   "password-attempts": (a) => checkAttempts(a),
-  "password-requests": (a) => checkResetRequests(a),
-  "password-emails": (a) => checkPasswordEmails(a),
-  "password-mail-trouble": (a) => checkPasswordMailTrouble(a),
+  "password-tidying": (a) => checkTidying(a),
   "passwords-upgrade": (a, b) => upgradePasswords(a, b),
-  mail: (a) => checkMail(a),
-  "mail-refusals": (a) => checkMailRefusals(a),
-  "mail-crashes": (a) => checkMailCrashes(a),
-  "mail-handovers": (a) => checkMailHandovers(a),
-  "mail-deletion": (a) => checkMailDeletion(a),
-  "mail-races": (a) => checkMailRaces(a),
-  "mail-setup": async (a) => {
-    await checkMailSetup(a);
-    a.reset();
-    await checkMailRestore(a);
-  },
   blocks: (a) => checkBlocks(a),
   "block-edits": (a) => checkBlockEdits(a),
   live: (a) => checkLive(a),
@@ -2054,8 +2048,7 @@ async function runAll() {
     }
   }
   // macOS allows 32 PostgreSQL servers at once by default. A journey uses one or two.
-  // The first one, which mostly waits, has a lane of its own.
-  const lanes = small ? 2 : 1 + Math.min(6, Math.floor(availableParallelism() / 2.5));
+  const lanes = small ? 2 : Math.min(6, Math.floor(availableParallelism() / 2.5));
   await Promise.all(Array.from({ length: lanes }, next));
   waiting.push(...last);
   await next();
@@ -2066,6 +2059,6 @@ if (only) await runJourney(only);
 else {
   await runAll();
   console.log(
-    `Instance checks passed (${{ api: "API", browser: "API and Chromium, with finding blocks again", webkit: "API and WebKit" }[mode]}). Isolation, migration recovery, private setup, concurrent claims, sign-in, isolated revocation, administrator recovery, expiry, attempt limits, workspace retries, membership isolation, team roles and removal, transferred ownership, departures and deletions, one-use invitations, their emails through refusals, crashes and races, retry-safe blocks in commit order, conflicting edits and removals, live changes, pending edits, restored histories, reopening from what a device kept, and cleanup verified.`,
+    `Instance checks passed (${{ api: "API", browser: "API and Chromium, with finding blocks again", webkit: "API and WebKit" }[mode]}). Isolation, migration recovery, private setup, concurrent claims, sign-in, isolated revocation, administrator recovery, expiry, attempt limits, workspace retries, membership isolation, team roles and removal, transferred ownership, departures and deletions, one-use invitations, links for a new password, retry-safe blocks in commit order, conflicting edits and removals, live changes, pending edits, restored histories, reopening from what a device kept, and cleanup verified.`,
   );
 }

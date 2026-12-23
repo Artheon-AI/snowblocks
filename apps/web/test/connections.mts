@@ -453,8 +453,7 @@ export async function checkConnections<Run extends Host>(databases: Postgres[], 
     // Signing out of one leaves the other, and the connection stays.
     await page.keyboard.press("Control+,");
     // The app says how the account is, and never asks for a password.
-    await page.getByText("Change them in your browser, under Settings and You.").waitFor();
-    await page.getByText("Without a confirmed address, you need an administrator").waitFor();
+    await page.getByText("Change it in your browser, under Settings and You.").waitFor();
     await button("Open in browser").waitFor();
     assert.equal(await page.locator("input[type=password]").count(), 0);
     await capture(page, "several-account");

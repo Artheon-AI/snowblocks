@@ -4,21 +4,8 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { invitee, inviter } from "./invitations.mts";
-import {
-  arriving,
-  asking,
-  draw,
-  forgive,
-  fresh,
-  holds,
-  later,
-  mailing,
-  refused,
-  secretIn,
-  settled,
-  what,
-} from "./passwords.mts";
-import { launch, post, sessionCookie, workspacePassword } from "./support.mts";
+import { asking, draw, forgive, fresh, holds, refused, what } from "./passwords.mts";
+import { launch, sessionCookie, workspacePassword } from "./support.mts";
 import { expect, seedTeam, signIn, waitForLock } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
@@ -153,7 +140,7 @@ export async function checkAttempts(database: Postgres) {
   forgive(database);
 
   // Nothing pushes out what someone else did: not the person who got in with a link, not the
-  // administrator who goes on making links, and not a stranger who asks for email.
+  // administrator who goes on making links.
   const link = draw();
   await expect(await ask.makeLink(alex, account_id, link), 200);
   await expect(await ask.reset(link), 204);
@@ -168,8 +155,8 @@ export async function checkAttempts(database: Postgres) {
     await expect(await ask.cancelLink(alex, account_id), 204);
   }
   database.sql(`INSERT INTO account_events (account_id, what, at)
-    SELECT id, 'link_sent', now() - n * interval '1 day' FROM accounts, generate_series(1, 20) n
-    WHERE username = 'cam'`);
+    SELECT id, 'password_recovered', now() - n * interval '1 day'
+    FROM accounts, generate_series(1, 20) n WHERE username = 'cam'`);
   const { events } = await ask.details(there);
   const seen = events.map(({ what, by, times }) => [what, by, times].join());
   for (const one of ["password_reset,alex,1", "link_made,alex,1", "link_made,alex,5"])
@@ -209,163 +196,45 @@ export async function checkAttempts(database: Postgres) {
   const replaced = draw();
   await expect(await owner.replace(invitation, replaced), 200);
   await expect(await join(replaced, "erin"), 200);
-
-  // Without email that is what everyone hears, whatever they enter.
-  for (const name of ["cam", "cam@example.com"])
-    await expect(await ask.forgot(name), 409, refused("email_off"));
   await running.stop();
 }
 
-/** Asking for a link says nothing about a name, is not forgotten and ends nothing too early. */
-export async function checkResetRequests(database: Postgres) {
-  const place = await mailing(database, "password-requests");
-  const { mailbox, ask, url, confirmed } = place;
-  const { taken } = mailbox;
-  const [cam, bea] = [await ask.enter("cam"), await ask.enter("bea")];
-  const home = "cam@example.com";
-  const fast = async (why: string) => {
-    for (let i = 0; i < 20; i++) {
-      const { result, ms } = await timed(fetch(url + "/api/readiness"));
-      assert(result.ok && ms < 700, `${why}: ${String(result.status)} after ${String(ms)} ms`);
-    }
-  };
-
-  // A code belongs to the instance that it was asked at.
-  await expect(await ask.setEmail(cam, home), 204);
-  const { code } = await arriving(mailbox, 0, home);
-  await settled(database);
-  const elsewhere = { ...cam, actor: { ...cam.actor, instance_id: crypto.randomUUID() } };
-  await expect(await ask.confirm(elsewhere, code), 401, refused("unauthorized"));
-  await expect(await ask.confirm(cam, code), 204);
-  await confirmed(bea, "bea@example.com");
-
-  // Looking up cam takes long here. Whoever asks, and the rest of the instance, do not
-  // notice. Asked at the same time and killed at once, bea's request is there afterwards.
-  let count = taken.length;
-  database.sql(holds("INSERT ON password_resets", 2));
-  const [asked] = await Promise.all([
-    timed(Promise.all(Array.from({ length: 30 }, () => ask.forgot("cam")))),
-    delay(300).then(() => fast("While cam is looked up")),
-  ]);
-  assert(asked.result.every((r) => r.status === 204));
-  await mailbox.until(() => taken.length > count, "cam's link");
-  release(database);
-  await settled(database);
-  assert.equal(taken.length, count + 1);
-  later(database);
-  count = taken.length;
-  database.sql(holds("INSERT ON password_resets", 1));
-  const [, last] = await Promise.all([
-    Promise.all(Array.from({ length: 20 }, () => ask.forgot("cam").catch(() => undefined))),
-    ask.forgot("bea").then((response) => {
-      place.server().kill();
-      return response;
-    }),
-  ]);
-  await expect(last, 204);
-  await delay(1500);
-  release(database);
-  await place.restart();
-  const wanted = () => taken.slice(count).some(({ to }) => to[0] === "bea@example.com");
-  await mailbox.until(wanted, "a request that was saved before the server died");
-  await settled(database);
-
-  // No more wait than there is room for, and what is old is left alone.
-  later(database);
-  database.sql(`CREATE FUNCTION hold() RETURNS trigger LANGUAGE plpgsql AS $$
-    BEGIN PERFORM pg_sleep(3); RETURN OLD; END $$;
-    CREATE TRIGGER hold BEFORE DELETE ON reset_requests FOR EACH ROW EXECUTE FUNCTION hold();
-    INSERT INTO reset_requests (subject) SELECT sha256(n::text::bytea)
-    FROM generate_series(1, 1000) n`);
-  await expect(await ask.forgot("cam"), 429, refused("busy"));
-  release(database);
-  await mailbox.until(
-    () => database.sql("SELECT count(*) FROM reset_requests") === "0",
-    "an empty queue",
-    30,
-  );
-  count = taken.length;
-  database.sql(`INSERT INTO reset_requests (subject, at)
-    VALUES (sha256('cam'), now() - interval '2 hours'); NOTIFY snowblocks, 'forgot'`);
-  await delay(2500);
-  assert.equal(taken.length, count, "An old request was answered");
-  database.sql("SELECT forget_recipients()");
-  assert.equal(database.sql("SELECT count(*) FROM reset_requests"), "0");
-  // Someone who enters their address hears what to enter.
-  await expect(await ask.forgot(home), 422, refused("invalid_username"));
-
-  // A link works until a newer one was sent, and not only asked for.
-  const link = async () => {
-    later(database);
-    const before = taken.length;
-    await expect(await ask.forgot("cam"), 204);
-    const secret = secretIn((await arriving(mailbox, before, home)).link);
-    await settled(database);
-    return secret;
-  };
-  const state = () =>
-    database.sql("SELECT state FROM invitation_emails ORDER BY turn DESC LIMIT 1");
-  const first = await link();
-  later(database);
-  mailbox.plan("rcpt", "550 5.1.1 No such user");
-  await expect(await ask.forgot("cam"), 204);
-  await mailbox.until(() => state() === "failed", "a link that cannot be sent");
-  await expect(await ask.look(first), 200);
-  // Nor does one end it that has to wait, or that was refused after it was handed over.
-  later(database);
-  mailbox.plan("content", "451 4.3.0 Later");
-  const given = mailbox.given.length;
-  await expect(await ask.forgot("cam"), 204);
-  await mailbox.until(() => mailbox.given.length > given && state() === "queued", "a refusal");
-  await expect(await ask.look(first), 200);
-  // The next one is sent instead of the one that waits, and then ends the first.
-  const second = await link();
-  await expect(await ask.look(first), 410, refused("reset_replaced"));
-  await expect(await ask.reset(first), 410, refused("reset_replaced"));
-  count = taken.length;
-  database.sql(`UPDATE invitation_emails SET due_at = now() WHERE state = 'queued';
-    NOTIFY snowblocks, 'email'`);
-  await delay(500);
-  assert.equal(taken.length, count, "A link left after a newer one");
-  // Nobody knows whether this one arrived, so it counts.
-  later(database);
-  mailbox.plan("content", "vanish");
-  await expect(await ask.forgot("cam"), 204);
-  await mailbox.until(() => state() === "unknown", "a message without an answer");
-  await expect(await ask.look(second), 410, refused("reset_replaced"));
-
-  // A code that could not be sent does not keep the next one from leaving.
-  mailbox.plan("rcpt", "550 5.1.1 No such user");
-  await expect(await ask.setEmail(cam, "new@example.com"), 204);
-  await mailbox.until(() => state() === "failed", "a code that cannot be sent");
-  count = taken.length;
-  await expect(await ask.setEmail(cam, "new@example.com"), 204);
-  await arriving(mailbox, count, "new@example.com");
-  await settled(database);
-
-  // Tidying up after a day off, while the same person asks for another code.
-  forgive(database);
-  database.sql(`DELETE FROM invitation_emails WHERE code_id IS DISTINCT FROM
-      (SELECT id FROM address_codes);
-    UPDATE address_codes SET expires_at = now() - interval '1 day';
-    UPDATE invitation_emails SET created_at = now() - interval '2 days';
+/** The server forgets what is old by itself, and nobody has to wait for that. */
+export async function checkTidying(database: Postgres) {
+  const { running, instance_id } = await seedTeam(database, "password-tidying");
+  const ask = asking(running.url, instance_id);
+  const [alex, cam, bea] = [
+    await ask.enter("alex"),
+    await ask.enter("cam"),
+    await ask.enter("bea"),
+  ];
+  const [old, recent] = [draw(), draw()];
+  await expect(await ask.makeLink(alex, cam.actor.account_id, old), 200);
+  await expect(await ask.makeLink(alex, bea.actor.account_id, recent), 200);
+  await expect(await ask.change(cam, "a wrong guess, again", fresh), 422);
+  database.sql(`UPDATE password_resets SET expires_at = now() - interval '31 days'
+      WHERE account_id = '${cam.actor.account_id}';
+    UPDATE attempts SET forget_at = now() - interval '1 minute';
     CREATE FUNCTION hold() RETURNS trigger LANGUAGE plpgsql AS $$
-      BEGIN IF current_query() LIKE '%forget_recipients%' THEN PERFORM pg_sleep(1); END IF;
+      BEGIN IF current_query() LIKE '%forget_old_attempts%' THEN PERFORM pg_sleep(1); END IF;
       RETURN NULL; END $$;
-    CREATE TRIGGER hold AFTER UPDATE OR DELETE ON invitation_emails
+    CREATE TRIGGER hold AFTER DELETE ON password_resets
       FOR EACH ROW EXECUTE FUNCTION hold()`);
-  // Every server tidies up when it starts.
+  // Every server tidies up when it starts. Meanwhile an administrator makes a link for the
+  // same person.
   const other = await launch(database);
   await waitForLock(database, 1, "Timeout");
-  const next = ask.setEmail(cam, "newer@example.com");
-  await expect(await next, 204);
+  await expect(await ask.makeLink(alex, cam.actor.account_id, draw()), 200);
+  const left = () =>
+    database.sql(`SELECT (SELECT count(*) FROM attempts WHERE forget_at < now()),
+      (SELECT count(*) FROM password_resets WHERE expires_at < now())`);
+  for (let i = 0; left() !== "0|0" && i < 100; i++) await delay(50);
+  assert.equal(left(), "0|0");
   release(database);
   await other.stop();
+  await expect(await ask.look(old), 404, refused("reset_unknown"));
+  await expect(await ask.look(recent), 200);
   const log = readFileSync(path.join(database.socket, "data/server.log"), "utf8");
   assert(!log.includes("deadlock"), "Tidying up and a change waited for each other");
-  assert.equal(
-    (await post(url, "password/forgot", { instance_id: draw(), username: "cam" })).status,
-    400,
-  );
-  await place.finish([workspacePassword]);
+  await running.stop();
 }

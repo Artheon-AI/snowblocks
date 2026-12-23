@@ -5,12 +5,10 @@ import type { Browser, Page } from "playwright";
 
 import { add, crm } from "./blocks.mts";
 import { drawSecret, inviter, receive, visitors } from "./invitations.mts";
-import { startMailServer } from "./mail-server.mts";
-import { mailSettings } from "./mail.mts";
 import { holder } from "./ownership.mts";
 import { capture } from "./station.mts";
 import { freePort, issueCode, launch, webOrigin, workspacePassword } from "./support.mts";
-import { expect, fits, signIn, touchable } from "./team.mts";
+import { expect, signIn } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
 type Visitor = Awaited<ReturnType<ReturnType<typeof receive>["open"]>>;
@@ -341,68 +339,4 @@ export async function browserTeammate(database: Postgres, browser: Browser) {
   // The workspace has people and an app. There is nothing to get started with.
   assert.equal(await dev.button("Get started").count(), 0);
   await running.stop();
-}
-
-/** An instance that sends email. An invitation that was not sent waits for nobody. */
-export async function browserFirstEmail(database: Postgres, browser: Browser) {
-  const post = await startMailServer();
-  const { SNOWBLOCKS_PUBLIC_ORIGIN: _, ...hosting } = mailSettings(database, post);
-  const place = await visitors(database, browser, "first-email", hosting);
-  const { running, origin, open } = place;
-  const alex = await open(430, 800);
-  await alex.page.goto(origin + "/create");
-  await alex.titled("Sign in to create a workspace");
-  await alex.signIn("alex");
-  await alex.page.getByLabel("Workspace name").fill("Harbour");
-  await alex.button("Create workspace").tap();
-  await alex.titled("Get started");
-  const invite = step(alex, "Invite a teammate");
-  await invite.is("to do");
-  // The other step is still here after the first one, and the keyboard with it.
-  const app = step(alex, "Add an app");
-  await app.button("Add an app").press("Enter");
-  await alex.page.getByLabel("Name", { exact: true }).fill("CRM");
-  await alex.page.getByLabel("Web address").fill(crm.destination);
-  await alex.page.keyboard.press("Enter");
-  await app.is("done");
-  await focused(alex.page, app.button("Add another"));
-  post.plan("rcpt", "550 5.1.1 No such user");
-  await invite.button("Invite a teammate").tap();
-  const form = alex.page.getByRole("dialog", { name: "Invite a teammate" });
-  const email = form.getByLabel("Email address");
-  await email.tap();
-  await alex.page.setViewportSize({ width: 430, height: 420 });
-  await email.fill("erni@example.com");
-  await touchable(alex.page, "dialog");
-  await fits(alex.page);
-  await capture(alex.page, "start-email-keyboard-430");
-  // With the keyboard open the button is further down, and nothing lies over it.
-  const send = form.getByRole("button", { name: "Send email" });
-  await send.scrollIntoViewIfNeeded();
-  await send.tap({ trial: true });
-  await send.tap();
-  await alex.page.setViewportSize({ width: 430, height: 800 });
-  await form.getByText("Not sent. The mail server refused this address.").first().waitFor();
-  await form.getByRole("button", { name: "Done" }).tap();
-  await form.getByRole("button", { name: "Close" }).tap();
-  await form.waitFor({ state: "hidden" });
-  await invite.is("to do");
-  await invite.says(/The email to them wasn’t sent/);
-  await alex.look("start-unsent-430");
-  await invite.button("Invite a teammate").tap();
-  await form.getByRole("button", { name: /^Change address/ }).tap();
-  const question = alex.page.getByRole("alertdialog");
-  await question.getByLabel("Email address").fill("erin@example.com");
-  await question.getByRole("button", { name: "Send email" }).tap();
-  await form
-    .getByText(/^Accepted by the mail server/)
-    .first()
-    .waitFor();
-  await form.getByRole("button", { name: "Close" }).tap();
-  await form.waitFor({ state: "hidden" });
-  await invite.is("done");
-  await alex.look("start-sent-430");
-  await alex.context.close();
-  await running.stop();
-  await post.close();
 }

@@ -66,153 +66,6 @@
         }
       }
     },
-    "/api/account/email": {
-      "post": {
-        "tags": [
-          "accounts"
-        ],
-        "operationId": "setEmail",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SetEmail"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "A code is on its way, or the address was removed."
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Failure"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Failure"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "This instance sends no email, or was asked to too often.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Failure"
-                }
-              }
-            }
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Failure"
-                }
-              }
-            }
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Failure"
-                }
-              }
-            }
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Failure"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/account/email/confirm": {
-      "post": {
-        "tags": [
-          "accounts"
-        ],
-        "operationId": "confirmEmail",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ConfirmEmail"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "The address belongs to the account."
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Failure"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Failure"
-                }
-              }
-            }
-          },
-          "410": {
-            "description": "There is no code to type any more.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Failure"
-                }
-              }
-            }
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Failure"
-                }
-              }
-            }
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Failure"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/account/password": {
       "post": {
         "tags": [
@@ -1017,86 +870,6 @@
           },
           "410": {
             "description": "The invitation was used, revoked, replaced or has expired.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Failure"
-                }
-              }
-            }
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Failure"
-                }
-              }
-            }
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Failure"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/password/forgot": {
-      "post": {
-        "tags": [
-          "accounts"
-        ],
-        "operationId": "forgotPassword",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ForgotPassword"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "Heard. Says nothing about whether there is such an account."
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Failure"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Not available to a native client.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Failure"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "This instance sends no email.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Failure"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "No username looks like this.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2336,7 +2109,7 @@
             }
           },
           "409": {
-            "description": "The operation ID or the secret already stands for something else, or too many invitations are open. Also if email was asked for and is off, or the workspace asked for too many today.",
+            "description": "The operation ID or the secret already stands for something else, or too many invitations are open.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2422,93 +2195,7 @@
             }
           },
           "409": {
-            "description": "The invitation already ended, the operation ID or the secret stands for something else, too many invitations are open, email was asked for and is off, or the workspace asked for too many today. Read the list again.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Failure"
-                }
-              }
-            }
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Failure"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/workspaces/{workspace_id}/invitations/resend": {
-      "post": {
-        "tags": [
-          "invitations"
-        ],
-        "operationId": "resendInvitation",
-        "parameters": [
-          {
-            "name": "workspace_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ResendInvitation"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "The invitation, whose email is waiting to be sent again. Repeating the operation sends nothing more.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Invitation"
-                }
-              }
-            }
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Failure"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Failure"
-                }
-              }
-            }
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Failure"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "The email did not fail or is not the last one, the invitation ended, email is off, or the workspace asked for too many today. Read the list again.",
+            "description": "The invitation already ended, the operation ID or the secret stands for something else, or too many invitations are open. Read the list again.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3196,19 +2883,15 @@
       },
       "Account": {
         "type": "object",
-        "description": "An account as an instance administrator sees it. They learn whether a link can go to an\naddress, and not the address.",
+        "description": "An account as an instance administrator sees it.",
         "required": [
           "account_id",
           "username",
-          "instance_admin",
-          "email_confirmed"
+          "instance_admin"
         ],
         "properties": {
           "account_id": {
             "type": "string"
-          },
-          "email_confirmed": {
-            "type": "boolean"
           },
           "instance_admin": {
             "type": "boolean"
@@ -3251,41 +2934,15 @@
       "AccountDetails": {
         "type": "object",
         "required": [
-          "email_confirmed",
-          "sending",
           "events"
         ],
         "properties": {
-          "email": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "email_confirmed": {
-            "type": "boolean",
-            "description": "Whether its owner proved that it is theirs. Links go nowhere else."
-          },
           "events": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/AccountEvent"
             },
             "description": "All of the last 30 days and at least the last ten, newest first. What the same person\ndid several times on one day is one of them, so nobody can push out anything."
-          },
-          "sending": {
-            "$ref": "#/components/schemas/EmailSetup",
-            "description": "Whether this instance sends email."
-          },
-          "waiting": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/WaitingAddress"
-              },
-              {
-                "type": "null"
-              }
-            ]
           }
         }
       },
@@ -3905,23 +3562,6 @@
           }
         }
       },
-      "ConfirmEmail": {
-        "type": "object",
-        "required": [
-          "actor",
-          "code"
-        ],
-        "properties": {
-          "actor": {
-            "$ref": "#/components/schemas/AccountContext"
-          },
-          "code": {
-            "type": "string",
-            "description": "The eight digits."
-          }
-        },
-        "additionalProperties": false
-      },
       "CreateInvitation": {
         "type": "object",
         "required": [
@@ -3931,13 +3571,6 @@
           "role"
         ],
         "properties": {
-          "email": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Where the instance sends a link of its own, if it can send mail. It says nothing\nabout who may use the invitation, and is never compared with accounts."
-          },
           "operation_id": {
             "type": "string",
             "description": "Chosen by the client for this one invitation and repeated on every retry."
@@ -3996,13 +3629,6 @@
             }
           }
         }
-      },
-      "EarlierEmail": {
-        "type": "string",
-        "enum": [
-          "accepted",
-          "unknown"
-        ]
       },
       "EditBlock": {
         "type": "object",
@@ -4088,37 +3714,6 @@
           }
         ],
         "description": "The block as the change left it, the ID of the one it removed, or the reader's\nown layout. Of that they always get the newest, which may be from a later change. In\nan answer with several, only the last one has it and the others are null."
-      },
-      "EmailProblem": {
-        "type": "string",
-        "description": "Why an email was not sent, for managers.",
-        "enum": [
-          "unreachable",
-          "busy",
-          "address",
-          "refused",
-          "settings"
-        ]
-      },
-      "EmailSetup": {
-        "type": "string",
-        "description": "Whether invitations can be sent by email.",
-        "enum": [
-          "on",
-          "off",
-          "wrong"
-        ]
-      },
-      "EmailState": {
-        "type": "string",
-        "enum": [
-          "queued",
-          "sending",
-          "accepted",
-          "failed",
-          "unknown",
-          "dropped"
-        ]
       },
       "EndWorkspace": {
         "type": "object",
@@ -4497,77 +4092,7 @@
               "error": {
                 "type": "string",
                 "enum": [
-                  "invalid_email"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "required": [
-              "error"
-            ],
-            "properties": {
-              "error": {
-                "type": "string",
-                "enum": [
-                  "email_off"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "required": [
-              "error"
-            ],
-            "properties": {
-              "error": {
-                "type": "string",
-                "enum": [
-                  "email_limit"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "required": [
-              "error"
-            ],
-            "properties": {
-              "error": {
-                "type": "string",
-                "enum": [
                   "wrong_password"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "required": [
-              "error"
-            ],
-            "properties": {
-              "error": {
-                "type": "string",
-                "enum": [
-                  "invalid_code"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "required": [
-              "error"
-            ],
-            "properties": {
-              "error": {
-                "type": "string",
-                "enum": [
-                  "code_expired"
                 ]
               }
             }
@@ -4771,22 +4296,6 @@
         },
         "additionalProperties": false
       },
-      "ForgotPassword": {
-        "type": "object",
-        "required": [
-          "instance_id",
-          "username"
-        ],
-        "properties": {
-          "instance_id": {
-            "type": "string"
-          },
-          "username": {
-            "type": "string"
-          }
-        },
-        "additionalProperties": false
-      },
       "Glyph": {
         "type": "string",
         "description": "The picture on a block's tile. Without one it shows the name's first letter.",
@@ -4817,11 +4326,8 @@
           "password_changed",
           "password_reset",
           "password_recovered",
-          "link_sent",
           "link_made",
-          "link_cancelled",
-          "email_confirmed",
-          "email_removed"
+          "link_cancelled"
         ]
       },
       "HealthResponse": {
@@ -4865,17 +4371,6 @@
           "created_at": {
             "type": "string"
           },
-          "email": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/InvitationEmail",
-                "description": "The last email with it, if it was sent by email."
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "expires_at": {
             "type": "string"
           },
@@ -4894,57 +4389,6 @@
           },
           "state": {
             "$ref": "#/components/schemas/InvitationState"
-          }
-        }
-      },
-      "InvitationEmail": {
-        "type": "object",
-        "required": [
-          "email_id",
-          "state"
-        ],
-        "properties": {
-          "earlier": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/EarlierEmail",
-                "description": "What is known of the emails before this one that may have arrived. Their links work\nfor as long as the invitation does."
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "email_id": {
-            "type": "string"
-          },
-          "next_attempt": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "When it is tried again, if it failed before."
-          },
-          "problem": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/EmailProblem",
-                "description": "Why it failed, or why it is still waiting."
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "recipient": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Gone once the invitation ended."
-          },
-          "state": {
-            "$ref": "#/components/schemas/EmailState"
           }
         }
       },
@@ -5015,15 +4459,11 @@
         "type": "object",
         "required": [
           "join_address",
-          "email",
           "roles",
           "invitations",
           "replaced"
         ],
         "properties": {
-          "email": {
-            "$ref": "#/components/schemas/EmailSetup"
-          },
           "invitations": {
             "type": "array",
             "items": {
@@ -5551,16 +4991,9 @@
           "invitation_id"
         ],
         "properties": {
-          "email": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Where to send the new one, as in `CreateInvitation`."
-          },
           "invitation_id": {
             "type": "string",
-            "description": "Its links stop working. The new one has the same role and a new expiry."
+            "description": "Its link stops working. The new one has the same role and a new expiry."
           },
           "operation_id": {
             "type": "string"
@@ -5568,31 +5001,6 @@
           "secret": {
             "type": "string",
             "description": "The secret of the new link, as in `CreateInvitation`."
-          },
-          "workspace": {
-            "$ref": "#/components/schemas/WorkspaceContext"
-          }
-        },
-        "additionalProperties": false
-      },
-      "ResendInvitation": {
-        "type": "object",
-        "required": [
-          "workspace",
-          "operation_id",
-          "invitation_id",
-          "email_id"
-        ],
-        "properties": {
-          "email_id": {
-            "type": "string",
-            "description": "The email that failed or whose outcome is unknown. If there is another one by now,\nnothing is sent."
-          },
-          "invitation_id": {
-            "type": "string"
-          },
-          "operation_id": {
-            "type": "string"
           },
           "workspace": {
             "$ref": "#/components/schemas/WorkspaceContext"
@@ -5706,30 +5114,6 @@
           }
         }
       },
-      "SetEmail": {
-        "type": "object",
-        "required": [
-          "actor",
-          "password"
-        ],
-        "properties": {
-          "actor": {
-            "$ref": "#/components/schemas/AccountContext"
-          },
-          "email": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Where to send a code. Without one the account has no address any more."
-          },
-          "password": {
-            "type": "string",
-            "description": "The current password."
-          }
-        },
-        "additionalProperties": false
-      },
       "SignIn": {
         "type": "object",
         "required": [
@@ -5776,44 +5160,6 @@
           }
         },
         "additionalProperties": false
-      },
-      "WaitingAddress": {
-        "type": "object",
-        "description": "An address that waits for the code that was sent there.",
-        "required": [
-          "address",
-          "code_id",
-          "state"
-        ],
-        "properties": {
-          "address": {
-            "type": "string"
-          },
-          "code_id": {
-            "type": "string",
-            "description": "Tells one code from the next."
-          },
-          "next_attempt": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "When it is tried again, if it failed before and the code still works then."
-          },
-          "problem": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/EmailProblem"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "state": {
-            "$ref": "#/components/schemas/EmailState"
-          }
-        }
       },
       "Workspace": {
         "type": "object",

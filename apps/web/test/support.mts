@@ -62,17 +62,7 @@ export function issueCode(database: Postgres, name: string) {
 
 /** How an instance is set up. What a check leaves out is off, whatever this checkout has. */
 export type Hosting = Partial<Record<(typeof hostingKeys)[number], string>>;
-const hostingKeys = [
-  "SNOWBLOCKS_PUBLIC_ORIGIN",
-  "SNOWBLOCKS_WEB_DIR",
-  "SNOWBLOCKS_SMTP_HOST",
-  "SNOWBLOCKS_SMTP_PORT",
-  "SNOWBLOCKS_SMTP_TLS",
-  "SNOWBLOCKS_SMTP_USERNAME",
-  "SNOWBLOCKS_SMTP_PASSWORD_FILE",
-  "SNOWBLOCKS_SMTP_FROM",
-  "SNOWBLOCKS_SMTP_CA_FILE",
-] as const;
+const hostingKeys = ["SNOWBLOCKS_PUBLIC_ORIGIN", "SNOWBLOCKS_WEB_DIR"] as const;
 
 export const servers = new Set<ReturnType<typeof spawn>>();
 export async function launch(
@@ -87,7 +77,7 @@ export async function launch(
   const child = spawn(binary, [], {
     env: {
       ...process.env,
-      // Ignore how this checkout is hosted. No check may use its mail server.
+      // Ignore how this checkout is hosted.
       ...Object.fromEntries(hostingKeys.map((key) => [key, undefined])),
       ...hosting,
       SNOWBLOCKS_HOST: "127.0.0.1",

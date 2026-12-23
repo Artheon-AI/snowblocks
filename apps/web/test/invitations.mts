@@ -30,7 +30,6 @@ type Invitation = {
   state: string;
   accepted_by: string | null;
   manageable: boolean;
-  email: object | null;
 };
 type Invitations = { join_address: string; roles: string[]; invitations: Invitation[] };
 type Workspace = { workspace_id: string; membership_id: string; name: string; role: string };
@@ -121,7 +120,7 @@ export async function checkInvitations(database: Postgres) {
     {
       ...{ invitation_id: "", created_at: "", expires_at: "" },
       ...{ role: "editor", invited_by: "alex", state: "pending" },
-      ...{ accepted_by: null, manageable: true, email: null },
+      ...{ accepted_by: null, manageable: true },
     },
   );
   const lasts = Date.parse(first.invitation.expires_at) - Date.parse(first.invitation.created_at);

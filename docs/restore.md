@@ -6,16 +6,13 @@ A copied data directory only starts with the same major version of PostgreSQL th
 
 1. **Stop Snowblocks** before you replace anything, and never run it on the old database and the copy at the same time. Both would claim to be the same instance.
 2. **Replace the whole database**, every table together. See [Open the database while Snowblocks is stopped](#open-the-database-while-snowblocks-is-stopped). Blocks, layouts, positions and the changes behind them are only right with each other.
-3. **End every session and whatever else lets someone in** in the copy before you start Snowblocks. A copy brings back sessions that ended after it was made, a code for the first setup that someone may still have, and links to join or to set a new password that were used, replaced or cancelled since. It also brings back email addresses that people gave up, perhaps because someone else reads them now. So nobody can reset a password by email until they confirm their address again:
+3. **End every session and whatever else lets someone in** in the copy before you start Snowblocks. A copy brings back sessions that ended after it was made, a code for the first setup that someone may still have, and links to join or to set a new password that were used, replaced or cancelled since:
 
    ```sql
    DELETE FROM sessions;
    UPDATE installation SET setup_code_hash = NULL, setup_expires_at = NULL;
    UPDATE invitations SET ended = 'revoked', ended_at = now() WHERE ended IS NULL;
    UPDATE password_resets SET ended = 'cancelled', ended_at = now() WHERE ended IS NULL;
-   DELETE FROM address_codes;
-   DELETE FROM invitation_emails WHERE account_id IS NOT NULL;
-   UPDATE accounts SET email_confirmed_at = NULL;
    ```
 
    **Passwords go back too.** Each account has the password it had when the copy was made, and a newer one is not known any more. Nothing in the copy says who changed theirs since. If you still have the database you replaced, ask it with the time of the copy:
@@ -35,7 +32,6 @@ A copied data directory only starts with the same major version of PostgreSQL th
 
    The first line also removes the codes that desktop apps were about to exchange (`client_grants`). Everyone signs in again. Leave out a line if the copy comes from an earlier build and does not have that table or column yet. Without the line about `invitations`, whoever still has an old link could join once more until it expires. Invite again whoever has not joined yet. A link made after the copy is unknown to it and does not work either.
 
-   That line also stops emails. A copy can hold an invitation that was waiting to be sent when the copy was made and has left since. Once its invitation is revoked it is not sent, and the address is erased. If you start Snowblocks without it, it sends such an email again, with a link that works. The limit on emails in 24 hours also goes back to what the copy counted.
 4. **Start Snowblocks and check who has access.** The copy also brings back what these were when it was made:
    - passwords, including one that was replaced since because someone else knew it
    - memberships that were ended and roles that were lowered since. Whoever joined after the copy was made is gone, with the account they created to join

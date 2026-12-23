@@ -46,17 +46,8 @@ pub(crate) enum Failure {
     InvitationExpired,
     /// The workspace has as many open invitations as it can have.
     InvitationLimit,
-    InvalidEmail,
-    /// This instance cannot send mail now.
-    EmailOff,
-    /// The workspace asked for as many emails as it may in a day.
-    EmailLimit,
     /// Not the current password of the person who is signed in.
     WrongPassword,
-    /// Not the code that was sent.
-    InvalidCode,
-    /// There is no code to type any more. A new one has to be sent.
-    CodeExpired,
     /// No link of this instance to set a new password.
     ResetUnknown,
     ResetUsed,

@@ -2,7 +2,7 @@
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use super::db::{Database, Instance};
+use super::db::Database;
 use super::failure::Failure;
 use super::input::digest;
 
@@ -40,16 +40,6 @@ impl Role {
             (Self::Admin, Self::Editor | Self::Viewer) => &[Self::Editor, Self::Viewer],
             _ => &[],
         }
-    }
-
-    pub(crate) fn read(value: &str) -> Result<Self, Failure> {
-        Ok(match value {
-            "owner" => Self::Owner,
-            "admin" => Self::Admin,
-            "editor" => Self::Editor,
-            "viewer" => Self::Viewer,
-            _ => return Err(Failure::Unavailable),
-        })
     }
 
     pub(crate) const fn name(self) -> &'static str {
@@ -103,34 +93,6 @@ impl WorkspaceContext {
         .ok_or(Failure::Unauthorized)?;
         role.filter(|role| who(*role))
             .map(drop)
-            .ok_or(Failure::Forbidden)
-    }
-
-    /// Refuse anyone but the Owner and Admins. A write checks again under lock.
-    pub(crate) async fn manager(&self, instance: &Instance, token: &str) -> Result<(), Failure> {
-        match &*self.role(instance, token).await? {
-            "owner" | "admin" => Ok(()),
-            _ => Err(Failure::Forbidden),
-        }
-    }
-
-    async fn role(&self, instance: &Instance, token: &str) -> Result<String, Failure> {
-        instance
-            .db()
-            .query_opt(
-                "SELECT role FROM active_membership($1,$2,$3,$4,$5)",
-                &[
-                    &digest(token),
-                    &self.actor.instance_id,
-                    &self.actor.account_id,
-                    &self.workspace_id,
-                    &self.membership_id,
-                ],
-            )
-            .await
-            .map_err(|_| Failure::Unavailable)?
-            .ok_or(Failure::Unauthorized)?
-            .get::<_, Option<_>>(0)
             .ok_or(Failure::Forbidden)
     }
 }

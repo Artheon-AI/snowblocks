@@ -82,20 +82,18 @@ impl Database {
                 let mut first = Some(client);
                 Pool {
                     socket: socket.clone(),
-                    checked: checked_pool(&socket, &id),
+                    checked: checked_pool(&socket, &id, CONNECTIONS),
                     lines: std::array::from_fn(|_| Arc::new(Semaphore::new(WRITERS))),
                     id,
                     slots: std::array::from_fn(|_| Arc::new(Mutex::new(first.take()))),
                     turns: Arc::new(Semaphore::new(CONNECTIONS.into())),
                 }
             });
-            let ready = pool.is_some();
+            // A listener keeps its connection for good, so it has one that nobody else counts on.
+            let announcements = pool.as_ref().map(|pool| checked_pool(&socket, &pool.id, 1));
             let _ = state.pool.set(pool);
-            if ready {
-                tokio::join!(
-                    state.live.listen(connection(&socket)),
-                    chores(state.clone())
-                );
+            if let Some(announcements) = announcements {
+                tokio::join!(state.live.listen(announcements), chores(state.clone()));
             }
         });
         database
@@ -184,7 +182,7 @@ async fn checked_connect(
 }
 
 /// Connections that SQLx makes when they are needed, each checked like the first.
-fn checked_pool(socket: &Path, id: &str) -> PgPool {
+fn checked_pool(socket: &Path, id: &str, connections: u8) -> PgPool {
     let options = PgConnectOptions::new_without_pgpass()
         .socket(socket)
         .port(5432)
@@ -204,7 +202,7 @@ fn checked_pool(socket: &Path, id: &str) -> PgPool {
         .disable_statement_logging();
     let id: Arc<str> = id.into();
     PgPoolOptions::new()
-        .max_connections(CONNECTIONS.into())
+        .max_connections(connections.into())
         .acquire_timeout(PATIENCE)
         .idle_timeout(None)
         .max_lifetime(None)

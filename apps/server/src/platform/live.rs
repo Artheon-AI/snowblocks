@@ -1,13 +1,13 @@
 //! Wakes the readers that wait for changes. PostgreSQL says when something was
 //! committed, see `migrations/013_live_changes.sql` and later. That is only a hint. What a
 //! reader gets, and whether it may still have it, is decided by reading again.
-use std::future::poll_fn;
 use std::sync::Arc;
 use std::time::Duration;
 
+use sqlx::PgPool;
+use sqlx::postgres::PgListener;
 use tokio::sync::{Semaphore, SemaphorePermit, broadcast, watch};
 use tokio::time::{Instant, sleep, timeout_at};
-use tokio_postgres::{AsyncMessage, Config, NoTls};
 
 /// How long a reader waits before it hears that nothing happened. Shorter than
 /// the time after which this server, the desktop app or a proxy gives up.
@@ -15,6 +15,9 @@ const WAIT: Duration = Duration::from_secs(8);
 /// One commit can wake many readers. They look a few at a time and leave the
 /// other database connections to everyone else.
 const READING_AT_ONCE: usize = 2;
+/// How long to wait before listening again. Without it, a database that is down keeps a
+/// processor busy.
+const PAUSE: Duration = Duration::from_secs(1);
 
 /// The workspace or the account that something happened to.
 type Subject = Arc<str>;
@@ -62,16 +65,17 @@ impl Live {
         let _ = stopping.wait_for(|stopping| *stopping).await;
     }
 
-    /// Pass on what PostgreSQL announces, until the server stops.
-    pub(crate) async fn listen(&self, database: Config) {
+    /// Pass on what PostgreSQL announces, until the server stops. `database` has the one
+    /// connection for it.
+    pub(crate) async fn listen(&self, database: PgPool) {
         let listening = async {
             loop {
-                if self.follow(&database).await.is_err() {
-                    tracing::debug!(
-                        "Not hearing of commits. Waiting readers look again by themselves."
-                    );
-                }
-                sleep(Duration::from_secs(1)).await;
+                // It ends only when the connection does.
+                let _ = self.follow(&database).await;
+                tracing::debug!(
+                    "Not hearing of commits. Waiting readers look again by themselves."
+                );
+                sleep(PAUSE).await;
             }
         };
         tokio::select! {
@@ -80,28 +84,18 @@ impl Live {
         }
     }
 
-    async fn follow(&self, database: &Config) -> Result<(), tokio_postgres::Error> {
-        let (client, mut connection) = database.connect(NoTls).await?;
-        let announced = async {
-            while let Some(message) = poll_fn(|cx| connection.poll_message(cx)).await {
-                if let AsyncMessage::Notification(notice) = message? {
-                    // Nobody may be waiting.
-                    let _ = self.hints.send(notice.payload().into());
-                }
-            }
-            Ok(())
-        };
-        let listening = async {
-            client.batch_execute("LISTEN snowblocks").await?;
-            // Commits went unannounced until now, so everyone looks again.
-            let _ = self.hints.send("".into());
-            // Dropping the client would close the connection.
-            std::future::pending().await
-        };
-        tokio::select! {
-            result = announced => result,
-            result = listening => result,
+    async fn follow(&self, database: &PgPool) -> Result<(), sqlx::Error> {
+        let mut listener = PgListener::connect_with(database).await?;
+        // It would try again without a pause, and would not say what it missed.
+        listener.eager_reconnect(false);
+        listener.listen("snowblocks").await?;
+        // Commits went unannounced until now, so everyone looks again.
+        let _ = self.hints.send("".into());
+        while let Some(notice) = listener.try_recv().await? {
+            // Nobody may be waiting.
+            let _ = self.hints.send(notice.payload().into());
         }
+        Ok(())
     }
 }
 

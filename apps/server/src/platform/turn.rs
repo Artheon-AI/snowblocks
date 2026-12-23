@@ -96,8 +96,9 @@ pub(crate) struct Recorded {
 
 pub(crate) enum Taken {
     New(Turn),
-    /// The operation was saved before, there. Nothing is left to do.
-    Repeated(Recorded),
+    /// The operation was saved before, there. Nothing is left to do but to answer, with what the
+    /// turn reads. Then drop it.
+    Repeated(Turn, Recorded),
 }
 
 /// The right to change one workspace, until it is committed or dropped. It holds what was true
@@ -123,7 +124,7 @@ impl Turn {
     ) -> Result<Self, Failure> {
         match Self::open(db, actor, token, who, None).await? {
             Taken::New(turn) => Ok(turn),
-            Taken::Repeated(_) => Err(Failure::Unavailable),
+            Taken::Repeated(..) => Err(Failure::Unavailable),
         }
     }
 
@@ -201,9 +202,17 @@ impl Turn {
         if !who(role) {
             return Err(Failure::Forbidden);
         }
+        let turn = Self {
+            write,
+            workspace,
+            account,
+            membership,
+            role,
+            next: position + 1,
+        };
         if let (Some(position), Some(mark)) = (now.position, now.mark) {
             return if now.same {
-                Ok(Taken::Repeated(Recorded { position, mark }))
+                Ok(Taken::Repeated(turn, Recorded { position, mark }))
             } else {
                 Err(Failure::OperationReused)
             };
@@ -211,14 +220,7 @@ impl Turn {
         if !now.holds {
             return Err(Failure::Restored);
         }
-        Ok(Taken::New(Self {
-            write,
-            workspace,
-            account,
-            membership,
-            role,
-            next: position + 1,
-        }))
+        Ok(Taken::New(turn))
     }
 
     /// The only connection that a change may use.

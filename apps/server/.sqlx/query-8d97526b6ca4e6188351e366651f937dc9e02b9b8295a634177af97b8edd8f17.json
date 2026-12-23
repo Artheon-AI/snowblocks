@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT operation_id, position FROM changes WHERE workspace_id = $1",
+  "query": "SELECT operation_id, position, lag(position, 1, 0::bigint) OVER (\n                PARTITION BY coalesce(arranged, removed, (block->>'block_id')::uuid)\n                ORDER BY position) AS \"before!\"\n        FROM changes WHERE workspace_id = $1",
   "describe": {
     "columns": [
       {
@@ -24,6 +24,12 @@
             "name": "position"
           }
         }
+      },
+      {
+        "ordinal": 2,
+        "name": "before!",
+        "type_info": "Int8",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -33,8 +39,9 @@
     },
     "nullable": [
       false,
-      false
+      false,
+      null
     ]
   },
-  "hash": "68061bee79cf5d96dbcb22e4315f1620a2e2b95e0ef5e5e5d4e9aa4004119520"
+  "hash": "8d97526b6ca4e6188351e366651f937dc9e02b9b8295a634177af97b8edd8f17"
 }

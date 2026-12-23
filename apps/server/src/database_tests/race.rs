@@ -1,5 +1,6 @@
 //! Many write at once, repeat themselves and get cut off, while access is taken away. Nothing
-//! may be saved twice or after access ended, and a list always matches its position.
+//! may be saved twice or after access ended, nothing may replace what its writer did not see,
+//! and a list always matches its position.
 //!
 //! It fails without the second statement of a turn, and without either of its share locks.
 //! After a change to `turn.rs`, take each away once and watch that.
@@ -8,12 +9,13 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
 use std::time::Duration;
 
-use serde_json::json;
+use serde_json::{Value, json};
 use tokio::task::JoinSet;
 use tokio::time::{sleep, timeout};
 
-use super::{Business, Person, add, adding, connect, sign_in};
-use crate::platform::{Database, Recorded, digest};
+use super::{Business, Person, connect, sign_in};
+use crate::blocks::{self, BlockChange};
+use crate::platform::{Database, Failure, digest};
 use crate::workspaces::change_role;
 
 const WRITERS: usize = 6;
@@ -38,30 +40,142 @@ const ENDINGS: [Ending; 4] = [
     Ending::PasswordChanged,
 ];
 
-/// The database function that blocks still use. It has to take the same lock.
-async fn add_by_function(db: &Database, who: &Person, id: &str) -> Option<i64> {
-    let context = &who.context;
-    sqlx::query_scalar!(
-        "SELECT change_position FROM change_block($1,$2,$3,$4,$5,$6,$7,'[]')",
-        digest(&who.token),
-        context.actor.instance_id,
-        context.actor.account_id,
-        context.workspace_id,
-        context.membership_id,
-        id,
-        adding(id),
-    )
-    .fetch_one(db.pool().unwrap())
-    .await
-    .ok()
-    .flatten()
+/// What a writer does next.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Kind {
+    Add,
+    /// Two edits of a name never fit together, so one that missed another is refused.
+    Edit,
+    Remove,
+    Arrange,
+}
+/// More is added than removed, so that there is always something to change.
+const KINDS: [Kind; 6] = [
+    Kind::Add,
+    Kind::Edit,
+    Kind::Arrange,
+    Kind::Add,
+    Kind::Remove,
+    Kind::Edit,
+];
+
+/// One operation, as often as it is sent.
+struct Asked {
+    id: String,
+    kind: Kind,
+    /// The version it was made from, of the block or of the layout. 0 if there was none.
+    version: i64,
+    body: Value,
 }
 
-async fn saved_by(db: &Database, business: &Business, who: &Person) -> i64 {
+impl Asked {
+    /// Look at what is there now and ask for a change to it. Others may be faster.
+    async fn next(
+        db: &Database,
+        business: &Business,
+        who: &Person,
+        kind: Kind,
+        id: String,
+    ) -> Self {
+        // Everyone works on the oldest block, and the oldest one is removed.
+        let now = sqlx::query!(
+            r#"SELECT b.id AS "block?", b.version AS "version?",
+                mark_at(w.id, b.version) AS "mark?", l.version AS "layout?",
+                mark_at(w.id, l.version) AS "layout_mark?"
+            FROM workspaces w
+            LEFT JOIN LATERAL (SELECT * FROM blocks o WHERE o.workspace_id = w.id
+                ORDER BY o.added_at LIMIT 1) b ON true
+            LEFT JOIN layouts l ON l.membership_id = $2
+            WHERE w.id = $1"#,
+            business.workspace,
+            who.membership,
+        )
+        .fetch_one(db.pool().unwrap())
+        .await
+        .unwrap();
+        let block = now.block.map(|block| block.to_string());
+        let (kind, version, mark, change) = match (kind, block) {
+            (Kind::Edit, Some(block)) => {
+                let change = json!({ "block_id": block, "set": { "name": id } });
+                (kind, now.version, now.mark, change)
+            }
+            (Kind::Remove, Some(block)) => {
+                (kind, now.version, now.mark, json!({ "block_id": block }))
+            }
+            (Kind::Arrange, block) => {
+                let entries: Vec<_> = block
+                    .iter()
+                    .map(|block| json!({ "block": block }))
+                    .collect();
+                let change =
+                    json!({ "layout": { "entries": entries, "changed": { "reset": id } } });
+                (kind, now.layout, now.layout_mark, change)
+            }
+            _ => {
+                let change = json!({
+                    "name": id,
+                    "destination": "https://app.example/",
+                    "paint": "red",
+                    "glyph": null,
+                });
+                (Kind::Add, None, None, change)
+            }
+        };
+        let mut body = change;
+        body["workspace"] = workspace(who);
+        body["operation_id"] = json!(id);
+        body["seen"] = mark.map_or(
+            json!([]),
+            |mark| json!([{ "position": version, "mark": mark }]),
+        );
+        if kind != Kind::Add {
+            body["version"] = json!(version.unwrap_or(0));
+        }
+        Self {
+            id,
+            kind,
+            version: version.unwrap_or(0),
+            body,
+        }
+    }
+
+    async fn send(&self, db: &Database, who: &Person) -> Result<BlockChange, Failure> {
+        let (body, token, route) = (self.body.clone(), &*who.token, &*who.context.workspace_id);
+        match self.kind {
+            Kind::Add => blocks::add(db, read_as(body), token, route).await,
+            Kind::Edit => blocks::edit(db, read_as(body), token, route).await,
+            Kind::Remove => blocks::remove(db, read_as(body), token, route).await,
+            Kind::Arrange => blocks::arrange(db, read_as(body), token, route).await,
+        }
+    }
+}
+
+/// Read a request as the server does.
+fn read_as<T: serde::de::DeserializeOwned>(body: Value) -> T {
+    serde_json::from_value(body).unwrap()
+}
+
+/// How a request says who asks, and where.
+fn workspace(who: &Person) -> Value {
+    json!({
+        "actor": {
+            "instance_id": who.context.actor.instance_id,
+            "account_id": who.context.actor.account_id,
+        },
+        "workspace_id": who.context.workspace_id,
+        "membership_id": who.context.membership_id,
+    })
+}
+
+/// How much this person saved. Whoever lost only the role still arranges their own rail.
+async fn saved_by(db: &Database, business: &Business, who: &Person, how: Ending) -> i64 {
+    let still_arranges = matches!(how, Ending::Demoted | Ending::DemotedByHand);
     sqlx::query_scalar!(
-        r#"SELECT count(*) AS "count!" FROM changes WHERE workspace_id = $1 AND account_id = $2"#,
+        r#"SELECT count(*) AS "count!" FROM changes
+        WHERE workspace_id = $1 AND account_id = $2 AND NOT ($3 AND arranged IS NOT NULL)"#,
         business.workspace,
         who.account,
+        still_arranges,
     )
     .fetch_one(db.pool().unwrap())
     .await
@@ -73,20 +187,12 @@ async fn end(db: &Database, business: &Business, how: Ending) {
     let pool = db.pool().unwrap();
     match how {
         Ending::Demoted => {
-            let request = serde_json::from_value(json!({
-                "workspace": {
-                    "actor": {
-                        "instance_id": owner.context.actor.instance_id,
-                        "account_id": owner.context.actor.account_id,
-                    },
-                    "workspace_id": owner.context.workspace_id,
-                    "membership_id": owner.context.membership_id,
-                },
+            let request = read_as(json!({
+                "workspace": workspace(owner),
                 "membership_id": admin.context.membership_id,
                 "from": "admin",
                 "to": "viewer",
-            }))
-            .unwrap();
+            }));
             change_role(db, request, &owner.token, &owner.context.workspace_id)
                 .await
                 .unwrap();
@@ -134,67 +240,80 @@ async fn let_back_in(db: &Database, admin: &Person) {
     sign_in(db, admin.account, &admin.token).await;
 }
 
-/// Send each operation twice at once, half of the time also through the function, and give up
-/// on every third turn at some moment. Returns what the answers said.
+/// What one writer sent, and what the answers said.
+#[derive(Default)]
+struct Wrote {
+    sent: Vec<Asked>,
+    told: Vec<(String, Kind, i64)>,
+}
+
+/// Send each operation twice at once, and give up on every third turn at some moment.
 async fn write(
     writer: usize,
     business: Arc<Business>,
-    [db, functions]: [Database; 2],
+    db: Database,
     stop: Arc<AtomicBool>,
     cut_off: Arc<AtomicUsize>,
-) -> Vec<(String, i64)> {
+) -> Wrote {
     let who = if writer.is_multiple_of(3) {
         &business.owner
     } else {
         &business.admin
     };
-    let position = |answer: Recorded| answer.position;
-    let mut told = Vec::new();
+    let mut wrote = Wrote::default();
     for i in 0.. {
         if stop.load(Relaxed) {
             break;
         }
-        let id = format!("{writer}-{i}");
+        let kind = KINDS[(i + writer) % KINDS.len()];
+        let asked = Asked::next(&db, &business, who, kind, format!("{writer}-{i}")).await;
         let once = async {
-            let saving = add(&db, who, &id);
-            if i % 3 != 0 {
-                return saving.await.ok().map(position);
+            let saving = asked.send(&db, who);
+            if !i.is_multiple_of(4) {
+                return saving.await.ok();
             }
-            let moment = Duration::from_micros((i * 97 + writer as u64 * 131) % 1500);
+            let moment = Duration::from_micros((i as u64 * 97 + writer as u64 * 131) % 1500);
             let answer = timeout(moment, saving).await;
             if answer.is_err() {
                 cut_off.fetch_add(1, Relaxed);
             }
-            answer.ok()?.ok().map(position)
+            answer.ok()?.ok()
         };
-        let again = async {
-            if writer.is_multiple_of(2) {
-                add_by_function(&functions, who, &id).await
-            } else {
-                add(&db, who, &id).await.ok().map(position)
-            }
-        };
+        let again = async { asked.send(&db, who).await.ok() };
         let (once, again) = tokio::join!(once, again);
-        told.extend(
-            [once, again]
-                .into_iter()
-                .flatten()
-                .map(|at| (id.clone(), at)),
-        );
+        for answer in [once, again].into_iter().flatten() {
+            assert_eq!(answer.operation_id, asked.id);
+            wrote
+                .told
+                .push((answer.operation_id, asked.kind, answer.position));
+        }
+        wrote.sent.push(asked);
     }
-    told
+    wrote
 }
 
-/// Look at the list and its position in one statement, again and again.
+/// Look at the list and its position in one statement, again and again. The list has to be
+/// what the changes up to that position make.
 async fn read(db: Database, business: Arc<Business>, stop: Arc<AtomicBool>) -> usize {
     let mut reads = 0;
     while !stop.load(Relaxed) {
         let seen = sqlx::query!(
-            r#"SELECT w.sync_position AS position,
-                (SELECT count(*) FROM changes c WHERE c.workspace_id = w.id) AS "changes!",
-                (SELECT coalesce(max(c.position), 0) FROM changes c WHERE c.workspace_id = w.id)
-                    AS "last!",
-                (SELECT count(*) FROM blocks b WHERE b.workspace_id = w.id) AS "blocks!"
+            r#"WITH told AS (SELECT * FROM changes c WHERE c.workspace_id = $1),
+                -- The last change to each block and to each layout.
+                last AS (SELECT DISTINCT ON (coalesce(arranged, removed, (block->>'block_id')::uuid))
+                        position, block, removed, arranged FROM told
+                    ORDER BY coalesce(arranged, removed, (block->>'block_id')::uuid), position DESC)
+            SELECT w.sync_position AS position,
+                (SELECT count(*) FROM told) AS "changes!",
+                (SELECT coalesce(max(position), 0) FROM told) AS "last!",
+                ARRAY(SELECT block_record(b) FROM blocks b WHERE b.workspace_id = w.id
+                    ORDER BY b.id) AS "blocks!",
+                ARRAY(SELECT block FROM last WHERE block IS NOT NULL
+                    ORDER BY (block->>'block_id')::uuid) AS "told_blocks!",
+                ARRAY(SELECT l.version FROM layouts l JOIN memberships m ON m.id = l.membership_id
+                    WHERE m.workspace_id = w.id ORDER BY l.version) AS "layouts!",
+                ARRAY(SELECT position FROM last WHERE arranged IS NOT NULL
+                    ORDER BY position) AS "told_layouts!"
             FROM workspaces w WHERE w.id = $1"#,
             business.workspace,
         )
@@ -202,9 +321,15 @@ async fn read(db: Database, business: Arc<Business>, stop: Arc<AtomicBool>) -> u
         .await
         .unwrap();
         assert_eq!(
-            [seen.changes, seen.last, seen.blocks],
-            [seen.position; 3],
-            "A list does not match its position"
+            [seen.changes, seen.last],
+            [seen.position; 2],
+            "The history does not match its position"
+        );
+        assert_eq!(seen.blocks, seen.told_blocks, "Blocks at {}", seen.position);
+        assert_eq!(
+            seen.layouts, seen.told_layouts,
+            "Layouts at {}",
+            seen.position
         );
         reads += 1;
         sleep(Duration::from_millis(1)).await;
@@ -216,7 +341,7 @@ async fn read(db: Database, business: Arc<Business>, stop: Arc<AtomicBool>) -> u
 #[ignore = "needs PostgreSQL: just test-database"]
 async fn nothing_is_saved_twice_or_after_access_ended() {
     // The writers use up their connections. Whoever looks and takes access away has others.
-    let (db, functions, side) = tokio::join!(connect(), connect(), connect());
+    let (db, more, side) = tokio::join!(connect(), connect(), connect());
     let business = Arc::new(Business::start(&side).await);
     let stop = Arc::new(AtomicBool::new(false));
     let cut_off = Arc::new(AtomicUsize::new(0));
@@ -225,7 +350,7 @@ async fn nothing_is_saved_twice_or_after_access_ended() {
         writers.spawn(write(
             writer,
             business.clone(),
-            [db.clone(), functions.clone()],
+            if writer.is_multiple_of(2) { &db } else { &more }.clone(),
             stop.clone(),
             cut_off.clone(),
         ));
@@ -236,39 +361,73 @@ async fn nothing_is_saved_twice_or_after_access_ended() {
     for how in ENDINGS.into_iter().cycle().take(ROUNDS) {
         sleep(Duration::from_millis(15)).await;
         end(&side, &business, how).await;
-        let saved = saved_by(&side, &business, &business.admin).await;
+        let saved = saved_by(&side, &business, &business.admin, how).await;
         // Long enough for everything that was on its way.
         sleep(Duration::from_millis(12)).await;
-        let later = saved_by(&side, &business, &business.admin).await;
+        let later = saved_by(&side, &business, &business.admin, how).await;
         *late.entry(how).or_default() += later - saved;
         let_back_in(&side, &business.admin).await;
     }
     stop.store(true, Relaxed);
-    let told: Vec<_> = writers.join_all().await.into_iter().flatten().collect();
+    let (mut sent, mut told) = (HashMap::new(), Vec::new());
+    for wrote in writers.join_all().await {
+        sent.extend(
+            wrote
+                .sent
+                .into_iter()
+                .map(|asked| (asked.id.clone(), asked)),
+        );
+        told.extend(wrote.told);
+    }
     assert!(reader.await.unwrap() > ROUNDS);
     late.retain(|_, count| *count != 0);
     assert!(late.is_empty(), "Saved after access ended: {late:?}");
 
-    let saved: HashMap<String, i64> = sqlx::query!(
-        "SELECT operation_id, position FROM changes WHERE workspace_id = $1",
+    // Each change with the one before it to the same block or layout.
+    let history = sqlx::query!(
+        r#"SELECT operation_id, position, lag(position, 1, 0::bigint) OVER (
+                PARTITION BY coalesce(arranged, removed, (block->>'block_id')::uuid)
+                ORDER BY position) AS "before!"
+        FROM changes WHERE workspace_id = $1"#,
         business.workspace,
     )
     .fetch_all(side.pool().unwrap())
     .await
-    .unwrap()
-    .into_iter()
-    .map(|change| (change.operation_id, change.position))
-    .collect();
-    // Every answer was true, and both answers to one operation were the same.
-    for (id, position) in &told {
-        assert_eq!(saved.get(id), Some(position), "{id}");
+    .unwrap();
+    let mut saved: HashMap<String, i64> = HashMap::new();
+    let mut kinds: HashMap<Kind, usize> = HashMap::new();
+    for change in history {
+        let asked = &sent[&change.operation_id];
+        assert_eq!(
+            asked.version, change.before,
+            "{} {:?} replaced something it was not made from",
+            asked.id, asked.kind
+        );
+        *kinds.entry(asked.kind).or_default() += 1;
+        saved.insert(change.operation_id, change.position);
     }
-    // It was a race: a lot was saved, repeated and cut off.
+    // Every answer was true, and both answers to one operation were the same. Only of a layout
+    // it is the newest one, which may be from a later change.
+    for (id, kind, position) in &told {
+        let at = saved
+            .get(id)
+            .unwrap_or_else(|| panic!("{id} was not saved"));
+        assert!(
+            position == at || (*kind == Kind::Arrange && position > at),
+            "{id} was saved at {at}, and the answer said {position}"
+        );
+    }
+    // It was a race: a lot of each kind was saved, repeated and cut off.
     let cut_off = cut_off.load(Relaxed);
     println!(
-        "{} saved, {} answers, {cut_off} cut off",
+        "{} saved ({kinds:?}), {} answers, {cut_off} cut off",
         saved.len(),
         told.len()
+    );
+    assert!(
+        KINDS
+            .iter()
+            .all(|kind| kinds.get(kind).is_some_and(|n| *n > ROUNDS / 4))
     );
     assert!(saved.len() > ROUNDS && told.len() > saved.len() && cut_off > WRITERS);
 }

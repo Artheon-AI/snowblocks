@@ -121,7 +121,7 @@ async fn sign_in(db: &Database, account: Uuid, token: &str) {
     .unwrap();
 }
 
-/// What the request to add a block looks like, here and for `change_block`.
+/// What the history keeps of a request to add a block.
 fn adding(name: &str) -> Value {
     json!({ "add": {
         "name": name,
@@ -154,7 +154,7 @@ async fn add(db: &Database, who: &Person, id: &str) -> Result<Recorded, Failure>
         version: 0,
     };
     match Turn::take_for(db, &who.context, &who.token, Role::manages, &operation).await? {
-        Taken::Repeated(recorded) => Ok(recorded),
+        Taken::Repeated(_, recorded) => Ok(recorded),
         Taken::New(mut turn) => {
             let block = insert_block(&mut turn, id).await?;
             turn.record(&operation, Change::Block(&block)).await

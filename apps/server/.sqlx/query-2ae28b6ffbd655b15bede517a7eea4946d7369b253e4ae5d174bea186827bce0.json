@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT count(*) AS \"count!\" FROM changes WHERE workspace_id = $1 AND account_id = $2",
+  "query": "SELECT count(*) AS \"count!\" FROM changes\n        WHERE workspace_id = $1 AND account_id = $2 AND NOT ($3 AND arranged IS NOT NULL)",
   "describe": {
     "columns": [
       {
@@ -13,12 +13,13 @@
     "parameters": {
       "Left": [
         "Uuid",
-        "Uuid"
+        "Uuid",
+        "Bool"
       ]
     },
     "nullable": [
       null
     ]
   },
-  "hash": "72a29dc2ac4bda4bcbb34f6beb9e2dc000fcc5e016e5404242f96b062f7af2b0"
+  "hash": "2ae28b6ffbd655b15bede517a7eea4946d7369b253e4ae5d174bea186827bce0"
 }

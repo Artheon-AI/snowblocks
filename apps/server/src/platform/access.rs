@@ -84,10 +84,6 @@ impl WorkspaceContext {
 
     /// Refuse whoever may not do this, without a turn. For a request that is invalid anyway,
     /// so that this does not mask an ended session or a lost role.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "blocks and invitations still use the old driver")
-    )]
     pub(crate) async fn allows(
         &self,
         db: &Database,
@@ -116,11 +112,6 @@ impl WorkspaceContext {
             "owner" | "admin" => Ok(()),
             _ => Err(Failure::Forbidden),
         }
-    }
-
-    /// Refuse anyone who is no member. A write checks again under lock.
-    pub(crate) async fn member(&self, instance: &Instance, token: &str) -> Result<(), Failure> {
-        self.role(instance, token).await.map(drop)
     }
 
     async fn role(&self, instance: &Instance, token: &str) -> Result<String, Failure> {

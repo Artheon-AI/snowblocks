@@ -200,8 +200,16 @@ function tidy() {
   return "";
 }
 
-/** The network between one page and the instance, with a fate for each request. */
-async function network(page: Page, chance: Random, tally: Tally) {
+/**
+ * The network between one page and the instance, with a fate for each request. `careless`
+ * rewrites an edit before the instance gets it.
+ */
+async function network(
+  page: Page,
+  chance: Random,
+  tally: Tally,
+  careless?: (edit: string) => string,
+) {
   let calm = false;
   /** Every change that this page heard was saved, with the mark of where. */
   const heard: { operation: string; mark: string }[] = [];
@@ -217,11 +225,15 @@ async function network(page: Page, chance: Random, tally: Tally) {
       waiting.add(done);
     });
   async function pass(route: Route, kind: string) {
-    if (calm) return route.continue();
+    const body = () =>
+      careless && route.request().url().endsWith("/edit")
+        ? { postData: careless(route.request().postData()!) }
+        : {};
+    if (calm) return route.continue(body());
     const fate = chance.next();
     const ms = chance.upTo(kind === "feed" ? 150 : 400);
     const fetched = async () => {
-      const reply = await route.fetch();
+      const reply = await route.fetch(body());
       return { reply, text: await reply.text() };
     };
     if (kind === "feed") {
@@ -396,9 +408,12 @@ export async function converging(database: Postgres, browser: Browser) {
     {
       event = events[seed % events.length]!,
       rounds = 5,
+      careless = false,
     }: {
       event?: Event;
       rounds?: number;
+      /** The instance saves an edit whatever happened to the block since. */
+      careless?: boolean;
     } = {},
   ): Promise<Run> {
     const started = performance.now();
@@ -428,6 +443,29 @@ export async function converging(database: Postgres, browser: Browser) {
     /** Nothing in a page may fail without the page knowing. */
     const crashes: string[] = [];
 
+    const overlooked = new Map<string, string>();
+    /** The edit as if it had been made from the block that is saved now. */
+    function overlook(body: string) {
+      const edit = JSON.parse(body) as {
+        operation_id: string;
+        block_id: string;
+        version: number;
+        seen: unknown;
+      };
+      const { operation_id, block_id, version, seen } = edit;
+      // A repeated operation has to say the same again.
+      const before = overlooked.get(operation_id);
+      if (before) return before;
+      const newest = database.sql(`SELECT json_build_object('position', version,
+          'mark', mark_at(workspace_id, version)) FROM blocks WHERE id='${block_id}'
+        AND holds(workspace_id, '${JSON.stringify(seen)}', ${String(version)})`);
+      if (!newest) return body;
+      const now = JSON.parse(newest) as { position: number };
+      const text = JSON.stringify({ ...edit, version: now.position, seen: [now] });
+      overlooked.set(operation_id, text);
+      return text;
+    }
+
     /** Someone removed the block, or the page went elsewhere, under a person's hands. */
     function gaveUp(error: unknown) {
       if (!(error instanceof Error) || error.name !== "TimeoutError") throw error;
@@ -443,7 +481,8 @@ export async function converging(database: Postgres, browser: Browser) {
         if (new URL(response.url()).pathname.startsWith("/api/"))
           bodies.push(response.text().catch(() => ""));
       });
-      const net = await network(page, random(seed * 131 + everyone.indexOf(who)), tally);
+      const luck = random(seed * 131 + everyone.indexOf(who));
+      const net = await network(page, luck, tally, careless ? overlook : undefined);
       page.on("pageerror", (error) => crashes.push(`${who}: ${error.stack ?? error.message}`));
       await page.addInitScript(watch);
       await page.goto(address);
@@ -1116,10 +1155,6 @@ const faults = [
   ...["a request lost", "a request repeated", "a reply lost", "saved, but answered with an error"],
 ];
 
-/** An instance that saves an edit whatever happened to the block since. */
-const careless = `CREATE OR REPLACE FUNCTION edit_conflicts(saved blocks, seen_version bigint, fields jsonb)
-  RETURNS boolean LANGUAGE sql STABLE AS 'SELECT false'`;
-
 /**
  * Each event once, on two instances to take half the time. `SNOWBLOCKS_SEEDS=100-200` runs
  * the seeds from 100 to 199 instead, one after another on each.
@@ -1141,14 +1176,15 @@ export async function browserConverge(databases: Postgres[], browser: Browser, p
         failed.push(error instanceof Error ? (error.stack ?? error.message) : String(error));
         console.log(failed.at(-1));
       }
-    if (proving) {
-      database.sql(careless);
+    if (proving)
       for (const [i, event] of (["sleep", "restored history"] as const).entries())
-        await assert.rejects(run(to + i, { event, rounds: 3 }), ({ message }: Error) => {
-          console.log(JSON.stringify({ careless: message.split("\n") }));
-          return /replaced .* and never saw it/.test(message);
-        });
-    }
+        await assert.rejects(
+          run(to + i, { event, rounds: 3, careless: true }),
+          ({ message }: Error) => {
+            console.log(JSON.stringify({ careless: message.split("\n") }));
+            return /replaced .* and never saw it/.test(message);
+          },
+        );
     await stop();
   }
   await Promise.all(databases.map((database, i) => next(database, i === 0 && proves && !chosen)));

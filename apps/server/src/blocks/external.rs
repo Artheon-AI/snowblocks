@@ -1,11 +1,16 @@
 //! The external apps saved in one workspace: add one, edit it or remove it.
-use serde::{Deserialize, Deserializer};
-use serde_json::{Value, json};
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::json;
+use sqlx::types::Json;
 use url::Url;
 use utoipa::ToSchema;
+use uuid::Uuid;
 
-use super::records::{BlockChange, Effect, Glyph, Paint, Point, block, few, points};
-use crate::platform::{Failure, Instance, WorkspaceContext, digest, valid_name, valid_operation};
+use super::records::{Block, BlockChange, Effect, Glyph, Paint, Point, block, few, points};
+use crate::platform::{
+    Change, Database, Failure, Operation, Recorded, Role, Taken, Turn, WorkspaceContext, id,
+    valid_name, valid_operation,
+};
 
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
@@ -35,63 +40,77 @@ fn destination(value: &str) -> Option<String> {
         .then_some(address)
 }
 
-/// The name and the destination as they will be stored.
-fn details(
-    name: Option<&str>,
-    address: Option<&str>,
-) -> Result<(Option<String>, Option<String>), Failure> {
-    if name.is_some_and(|name| !valid_name(name)) {
-        return Err(Failure::InvalidName);
-    }
-    let destination = address
-        .map(|address| destination(address).ok_or(Failure::InvalidDestination))
-        .transpose()?;
-    Ok((name.map(|name| name.trim().to_owned()), destination))
+/// The name as it will be stored.
+fn named(name: &str) -> Result<String, Failure> {
+    let valid = valid_name(name).then(|| name.trim().to_owned());
+    valid.ok_or(Failure::InvalidName)
+}
+
+/// The destination as it will be stored.
+fn located(address: &str) -> Result<String, Failure> {
+    destination(address).ok_or(Failure::InvalidDestination)
 }
 
 pub(crate) async fn add(
-    instance: &Instance,
+    db: &Database,
     input: AddBlock,
     token: &str,
     route: &str,
 ) -> Result<BlockChange, Failure> {
-    let request =
-        details(Some(&input.name), Some(&input.destination)).map(|(name, destination)| {
-            json!({ "add": {
-                "name": name,
-                "destination": destination,
-                "paint": input.paint,
-                "glyph": input.glyph,
-            }})
-        });
+    let act = named(&input.name).and_then(|name| {
+        let destination = located(&input.destination)?;
+        Ok(Act::Add {
+            name,
+            destination,
+            paint: input.paint,
+            glyph: input.glyph,
+        })
+    });
     change(
-        instance,
+        db,
         &input.workspace.at(route)?,
         token,
         input.operation_id,
         &input.seen,
-        request,
+        act,
     )
     .await
 }
 
 /// New values for some fields of a block. The others stay as they are.
-#[derive(Deserialize, ToSchema)]
+#[derive(Default, Deserialize, Serialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct BlockFields {
-    #[serde(default, deserialize_with = "given")]
+    #[serde(
+        default,
+        deserialize_with = "given",
+        skip_serializing_if = "Option::is_none"
+    )]
     #[schema(value_type = String, required = false)]
     name: Option<String>,
-    #[serde(default, deserialize_with = "given")]
+    #[serde(
+        default,
+        deserialize_with = "given",
+        skip_serializing_if = "Option::is_none"
+    )]
     #[schema(value_type = String, required = false)]
     destination: Option<String>,
-    #[serde(default, deserialize_with = "given")]
+    #[serde(
+        default,
+        deserialize_with = "given",
+        skip_serializing_if = "Option::is_none"
+    )]
     #[schema(value_type = Paint, required = false)]
     paint: Option<Paint>,
     /// Null clears the icon. Leaving it out keeps the one it has.
-    #[serde(default, deserialize_with = "given_or_null")]
+    #[serde(
+        default,
+        deserialize_with = "given",
+        skip_serializing_if = "Option::is_none"
+    )]
     #[schema(value_type = Option<Glyph>)]
-    glyph: Option<Value>,
+    #[expect(clippy::option_option, reason = "null is another wish than no wish")]
+    glyph: Option<Option<Glyph>>,
 }
 
 /// Read a field that is there. Null is refused, never taken for a missing one.
@@ -99,17 +118,28 @@ fn given<'de, D: Deserializer<'de>, T: Deserialize<'de>>(value: D) -> Result<Opt
     T::deserialize(value).map(Some)
 }
 
-fn given_or_null<'de, D: Deserializer<'de>>(value: D) -> Result<Option<Value>, D::Error> {
-    given::<D, Option<Glyph>>(value).map(|glyph| glyph.map(|glyph| json!(glyph)))
+impl BlockFields {
+    /// The fields as they will be stored. There has to be one.
+    fn checked(mut self) -> Result<Self, Failure> {
+        self.name = self.name.as_deref().map(named).transpose()?;
+        self.destination = self.destination.as_deref().map(located).transpose()?;
+        match self {
+            Self {
+                name: None,
+                destination: None,
+                paint: None,
+                glyph: None,
+            } => Err(Failure::InvalidRequest),
+            fields => Ok(fields),
+        }
+    }
 }
 
-/// The block a change is about, as the person saw it. PostgreSQL cannot read
-/// every string, and one that is no ID names no block.
-fn target(block_id: &str, version: i64) -> Result<Value, Failure> {
-    if !valid_operation(block_id) {
-        return Err(Failure::BlockUnavailable);
-    }
-    Ok(json!({ "block_id": block_id, "version": version }))
+/// The block a change is about. PostgreSQL cannot keep every string, and one that is no ID
+/// names no block.
+fn target(block_id: String) -> Result<String, Failure> {
+    let valid = valid_operation(&block_id).then_some(block_id);
+    valid.ok_or(Failure::BlockUnavailable)
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -130,36 +160,25 @@ pub(crate) struct EditBlock {
 }
 
 pub(crate) async fn edit(
-    instance: &Instance,
+    db: &Database,
     input: EditBlock,
     token: &str,
     route: &str,
 ) -> Result<BlockChange, Failure> {
-    let fields = input.set;
-    let request = target(&input.block_id, input.version).and_then(|mut target| {
-        let (name, destination) = details(fields.name.as_deref(), fields.destination.as_deref())?;
-        let set: serde_json::Map<String, Value> = [
-            ("name", name.map(|name| json!(name))),
-            ("destination", destination.map(|address| json!(address))),
-            ("paint", fields.paint.map(|paint| json!(paint))),
-            ("glyph", fields.glyph),
-        ]
-        .into_iter()
-        .filter_map(|(field, value)| Some((field.to_owned(), value?)))
-        .collect();
-        if set.is_empty() {
-            return Err(Failure::InvalidRequest);
-        }
-        target["set"] = json!(set);
-        Ok(json!({ "edit": target }))
+    let act = target(input.block_id).and_then(|block_id| {
+        Ok(Act::Edit {
+            block_id,
+            version: input.version,
+            set: input.set.checked()?,
+        })
     });
     change(
-        instance,
+        db,
         &input.workspace.at(route)?,
         token,
         input.operation_id,
         &input.seen,
-        request,
+        act,
     )
     .await
 }
@@ -181,73 +200,388 @@ pub(crate) struct RemoveBlock {
 
 /// Remove the block from the workspace. The app it opens is never contacted.
 pub(crate) async fn remove(
-    instance: &Instance,
+    db: &Database,
     input: RemoveBlock,
     token: &str,
     route: &str,
 ) -> Result<BlockChange, Failure> {
-    let request = target(&input.block_id, input.version).map(|target| json!({ "remove": target }));
+    let act = target(input.block_id).map(|block_id| Act::Remove {
+        block_id,
+        version: input.version,
+    });
     change(
-        instance,
+        db,
         &input.workspace.at(route)?,
         token,
         input.operation_id,
         &input.seen,
-        request,
+        act,
     )
     .await
 }
 
-/// Commit one change, or find what this operation did before.
+/// What someone asks for. The history keeps it in this form, to recognise a retry.
+#[derive(Serialize)]
+#[serde(rename_all = "lowercase")]
+enum Act {
+    Add {
+        name: String,
+        destination: String,
+        paint: Paint,
+        glyph: Option<Glyph>,
+    },
+    Edit {
+        block_id: String,
+        /// The one the person saw, here and below.
+        version: i64,
+        set: BlockFields,
+    },
+    Remove {
+        block_id: String,
+        version: i64,
+    },
+}
+
+/// Whether `new` would replace a value that the person has not seen. A field that only one
+/// side changed is no conflict, and neither is the same new value.
+fn overwrites<T: PartialEq>(new: Option<&T>, seen: &T, saved: &T) -> bool {
+    new.is_some_and(|new| saved != seen && saved != new)
+}
+
+/// The block after an edit that was made from `version`. `seen` is the block as that version
+/// left it. A version that this block never had says nothing about what the person saw, so
+/// it always conflicts.
+fn edited(
+    saved: Block,
+    version: i64,
+    seen: Option<&Block>,
+    set: &BlockFields,
+) -> Result<Block, Failure> {
+    if saved.version != version {
+        let seen = seen.ok_or(Failure::BlockChanged)?;
+        if overwrites(set.name.as_ref(), &seen.name, &saved.name)
+            || overwrites(
+                set.destination.as_ref(),
+                &seen.destination,
+                &saved.destination,
+            )
+            || overwrites(set.paint.as_ref(), &seen.paint, &saved.paint)
+            || overwrites(set.glyph.as_ref(), &seen.glyph, &saved.glyph)
+        {
+            return Err(Failure::BlockChanged);
+        }
+    }
+    Ok(Block {
+        name: set.name.clone().unwrap_or(saved.name),
+        destination: set.destination.clone().unwrap_or(saved.destination),
+        paint: set.paint.unwrap_or(saved.paint),
+        glyph: set.glyph.unwrap_or(saved.glyph),
+        ..saved
+    })
+}
+
+/// Only what the person agreed to remove is removed, so any change since then is in the way.
+fn removable(saved: &Block, version: i64) -> Result<(), Failure> {
+    let same = saved.version == version;
+    same.then_some(()).ok_or(Failure::BlockChanged)
+}
+
+/// Save one change, or find what this operation did before.
 async fn change(
-    instance: &Instance,
+    db: &Database,
     workspace: &WorkspaceContext,
     token: &str,
     operation_id: String,
     seen: &[Point],
-    request: Result<Value, Failure>,
+    act: Result<Act, Failure>,
 ) -> Result<BlockChange, Failure> {
-    let request = match request {
-        Ok(request) if valid_operation(&operation_id) => request,
+    let act = match act {
+        Ok(act) if valid_operation(&operation_id) => act,
         refused => {
             // Invalid fields must not mask an ended session or a lost role.
-            workspace.manager(instance, token).await?;
+            workspace.allows(db, token, Role::manages).await?;
             return Err(refused.err().unwrap_or(Failure::InvalidRequest));
         }
     };
-    let row = instance
-        .db()
-        .query_one(
-            "SELECT * FROM change_block($1,$2,$3,$4,$5,$6,$7::text::jsonb,$8::text::jsonb)",
-            &[
-                &digest(token),
-                &workspace.actor.instance_id,
-                &workspace.actor.account_id,
-                &workspace.workspace_id,
-                &workspace.membership_id,
-                &operation_id,
-                &request.to_string(),
-                &points(seen),
-            ],
-        )
-        .await
-        .map_err(|_| Failure::Unavailable)?;
-    match row.get("outcome") {
-        "ok" => Ok(BlockChange {
-            position: row.get("change_position"),
-            mark: row.get("mark"),
-            operation_id,
-            effect: match row.get("removed") {
-                Some(id) => Effect::Removed(id),
-                None => Effect::Block(block(row.get("block"))?),
-            },
-        }),
-        "unauthorized" => Err(Failure::Unauthorized),
-        "forbidden" => Err(Failure::Forbidden),
-        "reused" => Err(Failure::OperationReused),
-        "restored" => Err(Failure::Restored),
-        "missing" => Err(Failure::BlockUnavailable),
-        "changed" => Err(Failure::BlockChanged),
-        _ => Err(Failure::Unavailable),
+    let operation = Operation {
+        id: &operation_id,
+        request: &json!(act),
+        seen: &points(seen),
+        version: match act {
+            Act::Add { .. } => 0,
+            Act::Edit { version, .. } | Act::Remove { version, .. } => version,
+        },
+    };
+    let turn = Turn::take_for(db, workspace, token, Role::manages, &operation).await?;
+    let (recorded, effect) = match turn {
+        Taken::New(turn) => apply(turn, &operation, &act).await?,
+        Taken::Repeated(turn, recorded) => (recorded, earlier(turn, recorded).await?),
+    };
+    Ok(BlockChange {
+        position: recorded.position,
+        mark: recorded.mark.to_string(),
+        operation_id,
+        effect,
+    })
+}
+
+async fn apply(
+    mut turn: Turn,
+    operation: &Operation<'_>,
+    act: &Act,
+) -> Result<(Recorded, Effect), Failure> {
+    let next = turn.next;
+    let record = match act {
+        Act::Add {
+            name,
+            destination,
+            paint,
+            glyph,
+        } => {
+            let workspace = turn.workspace;
+            sqlx::query_scalar!(
+                r#"INSERT INTO blocks AS b
+                    (workspace_id, added_at, version, name, destination, paint, glyph)
+                VALUES ($1,$2,$2,$3,$4,$5,$6) RETURNING block_record(b) AS "block!""#,
+                workspace,
+                next,
+                name,
+                destination,
+                *paint as Paint,
+                *glyph as Option<Glyph>,
+            )
+            .fetch_one(turn.db())
+            .await?
+        }
+        Act::Edit {
+            block_id,
+            version,
+            set,
+        } => {
+            let (id, saved, seen) = find(&mut turn, block_id, *version).await?;
+            let block = edited(saved, *version, seen.as_ref(), set)?;
+            sqlx::query_scalar!(
+                r#"UPDATE blocks b SET version = $2, name = $3, destination = $4, paint = $5,
+                    glyph = $6
+                WHERE b.id = $1 RETURNING block_record(b) AS "block!""#,
+                id,
+                next,
+                block.name,
+                block.destination,
+                block.paint as Paint,
+                block.glyph as Option<Glyph>,
+            )
+            .fetch_one(turn.db())
+            .await?
+        }
+        Act::Remove { block_id, version } => {
+            let (id, saved, _) = find(&mut turn, block_id, *version).await?;
+            removable(&saved, *version)?;
+            sqlx::query!("DELETE FROM blocks WHERE id = $1", id)
+                .execute(turn.db())
+                .await?;
+            let recorded = turn.record(operation, Change::Removed(id)).await?;
+            return Ok((recorded, Effect::Removed(id.to_string())));
+        }
+    };
+    let effect = Effect::Block(block(&record)?);
+    let recorded = turn.record(operation, Change::Block(&record)).await?;
+    Ok((recorded, effect))
+}
+
+/// The block as it is saved, and as `version` left it if it had that one.
+async fn find(
+    turn: &mut Turn,
+    block_id: &str,
+    version: i64,
+) -> Result<(Uuid, Block, Option<Block>), Failure> {
+    let workspace = turn.workspace;
+    let found = sqlx::query!(
+        r#"SELECT b.id, block_record(b) AS "saved!: Json<Block>",
+            (SELECT c.block FROM changes c WHERE c.workspace_id = b.workspace_id
+                AND c.position = $3 AND c.block->>'block_id' = b.id::text) AS "seen: Json<Block>"
+        FROM blocks b WHERE b.workspace_id = $1 AND b.id = $2 FOR UPDATE"#,
+        workspace,
+        id(block_id),
+        version,
+    )
+    .fetch_optional(turn.db())
+    .await?
+    .ok_or(Failure::BlockUnavailable)?;
+    Ok((found.id, found.saved.0, found.seen.map(|seen| seen.0)))
+}
+
+/// What the operation did when it was saved.
+async fn earlier(mut turn: Turn, recorded: Recorded) -> Result<Effect, Failure> {
+    let workspace = turn.workspace;
+    let change = sqlx::query!(
+        "SELECT block, removed FROM changes WHERE workspace_id = $1 AND position = $2",
+        workspace,
+        recorded.position,
+    )
+    .fetch_one(turn.db())
+    .await?;
+    match change.removed {
+        Some(id) => Ok(Effect::Removed(id.to_string())),
+        None => block(&change.block.unwrap_or_default()).map(Effect::Block),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Block, BlockFields, Glyph, Paint, edited, removable};
+    use crate::platform::Failure;
+
+    /// As it was added by the first change of its workspace.
+    fn added() -> Block {
+        Block {
+            id: "a".into(),
+            version: 1,
+            name: "CRM".into(),
+            destination: "https://crm.example/".into(),
+            paint: Paint::Blue,
+            glyph: Some(Glyph::Contacts),
+        }
+    }
+
+    fn renamed(name: &str) -> BlockFields {
+        BlockFields {
+            name: Some(name.into()),
+            ..BlockFields::default()
+        }
+    }
+
+    #[test]
+    fn an_edit_of_the_saved_version_changes_only_what_it_names() {
+        let saved = Block {
+            version: 7,
+            ..added()
+        };
+        let expected = Block {
+            name: "Sales".into(),
+            ..saved.clone()
+        };
+        // Nothing can be unseen, so the history is not needed.
+        assert_eq!(edited(saved, 7, None, &renamed("Sales")), Ok(expected));
+    }
+
+    #[test]
+    fn changes_to_different_fields_are_kept_together() {
+        let saved = Block {
+            version: 2,
+            paint: Paint::Red,
+            ..added()
+        };
+        let edit = edited(saved, 1, Some(&added()), &renamed("Sales")).unwrap();
+        assert_eq!((&*edit.name, edit.paint), ("Sales", Paint::Red));
+    }
+
+    #[test]
+    fn a_value_that_was_not_seen_is_never_overwritten() {
+        let changed = [
+            (
+                Block {
+                    name: "Pipeline".into(),
+                    ..added()
+                },
+                renamed("Sales"),
+            ),
+            (
+                Block {
+                    destination: "https://other.example/".into(),
+                    ..added()
+                },
+                BlockFields {
+                    destination: Some("https://new.example/".into()),
+                    ..BlockFields::default()
+                },
+            ),
+            (
+                Block {
+                    paint: Paint::Red,
+                    ..added()
+                },
+                BlockFields {
+                    paint: Some(Paint::Green),
+                    ..BlockFields::default()
+                },
+            ),
+            (
+                Block {
+                    glyph: None,
+                    ..added()
+                },
+                BlockFields {
+                    glyph: Some(Some(Glyph::Mail)),
+                    ..BlockFields::default()
+                },
+            ),
+        ];
+        for (saved, set) in changed {
+            let saved = Block {
+                version: 2,
+                ..saved
+            };
+            let refused = edited(saved, 1, Some(&added()), &set);
+            assert_eq!(refused, Err(Failure::BlockChanged));
+        }
+    }
+
+    #[test]
+    fn one_unseen_value_refuses_the_whole_edit() {
+        let saved = Block {
+            version: 2,
+            name: "Pipeline".into(),
+            ..added()
+        };
+        let set = BlockFields {
+            paint: Some(Paint::Red),
+            ..renamed("Sales")
+        };
+        let refused = edited(saved, 1, Some(&added()), &set);
+        assert_eq!(refused, Err(Failure::BlockChanged));
+    }
+
+    #[test]
+    fn two_people_who_save_the_same_value_agree() {
+        let saved = Block {
+            version: 2,
+            name: "Sales".into(),
+            ..added()
+        };
+        let edit = edited(saved.clone(), 1, Some(&added()), &renamed("Sales"));
+        assert_eq!(edit, Ok(saved));
+    }
+
+    #[test]
+    fn clearing_the_icon_is_a_change_like_any_other() {
+        let clear = BlockFields {
+            glyph: Some(None),
+            ..BlockFields::default()
+        };
+        assert_eq!(edited(added(), 1, None, &clear).unwrap().glyph, None);
+        let saved = Block {
+            version: 2,
+            glyph: Some(Glyph::Mail),
+            ..added()
+        };
+        let refused = edited(saved, 1, Some(&added()), &clear);
+        assert_eq!(refused, Err(Failure::BlockChanged));
+    }
+
+    #[test]
+    fn a_version_the_block_never_had_always_conflicts() {
+        let refused = edited(added(), 5, None, &renamed("Sales"));
+        assert_eq!(refused, Err(Failure::BlockChanged));
+    }
+
+    #[test]
+    fn a_block_is_removed_only_as_it_was_seen() {
+        assert_eq!(removable(&added(), 1), Ok(()));
+        let saved = Block {
+            version: 2,
+            ..added()
+        };
+        assert_eq!(removable(&saved, 1), Err(Failure::BlockChanged));
     }
 }

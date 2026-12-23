@@ -1,16 +1,19 @@
 //! The list of blocks in one workspace, and the ordered changes to it.
 //! `migrations/010_blocks.sql` explains how a list and its position agree.
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
+use sqlx::types::Json;
 use utoipa::ToSchema;
 
-use super::records::{Block, BlockChange, Effect, Layout, Point, block, few, points};
-use crate::platform::{Failure, Instance, Role, WorkspaceContext, digest};
+use super::records::{Block, BlockChange, Effect, Layout, LayoutEntry, Point, few, points};
+use crate::platform::{Database, Failure, Role, WorkspaceContext, digest};
 
 /// The most changes a client reads one by one. One that is further behind reads a new
 /// list, which is smaller by then. Each is at most a name and an address, and a layout
 /// is told once, so an answer stays well below the 8 MB that the desktop app accepts.
 /// Only those count that the reader is told about.
-const MOST_CHANGES: usize = 200;
+const MOST_CHANGES: i64 = 200;
 /// The most positions that one request looks at, for the changes of every member. That
 /// takes a few milliseconds.
 const MOST_POSITIONS: i64 = 10_000;
@@ -44,7 +47,7 @@ pub(crate) struct ReadBlocks {
 }
 
 pub(crate) async fn list(
-    instance: &Instance,
+    db: &Database,
     ReadBlocks {
         workspace: input,
         seen,
@@ -52,40 +55,47 @@ pub(crate) async fn list(
     token: &str,
 ) -> Result<Blocks, Failure> {
     // One statement, so the position, the blocks and the layout come from one snapshot.
-    let row = instance
-        .db()
-        .query_opt(
-            "SELECT w.sync_position, l.version, l.entries::text, l.changed::text,
-                    ARRAY(SELECT block_record(b)::text FROM blocks b
-                          WHERE b.workspace_id = w.id ORDER BY b.added_at),
-                    mark_at(w.id, w.sync_position), NOT holds(w.id, $6::text::jsonb, 0),
-                    people_mark(w.id, actor.membership_id, actor.role)
-             FROM active_membership($1,$2,$3,$4,$5) actor
-             LEFT JOIN workspaces w ON w.id = actor.workspace_id
-             LEFT JOIN layouts l ON l.membership_id = actor.membership_id",
-            &[
-                &digest(token),
-                &input.actor.instance_id,
-                &input.actor.account_id,
-                &input.workspace_id,
-                &input.membership_id,
-                &points(&seen),
-            ],
-        )
-        .await
-        .map_err(|_| Failure::Unavailable)?
-        .ok_or(Failure::Unauthorized)?;
+    let row = sqlx::query!(
+        r#"SELECT w.sync_position AS "position?", l.version AS "version?",
+            l.entries AS "entries?: Json<Vec<LayoutEntry>>",
+            l.changed AS "changed?: Json<BTreeMap<String, String>>",
+            ARRAY(SELECT block_record(b) FROM blocks b
+                WHERE b.workspace_id = w.id ORDER BY b.added_at) AS "blocks!: Vec<Json<Block>>",
+            mark_at(w.id, w.sync_position) AS "mark?", NOT holds(w.id, $6, 0) AS "restored!",
+            people_mark(w.id, actor.membership_id, actor.role) AS "people!"
+        FROM active_membership($1,$2,$3,$4,$5) actor
+        LEFT JOIN workspaces w ON w.id = actor.workspace_id
+        LEFT JOIN layouts l ON l.membership_id = actor.membership_id"#,
+        digest(token),
+        input.actor.instance_id,
+        input.actor.account_id,
+        input.workspace_id,
+        input.membership_id,
+        points(&seen),
+    )
+    .fetch_optional(db.pool()?)
+    .await?
+    .ok_or(Failure::Unauthorized)?;
     Ok(Blocks {
-        position: row.get::<_, Option<i64>>(0).ok_or(Failure::Forbidden)?,
-        mark: row.get::<_, Option<_>>(5).ok_or(Failure::Unavailable)?,
-        restored: row.get(6),
-        list: row
-            .get::<_, Vec<&str>>(4)
-            .into_iter()
-            .map(block)
-            .collect::<Result<_, _>>()?,
-        layout: Layout::read(row.get(1), row.get(2), row.get(3))?,
-        people: row.get(7),
+        position: row.position.ok_or(Failure::Forbidden)?,
+        mark: row.mark.ok_or(Failure::Unavailable)?,
+        restored: row.restored,
+        list: row.blocks.into_iter().map(|block| block.0).collect(),
+        layout: layout(row.version, row.entries, row.changed).unwrap_or_default(),
+        people: row.people,
+    })
+}
+
+/// The layout in one row, if there is one.
+fn layout(
+    version: Option<i64>,
+    entries: Option<Json<Vec<LayoutEntry>>>,
+    changed: Option<Json<BTreeMap<String, String>>>,
+) -> Option<Layout> {
+    Some(Layout {
+        version: version?,
+        entries: entries?.0,
+        changed: changed?.0,
     })
 }
 
@@ -129,7 +139,7 @@ pub(crate) struct BlockChanges {
 
 /// Read the changes a client has not covered, if it may still have them.
 pub(crate) async fn changes(
-    instance: &Instance,
+    db: &Database,
     input: &FollowBlocks,
     token: &str,
 ) -> Result<BlockChanges, Failure> {
@@ -140,90 +150,83 @@ pub(crate) async fn changes(
         ..
     } = input;
     // Leaves room to count on from any number that someone sends.
-    let after = &(*after).clamp(-1, 1 << 52);
+    let after = (*after).clamp(-1, 1 << 52);
     // One statement, so access, the position and the changes come from one snapshot.
-    let rows = instance
-        .db()
-        .query(
-            "SELECT w.sync_position, c.position, c.operation_id, c.block::text, c.removed::text,
-                    actor.role, c.arranged IS NOT NULL,
-                    l.version, l.entries::text, l.changed::text, c.mark::text AS mark,
-                    history.latest, history.continues, history.recorded, history.people
-             FROM active_membership($1,$2,$3,$4,$5) actor
-             LEFT JOIN workspaces w ON w.id = actor.workspace_id
-             -- Once, and not for every change.
-             CROSS JOIN LATERAL (SELECT mark_at(w.id, w.sync_position) AS latest,
-                people_mark(w.id, actor.membership_id, actor.role) AS people,
-                holds(w.id, $7::text::jsonb, $6) AS continues,
-                (SELECT count(*) FROM changes r WHERE r.workspace_id = w.id
-                    AND r.position > $6 AND r.position <= $6 + $9) AS recorded
-                OFFSET 0) history
-             -- Someone else's layout is only counted, and nothing about it is told.
-             LEFT JOIN LATERAL (
-                (SELECT * FROM changes b WHERE b.workspace_id = w.id AND b.arranged IS NULL
-                    AND b.position > $6 ORDER BY b.position LIMIT $8)
-                UNION ALL
-                (SELECT * FROM changes o WHERE o.arranged = actor.membership_id
-                    AND o.position > $6 ORDER BY o.position LIMIT $8)
-             ) c ON true
-             LEFT JOIN layouts l ON l.membership_id = c.arranged AND l.version = c.position
-             ORDER BY c.position",
-            &[
-                &digest(token),
-                &workspace.actor.instance_id,
-                &workspace.actor.account_id,
-                &workspace.workspace_id,
-                &workspace.membership_id,
-                after,
-                &points(seen),
-                // One more shows that there are too many.
-                &i64::try_from(MOST_CHANGES + 1).unwrap_or(i64::MAX),
-                &MOST_POSITIONS,
-            ],
-        )
-        .await
-        .map_err(|_| Failure::Unavailable)?;
+    let rows = sqlx::query!(
+        r#"SELECT w.sync_position AS "latest?", c.position AS "position?",
+            c.operation_id AS "operation_id?", c.block AS "block?: Json<Block>",
+            c.removed AS "removed?", actor.role AS "role?: Role",
+            c.arranged IS NOT NULL AS "arranged!", l.version AS "version?",
+            l.entries AS "entries?: Json<Vec<LayoutEntry>>",
+            l.changed AS "changed?: Json<BTreeMap<String, String>>", c.mark AS "mark?",
+            history.latest_mark AS "latest_mark?", history.continues AS "continues!",
+            history.recorded AS "recorded!", history.people AS "people?"
+        FROM active_membership($1,$2,$3,$4,$5) actor
+        LEFT JOIN workspaces w ON w.id = actor.workspace_id
+        -- Once, and not for every change.
+        CROSS JOIN LATERAL (SELECT mark_at(w.id, w.sync_position) AS latest_mark,
+            people_mark(w.id, actor.membership_id, actor.role) AS people,
+            holds(w.id, $7, $6) AS continues,
+            (SELECT count(*) FROM changes r WHERE r.workspace_id = w.id
+                AND r.position > $6 AND r.position <= $6 + $9) AS recorded
+            OFFSET 0) history
+        -- Someone else's layout is only counted, and nothing about it is told.
+        LEFT JOIN LATERAL (
+            (SELECT * FROM changes b WHERE b.workspace_id = w.id AND b.arranged IS NULL
+                AND b.position > $6 ORDER BY b.position LIMIT $8)
+            UNION ALL
+            (SELECT * FROM changes o WHERE o.arranged = actor.membership_id
+                AND o.position > $6 ORDER BY o.position LIMIT $8)
+        ) c ON true
+        LEFT JOIN layouts l ON l.membership_id = c.arranged AND l.version = c.position
+        ORDER BY c.position"#,
+        digest(token),
+        workspace.actor.instance_id,
+        workspace.actor.account_id,
+        workspace.workspace_id,
+        workspace.membership_id,
+        after,
+        points(seen),
+        // One more shows that there are too many.
+        MOST_CHANGES + 1,
+        MOST_POSITIONS,
+    )
+    .fetch_all(db.pool()?)
+    .await?;
     let first = rows.first().ok_or(Failure::Unauthorized)?;
-    let position = first.get::<_, Option<i64>>(0).ok_or(Failure::Forbidden)?;
+    let position = first.latest.ok_or(Failure::Forbidden)?;
     // The one row without a change is there for the rest.
-    let told: Vec<_> = rows
-        .iter()
-        .filter(|row| row.get::<_, Option<i64>>(1).is_some())
-        .collect();
+    let told = rows.iter().filter(|row| row.position.is_some()).count();
     // Another history, too far behind, or a hole. Only a new list can help.
-    let continues: bool = first.get("continues");
-    let recorded: i64 = first.get("recorded");
-    if !continues || recorded != position - after || told.len() > MOST_CHANGES {
+    if !first.continues
+        || first.recorded != position - after
+        || i64::try_from(told).is_ok_and(|told| told > MOST_CHANGES)
+    {
         return Err(Failure::HistoryUnavailable);
     }
     Ok(BlockChanges {
-        after: *after,
+        after,
         position,
-        mark: first
-            .get::<_, Option<_>>("latest")
-            .ok_or(Failure::Unavailable)?,
-        role: Role::read(first.get(5))?,
-        people: first
-            .get::<_, Option<_>>("people")
-            .ok_or(Failure::Unavailable)?,
-        changes: told
+        mark: first.latest_mark.clone().ok_or(Failure::Unavailable)?,
+        role: first.role.ok_or(Failure::Forbidden)?,
+        people: first.people.clone().ok_or(Failure::Unavailable)?,
+        changes: rows
             .into_iter()
-            .map(|row| {
-                Ok::<_, Failure>(BlockChange {
-                    position: row.get(1),
-                    mark: row.get("mark"),
-                    operation_id: row.get(2),
-                    effect: match row.get(4) {
-                        _ if row.get(6) => Effect::Layout(
-                            row.get::<_, Option<i64>>(7)
-                                .map(|version| Layout::read(Some(version), row.get(8), row.get(9)))
-                                .transpose()?,
-                        ),
-                        Some(id) => Effect::Removed(id),
-                        None => Effect::Block(block(row.get(3))?),
+            .filter_map(|row| row.position.map(|position| (position, row)))
+            .map(|(position, row)| {
+                Ok(BlockChange {
+                    position,
+                    mark: row.mark.ok_or(Failure::Unavailable)?.to_string(),
+                    operation_id: row.operation_id.ok_or(Failure::Unavailable)?,
+                    effect: if row.arranged {
+                        Effect::Layout(layout(row.version, row.entries, row.changed))
+                    } else if let Some(id) = row.removed {
+                        Effect::Removed(id.to_string())
+                    } else {
+                        Effect::Block(row.block.ok_or(Failure::Unavailable)?.0)
                     },
                 })
             })
-            .collect::<Result<_, _>>()?,
+            .collect::<Result<_, Failure>>()?,
     })
 }

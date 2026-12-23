@@ -292,7 +292,7 @@ export async function browserTeammate(database: Postgres, browser: Browser) {
   await refused(erin);
   await erin.button("Getting around").tap();
   await erin.page.getByRole("dialog").waitFor({ state: "hidden" });
-  await erin.says(/You are a Viewer\./);
+  await erin.says(/Only the Owner and Admins can add blocks for everyone\./);
   await erin.look("teammate-help-320");
   // Someone sends them the address of a page that is not for them.
   await erin.page.goto(erin.page.url().replace("page=help", "page=start"));

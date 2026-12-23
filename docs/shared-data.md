@@ -118,12 +118,13 @@ It races turns against a real PostgreSQL: many writers repeat operations and get
 just test-shared-data
 ```
 
-It runs three journeys through the real page against two instances with the same workspace names:
+It runs two journeys through the real page against two instances with the same workspace names:
 
 - [apart.mts](../apps/web/test/apart.mts) follows four clients through edits, switches, a removal, a sign-out and an instance that stops. After each step it checks the rail, Home, search, tabs, the open page, direct requests, every answer and what the browser kept.
 - [converge.mts](../apps/web/test/converge.mts) lets several clients edit at random while requests are lost, late or repeated, and something larger goes wrong in the middle. In the end each client has to equal a fresh read, and every edit has to be saved, or refused where its author can see it.
-- [pace.mts](../apps/web/test/pace.mts) measures how long changes take and what a page asks for.
 
-The first two also break the instance on purpose, and pass only if they notice. `SNOWBLOCKS_SEEDS=100-200 just test-converge` runs other sequences, each from its own seed. A run with a restore judges what was seen before it and after it separately, so nothing is excused because the database went back. A failure prints its seed. Chance also lies in how fast the browsers are, so repeat a seed a few times before you call it fixed.
+Both also break the instance on purpose, and pass only if they notice. `SNOWBLOCKS_SEEDS=100-200 just test-converge` runs other sequences, each from its own seed. A run with a restore judges what was seen before it and after it separately, so nothing is excused because the database went back. A failure prints its seed. Chance also lies in how fast the browsers are, so repeat a seed a few times before you call it fixed.
+
+`just test-pace` runs [pace.mts](../apps/web/test/pace.mts), which measures how long changes take and what a page asks for. It runs only on demand, because a busy computer changes what it measures. Run it when you change how changes are told or how a page asks for them.
 
 For a new block, add its records to what `converge.mts` edits and compares, to `follow` in [blocks.mts](../apps/web/test/blocks.mts), and to the places where `apart.mts` looks. Then break its rule for conflicts and its check of access once, and see both fail. `just test-desktop` covers what happens at one instance while another is on screen.

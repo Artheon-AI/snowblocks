@@ -50,7 +50,7 @@ When a correction repeats, add its rule here with a check. Drop a rule once its 
 | Web code is grouped by feature. Imports go `routes`, `app`, `features`, `sync`, `components`, `lib`, never in a circle and never from the shell. | `import/no-cycle` and `imports-go-down` in `.oxlintrc.json` |
 | A web file has at most 500 lines. | `max-lines` in `.oxlintrc.json` |
 | A link leads to a page that exists. | The router type in `apps/web/src/app.tsx` |
-| Test databases never outlive their run for long. The next run removes those of a killed one. | `scripts/postgres.ts`, `just test-runner` |
+| Test databases never outlive their run for long. The next run removes those of a killed one. | `scripts/postgres.ts`, `just test-runner` on demand |
 | Every write takes a turn, every query is checked, and only the turn writes the history. | Clippy with `clippy.toml`, `just check-sql` |
 | The saved queries fit the migrations. | `just check-queries`, also in CI |
 | Nothing is saved after access ended. | `just test-database` |

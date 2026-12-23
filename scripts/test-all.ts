@@ -3,8 +3,9 @@ import { closeSync, mkdirSync, openSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-// Runs the local checks: everything, or the suites named as arguments. Builds once, because no
-// suite may rebuild apps/web/dist while another one serves it, and then runs suites side by side.
+// Runs the local checks: every suite but those on demand, or the suites named as arguments.
+// Builds once, because no suite may rebuild apps/web/dist while another one serves it, and then
+// runs suites side by side.
 
 /** These write what the suites read, so they run first and alone. */
 const first = ["verify", ...(process.platform === "darwin" ? ["desktop-check"] : [])];
@@ -12,21 +13,25 @@ const first = ["verify", ...(process.platform === "darwin" ? ["desktop-check"] :
 const servers: Record<string, number> = {
   "test-instance-browser": 10,
   "test-instance-webkit": 12,
-  "test-instance": 11,
   ...(process.platform === "darwin" && { "test-desktop": 6 }),
-  "test-runner": 10,
   "test-remote": 2,
   "test-remote-webkit": 2,
-  "test-rename": 2,
   "test-launcher": 1,
   "check-queries": 1,
   "test-database": 1,
   "test-browser": 0,
 };
+/** Only when named. The browser suite includes the first two, the rest is about the checks. */
+const onDemand: Record<string, number> = {
+  "test-instance": 11,
+  "test-rename": 2,
+  "test-runner": 10,
+  ...(process.platform === "darwin" && { "test-runner-desktop": 6 }),
+};
 /** macOS allows 32 at once (kern.sysv.shmmni). The rest is for whatever else runs here. */
 const most = 29;
 
-const known = [...first, ...Object.keys(servers)];
+const known = [...first, ...Object.keys(servers), ...Object.keys(onDemand)];
 const chosen = process.argv.slice(2);
 const unknown = chosen.filter((name) => !known.includes(name));
 if (unknown.length) {
@@ -112,11 +117,14 @@ for (const name of first.filter(wanted)) {
   await run(name, 30);
   finish();
 }
-const waiting = Object.keys(servers).filter(wanted);
+const needed = { ...servers, ...onDemand };
+const waiting = Object.keys(needed).filter((name) =>
+  chosen.length ? chosen.includes(name) : name in servers,
+);
 if (waiting.length) {
   // A suite that compiles holds up every other one that calls cargo.
   const more = [
-    ...(waiting.includes("test-desktop") ? ["build-desktop-host"] : []),
+    ...(waiting.some((name) => name.endsWith("-desktop")) ? ["build-desktop-host"] : []),
     ...(waiting.includes("test-database") ? ["build-database-tests"] : []),
   ];
   await run("build", 30, ["build-rust", "web-build", ...more]);
@@ -127,7 +135,7 @@ await new Promise<void>((resolve) => {
   /** Start every suite whose servers fit beside those that run. */
   function next() {
     for (const name of [...waiting]) {
-      const needs = servers[name]!;
+      const needs = needed[name]!;
       if (stopping || held + needs > most) continue;
       waiting.splice(waiting.indexOf(name), 1);
       held += needs;

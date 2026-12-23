@@ -166,15 +166,19 @@ test-database *names:
 test-launcher:
     bun scripts/test-postgres.ts
 
-# Interrupt the instance checks and prove that no database stays behind.
+# Interrupt the instance checks and prove that no database stays behind. On demand, after a change to how they start or stop.
 test-runner: build-rust
     node apps/web/test/runner.mts
 
+# Do the same with the desktop checks and the trial (macOS, needs the desktop SDK).
+test-runner-desktop: build-rust web-build build-desktop-host
+    node apps/web/test/runner.mts --desktop
+
 # Prove instance isolation, migrations and recovery with local PostgreSQL.
-test-instance: build-rust test-launcher test-runner
+test-instance: build-rust test-launcher
     node apps/web/test/instance.mts
 
-# Run the same journey through Chromium with two independent browser hosts.
+# Run the API checks and the browser journeys in Chromium.
 test-instance-browser: build-rust web-build test-launcher
     node apps/web/test/instance.mts --browser
 
@@ -182,17 +186,20 @@ test-instance-browser: build-rust web-build test-launcher
 test-rename: build-rust web-build
     node apps/web/test/instance.mts --browser --only=rename
 
-# Prove that every client ends up with the same and that businesses stay apart, and time it.
+# Prove that every client ends up with the same and that businesses stay apart.
 test-shared-data: build-rust web-build
     node apps/web/test/instance.mts --browser --only=apart-browser
     node apps/web/test/instance.mts --browser --only=converge-browser
+
+# Measure how long changes take. On demand, on a computer that does nothing else.
+test-pace: build-rust web-build
     node apps/web/test/instance.mts --browser --only=pace-browser
 
 # Let several clients edit at random. SNOWBLOCKS_SEEDS=100-200 chooses the sequences.
 test-converge: build-rust web-build
     node apps/web/test/instance.mts --browser --only=converge-browser
 
-# Sign in, reopen and recover in Playwright WebKit on HTTP loopback.
+# Reopen, reconnect and recover in Playwright WebKit on HTTP loopback.
 test-instance-webkit: build-rust web-build
     node apps/web/test/instance.mts --webkit
 
@@ -214,7 +221,6 @@ build-desktop-host:
 
 # Prove desktop sign-in with the real system keychain and Chromium approval (macOS, needs the desktop SDK).
 test-desktop: build-rust web-build build-desktop-host
-    node apps/web/test/runner.mts --desktop
     node apps/web/test/desktop.mts
 
 # Open the real desktop app on synthetic data in its own profile. Ctrl-C removes everything it created.

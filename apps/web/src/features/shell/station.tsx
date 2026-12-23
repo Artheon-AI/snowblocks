@@ -114,8 +114,8 @@ export default function Station({
     },
   };
   const renaming = useRenaming(list);
-  const [recent] = useState(() => device.current.recent);
-  const nav = useNavigation(actor, current, list, recent);
+  const [before] = useState(() => device.current.places);
+  const nav = useNavigation(actor, current, list, before);
   const home = nav.tab.place === "home";
   const block = blockIn(nav.tab.place);
   const starting = nav.tab.place === "start";

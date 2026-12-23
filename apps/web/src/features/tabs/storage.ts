@@ -113,8 +113,14 @@ export function themeAt(path: string): Theme | undefined {
   });
   return new Set(themes).size === 1 ? themes[0] : undefined;
 }
-export const recentPlaces = (actor: Actor, member: Member) =>
-  savedDevice(keyFor(actor, member)).recent;
+const placesIn = ({ tabs }: Tabs) =>
+  tabs.flatMap((tab) => [tab, ...tab.back, ...tab.forward]).map((step) => step.place);
+/** Every place that this device keeps of a workspace. */
+export function savedPlaces(actor: Actor, member: Member) {
+  const key = keyFor(actor, member);
+  const tabs = savedTabs(key);
+  return [...savedDevice(key).recent, ...(tabs ? placesIn(tabs) : [])];
+}
 /** Starts from what is saved now, so it keeps what other windows wrote. */
 export function save(key: string, changes: Partial<Tabs & Device>) {
   const saved = read("localStorage", key);

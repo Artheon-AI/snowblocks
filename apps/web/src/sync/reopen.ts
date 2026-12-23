@@ -18,8 +18,8 @@ export type Reopened = {
    * confirmed it for this page.
    */
   first?: Snapshot | undefined;
-  /** The recent places here before the instance was asked about that. */
-  recent?: Place[] | undefined;
+  /** The places saved here before the instance was asked about that. */
+  places?: Place[] | undefined;
   /** Only once the instance confirmed the access of whoever is here. */
   keeper?: Keeper | undefined;
 };

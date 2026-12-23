@@ -19,7 +19,7 @@ import {
   type Member,
   type Tabs,
 } from "./model";
-import { keyFor, parse, prune, readDevice, save, savedDevice, start } from "./storage";
+import { keyFor, parse, prune, readDevice, save, savedDevice, savedPlaces, start } from "./storage";
 
 type Actor = components["schemas"]["AccountContext"];
 
@@ -27,7 +27,7 @@ export function useNavigation(
   actor: Actor,
   member: Member,
   list: WorkspaceBlocks,
-  /** The recent places before the instance was asked for the list this page opened with. */
+  /** The places saved here before the instance was asked for the list this page opened with. */
   before: Place[] | undefined,
 ) {
   const key = keyFor(actor, member);
@@ -48,6 +48,11 @@ export function useNavigation(
   const place = outdated ? "home" : isPlace(linked) ? linked : undefined;
   const [previous, setPrevious] = useState(entry);
   const [known, setLayout] = useState(() => start(key, place, position));
+  // Another window saved these meanwhile. Only news or a later list can rule them out.
+  const [newer, setNewer] = useState(() =>
+    before ? savedPlaces(actor, member).filter((other) => !before.includes(other)) : [],
+  );
+  if (list.checking && newer.length) setNewer([]);
   let layout = known;
   if (location && previous !== entry) {
     setPrevious(entry);
@@ -55,7 +60,7 @@ export function useNavigation(
   }
   const gone = (other: Place) => {
     const id = blockIn(other);
-    return id !== undefined && list.gone(id);
+    return id !== undefined && (newer.includes(other) ? list.removed(id) : list.gone(id));
   };
   if (!list.checking) layout = prune(layout, gone, !resumed);
   if (layout !== known) setLayout(layout);

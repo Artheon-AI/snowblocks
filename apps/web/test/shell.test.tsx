@@ -782,6 +782,35 @@ it("asks for the same link again after a lost answer, so the role stays", async 
   expect(chosen.textContent).toMatch(/^Editor/);
 });
 
+it("keeps a tab that another window opened for a block this one has not heard of yet", async () => {
+  let release = () => {};
+  listing = new Promise<void>((resolve) => (release = resolve));
+  let hear!: (response: Response) => void;
+  news = [new Promise<Response>((resolve) => (hear = resolve))];
+  open();
+  await waitFor(() => expect(asked.some((path) => path.endsWith("/blocks"))).toBe(true));
+  const { account_id } = alex;
+  const tab = (id: string, place: string) => ({ id, step: id, place, back: [], forward: [] });
+  localStorage.setItem(
+    ["snowblocks:layout", instance_id, account_id, north.workspace_id, north.membership_id].join(
+      ":",
+    ),
+    JSON.stringify({ tabs: [tab("a", "home"), tab("b", `block-${crm.block_id}`)], active: "a" }),
+  );
+  release();
+  await button("North, Switch workspace");
+  await settled();
+  expect(screen.getAllByRole("tab")).toHaveLength(2);
+  const change = { position: 2, mark: "second", operation_id: crypto.randomUUID(), block: crm };
+  hear(
+    reply({
+      ...{ after: 1, position: 2, mark: "second", role: "owner", people: "a" },
+      changes: [change],
+    }),
+  );
+  await screen.findByRole("tab", { name: "CRM" });
+});
+
 it("keeps a refused name until someone saw why, and goes back to where it was asked", async () => {
   let answer!: (response: Response) => void;
   renamed = () => new Promise((resolve) => (answer = resolve));

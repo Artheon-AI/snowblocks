@@ -31,7 +31,10 @@ export function InvitationRow({
   };
   const can = offers(invitation);
   return (
-    <li ref={row} className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2 py-2.5">
+    <li
+      ref={row}
+      className="flex min-h-(--item-h) flex-wrap items-center gap-x-3 gap-y-2 py-(--space-2-5)"
+    >
       <div ref={text} tabIndex={-1} className="min-w-0 flex-1 basis-56 outline-none">
         <p className="wrap-anywhere">
           <span className="font-medium">{roleNames[role]}</span>{" "}

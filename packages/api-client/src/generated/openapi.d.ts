@@ -612,6 +612,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/rename": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["renameWorkspace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/transfer": {
         parameters: {
             query?: never;
@@ -796,7 +812,7 @@ export interface components {
             people: string;
             /**
              * Format: int64
-             * @description Both contain exactly the changes up to and including this one.
+             * @description All of it contains exactly the changes up to and including this one.
              */
             position: number;
             /**
@@ -804,6 +820,7 @@ export interface components {
              *     database was put back. Nothing the client learned before is certain any more.
              */
             restored: boolean;
+            workspace: components["schemas"]["WorkspaceName"];
         };
         CancelReset: {
             account_id: string;
@@ -812,6 +829,8 @@ export interface components {
         ChangeEmail: {
             actor: components["schemas"]["AccountContext"];
             email: string;
+            /** @description The address that this replaces, as the person saw it. */
+            from: string;
             /** @description The current password. */
             password: string;
         };
@@ -915,14 +934,16 @@ export interface components {
             workspace: components["schemas"]["WorkspaceContext"];
         };
         /**
-         * @description The block as the change left it, the ID of the one it removed, or the reader's
-         *     own layout. Of that they always get the newest, which may be from a later change. In
+         * @description The block as the change left it, the ID of the one it removed, the new name of the
+         *     workspace, or the reader's own layout. Of that they always get the newest, which may be from a later change. In
          *     an answer with several, only the last one has it and the others are null.
          */
         Effect: {
             block: components["schemas"]["Block"];
         } | {
             removed: string;
+        } | {
+            workspace: components["schemas"]["WorkspaceName"];
         } | {
             layout: components["schemas"]["Layout"] | null;
         };
@@ -972,6 +993,9 @@ export interface components {
         } | {
             /** @enum {string} */
             error: "block_unavailable";
+        } | {
+            /** @enum {string} */
+            error: "name_changed";
         } | {
             /** @enum {string} */
             error: "layout_changed";
@@ -1282,6 +1306,19 @@ export interface components {
             membership_id: string;
             workspace: components["schemas"]["WorkspaceContext"];
         };
+        RenameWorkspace: {
+            name: string;
+            /** @description Chosen by the client for this one change and repeated on every retry. */
+            operation_id: string;
+            /** @description Every point that what the person saw relies on. */
+            seen: components["schemas"]["Point"][];
+            /**
+             * Format: int64
+             * @description The version of the name the person saw. A newer one is never overwritten.
+             */
+            version: number;
+            workspace: components["schemas"]["WorkspaceContext"];
+        };
         ReplaceInvitation: {
             /** @description Its link stops working. The new one has the same role and a new expiry. */
             invitation_id: string;
@@ -1350,6 +1387,15 @@ export interface components {
             actor: components["schemas"]["AccountContext"];
             membership_id: string;
             workspace_id: string;
+        };
+        /** @description The name of a workspace. */
+        WorkspaceName: {
+            name: string;
+            /**
+             * Format: int64
+             * @description The position of the change that last wrote it. 0 if nobody renamed the workspace.
+             */
+            version: number;
         };
     };
     responses: never;
@@ -1443,7 +1489,7 @@ export interface operations {
                     "application/json": components["schemas"]["Failure"];
                 };
             };
-            /** @description Another account has this address. */
+            /** @description Another account has this address, or the one to replace is not in place any more. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3738,6 +3784,83 @@ export interface operations {
                     "application/json": components["schemas"]["Failure"];
                 };
             };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    renameWorkspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenameWorkspace"];
+            };
+        };
+        responses: {
+            /** @description What this operation did, also when it is repeated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlockChange"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Someone saved another name, the operation ID already stands for something else, or `seen` is not in this history. Read the blocks again. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Check the name. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The outcome is unknown. Repeat the same operation. */
             503: {
                 headers: {
                     [name: string]: unknown;

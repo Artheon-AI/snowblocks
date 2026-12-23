@@ -18,8 +18,8 @@ export function ResetRail({
     <AlertDialogContent finalFocus={finalFocus}>
       <AlertDialogTitle>Reset your rail?</AlertDialogTitle>
       <AlertDialogDescription>
-        Your folders go, and the blocks return to the order they were added in. This is so on all
-        your devices. Nobody else’s rail changes.
+        Your folders go, and the blocks return to the order they were added in. This only changes
+        your own rail, on all your devices.
       </AlertDialogDescription>
       <div className="mt-2 flex justify-end gap-2">
         <AlertDialogCancel

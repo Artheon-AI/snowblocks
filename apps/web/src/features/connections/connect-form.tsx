@@ -33,9 +33,7 @@ export function Connect({ back, notice, ...props }: ConnectProps) {
             {back ? "Connect another Snowblocks" : "Welcome to Snowblocks"}
           </h1>
           <p className="text-pretty text-text-2">
-            {back
-              ? "It gets its own place in this app. Neither one learns of the other."
-              : "What do you want to do?"}
+            {back ? "It stays separate from the others." : "What do you want to do?"}
           </p>
         </header>
       }

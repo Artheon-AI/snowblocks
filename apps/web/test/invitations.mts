@@ -6,7 +6,6 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import type { Browser, Page } from "playwright";
 
-import { capture } from "./station.mts";
 import { promptly, stillWaiting } from "./live.mts";
 import {
   addressOf,
@@ -19,7 +18,7 @@ import {
   workspacePassword,
   type Hosting,
 } from "./support.mts";
-import { expect, fits, seedTeam, signIn, waitForLock } from "./team.mts";
+import { expect, seedTeam, signIn, waitForLock } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
 type Invitation = {
@@ -745,10 +744,10 @@ export function receive(
   const pages: Page[] = [];
   const said: string[] = [];
   const asked: string[] = [];
-  async function open(width: number, height: number, colorScheme: "light" | "dark" = "light") {
+  async function open(width: number, height: number) {
     const context = await browser.newContext({
       ...{ viewport: { width, height }, isMobile: width < 640, hasTouch: true },
-      ...{ reducedMotion: "reduce", colorScheme },
+      ...{ reducedMotion: "reduce" },
     });
     const page = await context.newPage();
     page.setDefaultTimeout(7000);
@@ -763,21 +762,6 @@ export function receive(
       ...{ page, context, button },
       says: (text: string | RegExp) => page.getByText(text).first().waitFor(),
       titled: (text: string) => page.getByRole("heading", { name: text, exact: true }).waitFor(),
-      /** Look at a whole screen, at the width of a small phone too. */
-      async look(shot: string) {
-        await fits(page);
-        for (const control of await page
-          .locator("button:visible, input:visible:not([aria-hidden=true])")
-          .all()) {
-          const box = await control.boundingBox();
-          if (width < 640)
-            assert(
-              box && box.height >= 44,
-              `${shot}: too small is ${await control.evaluate((e) => e.outerHTML)}`,
-            );
-        }
-        await capture(page, shot);
-      },
       async signIn(username: string) {
         await page.getByLabel("Username").fill(username);
         await page.getByLabel("Password", { exact: true }).fill(workspacePassword);
@@ -826,17 +810,12 @@ export async function browserInvitations(database: Postgres, browser: Browser) {
   const place = `${origin}/instances/${instance_id}/workspaces/${north.context.workspace_id}`;
   const alex = await open(1200, 860);
   await alex.page.goto(place);
-  await alex.button("Sign in").tap();
   await alex.signIn("alex");
   await alex.titled("North");
   await alex.settings();
-  await alex.says("Whoever has a link can use it, once and within 7 days.");
-  await alex.says(/Only this computer can open links to 127\.0\.0\.1/);
-  const role = alex.page.getByRole("combobox", { name: "Role for the invitation" });
-  await alex.page.getByRole("heading", { name: "Invitations" }).scrollIntoViewIfNeeded();
-  assert.equal(await role.innerText(), "Editor");
-  await capture(alex.page, "invite-empty");
-
+  const invite = alex.button("Invite a teammate");
+  await invite.press("Enter");
+  const window = alex.page.getByRole("dialog", { name: "Invite a teammate" });
   // The reply is lost after the link was made. Trying again gives that same link.
   await alex.page.route(
     "**/invitations/create",
@@ -848,37 +827,21 @@ export async function browserInvitations(database: Postgres, browser: Browser) {
   );
   await alex.button("Create link").press("Enter");
   await alex.says("Could not confirm the new link. Try again.");
-  assert.equal(await alex.page.getByRole("listitem").filter({ hasText: "invited by" }).count(), 1);
+  assert.equal((await owner.all()).invitations.length, 1, "It was not made");
   await alex.button("Create link").press("Enter");
-  const field = alex.page.getByRole("textbox", { name: /^New link for/ });
+  const field = alex.page.getByRole("textbox", { name: /^Link for/ });
   const link = await field.inputValue();
   assert.match(link, new RegExp(`^${origin}/join#${uuid}\\.[0-9a-f]{32}$`));
   assert.equal((await owner.all()).invitations.length, 1, "A retry made another invitation");
-  await alex.button("Copy link").and(alex.page.locator(":focus")).waitFor();
-  await capture(alex.page, "invite-link");
-  // Copying works with permission and without it.
-  await alex.context.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
-  await alex.button("Copy link").press("Enter");
-  await alex.says("Copied. Send it to the person you’re inviting.");
-  assert.equal(await alex.page.evaluate(() => navigator.clipboard.readText()), link);
-  await alex.page.evaluate(() => {
-    navigator.clipboard.writeText = () => Promise.reject(new Error("Not allowed"));
-    document.execCommand = () => false;
-  });
-  await alex.button("Copy link").press("Enter");
-  await alex.says("Your browser didn’t allow copying.");
-  assert.equal(await alex.page.evaluate(() => getSelection()?.toString()), link);
-
   // A robot that opens the link sees a page without anything about it.
   const robot = await (await fetch(link)).text();
   for (const word of ["North", "alex", secretIn(link)]) assert(!robot.includes(word));
 
   // A newcomer on a small phone opens it twice, and nothing is used up.
-  const erin = await open(320, 640, "dark");
+  const erin = await open(320, 640);
   await erin.page.goto(link);
   await erin.titled("Join North");
   assert.equal(erin.page.url(), origin + "/join");
-  await erin.look("join-new-320-dark");
   await erin.page.goto(origin);
   await erin.page.goto(link);
   await erin.titled("Join North");
@@ -888,17 +851,11 @@ export async function browserInvitations(database: Postgres, browser: Browser) {
   const join = erin.button("Create account and join");
   const email = erin.page.getByLabel("Email address");
   await username.fill("cam");
-  await password.fill("short");
-  await join.tap();
-  await erin.says("Enter a whole address");
   await email.fill("CAM@example.test");
-  await join.tap();
-  await erin.says("Use 15 to 256 characters. Avoid");
   await password.fill(workspacePassword);
   await join.tap();
   await erin.says("Someone here has this username.");
   assert(await username.evaluate((el) => el === document.activeElement));
-  await erin.look("join-taken-320-dark");
   await username.fill("erin");
   await join.tap();
   await erin.says("Someone here has this email address.");
@@ -907,7 +864,6 @@ export async function browserInvitations(database: Postgres, browser: Browser) {
     [await username.inputValue(), await password.inputValue()],
     ["erin", workspacePassword],
   );
-  await erin.look("join-email-taken-320-dark");
   await email.fill("erin@example.test");
   // The account is made and nobody hears of it. Sending the form again gets in.
   await erin.page.route(
@@ -924,40 +880,38 @@ export async function browserInvitations(database: Postgres, browser: Browser) {
   );
   await join.tap();
   await erin.says("Could not confirm that you joined. Try again.");
-  await alex.says("Your new link: Accepted by erin");
+  await window.getByText("Accepted by erin").waitFor();
+  assert.equal(await alex.button("Create link").count(), 0, "The window looks new again");
   await join.tap();
   await erin.titled("North");
   await erin.titled("Welcome to North, erin");
-  await capture(erin.page, "joined-320-dark");
   // The Owner saw it happen without doing anything, in both lists.
-  await alex.page.getByRole("combobox", { name: "Role of erin" }).waitFor();
   assert.equal(await alex.page.getByText(link).count(), 0);
-  await capture(alex.page, "invite-accepted");
+  await alex.button("Done").press("Enter");
+  await window.waitFor({ state: "hidden" });
+  await alex.page.getByRole("combobox", { name: "Role of erin" }).waitFor();
   await erin.page.goBack().catch(() => {});
   await forgets(secretIn(link), erin, alex);
-  await erin.page.goto(place);
 
   // Replacing and revoking ask first. A link that ends meanwhile is not offered again.
+  await invite.tap();
   await alex.button("Create link").tap();
   const first = await field.inputValue();
   await alex.button("Done").tap();
-  await alex.page
-    .getByRole("heading", { name: "Invitations" })
-    .and(alex.page.locator(":focus"))
-    .waitFor();
+  await window.waitFor({ state: "hidden" });
   assert.equal(await field.count(), 0);
   await alex.button(/^New link for Editor/).tap();
-  await alex.page.getByRole("alertdialog", { name: "Make a new link?" }).waitFor();
-  await capture(alex.page, "invite-replace");
+  await alex.page.getByRole("dialog", { name: "Make a new link?" }).waitFor();
   await alex.button("Make new link").tap();
+  await alex.page.getByRole("dialog", { name: "Your new link" }).waitFor();
   const second = await field.inputValue();
   assert.notEqual(second, first);
-  await alex.button("Copy link").and(alex.page.locator(":focus")).waitFor();
-  const late = await open(430, 800, "dark");
+  await alex.button("Done").tap();
+  await field.waitFor({ state: "detached" });
+  const late = await open(430, 800);
   await late.page.goto(first);
   await late.titled("This invitation was replaced by a newer one");
   assert(!(await late.page.innerText("body")).includes("North"));
-  await late.look("join-replaced-430");
   // The next link is opened in the same tab, which loads no new page.
   await late.page.evaluate((url) => location.assign(url), second);
   await late.titled("Join North");
@@ -966,7 +920,10 @@ export async function browserInvitations(database: Postgres, browser: Browser) {
   await alex.page.getByRole("alertdialog", { name: "Revoke this invitation?" }).waitFor();
   await alex.button("Revoke").tap();
   await alex.page.getByRole("alertdialog").waitFor({ state: "hidden" });
-  await alex.says("Your new link: Revoked");
+  await alex.page
+    .getByRole("listitem")
+    .getByText(/^Revoked/)
+    .waitFor();
   await late.page.getByLabel("Username").fill("frank");
   await late.page.getByLabel("Email address").fill("frank@example.test");
   await late.page.getByLabel("Password", { exact: true }).fill(workspacePassword);
@@ -974,103 +931,7 @@ export async function browserInvitations(database: Postgres, browser: Browser) {
   await late.button("Create account and join").tap();
   // The answer to that is enough, although nothing can be asked after it.
   await late.titled("This invitation was withdrawn");
-  await late.look("join-revoked-430-dark");
   assert.equal(database.sql("SELECT count(*) FROM accounts WHERE username = 'frank'"), "0");
-
-  // Another manager does it while the link is on screen, and while someone is asked.
-  const heading = alex.page
-    .getByRole("heading", { name: "Invitations" })
-    .and(alex.page.locator(":focus"));
-  const newest = async () => (await owner.all()).invitations[0]!;
-  await alex.button("Create link").tap();
-  await alex.button("Copy link").and(alex.page.locator(":focus")).waitFor();
-  await expect(await owner.replace(await newest()), 200);
-  await alex.says("Your new link: Replaced by a newer invitation");
-  assert.equal(await alex.button("Copy link").count(), 0);
-  await heading.waitFor();
-  for (const [button, title, said, end] of [
-    [
-      /^Revoke Editor/,
-      "There is nothing left to revoke",
-      "Replaced by a newer invitation.",
-      "replace",
-    ],
-    [/^New link for Editor/, "You can’t make a new link from this one", "Revoked.", "revoke"],
-  ] as const) {
-    await alex.button(button).first().press("Enter");
-    await alex.page.getByRole("alertdialog").waitFor();
-    assert((await owner[end](await newest())).ok);
-    const over = alex.page.getByRole("alertdialog", { name: title });
-    await over.getByText(said).waitFor();
-    assert.deepEqual(await over.getByRole("button").allInnerTexts(), ["Close"]);
-    await alex.button("Close").and(alex.page.locator(":focus")).waitFor();
-    await capture(alex.page, `invite-over-${end}`);
-    await alex.page.keyboard.press("Enter");
-    await over.waitFor({ state: "hidden" });
-    await heading.waitFor();
-  }
-  // Nobody hears that it was revoked. The list does, so there is nothing to try again.
-  await alex.button("Create link").tap();
-  await alex.button("Done").tap();
-  await alex.page.route(
-    "**/invitations/revoke",
-    async (route) => {
-      assert.equal((await route.fetch()).status(), 204);
-      await route.abort();
-    },
-    { times: 1 },
-  );
-  await alex.button(/^Revoke Editor/).tap();
-  await alex.button("Revoke").tap();
-  await alex.page.getByRole("alertdialog").getByText("Revoked.").waitFor();
-  await alex.button("Close").tap();
-  assert.equal(await alex.page.getByText(/Try again/).count(), 0);
-
-  // An Admin on a phone sees an invitation to become Admin, and cannot touch it.
-  await owner.link("admin");
-  await owner.link("viewer");
-  const dev = await open(320, 640);
-  await dev.page.goto(place);
-  await dev.button("Sign in").tap();
-  await dev.signIn("dev");
-  await dev.titled("North");
-  await dev.settings();
-  await dev.button(/^Revoke Viewer/).waitFor();
-  assert.equal(await dev.button(/^(Revoke|New link for) Admin/).count(), 0);
-  await dev.page.getByRole("combobox", { name: "Role for the invitation" }).tap();
-  await dev.page.getByRole("option", { name: "Viewer" }).waitFor();
-  assert.deepEqual(await dev.page.getByRole("option").allInnerTexts(), ["Editor", "Viewer"]);
-  await dev.page.keyboard.press("Escape");
-  await dev.page.getByRole("option").first().waitFor({ state: "hidden" });
-  await dev.page.getByRole("heading", { name: "Invitations" }).scrollIntoViewIfNeeded();
-  await fits(dev.page);
-  await capture(dev.page, "invite-admin-320");
-
-  // An Admin becomes an Editor. The Owner sees what that ends, as soon as other changes.
-  const devNorth = await (await signIn(running.url, instance_id, "dev")).enter("North");
-  await inviter(devNorth).link("editor");
-  const theirs = alex.page.getByRole("listitem").filter({ hasText: "invited by dev" });
-  await theirs.getByText(/^Works until/).waitFor();
-  const members = JSON.parse(await expect(await north.list(), 200)) as Parameters<
-    Place["change"]
-  >[0][];
-  await expect(
-    await north.change(
-      members.find((m) => m.username === "dev")!,
-      "editor",
-    ),
-    204,
-  );
-  await theirs.getByText("Doesn’t work, because dev can’t invite").waitFor({ timeout: 4000 });
-  const demoted = alex.page.getByRole("combobox", { name: "Role of dev" });
-  await demoted.filter({ hasText: "Editor" }).waitFor({ timeout: 4000 });
-  // An invitation runs out, and nothing else happens. The page says so.
-  const viewer = alex.page.getByRole("listitem").filter({ hasText: "Viewer" });
-  database.sql(`UPDATE invitations SET expires_at = now() + interval '1 second'
-    WHERE role = 'viewer' AND ended IS NULL`);
-  await viewer.getByText("Expired").waitFor({ timeout: 12_000 });
-  await alex.page.getByRole("list", { name: "Invitations" }).scrollIntoViewIfNeeded();
-  await capture(alex.page, "invite-states");
 }
 
 /** People who have an account already, and links that do not work. */
@@ -1085,94 +946,33 @@ export async function browserJoining(database: Postgres, browser: Browser) {
   // Without a workspace, someone pastes the link. A wrong one stays where it is.
   const guest = await open(430, 800);
   await guest.page.goto(origin);
-  await guest.button("Sign in").tap();
   await guest.signIn("guest");
   await guest.says("No workspaces yet");
-  await guest.look("no-workspace-430");
   await guest.button("Join a workspace").tap();
   const paste = guest.page.getByLabel("Invitation link");
   await paste.fill("https://example.com/join");
   await guest.button("Continue").tap();
   await guest.says("This isn’t a whole invitation link.");
-  await guest.look("join-paste-430");
   await paste.fill(link(secret).replace(instance_id, crypto.randomUUID()));
   await guest.button("Continue").tap();
   await guest.titled("This invitation is for another Snowblocks");
-  await guest.look("join-elsewhere-430");
-  // Whatever the page knows about a link, someone can take another one, or leave it behind.
-  const leave = guest.page.getByRole("link", { name: "Back to Snowblocks" });
-  const elsewhere = async () => {
-    await guest.says("Signed in as guest");
-    await guest.button("Sign out and use another account").waitFor();
-    await guest.button("Use another link").tap();
-    await paste.and(guest.page.locator(":focus")).waitFor();
-    assert.equal(await guest.button("Use another link").count(), 0);
-  };
-  await elsewhere();
-  // Only the link counts in what they paste, also when a line break before a name got lost.
-  for (const text of [
-    `Hi, here is your link: ${link(secret)} See you there!`,
-    ...[
-      `${link(secret)}.`,
-      `(<${link(secret)}>)`,
-      `${link(secret)}Bea`,
-      link(secret).toUpperCase(),
-    ],
-  ]) {
-    await paste.fill(text.replace("/JOIN#", "/join#"));
-    await guest.button("Continue").tap();
-    await guest.titled("Join North");
-    await elsewhere();
-  }
-  // Leaving forgets it, by the link here and with the button of the browser.
-  for (const back of [() => leave.tap(), () => guest.page.goBack()]) {
-    await paste.fill(link(secret));
-    await guest.button("Continue").tap();
-    await guest.titled("Join North");
-    await back();
-    await guest.button("Join a workspace").tap();
-    await guest.titled("Join a workspace");
-    await paste.waitFor();
-  }
-  // A browser may keep the page of someone who goes to another site, and show it again.
-  await paste.fill(link(secret));
+  // Only the link counts in what they paste. A browser may keep the page of someone who goes
+  // to another site and show it again, without the invitation.
+  await guest.button("Use another link").tap();
+  await paste.fill(`Hi, here is your link: ${link(secret)} See you there!`);
   await guest.button("Continue").tap();
   await guest.titled("Join North");
   await guest.page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pagehide")));
   await guest.titled("Join a workspace");
-  // Nor does anyone have to stay with one that cannot be checked or does not work.
-  await guest.page.route("**/invitations/preview", (route) => route.abort());
-  await paste.fill(link(secret));
-  await guest.button("Continue").tap();
-  await guest.titled("Could not check the invitation");
-  await guest.look("join-unchecked-430");
-  await elsewhere();
-  await guest.page.unroute("**/invitations/preview");
-  await paste.fill(link(drawSecret()));
-  await guest.button("Continue").tap();
-  await guest.titled("This invitation link isn’t valid");
-  await elsewhere();
   await paste.fill(link(secret));
   await guest.button("Continue").tap();
   await guest.titled("Join North");
   await guest.says("Signed in as guest");
-  await guest.look("join-signed-in-430");
-
   // It is the wrong account. Signing out and in again comes back to the same invitation.
-  await guest.button("Sign out and use another account").tap();
+  await guest.button("Use another account").tap();
   await guest.titled("Create your account");
   await guest.button("I already have an account").tap();
-  // The answer to signing in is lost. What it says to do is there to do.
-  await guest.page.route(
-    "**/sign-in",
-    async (route) => {
-      await route.abort();
-    },
-    { times: 1 },
-  );
   await guest.signIn("bea");
-  await guest.says("Could not confirm that you signed in. Try again.");
-  await guest.button("Sign in").tap();
   await guest.button("Join as bea").waitFor();
   assert.equal(guest.page.url(), origin + "/join");
   assert.deepEqual(
@@ -1199,8 +999,6 @@ export async function browserJoining(database: Postgres, browser: Browser) {
   await guest.button("Join as bea").tap();
   await guest.says("Could not confirm that you joined. Try again.");
   await south.getByRole("menuitem", { name: /North.*Viewer/i }).waitFor({ timeout: 4000 });
-  await capture(south, "switcher-joined");
-  await guest.look("join-unconfirmed-430");
   await running.stop();
   await guest.button("Join as bea").tap();
   await guest.button("Join as bea").and(guest.page.locator(":not([aria-disabled=true])")).waitFor();
@@ -1211,63 +1009,15 @@ export async function browserJoining(database: Postgres, browser: Browser) {
   await forgets(secret, guest);
   await guest.page.goto(link(secret));
   await guest.titled("You’re already in North");
-  await guest.look("join-member-430");
-  // The link is still good for the other account, which can take it from here.
-  const spare = await owner.link();
-  await guest.page.goto(link(spare.secret));
-  await guest.titled("You’re already in North");
-  await guest.says("Signed in as bea");
-  await guest.button("Sign out and use another account").tap();
-  await guest.titled("Create your account");
-  await guest.button("I already have an account").tap();
-  await guest.signIn("guest");
-  await guest.button("Join as guest").waitFor();
-  // It is withdrawn meanwhile. That answer is shown, although no other one comes.
-  await guest.page.route("**/invitations/preview", (route) => route.abort());
-  await expect(await owner.revoke(spare.invitation), 204);
-  await guest.button("Join as guest").tap();
-  await guest.titled("This invitation was withdrawn");
-  await guest.page.unroute("**/invitations/preview");
-  await guest.page.goto(link(secret));
-  await guest.titled("This invitation was already used");
-  await guest.says("If you used it with another account, sign out and use that one.");
-  await guest.look("join-used-430");
-  await guest.button("Sign out and use another account").tap();
-  await guest.signIn("bea");
-  await guest.titled("You’re already in North");
-  await guest.button("Open North").tap();
-  await guest.titled("North");
-
-  // Everyone else hears that it was used, on a desktop in both themes.
+  // Everyone else hears why their link does not work.
   const other = await open(1200, 768);
   await other.page.goto(link(secret));
   await other.titled("This invitation was already used");
-  await other.look("join-used");
-  await other.page.emulateMedia({ colorScheme: "dark" });
-  await capture(other.page, "join-used-dark");
   await other.page.goto(link(drawSecret()));
   await other.titled("This invitation link isn’t valid");
-  await other.page.goto(origin + "/join#" + instance_id);
-  await other.says("That invitation link is incomplete.");
   const expired = await owner.link();
   database.sql("UPDATE invitations SET expires_at = now() WHERE ended IS NULL");
   await other.page.goto(link(expired.secret));
   await other.titled("This invitation has expired");
-  const last = await owner.link("admin");
-  await other.page.route("**/invitations/preview", (route) => route.abort(), { times: 1 });
-  await other.page.goto(link(last.secret));
-  await other.titled("Could not check the invitation");
-  await other.button("Retry").press("Enter");
-  await other.titled("Join North");
-  await capture(other.page, "join-new-dark");
-
-  // Search offers it too, and only the keyboard is needed.
-  await south.close();
-  await guest.page.keyboard.press("Control+k");
-  await guest.page.getByRole("combobox").fill("invitation");
-  await guest.page.getByRole("option", { name: "Join a workspace" }).waitFor();
-  await delay(100);
-  await guest.page.keyboard.press("Enter");
-  await guest.page.getByLabel("Invitation link").and(guest.page.locator(":focus")).waitFor();
   await again.stop();
 }

@@ -3,6 +3,7 @@ import type { components } from "@snowblocks/api-client";
 import { Button } from "@/components/ui/button";
 import { managesTeam } from "@/lib/roles";
 import type { Queued } from "@/sync/queue";
+import { WORKSPACE } from "@/sync/types";
 import type { Edit } from "@/sync/work";
 import type { WorkspaceBlocks } from "./use-blocks";
 
@@ -27,6 +28,7 @@ export function UnsavedEdits({
   const allowed = managesTeam(workspace.role);
   const nameOf = ({ block_id, before }: Edit) =>
     (list.blocks?.find((b) => b.block_id === block_id) ?? before).name;
+  const isName = (e: Edit) => e.block_id === WORKSPACE;
   const waiting = list.edits.find((e) => e.slow && e.state === "sending" && !e.retried);
   const isRefused = (e: Edit) => e.state === "refused";
   /** On its way again, or about to be. Until it is answered there is nothing to press. */
@@ -52,7 +54,9 @@ export function UnsavedEdits({
     <>
       <p role="status" className="sr-only">
         {waiting
-          ? `Saving your changes to ${nameOf(waiting)}…`
+          ? isName(waiting)
+            ? "Saving the new name of the workspace…"
+            : `Saving your changes to ${nameOf(waiting)}…`
           : slow && !whole && "Saving your rail…"}
       </p>
       <div
@@ -137,9 +141,11 @@ export function UnsavedEdits({
           </section>
         )}
         {stuck.map((edit) => {
-          const removed = !!list.blocks && !list.blocks.some((b) => b.block_id === edit.block_id);
+          const renames = isName(edit);
+          const removed =
+            !renames && !!list.blocks && !list.blocks.some((b) => b.block_id === edit.block_id);
           const refused = isRefused(edit);
-          const name = nameOf(edit);
+          const name = renames ? "the workspace name" : nameOf(edit);
           return (
             <section
               key={edit.block_id + String(refused)}
@@ -158,14 +164,16 @@ export function UnsavedEdits({
                   {removed
                     ? "You can still copy your changes."
                     : !allowed
-                      ? "Only the Owner and Admins can edit blocks."
+                      ? `Only the Owner and Admins can ${renames ? "rename the workspace" : "edit blocks"}.`
                       : !refused
                         ? "Try again. It won’t undo anything newer."
                         : edit.problem === "block_changed"
                           ? "The block changed before this was saved."
-                          : edit.problem === "restored"
-                            ? `${workspace.name} was restored. What you typed is still here.`
-                            : "What you typed is still here."}
+                          : edit.problem === "name_changed"
+                            ? "Someone else renamed it before this was saved."
+                            : edit.problem === "restored"
+                              ? `${workspace.name} was restored. What you typed is still here.`
+                              : "What you typed is still here."}
                 </p>
               </div>
               <div className="flex justify-end gap-2">

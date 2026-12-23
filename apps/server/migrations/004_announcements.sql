@@ -17,7 +17,7 @@ $$;
 CREATE TRIGGER announce AFTER DELETE ON sessions
     FOR EACH ROW EXECUTE FUNCTION announce('account_id');
 
--- Everyone hears of a block, and one person of their own layout. The others learn that its
+-- Everyone hears of a block or a new name, and one person of their own layout. The others learn that its
 -- position passed with the next change that is theirs, or when their wait is over.
 CREATE TRIGGER announce AFTER INSERT ON changes
     FOR EACH ROW WHEN (NEW.arranged IS NULL) EXECUTE FUNCTION announce('workspace_id');
@@ -40,6 +40,18 @@ CREATE TRIGGER announce_role_to_team AFTER UPDATE OF role ON memberships
 CREATE TRIGGER announce_role AFTER UPDATE OF role ON memberships
     FOR EACH ROW WHEN (OLD.role IS DISTINCT FROM NEW.role)
     EXECUTE FUNCTION announce('account_id');
+
+-- A new name also concerns members who have another workspace open, because it is in their
+-- list. So this tells each of them, which `announce` cannot.
+CREATE FUNCTION announce_name() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM pg_notify('snowblocks', m.account_id::text)
+        FROM memberships m WHERE m.workspace_id = NEW.id;
+    RETURN NULL;
+END
+$$;
+CREATE TRIGGER announce_name AFTER UPDATE OF name ON workspaces
+    FOR EACH ROW WHEN (OLD.name IS DISTINCT FROM NEW.name) EXECUTE FUNCTION announce_name();
 
 CREATE TRIGGER announce AFTER INSERT OR UPDATE ON invitations
     FOR EACH ROW EXECUTE FUNCTION announce('workspace_id');

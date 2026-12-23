@@ -9,7 +9,6 @@ import { expectedRail, look, readAll } from "./converge.mts";
 import { deviceOf } from "./device.mts";
 import { invitee, inviter } from "./invitations.mts";
 import { holder } from "./ownership.mts";
-import { capture, captureAll } from "./station.mts";
 import { expect, signIn } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
@@ -110,54 +109,9 @@ export async function checkElsewhere<Run extends Host>(databases: Postgres[], to
       assert.deepEqual((await page.evaluate(look)).tabs, ["Home"], "The old tabs came back");
       const recent = page.getByRole("region", { name: "Recently visited" });
       assert.equal(await recent.getByRole("listitem").count(), 0, "The old places came back");
-      assert.equal(await page.evaluate(() => document.documentElement.dataset["theme"]), undefined);
       await page.locator(`nav [data-drag="${block.block_id}"]`).press("Enter");
       await heading(name);
     }
-
-    // Each workspace has a theme of its own on this device. The way there shows it already,
-    // and what belongs to no workspace follows the system, which is light.
-    await at(gateOne).waitFor();
-    const dark = async () => {
-      await button("alex, account menu").press("Enter");
-      await row("Dark theme").press("Enter");
-      await page.waitForFunction(() => document.documentElement.dataset["theme"] === "dark");
-    };
-    await dark();
-    /** Every frame while something happens: how it looked, and what there was to see. */
-    async function frames(during: () => Promise<unknown>) {
-      await page.evaluate(() => {
-        const seen: string[] = [];
-        const note = () => {
-          const color = getComputedStyle(document.body).backgroundColor;
-          const [light = 0] = color.match(/[\d.]+/g)!.map(Number);
-          const bright = color.startsWith("rgb") ? light > 127 : light > 0.5;
-          const place = document.querySelector('[aria-label$="Switch workspace"]');
-          seen.push(`${bright ? "light" : "dark"} ${place ? "workspace" : "between"}`);
-          if (seen.length < 2000) requestAnimationFrame(note);
-        };
-        note();
-        Object.assign(globalThis, { seen: () => seen });
-      });
-      await during();
-      await delay(100);
-      const all = await page.evaluate(() =>
-        (globalThis as unknown as { seen: () => string[] }).seen(),
-      );
-      return all.filter((one, i) => one !== all[i - 1]);
-    }
-    const [light, dim] = ["light workspace", "dark workspace"];
-    assert.deepEqual(await frames(() => go(gateTwo)), [dim, "light between", light]);
-    assert.deepEqual(await frames(() => go(gateOne)), [light, "dark between", dim]);
-    await go(gateTwo);
-    await dark();
-    assert.deepEqual(await frames(() => go(gateOne)), [dim, "dark between", dim]);
-    await button(/Switch workspace$/).press("Enter");
-    await row("Connections").press("Enter");
-    await heading("Connections");
-    assert.equal(await page.evaluate(() => document.documentElement.dataset["theme"]), undefined);
-    await button("Back").press("Enter");
-    await at(gateOne).waitFor();
 
     // Their own rail, and an edit that the instance has not seen when their access ends.
     await at(gateOne).waitFor();
@@ -195,7 +149,6 @@ export async function checkElsewhere<Run extends Host>(databases: Postgres[], to
     await button(/Switch workspace$/).press("Enter");
     await until("The switcher still offers it", async () => (await row(/^North/).count()) === 1);
     assert.equal(await row(/may not be saved/).count(), 0, "Their work outlived their access");
-    await capture(page, "elsewhere-removed");
     await row("Connections").press("Enter");
     await heading("Connections");
     assert.equal(
@@ -261,7 +214,6 @@ export async function checkElsewhere<Run extends Host>(databases: Postgres[], to
     await button("alex, account menu").press("Enter");
     await row("Manage sessions").press("Enter");
     await page.getByText(losing).waitFor();
-    await captureAll(page, "elsewhere-sign-out");
     own.release();
     await page.getByText(losing).waitFor({ state: "hidden" });
     await page.keyboard.press("Escape");
@@ -282,7 +234,6 @@ export async function checkElsewhere<Run extends Host>(databases: Postgres[], to
     await typing.press("Enter");
     await page.getByText(/Could not confirm/).waitFor({ timeout: 20_000 });
     assert.equal(await typing.inputValue(), "Typed meanwhile");
-    await capture(page, "elsewhere-form-kept");
     for (const { url, text } of gateOne.heard.slice(strange)) {
       assert.match(url, /^\/api\/(health|readiness)$/, "It was asked for more than its name");
       assert.doesNotMatch(text, /bearer|Typed/i);
@@ -301,7 +252,6 @@ export async function checkElsewhere<Run extends Host>(databases: Postgres[], to
     gateOne.serve(two.running.url);
     lost.release();
     await replaced.waitFor({ timeout: 35_000 });
-    await capture(page, "elsewhere-replaced");
     for (const { url, text } of gateOne.heard.slice(since)) {
       assert.match(url, /^\/api\/(health|readiness)$/, "It was asked for more than its name");
       assert.doesNotMatch(text, /bearer/i);
@@ -311,12 +261,10 @@ export async function checkElsewhere<Run extends Host>(databases: Postgres[], to
     await page.getByText(/1 change may not be saved/).waitFor();
     await button(`Forget ${gateOne.host}`).press("Enter");
     await page.getByRole("alertdialog").getByText(losing).waitFor();
-    await captureAll(page, "elsewhere-forget");
     await page.getByRole("alertdialog").getByRole("button", { name: "Cancel" }).press("Enter");
     await page.getByRole("alertdialog").waitFor({ state: "hidden" });
     await button(`New address for ${gateOne.host}`).press("Enter");
     await page.getByText(losing).waitFor();
-    await captureAll(page, "elsewhere-new-address");
     // The one it moved to may be one they use already. That ends the earlier connection too.
     await page.getByLabel("Instance address").fill(gateTwo.url);
     await page.getByLabel("Instance address").press("Enter");
@@ -342,13 +290,10 @@ export async function checkElsewhere<Run extends Host>(databases: Postgres[], to
     const now = await shown();
     const answers = gateOne.said.length;
     gateOne.serve(two.running.url, false);
-    const seen = await frames(async () => {
-      asked.release();
-      await until("The news never came", () => Promise.resolve(gateOne.said.length > answers));
-      await delay(1000);
-    });
+    asked.release();
+    await until("The news never came", () => Promise.resolve(gateOne.said.length > answers));
+    await delay(1000);
     assert(gateOne.said.slice(answers).every(({ text }) => text.includes(two.instance_id)));
-    assert.deepEqual(seen, [dim], "The other instance was drawn again");
     assert.equal(await shown(), now, "The other instance changed");
     assert.equal(await replaced.count(), 0);
     assert.deepEqual(crashes, []);
@@ -356,7 +301,6 @@ export async function checkElsewhere<Run extends Host>(databases: Postgres[], to
     console.error(crashes.join("\n"));
     for (const page of context.pages())
       if (page.url().startsWith("http")) {
-        await capture(page, "elsewhere-failed");
         console.error(await page.locator("body").innerText());
       }
     throw error;

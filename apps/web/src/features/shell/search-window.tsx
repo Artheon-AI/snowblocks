@@ -10,22 +10,30 @@ import {
   UsersRound,
   type LucideIcon,
 } from "lucide-react";
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 
+import { Keys } from "@/components/keys";
 import { Button } from "@/components/ui/button";
 import { BlockMark } from "@/features/blocks/block-mark";
 import { hostOf, progressNames } from "@/features/blocks/catalog";
 import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
 import { goElsewhere, useElsewhere } from "@/features/connections/elsewhere";
 import type { Navigation } from "@/features/tabs/use-navigation";
+import type { Switcher } from "@/features/workspace/workspace-switcher";
 import { useDesktop, useInstanceHost } from "@/lib/desktop";
-import { modifier } from "@/lib/keys";
 import { blockPlace, type Place } from "@/lib/place";
 import { managesTeam } from "@/lib/roles";
 import type { Shown } from "@/sync/edits";
 import { placeLook } from "./place-look";
-import { helpPages, places } from "./places";
-import { scopes, type Scope, type Switcher } from "./settings-window";
+import { help, places } from "./places";
+import { scopes, type Scope } from "./settings-window";
 import { Close, frame } from "./window-frame";
 
 type Result = {
@@ -90,7 +98,9 @@ export function SearchWindow({
       description: <BlockPreview block={block} />,
       icon: <BlockMark block={block} />,
     })),
-    ...(["home", ...helpPages(current.role)] as const).map((place) => ({
+    ...(
+      ["home", ...(managesTeam(current.role) ? (["start"] as const) : []), ...help.pages] as const
+    ).map((place) => ({
       ...go(place),
       ...placeLook(place, undefined),
       kind: "Page",
@@ -133,7 +143,7 @@ export function SearchWindow({
           ],
     ),
     ...(add && list.blocks
-      ? [command("Add a block", "Save an app this team uses, for everyone here", Plus, add)]
+      ? [command("Add a block", "Put an app on the rail for everyone", Plus, add)]
       : []),
     ...(["You", "Workspace", "Snowblocks instance"] as const).map((scope) =>
       command(
@@ -143,8 +153,8 @@ export function SearchWindow({
           : scope === "Workspace"
             ? "Workspace name and your role"
             : switcher.canCreate
-              ? "Instance address and accounts"
-              : "Instance address and account",
+              ? "Address, accounts and new workspaces"
+              : "Address and your account",
         scopes[scope],
         () => settings(scope),
       ),
@@ -158,10 +168,10 @@ export function SearchWindow({
       : []),
     command("Join a workspace", "Use an invitation link you were sent", Link2, switcher.join),
     ...(switcher.canCreate
-      ? [command("New workspace", "Create a workspace on this instance", Plus, switcher.create)]
+      ? [command("New workspace", "Start another workspace here", Plus, switcher.create)]
       : []),
     ...(desktop
-      ? [command("Connections", "Add, move or forget an instance", Server, desktop.manage)]
+      ? [command("Connections", "Every Snowblocks this app knows", Server, desktop.manage)]
       : []),
   ];
   const term = query.trim().toLowerCase();
@@ -186,10 +196,12 @@ export function SearchWindow({
   useLayoutEffect(() => {
     options.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
   }, [chosen, query]);
-  function keydown(event: KeyboardEvent<HTMLInputElement>) {
+  /** The arrows work from anywhere in the window. Enter on a button is for that button. */
+  function keydown(event: KeyboardEvent) {
     // Safari ends a composition before the key that ended it, and marks only that key.
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
     if (event.key === "Enter") {
+      if (event.target instanceof Element && event.target.closest("button")) return;
       event.preventDefault();
       selected?.run(event.metaKey || event.ctrlKey);
     } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -199,8 +211,18 @@ export function SearchWindow({
       choose(results.at((from + (down ? 1 : -1)) % results.length)?.id);
     }
   }
+  /** A click elsewhere in the window takes the keyboard from the input, so give it back. */
+  function clicked({ detail, nativeEvent }: MouseEvent) {
+    // Enter on a button counts no click. On a phone the keyboard would come up again.
+    if (!detail || (nativeEvent instanceof PointerEvent && nativeEvent.pointerType === "touch"))
+      return;
+    // Someone may have marked the address in the preview to copy it.
+    if (getSelection()?.isCollapsed !== false) input.current?.focus();
+  }
   return (
     <Dialog.Popup
+      onKeyDown={keydown}
+      onClick={clicked}
       initialFocus={input}
       finalFocus={finalFocus}
       className={
@@ -208,7 +230,7 @@ export function SearchWindow({
       }
     >
       <Dialog.Title className="sr-only">Search</Dialog.Title>
-      <div className="flex h-12 shrink-0 items-center gap-3 border-b border-hair pr-2 pl-4">
+      <div className="flex h-(--find-h) shrink-0 items-center gap-3 border-b border-hair pr-(--space-2) pl-(--space-4)">
         <Search aria-hidden className="size-4 shrink-0 text-icon" />
         <Input
           role="combobox"
@@ -226,11 +248,10 @@ export function SearchWindow({
           }}
           placeholder={"Search " + current.name}
           className="h-full min-w-0 flex-1 text-base outline-none placeholder:text-text-3"
-          onKeyDown={keydown}
         />
         <button
           type="button"
-          className="hidden size-7 place-items-center rounded-lg text-icon hover:bg-(--wash-on) sm:grid"
+          className="hidden size-(--ctl-sm) place-items-center rounded-lg text-icon hover:bg-(--wash-on) sm:grid"
           aria-label="Show preview"
           aria-pressed={preview}
           onClick={() => setPreview(!preview)}
@@ -242,14 +263,17 @@ export function SearchWindow({
         </div>
       </div>
       <div className="flex h-[min(56dvh,24rem)] min-h-0">
-        <div className="min-w-0 flex-1 overflow-y-auto p-2">
+        <div className="min-w-0 flex-1 overflow-y-auto p-(--space-2)">
           <div role="listbox" aria-label="Places and commands" id="places" ref={options}>
             {groups.map(
               ({ label, items: group }, i) =>
                 group.length > 0 && (
                   <div key={i} role="group" aria-label={label}>
                     {label && (
-                      <p aria-hidden className="px-2 pt-2 pb-1 text-xs font-medium text-text-3">
+                      <p
+                        aria-hidden
+                        className="px-(--space-2) pt-(--space-2) pb-1 text-xs font-medium text-text-3"
+                      >
                         {label}
                       </p>
                     )}
@@ -266,7 +290,7 @@ export function SearchWindow({
                         }}
                         onMouseDown={(event) => event.preventDefault()}
                         onClick={(event) => run(event.metaKey || event.ctrlKey)}
-                        className="flex h-11 w-full items-center gap-2.5 rounded-lg px-2 text-left aria-selected:bg-(--wash-on) sm:h-9 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-icon"
+                        className="flex h-11 w-full items-center gap-2.5 rounded-lg px-(--space-2) text-left aria-selected:bg-(--wash-on) sm:h-(--result-h) [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-icon"
                       >
                         {icon}
                         <span className="min-w-0 truncate">{title}</span>
@@ -283,7 +307,10 @@ export function SearchWindow({
             )}
           </div>
           {failed ? (
-            <div role="alert" className="flex flex-wrap items-center gap-3 p-2 text-text-2">
+            <div
+              role="alert"
+              className="flex flex-wrap items-center gap-3 p-(--space-2) text-text-2"
+            >
               <p>
                 {list.blocks
                   ? "Could not check this workspace’s blocks. Some may be missing or out of date."
@@ -304,7 +331,7 @@ export function SearchWindow({
               </Button>
             </div>
           ) : !list.blocks ? (
-            <p role="status" className="p-2 text-text-2">
+            <p role="status" className="p-(--space-2) text-text-2">
               Loading blocks…
             </p>
           ) : (
@@ -318,24 +345,24 @@ export function SearchWindow({
         {preview && selected && (
           <aside
             aria-label="Preview"
-            className="hidden w-80 max-w-[42%] flex-col gap-3 overflow-y-auto border-l border-hair bg-(--wash) p-4 sm:flex [&>span]:size-8 [&>span]:rounded-lg [&>span]:text-base [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-icon"
+            className="hidden w-80 max-w-[42%] flex-col gap-(--space-3) overflow-y-auto border-l border-hair bg-(--wash) p-(--space-4) sm:flex [&>span]:size-8 [&>span]:rounded-lg [&>span]:text-base [&>span>svg]:size-4 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-icon"
           >
             {selected.icon}
             <h2 className="type-title text-base wrap-anywhere">{selected.title}</h2>
-            <div className="flex flex-col gap-3 text-text-2">{selected.description}</div>
+            <div className="flex flex-col gap-(--space-3) text-text-2">{selected.description}</div>
           </aside>
         )}
       </div>
-      <div className="hidden h-9 [&_kbd]:mr-1 [&_kbd]:rounded-sm [&_kbd]:border [&_kbd]:border-hair [&_kbd]:bg-(--wash) [&_kbd]:px-1 [&_kbd]:font-mono shrink-0 items-center gap-4 border-t border-hair px-3 text-xs text-text-2 sm:flex">
-        <span>
-          <kbd>↑ ↓</kbd> Select
+      <div className="hidden h-(--strip-h) shrink-0 items-center gap-4 border-t border-hair px-(--space-3) text-xs text-text-2 sm:flex">
+        <span className="flex items-center gap-1.5">
+          <Keys keys={["↑", "↓"]} /> Select
         </span>
-        <span>
-          <kbd>↵</kbd> Open
+        <span className="flex items-center gap-1.5">
+          <Keys keys={["↵"]} /> Open
         </span>
         {selected?.place && (
-          <span>
-            <kbd>{modifier()} ↵</kbd> New tab
+          <span className="flex items-center gap-1.5">
+            <Keys keys={["mod", "↵"]} /> New tab
           </span>
         )}
       </div>
@@ -348,9 +375,7 @@ function BlockPreview({ block }: { block: Shown }) {
     <>
       <p className="font-mono text-xs wrap-anywhere">{block.destination}</p>
       {block.progress && <p className="text-xs">{progressNames[block.progress]}</p>}
-      <p className="text-xs text-pretty">
-        Shows this block in Snowblocks. Its app opens only when you choose Open there.
-      </p>
+      <p className="text-xs text-pretty">Shows its page here. You open the app from there.</p>
     </>
   );
 }

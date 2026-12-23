@@ -11,19 +11,19 @@ export const Route = createFileRoute("/authorize")({
 const results = {
   connected: {
     title: "You’re signed in",
-    text: "Return to the Snowblocks app. You can close this tab.",
+    text: "Go back to the Snowblocks app. You can close this tab.",
   },
   cancelled: {
     title: "Sign-in cancelled",
-    text: "The Snowblocks app was not signed in. You can close this tab.",
+    text: "The app isn’t signed in. You can close this tab.",
   },
   failed: {
     title: "The app could not finish signing in",
-    text: "Return to the Snowblocks app and try again. You can close this tab.",
+    text: "Go back to the app and try again.",
   },
   invalid: {
     title: "This sign-in link isn’t valid",
-    text: "Return to the Snowblocks app and start signing in again.",
+    text: "Go back to the app and start again.",
   },
 };
 

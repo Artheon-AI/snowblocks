@@ -16,7 +16,7 @@ use tokio::time::{sleep, timeout};
 use super::{Business, Person, connect, sign_in};
 use crate::blocks::{self, BlockChange};
 use crate::platform::{Database, Failure, digest};
-use crate::workspaces::change_role;
+use crate::workspaces::{change_role, rename};
 
 const WRITERS: usize = 6;
 /// Enough that a missing protection shows in every run, and a few seconds long.
@@ -48,22 +48,25 @@ enum Kind {
     Edit,
     Remove,
     Arrange,
+    /// Another name for the workspace. No two of these fit together either.
+    Rename,
 }
 /// More is added than removed, so that there is always something to change.
-const KINDS: [Kind; 6] = [
+const KINDS: [Kind; 7] = [
     Kind::Add,
     Kind::Edit,
     Kind::Arrange,
     Kind::Add,
     Kind::Remove,
     Kind::Edit,
+    Kind::Rename,
 ];
 
 /// One operation, as often as it is sent.
 struct Asked {
     id: String,
     kind: Kind,
-    /// The version it was made from, of the block or of the layout. 0 if there was none.
+    /// The version it was made from, of the block, the layout or the name. 0 if there was none.
     version: i64,
     body: Value,
 }
@@ -81,7 +84,8 @@ impl Asked {
         let now = sqlx::query!(
             r#"SELECT b.id AS "block?", b.version AS "version?",
                 mark_at(w.id, b.version) AS "mark?", l.version AS "layout?",
-                mark_at(w.id, l.version) AS "layout_mark?"
+                mark_at(w.id, l.version) AS "layout_mark?", w.named_at AS "named_at!",
+                mark_at(w.id, w.named_at) AS "name_mark?"
             FROM workspaces w
             LEFT JOIN LATERAL (SELECT * FROM blocks o WHERE o.workspace_id = w.id
                 ORDER BY o.added_at LIMIT 1) b ON true
@@ -111,6 +115,12 @@ impl Asked {
                     json!({ "layout": { "entries": entries, "changed": { "reset": id } } });
                 (kind, now.layout, now.layout_mark, change)
             }
+            (Kind::Rename, _) => (
+                kind,
+                Some(now.named_at),
+                now.name_mark,
+                json!({ "name": id }),
+            ),
             _ => {
                 let change = json!({
                     "name": id,
@@ -145,6 +155,7 @@ impl Asked {
             Kind::Edit => blocks::edit(db, read_as(body), token, route).await,
             Kind::Remove => blocks::remove(db, read_as(body), token, route).await,
             Kind::Arrange => blocks::arrange(db, read_as(body), token, route).await,
+            Kind::Rename => rename(db, read_as(body), token, route).await,
         }
     }
 }
@@ -285,10 +296,11 @@ async fn read(db: Database, business: Arc<Business>, stop: Arc<AtomicBool>) -> u
     while !stop.load(Relaxed) {
         let seen = sqlx::query!(
             r#"WITH told AS (SELECT * FROM changes c WHERE c.workspace_id = $1),
-                -- The last change to each block and to each layout.
-                last AS (SELECT DISTINCT ON (coalesce(arranged, removed, (block->>'block_id')::uuid))
-                        position, block, removed, arranged FROM told
-                    ORDER BY coalesce(arranged, removed, (block->>'block_id')::uuid), position DESC)
+                -- The last change to each block, to each layout and to the name.
+                last AS (SELECT DISTINCT ON (record) position, block, arranged, named
+                    FROM (SELECT *, coalesce(arranged, removed, (block->>'block_id')::uuid,
+                        workspace_id) AS record FROM told) each
+                    ORDER BY record, position DESC)
             SELECT w.sync_position AS position,
                 (SELECT count(*) FROM told) AS "changes!",
                 (SELECT coalesce(max(position), 0) FROM told) AS "last!",
@@ -299,7 +311,10 @@ async fn read(db: Database, business: Arc<Business>, stop: Arc<AtomicBool>) -> u
                 ARRAY(SELECT l.version FROM layouts l JOIN memberships m ON m.id = l.membership_id
                     WHERE m.workspace_id = w.id ORDER BY l.version) AS "layouts!",
                 ARRAY(SELECT position FROM last WHERE arranged IS NOT NULL
-                    ORDER BY position) AS "told_layouts!"
+                    ORDER BY position) AS "told_layouts!",
+                w.name, w.named_at,
+                (SELECT named FROM last WHERE named IS NOT NULL) AS told_name,
+                (SELECT position FROM last WHERE named IS NOT NULL) AS told_named_at
             FROM workspaces w WHERE w.id = $1"#,
             business.workspace,
         )
@@ -317,6 +332,10 @@ async fn read(db: Database, business: Arc<Business>, stop: Arc<AtomicBool>) -> u
             "Layouts at {}",
             seen.position
         );
+        if let Some(name) = seen.told_name {
+            assert_eq!(seen.name, name, "The name at {}", seen.position);
+        }
+        assert_eq!(seen.named_at, seen.told_named_at.unwrap_or(0));
         reads += 1;
         sleep(Duration::from_millis(1)).await;
     }
@@ -369,10 +388,11 @@ async fn nothing_is_saved_twice_or_after_access_ended() {
     late.retain(|_, count| *count != 0);
     assert!(late.is_empty(), "Saved after access ended: {late:?}");
 
-    // Each change with the one before it to the same block or layout.
+    // Each change with the one before it to the same block or layout, or to the name.
     let history = sqlx::query!(
         r#"SELECT operation_id, position, lag(position, 1, 0::bigint) OVER (
-                PARTITION BY coalesce(arranged, removed, (block->>'block_id')::uuid)
+                PARTITION BY coalesce(arranged, removed, (block->>'block_id')::uuid,
+                    workspace_id)
                 ORDER BY position) AS "before!"
         FROM changes WHERE workspace_id = $1"#,
         business.workspace,

@@ -73,6 +73,7 @@ function page() {
   let work = noWork;
   const list = (seen: Point[]): Snapshot => ({
     ...{ position: states.length - 1, mark: marks.at(-1)!, restored: !holds(seen), ...now() },
+    workspace: { name: "North", version: 0 },
   });
   let snapshot = list([]);
   /** Nobody answers a list while this is set. */

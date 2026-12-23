@@ -49,38 +49,18 @@ export function Depart({
       </AlertDialogTitle>
       <AlertDialogDescription>
         {leaving
-          ? "You lose access at once, in every window and on every device. To come back, you need a new invitation."
-          : "This is for everyone and can’t be undone."}
+          ? "You lose access at once, and need a new invitation to come back. Your own rail is deleted, and blocks you added stay for the others."
+          : `This deletes all its blocks and open invitations, and ${members && members > 1 ? `none of its ${String(members)} members` : "nobody"} can open it any more. It can’t be undone. The apps themselves and everyone’s accounts stay.`}
       </AlertDialogDescription>
       {leaving ? (
-        <Points
-          title="What happens"
-          points={[
-            "Your own rail, with its order and folders, is deleted.",
-            "Blocks you added stay for the others.",
-            managesTeam(role) &&
-              "Open invitations you made stop working until someone replaces them.",
-            "Your account and other workspaces stay as they are.",
-          ]}
-        />
+        managesTeam(role) && (
+          <p className="text-pretty text-text-2">
+            Open invitations you made stop working until someone replaces them.
+          </p>
+        )
       ) : (
         <>
-          <Points
-            title="Deleted"
-            points={[
-              "All blocks, and everyone’s own rail",
-              `Everyone’s access${members ? ` (${String(members)} ${members > 1 ? "members" : "member"})` : ""}`,
-              "Open invitations",
-            ]}
-          />
-          <Points
-            title="Not deleted"
-            points={[
-              "Accounts and other workspaces",
-              "The apps that blocks open, and what is in them",
-            ]}
-          />
-          <label className="mt-1 flex flex-col gap-1.5 font-medium">
+          <label className="mt-1 flex flex-col gap-(--space-1-5) font-medium">
             <span className="wrap-anywhere">Type “{name}” to confirm</span>
             <Input
               ref={field}
@@ -95,7 +75,7 @@ export function Depart({
               spellCheck={false}
               aria-invalid={problem === "name" || undefined}
               aria-describedby={problem === "name" ? "name-problem" : undefined}
-              className="surface-field h-11 min-w-0 rounded-lg px-2.5 font-normal outline-offset-1 focus-visible:outline-2 sm:h-9"
+              className="surface-field h-11 min-w-0 rounded-lg px-2.5 font-normal outline-offset-1 focus-visible:outline-2 sm:h-(--ctl-lg)"
             />
           </label>
           {problem === "name" && (
@@ -105,8 +85,8 @@ export function Depart({
       )}
       {problem === "unknown" && (
         <Problem>
-          Could not confirm that {leaving ? "you left" : "it was deleted"}. Try again. Trying twice
-          does no harm.
+          Could not confirm that {leaving ? "you left" : "it was deleted"}. Try again. Twice does no
+          harm.
         </Problem>
       )}
       {problem === "refused" && <Problem>Your access changed. Check it and try again.</Problem>}
@@ -117,16 +97,5 @@ export function Depart({
         doing={leaving ? "Leaving…" : "Deleting…"}
       />
     </form>
-  );
-}
-
-function Points({ title, points }: { title: string; points: (string | false)[] }) {
-  return (
-    <div>
-      <p className="font-medium">{title}</p>
-      <ul className="list-disc pl-4 text-pretty text-text-2 marker:text-text-3">
-        {points.map((point) => point && <li key={point}>{point}</li>)}
-      </ul>
-    </div>
   );
 }

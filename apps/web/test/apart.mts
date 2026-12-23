@@ -7,8 +7,8 @@ import { edit } from "./block-edits.mts";
 import { add, added, crm, visit, type Block, type Place } from "./blocks.mts";
 import { expectedRail, look, readAll as read } from "./converge.mts";
 import { deviceOf } from "./device.mts";
+import { rename as renameWorkspace } from "./workspace-name.mts";
 import { invitee, inviter } from "./invitations.mts";
-import { capture } from "./station.mts";
 import { launch, post, stopPreviews, webOrigin } from "./support.mts";
 import { expect, seedTeam, signIn } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
@@ -25,6 +25,7 @@ import type { Postgres } from "../../../scripts/postgres.ts";
 const steps = [
   "start",
   "rename",
+  "new name",
   "own rail",
   "switch",
   "revoke",
@@ -164,19 +165,21 @@ export async function apart(
       const fresh = await read(place);
       const rail = expectedRail(fresh);
       let shown = "";
-      const wanted = JSON.stringify(rail);
+      const wanted = JSON.stringify([fresh.workspace.name, rail]);
       for (let waited = 0; shown !== wanted; waited += 25) {
         assert(waited < 5000, `${c.who} sees ${shown} and not ${wanted}`);
         await c.drawer();
         const now = await c.page.evaluate(look);
         // A closed folder says how many blocks it has.
-        shown = JSON.stringify(
+        shown = JSON.stringify([
+          // A phone says it only on Home.
+          now.workspace ?? fresh.workspace.name,
           now.rail.map(({ count, ...one }, i) =>
             count === rail[i]?.inside?.length && count !== undefined
               ? { ...one, inside: rail[i]!.inside }
               : one,
           ),
-        );
+        ]);
         if (shown !== wanted) await delay(25);
       }
       const names = fresh.blocks.map((b) => b.name).toSorted();
@@ -233,6 +236,18 @@ export async function apart(
                 { workspace, after: 0, seen: [{ position: 0, mark: workspace_id }], wait: false },
               ],
               ["open", workspace],
+              // Only someone who manages it may. For everyone else it is no different elsewhere.
+              ...(mine && mine.membership_id === membership_id
+                ? []
+                : ([
+                    [
+                      "rename",
+                      {
+                        ...{ workspace, operation_id: crypto.randomUUID(), seen: [] },
+                        ...{ version: 0, name: "Taken over" },
+                      },
+                    ],
+                  ] as const)),
             ] as const) {
               const reply = await post(
                 running.url,
@@ -295,6 +310,13 @@ export async function apart(
     for (const c of [bea, away]) c.never.push("Pipeline");
     await verify();
 
+    // One North gets another name. The other instance keeps its own, and Bea learns nothing.
+    await enter("new name");
+    await expect(await renameWorkspace(north, "Harbour", 0), 200);
+    for (const c of [desk, phone, cam]) c.business = "Harbour";
+    for (const c of [bea, away]) c.never.push("Harbour");
+    await verify();
+
     await enter("own rail");
     await cam.tileOf(sides.here.blocks["North"]![1]!.block_id).press("Shift+F10");
     for (const item of ["Move to", "Create a folder"]) {
@@ -309,7 +331,7 @@ export async function apart(
     await cam.button("Quiet corner, close folder").waitFor();
     // The page shows it before the instance has it, and everyone is compared with the instance.
     for (let waited = 0; ; waited += 25) {
-      const { layout } = await read(await cam.account.enter("North"));
+      const { layout } = await read(await cam.account.enter("Harbour"));
       if (JSON.stringify(layout).includes("Quiet corner")) break;
       assert(waited < 5000, "The name of the folder was never saved");
       await delay(25);
@@ -324,7 +346,7 @@ export async function apart(
     await desk.open(sides.here.blocks["South"]![0]!.block_id);
     for (const c of [phone, cam, away]) c.never.push("Ledger");
     await verify();
-    await desk.enter("North");
+    await desk.enter("Harbour");
     await verify(desk);
 
     // Cam is removed from North with it open. Whatever happens there from now on is not theirs.
@@ -332,14 +354,14 @@ export async function apart(
     const members = JSON.parse(await expect(await north.list(), 200)) as Parameters<
       Place["remove"]
     >[0][];
-    const old = await cam.account.enter("North");
+    const old = await cam.account.enter("Harbour");
     await expect(await north.remove(members.find((m) => m.username === "cam")!), 204);
     cam.never.push("After Cam");
     await rename("here", "North", "After Cam");
     await cam.heading("Your access to this workspace ended");
     ended.add(cam);
     const left = await cam.page.content();
-    for (const gone of ["Pipeline", "Quiet corner", hostOf("here", "North"), ">North<"])
+    for (const gone of ["Pipeline", "Quiet corner", hostOf("here", "North"), ">North<", "Harbour"])
       assert(!left.includes(gone), `Cam's page still has ${gone}`);
     for (const { key } of await cam.device.found())
       assert.notEqual(key[2], north.context.workspace_id, "Cam's device kept the workspace");
@@ -365,7 +387,7 @@ export async function apart(
     cam.never = cam.never.filter((one) => one !== "After Cam");
     // The page learns of a new membership when someone looks for it.
     await cam.recheck();
-    await cam.enter("North");
+    await cam.enter("Harbour");
     await cam.heading("Welcome back, cam");
     assert.deepEqual((await cam.page.evaluate(look)).tabs, ["Home"], "The old tabs came back");
     const visited = cam.page.getByRole("region", { name: "Recently visited" });
@@ -379,13 +401,12 @@ export async function apart(
     await bea.button("bea, account menu").press("Enter");
     await delay(100);
     await bea.page.getByRole("menuitem", { name: "Manage sessions" }).press("Enter");
-    await bea.button("Sign out this device").press("Enter");
+    await bea.button("Log out this device").press("Enter");
     await bea.button("Sign in").waitFor();
     assert.deepEqual(await bea.device.found(), [], "Bea's copy stayed");
     const signedOut = await bea.page.content();
     for (const gone of ["Ledger", hostOf("here", "South")])
       assert(!signedOut.includes(gone), `The page still has ${gone}`);
-    await bea.button("Sign in").press("Enter");
     await bea.page.getByLabel("Username").fill("cam");
     await bea.page.getByLabel("Password", { exact: true }).fill("synthetic workspace passphrase");
     await bea.button("Sign in").press("Enter");
@@ -410,7 +431,6 @@ export async function apart(
     await rename("here", "North", "Back again");
     away.never.push("Back again", "Ledger", "After Cam");
     await verify();
-    for (const [i, c] of everyone.entries()) await capture(c.page, `apart-${String(i)}`);
 
     // Cam changes their password from another device. Both of their browsers here are signed out
     // and keep nothing. Nobody else notices, and at the other instance the old one still works.
@@ -440,8 +460,6 @@ export async function apart(
     return { check: "apart", outcome: "passed", step, ms: Math.round(performance.now() - started) };
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    for (const [i, page] of pages.entries())
-      await capture(page, `apart-failed-${String(i)}`).catch(() => {});
     return {
       check: "apart",
       outcome: "failed",

@@ -1,7 +1,7 @@
 import { Input } from "@base-ui/react/input";
 import type { ReactNode } from "react";
 
-import { emailHelp } from "@/components/field";
+import { emailHelp, passwordHelp, passwordHint } from "@/components/field";
 
 /** What an account needs, wherever it is made. */
 export const accountFields = [
@@ -26,8 +26,8 @@ export const accountFields = [
     label: "Password",
     type: "password",
     autoComplete: "new-password",
-    hint: "Use 15 to 256 characters.",
-    error: "Use 15 to 256 characters. Avoid common passwords, your username and repeated patterns.",
+    hint: passwordHint,
+    error: passwordHelp,
   },
 ] as const;
 
@@ -39,10 +39,10 @@ export const fields = [
     autoComplete: "one-time-code",
     hint: (
       <>
-        Run <code>just setup-code</code> on the server. The code lasts 10 minutes.
+        Run <code>just setup-code</code> on the server to get one.
       </>
     ),
-    error: "This code is invalid or expired. Use the latest code or request a new one.",
+    error: "This code is wrong, or older than 10 minutes. Get a new one with “just setup-code”.",
   },
   ...accountFields,
 ] as const;
@@ -67,7 +67,7 @@ export function AccountFields({
     const invalid = failure === `invalid_${name}`;
     const help = invalid ? error : hint;
     return (
-      <div className="flex flex-col gap-1.5" key={name}>
+      <div className="flex flex-col gap-(--space-1-5)" key={name}>
         <label htmlFor={name} className="font-medium">
           {label}
         </label>
@@ -82,7 +82,7 @@ export function AccountFields({
           readOnly={pending}
           aria-invalid={invalid}
           aria-describedby={help ? name + "-help" : undefined}
-          className="surface-field h-11 min-w-0 rounded-lg px-2.5 outline-offset-1 focus-visible:outline-2 aria-invalid:border-destructive sm:h-9"
+          className="surface-field h-11 min-w-0 rounded-lg px-2.5 outline-offset-1 focus-visible:outline-2 aria-invalid:border-destructive sm:h-(--ctl-lg)"
         />
         {help && (
           <p

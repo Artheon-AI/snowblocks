@@ -4,12 +4,11 @@ import { isDeepStrictEqual } from "node:util";
 
 import type { Browser, BrowserContext, Page, Request, Route } from "playwright";
 
-import { add, added, crm, visit, type Block, type Change, type Place } from "./blocks.mts";
+import { add, added, crm, visit, type Block, type Place } from "./blocks.mts";
 import { deviceOf, type Device } from "./device.mts";
 import { invitee, inviter } from "./invitations.mts";
 import type { Layout } from "./layout.mts";
 import { holder } from "./ownership.mts";
-import { capture } from "./station.mts";
 import { launch, setVisible, webOrigin } from "./support.mts";
 import { expect, seedTeam, signIn } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
@@ -75,9 +74,13 @@ const smaller = [
 type Tally = Record<string, number>;
 const count = (tally: Tally, what: string) => void (tally[what] = (tally[what] ?? 0) + 1);
 
+/** Where the name of the workspace is kept beside those of the blocks. */
+const WORKSPACE = "workspace";
+
 /** What one client asked for. */
 type Wanted = {
   who: Who;
+  /** Or `WORKSPACE`. */
   block_id: string;
   name: string;
   /** The name that was there when they started. */
@@ -88,6 +91,8 @@ type Wanted = {
 
 type Look = {
   ended: boolean;
+  /** Its name in the switcher. A phone has that only on Home. */
+  workspace: string | undefined;
   rail: { id: string; name: string; inside?: string[]; count?: number }[];
   blocks: Record<string, { name: string; host: string }>;
   tabs: string[];
@@ -124,7 +129,11 @@ export function look(): Look {
     else rail.push({ id, name: name! });
   }
   const address = document.querySelector("#sheet p.font-mono");
+  const switcher = Array.from(document.querySelectorAll('[aria-label$=", Switch workspace"]')).find(
+    (one) => one.checkVisibility(),
+  );
   return {
+    workspace: switcher && nameOf(switcher, /, Switch workspace$/),
     ended: /Your access to this workspace ended/.test(document.body.textContent ?? ""),
     ...{ rail, blocks },
     tabs: Array.from(document.querySelectorAll('[role="tab"]'), (tab) =>
@@ -136,7 +145,7 @@ export function look(): Look {
   };
 }
 
-/** Everything a page showed of each block, and whatever it told the person. Runs there. */
+/** Everything a page showed of each block and of the name of the workspace, and whatever it told the person. Runs there. */
 function watch() {
   const shown: Watched["shown"] = {};
   const told: Watched["told"] = {};
@@ -144,11 +153,17 @@ function watch() {
   const note = () => {
     const at = Date.now();
     const now = new Set<string>();
+    const see = (id: string, name: string) => {
+      const all = (shown[id] ??= []);
+      if (all.at(-1)?.name !== name) all.push({ name, at });
+    };
+    const switcher = document.querySelector('[aria-label$=", Switch workspace"]');
+    const open = switcher?.getAttribute("aria-label")!.replace(/, Switch workspace$/, "");
+    // Not that of the other workspace.
+    if (open?.startsWith("Run ")) see("workspace", open);
     for (const tile of Array.from(document.querySelectorAll<HTMLElement>("nav [data-drag]"))) {
       const [, name] = /^(.*), opens /.exec(tile.getAttribute("aria-label") ?? "") ?? [];
-      if (!name) continue;
-      const all = (shown[tile.dataset["drag"]!] ??= []);
-      if (all.at(-1)?.name !== name) all.push({ name, at });
+      if (name) see(tile.dataset["drag"]!, name);
     }
     for (const notice of Array.from(document.querySelectorAll("[data-notices] section")))
       now.add(notice.getAttribute("aria-label")!.replace("Changes to ", ""));
@@ -166,7 +181,7 @@ function watch() {
   Object.assign(globalThis, { watched: () => (note(), { shown, told }) });
 }
 type Watched = {
-  /** By block, in the order they appeared, with when. */
+  /** By block or `WORKSPACE`, in the order they appeared, with when. */
   shown: Record<string, { name: string; at: number }[]>;
   /** What it told the person about, and when that was last on screen. */
   told: Record<string, number>;
@@ -304,20 +319,25 @@ async function network(
     const { operation_id } = route.request().postDataJSON() as { operation_id: string };
     heard.push({ operation: operation_id, mark: (JSON.parse(text) as { mark: string }).mark });
   }
-  await page.route(/\/blocks(\/changes|\/add|\/edit|\/remove)?$|\/layout$/, async (route) => {
-    const { pathname } = new URL(route.request().url());
-    const kind = pathname.endsWith("/changes")
-      ? "feed"
-      : pathname.endsWith("/blocks")
-        ? "list"
-        : "change";
-    // The page gave the request up meanwhile, or the instance is away.
-    await pass(route, kind).catch(() => route.abort().catch(() => {}));
-  });
+  await page.route(
+    /\/blocks(\/changes|\/add|\/edit|\/remove)?$|\/(layout|rename)$/,
+    async (route) => {
+      const { pathname } = new URL(route.request().url());
+      const kind = pathname.endsWith("/changes")
+        ? "feed"
+        : pathname.endsWith("/blocks")
+          ? "list"
+          : "change";
+      // The page gave the request up meanwhile, or the instance is away.
+      await pass(route, kind).catch(() => route.abort().catch(() => {}));
+    },
+  );
   /** What this page asked for and has no answer to. The feed is always one of them. */
   const open = new Set<Request>();
   page.on("request", (request) => {
-    if (/\/blocks(\/add|\/edit|\/remove)?$|\/layout$/.test(new URL(request.url()).pathname))
+    if (
+      /\/blocks(\/add|\/edit|\/remove)?$|\/(layout|rename)$/.test(new URL(request.url()).pathname)
+    )
       open.add(request);
   });
   const over = (request: Request) => void open.delete(request);
@@ -335,7 +355,12 @@ async function network(
 export const readAll = async (place: Place) =>
   JSON.parse(
     await expect(await place.send("blocks", { workspace: place.context, seen: [] }), 200),
-  ) as { position: number; blocks: Block[]; layout: Layout };
+  ) as {
+    position: number;
+    workspace: { name: string; version: number };
+    blocks: Block[];
+    layout: Layout;
+  };
 
 /** The rail that a list and a layout make, said here once more and not taken from the app. */
 export function expectedRail({
@@ -494,7 +519,7 @@ export async function converging(database: Postgres, browser: Browser) {
         page.getByRole("button", { name, exact: typeof name === "string" });
       const watched = () =>
         page.evaluate(() => (globalThis as unknown as { watched: () => Watched }).watched());
-      const form = page.getByRole("dialog", { name: "Edit block" });
+      const form = page.getByRole("dialog", { name: /^(Edit block|Rename workspace)$/ });
       const now = () => page.evaluate(look);
       const drawer = async () => {
         if (who === "phone" && (await button("Open navigation").isVisible()))
@@ -515,12 +540,21 @@ export async function converging(database: Postgres, browser: Browser) {
           .first()
           .waitFor({ state: "attached" });
       }
-      /** Fill in another name, and return what sends it. */
+      async function settings() {
+        await drawer();
+        await button("Settings").first().press("Enter");
+        await button("Workspace").press("Enter");
+        await button("Rename").press("Enter");
+      }
+      /** Fill in another name for a block or the workspace, and return what sends it. */
       async function rename(id: string) {
-        await show(id);
-        await button("Edit").press("Enter");
+        if (id === WORKSPACE) await settings();
+        else {
+          await show(id);
+          await button("Edit").press("Enter");
+        }
         await form.waitFor();
-        const next = `N${String(++made)}`;
+        const next = id === WORKSPACE ? `${here} W${String(++made)}` : `N${String(++made)}`;
         // An earlier change to the block may still have no answer. Nobody can type here until
         // there is one, and if that says it is saved the form goes away. On its way out it
         // can be typed in again, but no longer by a person. In one go, because the field
@@ -545,7 +579,7 @@ export async function converging(database: Postgres, browser: Browser) {
           await form.getByRole("button", { name: "Save", exact: true }).press("Enter");
           // A notice about an earlier one goes with this, and says nothing about it.
           wish.at = await page.evaluate(() => Date.now());
-          count(tally, "names saved");
+          count(tally, id === WORKSPACE ? "workspace names saved" : "names saved");
         };
       }
       async function choose(id: string, ...items: string[]) {
@@ -562,6 +596,7 @@ export async function converging(database: Postgres, browser: Browser) {
           const id = await anyBlock();
           if (id) await (await rename(id))();
         },
+        "rename the workspace": async () => (await rename(WORKSPACE))(),
         "rename twice": async () => {
           const id = await anyBlock();
           if (!id) return;
@@ -647,8 +682,11 @@ export async function converging(database: Postgres, browser: Browser) {
         async act() {
           const usual =
             who === "phone"
-              ? ["rename", "rename twice", "add"]
-              : ["rename", "rename", "rename twice", "add", "remove", "move", "move", "group"];
+              ? ["rename", "rename twice", "add", "rename the workspace"]
+              : [
+                  ...["rename", "rename", "rename twice", "rename the workspace"],
+                  ...["add", "remove", "move", "move", "group"],
+                ];
           const what = manages() ? mine.pick(usual) : mine.pick(["move", "move", "group"]);
           try {
             await acts[what]!();
@@ -686,13 +724,22 @@ export async function converging(database: Postgres, browser: Browser) {
             const again = button("Retry");
             for (let i = 0; i < 40 && !(await switcher.isVisible()); i++) {
               if (await again.isVisible()) await again.press("Enter").catch(gaveUp);
+              else if (who === "phone") {
+                // There the name of the workspace is only on Home.
+                await drawer();
+                await page
+                  .getByRole("dialog")
+                  .getByRole("button", { name: "Home" })
+                  .press("Enter")
+                  .catch(gaveUp);
+              }
               await delay(200);
             }
             await switcher.press("Enter");
             await delay(100);
             await page.getByRole("menuitem", { name: new RegExp(`^${to} `) }).press("Enter");
             await page
-              .getByRole("button", { name: `${to}, Switch workspace` })
+              .getByRole("button", { name: new RegExp(`^${to}( W\\d+)?, Switch workspace$`) })
               .first()
               .waitFor();
           };
@@ -710,7 +757,7 @@ export async function converging(database: Postgres, browser: Browser) {
     for (const { tile } of Object.values(clients).filter((c) => c.who !== "phone"))
       await tile((await readAll(owner)).blocks[0]!.block_id).waitFor({ timeout: 10000 });
 
-    /** Two of them have the same block open and save another name at the same moment. */
+    /** Two of them have the same block, or the workspace, open and save another name at the same moment. */
     async function contest(one: Client, two: Client, id: string) {
       const forms = [one, two].map((c) => c.rename(id));
       await Promise.allSettled(forms);
@@ -732,7 +779,8 @@ export async function converging(database: Postgres, browser: Browser) {
         CREATE TABLE ${table}_changes AS SELECT * FROM changes WHERE workspace_id='${workspace_id}';
         CREATE TABLE ${table}_layouts AS SELECT l.* FROM layouts l JOIN memberships m ON m.id=l.membership_id
           WHERE m.workspace_id='${workspace_id}';
-        CREATE TABLE ${table}_at AS SELECT sync_position FROM workspaces WHERE id='${workspace_id}'`);
+        CREATE TABLE ${table}_at AS SELECT sync_position, name, named_at
+          FROM workspaces WHERE id='${workspace_id}'`);
     /** The copy is from before everything, or it ends where somebody's change begins. */
     const justBefore = event === "restored history" && chance.next() < 0.5;
     if (event === "restored history" && !justBefore) copy();
@@ -766,7 +814,8 @@ export async function converging(database: Postgres, browser: Browser) {
           INSERT INTO blocks SELECT * FROM ${table}_blocks;
           INSERT INTO changes SELECT * FROM ${table}_changes;
           INSERT INTO layouts SELECT * FROM ${table}_layouts;
-          UPDATE workspaces SET sync_position=(SELECT sync_position FROM ${table}_at) WHERE id='${workspace_id}';
+          UPDATE workspaces w SET sync_position=k.sync_position, name=k.name, named_at=k.named_at
+            FROM ${table}_at k WHERE id='${workspace_id}';
           COMMIT`);
         restored = {
           at,
@@ -855,6 +904,7 @@ export async function converging(database: Postgres, browser: Browser) {
 
     const first = (await readAll(owner)).blocks[1]!.block_id;
     await contest(desk, dev, first);
+    await contest(desk, dev, WORKSPACE);
     const busy: Record<Event, Who[]> = {
       restart: [],
       "restored history": justBefore ? ["dev"] : [],
@@ -886,6 +936,7 @@ export async function converging(database: Postgres, browser: Browser) {
       if (what === "restored history") {
         const block = (await readAll(owner)).blocks[2];
         if (block) await contest(desk, dev, block.block_id);
+        await contest(desk, dev, WORKSPACE);
       }
     }
 
@@ -915,7 +966,7 @@ export async function converging(database: Postgres, browser: Browser) {
     );
 
     const compare = async (c: Client) => {
-      const place = await accounts[people[c.who].username].enter(here);
+      const place = await accounts[people[c.who].username].enter(workspace_id);
       await until(`${c.who} differs`, 10000, async () => {
         // The last request may have been lost only after they looked, and the page says so.
         const open = await c.page.evaluate(tidy);
@@ -945,6 +996,9 @@ export async function converging(database: Postgres, browser: Browser) {
         ]);
         const at = seen.page && fresh.blocks.find((b) => b.name === seen.page!.name);
         return (
+          (seen.workspace === undefined
+            ? ""
+            : difference("the workspace", seen.workspace, fresh.workspace.name)) +
           difference("the rail", seen.rail, folded) +
           (seen.tabs.every((t) => names.has(t))
             ? ""
@@ -984,21 +1038,25 @@ export async function converging(database: Postgres, browser: Browser) {
         const { layout } = await readAll(place);
         const changes = JSON.parse(
           database.sql(`SELECT coalesce(json_agg(json_strip_nulls(json_build_object('position', position,
-              'mark', mark, 'removed', removed, 'block', block)) ORDER BY position), '[]')
+              'mark', mark, 'removed', removed, 'block', block, 'named', named)) ORDER BY position), '[]')
             FROM changes WHERE workspace_id='${workspace_id}' AND position <= ${String(kept.position)}`),
-        ) as (Change & { mark: string })[];
+        ) as { position: number; mark: string; removed?: string; block?: Block; named?: string }[];
+        let called = { name: here, version: 0 };
         // What someone did to their own rail takes a position too, and changes no block.
         let then: Block[] = [];
         for (const change of changes)
-          if ("removed" in change) then = then.filter((b) => b.block_id !== change.removed);
+          if (change.removed) then = then.filter((b) => b.block_id !== change.removed);
+          else if (change.named) called = { name: change.named, version: change.position };
           else if (change.block) {
-            const at = then.findIndex((b) => b.block_id === change.block.block_id);
-            then = at < 0 ? [...then, change.block] : then.with(at, change.block);
+            const { block } = change;
+            const at = then.findIndex((b) => b.block_id === block.block_id);
+            then = at < 0 ? [...then, block] : then.with(at, block);
           }
         const plain = (blocks: Block[]) =>
           JSON.stringify(blocks.map((b) => [b.block_id, b.version, b.name, b.destination]));
         return changes.at(-1)?.mark === kept.mark &&
           plain(then) === plain(kept.blocks) &&
+          isDeepStrictEqual(called, kept.workspace) &&
           (layout.version > kept.position || isDeepStrictEqual(layout, kept.layout))
           ? ""
           : `position ${String(kept.position)}`;
@@ -1027,15 +1085,17 @@ export async function converging(database: Postgres, browser: Browser) {
     // What the instance recorded, against what each person saw and asked for. After a
     // restore there are two histories, and each has to be right.
     type Named = { position: number; id: string; name: string };
-    /** Every name that each block had, in order. */
+    /** Every name that each block and the workspace had, in order. */
     type Names = Record<string, string[]>;
     function namesIn(changes: string): Names {
       const history = JSON.parse(
         database.sql(`SELECT coalesce(json_agg(json_build_object('position', position,
-            'id', block->>'block_id', 'name', block->>'name') ORDER BY position), '[]')
-          FROM ${changes} c WHERE workspace_id='${workspace_id}' AND block IS NOT NULL`),
+            'id', coalesce(block->>'block_id', '${WORKSPACE}'), 'name', coalesce(block->>'name', named))
+            ORDER BY position), '[]')
+          FROM ${changes} c WHERE workspace_id='${workspace_id}'
+            AND (block IS NOT NULL OR named IS NOT NULL)`),
       ) as Named[];
-      const names: Names = {};
+      const names: Names = { [WORKSPACE]: [here] };
       for (const { position, id, name } of history) {
         const all = (names[id] ??= []);
         const before = all.at(-1);
@@ -1103,7 +1163,7 @@ export async function converging(database: Postgres, browser: Browser) {
               wrong =
                 goesBack(shown.slice(0, i), lost[id]) ||
                 goesBack(shown.slice(i), names[id], lost[id]);
-        if (wrong) problems.push(`${c.who} saw a block that ${wrong}`);
+        if (wrong) problems.push(`${c.who} saw a name that ${wrong}`);
       }
       // Whatever was not saved, its author was told, after they asked for it. A page forgets
       // what it had not finished when it is reloaded, and when access ends.
@@ -1119,6 +1179,7 @@ export async function converging(database: Postgres, browser: Browser) {
         // The notice calls the block what it was called where the page was, or what they
         // called it.
         const labels = [
+          ...(id === WORKSPACE ? ["the workspace name"] : []),
           ...(names[id] ?? []),
           ...(lost[id] ?? []),
           ...wanted.filter((w) => w.block_id === id).map((w) => w.name),
@@ -1140,9 +1201,6 @@ export async function converging(database: Postgres, browser: Browser) {
       if (account === "cam" && text.includes(secret)) problems.push(`Cam was told of ${other}`);
     }
     problems.push(...crashes);
-    if (problems.length)
-      for (const c of Object.values(clients))
-        await capture(c.page, `converge-${String(seed)}-${c.who}`).catch(() => {});
     for (const { page } of Object.values(clients)) await page.close();
     assert(!problems.length, `${label}:\n${problems.join("\n")}\n${JSON.stringify(tally)}`);
     return { seed, event, tally, ms: Math.round(performance.now() - started) };
@@ -1190,5 +1248,6 @@ export async function browserConverge(databases: Postgres[], browser: Browser, p
   await Promise.all(databases.map((database, i) => next(database, i === 0 && proves && !chosen)));
   assert(!failed.length, `Failed: ${String(failed.length)}`);
   if (!chosen)
-    for (const what of [...events, ...faults]) assert(total[what], `There was never ${what}`);
+    for (const what of [...events, ...faults, "workspace names saved"])
+      assert(total[what], `There was never ${what}`);
 }

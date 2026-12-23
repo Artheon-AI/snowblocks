@@ -111,5 +111,13 @@ export function useInstanceStatus(apiBaseUrl: string, apiClient: SnowblocksApiCl
     confirmInstance(id);
     reset();
   }
-  return { query, reset, changed, accept };
+  /** They have a workspace now. The instance is only asked about that when the page opens. */
+  const begun = useCallback(
+    () =>
+      cache.setQueryData<Status | null>(statusKey(apiBaseUrl), (known) =>
+        known?.status === "resume_setup" ? { ...known, status: "signed_in" } : known,
+      ),
+    [cache, apiBaseUrl],
+  );
+  return { query, reset, changed, accept, begun };
 }

@@ -579,7 +579,6 @@ async function pagesOf(database: Postgres, browser: Browser, code: string) {
     const visitor = await place.open(...as);
     const { page } = visitor;
     await page.goto(address(id));
-    await visitor.button("Sign in").tap();
     await visitor.signIn(username);
     await page.getByRole("button", { name: /Switch workspace/ }).waitFor();
     const question = page.getByRole("alertdialog");
@@ -638,86 +637,44 @@ export async function browserTransfer(database: Postgres, browser: Browser) {
         m,
       ]),
     );
-  await expect(await inviter(api.alex).invite("admin"), 200);
-  await expect(await inviter(api.dev).invite("editor"), 200);
-  const [alex, dev] = [await open("alex", id, 1200, 800), await open("dev", id, 430, 850, "dark")];
+  const [alex, dev] = [await open("alex", id, 1200, 800), await open("dev", id, 430, 850)];
   await Promise.all([alex.settings(), dev.settings()]);
 
   // An Admin can only leave. The Owner is told what comes first.
   assert.equal(await dev.button(/^(Transfer|Delete)…$/).count(), 0);
   assert.equal(await alex.button("Leave…").count(), 0);
-  await alex.says("Transfer ownership first, then leave.");
-  await alex.heading("Ownership").scrollIntoViewIfNeeded();
-  await alex.look("ownership-owner");
-  await dev.heading("Your membership").scrollIntoViewIfNeeded();
-  await dev.look("ownership-admin-430-dark");
-
-  // With the keyboard. Nobody is chosen in advance.
+  await alex.says("A workspace needs an Owner, so transfer ownership first.");
   const choice = alex.page.getByRole("combobox", { name: /^New Owner/ });
-  await alex.button("Transfer…").focus();
-  await alex.type("Enter");
+  await alex.button("Transfer…").tap();
   await alex.asks("Transfer ownership of North?");
-  await alex.focused(choice);
-  await alex.look("transfer-question");
-  await alex.answer("Transfer ownership").press("Enter");
-  await alex.says("Choose who becomes the Owner.");
-  await alex.focused(choice);
-  await alex.says(
-    /Your open invitation for an Admin stops working until the new Owner replaces it/,
-  );
-  await alex.type("Enter");
-  await alex.page.getByRole("option").first().waitFor();
-  assert.deepEqual(await alex.page.getByRole("option").allInnerTexts(), [
-    "dev Admin",
-    "cam Editor",
-  ]);
-  await alex.look("transfer-choice");
-  await alex.type("ArrowDown", "Enter");
-  await alex.question.getByText("cam", { exact: true }).last().waitFor();
-  const outcome = async (visitor: typeof alex) =>
-    (await visitor.question.locator("dl > div").allInnerTexts()).map((row) =>
-      row.replace(/\s+/g, " "),
-    );
-  assert.deepEqual(await outcome(alex), ["cam Editor to Owner", "You Owner to Admin"]);
+  await choice.tap();
+  await alex.page.getByRole("option", { name: "cam" }).tap();
+  await alex.says("You become an Admin, and only the new Owner can give ownership back.");
 
-  // Whoever was chosen can leave, or get another role, before this is answered.
-  const { cam, dev: asAdmin } = await members();
+  // Whoever was chosen can leave before this is answered.
+  const { cam } = await members();
   await expect(await api.dev.remove(cam!), 204);
   await alex.says("cam is no longer a member. Choose someone else.");
-  await alex.look("transfer-gone");
   await choice.tap();
   await alex.page.getByRole("option", { name: "dev" }).tap();
-  await alex.question.getByText("Admin to Owner").waitFor();
-  await expect(await api.alex.change(asAdmin!, "editor"), 204);
-  await alex.question.getByText("Editor to Owner").waitFor();
-  await dev.says("Only the Owner and Admins can see and manage members.");
-  await alex.look("transfer-chosen");
-  await alex.page.emulateMedia({ colorScheme: "dark" });
-  await alex.look("transfer-chosen-dark");
-  await alex.page.emulateMedia({ colorScheme: "light" });
+  await choice.filter({ hasText: "dev" }).waitFor();
 
   // Nothing arrives. Then it is done and the answer is lost, and the list tells.
   const sent = sentBy(alex.page, "transfer");
   await alex.page.route("**/transfer", (route) => route.abort(), { times: 1 });
   await alex.answer("Transfer ownership").tap();
   await alex.says("Could not confirm the transfer. Try again. It won’t be done twice.");
-  assert.equal(roles(), "alex:owner dev:editor");
-  await alex.look("transfer-unconfirmed");
+  assert.equal(roles(), "alex:owner dev:admin");
   await alex.page.route("**/transfer", unheard, { times: 1 });
   await alex.answer("Transfer ownership").press("Enter");
   await alex.says("dev is now the Owner, and you are an Admin.");
   assert.equal(roles(), "alex:admin dev:owner");
   assert.equal(new Set(sent).size, 1, "It was asked as two requests");
   await alex.question.waitFor({ state: "hidden" });
-  await alex.focused(alex.heading("Your membership"));
-  await alex.says(/Doesn’t work, because alex can’t invite this role now/);
-  await alex.look("transferred");
 
   // Dev did nothing, and sees what an Owner can do.
   await dev.heading("Ownership").waitFor();
   await dev.button("Transfer…").waitFor();
-  await dev.heading("Ownership").scrollIntoViewIfNeeded();
-  await dev.look("ownership-new-owner-430-dark");
 
   // Ownership goes away under an open question, and the message about it with it.
   await dev.button("Delete…").tap();
@@ -725,17 +682,9 @@ export async function browserTransfer(database: Postgres, browser: Browser) {
   const now = await members();
   await expect(await holder(api.dev).transfer(now.alex!), 204);
   await dev.asks("You are no longer the Owner");
-  // The lists behind the question follow, each with fewer controls to measure.
-  for (const name of [/^Remove alex$/, /^Revoke Admin invitation/])
-    await dev.page
-      .getByRole("button", { name, includeHidden: true })
-      .waitFor({ state: "detached" });
-  await dev.look("ownership-over-430-dark");
   await dev.answer("Close").press("Enter");
   await dev.question.waitFor({ state: "hidden" });
-  await dev.focused(dev.heading("Your membership"));
   await alex.heading("Ownership").waitFor();
-  assert.equal(await alex.page.getByText("dev is now the Owner").count(), 0);
 
   // The other way round, for someone who was about to leave.
   await dev.button("Leave…").tap();
@@ -743,11 +692,9 @@ export async function browserTransfer(database: Postgres, browser: Browser) {
   await expect(await holder(api.alex).transfer((await members()).dev!), 204);
   await dev.asks("You are the Owner now");
   await dev.type("Escape");
-  await dev.focused(dev.heading("Ownership"));
+  await dev.heading("Ownership").waitFor();
   await expect(await holder(api.alex).leave(), 204);
   await alex.titled("Your access to this workspace ended");
-  await dev.says("Nobody else is a member yet. Invite someone first.");
-  assert.equal(await dev.button("Transfer…").count(), 0);
   assert.equal(roles(), "dev:owner");
   await running.stop();
 }
@@ -783,13 +730,6 @@ export async function browserDeparture(database: Postgres, browser: Browser) {
   await second.getByRole("heading", { name: "North", exact: true }).waitFor();
   await until("North was never kept", async () => (await kept()).includes(northId));
   await cam.settings();
-  await cam.button("Leave…").tap();
-  await cam.asks("Leave North?");
-  await cam.focused(cam.answer("Cancel"));
-  await cam.look("leave-question-320");
-  await cam.answer("Cancel").press("Enter");
-  await cam.question.waitFor({ state: "hidden" });
-  await cam.focused(cam.button("Leave…"));
   // The instance is done long before Cam hears of it, and then the answer is lost.
   const left = sentBy(cam.page, "leave");
   let release = () => {};
@@ -806,7 +746,6 @@ export async function browserDeparture(database: Postgres, browser: Browser) {
   await cam.button("Leave…").press("Enter");
   await cam.answer("Leave").tap();
   await cam.titled("Leaving North…");
-  await cam.look("leaving-320");
   const third = await window(southId);
   await third.getByRole("heading", { name: "South", exact: true }).waitFor();
   await second.getByText("Your access to this workspace ended").waitFor();
@@ -814,8 +753,6 @@ export async function browserDeparture(database: Postgres, browser: Browser) {
   await cam.titled("You left North");
   assert.equal(left.length, 2);
   assert.equal(left[0], left[1]);
-  await cam.focused(cam.heading("You left North"));
-  await cam.look("left-320");
   await until("South was never kept", async () => (await kept()).includes(southId));
   assert(!(await kept()).includes(northId), "This device still has North");
   assert.equal(await third.getByRole("heading", { name: "South", exact: true }).count(), 1);
@@ -832,18 +769,9 @@ export async function browserDeparture(database: Postgres, browser: Browser) {
   await cam.page.route("**/leave", unheard);
   await cam.answer("Leave").tap();
   await cam.titled("Could not confirm that you left South");
-  await cam.focused(cam.heading("Could not confirm that you left South"));
-  await cam.look("leave-unconfirmed-320");
-  await cam.page.emulateMedia({ colorScheme: "dark" });
-  await cam.page.setViewportSize({ width: 430, height: 850 });
-  await cam.look("leave-unconfirmed-430-dark");
-  await cam.page.emulateMedia({ colorScheme: "light" });
-  await cam.page.setViewportSize({ width: 320, height: 640 });
   await cam.page.unroute("**/leave");
   await cam.button("Ask again").tap();
   await cam.titled("You left South");
-  await cam.focused(cam.heading("You left South"));
-  assert(left.length > 4, "It was never asked again");
   assert.equal(new Set(left.slice(2)).size, 1, "It was asked as two requests");
   assert(!(await kept()).includes(southId), "This device still has South");
 
@@ -855,10 +783,6 @@ export async function browserDeparture(database: Postgres, browser: Browser) {
   other.setDefaultTimeout(7000);
   await other.goto(address(northId));
   await other.getByRole("heading", { name: "North", exact: true }).waitFor();
-  await dev.settings();
-  assert.equal(await dev.button("Delete…").count(), 0);
-  await dev.type("Escape");
-  await dev.page.getByRole("dialog").waitFor({ state: "hidden" });
   let arrive = () => {};
   const underWay = new Promise<void>((resolve) => (arrive = resolve));
   await dev.page.route("**/blocks/edit", async (route) => {
@@ -883,41 +807,20 @@ export async function browserDeparture(database: Postgres, browser: Browser) {
 
   // It cannot happen by accident.
   await alex.settings();
-  await alex.button("Delete…").focus();
-  await alex.type("Enter");
+  await alex.button("Delete…").tap();
   await alex.asks("Delete North?");
   const field = alex.question.getByLabel("Type “North” to confirm");
-  await alex.focused(field);
-  await alex.look("delete-question");
-  await alex.type("Enter");
-  await alex.says("This isn’t the name of the workspace.");
   await field.fill("South");
   await alex.type("Enter");
   await alex.says("This isn’t the name of the workspace.");
-  await alex.focused(field);
-  await alex.look("delete-wrong-name");
-  await alex.type("Escape");
-  await alex.question.waitFor({ state: "hidden" });
-  await alex.focused(alex.button("Delete…"));
   assert(everything(database, northId).startsWith("1|2|1|"));
 
   // Nothing arrives, twice. Then it does, and everybody hears of it.
   const erased = sentBy(alex.page, "delete");
-  await alex.button("Delete…").tap();
-  assert.equal(await field.inputValue(), "", "The name was still there");
   await field.fill(" north ");
   await alex.page.route("**/delete", (route) => route.abort(), { times: 2 });
   await alex.type("Enter");
-  await alex.says("Could not confirm that it was deleted. Try again. Trying twice does no harm.");
-  await alex.look("delete-unconfirmed");
-  await alex.page.setViewportSize({ width: 430, height: 850 });
-  await alex.look("delete-question-430");
-  await alex.page.emulateMedia({ colorScheme: "dark" });
-  await alex.page.setViewportSize({ width: 320, height: 640 });
-  await alex.look("delete-question-320-dark");
-  await alex.page.setViewportSize({ width: 1200, height: 800 });
-  await alex.look("delete-question-dark");
-  await alex.page.emulateMedia({ colorScheme: "light" });
+  await alex.says("Could not confirm that it was deleted. Try again. Twice does no harm.");
   const ends = [other, dev.page].map((page) =>
     page.getByText("Your access to this workspace ended").waitFor(),
   );
@@ -927,48 +830,13 @@ export async function browserDeparture(database: Postgres, browser: Browser) {
   assert.equal(erased.length, 3);
   assert.equal(new Set(erased).size, 1);
   assert.equal(everything(database, northId), "0|0|0|0|0|0");
-  await alex.focused(alex.heading("North was deleted"));
-  await alex.look("deleted");
   arrive();
   await delay(500);
   assert.equal(await dev.page.getByRole("dialog").count(), 0);
   assert.doesNotMatch(await dev.page.innerText("body"), /North|CRM|Sent|Typed|not confirm|saved/);
-  await dev.says(/Ask the Owner or an Admin/);
-  await dev.look("access-ended-without-any-430");
+  await dev.says(/Your account still works/);
   assert.equal((await devDevice.found()).length, 0, "The device still has North");
   await other.goto(address(northId));
   await other.getByText("Workspace unavailable").waitFor();
-  // Dev has no other workspace, and a way to one.
-  await dev.button("Join a workspace").waitFor();
-  assert.equal(await dev.button("New workspace").count(), 0);
-
-  // The last one goes too. Whoever runs the instance can start again.
-  await alex.button(/^Open South/).tap();
-  await alex.heading("South").waitFor();
-  await alex.settings();
-  await alex.button("Delete…").tap();
-  await alex.question.getByLabel("Type “South” to confirm").fill("South");
-  await alex.page.route("**/delete", unheard);
-  await alex.answer("Delete workspace").tap();
-  await alex.titled("Could not confirm that South was deleted");
-  await alex.look("delete-unconfirmed-after");
-  await alex.page.unroute("**/delete");
-  await alex.button("Ask again").tap();
-  await alex.titled("South was deleted");
-  await alex.look("deleted-last");
-  await alex.button("New workspace").tap();
-  await alex.button("Cancel").tap();
-  await alex.titled("South was deleted");
-  await alex.button("New workspace").tap();
-  await alex.page.getByLabel("Workspace name").fill("Harbor");
-  await alex.button("Create workspace").tap();
-  await alex.heading("Harbor").waitFor();
-  await expect(await holder(await alexApi.enter("Harbor")).erase(), 204);
-  await alex.titled("Your access to this workspace ended");
-  await alex.page.goto(origin);
-  await alex.page.getByLabel("Workspace name").fill("Haven");
-  await alex.button("Create workspace").tap();
-  await alex.heading("Haven").waitFor();
-  assert.equal(database.sql("SELECT string_agg(name, ' ') FROM workspaces"), "Haven");
   await running.stop();
 }

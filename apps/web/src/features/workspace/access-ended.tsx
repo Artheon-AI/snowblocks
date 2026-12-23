@@ -38,25 +38,18 @@ export function AccessEnded({
 }) {
   const leaving = departure?.act === "leave";
   const [title, text] = !departure
-    ? [
-        "Your access to this workspace ended",
-        "You are no longer a member, or the workspace was deleted.",
-      ]
+    ? ["Your access to this workspace ended", "You’re no longer a member, or it was deleted."]
     : departure.state === "asking"
-      ? [`${leaving ? "Leaving" : "Deleting"} ${departure.name}…`, "Waiting for confirmation."]
+      ? [`${leaving ? "Leaving" : "Deleting"} ${departure.name}…`, "This takes a moment."]
       : departure.state === "unknown"
         ? [
             `Could not confirm that ${leaving ? `you left ${departure.name}` : `${departure.name} was deleted`}`,
-            "Your access to it ended, but the answer to your request got lost. This page asks again now and then.",
+            "Your access ended, but the answer got lost. This page asks again now and then.",
           ]
         : leaving
-          ? [`You left ${departure.name}`, "To come back, you need a new invitation."]
+          ? [`You left ${departure.name}`, "You need a new invitation to come back."]
           : [`${departure.name} was deleted`, "Nobody can open it any more."];
-  const next = workspaces.length
-    ? " Your account still works. Open one of your workspaces to continue."
-    : departure
-      ? " Your account still works."
-      : " Your account still works. Ask the Owner or an Admin if you need this workspace again.";
+  const next = " Your account still works.";
   return (
     <section className="flex flex-col gap-3">
       <div role="alert" className="flex flex-col gap-1">
@@ -65,7 +58,7 @@ export function AccessEnded({
           key={title}
           ref={continueHere}
           tabIndex={-1}
-          className="type-title text-lg wrap-anywhere outline-none"
+          className="type-title text-xl wrap-anywhere outline-none"
         >
           {title}
         </h2>

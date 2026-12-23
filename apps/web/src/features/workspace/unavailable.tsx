@@ -1,16 +1,13 @@
-import { Link } from "@tanstack/react-router";
-
+import { Leave } from "@/components/landing";
 import { continueHere } from "@/lib/focus";
 
 export function Unavailable() {
   return (
-    <div role="alert">
-      <h2 ref={continueHere} tabIndex={-1} className="type-title text-lg outline-none">
+    <div role="alert" className="flex flex-col gap-3">
+      <h2 ref={continueHere} tabIndex={-1} className="type-title text-xl outline-none">
         Workspace unavailable
       </h2>
-      <Link to="/" className="inline-flex min-h-11 items-center underline">
-        Return to this instance
-      </Link>
+      <Leave />
     </div>
   );
 }

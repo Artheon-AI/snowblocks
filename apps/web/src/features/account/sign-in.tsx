@@ -4,6 +4,7 @@ import { Link } from "@tanstack/react-router";
 import { useState, type SubmitEvent } from "react";
 
 import { heldUp } from "@/components/field";
+import { choice } from "@/components/landing";
 import { Button } from "@/components/ui/button";
 import { privateRequest } from "@/lib/api";
 import { acceptsSecureCookies, cookieHelp } from "@/lib/session-cookie";
@@ -13,26 +14,16 @@ export function SignIn({
   client,
   instanceId,
   changed,
-  start = false,
   beside = false,
 }: {
-  /** Whether the person has already chosen to sign in. */
-  start?: boolean;
   /** Whether this page has to stay while someone sets a new password. */
   beside?: boolean;
   client: SnowblocksApiClient;
   instanceId: string;
   changed: (issued: boolean) => void;
 }) {
-  const [open, setOpen] = useState(start);
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState("");
-  if (!open)
-    return (
-      <Button className="max-sm:h-11" onClick={() => setOpen(true)}>
-        Sign in
-      </Button>
-    );
 
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -62,7 +53,7 @@ export function SignIn({
       } else if (response.status === 401) {
         // It cannot say more, because that would tell strangers who has an account.
         setFailure(
-          "Check your username or email and your password. After several tries, wait a minute.",
+          "That didn’t match. Check your username or email and your password. After several tries, wait a minute.",
         );
         const input = form.elements.namedItem("password");
         if (input instanceof HTMLInputElement) input.select();
@@ -98,21 +89,21 @@ export function SignIn({
           />
         </label>
       ))}
+      <Link
+        to="/reset"
+        {...(beside && { target: "_blank", rel: "noopener" })}
+        className={`${choice} -my-2.5 self-start text-text-2`}
+      >
+        Forgot your password?
+      </Link>
       {failure && (
-        <p role="alert" className="text-destructive">
+        <p role="alert" className="text-pretty text-destructive">
           {failure}
         </p>
       )}
       <Button className="max-sm:h-11" type="submit" disabled={pending} focusableWhenDisabled>
         {pending ? "Signing in…" : "Sign in"}
       </Button>
-      <Link
-        to="/reset"
-        {...(beside && { target: "_blank", rel: "noopener" })}
-        className="inline-flex min-h-11 items-center self-center text-text-2 underline sm:min-h-0"
-      >
-        Forgot your password?
-      </Link>
     </form>
   );
 }

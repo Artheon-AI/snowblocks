@@ -14,7 +14,7 @@ pub(crate) use access::{AccountContext, Role, WorkspaceContext};
 pub(crate) use db::Place;
 pub(crate) use db::{Database, operator};
 pub(crate) use failure::Failure;
-pub(crate) use input::{digest, id, is_secret, secret, valid_name, valid_operation};
+pub(crate) use input::{digest, id, is_secret, secret, stored_name, valid_name, valid_operation};
 pub(crate) use live::Live;
 #[cfg(test)]
 pub(crate) use migrate::{

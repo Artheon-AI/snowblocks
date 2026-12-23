@@ -47,7 +47,7 @@ export function BlockFields({
           block={{ name: name.trim() || "A", paint, glyph }}
           className="size-11 rounded-panel text-base sm:size-10 [&_svg]:size-[1.125rem]"
         />
-        <label className="flex min-w-0 flex-1 flex-col gap-1.5 font-medium">
+        <label className="flex min-w-0 flex-1 flex-col gap-(--space-1-5) font-medium">
           Name
           <Input
             name="name"
@@ -63,12 +63,12 @@ export function BlockFields({
         </label>
       </div>
       {invalid === "invalid_name" && (
-        <p id="block-name-error" role="alert" className="-mt-2 text-destructive">
-          Use 1–100 characters for the name.
+        <p id="block-name-error" role="alert" className="-mt-(--space-2) text-destructive">
+          Use 1 to 100 characters.
         </p>
       )}
       {conflicts?.name}
-      <label className="flex flex-col gap-1.5 font-medium">
+      <label className="flex flex-col gap-(--space-1-5) font-medium">
         Web address
         <Input
           name="destination"
@@ -85,13 +85,13 @@ export function BlockFields({
           onChange={(event) => change("destination", event.target.value)}
         />
       </label>
-      <p id="block-address-hint" className="-mt-2 text-pretty text-text-2">
+      <p id="block-address-hint" className="-mt-(--space-2) text-pretty text-text-2">
         {invalid === "invalid_destination" ? (
           <span role="alert" className="text-destructive">
             Use a web address that starts with http:// or https://, without a username or password.
           </span>
         ) : (
-          "It opens outside Snowblocks. Each person needs their own access there."
+          "Everyone signs in there with their own account."
         )}
       </p>
       {conflicts?.destination}

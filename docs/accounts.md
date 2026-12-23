@@ -24,7 +24,7 @@ Nobody confirms an address and nothing is sent to it, so it proves nothing about
 
 | Who | What to do |
 | --- | --- |
-| Anyone but an instance administrator | An instance administrator selects **Make link** beside their name under **Settings → Snowblocks instance**, in a browser, and gives them the link. It works once, for 24 hours. An administrator without a workspace finds **Accounts** on the page that opens after they sign in |
+| Anyone but an instance administrator | An instance administrator selects **Make link** beside their name under **Settings → Snowblocks instance**, in a browser, and gives them the link. It works once, for 24 hours. An administrator without a workspace finds the same under **Account** at the bottom of the page |
 | An instance administrator | [Recover it](../README.md#recover-administrator-access) on the computer that runs Snowblocks |
 
 Send a link only to the person it is for, in a way you already use with them. Call them if you are not sure that they asked: whoever has the link can set the password. A newer link that you make ends the one before, and **Cancel link** ends it at once.
@@ -82,7 +82,7 @@ These are counted in the database, so a restart forgets none of them.
 | Signing in to one account | 6 failed attempts in a minute, whoever makes them and whichever name they use |
 | Entering the current password when signed in | 6 failed attempts in a minute for that person |
 | Asking for email addresses that others have, when signed in | 6 in a minute, 20 in a day for that person |
-| Setting a password with one link that works | 6 failed attempts in a minute |
+| Setting a password with one link that works | 6 at the same moment |
 | Signing up with one invitation | 6 failed attempts in a minute, 20 in a day. A new invitation works at once |
 | Links that are not real | 30 in a minute for the whole instance |
 

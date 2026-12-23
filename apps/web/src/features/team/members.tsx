@@ -115,14 +115,14 @@ export function Members({
   }
 
   return (
-    <div className="surface-card rounded-xl px-4">
+    <div className="surface-card rounded-xl px-(--space-4)">
       {team.isPending ? (
         <div className="flex flex-col py-1">
           <p role="status" className="sr-only">
             Loading the team…
           </p>
           {[0, 1, 2].map((index) => (
-            <div key={index} aria-hidden className="flex min-h-12 items-center gap-3">
+            <div key={index} aria-hidden className="flex min-h-(--item-h) items-center gap-3">
               <span className="skeleton size-7 rounded-full" />
               <span className="skeleton h-3 w-28 rounded-xs" />
               <span className="skeleton ml-auto h-3 w-16 rounded-xs" />
@@ -151,12 +151,12 @@ export function Members({
         )
       )}
       {!team.isPending && !team.data && !team.isError && (
-        <p role="status" className="py-4 text-text-2">
+        <p role="status" className="py-(--space-4) text-text-2">
           Checking your access…
         </p>
       )}
       {team.isError && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-hair py-3 not-first:border-t">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-hair py-(--space-3) not-first:border-t">
           <p role="alert">
             {team.data
               ? "Could not check the team. This list may be out of date."
@@ -178,14 +178,14 @@ export function Members({
         </div>
       )}
       {/* Stays in sight while a long team scrolls. */}
-      <div className="sticky bottom-0 -mx-4 rounded-b-xl bg-card px-4">
+      <div className="sticky bottom-0 -mx-(--space-4) rounded-b-xl bg-card px-(--space-4)">
         {/* Both are always there, so that screen readers announce what appears in them. */}
         {(["status", "alert"] as const).map((role) => (
           <div key={role} role={role}>
             {notice && notice.failed === (role === "alert") && (
               <p
                 className={
-                  "border-t border-hair py-3 text-pretty wrap-anywhere " +
+                  "border-t border-hair py-(--space-3) text-pretty wrap-anywhere " +
                   (notice.failed ? "text-destructive" : "text-text-2")
                 }
               >
@@ -207,8 +207,7 @@ export function Members({
               Remove {removing.username} from {workspace.name}?
             </AlertDialogTitle>
             <AlertDialogDescription>
-              They lose access to this workspace. Their account and other workspaces stay as they
-              are.
+              They lose access at once. Their account stays.
             </AlertDialogDescription>
             {unconfirmed && (
               <p role="alert" className="text-destructive wrap-anywhere">
@@ -268,8 +267,7 @@ function describe(
 
 function refusal({ username }: Member, status: number) {
   if (status === 403) return `You can no longer change ${username}’s access.`;
-  if (status === 409)
-    return `${username}’s access changed since you loaded this list. Check it and try again.`;
+  if (status === 409) return `${username}’s access changed meanwhile. Check it and try again.`;
   return `Could not confirm the change for ${username}. Try again.`;
 }
 
@@ -288,7 +286,7 @@ function MemberRow({
 }) {
   const { username, role, current, assignable_roles, password_reset: reset } = member;
   return (
-    <li className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2 py-2.5">
+    <li className="flex min-h-(--item-h) flex-wrap items-center gap-x-3 gap-y-2 py-(--space-2-5)">
       <span
         aria-hidden
         className="grid size-7 shrink-0 place-items-center rounded-full bg-(--wash-press) text-xs font-medium uppercase"

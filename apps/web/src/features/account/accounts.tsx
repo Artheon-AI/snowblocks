@@ -21,7 +21,7 @@ export function Accounts(props: AccountsProps) {
   const desktop = useDesktop();
   const heading = useRef<HTMLHeadingElement>(null);
   return (
-    <section aria-labelledby="accounts" className="flex flex-col gap-3">
+    <section aria-labelledby="accounts" className="flex flex-col gap-(--space-3)">
       <div className="flex flex-col gap-1">
         <h2
           ref={heading}
@@ -32,8 +32,7 @@ export function Accounts(props: AccountsProps) {
           Accounts
         </h2>
         <p className="text-pretty text-text-2">
-          If someone forgets their password, make a link and send it to them. They choose the new
-          password themselves.
+          If someone forgets their password, make them a link to set a new one.
         </p>
       </div>
       {desktop ? (
@@ -55,10 +54,10 @@ function InBrowser({
 }) {
   const { failure, launch } = useLaunch();
   return (
-    <div className="surface-card flex flex-wrap items-center justify-between gap-3 rounded-xl p-4">
+    <div className="surface-card flex flex-wrap items-center justify-between gap-3 rounded-xl p-(--space-4)">
       <div className="min-w-0 flex-1 basis-52 text-pretty text-text-2">
         {landing
-          ? "Do this in your browser, on the page that opens."
+          ? "Do this in your browser, under Account."
           : "Do this in your browser, under Settings and Snowblocks instance."}
         <LaunchFailure error={failure} />
       </div>
@@ -88,6 +87,7 @@ function List({
   /** The link that was just made. It is nowhere else, and gone with this window. */
   const [made, setMade] = useState<{ account: Account; link: string; id: string }>();
   const opener = useRef<Element>(null);
+  const question = useRef<HTMLDivElement>(null);
   /** The question ended with a new link. */
   const renewed = useRef(false);
   const copyButton = useRef<HTMLButtonElement>(null);
@@ -121,15 +121,15 @@ function List({
   const now = made && latest(made.account)?.link_id;
   const replaced = made && now && now !== made.id;
   return (
-    <div className="surface-card rounded-xl px-4">
+    <div className="surface-card rounded-xl px-(--space-4)">
       {/* Gone once this link is: used, cancelled, replaced or over. */}
       {made && latest(made.account)?.link_id === made.id && (
-        <div className="border-b border-hair">
+        <div className="border-b border-hair py-(--space-3)">
           <CopyLink
             key={made.link}
             link={made.link}
             label={`Link for ${made.account.username}`}
-            hint="Copy it now. It works once, for 24 hours, and isn’t shown again after you close this. Whoever has it can set the password, so send it only to them."
+            hint="Send it only to them, because whoever has it can set the password. It works once, for 24 hours, and you won’t see it again."
             copied={`Copied. Send it only to ${made.account.username}.`}
             first={copyButton}
             leave={leave}
@@ -139,13 +139,13 @@ function List({
       )}
       <div role="status">
         {replaced && (
-          <p className="border-b border-hair py-3 text-pretty wrap-anywhere">
-            Someone made a newer link for {made.account.username}, so yours no longer works.
+          <p className="border-b border-hair py-(--space-3) text-pretty wrap-anywhere">
+            Someone made a newer link for {made.account.username}, so yours doesn’t work any more.
           </p>
         )}
       </div>
       {list.isPending && (
-        <div className="flex min-h-14 items-center">
+        <div className="flex min-h-[calc(var(--item-h)+8px)] items-center">
           <p role="status" className="sr-only">
             Loading accounts…
           </p>
@@ -157,7 +157,7 @@ function List({
           {data.accounts.map((account) => (
             <li
               key={account.account_id}
-              className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2 py-2.5"
+              className="flex min-h-(--item-h) flex-wrap items-center gap-x-3 gap-y-2 py-(--space-2-5)"
             >
               <div className="min-w-0 flex-1 basis-52">
                 <p className="font-medium wrap-anywhere">{account.username}</p>
@@ -198,13 +198,13 @@ function List({
       )}
       <div role="alert">
         {failed && latest(failed)?.link_until && (
-          <p className="border-t border-hair py-3 text-pretty wrap-anywhere text-destructive">
+          <p className="border-t border-hair py-(--space-3) text-pretty wrap-anywhere text-destructive">
             Could not confirm that the link for {failed.username} was cancelled. Try again.
           </p>
         )}
       </div>
       {list.isError && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-hair py-3 not-first:border-t">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-hair py-(--space-3) not-first:border-t">
           <p role="alert">
             {data
               ? "Could not check the accounts. This list may be out of date."
@@ -232,6 +232,10 @@ function List({
       >
         {asking && data && (
           <AlertDialogContent
+            ref={question}
+            initialFocus={() =>
+              question.current?.querySelector<HTMLElement>('input[name="current"]') ?? true
+            }
             finalFocus={() =>
               // The new link appears in the same moment, and then takes the keyboard.
               renewed.current
@@ -285,7 +289,6 @@ function List({
 
 function describe({ instance_admin, link_until }: Account) {
   if (link_until) return `Link works until ${day(link_until)}`;
-  if (instance_admin)
-    return "Instance administrator. Sets a new password on the computer that runs Snowblocks";
+  if (instance_admin) return "Administrator";
   return undefined;
 }

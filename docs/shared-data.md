@@ -1,6 +1,6 @@
 # Shared data
 
-What a block has to do so that everyone sees the same and no business sees another one. It describes what blocks and personal rails do today. The checks at the end prove it, so extend those with a new block.
+What a block has to do so that everyone sees the same and no business sees another one. It describes what blocks, personal rails and the name of the workspace do today. The checks at the end prove it, so extend those with a new block.
 
 ## The rules
 
@@ -20,18 +20,18 @@ Read the whole list with its position, then ask for the changes after that. [liv
 
 ## Edit
 
-[queue.ts](../apps/web/src/sync/queue.ts) sends the changes to one record one after another, repeats a lost one under the same operation ID and keeps a refused one for the person. A new kind of record gives it `Rules`: whether an edit still fits what is saved, and what a refusal means. Blocks and rails are the two examples, in [work-queue.ts](../apps/web/src/sync/work-queue.ts) and [layout.ts](../apps/web/src/sync/layout.ts).
+[queue.ts](../apps/web/src/sync/queue.ts) sends the changes to one record one after another, repeats a lost one under the same operation ID and keeps a refused one for the person. A new kind of record gives it `Rules`: whether an edit still fits what is saved, and what a refusal means. Blocks and rails are the two examples, in [work-queue.ts](../apps/web/src/sync/work-queue.ts) and [layout.ts](../apps/web/src/sync/layout.ts). The name of the workspace uses the rules of blocks, as a record with only a name.
 
 On the server, a change [takes a turn](#write-through-a-turn). A client that gives up before the commit saves nothing, and sends the same operation again.
 
 Decide for each kind of record:
 
-| Question | Blocks | Personal rail |
-| --- | --- | --- |
-| Who may change it? | The Owner and Admins | The member it belongs to |
-| Who is told? | Everyone in the workspace | That member |
-| What if two people change it? | Different fields merge. The same field is refused with both values | Only one person can. Each act is applied to the newest rail |
-| What if it was removed meanwhile? | The typed text stays, to copy | The act has nothing left to do |
+| Question | Blocks | Name of the workspace | Personal rail |
+| --- | --- | --- | --- |
+| Who may change it? | The Owner and Admins | The Owner and Admins | The member it belongs to |
+| Who is told? | Everyone in the workspace | Everyone in the workspace, also while they have another one open | That member |
+| What if two people change it? | Different fields merge. The same field is refused with both values | The second name is refused with both values | Only one person can. Each act is applied to the newest rail |
+| What if it was removed meanwhile? | The typed text stays, to copy | It cannot be | The act has nothing left to do |
 
 A page never drops what someone typed without telling them, and never overwrites a value they have not seen.
 
@@ -62,6 +62,21 @@ let recorded = turn.record(&operation, Change::Block(&block)).await?;
 - After `workspaces`, sessions and memberships, lock your own rows, always in the same order.
 
 SQLx checks each query when the server is compiled, against data saved in `apps/server/.sqlx`. After a change to a query or a migration run `just prepare-queries` and commit that folder. It starts a PostgreSQL of its own. Until then the compiler says that there is no cached data for the query. If branches conflict there, take either side and run it again. A migration that changes blocks or layouts takes positions and writes to `changes` like a turn, and `just check-sql` refuses one that does not. In a query with an outer join, say for each column whether it can be empty, as in `AS "name?"` or `AS "id!"`.
+
+### Add another kind of record
+
+The name of the workspace is the smallest example. [name.rs](../apps/server/src/workspaces/name.rs) is all it needs of its own on the server. The rest goes in these places, in this order:
+
+1. A column in `changes` with the others in its `num_nonnulls` check, so that a change is about one thing. Give `Change` in [turn.rs](../apps/server/src/platform/turn.rs) a variant for it.
+2. `Effect` in [records.rs](../apps/server/src/blocks/records.rs), and both queries in [changes.rs](../apps/server/src/blocks/changes.rs): the list has the record with its version, and the changes after it have it whole.
+3. `advance` in [live.ts](../apps/web/src/sync/live.ts) puts a change into the list. `savedAt` and `confirm` in [edits.ts](../apps/web/src/sync/edits.ts) find the record an edit is about.
+4. What a device keeps, in [kept.ts](../apps/web/src/sync/kept.ts). Raise `FORMAT`, so that a copy without the record is not read.
+5. The form. `useEditForm` in [edit-form.tsx](../apps/web/src/features/blocks/edit-form.tsx) handles the conflict, the lost answer and the end of access for any record with a name.
+6. `is_allowed` in [host.rs](../apps/desktop/src/host.rs), for each new request. The desktop app refuses any other, and the page then takes it for a lost answer. `cargo test -p snowblocks-desktop` notices one that is missing. `just verify` does not run it.
+
+A page follows the history of the workspace it has open and no other. What people see of their other workspaces, as names and roles, is in `people_mark` in the migrations. When that changes for someone, their page reads its list of workspaces again. It needs a trigger that wakes them too, such as `announce_name`.
+
+One value can then arrive in two ways, here in the list of blocks and in the list of workspaces. Show it from one of them. Otherwise a late answer puts the earlier value back for a moment.
 
 ## Recover
 
@@ -103,12 +118,13 @@ It races turns against a real PostgreSQL: many writers repeat operations and get
 just test-shared-data
 ```
 
-It runs three journeys through the real page against two instances with the same workspace names:
+It runs two journeys through the real page against two instances with the same workspace names:
 
 - [apart.mts](../apps/web/test/apart.mts) follows four clients through edits, switches, a removal, a sign-out and an instance that stops. After each step it checks the rail, Home, search, tabs, the open page, direct requests, every answer and what the browser kept.
 - [converge.mts](../apps/web/test/converge.mts) lets several clients edit at random while requests are lost, late or repeated, and something larger goes wrong in the middle. In the end each client has to equal a fresh read, and every edit has to be saved, or refused where its author can see it.
-- [pace.mts](../apps/web/test/pace.mts) measures how long changes take and what a page asks for.
 
-The first two also break the instance on purpose, and pass only if they notice. `SNOWBLOCKS_SEEDS=100-200 just test-converge` runs other sequences, each from its own seed. A run with a restore judges what was seen before it and after it separately, so nothing is excused because the database went back. A failure prints its seed. Chance also lies in how fast the browsers are, so repeat a seed a few times before you call it fixed.
+Both also break the instance on purpose, and pass only if they notice. `SNOWBLOCKS_SEEDS=100-200 just test-converge` runs other sequences, each from its own seed. A run with a restore judges what was seen before it and after it separately, so nothing is excused because the database went back. A failure prints its seed. Chance also lies in how fast the browsers are, so repeat a seed a few times before you call it fixed.
 
-For a new block, add its records to what `converge.mts` edits and compares, and to the places where `apart.mts` looks. Then break its rule for conflicts and its check of access once, and see both fail. `just test-desktop` covers what happens at one instance while another is on screen.
+`just test-pace` runs [pace.mts](../apps/web/test/pace.mts), which measures how long changes take and what a page asks for. It runs only on demand, because a busy computer changes what it measures. Run it when you change how changes are told or how a page asks for them.
+
+For a new block, add its records to what `converge.mts` edits and compares, to `follow` in [blocks.mts](../apps/web/test/blocks.mts), and to the places where `apart.mts` looks. Then break its rule for conflicts and its check of access once, and see both fail. `just test-desktop` covers what happens at one instance while another is on screen.

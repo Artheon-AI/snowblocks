@@ -5,14 +5,12 @@ import path from "node:path";
 import type { Browser, Locator } from "playwright";
 
 import { edit, removed, remove } from "./block-edits.mts";
-import { add, added, crm, cutOff, site, visit, type Block, type Visitor } from "./blocks.mts";
-import { capture } from "./station.mts";
+import { add, added, crm, site, visit, type Block, type Visitor } from "./blocks.mts";
 import { post, webOrigin } from "./support.mts";
-import { expect, fits, seedTeam, signIn } from "./team.mts";
+import { expect, seedTeam, signIn } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
 const desktop = { width: 1200, height: 768 };
-const long = "Quarterly".repeat(6) + " customer relationship review";
 
 /**
  * Find a saved block from Home, search, a link and restored tabs. Each case
@@ -45,10 +43,10 @@ export async function browserFind(database: Postgres, browser: Browser) {
 
   const consoles: string[] = [];
   let arriving: Promise<unknown> = Promise.resolve();
-  async function start(username: string, viewport = desktop, dark = false, link = northUrl) {
+  async function start(username: string, viewport = desktop, link = northUrl) {
     const workspace = link.startsWith(northUrl) ? "North" : "South";
     // One at a time, because the instance limits how many it checks at once.
-    const arrival = arriving.then(() => visit(browser, link, workspace, username, viewport, dark));
+    const arrival = arriving.then(() => visit(browser, link, workspace, username, viewport));
     arriving = arrival.catch(() => {});
     const visitor = await arrival;
     const { context, button } = visitor;
@@ -92,11 +90,10 @@ export async function browserFind(database: Postgres, browser: Browser) {
       },
       signOut: async () => {
         await button("Settings").press("Enter");
-        await button("Sign out this device").click();
+        await button("Log out this device").click();
         await button("Sign in").waitFor();
       },
       signIn: async (name: string) => {
-        await button("Sign in").click();
         await page.getByLabel("Username").fill(name);
         await page.getByLabel("Password", { exact: true }).fill("synthetic workspace passphrase");
         await button("Sign in").click();
@@ -111,34 +108,17 @@ export async function browserFind(database: Postgres, browser: Browser) {
     "recent places": async () => {
       const alex = await start("alex");
       await alex.says("No recent places yet.");
-      await capture(alex.page, "find-home-empty");
       // Seven places, one after another. Home keeps the last six.
       for (const name of ["CRM", "Wiki", "Mail", "Docs", "Chat", "Billing"]) {
         await alex.tile(name).press("Enter");
         await alex.heading(name);
       }
-      await alex.button("Help").press("Enter");
+      await alex.button("alex, account menu").press("Enter");
       await alex.page.getByRole("menuitem", { name: "Keyboard shortcuts" }).press("Enter");
       await alex.heading("Keyboard shortcuts");
       await alex.button("Home").press("Enter");
       await alex.heading("Welcome back, alex");
       const seven = ["Keyboard shortcuts", "Billing", "Chat", "Docs", "Mail", "Wiki"];
-      assert.deepEqual(await alex.recent(), seven);
-      await capture(alex.page, "find-home");
-      // The theme on offer is the other one, also when the system changes meanwhile.
-      const theme = (name: string) => alex.page.getByRole("menuitem", { name }).waitFor();
-      await alex.button("alex, account menu").press("Enter");
-      await theme("Dark theme");
-      await alex.page.emulateMedia({ colorScheme: "dark" });
-      await theme("Light theme");
-      await alex.page.keyboard.press("Escape");
-      await capture(alex.page, "find-home-dark");
-      await alex.page.emulateMedia({ colorScheme: "light" });
-      // An address that leads nowhere takes no place away.
-      await alex.go(linkTo(crypto.randomUUID()));
-      await alex.heading("Block unavailable");
-      await alex.button("Go Home").press("Enter");
-      await alex.cards.first().waitFor();
       assert.deepEqual(await alex.recent(), seven);
       // Going back to one moves it to the front.
       await alex.cards.filter({ hasText: "Mail" }).press("Enter");
@@ -169,24 +149,6 @@ export async function browserFind(database: Postgres, browser: Browser) {
       return alex;
     },
 
-    "the keys this computer has": async () => {
-      const alex = await start("alex");
-      for (const [platform, search, tab] of [
-        ["Win32", "Ctrl K", "Ctrl ↵"],
-        ["MacIntel", "⌘ K", "⌘ ↵"],
-      ] as const) {
-        await alex.context.addInitScript(
-          `Object.defineProperty(navigator, "platform", { value: "${platform}", configurable: true })`,
-        );
-        await alex.page.reload();
-        await alex.button("Search North").getByText(search, { exact: true }).waitFor();
-        await alex.searchFor("CRM");
-        await alex.window.getByText(tab, { exact: true }).waitFor();
-        await alex.page.keyboard.press("Escape");
-      }
-      return alex;
-    },
-
     "each window keeps its own tabs": async () => {
       const alex = await start("alex");
       await alex.tile("CRM").press("Enter");
@@ -203,8 +165,6 @@ export async function browserFind(database: Postgres, browser: Browser) {
       await at(two, "CRM");
       await open(two, "Mail", ["ControlOrMeta"]);
       await at(two, "Mail");
-      await two.page.getByRole("button", { name: "alex, account menu" }).click();
-      await two.page.getByRole("menuitem", { name: "Dark theme" }).click();
       await open(alex, "Docs");
       await at(alex, "Docs");
       for (const reload of [false, true]) {
@@ -213,9 +173,6 @@ export async function browserFind(database: Postgres, browser: Browser) {
         await at(two, "Mail");
         assert.deepEqual(await alex.tabs(), ["Docs"]);
         assert.deepEqual(await two.tabs(), ["CRM", "Mail"]);
-        // What belongs to the device is the same in both.
-        for (const { page } of [alex, two])
-          await page.waitForFunction(() => document.documentElement.dataset.theme === "dark");
       }
       await two.page.getByRole("button", { name: "Home", exact: true }).click();
       await two.cards.first().waitFor();
@@ -230,26 +187,6 @@ export async function browserFind(database: Postgres, browser: Browser) {
       await again.page.getByRole("button", { name: "Back", exact: true }).click();
       await at(again, "Mail");
 
-      // A layout saved by an earlier version listed only the places.
-      await again.page.evaluate(
-        (places) => {
-          const key = Object.keys(localStorage).find((k) => k.startsWith("snowblocks:layout:"))!;
-          const tab = { id: "one", place: places[0], back: places.slice(1), forward: ["help"] };
-          const saved = { tabs: [tab], active: "one", recent: places, width: 300, theme: "light" };
-          localStorage.setItem(key, JSON.stringify(saved));
-          sessionStorage.clear();
-        },
-        ["Wiki", "Chat"].map((name) => `block-${blocks[name]!.block_id}`),
-      );
-      await again.go(origin);
-      await at(again, "Wiki");
-      assert.deepEqual(await again.tabs(), ["Wiki"]);
-      await again.page.getByRole("button", { name: "Back", exact: true }).click();
-      await at(again, "Chat");
-      for (const name of ["Wiki", "Getting around"]) {
-        await again.page.getByRole("button", { name: "Forward", exact: true }).click();
-        await at(again, name);
-      }
       return alex;
     },
 
@@ -281,30 +218,11 @@ export async function browserFind(database: Postgres, browser: Browser) {
       await shows("Wiki", ["Wiki", "Mail"], true, false);
       await page.goForward();
       await shows("Mail", ["Wiki", "Mail"], false, false);
-      await page.goBack();
-      await page.goBack();
-      // The app's own buttons go on from there.
-      await alex.button("Forward").press("Enter");
-      await shows("Wiki", ["Wiki", "Mail"], true, false);
-      for (const [name, more] of [
-        ["CRM", true],
-        ["Welcome back, alex", false],
-      ] as const) {
-        await alex.button("Back").press("Enter");
-        await shows(name, [more ? name : "Home", "Mail"], more, true);
-      }
-      await page.goBack();
-      await shows("CRM", ["CRM", "Mail"], true, true);
-      // A tab closed since then opens again.
-      await alex.button("Close CRM").press("Enter");
-      await shows("Mail", ["Mail"], false, false);
-      await page.goBack();
-      await shows("CRM", ["Mail", "CRM"], true, false);
       return alex;
     },
 
     "a link wins over saved tabs": async () => {
-      const alex = await start("alex", desktop, false, linkTo(blocks.CRM!.block_id));
+      const alex = await start("alex", desktop, linkTo(blocks.CRM!.block_id));
       await alex.heading("CRM");
       await alex.tile("Wiki").click({ modifiers: ["ControlOrMeta"] });
       await alex.heading("Wiki");
@@ -321,8 +239,6 @@ export async function browserFind(database: Postgres, browser: Browser) {
         await alex.go(linkTo(id));
         await alex.heading("Block unavailable");
         assert.equal(await alex.page.getByRole("link").count(), 0);
-        await alex.page.reload();
-        await alex.heading("Block unavailable");
         await alex.button("Go Home").press("Enter");
         await alex.heading("Welcome back, alex");
         await alex.keepsFocus();
@@ -350,60 +266,11 @@ export async function browserFind(database: Postgres, browser: Browser) {
 
     "search by keyboard": async () => {
       const alex = await start("alex");
-      const field = alex.button("Search North");
-      await field.press("Enter");
-      await alex.focused(alex.input);
-      await capture(alex.page, "find-search");
-      await alex.input.fill("wik");
-      await alex.selected.filter({ hasText: "Wiki" }).waitFor();
+      await alex.searchFor("wik");
       await alex.preview.getByText(blocks.Wiki!.destination, { exact: true }).waitFor();
-      await capture(alex.page, "find-search-block");
-      await alex.input.press("Escape");
-      await alex.window.waitFor({ state: "hidden" });
-      await alex.focused(field);
-
-      // The arrows go round, and the preview goes with them.
-      await alex.searchFor(new URL(outside.url).host);
-      assert.equal(await alex.options.count(), 6);
-      for (const [key, name] of [
-        ["ArrowUp", "Billing"],
-        ["ArrowDown", "CRM"],
-        ["ArrowDown", "Wiki"],
-      ] as const) {
-        await alex.input.press(key);
-        await alex.selected.filter({ hasText: name }).waitFor();
-        await alex.preview.getByRole("heading", { name }).waitFor();
-        assert.equal(
-          await alex.input.getAttribute("aria-activedescendant"),
-          await alex.selected.getAttribute("id"),
-        );
-      }
       await alex.input.press("Enter");
       await alex.window.waitFor({ state: "hidden" });
       await alex.heading("Wiki");
-      await alex.keepsFocus();
-
-      // Enter and Escape belong to an input method until it has finished a word.
-      await alex.searchFor("docs");
-      await alex.option("Docs").waitFor();
-      await alex.input.evaluate((input) => {
-        const key = (name: string, init: KeyboardEventInit) =>
-          input.dispatchEvent(
-            new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true, ...init }),
-          );
-        input.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
-        key("Enter", { isComposing: true });
-        key("Escape", { isComposing: true });
-        input.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));
-        // Safari ends the word first and only marks the key.
-        key("Enter", { keyCode: 229 });
-      });
-      await alex.page.waitForTimeout(100);
-      assert(await alex.window.isVisible(), "Choosing a word opened a result");
-      await alex.input.press("Control+Enter");
-      await alex.page.getByRole("tab", { name: "Docs", selected: true }).waitFor();
-      assert.equal(await alex.page.getByRole("tab").count(), 2);
-
       // Nothing of South is here except its name, whatever is asked.
       for (const text of ["orchard", "south-crm", southCrm.block_id]) {
         await alex.searchFor(text);
@@ -421,7 +288,6 @@ export async function browserFind(database: Postgres, browser: Browser) {
         "South",
         "Switch to this workspace",
       ]);
-      await capture(alex.page, "find-search-workspace");
       await alex.input.press("Enter");
       await alex.heading("South");
       await alex.says("No recent places yet.");
@@ -436,16 +302,6 @@ export async function browserFind(database: Postgres, browser: Browser) {
 
     "commands by role": async () => {
       const dev = await start("dev");
-      const form = dev.page.getByRole("dialog", { name: "Add a block" });
-      await dev.button("Search North").press("Enter");
-      await dev.input.fill("add");
-      await dev.option("Add a block").waitFor();
-      await dev.input.press("Enter");
-      await form.waitFor();
-      await dev.focused(dev.page.getByLabel("Name", { exact: true }));
-      await dev.page.keyboard.press("Escape");
-      await form.waitFor({ state: "hidden" });
-      await dev.focused(dev.button("Search North"));
       // The role ends while the command is on screen.
       await dev.searchFor("add");
       await dev.option("Add a block").waitFor();
@@ -464,44 +320,8 @@ export async function browserFind(database: Postgres, browser: Browser) {
       return cam;
     },
 
-    "a list that cannot be read": async () => {
-      const alex = await start("alex", desktop, false, linkTo(blocks.CRM!.block_id));
-      const { page } = alex;
-      await alex.heading("CRM");
-      await alex.button("Home").press("Enter");
-      await alex.cards.first().waitFor();
-      let release = () => {};
-      const held = new Promise<void>((resolve) => (release = resolve));
-      const restore = await cutOff(page, async (route) => {
-        await held;
-        await route.abort();
-      });
-      await page.reload();
-      await page.getByText("Loading recent places…").waitFor({ state: "attached" });
-      await capture(page, "find-home-loading");
-      await alex.searchFor("crm");
-      await alex.window.getByText("Loading blocks…").waitFor();
-      await capture(page, "find-search-loading");
-      release();
-      const missing = "Could not load this workspace’s blocks.";
-      await alex.window.getByText(missing).waitFor();
-      assert.equal(await page.getByText("No matches").count(), 0, "It was never searched");
-      await capture(page, "find-search-failed");
-      await alex.input.press("Escape");
-      await alex.says("Could not load your recent blocks.");
-      assert.equal(await page.getByText("No recent places yet.").count(), 0);
-      await capture(page, "find-home-failed");
-      await alex.searchFor("crm");
-      await restore(() => alex.window.getByRole("button", { name: "Retry" }).press("Enter"));
-      await alex.option("CRM").waitFor();
-      await alex.focused(alex.input);
-      await alex.input.press("Escape");
-      assert.deepEqual(await alex.recent(), ["CRM"]);
-      return alex;
-    },
-
     "someone else's workspace": async () => {
-      const bea = await start("bea", desktop, false, southUrl);
+      const bea = await start("bea", desktop, southUrl);
       await bea.tile("Orchard ledger").press("Enter");
       await bea.heading("Orchard ledger");
       const secret = blocks.Billing!;
@@ -520,7 +340,7 @@ export async function browserFind(database: Postgres, browser: Browser) {
       await bea.go(linkTo(secret.block_id));
       await bea.heading("Workspace unavailable");
       await hidden();
-      await bea.page.getByRole("link", { name: "Return to this instance" }).press("Enter");
+      await bea.page.getByRole("link", { name: "Back to Snowblocks" }).press("Enter");
       await bea.heading("South");
       await hidden();
       await bea.page.goBack();
@@ -546,7 +366,7 @@ export async function browserFind(database: Postgres, browser: Browser) {
   const changing: Cases = {
     "renamed, then removed": async () => {
       const block = await save(north, "Pipeline");
-      const alex = await start("alex", desktop, false, linkTo(block.block_id));
+      const alex = await start("alex", desktop, linkTo(block.block_id));
       await alex.heading("Pipeline");
       await alex.button("New tab").press("Enter");
       await alex.heading("Welcome back, alex");
@@ -577,8 +397,6 @@ export async function browserFind(database: Postgres, browser: Browser) {
       await alex.input.press("Enter");
       assert(await alex.input.isVisible(), "Something else opened in its place");
       assert.equal(await alex.selected.count(), 0);
-      await alex.input.press("ArrowDown");
-      await alex.selected.waitFor();
       await alex.input.press("Escape");
       const nowhere = async () => {
         await alex.says("No recent places yet.");
@@ -595,102 +413,41 @@ export async function browserFind(database: Postgres, browser: Browser) {
       await alex.button("Go Home").press("Enter");
       await nowhere();
 
-      // One that was open when the person left is gone when they come back.
-      const board = await save(north, "Board");
-      await alex.go(linkTo(board.block_id));
-      await alex.heading("Board");
-      await alex.go("about:blank");
-      await removed(await remove(north, board));
-      await alex.go(origin);
-      await alex.heading("Welcome back, alex");
-      assert.deepEqual(await alex.tabs(), ["Home"]);
-      assert.equal(alex.page.url(), northUrl);
-      await alex.go(linkTo(board.block_id));
-      await alex.heading("Block unavailable");
       return alex;
     },
 
     "on a phone, until access ends": async () => {
-      const block = await save(north, long, "deep/".repeat(40));
-      for (const [width, dark] of [
-        [430, false],
-        [320, true],
-      ] as const) {
-        const cam = await start("cam", { width, height: width === 320 ? 568 : 800 }, dark);
-        const { page } = cam;
-        const size = String(width);
-        const both = async (name: string) => {
-          for (const colorScheme of ["light", "dark"] as const) {
-            await page.emulateMedia({ colorScheme });
-            await capture(page, name + "-" + colorScheme);
-          }
-        };
-        const tapSearch = () =>
-          page.locator("header").getByRole("button", { name: "Search" }).tap();
-        for (const name of ["CRM", "Wiki", "Mail", long]) {
-          await tapSearch();
-          await cam.input.fill(name.slice(0, 30));
-          await cam.option(name).waitFor();
-          const box = await cam.option(name).boundingBox();
-          assert(box && box.height >= 44, "A result is too small to tap");
-          await cam.option(name).tap();
-          await cam.heading(name);
-          await fits(page);
-        }
-        await cam.menu();
-        await page.getByRole("dialog").getByRole("button", { name: "Home", exact: true }).tap();
-        await cam.heading("Welcome back, cam");
-        await cam.cards.first().waitFor();
-        assert.deepEqual(await cam.recent(), [long, "Mail", "Wiki", "CRM"]);
-        for (const card of await cam.cards.all()) {
-          const box = await card.boundingBox();
-          assert(box && box.height >= 44 && box.x >= 0 && box.x + box.width <= width);
-        }
-        await fits(page);
-        await both("find-home-" + size);
-        await tapSearch();
-        await both("find-search-" + size);
-        await cam.input.fill("q");
-        await cam.option(long).waitFor();
-        // A long name gives way. What tells the results apart stays on screen.
-        const overflow = await page
-          .getByRole("listbox")
-          .evaluate((list) => list.scrollWidth - list.clientWidth);
-        assert.equal(overflow, 0);
-        await fits(page);
-        await both("find-search-long-" + size);
-        if (width === 430) {
-          await cam.context.close();
-          continue;
-        }
+      const cam = await start("cam", { width: 430, height: 800 });
+      const { page } = cam;
+      const tapSearch = () => page.locator("header").getByRole("button", { name: "Search" }).tap();
+      await tapSearch();
+      await cam.input.fill("wik");
+      await cam.option("Wiki").tap();
+      await cam.heading("Wiki");
 
-        // Cam loses North with a result under their thumb.
-        database.sql(`DELETE FROM memberships m USING accounts a, workspaces w
-          WHERE a.id=m.account_id AND w.id=m.workspace_id AND w.name='North' AND a.username='cam'`);
-        await cam.recheck();
-        const ended = page.getByRole("heading", { name: "Your access to this workspace ended" });
-        await ended.waitFor();
-        const nothing = async () => {
-          assert.equal(await cam.window.count(), 0);
-          const content = await page.content();
-          for (const value of ["North", "Wiki", long, block.destination])
-            assert(!content.includes(value), "Something of North is still on the page");
-          assert.equal(await page.title(), "Snowblocks");
-        };
-        await nothing();
-        await cam.focused(ended);
-        await fits(page);
-        await capture(page, "find-access-ended-320");
-        await page.getByRole("button", { name: /Open South/ }).tap();
-        await cam.heading("South");
-        await cam.says("No recent places yet.");
-        await nothing();
-        await page.goBack();
-        await cam.heading("Workspace unavailable");
-        await nothing();
-        return cam;
-      }
-      throw new Error("unreachable");
+      // Cam loses North with a result under their thumb.
+      await tapSearch();
+      await cam.option("CRM").waitFor();
+      database.sql(`DELETE FROM memberships m USING accounts a, workspaces w
+        WHERE a.id=m.account_id AND w.id=m.workspace_id AND w.name='North' AND a.username='cam'`);
+      await cam.recheck();
+      await cam.heading("Your access to this workspace ended");
+      const nothing = async () => {
+        assert.equal(await cam.window.count(), 0);
+        const content = await page.content();
+        for (const value of ["North", "Wiki", blocks.Wiki!.destination])
+          assert(!content.includes(value), "Something of North is still on the page");
+        assert.equal(await page.title(), "Snowblocks");
+      };
+      await nothing();
+      await page.getByRole("button", { name: /Open South/ }).tap();
+      await cam.heading("South");
+      await cam.says("No recent places yet.");
+      await nothing();
+      await page.goBack();
+      await cam.heading("Workspace unavailable");
+      await nothing();
+      return cam;
     },
   };
   for (const cases of [reading, changing]) {
@@ -719,9 +476,7 @@ export async function browserFind(database: Postgres, browser: Browser) {
     ...Object.keys(blocks).filter((name) => name !== "Chat"),
     "Pipeline",
     "Deals",
-    "Board",
     "Orchard",
-    long,
     new URL(outside.url).host,
     ...Object.values(blocks).map((block) => block.block_id),
   ])

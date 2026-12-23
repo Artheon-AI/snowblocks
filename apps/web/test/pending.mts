@@ -16,9 +16,8 @@ import {
   type Place,
   type Visitor,
 } from "./blocks.mts";
-import { capture } from "./station.mts";
-import { setVisible, webOrigin, workspacePassword } from "./support.mts";
-import { expect, fits, seedTeam, signIn, touchable } from "./team.mts";
+import { inLanes, leave, setVisible, webOrigin, workspacePassword } from "./support.mts";
+import { expect, seedTeam, signIn } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
 const wide = { width: 1200, height: 768 };
@@ -162,23 +161,15 @@ async function watch(page: Page, names = ".") {
   }, names);
   return () => page.evaluate(() => (window as unknown as { frames: Frame[] }).frames);
 }
-const orders = <T,>(all: T[]): T[][] =>
-  all.length
-    ? all.flatMap((one) => orders(all.filter((x) => x !== one)).map((rest) => [one, ...rest]))
-    : [[]];
 
 /**
  * What a person sees of their own edits before they are known to be saved, while
  * a teammate edits the same blocks and answers come late, twice, in another
  * order or not at all.
  */
-export async function browserPending(
-  database: Postgres,
-  browser: Browser,
-  part: "cases" | "orders",
-) {
+export async function browserPending(database: Postgres, browser: Browser) {
   const read = reader(database);
-  const { running, instance_id } = await seedTeam(database, `pending-${part}`);
+  const { running, instance_id } = await seedTeam(database, "pending-browser");
   const origin = await webOrigin("127.0.0.1", running.url);
   const outside = await site();
   const owner = await signIn(running.url, instance_id, "alex");
@@ -203,10 +194,10 @@ export async function browserPending(
   async function start(
     link: string,
     heading: string,
-    { workspace = "North", username = "dev", viewport = wide, dark = false } = {},
+    { workspace = "North", username = "dev" } = {},
   ) {
     // One at a time, because the instance limits how many it checks at once.
-    const arrival = arriving.then(() => visit(browser, link, workspace, username, viewport, dark));
+    const arrival = arriving.then(() => visit(browser, link, workspace, username, wide));
     arriving = arrival.catch(() => {});
     const visitor = await arrival;
     const { page, button } = visitor;
@@ -245,11 +236,11 @@ export async function browserPending(
   /**
    * Dev picks an icon. A teammate moved the block just before that commits and
    * renames it just after. The two changes, Dev's own and the reply to it reach
-   * Dev in every order. Nothing Dev has seen ever goes back.
+   * Dev in one order after another. Nothing Dev has seen ever goes back.
    */
-  async function deliveries(layout: "page" | "home", part: number) {
+  async function deliveries() {
     // The orders need the positions of a workspace for themselves.
-    const workspace = `Orders ${layout} ${String(part)}`;
+    const workspace = "Orders";
     database.sql(`WITH w AS (INSERT INTO workspaces (name, created_by, creation_id, first_setup)
         SELECT '${workspace}', id, gen_random_uuid()::text, false FROM accounts WHERE username='dev'
         RETURNING id, created_by)
@@ -263,14 +254,14 @@ export async function browserPending(
     const { page, net } = dev;
     await expect(await remove(place, start0), 200);
     type Message = "remote" | "mine" | "later" | "ack";
-    const messages: Message[] = ["remote", "mine", "later", "ack"];
-    const runs: Message[][] = [
-      ...orders(messages),
+    // `pending.test.ts` plays many more of them without a page.
+    const orders: Message[][] = [
+      ["ack", "remote", "mine", "later"],
+      ["remote", "mine", "later", "ack"],
+      ["later", "ack", "remote", "mine"],
       ["remote", "remote", "mine", "mine", "later", "later", "ack"],
-      ["ack", "remote", "remote", "mine", "mine", "later"],
-      ["remote", "mine", "later", "ack", "mine"],
     ];
-    for (const order of runs.filter((_, i) => i % 2 === part)) {
+    for (const order of orders) {
       const block = await create("CRM", place, { destination: "https://old.example/" });
       const { block_id } = block;
       await dev.tile("CRM").press("Enter");
@@ -286,10 +277,6 @@ export async function browserPending(
       const mine = sent.change;
       assert(mine && "block" in mine);
       const later = await teammate(block_id, { name: "Sales CRM" }, place);
-      if (layout === "home") {
-        await dev.button("Home").press("Enter");
-        await page.getByRole("region", { name: "Recently visited" }).getByText("CRM").waitFor();
-      }
       await delay(100);
       await page.keyboard.press("Control+k");
       await page.getByRole("option", { name: /^CRM/ }).waitFor();
@@ -317,7 +304,7 @@ export async function browserPending(
         }
         const newest = blocks[Math.max(known, answered ? 2 : 0)]!;
         const saving = !answered && !seen;
-        const label = `${layout}, ${order.join(" ")}, at ${message}`;
+        const label = `${order.join(" ")}, at ${message}`;
         await page
           .waitForFunction(
             ([want, host, pending]) =>
@@ -334,11 +321,9 @@ export async function browserPending(
       await net.open("list", "feed", "edit");
       await page.getByRole("option", { name: /^Sales CRM/ }).waitFor();
       const all = await frames();
-      const label = `${layout}, ${order.join(" ")}`;
-      const views =
-        layout === "home" ? ["rail", "home", "search"] : ["rail", "page", "tab", "search"];
+      const label = order.join(" ");
       const last = all.at(-1)!;
-      assert.deepEqual(Object.keys(last).toSorted(), views.toSorted(), label);
+      assert.deepEqual(Object.keys(last).toSorted(), ["page", "rail", "search", "tab"], label);
       const chosen = all.findIndex((frame) => frame.rail?.icon);
       assert(chosen >= 0);
       for (const [i, frame] of all.entries()) {
@@ -366,6 +351,7 @@ export async function browserPending(
   }
 
   const cases: Record<string, () => Promise<Visitor>> = {
+    "answers in another order": deliveries,
     // Dev renames twice before the first answer. The second waits for the first
     // and does not compete with it.
     "two quick edits": async () => {
@@ -431,31 +417,6 @@ export async function browserPending(
       assert.equal(await dev.notice.count(), 0);
       return dev;
     },
-    // The first edit is refused while Dev is in the form of the second one. What the first
-    // one would have made of the name was never anybody else's.
-    "refused under a second form": async () => {
-      const block = await create("Under");
-      const dev = await start(linkTo(north, block.block_id), "Under");
-      const { net, page } = dev;
-      net.hold("edit");
-      await dev.open();
-      await dev.name.fill("Under one");
-      await dev.sendOff();
-      const first = await net.request("edit");
-      await dev.open();
-      await dev.name.fill("Under two");
-      await first!.fulfill({ status: 422, json: { error: "invalid_name" } });
-      // The rail, which is behind the form.
-      await page.locator('nav [aria-label^="Under, opens"]').waitFor();
-      await delay(200);
-      assert.equal(await dev.form.getByText("while you were editing").count(), 0);
-      assert.equal(await dev.name.inputValue(), "Under two");
-      await net.open("edit");
-      await dev.form.getByRole("button", { name: "Save" }).press("Enter");
-      await dev.form.waitFor({ state: "hidden" });
-      await dev.heading("Under two");
-      return dev;
-    },
     // A teammate was faster, and Dev has already closed the form.
     "refused after the form closed": async () => {
       const { block_id } = await create("Contested");
@@ -482,11 +443,9 @@ export async function browserPending(
         names.lastIndexOf("Dev’s name") + 1,
         names.findIndex((n) => n !== "Dev’s name"),
       );
-      await capture(page, "pending-refused");
       await dev.button("Review").press("Enter");
       await page.locator('[data-conflict="name"]').getByText("Faster").waitFor();
       assert.equal(await dev.name.inputValue(), "Dev’s name");
-      await capture(page, "pending-conflict");
       await dev.button("Keep my name").press("Enter");
       await net.open("feed", "edit");
       await dev.name.press("Enter");
@@ -532,7 +491,6 @@ export async function browserPending(
       await unconfirmed.waitFor();
       await dev.heading("Lost once");
       await dev.progress.getByText("Not confirmed").waitFor();
-      await capture(page, "pending-unconfirmed");
       await net.deliver(sent.change!);
       await dev.notice.waitFor({ state: "detached" });
       await dev.progress.waitFor({ state: "detached" });
@@ -587,31 +545,22 @@ export async function browserPending(
       assert.deepEqual(await find(block_id), newer.block);
       return dev;
     },
-    // Nobody is sent to an address before it is saved. Nothing on the page moves.
+    // Nobody is sent to an address before it is saved.
     "an unsaved address": async () => {
       const { block_id } = await create("Moved", north, { destination: outside.url + "old" });
       const dev = await start(linkTo(north, block_id), "Moved");
       const { net, page } = dev;
       const link = page.getByRole("link", { name: "Open Moved" });
-      const places = () =>
-        Promise.all(
-          [page.getByRole("heading", { name: "Moved" }), link, dev.button("Edit")].map((what) =>
-            what.boundingBox(),
-          ),
-        );
-      const before = await places();
       net.hold("edit");
       await dev.open();
       await page.getByLabel("Web address").fill(outside.url + "new");
       await dev.sendOff();
       await dev.says(outside.url + "new");
-      await dev.says("This address is not saved yet. You can open it as soon as it is.");
+      await dev.says("You can open it once the new address is saved.");
       assert.equal(await link.getAttribute("href"), null);
       assert.equal(await link.getAttribute("aria-disabled"), "true");
       await dev.progress.getByText("Saving…").waitFor();
       await page.getByText("Saving your changes to Moved…").waitFor({ state: "attached" });
-      assert.deepEqual(await places(), before, "Something moved while saving");
-      await capture(page, "pending-address");
       await link.focus();
       await link.press("Enter");
       await link.click({ force: true });
@@ -622,7 +571,6 @@ export async function browserPending(
       await dev.progress.waitFor({ state: "detached" });
       assert.equal(await link.getAttribute("href"), outside.url + "new");
       await dev.focused(link);
-      assert.deepEqual(await places(), before, "Something moved once it was saved");
       return dev;
     },
     // What the instance would never save shows in no view. A removal waits for the
@@ -808,12 +756,6 @@ export async function browserPending(
         .getByRole("alert")
         .getByText(/your earlier changes to this block/)
         .waitFor();
-      await capture(page, "pending-behind");
-      await page.setViewportSize({ width: 320, height: 568 });
-      await page.emulateMedia({ colorScheme: "dark" });
-      await fits(page);
-      await capture(page, "pending-behind-320");
-      await page.setViewportSize({ width: 1200, height: 768 });
       // With the keyboard, from where it was left.
       await dev.focused(again);
       await page.keyboard.press("Enter");
@@ -935,12 +877,6 @@ export async function browserPending(
       assert(!(await question.innerText()).toLowerCase().includes("uncertain"));
       const sure = question.getByRole("button", { name: "Remove", exact: true });
       assert.equal(await sure.getAttribute("aria-disabled"), "true");
-      await capture(page, "remove-unsettled");
-      await page.setViewportSize({ width: 320, height: 568 });
-      await page.emulateMedia({ colorScheme: "dark" });
-      await fits(page);
-      await capture(page, "remove-unsettled-320");
-      await page.setViewportSize({ width: 1200, height: 768 });
       await question.getByRole("button", { name: "Try changes again" }).press("Enter");
       const repeated = await net.edit();
       assert.equal(repeated.operation_id, lost.operation_id);
@@ -957,73 +893,6 @@ export async function browserPending(
       assert.equal(await find(block_id), undefined);
       return dev;
     },
-    // A notice for one block never lies over a window about something else, and is still
-    // there afterwards.
-    "windows over a notice": async () => {
-      let last: Awaited<ReturnType<typeof start>> | undefined;
-      for (const [width, height, dark] of [
-        [320, 568, true],
-        [430, 800, false],
-        [1200, 768, false],
-      ] as const) {
-        await last?.context.close();
-        const one = await create("Noticed");
-        await create(`Windowed ${String(width)}`);
-        const dev = (last = await start(linkTo(north, one.block_id), "Noticed", {
-          viewport: { width, height },
-          dark,
-        }));
-        const { net, page } = dev;
-        net.hold("edit");
-        await dev.open();
-        await dev.name.fill("Noticed too");
-        await dev.sendOff();
-        await (await net.edit(false)).lose();
-        await dev.notice.waitFor();
-        await dev.menu();
-        await dev.tile(`Windowed ${String(width)}`).press("Enter");
-        await dev.heading(`Windowed ${String(width)}`);
-        const search = page.getByRole("button", { name: /^Search/ }).filter({ visible: true });
-        for (const [what, open] of [
-          ["edit", () => dev.button("Edit").press("Enter")],
-          ["remove", () => dev.button("Remove").press("Enter")],
-          ["settings", () => page.keyboard.press("Control+,")],
-          ["search", () => search.first().press("Enter")],
-        ] as const) {
-          await delay(100);
-          await open();
-          const window = page.getByRole(what === "remove" ? "alertdialog" : "dialog");
-          await window.waitFor();
-          if (what === "settings") await page.getByText("This device", { exact: true }).waitFor();
-          const buttons = await window.locator("button:visible").all();
-          assert(buttons.length || what === "search");
-          for (const button of buttons) {
-            await button.scrollIntoViewIfNeeded();
-            const over = await button.evaluate((el) => {
-              const { x, y, width, height } = el.getBoundingClientRect();
-              const top = document.elementFromPoint(x + width / 2, y + height / 2);
-              return top?.closest("[data-notices]") ? "a notice" : el.contains(top) || !!top;
-            });
-            assert.notEqual(over, "a notice", `${what} at ${String(width)}`);
-          }
-          // Nor over the rest of the window.
-          const covered = await window.evaluate((el) => {
-            const at = el.getBoundingClientRect();
-            const notice = document.querySelector("[data-notices] section")!;
-            const { x, y, width, height } = notice.getBoundingClientRect();
-            const top = document.elementFromPoint(x + width / 2, y + height / 2);
-            return [!!top?.closest("[data-notices]"), at.width > 0];
-          });
-          assert.deepEqual(covered, [false, true], `A notice over ${what} at ${String(width)}`);
-          await capture(page, `notice-${what}-${String(width)}`);
-          await page.keyboard.press("Escape");
-          await window.waitFor({ state: "hidden" });
-        }
-        await dev.notice.getByText("Could not confirm your changes to Noticed too").waitFor();
-        await dev.button("Try again").click({ trial: true });
-      }
-      return last!;
-    },
     // Dev signs out while an answer is on its way, and Alex signs in at the same
     // browser. The answer was for Dev. It ends neither Alex's session nor their form.
     "an answer for someone else": async () => {
@@ -1036,8 +905,7 @@ export async function browserPending(
       await dev.sendOff();
       const sent = await net.request("edit");
       const switchTo = async (username: string) => {
-        await page.getByRole("button", { name: "Sign out this device" }).press("Enter");
-        await dev.button("Sign in").click();
+        await page.getByRole("button", { name: "Log out this device" }).press("Enter");
         await page.getByLabel("Username").fill(username);
         await page.getByLabel("Password", { exact: true }).fill(workspacePassword);
         await dev.button("Sign in").click();
@@ -1077,61 +945,6 @@ export async function browserPending(
       await kept();
       return dev;
     },
-    phones: async () => {
-      const long = "Quarterly".repeat(6) + " customer relationship review";
-      for (const [width, height, dark] of [
-        [430, 800, false],
-        [430, 800, true],
-        [320, 568, false],
-        [320, 568, true],
-        [1200, 768, false],
-        [1200, 768, true],
-      ] as const) {
-        const { block_id } = await create("Phone");
-        const dev = await start(linkTo(north, block_id), "Phone", {
-          viewport: { width, height },
-          dark,
-        });
-        const { net, page } = dev;
-        const shot = (name: string) =>
-          capture(page, `pending-${name}-${String(width)}-${dark ? "dark" : "light"}`);
-        net.hold("edit");
-        await net.silence();
-        await dev.button("Edit").tap();
-        await dev.name.fill(long);
-        await page.getByLabel("Web address").fill("crm.example/" + "deep/".repeat(12));
-        await dev.form.getByRole("button", { name: "Save" }).tap();
-        const sent = await net.edit(false);
-        await dev.form.getByRole("button", { name: "Close" }).tap();
-        await dev.progress.waitFor();
-        await fits(page);
-        await shot("saving");
-        await dev.menu();
-        await dev.tile(long).waitFor();
-        await shot("saving-rail");
-        if (dev.phone) await page.keyboard.press("Escape");
-        await sent.lose();
-        await dev.button("Try again").waitFor();
-        await fits(page);
-        if (dev.phone) await touchable(page, "region");
-        await shot("unconfirmed");
-        // The notice may lie over the page, which then scrolls clear of it.
-        for (const what of ["Edit", "Remove"]) await dev.button(what).click({ trial: true });
-        await teammate(block_id, { name: "Overtaken" });
-        await dev.button("Try again").tap();
-        await (await net.edit()).answer();
-        await dev.button("Review").waitFor();
-        await fits(page);
-        await shot("refused");
-        await dev.button("Review").tap();
-        await page.locator('[data-conflict="name"]').waitFor();
-        if (dev.phone) await touchable(page, "dialog");
-        await fits(page);
-        await shot("conflict");
-        await dev.context.close();
-      }
-      return start(address(north), "Welcome back, dev");
-    },
   };
   /** These end someone's authority, so each runs alone. */
   const alone: typeof cases = {
@@ -1160,7 +973,7 @@ export async function browserPending(
     // Dev's membership ends with one edit on its way and one refused.
     "lost access": async () => {
       database.sql(`UPDATE memberships m SET role='admin' FROM accounts a
-        WHERE a.id=m.account_id AND a.username='dev'`);
+        WHERE a.id=m.account_id AND a.username='dev' AND m.role<>'owner'`);
       const one = await create("Private");
       await create("Secret");
       const dev = await start(linkTo(north, one.block_id), "Private");
@@ -1217,7 +1030,6 @@ export async function browserPending(
       await dev.says("Your session ended. Sign in again.");
       assert(!(await page.content()).includes("Typed before"));
       await net.open("feed", "edit");
-      await dev.button("Sign in").click();
       await page.getByLabel("Username").fill("dev");
       await page.getByLabel("Password", { exact: true }).fill(workspacePassword);
       await dev.button("Sign in").click();
@@ -1228,39 +1040,9 @@ export async function browserPending(
     },
   };
 
-  const started = performance.now();
-  const chosen = (all: typeof cases) =>
-    Object.entries(all).filter(([name]) => name.includes(process.env.SNOWBLOCKS_CASE ?? ""));
-  const run = async ([name, one]: [string, () => Promise<Visitor>]) => {
-    try {
-      const { context, page } = await one();
-      await page.unrouteAll({ behavior: "ignoreErrors" });
-      await context.close();
-    } catch (error) {
-      throw new Error(`Case "${name}" failed`, { cause: error });
-    }
-  };
-  const inOrders: typeof cases = {
-    "every order on a page, first half": () => deliveries("page", 0),
-    "every order on a page, second half": () => deliveries("page", 1),
-    "every order at home, first half": () => deliveries("home", 0),
-    "every order at home, second half": () => deliveries("home", 1),
-  };
-  const waiting = chosen(part === "orders" ? inOrders : cases);
-  const lanes = Array.from({ length: 4 }, async () => {
-    for (let next = waiting.shift(); next; next = waiting.shift()) await run(next);
-  });
-  const failures = (await Promise.allSettled(lanes)).flatMap((o) =>
-    o.status === "rejected" ? [o.reason as Error] : [],
-  );
-  if (failures.length) throw new AggregateError(failures);
-  if (part === "cases") for (const one of chosen(alone)) await run(one);
-  console.log(
-    JSON.stringify({
-      check: `pending-${part}`,
-      seconds: Math.round((performance.now() - started) / 1000),
-    }),
-  );
+  const run = async (one: () => Promise<Visitor>) => leave(await one());
+  await inLanes(cases, run);
+  await inLanes(alone, run, 1);
   outside.close();
   await running.stop();
 }

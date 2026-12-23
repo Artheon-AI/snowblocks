@@ -1,77 +1,93 @@
 import type { components } from "@snowblocks/api-client";
+import type { ComponentProps } from "react";
 
-import { withArticle } from "@/lib/roles";
+import { Keys } from "@/components/keys";
 
 type Role = components["schemas"]["Role"];
-/** What each role is there for, in the words of the settings. */
-const abilities: Record<Role, string> = {
-  owner:
-    "You and the Admins add blocks and invite people. Only you can appoint Admins, hand the workspace over or delete it.",
-  admin: "You can add blocks for everyone and invite Editors and Viewers.",
-  editor: "You can open every block and arrange your own rail. The Owner and Admins add blocks.",
-  viewer: "You can open every block and arrange your own rail. The Owner and Admins add blocks.",
-};
-export function HelpPage({
-  shortcuts,
-  workspace: { name, role },
-}: {
-  shortcuts: boolean;
-  workspace: components["schemas"]["Workspace"];
-}) {
+
+export function HelpPage({ shortcuts, role }: { shortcuts: boolean; role: Role }) {
   return (
-    <article className="page-scroll mx-auto w-full max-w-2xl overflow-y-auto px-5 py-8 sm:px-10">
-      <h2 className="type-title mb-5 text-xl">
-        {shortcuts ? "Keyboard shortcuts" : "Getting around"}
-      </h2>
-      {shortcuts ? (
-        <dl className="divide-y divide-hair">
-          {[
-            ["Search", "Ctrl / ⌘ K"],
-            ["Settings", "Ctrl / ⌘ ,"],
-            ["Home", "G then H"],
-            ["Back / Forward", "Ctrl / ⌘ [ or ]"],
-            ["Switch tabs", "← or → on a tab"],
-            ["Close tab", "Delete on a tab"],
-            ["Arrange a block or folder", "Shift F10 on it"],
-            ["Resize page list", "← or → on its edge"],
-            ["Dismiss a window", "Esc"],
-          ].map(([label, keys]) => (
-            <div key={label} className="flex items-center justify-between gap-4 py-3">
-              <dt>{label}</dt>
-              <dd className="text-right font-mono text-xs text-text-2">{keys}</dd>
-            </div>
-          ))}
-        </dl>
-      ) : (
-        <div className="flex flex-col gap-5 text-base text-text-2">
-          <p className="text-foreground wrap-anywhere">
-            You are {role === "owner" ? "the Owner of" : `${withArticle(role)} in`} {name}.{" "}
-            {abilities[role]}
-          </p>
-          <p>
-            Choose the workspace name to switch workspaces. Each workspace remembers your tabs and
-            theme on this device.
-          </p>
-          <p>
-            Search by name to open a block or a page, find a setting or switch workspaces. Home
-            keeps the places you opened last on this device. On a phone, open navigation at the top
-            left to see Home, your blocks and your account.
-          </p>
-          <p>
-            Choose a block to see where it leads, then open it in your browser. The Owner and Admins
-            add, edit and remove blocks for everyone.
-          </p>
-          <p>
-            Arrange your blocks as you like. Drag one to another place, or onto another block to
-            make a folder. Move on a block’s page does the same without dragging. Your rail is the
-            same on all your devices, and nobody else sees it.
-          </p>
-          <p>
-            Open Settings to review active sessions and sign out a device. The Owner and Admins
-            manage members under Workspace.
-          </p>
-        </div>
-      )}
+    <article className="page-scroll min-h-0 flex-1 overflow-y-auto">
+      <div className="mx-auto w-full max-w-2xl px-5 py-6 sm:px-8 sm:py-(--space-10)">
+        {shortcuts ? <Shortcuts /> : <GettingAround role={role} />}
+      </div>
     </article>
+  );
+}
+
+/** Enough to start. The documentation explains the rest. */
+function GettingAround({ role }: { role: Role }) {
+  const adds = role === "owner" || role === "admin";
+  return (
+    <div className="flex max-w-prose flex-col gap-(--space-4) text-base leading-relaxed text-pretty">
+      <p>
+        Blocks are the apps you already use, like a CRM or wiki. They sit on the left, or in the
+        menu on a phone. Pick one to see its page here, and Open takes you to the app in your
+        browser.
+      </p>
+      <p>
+        Drag blocks to arrange them, or drop one on another to make a folder. Nobody else sees your
+        layout.{" "}
+        {adds
+          ? "The plus button below the blocks adds one for everyone."
+          : "Only the Owner and Admins can add blocks for everyone."}
+      </p>
+      <p>
+        Search finds blocks, pages, settings, and other workspaces, while Home shows what you opened
+        last. Each workspace is one business or team with its people and blocks. You can be in
+        several, and switch or log out from your account menu at the bottom left, or in the phone
+        menu.
+      </p>
+    </div>
+  );
+}
+
+const groups: { title: string; rows: [string, ComponentProps<typeof Keys>][] }[] = [
+  {
+    title: "Anywhere",
+    rows: [
+      ["Search", { keys: ["mod", "K"] }],
+      ["Settings", { keys: ["mod", ","] }],
+      ["Home", { keys: ["G", "H"], between: "then" }],
+      ["Back", { keys: ["mod", "["] }],
+      ["Forward", { keys: ["mod", "]"] }],
+      ["Close a window", { keys: ["Esc"] }],
+    ],
+  },
+  {
+    title: "On a tab",
+    rows: [
+      ["Go to the tab beside it", { keys: ["←", "→"], between: "or" }],
+      ["Close it", { keys: ["Delete"] }],
+    ],
+  },
+  {
+    title: "On a block or folder in the rail",
+    rows: [["Move it, and more", { keys: ["Shift", "F10"] }]],
+  },
+  {
+    title: "On the edge of a page list",
+    rows: [["Make the list wider or narrower", { keys: ["←", "→"], between: "or" }]],
+  },
+];
+function Shortcuts() {
+  return (
+    <div className="flex flex-col gap-(--space-7)">
+      {groups.map(({ title, rows }) => (
+        <section key={title} aria-label={title} className="flex flex-col gap-1">
+          <h2 className="font-semibold">{title}</h2>
+          <dl className="divide-y divide-hair">
+            {rows.map(([label, keys]) => (
+              <div key={label} className="flex min-h-(--line-h) items-center justify-between gap-4">
+                <dt className="text-text-2">{label}</dt>
+                <dd>
+                  <Keys {...keys} />
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      ))}
+    </div>
   );
 }

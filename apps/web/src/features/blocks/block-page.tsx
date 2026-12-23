@@ -1,34 +1,41 @@
 import { Pencil, Trash2 } from "lucide-react";
-import { useId, type ReactNode } from "react";
+import { useId } from "react";
 
 import { Centred } from "@/components/centred";
 import { OutsideLink } from "@/components/outside";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useDesktop } from "@/lib/desktop";
+import { useNarrow } from "@/lib/narrow";
 import { cn } from "@/lib/utils";
 import { BlockMark, OpensOutside } from "./block-mark";
 import { progressNames } from "./catalog";
 import type { WorkspaceBlocks } from "./use-blocks";
+
+const card = "surface-card relative flex w-full flex-col gap-5 rounded-2xl p-5 text-left";
+const tool = {
+  variant: "outline",
+  size: "lg",
+  className: "w-(--ctl-lg) px-0 text-icon hover:text-foreground max-sm:size-11",
+} as const;
 
 /** Where a block leads. Only the person choosing Open goes there. */
 export function BlockPage({
   id,
   list,
   home,
-  move,
   edit,
   remove,
 }: {
   id: string;
   list: WorkspaceBlocks;
   home: () => void;
-  /** The menu that moves it in the rail. Everyone arranges their own. */
-  move: ReactNode;
   /** Missing for people who cannot change blocks. */
   edit: (() => void) | undefined;
   remove: (() => void) | undefined;
 }) {
   const desktop = useDesktop();
+  // At the top of a phone it is the title already.
+  const Name = useNarrow() ? "p" : "h2";
   const help = useId();
   const block = list.blocks?.find((b) => b.block_id === id);
   const retry = (
@@ -56,9 +63,13 @@ export function BlockPage({
           <p role="status" className="sr-only">
             Loading this block…
           </p>
-          <span aria-hidden className="skeleton size-14 rounded-2xl" />
-          <span aria-hidden className="skeleton h-4 w-32 rounded-xs" />
-          <span aria-hidden className="skeleton h-9 w-36 rounded-lg" />
+          <div aria-hidden className={card}>
+            <div className="flex items-center gap-3">
+              <span className="skeleton size-11 rounded-xl" />
+              <span className="skeleton h-4 w-32 rounded-xs" />
+            </div>
+            <span className="skeleton h-11 rounded-lg sm:h-(--ctl-lg)" />
+          </div>
         </Centred>
       );
     return (
@@ -66,8 +77,7 @@ export function BlockPage({
         <div className="flex flex-col gap-1.5">
           <h2 className="type-title text-lg">Block unavailable</h2>
           <p className="text-pretty text-text-2">
-            This workspace has no block at this address. It may have been removed, or belong to
-            another workspace.
+            It may have been removed, or be in another workspace.
           </p>
         </div>
         <Button variant="outline" className="max-sm:h-11" onClick={home}>
@@ -78,49 +88,51 @@ export function BlockPage({
   }
   return (
     <Centred>
-      <BlockMark block={block} className="size-14 rounded-2xl text-xl [&_svg]:size-6" />
-      <div className="relative flex max-w-full flex-col gap-1.5">
-        <h2 className="type-title text-lg wrap-anywhere">{block.name}</h2>
-        <p className="font-mono text-xs text-text-2 wrap-anywhere">{block.destination}</p>
-        {block.progress && (
-          // In the gap below, so that nothing moves when it comes and goes.
-          <p className="absolute inset-x-0 top-full text-xs leading-5 text-text-2">
-            {progressNames[block.progress]}
+      <div className={card}>
+        <div className="flex items-center gap-3">
+          <BlockMark block={block} className="size-11 rounded-xl text-lg [&_svg]:size-5" />
+          <div className="relative min-w-0 flex-1">
+            <Name className="type-title text-base wrap-anywhere">{block.name}</Name>
+            <p className="font-mono text-xs text-text-2 wrap-anywhere">{block.destination}</p>
+            {block.progress && (
+              // In the gap below, so that nothing moves when it comes and goes.
+              <p className="absolute inset-x-0 top-full text-xs leading-5 text-text-2">
+                {progressNames[block.progress]}
+              </p>
+            )}
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2 *:[[role=alert]]:order-last *:[[role=alert]]:basis-full">
+          <OutsideLink
+            key={block.destination}
+            href={block.unsavedAddress ? undefined : block.destination}
+            aria-describedby={help}
+            className={cn(buttonVariants({ size: "lg" }), "w-0 flex-1 max-sm:h-11")}
+          >
+            <span className="truncate">Open {block.name}</span>
+            <OpensOutside />
+          </OutsideLink>
+          {edit && remove && (
+            <>
+              <Button {...tool} aria-label="Edit" title="Edit" onClick={edit}>
+                <Pencil aria-hidden />
+              </Button>
+              <Button {...tool} aria-label="Remove" title="Remove" onClick={remove}>
+                <Trash2 aria-hidden />
+              </Button>
+            </>
+          )}
+        </div>
+        {/* The button has a sign for where it opens. The other sentence stands below the card, so
+            that nothing moves when it comes and goes. */}
+        {block.unsavedAddress ? (
+          <p id={help} className="absolute inset-x-0 top-full pt-2 text-center text-xs text-text-2">
+            You can open it once the new address is saved.
           </p>
-        )}
-      </div>
-      <OutsideLink
-        key={block.destination}
-        href={block.unsavedAddress ? undefined : block.destination}
-        aria-describedby={help}
-        className={cn(buttonVariants({ size: "lg" }), "max-w-full max-sm:h-11")}
-      >
-        <span className="truncate">Open {block.name}</span>
-        <OpensOutside />
-      </OutsideLink>
-      {/* Both take the same room, so that nothing moves when the address is saved. */}
-      <div id={help} className="grid text-xs text-pretty text-text-2 *:col-start-1 *:row-start-1">
-        <p className={cn(block.unsavedAddress && "invisible")}>
-          Opens {desktop ? "in your browser" : "in a new tab"}, outside Snowblocks. Check the
-          address and the account you use there.
-        </p>
-        <p className={cn(!block.unsavedAddress && "invisible")}>
-          This address is not saved yet. You can open it as soon as it is.
-        </p>
-      </div>
-      <div className="flex gap-1">
-        {move}
-        {edit && remove && (
-          <>
-            <Button variant="ghost" className="max-sm:h-11" onClick={edit}>
-              <Pencil aria-hidden />
-              Edit
-            </Button>
-            <Button variant="ghost" className="max-sm:h-11" onClick={remove}>
-              <Trash2 aria-hidden />
-              Remove
-            </Button>
-          </>
+        ) : (
+          <p id={help} className="sr-only">
+            Opens {desktop ? "in your browser" : "in a new tab"}.
+          </p>
         )}
       </div>
     </Centred>

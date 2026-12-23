@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 import { SnowblocksApp } from "@/app";
 import { write } from "@/lib/browser-store";
 import { hold } from "@/lib/invitation";
+import { wide } from "./viewport";
 
 const instance_id = "156c4f4a-53d7-4601-8702-c82cee7818ba";
 const address = "https://office.example.test";
@@ -125,6 +126,7 @@ beforeEach(() => {
         ...{ position: 1, mark: "first", restored: false },
         blocks: [crm],
         layout: { version: 0, entries: [], changed: {} },
+        workspace: { name: north.name, version: 0 },
       });
     if (args.path === "/api/sessions")
       return reply([
@@ -178,7 +180,7 @@ it("keeps what someone came for: a new workspace, and back to the choice", async
   expect(document.activeElement).toBe(await button(/^Join a workspace/));
   await user.click(await button(/^Create a workspace/));
   expect(await screen.findByText(/computer that is always on/)).toBeTruthy();
-  expect(await screen.findByText(/nobody else can open it/)).toBeTruthy();
+  expect(await screen.findByText(/Just for you, this computer is enough/)).toBeTruthy();
   await user.click(await button("Connect"));
   expect(made("connect")[0]?.payload).toEqual({
     address: "http://127.0.0.1:3001",
@@ -247,8 +249,10 @@ it("drops an invitation when someone goes to another address by themselves", asy
   await user.click(await button(/^Sign in/));
   await user.type(await screen.findByLabelText("Instance address"), south + "{Enter}");
   expect(await screen.findByText("https://south.example.test")).toBeTruthy();
-  await user.click(await screen.findByRole("link", { name: "Join a workspace" }));
+  await user.click(await screen.findByRole("link", { name: "Join or create a workspace" }));
   expect(await screen.findByLabelText("Invitation link")).toBeTruthy();
+  await user.click(screen.getByRole("link", { name: "Create a workspace" }));
+  expect(await screen.findByText("Sign in to create a workspace")).toBeTruthy();
   expect(told()).toEqual([]);
 });
 
@@ -351,6 +355,7 @@ it("sends an administrator without a workspace to the browser to help someone", 
   const user = userEvent.setup();
   render(<SnowblocksApp />);
   expect(await screen.findByText("No workspaces yet")).toBeTruthy();
+  await user.click(await button("Account"));
   const accounts = within(await screen.findByRole("region", { name: "Accounts" }));
   // Without a workspace there is no Settings to go to.
   expect(accounts.queryByText(/Settings/)).toBeNull();
@@ -444,10 +449,9 @@ it("opens a pasted workspace link in the connection it is for, without asking it
     await screen.findByLabelText("Instance address"),
     `https://old.example.test${page}{Enter}`,
   );
-  await screen.findByRole("button", { name: /^North.*Switch workspace/ });
+  await screen.findByRole("tab", { name: "Getting around", selected: true });
   expect(made("connect")).toEqual([]);
   expect(made("select_connection").at(-1)?.payload).toEqual({ connection: office.id });
-  await screen.findByRole("tab", { name: "Getting around", selected: true });
 });
 
 it("forgets a connection with all that names it, and says when its session may be open", async () => {
@@ -564,7 +568,7 @@ it("says what someone would lose wherever a connection or a session is given up"
   await unanswered(user);
   await user.click(await button("alex, account menu"));
   await user.click(await screen.findByRole("menuitem", { name: "Manage sessions" }));
-  await button("Sign out this device");
+  await button("Log out this device");
   await screen.findByText(loses);
   await user.keyboard("{Escape}");
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -674,4 +678,31 @@ it("follows the theme that someone chooses, also at the same address", async () 
   expect(theme()).toBe("dark");
   write("localStorage", layoutOf(north.membership_id), JSON.stringify({ theme: "light" }));
   await waitFor(() => expect(theme()).toBe("light"));
+});
+
+it("keeps Back and Forward in a narrow window", async () => {
+  listed = true;
+  readiness = { status: "signed_in", instance_id, ...alex };
+  const user = userEvent.setup();
+  render(<SnowblocksApp />);
+  await button("Home");
+  const bar = within(screen.getByRole("tabpanel"));
+  expect(bar.queryByRole("button", { name: "Back" })).toBeNull();
+  wide(480);
+  try {
+    const step = (name: string) => bar.getByRole<HTMLButtonElement>("button", { name });
+    expect(step("Back").disabled).toBe(true);
+    await user.click(await button("Open navigation"));
+    const menu = within(await screen.findByRole("dialog", { name: "Navigation" }));
+    await user.click(menu.getByRole("button", { name: "Help" }));
+    await user.click(menu.getByRole("button", { name: "Keyboard shortcuts" }));
+    await screen.findByRole("heading", { name: "Keyboard shortcuts" });
+    await user.click(step("Back"));
+    await button(/Switch workspace/);
+    await user.click(step("Forward"));
+    await screen.findByRole("heading", { name: "Keyboard shortcuts" });
+    expect(step("Forward").disabled).toBe(true);
+  } finally {
+    wide(1024);
+  }
 });

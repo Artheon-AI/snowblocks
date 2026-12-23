@@ -18,8 +18,8 @@ export type Reopened = {
    * confirmed it for this page.
    */
   first?: Snapshot | undefined;
-  /** The recent places here before the instance was asked about that. */
-  recent?: Place[] | undefined;
+  /** The places saved here before the instance was asked about that. */
+  places?: Place[] | undefined;
   /** Only once the instance confirmed the access of whoever is here. */
   keeper?: Keeper | undefined;
 };
@@ -64,7 +64,7 @@ async function catchUp(
   context: Context,
   kept: Kept,
 ) {
-  const { position, mark, blocks, layout, role } = kept;
+  const { position, mark, blocks, layout, workspace, role } = kept;
   // This page may have been here before and know more than what is kept.
   const known = cache.getQueryData<Work>(workKey(context)) ?? noWork;
   const seen = [...relied(known, MOST_POINTS - 1), { position, mark }];
@@ -80,7 +80,7 @@ async function catchUp(
   if (!data) return undefined;
   // Another role may see other things.
   if (data.role !== role) return "outdated";
-  const first = advance({ position, mark, blocks, layout, restored: false }, data);
+  const first = advance({ position, mark, blocks, layout, workspace, restored: false }, data);
   if (!first) return "outdated";
   return {
     first,
@@ -94,6 +94,41 @@ async function catchUp(
 export function resume(...about: Parameters<typeof catchUp>) {
   const answer = catchUp(...about).catch(() => undefined);
   return () => within(1000, answer);
+}
+
+/**
+ * The whole list, for a workspace that this page was not in before. Otherwise the page reads
+ * it itself, because what it did there relies on more than a list.
+ */
+export async function readFirst(
+  {
+    client,
+    cache,
+    signal,
+  }: { client: SnowblocksApiClient; cache: QueryClient; signal: AbortSignal },
+  context: Context,
+): Promise<Snapshot | undefined> {
+  if (cache.getQueryData(workKey(context))) return undefined;
+  const { workspace_id } = context;
+  const answer = client.POST("/api/workspaces/{workspace_id}/blocks", {
+    ...privateRequest,
+    signal,
+    params: { path: { workspace_id } },
+    body: { workspace: context, seen: [] },
+  });
+  const data = (
+    await within(
+      1000,
+      answer.catch(() => undefined),
+    )
+  )?.data;
+  // Whatever is wrong, the page asks again and learns of it there.
+  if (!data || signal.aborted) return undefined;
+  // The page goes on from here, and says so in what it asks.
+  cache.setQueryData<Work>(workKey(context), resumed(noWork, [], { ...data, changes: [] }));
+  // Who is here is no part of what this device keeps.
+  const { people: _, ...first } = data;
+  return first;
 }
 
 /** Until what a page opened with is kept, and then between two writes. */
@@ -117,9 +152,9 @@ export function useKeeping(
   const write = useEffectEvent(() => {
     timer.current = undefined;
     if (!unkept.current || !device.current.keeper) return;
-    const { position, mark, blocks, layout } = unkept.current;
+    const { restored: _, ...list } = unkept.current;
     unkept.current = undefined;
-    device.current.keeper.keep({ membership_id, role: readAs, position, mark, blocks, layout });
+    device.current.keeper.keep({ membership_id, role: readAs, ...list });
   });
   const wait = useRef(SOON);
   useEffect(() => {

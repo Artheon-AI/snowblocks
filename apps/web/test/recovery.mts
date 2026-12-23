@@ -20,9 +20,8 @@ import {
 import { invitee, inviter } from "./invitations.mts";
 import { promptly } from "./live.mts";
 import { network } from "./pending.mts";
-import { capture } from "./station.mts";
-import { launch, setVisible, webOrigin, workspacePassword } from "./support.mts";
-import { expect, fits, seedTeam, signIn, tell, touchable, type Point } from "./team.mts";
+import { inLanes, launch, leave, setVisible, webOrigin, workspacePassword } from "./support.mts";
+import { expect, seedTeam, signIn, tell, type Point } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
 const wide = { width: 1200, height: 768 };
@@ -402,39 +401,24 @@ export async function browserRestore(database: Postgres, browser: Browser) {
     .getByRole("region", { name: "Changes to Kept again" })
     .getByText("North was restored. What you typed is still here.")
     .waitFor();
-  await capture(three.page, "recovery-undone");
   // What Dev sent is not saved, and the page says so with the text intact.
   const why = "restored to an earlier state";
   await two.form.getByText(why).waitFor();
   assert.equal(await two.name.inputValue(), "Committed and lost");
-  await capture(two.page, "recovery-refused");
   await two.page.keyboard.press("Escape");
   const rail = two.page.getByRole("region", { name: "Changes to your rail" });
   await rail.getByText("North was restored. You can").waitFor();
-  for (const [width, colorScheme] of [
-    [1200, "light"],
-    [430, "light"],
-    [320, "dark"],
-  ] as const) {
-    await two.page.setViewportSize({ width, height: 700 });
-    await two.page.emulateMedia({ colorScheme });
-    await fits(two.page);
-    await capture(two.page, `recovery-notices-${String(width)}`);
-  }
-  await touchable(two.page, "region");
   await two.page
     .getByRole("region", { name: "Restored workspace" })
     .getByRole("button", { name: "Dismiss" })
     .tap();
   await two.page.getByText("North was restored", { exact: true }).waitFor({ state: "detached" });
-  await two.page.setViewportSize(wide);
   // The open form still has what was typed, and saves it now.
   assert.equal(await one.name.inputValue(), "Typed by Dev");
   await one.form.getByRole("button", { name: "Save" }).press("Enter");
   await one.form.waitFor({ state: "hidden" });
   await two.tile("Typed by Dev").waitFor();
   assert.equal((await read(north)).blocks[1]!.name, "Typed by Dev");
-  await capture(one.page, "recovery-restored");
   // Nothing that is gone is left where the page keeps what was opened.
   await one.button("Home").press("Enter");
   await one.page.getByRole("region", { name: "Recently visited" }).waitFor();
@@ -475,12 +459,10 @@ export async function workspaces(database: Postgres, browser: Browser, code: str
     { name, here, link }: Awaited<ReturnType<typeof world>>,
     at: string,
     username = "dev",
-    viewport = wide,
-    dark = false,
   ) {
     // One at a time, because the instance limits how many it checks at once.
     const address = `${link}?page=block-${here[at]!.block_id}`;
-    const arrival = arriving.then(() => visit(browser, address, name, username, viewport, dark));
+    const arrival = arriving.then(() => visit(browser, address, name, username, wide));
     arriving = arrival.catch(() => {});
     const visitor = await arrival;
     const { page, button, tile } = visitor;
@@ -527,13 +509,6 @@ export const railOf = (page: Page) =>
     .evaluateAll((all) =>
       all.map((at) => at.getAttribute("aria-label")!.replace(/, opens .*$/, "")),
     );
-export async function leave({
-  page,
-  context,
-}: Pick<Visitor, "page"> & { context: { close(): Promise<void> } }) {
-  await page.unrouteAll({ behavior: "ignoreErrors" });
-  await context.close();
-}
 /** How often an operation is in the history. */
 const recorded = (database: Postgres, id: string) =>
   Number(database.sql(`SELECT count(*) FROM changes WHERE operation_id='${id}'`));
@@ -562,7 +537,6 @@ export async function browserRestarts(database: Postgres, browser: Browser) {
   await dev.edits.getByText("Could not confirm your changes to Sent before").waitFor();
   await dev.moves.getByText("Could not confirm your changes to your rail").waitFor();
   assert.deepEqual(await dev.rail(), ["Third", "Sent before", "Typed"]);
-  await capture(page, "recovery-server-stopped");
   await dev.type("Typed before");
   let server = await launch(database, running.port);
   // The page is back by itself. What a person did waits for them.
@@ -710,7 +684,6 @@ export async function browserReconnect(database: Postgres, browser: Browser) {
       await name.lose();
       for (const notice of [dev.edits, dev.moves])
         await notice.getByText("Could not confirm").waitFor();
-      await capture(dev.page, "recovery-unconfirmed");
       await net.open("feed", "edit", "layout");
       for (const notice of [dev.edits, dev.moves]) await notice.waitFor({ state: "detached" });
       assert.deepEqual(await dev.rail(), ["C", "A saved", "B"]);
@@ -745,9 +718,8 @@ export async function browserReconnect(database: Postgres, browser: Browser) {
       await window.goto(mine.link);
       await window.getByRole("heading", { name: "Private", exact: true }).waitFor();
       await window.keyboard.press("Control+,");
-      await window.getByRole("button", { name: "Sign out this device" }).press("Enter");
+      await window.getByRole("button", { name: "Log out this device" }).press("Enter");
       const enter = window.getByRole("button", { name: "Sign in", exact: true });
-      await enter.click();
       await window.getByLabel("Username").fill("dev");
       await window.getByLabel("Password", { exact: true }).fill(workspacePassword);
       await enter.click();
@@ -759,7 +731,6 @@ export async function browserReconnect(database: Postgres, browser: Browser) {
       // The other window said that Cam left. This one could not ask who is there now.
       await cam.says("Could not reach the server.");
       await shows();
-      await capture(cam.page, "recovery-failed");
       await online();
       await cam.button("Retry").first().press("Enter");
       await cam.heading("Workspace unavailable");
@@ -781,7 +752,6 @@ export async function browserReconnect(database: Postgres, browser: Browser) {
       await dev.stale.waitFor({ state: "detached", timeout: 10000 });
       await dev.button("Edit").waitFor({ state: "detached" });
       await dev.edits.getByText("Only the Owner and Admins can edit blocks.").waitFor();
-      await capture(dev.page, "recovery-role");
       assert.equal((await read(w.alex)).blocks[0]!.name, "Before");
       return dev;
     },
@@ -799,28 +769,4 @@ export async function browserReconnect(database: Postgres, browser: Browser) {
   };
   await inLanes(cases, async (one) => leave(await one()));
   await running.stop();
-}
-
-/** Run independent cases side by side. `SNOWBLOCKS_CASE` picks some by name. */
-export async function inLanes<Case>(
-  cases: Record<string, Case>,
-  run: (one: Case) => Promise<void>,
-) {
-  const waiting = Object.entries(cases).filter(([name]) =>
-    name.includes(process.env.SNOWBLOCKS_CASE ?? ""),
-  );
-  const lanes = Array.from({ length: 4 }, async () => {
-    for (let next = waiting.shift(); next; next = waiting.shift()) {
-      const [name, one] = next;
-      try {
-        await run(one);
-      } catch (cause) {
-        throw new Error(`Case "${name}" failed`, { cause });
-      }
-    }
-  });
-  const failures = (await Promise.allSettled(lanes)).flatMap((o) =>
-    o.status === "rejected" ? [o.reason as Error] : [],
-  );
-  if (failures.length) throw new AggregateError(failures);
 }

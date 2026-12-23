@@ -6,11 +6,11 @@ import { peopleChanged } from "@/features/team/queries";
 import { privateRequest } from "@/lib/api";
 import { knownRefusal } from "@/lib/refusal";
 import { useWhileShown } from "@/lib/while-shown";
-import { relied, saved, savedLayout, shown } from "@/sync/edits";
+import { relied, saved, savedLayout, savedName, shown } from "@/sync/edits";
 import { shownLayout } from "@/sync/layout";
 import { newest, Struggling, useLive, type Point, type Snapshot } from "@/sync/live";
 import { useKeeping, type Reopened } from "@/sync/reopen";
-import type { Change, Problem } from "@/sync/types";
+import { WORKSPACE, type Change, type Problem } from "@/sync/types";
 import { noWork, workKey, type Work } from "@/sync/work";
 import { workQueue } from "@/sync/work-queue";
 
@@ -182,12 +182,18 @@ export function useBlocks({
     update: (change) => cache.setQueryData<Work>(ownKey, (known) => known && change(known)),
     snapshot: () => cache.getQueryData<Snapshot>(queryKey),
     send: ({ id, block_id, version, seen, set }) =>
-      send(() =>
-        client.POST("/api/workspaces/{workspace_id}/blocks/edit", {
-          ...options(),
-          body: { workspace: context, operation_id: id, seen, block_id, version, set },
-        }),
-      ),
+      send(() => {
+        const asked = { workspace: context, operation_id: id, seen, version };
+        return block_id === WORKSPACE
+          ? client.POST("/api/workspaces/{workspace_id}/rename", {
+              ...options(),
+              body: { ...asked, name: set.name! },
+            })
+          : client.POST("/api/workspaces/{workspace_id}/blocks/edit", {
+              ...options(),
+              body: { ...asked, block_id, set },
+            });
+      }),
     arrange: ({ id, version, seen, layout }) =>
       send(() =>
         client.POST("/api/workspaces/{workspace_id}/layout", {
@@ -200,6 +206,10 @@ export function useBlocks({
   const { data } = list;
   const now = useMemo(() => data && saved(data, work), [data, work]);
   const blocks = useMemo(() => now && shown(now, work.edits), [now, work.edits]);
+  const name = useMemo(() => {
+    const saved = data && savedName(data, work);
+    return saved && { saved, shown: shown([saved], work.edits)[0]! };
+  }, [data, work]);
   // Fitted to the very blocks beside it, so that no view ever has one without the other.
   const rail = useMemo(
     () => data && now && shownLayout(savedLayout(data, work), work.rail, now),
@@ -241,6 +251,11 @@ export function useBlocks({
     blocks,
     /** The same blocks as they are known to be saved. */
     saved: now,
+    /**
+     * The name of the workspace, as it is saved and as every view shows it. The list has a
+     * place in the history, so where there is one it says this and not `workspace`.
+     */
+    name,
     /** How this person arranged them, with what they did last. Every block is there once. */
     rail,
     /** What they did to it that is not known to be saved, oldest first. */
@@ -264,7 +279,7 @@ export function useBlocks({
         client.POST("/api/workspaces/{workspace_id}/blocks/add", { ...options(), body }),
       ),
     /**
-     * Change some fields of a block, on every screen at once. The edit stays in
+     * Change some fields of a block or the name of the workspace, on every screen at once. The edit stays in
      * `edits` until it is saved or given up.
      */
     edit: queue.edit,

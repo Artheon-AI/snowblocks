@@ -49,7 +49,7 @@ export function Ownership(props: OwnershipProps) {
   );
   const shared = { workspace, pending, setPending };
   return (
-    <section aria-labelledby="ownership" className="flex flex-col gap-3">
+    <section aria-labelledby="ownership" className="flex flex-col gap-(--space-3)">
       <h2
         ref={heading}
         id="ownership"
@@ -58,7 +58,7 @@ export function Ownership(props: OwnershipProps) {
       >
         {isOwner ? "Ownership" : "Your membership"}
       </h2>
-      <div className="surface-card rounded-xl px-4">
+      <div className="surface-card rounded-xl px-(--space-4)">
         <ul className="divide-y divide-hair">
           {isOwner && (
             <Row
@@ -66,7 +66,7 @@ export function Ownership(props: OwnershipProps) {
               text={
                 others?.length === 0
                   ? "Nobody else is a member yet. Invite someone first."
-                  : "Make another member the Owner. You become an Admin."
+                  : "Someone else becomes the Owner, and you become an Admin."
               }
             >
               {!!others?.length && button("transfer", "Transfer…")}
@@ -76,23 +76,23 @@ export function Ownership(props: OwnershipProps) {
             title="Leave this workspace"
             text={
               !isOwner
-                ? "You lose access. Everyone else keeps working."
+                ? "Everyone else keeps working."
                 : others?.length === 0
-                  ? "You are the only member, so you can only delete it."
-                  : "A workspace always has an Owner. Transfer ownership first, then leave."
+                  ? "You’re the only member, so you can only delete it."
+                  : "A workspace needs an Owner, so transfer ownership first."
             }
           >
             {!isOwner && button("leave", "Leave…")}
           </Row>
           {isOwner && (
-            <Row title="Delete this workspace" text="It is gone for everyone, for good.">
+            <Row title="Delete this workspace" text="It’s gone for everyone, for good.">
               {button("delete", "Delete…")}
             </Row>
           )}
         </ul>
         <div role="status">
           {stands && (
-            <p className="border-t border-hair py-3 text-pretty wrap-anywhere text-text-2">
+            <p className="border-t border-hair py-(--space-3) text-pretty wrap-anywhere text-text-2">
               {handed.to.username} is now the Owner, and you are {withArticle(workspace.role)}.
             </p>
           )}
@@ -159,7 +159,7 @@ export function Ownership(props: OwnershipProps) {
 
 function Row({ title, text, children }: { title: string; text: string; children: ReactNode }) {
   return (
-    <li className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2 py-2.5">
+    <li className="flex min-h-(--item-h) flex-wrap items-center gap-x-3 gap-y-2 py-(--space-2-5)">
       <div className="min-w-0 flex-1 basis-56">
         <p className="font-medium">{title}</p>
         <p className="text-pretty text-text-2">{text}</p>

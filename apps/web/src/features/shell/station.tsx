@@ -1,7 +1,6 @@
 import { Dialog } from "@base-ui/react/dialog";
 import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
 import { useLocation } from "@tanstack/react-router";
-import { Menu, Search } from "lucide-react";
 import {
   useEffect,
   useLayoutEffect,
@@ -12,24 +11,24 @@ import {
 } from "react";
 
 import { Centred } from "@/components/centred";
-import { AlertDialog } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { AddBlock } from "@/features/blocks/add-block";
 import { BlockPage } from "@/features/blocks/block-page";
 import { EditBlock } from "@/features/blocks/edit-block";
-import { RemoveBlock } from "@/features/blocks/remove-block";
 import { UnsavedEdits } from "@/features/blocks/unsaved-edits";
 import { useBlocks } from "@/features/blocks/use-blocks";
 import { arrangeWith, whereabouts, type Arrange } from "@/features/rail/arrange";
 import { FolderSettings } from "@/features/rail/folder-settings";
-import { MoveMenu } from "@/features/rail/move-menu";
 import { Rail } from "@/features/rail/rail";
-import { ResetRail } from "@/features/rail/reset-rail";
 import { useNavigation } from "@/features/tabs/use-navigation";
+import { Invite } from "@/features/team/invite";
 import type { TeamProps } from "@/features/team/types";
-import WorkspaceSwitcher from "@/features/workspace/workspace-switcher";
+import { useRenaming, WorkspaceDetails } from "@/features/workspace/workspace-details";
+import type { Switcher } from "@/features/workspace/workspace-switcher";
 import { saveId } from "@/lib/browser-id";
-import { continueHere, focusClicked, useHeldFocus } from "@/lib/focus";
+import { focusClicked, useHeldFocus } from "@/lib/focus";
+import { useLook } from "@/lib/look";
+import { useNarrow } from "@/lib/narrow";
 import { blockIn, blockPlace } from "@/lib/place";
 import { managesTeam } from "@/lib/roles";
 import { useTheme } from "@/lib/theme";
@@ -37,32 +36,40 @@ import { cn } from "@/lib/utils";
 import { inForm } from "@/sync/edits";
 import { foldersIn } from "@/sync/layout";
 import type { Reopened } from "@/sync/reopen";
-import type { Block } from "@/sync/types";
+import { WORKSPACE, type Block } from "@/sync/types";
 import { useOpenForm } from "@/sync/unsaved";
 import type { Edit } from "@/sync/work";
+import { AccountMenu } from "./account-menu";
 import { HelpPage } from "./help-page";
 import { HomePage } from "./home-page";
-import { InviteWindow } from "./invite-window";
+import { LogOutNotice, useLogOut } from "./log-out";
 import { OwnerNotice } from "./owner-notice";
-import { PageList, ResizeHandle } from "./page-list";
+import { PageList, ResizeHandle, ShowStart } from "./page-list";
+import { PhoneMenu } from "./phone-menu";
 import { PhoneTabs } from "./phone-tabs";
-import { helpPages } from "./places";
+import { help, sectionOf } from "./places";
+import { isQuestion, Questions } from "./questions";
 import { SearchWindow } from "./search-window";
 import { SettingsWindow, type Scope } from "./settings-window";
-import { StartPage, StartTile } from "./start";
+import { StaleNotice } from "./stale-notice";
+import { FirstOffer, StartPage, StartTile, useOffer } from "./start";
 import { TitleBar } from "./title-bar";
+import { TopBar } from "./top-bar";
 import { useShortcuts } from "./use-shortcuts";
 
-type Props = Parameters<typeof WorkspaceSwitcher>[0] & {
+type Props = Switcher & {
   client: SnowblocksApiClient;
   device: RefObject<Reopened>;
   signedOut: () => void;
+  /** They ended the session of this browser or app. */
+  loggedOut: () => void;
   actor: components["schemas"]["AccountContext"];
   username: string;
   lastKey: string;
   sessions: ReactNode;
   accounts: ReactNode;
-  team: ReactNode;
+  /** Who is here and who answers for the workspace, under the name it has now. */
+  team: (workspace: Switcher["current"]) => ReactNode;
   /** The instance no longer lets this membership read the workspace. */
   denied: () => void;
   /** The instance answered this membership. */
@@ -74,6 +81,7 @@ export default function Station({
   client,
   device,
   signedOut,
+  loggedOut,
   lastKey,
   actor,
   username,
@@ -83,24 +91,36 @@ export default function Station({
   denied,
   reached,
   unchecked,
-  ...switcher
+  ...access
 }: Props) {
-  const { current } = switcher;
-  useEffect(
-    () => saveId("localStorage", lastKey, current.workspace_id),
-    [lastKey, current.workspace_id],
-  );
-  const recheck = switcher.refresh;
+  const { workspace_id } = access.current;
+  useEffect(() => saveId("localStorage", lastKey, workspace_id), [lastKey, workspace_id]);
+  const recheck = access.refresh;
   const list = useBlocks({
-    ...{ client, actor, workspace: current, device },
+    ...{ client, actor, workspace: access.current, device },
     ...{ signedOut, recheck, denied, reached },
   });
-  const [recent] = useState(() => device.current.recent);
-  const nav = useNavigation(actor, current, list, recent);
+  // Said by the list and nothing else here, so that every view has the same name at once.
+  // Until there is one it stays what it was. A later one could be newer than the list, and
+  // the name would go back when that arrives.
+  const [opened] = useState(access.current.name);
+  const current = { ...access.current, name: list.name?.shown.name ?? opened };
+  const switcher: Switcher = {
+    ...access,
+    current,
+    workspaces: access.workspaces.map((w) => (w.workspace_id === workspace_id ? current : w)),
+    enter(workspace) {
+      setVisible(false);
+      access.enter(workspace);
+    },
+  };
+  const renaming = useRenaming(list);
+  const [before] = useState(() => device.current.places);
+  const nav = useNavigation(actor, current, list, before);
   const home = nav.tab.place === "home";
   const block = blockIn(nav.tab.place);
   const starting = nav.tab.place === "start";
-  const help = !home && !block && !starting;
+  const section = nav.unavailable ? undefined : sectionOf(nav.tab.place);
   // Said once. The address stands for a tab from then on, and a reload is another visit.
   const state = useLocation({ select: (next) => next.state });
   const [arrived] = useState(!!state.arrived);
@@ -110,19 +130,36 @@ export default function Station({
   /** The edit in the form. It is gone from the list once it is saved. */
   const [editing, setEditing] = useState<string>();
   const [windowName, setWindow] = useState<
-    "search" | "settings" | "drawer" | "add" | "invite" | "edit" | "remove" | "folder" | "reset"
-  >("drawer");
+    | "search"
+    | "settings"
+    | "menu"
+    | "tabs"
+    | "add"
+    | "invite"
+    | "edit"
+    | "remove"
+    | "folder"
+    | "reset"
+    | "skip"
+    | "finish"
+  >("menu");
   const [visible, setVisible] = useState(false);
   function open(name: typeof windowName) {
     setWindow(name);
     setVisible(true);
   }
-  const [panel, setPanel] = useState<"help" | "tabs" | null>(null);
+  /** Whether the menu of a phone also has the pages of the section. */
+  const [listed, setListed] = useState(false);
+  const narrow = useNarrow();
+  // A wider window shows both itself.
+  if (visible && !narrow && (windowName === "menu" || windowName === "tabs")) setVisible(false);
+  if (visible && windowName === "tabs" && nav.tabs.length === 1) setVisible(false);
   const [scope, setScope] = useState<Scope>("You");
   const menu = useRef<HTMLButtonElement>(null);
   const pick: typeof nav.go = (place, separate) => {
     setVisible(false);
-    nav.go(place, separate);
+    // The menu of a phone opens everything in the same tab.
+    nav.go(place, separate && !(visible && windowName === "menu"));
   };
   function search() {
     openedBy(document.activeElement);
@@ -131,18 +168,20 @@ export default function Station({
     switcher.refresh();
   }
   /** The edit that the form is about. Its notice would say the same beside it. */
-  const reviewed = visible && windowName === "edit" ? inForm(list.edits, editing) : undefined;
+  const reviewed =
+    renaming.edit ?? (visible && windowName === "edit" ? inForm(list.edits, editing) : undefined);
   function close() {
     setVisible(false);
     // Whoever closes the form after reading that it was refused gives it up. An
     // edit that is still on its way goes on.
     if (reviewed?.state === "refused") list.discard(reviewed.id);
+    renaming.leave();
   }
   /** Note what to return to. A window opened from another one replaces it. */
   function openedBy(control: Element | null) {
     if (!visible) opener.current = control;
-    // On a phone the button is in the drawer, which goes away.
-    else if (windowName === "drawer") opener.current = menu.current;
+    // On a phone the button is in the menu, which goes away.
+    else if (windowName === "menu") opener.current = menu.current;
   }
   function settings(next: Scope = "You", control = document.activeElement) {
     openedBy(control);
@@ -152,9 +191,11 @@ export default function Station({
     switcher.refresh();
   }
   const manages = managesTeam(current.role);
-  const pages = helpPages(current.role);
   const people: TeamProps = { client, actor, workspace: current, signedOut, recheck };
-  const offered = current.role === "owner" && nav.start !== "over";
+  const logOut = useLogOut(client, actor, loggedOut);
+  /** Whether the account menu is open. */
+  const [inMenu, setInMenu] = useState(false);
+  const offered = useOffer(nav, manages);
   if (visible && windowName === "invite" && !manages) setVisible(false);
   /** Whose settings are open. */
   const [folderId, setFolderId] = useState<string>();
@@ -182,14 +223,12 @@ export default function Station({
           open("reset");
         },
   };
-  const removing = visible && windowName === "remove";
-  const resetting = visible && windowName === "reset";
-  const asking = removing || resetting;
+  const asking = visible && isQuestion(windowName) && windowName;
   // Nobody removes a name or an address that may not exist.
   const live = list.saved?.find((b) => b.block_id === target?.block_id);
   // Once the block is gone, by whoever, nothing is left to ask. This is for good.
-  if (removing && !sending && list.blocks && !live) setVisible(false);
-  const form = asking || (visible && ["add", "invite", "edit", "folder"].includes(windowName));
+  if (asking === "remove" && !sending && list.blocks && !live) setVisible(false);
+  const form = !!asking || (visible && ["add", "invite", "edit", "folder"].includes(windowName));
   useOpenForm(form || (visible && windowName === "settings"));
   // By the time a removal is confirmed they may be on another page.
   const leave = useRef<(id: string) => void>(undefined);
@@ -236,38 +275,55 @@ export default function Station({
     };
   };
   function review(edit: Edit) {
+    if (edit.block_id === WORKSPACE) {
+      settings("Workspace");
+      return renaming.start();
+    }
     opener.current = document.activeElement;
-    setTarget(list.blocks?.find((b) => b.block_id === edit.block_id) ?? edit.before);
+    setTarget(list.blocks?.find((b) => b.block_id === edit.block_id) ?? (edit.before as Block));
     setEditing(edit.id);
     open("edit");
   }
   const rail = {
     nav,
-    username,
     pick,
     settings: (from: Element | null) => settings("You", from),
     list,
     arrange,
     add,
-    close,
-    start: manages && (offered || starting) && <StartTile {...{ people, list, nav, pick }} />,
+    start: offered && <StartTile {...{ nav, pick }} />,
+    account: (
+      <AccountMenu
+        {...{ username, switcher, nav, pick, logOut }}
+        shown={setInMenu}
+        settings={(from) => settings("You", from)}
+        resetRail={arrange.reset}
+      />
+    ),
   };
+  const pageList = (
+    <PageList {...{ nav, pick }} section={help}>
+      {manages && !offered && <ShowStart show={() => pick("start")} />}
+    </PageList>
+  );
   useTheme("workspace", nav.theme);
+  const look = useLook(actor);
   useShortcuts({
     off: visible,
     search,
     settings: () => settings(),
     step: nav.step,
     home: () => pick("home"),
-    widened: () => {
-      if (windowName === "drawer") close();
-    },
   });
+  const missing = nav.unavailable || (starting && !manages);
   const stale = unchecked || (list.failed && !!list.blocks);
   return (
     // Windows lie over everything in here, whatever layer it has.
     <main className="isolate flex h-dvh flex-col bg-frame" onClickCapture={focusClicked}>
-      <TitleBar nav={nav} blocks={list.blocks} search={search} pages={pages} />
+      <TitleBar nav={nav} blocks={list.blocks} search={search} />
+      {current.role === "owner" && !nav.start && !starting && (
+        <FirstOffer {...{ people, list, nav }} />
+      )}
       {/* Said from here, because the menu that did it may be gone. One that is still open
           hides everything from a screen reader except what has this attribute. */}
       <p role="status" aria-live="polite" className="sr-only">
@@ -285,65 +341,39 @@ export default function Station({
           aria-labelledby={"tab-" + nav.active}
           className="flex min-w-0 flex-1 overflow-hidden bg-panel outline-none sm:surface-panel sm:mr-(--inset) sm:mb-(--inset) sm:rounded-panel"
         >
-          {help && (
+          {section && (
             <div className="hidden sm:flex">
-              <div className="flex border-r border-hair" style={{ width: nav.width }}>
-                <PageList {...{ nav, pick, pages }} />
+              <div className="flex w-(--list-w) border-r border-hair" style={{ width: nav.width }}>
+                {pageList}
               </div>
               <ResizeHandle nav={nav} />
             </div>
           )}
           <div className="flex min-w-0 flex-1 flex-col">
-            <header className="flex h-12 shrink-0 items-center gap-2 border-b border-hair px-2 ">
-              <button
-                ref={menu}
-                className="grid size-11 shrink-0 place-items-center rounded-lg sm:hidden"
-                type="button"
-                aria-label="Open navigation"
-                onClick={() => {
-                  setPanel(help ? "help" : null);
-                  open("drawer");
-                }}
-              >
-                <Menu className="size-4" />
-              </button>
-              <h1
-                ref={continueHere}
-                tabIndex={-1}
-                aria-label={current.name}
-                className="min-w-0 outline-none"
-              >
-                <WorkspaceSwitcher {...switcher} />
-              </h1>
-              <button
-                type="button"
-                aria-label="Search"
-                className="ml-auto grid size-11 shrink-0 place-items-center rounded-lg sm:hidden"
-                onClick={search}
-              >
-                <Search className="size-4" />
-              </button>
-            </header>
+            <TopBar
+              {...{ nav, switcher, menu, search }}
+              blocks={list.blocks}
+              missing={missing}
+              openMenu={() => {
+                setListed(!!section);
+                open("menu");
+              }}
+              openTabs={() => {
+                openedBy(document.activeElement);
+                open("tabs");
+              }}
+            />
+            <LogOutNotice {...{ logOut, inMenu }} />
             {stale && (
-              <div className="flex shrink-0 items-center justify-between gap-3 border-b border-hair bg-(--wash) py-1.5 pr-2 pl-4">
-                <p role="alert" className="flex min-w-0 items-center gap-2.5 text-pretty">
-                  <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-mark-amber" />
-                  Could not check for changes. What you see may be out of date.
-                </p>
-                <Button
-                  variant="outline"
-                  className="shrink-0 max-sm:h-11"
-                  onClick={() => {
-                    list.refresh();
-                    recheck();
-                  }}
-                >
-                  Retry
-                </Button>
-              </div>
+              <StaleNotice
+                retry={() => {
+                  list.refresh();
+                  recheck();
+                }}
+              />
             )}
             <OwnerNotice {...{ nav, workspace: current }} leave={() => sheet.current?.focus()} />
-            {nav.unavailable || (starting && !manages) ? (
+            {missing ? (
               <Centred role="alert">
                 <h2 className="type-title text-lg">Page unavailable</h2>
                 <Button variant="outline" className="max-sm:h-11" onClick={() => pick("home")}>
@@ -356,7 +386,6 @@ export default function Station({
                 id={block}
                 list={list}
                 home={() => pick("home")}
-                move={<MoveMenu id={block} arrange={arrange} />}
                 edit={manage("edit")}
                 remove={manage("remove")}
               />
@@ -369,19 +398,19 @@ export default function Station({
               />
             ) : starting ? (
               <StartPage
-                {...{ people, list, offered }}
+                {...{ people, list }}
                 add={() => add?.()}
                 invite={() => {
                   openedBy(document.activeElement);
                   open("invite");
                 }}
-                leave={() => {
-                  if (offered) nav.note({ start: "over" });
-                  pick("home");
+                end={(how) => {
+                  openedBy(document.activeElement);
+                  open(how);
                 }}
               />
             ) : (
-              <HelpPage shortcuts={nav.tab.place === "shortcuts"} workspace={current} />
+              <HelpPage shortcuts={nav.tab.place === "shortcuts"} role={current.role} />
             )}
           </div>
         </div>
@@ -399,26 +428,20 @@ export default function Station({
           <Dialog.Backdrop
             className={cn(
               "fixed inset-0 bg-(--scrim)",
-              windowName === "drawer" && "backdrop-blur-xs",
+              windowName === "menu" && "backdrop-blur-xs",
             )}
           />
-          {windowName === "drawer" ? (
-            <Dialog.Popup
-              finalFocus={menu}
-              className="fixed inset-y-0 left-0 flex max-w-[calc(100vw-2rem)] bg-frame pt-2 shadow-(--sh-pop)"
-            >
-              <Dialog.Title className="sr-only">Navigation</Dialog.Title>
-              <Rail {...rail} panel={setPanel} />
-              {panel && (
-                <div className="flex w-60 min-w-0">
-                  {panel === "help" ? (
-                    <PageList {...{ nav, pick, pages }} />
-                  ) : (
-                    <PhoneTabs nav={nav} blocks={list.blocks} close={close} />
-                  )}
-                </div>
-              )}
-            </Dialog.Popup>
+          {windowName === "menu" ? (
+            <PhoneMenu
+              rail={rail}
+              here={section?.section}
+              shown={listed}
+              show={setListed}
+              pages={pageList}
+              finalFocus={() => menu.current ?? sheet.current}
+            />
+          ) : windowName === "tabs" ? (
+            <PhoneTabs {...{ nav, close, finalFocus }} blocks={list.blocks} />
           ) : windowName === "add" ? (
             <AddBlock
               {...{ list, close, finalFocus }}
@@ -429,7 +452,7 @@ export default function Station({
               setPending={setSending}
             />
           ) : windowName === "invite" ? (
-            <InviteWindow {...{ people, finalFocus }} />
+            <Invite {...{ people, close, finalFocus }} setPending={setSending} />
           ) : windowName === "edit" && target ? (
             <EditBlock
               {...{ list, close, finalFocus }}
@@ -447,12 +470,14 @@ export default function Station({
                 setScope,
                 username,
                 sessions,
-                team,
                 accounts,
                 nav,
+                look,
                 switcher,
                 finalFocus,
               }}
+              team={team(current)}
+              details={<WorkspaceDetails {...{ list, renaming }} workspace={current} />}
             />
           ) : (
             <SearchWindow
@@ -462,32 +487,22 @@ export default function Station({
           )}
         </Dialog.Portal>
       </Dialog.Root>
-      <AlertDialog
-        open={asking}
-        onOpenChange={(value) => {
-          if (!value && !sending) close();
+      <Questions
+        {...{ asking, list, close, finalFocus }}
+        workspace={current}
+        target={live ?? target}
+        pending={sending}
+        setPending={setSending}
+        end={() => {
+          nav.note({ start: "over" });
+          pick("home");
         }}
-      >
-        {resetting && (
-          <ResetRail
-            finalFocus={finalFocus}
-            reset={() => {
-              arrange.act({ reset: true });
-              close();
-            }}
-          />
-        )}
-        {removing && target && (
-          <RemoveBlock
-            {...{ list, finalFocus }}
-            block={live ?? target}
-            workspace={current}
-            removed={(id) => leave.current?.(id)}
-            pending={sending}
-            setPending={setSending}
-          />
-        )}
-      </AlertDialog>
+        reset={() => {
+          arrange.act({ reset: true });
+          close();
+        }}
+        removed={(id) => leave.current?.(id)}
+      />
     </main>
   );
 }

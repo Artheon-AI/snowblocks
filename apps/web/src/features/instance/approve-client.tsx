@@ -4,6 +4,7 @@ import { useState } from "react";
 import { StatusPanel } from "@/components/status-panel";
 import { Button } from "@/components/ui/button";
 import { CheckCode } from "@/features/account/browser-sign-in";
+import { SignedInAs } from "@/features/account/signed-in-as";
 import { privateRequest } from "@/lib/api";
 import { useWhileShown } from "@/lib/while-shown";
 
@@ -39,12 +40,14 @@ export function ApproveClient({
   request,
   username,
   refresh,
+  loggedOut,
 }: {
   actor: components["schemas"]["AccountContext"];
   client: SnowblocksApiClient;
   request: ClientRequest;
   username: string;
   refresh: () => void;
+  loggedOut: () => void;
 }) {
   const whileShown = useWhileShown();
   const [pending, setPending] = useState(false);
@@ -76,14 +79,14 @@ export function ApproveClient({
             Sign in to the Snowblocks app
           </h1>
           <p className="wrap-anywhere text-text-2">
-            The app on this computer wants to use <strong>{username}</strong> on{" "}
-            {window.location.host}.
+            The app on this computer wants to sign in to {window.location.host} as{" "}
+            <strong className="text-foreground">{username}</strong>.
           </p>
         </header>
       }
     >
       <div className="surface-card flex flex-col gap-4 rounded-xl p-4">
-        <p>Allow this only if you started it and the app shows the same code.</p>
+        <p>Only allow this if you started it and the app shows the same code.</p>
         <CheckCode value={check} />
         {failed && (
           <p role="alert" className="text-destructive">
@@ -109,13 +112,12 @@ export function ApproveClient({
           </Button>
         </div>
       </div>
-      <p className="text-text-2">
-        To use another account,{" "}
-        <a className="text-foreground underline" href="/" target="_blank" rel="noreferrer">
-          open Snowblocks
-        </a>{" "}
-        and sign out first.
-      </p>
+      <SignedInAs
+        {...{ client, actor, username }}
+        label="Use another account"
+        changed={loggedOut}
+        locked={pending}
+      />
     </StatusPanel>
   );
 }

@@ -1,7 +1,6 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
 
-import { InstanceGate } from "@/app/instance-gate";
 import { hold } from "@/lib/invitation";
 
 export const Route = createFileRoute("/join")({
@@ -9,7 +8,6 @@ export const Route = createFileRoute("/join")({
 });
 
 function JoinRoute() {
-  const { apiBaseUrl, apiClient } = Route.useRouteContext();
   const router = useRouter();
   // However someone leaves, by joining, by a link or with Back, the invitation stays behind.
   useEffect(
@@ -18,5 +16,5 @@ function JoinRoute() {
     },
     [router],
   );
-  return <InstanceGate {...{ apiBaseUrl, apiClient }} joining />;
+  return null;
 }

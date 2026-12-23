@@ -1,4 +1,4 @@
-//! The list of blocks in one workspace, and the ordered changes to it.
+//! The list of blocks in one workspace with its name, and the ordered changes to them.
 //! `migrations/003_blocks.sql` explains how a list and its position agree.
 use std::collections::BTreeMap;
 
@@ -6,7 +6,9 @@ use serde::{Deserialize, Serialize};
 use sqlx::types::Json;
 use utoipa::ToSchema;
 
-use super::records::{Block, BlockChange, Effect, Layout, LayoutEntry, Point, few, points};
+use super::records::{
+    Block, BlockChange, Effect, Layout, LayoutEntry, Point, WorkspaceName, few, points,
+};
 use crate::platform::{Database, Failure, Role, WorkspaceContext, digest};
 
 /// The most changes a client reads one by one. One that is further behind reads a new
@@ -22,7 +24,7 @@ const MOST_POSITIONS: i64 = 10_000;
 /// how the member who asks arranged them.
 #[derive(Serialize, ToSchema)]
 pub(crate) struct Blocks {
-    /// Both contain exactly the changes up to and including this one.
+    /// All of it contains exactly the changes up to and including this one.
     position: i64,
     /// Names this position in this history, for `seen`.
     mark: String,
@@ -32,6 +34,7 @@ pub(crate) struct Blocks {
     #[serde(rename = "blocks")]
     list: Vec<Block>,
     layout: Layout,
+    workspace: WorkspaceName,
     /// What `BlockChanges` calls `people`, at the same moment.
     people: String,
 }
@@ -62,7 +65,8 @@ pub(crate) async fn list(
             ARRAY(SELECT block_record(b) FROM blocks b
                 WHERE b.workspace_id = w.id ORDER BY b.added_at) AS "blocks!: Vec<Json<Block>>",
             mark_at(w.id, w.sync_position) AS "mark?", NOT holds(w.id, $6, 0) AS "restored!",
-            people_mark(w.id, actor.membership_id, actor.role) AS "people!"
+            people_mark(w.id, actor.membership_id, actor.role) AS "people!",
+            w.name AS "name?", w.named_at AS "named_at?"
         FROM active_membership($1,$2,$3,$4,$5) actor
         LEFT JOIN workspaces w ON w.id = actor.workspace_id
         LEFT JOIN layouts l ON l.membership_id = actor.membership_id"#,
@@ -82,6 +86,10 @@ pub(crate) async fn list(
         restored: row.restored,
         list: row.blocks.into_iter().map(|block| block.0).collect(),
         layout: layout(row.version, row.entries, row.changed).unwrap_or_default(),
+        workspace: WorkspaceName {
+            name: row.name.ok_or(Failure::Forbidden)?,
+            version: row.named_at.ok_or(Failure::Forbidden)?,
+        },
         people: row.people,
     })
 }
@@ -155,7 +163,7 @@ pub(crate) async fn changes(
     let rows = sqlx::query!(
         r#"SELECT w.sync_position AS "latest?", c.position AS "position?",
             c.operation_id AS "operation_id?", c.block AS "block?: Json<Block>",
-            c.removed AS "removed?", actor.role AS "role?: Role",
+            c.removed AS "removed?", c.named AS "named?", actor.role AS "role?: Role",
             c.arranged IS NOT NULL AS "arranged!", l.version AS "version?",
             l.entries AS "entries?: Json<Vec<LayoutEntry>>",
             l.changed AS "changed?: Json<BTreeMap<String, String>>", c.mark AS "mark?",
@@ -222,6 +230,11 @@ pub(crate) async fn changes(
                         Effect::Layout(layout(row.version, row.entries, row.changed))
                     } else if let Some(id) = row.removed {
                         Effect::Removed(id.to_string())
+                    } else if let Some(name) = row.named {
+                        Effect::Workspace(WorkspaceName {
+                            name,
+                            version: position,
+                        })
                     } else {
                         Effect::Block(row.block.ok_or(Failure::Unavailable)?.0)
                     },

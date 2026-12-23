@@ -105,8 +105,8 @@ pub fn run(config: &DesktopConfig) -> anyhow::Result<()> {
                 WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                     .title("Snowblocks")
                     .inner_size(1200.0, 800.0)
-                    // Wide enough for the title bar's tabs. Narrower layouts are for phones.
-                    .min_inner_size(720.0, 480.0)
+                    // As narrow as a phone, so that it fits beside another window.
+                    .min_inner_size(400.0, 480.0)
                     .center()
                     .resizable(true)
                     .initialization_script(DesktopConfig::init_script())
@@ -124,7 +124,8 @@ pub fn run(config: &DesktopConfig) -> anyhow::Result<()> {
 
             #[cfg(target_os = "macos")]
             {
-                // Centre the system's buttons in Station's 40px title bar.
+                // Centre the system's buttons in Station's 40px title bar. Tauri cannot move them
+                // later, so the lower bar of the compact look lines up with them in `globals.css`.
                 builder = builder
                     .title_bar_style(tauri::TitleBarStyle::Overlay)
                     .hidden_title(true)

@@ -1,5 +1,5 @@
-//! What the parts of this feature share: a block, a layout, one change to either, and the
-//! points of the history that a client relies on.
+//! What the parts of this feature share: a block, a layout, one change to either or to the
+//! name of the workspace, and the points of the history that a client relies on.
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Deserializer, Serialize, de::Error};
@@ -130,6 +130,14 @@ pub(crate) struct Layout {
     pub(super) changed: BTreeMap<String, String>,
 }
 
+/// The name of a workspace.
+#[derive(Debug, PartialEq, Eq, Serialize, ToSchema)]
+pub(crate) struct WorkspaceName {
+    pub(crate) name: String,
+    /// The position of the change that last wrote it. 0 if nobody renamed the workspace.
+    pub(crate) version: i64,
+}
+
 /// What one operation did. A retry returns the original, so a client that has
 /// already covered this position must keep what it has. Only of a layout it returns the
 /// newest one, with the position and the mark of the change that saved that.
@@ -143,13 +151,14 @@ pub(crate) struct BlockChange {
     pub(crate) effect: Effect,
 }
 
-/// The block as the change left it, the ID of the one it removed, or the reader's
-/// own layout. Of that they always get the newest, which may be from a later change. In
+/// The block as the change left it, the ID of the one it removed, the new name of the
+/// workspace, or the reader's own layout. Of that they always get the newest, which may be from a later change. In
 /// an answer with several, only the last one has it and the others are null.
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Effect {
     Block(Block),
     Removed(String),
+    Workspace(WorkspaceName),
     Layout(Option<Layout>),
 }

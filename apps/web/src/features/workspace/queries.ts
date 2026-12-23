@@ -2,11 +2,11 @@ import type { components, SnowblocksApiClient } from "@snowblocks/api-client";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 
-import { forgetPlaces, recentPlaces } from "@/features/tabs/storage";
+import { forgetPlaces, savedPlaces } from "@/features/tabs/storage";
 import { privateRequest } from "@/lib/api";
 import { latestIn } from "@/lib/query-cache";
 import { forget, lookUp } from "@/sync/kept";
-import { askAhead, resume as resumeList, type Reopened } from "@/sync/reopen";
+import { askAhead, readFirst, resume as resumeList, type Reopened } from "@/sync/reopen";
 import { forgetWork } from "@/sync/work";
 
 type Workspace = components["schemas"]["Workspace"];
@@ -85,7 +85,7 @@ export function useAccess({
         return {
           access,
           // Before the instance is asked which of them are left.
-          recent: recentPlaces(actor, context),
+          places: savedPlaces(actor, context),
           list: resumeList({ client, cache, signal }, context, kept),
         };
       });
@@ -131,7 +131,14 @@ export function useAccess({
       else if (list) {
         list.accept();
         device.current.first = list.first;
-        device.current.recent = ahead?.recent;
+        device.current.places = ahead?.places;
+      }
+      // Whoever waited for changes in vain does not wait for a list as well.
+      if (opening && (!ahead || list === "outdated")) {
+        const context = { actor, workspace_id: workspaceId, membership_id };
+        device.current.places = savedPlaces(actor, context);
+        device.current.first = await readFirst({ client, cache, signal: options.signal }, context);
+        signal.throwIfAborted();
       }
       device.current.keeper = keeper;
       opened.current = membership_id;
@@ -178,6 +185,13 @@ export function useAccess({
     // Replaces any check that began before.
     void access.refetch();
   }
+  /**
+   * The instance answers again, so ask what it could not say before. An answer can be to a
+   * question from before that, so this looks at what is known now and not at what was drawn.
+   */
+  function reached() {
+    if (cache.getQueryState(queryKey)?.status === "error") void access.refetch();
+  }
   /** Forget which membership this page opened with, so that it can open another one. */
   function startOver() {
     opened.current = undefined;
@@ -186,7 +200,7 @@ export function useAccess({
   function putAway() {
     // The page knows more by now, and reads it again when it is back.
     device.current.first = undefined;
-    device.current.recent = undefined;
+    device.current.places = undefined;
   }
-  return { access, device, refresh, lose, startOver, putAway };
+  return { access, device, refresh, lose, reached, startOver, putAway };
 }

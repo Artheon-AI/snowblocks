@@ -15,7 +15,7 @@ export function Field({
   const id = useId();
   const help = error || hint;
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-(--space-1-5)">
       <label htmlFor={id} className="font-medium">
         {label}
       </label>
@@ -26,7 +26,7 @@ export function Field({
         id={id}
         aria-invalid={!!error || undefined}
         aria-describedby={help ? id + "-help" : undefined}
-        className="surface-field h-11 min-w-0 rounded-lg px-2.5 outline-offset-1 focus-visible:outline-2 aria-invalid:border-destructive sm:h-9"
+        className="surface-field h-11 min-w-0 rounded-lg px-2.5 outline-offset-1 focus-visible:outline-2 aria-invalid:border-destructive sm:h-(--ctl-lg)"
       />
       {help && (
         <p
@@ -58,11 +58,11 @@ export function Whose({ username }: { username: string }) {
   );
 }
 export const emailHelp = "Enter a whole address, such as name@example.com.";
-export const passwordHint = "Use 15 to 256 characters.";
+export const passwordHint = "At least 15 characters.";
 export const passwordHelp =
-  "Use 15 to 256 characters. Avoid common passwords, your username and repeated patterns.";
+  "Use 15 to 256 characters, and nothing easy to guess, like a common password, your username or your email address.";
 /** Why the instance did not get to it. Nothing happened then. */
 export const heldUp: Partial<Record<string, string>> = {
   rate_limited: "Too many attempts. Wait a minute and try again.",
-  busy: "This instance is busy and changed nothing. Try again in a moment.",
+  busy: "Snowblocks is busy, so nothing was changed. Try again in a moment.",
 };

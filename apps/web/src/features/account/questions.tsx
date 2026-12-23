@@ -54,13 +54,15 @@ function Question({
       <AlertDialogTitle>{title}</AlertDialogTitle>
       <AlertDialogDescription>{text}</AlertDialogDescription>
       <Whose username={username} />
-      <div className="my-1 flex flex-col gap-3">{children}</div>
+      <div className="my-1 flex flex-col gap-(--space-3)">{children}</div>
       {problem && !shown.includes(problem) && (
         <p role="alert" className="text-pretty text-destructive">
           {heldUp[problem] ??
             (problem === "too_many_today"
               ? "You tried too many addresses today. Try again tomorrow."
-              : "Could not confirm the change. Try again with the same entries. It isn’t made twice.")}
+              : problem === "access_changed"
+                ? "Your email address was changed meanwhile. Try again to replace the one you have now."
+                : "Could not confirm the change. Try the same again. It isn’t made twice.")}
         </p>
       )}
       <div className="mt-2 flex justify-end gap-2">
@@ -124,7 +126,7 @@ export function ChangePassword(props: QuestionProps) {
         }),
       signedOut,
     );
-    if (!refused) return done("Your password is changed. You are signed out everywhere else.");
+    if (!refused) return done("Your password is changed. You’re logged out everywhere else.");
     setPending(false);
     setProblem(refused);
     if (refused === "wrong_password") current.select();
@@ -134,7 +136,7 @@ export function ChangePassword(props: QuestionProps) {
     <Question
       {...{ ...props, problem }}
       title="Change your password"
-      text="Every other browser and app signed in as you is signed out at once. Changes that aren’t saved there yet are lost."
+      text="This logs you out everywhere else, and changes that aren’t saved there yet are lost."
       doing="Changing…"
       shown={["wrong_password", "invalid_password"]}
       onChange={() => (form.current = undefined)}
@@ -154,8 +156,17 @@ export function ChangePassword(props: QuestionProps) {
   );
 }
 
-export function ChangeEmail(props: QuestionProps) {
+export function ChangeEmail(
+  props: QuestionProps & {
+    /** The address in place. */
+    email: string;
+    /** Ask again which one that is. */
+    look: () => Promise<string | undefined>;
+  },
+) {
   const { client, actor, signedOut, done, pending, setPending } = props;
+  /** The one this replaces. It stays, so that a retry never takes back a later change. */
+  const [from, setFrom] = useState(props.email);
   const [problem, setProblem] = useState<Problem>();
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -169,11 +180,12 @@ export function ChangeEmail(props: QuestionProps) {
         client.POST("/api/account/email", {
           ...privateRequest,
           signal: AbortSignal.timeout(15000),
-          body: { actor, email: email.value, password: current.value },
+          body: { actor, from, email: email.value, password: current.value },
         }),
       signedOut,
     );
     if (!refused) return done("Your email address is changed.");
+    if (refused === "access_changed") setFrom((await props.look()) ?? from);
     setPending(false);
     setProblem(refused);
     if (refused === "wrong_password") current.select();
@@ -183,7 +195,7 @@ export function ChangeEmail(props: QuestionProps) {
     <Question
       {...{ ...props, problem }}
       title="Change your email address"
-      text="You can sign in with the new one, and no longer with the old one."
+      text="From then on you sign in with the new one or your username."
       doing="Changing…"
       shown={["wrong_password", "invalid_email", "email_taken"]}
       onSubmit={(event) => void submit(event)}

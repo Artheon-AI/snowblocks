@@ -5,7 +5,6 @@ import { createClientWith, type SnowblocksApiClient } from "@snowblocks/api-clie
 import type { Browser } from "playwright";
 
 import { crm, visit } from "./blocks.mts";
-import { capture } from "./station.mts";
 import { build, launch, stopPreviews, webOrigin, workspacePassword } from "./support.mts";
 import { seedTeam, signIn } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
@@ -312,7 +311,6 @@ export async function rename(
     const request =
       asked.findLast((r) => acting !== "outsider" && r.status >= 400) ?? asked.at(-1) ?? null;
     await Promise.all(reading);
-    if (page) await capture(page, "rename-failed").catch(() => {});
     // The message may quote names and addresses, so only its kind is kept.
     const reason = error instanceof Error ? error.name : "unknown";
     const stack = error instanceof Error ? error.stack : undefined;

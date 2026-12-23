@@ -13,7 +13,6 @@ import { useHeldFocus } from "@/lib/focus";
 import { managesTeam } from "@/lib/roles";
 import { inFront } from "@/sync/edits";
 import type { Block } from "@/sync/types";
-import { hostOf } from "./catalog";
 import type { WorkspaceBlocks } from "./use-blocks";
 import { useOperation } from "./use-operation";
 
@@ -76,7 +75,7 @@ export function RemoveBlock({
       </AlertDialogTitle>
       <AlertDialogDescription className="wrap-anywhere">
         {allowed
-          ? `It disappears for everyone in ${workspace.name}. The app at ${hostOf(block)} and its data stay as they are.`
+          ? `It disappears for everyone in ${workspace.name}. The app itself stays as it is.`
           : `Only the Owner and Admins can remove blocks from ${workspace.name}.`}
       </AlertDialogDescription>
       {allowed && unsettled?.state === "unknown" ? (

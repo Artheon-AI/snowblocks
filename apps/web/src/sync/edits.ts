@@ -1,11 +1,20 @@
 import { newer, type Layout } from "./layout";
 import type { Point, Snapshot } from "./live";
 import { first } from "./queue";
-import type { Block, Change, Details, Field, Problem, Seen } from "./types";
+import {
+  WORKSPACE,
+  type Block,
+  type Change,
+  type Details,
+  type Editable,
+  type Field,
+  type Problem,
+  type Seen,
+} from "./types";
 import type { Edit, Work } from "./work";
 
-/** A block as every view shows it. */
-export type Shown = Block & {
+/** A block, or the name of the workspace, as every view shows it. */
+export type Shown<R extends Editable = Block> = R & {
   /** Whether it includes, or waits for, something that is not known to be saved. */
   progress?: "saving" | "unconfirmed";
   /** The address is one that nobody has confirmed. */
@@ -32,12 +41,21 @@ export function saved({ position, blocks }: Snapshot, { confirmed }: Work): Bloc
 export const savedLayout = ({ layout }: Snapshot, { layout: told }: Work): Layout =>
   newer(layout, told);
 
+/** The name of the workspace as it is saved, by the same two sources, as an edit needs it. */
+export const savedName = ({ workspace }: Snapshot, { named }: Work): Editable => ({
+  block_id: WORKSPACE,
+  ...newer(workspace, named),
+});
+/** What an edit is about, as it is saved. Nothing if that is a block that is gone. */
+export const savedAt = (list: Snapshot, work: Work, id: string): Editable | undefined =>
+  id === WORKSPACE ? savedName(list, work) : saved(list, work).find((b) => b.block_id === id);
+
 export const fieldsOf = (edit: { set: Partial<Details> }) => Object.keys(edit.set) as Field[];
 /** Whether a value saved in a field is one the person has not seen there. */
-export const isNews = (field: Field, block: Details, saw: Seen) =>
+export const isNews = (field: Field, block: Partial<Details>, saw: Seen) =>
   !(saw[field] as readonly unknown[] | undefined)?.includes(block[field]);
 /** Whether nobody saved anything else where this edit goes. The instance checks the same. */
-export const fits = (edit: Edit, block: Details) =>
+export const fits = (edit: Edit, block: Partial<Details>) =>
   fieldsOf(edit).every((f) => block[f] === edit.set[f] || !isNews(f, block, edit.saw));
 /** Whether an instance could accept these values. It decides, but nothing it refuses shows. */
 function plausible({ name, destination }: Partial<Details>) {
@@ -54,13 +72,13 @@ function plausible({ name, destination }: Partial<Details>) {
  * What every view shows: the saved blocks with each unfinished edit on top that
  * could still be saved. One that no longer fits never hides what someone else saved.
  */
-export function shown(blocks: Block[], edits: Edit[]): Shown[] {
+export function shown<R extends Editable>(blocks: R[], edits: Edit[]): Shown<R>[] {
   const open = edits.filter((e) => e.state !== "refused");
   if (!open.length) return blocks;
   return blocks.map((block) => {
     const own = open.filter((e) => e.block_id === block.block_id);
     if (!own.length) return block;
-    let next: Shown = block;
+    let next: Shown<R> = block;
     for (const edit of own)
       if (plausible(edit.set) && fits(edit, next)) next = { ...next, ...edit.set };
     const progress = own.some((e) => e.state === "unknown")
@@ -80,7 +98,7 @@ export function shown(blocks: Block[], edits: Edit[]): Shown[] {
  * Whether the saved block proves an edit that nobody answered. It names no operations,
  * so it must hold everything the edit asked for, saved since.
  */
-export const proves = (block: Block, edit: Edit) =>
+export const proves = (block: Editable, edit: Edit) =>
   block.version > edit.version && fieldsOf(edit).every((f) => block[f] === edit.set[f]);
 
 /** Take in what an operation did, from its reply or from the feed, whichever comes first. */
@@ -91,6 +109,7 @@ export function confirm(work: Work, change: Change, position: number): Work {
     return { ...work, layout, rail: { ...work.rail, acts } };
   }
   const edits = work.edits.filter((e) => e.id !== change.operation_id);
+  if ("workspace" in change) return { ...work, edits, named: newer(work.named, change.workspace) };
   const id = "removed" in change ? change.removed : change.block.block_id;
   const known = work.confirmed[id];
   const old =

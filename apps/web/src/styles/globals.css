@@ -325,8 +325,8 @@ html {
   --tracking-tight: var(--track-tight);
 }
 
-/* ================================================================== 6. SHAPE AND DENSITY
- * Tight corners: rows and buttons 5, the page 6, menus 7, windows 8. Rows are short. */
+/* ================================================================== 6. SHAPE
+ * Tight corners: rows and buttons 5, the page 6, menus 7, windows 8. */
 html {
   --r-xs: 3px;
   --r-sm: 3px;
@@ -339,13 +339,165 @@ html {
   --r-panel: 6px;
   --r-tile: 6px;
   --r-pill: 5px;
-  /* How far the page sits in from the window's edge. */
-  --inset: 8px;
   --spacing: 0.25rem;
-  /* How tall a row is in lists, tables and menus. */
+}
+
+/* ================================================================== 7. THE TWO LOOKS
+ * Default and Compact, chosen in Settings. A look is this list of measures and nothing else:
+ * the parts read them, and none of them knows which look it is in. What Compact leaves alone
+ * (type, icons, corners, colour) has no measure here. A narrow window has the first list only,
+ * whose targets are for a finger. */
+html {
+  /* The window: how far the page sits in from its edge, and the bar at its top with the tabs
+   * and buttons. There can be blank space over them. */
+  --inset: 8px;
+  --bar-h: 40px;
+  --bar-top: 0px;
+  --bar-item: 28px;
+  --bar-start: 10px;
+  /* The head of a page, of its list and of a window, all on one line. */
+  --head-h: 48px;
+  /* The list of pages, until someone drags its edge. */
+  --list-w: 240px;
+  /* Rows: a page or a choice, a menu entry, a search result, a line of facts, and a person or
+   * a thing with buttons. */
   --row-h: 28px;
-  --cell-y: 5px;
-  --menu-y: 4px;
+  --menu-h: 36px;
+  --result-h: 36px;
+  --line-h: 40px;
+  --item-h: 48px;
+  /* Bars inside a window, and its search field. */
+  --strip-h: 36px;
+  --find-h: 48px;
+  /* Buttons and fields: large, normal, small. */
+  --ctl-lg: 36px;
+  --ctl: 32px;
+  --ctl-sm: 28px;
+  /* Blank space, named after the step of --spacing it has here. Compact gives back about a
+   * quarter of the small ones and a third of the large ones. */
+  --space-1-5: 6px;
+  --space-2: 8px;
+  --space-2-5: 10px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-7: 28px;
+  --space-10: 40px;
+
+  /* The rail. The marks of a tile live in the space around it, so they shrink with the gap. */
+  --rail-w: 72px;
+  --rail-top: 5px;
+  --rail-gap: 8px;
+  --rail-scrollbar: auto;
+  /* A tile, and the glyph or letter of a block on it. */
+  --rail-tile: 40px;
+  --rail-r: var(--r-tile);
+  --rail-glyph: 1.125rem;
+  --rail-letter: var(--text-base);
+  /* The bar beside what is open now. A block has a ring too. */
+  --rail-bar: 20px;
+  --rail-bar-block: var(--rail-bar);
+  --rail-bar-x: -13px;
+  --rail-ring-gap: 2px;
+  --rail-focus: 2px;
+  /* On the corners of a tile. */
+  --rail-badge: 16px;
+  --rail-badge-glyph: 12px;
+  --rail-badge-out: 4px;
+  /* The small tiles on a closed folder. */
+  --rail-mini-p: 6px;
+  --rail-mini-gap: 3px;
+  --rail-mini-letter: 8px;
+  /* Where a dragged tile would land. */
+  --rail-line: 3px;
+  --rail-rule: 28px;
+  --rail-avatar: 28px;
+  --rail-avatar-letter: var(--text-xs);
+  /* The list of workspaces: a workspace with its letter, and the ways to more below. */
+  --pick-w: 20rem;
+  --pick-row: 48px;
+  --pick-y: 6px;
+  --pick-mark: 32px;
+  --pick-letter: 1em;
+  --pick-way: 44px;
+}
+/* For a finger, in every look. */
+@media (width < 40rem) {
+  html {
+    --rail-tile: 44px;
+  }
+}
+@media (width >= 40rem) {
+  html[data-look="compact"] {
+    --inset: 6px;
+    --bar-h: 32px;
+    --bar-item: 24px;
+    /* Back stands over the middle of the rail. */
+    --bar-start: 14px;
+    --head-h: 36px;
+    --list-w: 216px;
+    --row-h: 24px;
+    --menu-h: 28px;
+    --result-h: 28px;
+    --line-h: 32px;
+    --item-h: 40px;
+    --strip-h: 32px;
+    --find-h: 40px;
+    --ctl-lg: 32px;
+    --ctl: 28px;
+    --ctl-sm: 24px;
+    --space-1-5: 4px;
+    --space-2: 6px;
+    --space-2-5: 6px;
+    --space-3: 8px;
+    --space-4: 12px;
+    --space-6: 16px;
+    --space-7: 20px;
+    --space-10: 28px;
+
+    --rail-w: 52px;
+    --rail-top: 3px;
+    --rail-gap: 5px;
+    --rail-scrollbar: none;
+    --rail-tile: 32px;
+    --rail-r: 5px;
+    --rail-glyph: 1rem;
+    --rail-letter: 0.875rem;
+    --rail-bar: 16px;
+    /* The ring says it alone. There is no room for both. */
+    --rail-bar-block: 0px;
+    --rail-bar-x: -8px;
+    --rail-ring-gap: 1.5px;
+    --rail-focus: 1px;
+    --rail-badge: 12px;
+    --rail-badge-glyph: 10px;
+    --rail-badge-out: 3px;
+    --rail-mini-p: 5px;
+    --rail-mini-gap: 2px;
+    /* Too small to read, so only the colours are left. */
+    --rail-mini-letter: 0px;
+    --rail-line: 2px;
+    --rail-rule: 24px;
+    --rail-avatar: 24px;
+    --rail-avatar-letter: 0.625rem;
+    --pick-w: 15rem;
+    --pick-row: 40px;
+    --pick-y: 3px;
+    --pick-mark: 24px;
+    --pick-letter: 0.75rem;
+    --pick-way: 32px;
+  }
+  /* macOS puts the window's buttons at one height, and that is the middle of the bar in Default.
+   * The tabs move down to them. */
+  html[data-desktop="macos"][data-look="compact"]:not([data-fullscreen]) {
+    --bar-h: 36px;
+    --bar-top: 4px;
+  }
+  /* The ring of the open block stands where the focus ring would, so that one goes inside. */
+  html[data-look="compact"] [aria-current="page"]:focus-visible > .tile-rail {
+    outline-color: #fff;
+    outline-offset: -4px;
+  }
 }
 
 @keyframes sb-pop-in {
@@ -488,6 +640,16 @@ html {
 html[data-desktop="macos"]:not([data-fullscreen]) .title-bar {
   padding-left: 5rem;
 }
+/* In a narrow window these reach up to there. */
+@media (width < 40rem) {
+  html[data-desktop="macos"]:not([data-fullscreen]) .window-top {
+    padding-top: 2.5rem;
+  }
+  /* And these stay below them, however much is in them. */
+  html[data-desktop="macos"]:not([data-fullscreen]) .centred-window {
+    max-height: calc(100dvh - 5rem);
+  }
+}
 .station-tab:has([aria-selected="true"]) {
   background: var(--panel);
   border-color: var(--line);
@@ -548,8 +710,8 @@ button:hover > .tile-rail {
   box-shadow:
     inset 0 1px 0 oklch(100% 0 0 / 0.16),
     inset 0 -1px 0 oklch(0% 0 0 / 0.1),
-    0 0 0 2px var(--frame),
-    0 0 0 3.5px var(--foreground);
+    0 0 0 var(--rail-ring-gap) var(--frame),
+    0 0 0 calc(var(--rail-ring-gap) + 1.5px) var(--foreground);
 }
 /* A folder is a tray: a wash of its colour, or of the ink when it has none. */
 .rail-folder,
@@ -589,9 +751,9 @@ button > .rail-open[data-c] {
 }
 .rail-line {
   position: fixed;
-  top: -1.5px;
+  top: calc(var(--rail-line) / -2);
   z-index: 99;
-  height: 3px;
+  height: var(--rail-line);
   border-radius: 999px;
   background: var(--acc);
   opacity: 0;
@@ -616,7 +778,7 @@ button > .rail-open[data-c] {
 }
 .rail-dragging [data-drop-into] > .rail-mark {
   outline-color: var(--acc);
-  outline-offset: 2px;
+  outline-offset: var(--rail-focus);
 }
 .rail-tray {
   transition: box-shadow var(--dur-fast) linear;

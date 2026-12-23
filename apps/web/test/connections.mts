@@ -11,9 +11,8 @@ import type { Browser, BrowserContext, Page } from "playwright";
 import { add, added, crm } from "./blocks.mts";
 import { deviceOf } from "./device.mts";
 import { inviter } from "./invitations.mts";
-import { capture, captureAll } from "./station.mts";
 import { launch, post, workspacePassword } from "./support.mts";
-import { fits, type signIn } from "./team.mts";
+import { type signIn } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
 type Connection = { id: string; address: string; instance: string | null };
@@ -161,17 +160,6 @@ function clean({ heard }: Gate, words: Record<string, string>, from = 0) {
       assert(!text.toLowerCase().includes(word.toLowerCase()), `It heard ${name}:\n${text}`);
 }
 
-/** An open menu or dialog follows a new width one frame later. */
-async function settled(page: Page) {
-  await page.evaluate(
-    () =>
-      new Promise((resolve) =>
-        requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve))),
-      ),
-  );
-  await fits(page);
-}
-
 const wide = { viewport: { width: 1200, height: 768 }, reducedMotion: "reduce" } as const;
 
 export async function checkConnections<Run extends Host>(databases: Postgres[], tools: Tools<Run>) {
@@ -224,18 +212,11 @@ export async function checkConnections<Run extends Host>(databases: Postgres[], 
     await row(new RegExp(`North.*${gateOne.host}`)).waitFor();
     assert.equal(await row(/North/).count(), 2);
     assert.equal(await row(/South/).count(), 2);
-    for (const colorScheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme });
-      for (const width of [1200, 430, 320]) {
-        await page.setViewportSize({ width, height: 768 });
-        await capture(page, `several-switcher-${colorScheme}-${String(width)}`);
-        await settled(page);
-      }
-    }
-    await page.setViewportSize(wide.viewport);
-    await page.emulateMedia({ colorScheme: "light" });
     // Only with the keyboard: the other North is the first row.
     await page.keyboard.press("Home");
+    await row(new RegExp(`North.*${gateOne.host}`))
+      .and(page.locator(":focus"))
+      .waitFor();
     await page.keyboard.press("Enter");
     await switcher(gateOne).waitFor();
     await tile("one").click();
@@ -267,16 +248,9 @@ export async function checkConnections<Run extends Host>(databases: Postgres[], 
     await switcher(gateTwo).click();
     const waiting = row(/North.*can’t be reached now · 1 change may not be saved/);
     await waiting.waitFor();
-    await capture(page, "several-offline-switcher");
     await waiting.click();
     await page.getByText("Instance unavailable").waitFor();
     await button(`Open ${gateTwo.host}`).waitFor();
-    for (const width of [1200, 430, 320]) {
-      await page.setViewportSize({ width, height: 768 });
-      await capture(page, `several-unavailable-${String(width)}`);
-      await settled(page);
-    }
-    await page.setViewportSize(wide.viewport);
     await button(`Open ${gateTwo.host}`).press("Enter");
     // It is where they left it, and so is the first one once its server is back.
     await heading("Customers").waitFor();
@@ -284,7 +258,6 @@ export async function checkConnections<Run extends Host>(databases: Postgres[], 
     await go(gateTwo, gateOne);
     await page.getByRole("tab", { name: "Clients", selected: true }).waitFor();
     await page.getByText(/Could not confirm your changes/).waitFor();
-    await capture(page, "several-resumed");
     await button("Try again").press("Enter");
     await page.getByText(/Could not confirm your changes/).waitFor({ state: "hidden" });
     await heading("Clients").waitFor();
@@ -300,7 +273,6 @@ export async function checkConnections<Run extends Host>(databases: Postgres[], 
     await page.getByRole("combobox").fill("South");
     for (const { host } of [gateOne, gateTwo])
       await page.getByRole("option", { name: new RegExp(`South.*${host}`) }).waitFor();
-    await capture(page, "several-search");
     await page.keyboard.press("Escape");
 
     // An invitation that names an address nobody should ask, for an instance the app knows.
@@ -313,7 +285,6 @@ export async function checkConnections<Run extends Host>(databases: Postgres[], 
     await link.fill(`${trap.url}/join#${two.instance_id}.${secret}`);
     await link.press("Enter");
     await heading("This invitation is for another Snowblocks").waitFor();
-    await capture(page, "several-invitation");
     for (const each of gates) clean(each, { "the invitation": secret });
     await button("Go to " + gateTwo.host).press("Enter");
     await heading("You’re already in North").waitFor();
@@ -348,28 +319,8 @@ export async function checkConnections<Run extends Host>(databases: Postgres[], 
     await switcher(gateOne).click();
     await row(`${gateTwo.host} Another Snowblocks answers there`).click();
     await heading("Another Snowblocks answers at this address").waitFor();
-    for (const [width, colorScheme] of [
-      [1200, "light"],
-      [430, "dark"],
-      [320, "light"],
-    ] as const) {
-      await page.setViewportSize({ width, height: 768 });
-      await page.emulateMedia({ colorScheme });
-      await capture(page, `several-replaced-${String(width)}`);
-      await settled(page);
-    }
     await button("Connections").click();
     await button(`New address for ${gateTwo.host}`).waitFor();
-    for (const colorScheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme });
-      for (const width of [1200, 430, 320]) {
-        await page.setViewportSize({ width, height: 768 });
-        await capture(page, `several-connections-${colorScheme}-${String(width)}`);
-        await settled(page);
-      }
-    }
-    await page.setViewportSize(wide.viewport);
-    await page.emulateMedia({ colorScheme: "light" });
     await button(`New address for ${gateTwo.host}`).press("Enter");
     const field = page.getByLabel("Instance address");
     await field.fill(gateOne.url);
@@ -377,7 +328,6 @@ export async function checkConnections<Run extends Host>(databases: Postgres[], 
     // That is another one, which they use already.
     await page.getByText(/^Another Snowblocks answers at this address/).waitFor();
     await field.fill(gateNew.url);
-    await capture(page, "several-new-address");
     await field.press("Enter");
     await button("Sign in with your browser").waitFor();
     clean(gateNew, { "the earlier session": twos[0]! });
@@ -411,7 +361,6 @@ export async function checkConnections<Run extends Host>(databases: Postgres[], 
     await heading("Another Snowblocks answers at this address").waitFor();
     const losing = "1 change may not be saved. This device forgets it if you go on.";
     await page.getByText(losing).waitFor();
-    await captureAll(page, "several-replaced-losing");
     await button("Use the new one").press("Enter");
     await button("Sign in with your browser").waitFor();
     clean(
@@ -440,7 +389,7 @@ export async function checkConnections<Run extends Host>(databases: Postgres[], 
     };
     await change(workspacePassword, "a passphrase for the other one");
     await switcher(gateOne).click();
-    await row(`${gateNew.host} Signed out`).waitFor();
+    await row(`${gateNew.host} Logged out`).waitFor();
     assert.equal(await row(/North/).count(), 1);
     await page.keyboard.press("Escape");
     for (let i = 0; await kept(); i++) {
@@ -458,12 +407,10 @@ export async function checkConnections<Run extends Host>(databases: Postgres[], 
       .waitFor();
     await button("Open in browser").waitFor();
     assert.equal(await page.locator("input[type=password]").count(), 0);
-    await capture(page, "several-account");
     await button("Snowblocks instance").click();
     await page.getByText("Do this in your browser, under Settings").waitFor();
-    await capture(page, "several-accounts");
     await button("You").click();
-    await button("Sign out this device").click();
+    await button("Log out this device").click();
     await button("Sign in with your browser").waitFor();
     assert(!tools.vault(three.instance_id, gateOne.url));
     assert(tools.vault(two.instance_id, gateNew.url));
@@ -488,15 +435,8 @@ export async function checkConnections<Run extends Host>(databases: Postgres[], 
     await button(`Forget ${gateOne.host}`).click();
     const question = page.getByRole("alertdialog");
     await question.waitFor();
-    for (const width of [1200, 320]) {
-      await page.setViewportSize({ width, height: 768 });
-      await capture(page, `several-forget-${String(width)}`);
-      await settled(page);
-    }
-    await page.setViewportSize(wide.viewport);
     await question.getByRole("button", { name: "Forget" }).press("Enter");
-    await page.getByText(/your session there may still be open/).waitFor();
-    await capture(page, "several-forgotten");
+    await page.getByText(/You may still be signed in there/).waitFor();
     assert(!tools.vault(three.instance_id, gateOne.url));
     host.quit();
     host = tools.start();
@@ -506,7 +446,6 @@ export async function checkConnections<Run extends Host>(databases: Postgres[], 
     assert.equal(host.output.includes("Bearer"), false);
   } catch (error) {
     for (const page of context.pages()) {
-      await capture(page, "several-failed");
       console.error(await page.locator("body").innerText());
     }
     throw error;

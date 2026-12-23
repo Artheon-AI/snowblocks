@@ -1,14 +1,19 @@
 import { Circle, CircleCheck, Flag } from "lucide-react";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useEffectEvent, type ReactNode } from "react";
 
+import {
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
 import { currentTile, tile } from "@/features/rail/rail-blocks";
 import type { Navigation } from "@/features/tabs/use-navigation";
 import { useInvitations, useTeam } from "@/features/team/queries";
 import type { TeamProps } from "@/features/team/types";
-import { onlyThisComputer } from "@/lib/address";
-import { useInstanceHost } from "@/lib/desktop";
+import { useNarrow } from "@/lib/narrow";
 import { cn } from "@/lib/utils";
 
 type Step = {
@@ -41,7 +46,7 @@ function useProgress(people: TeamProps, list: WorkspaceBlocks, all: boolean) {
               ? `${apps[0]!.name} is on the rail.`
               : `${String(apps.length)} apps are on the rail.`,
         }
-      : { done: false, text: "Put an app your team uses on the rail, so everyone finds it there." };
+      : { done: false, text: "Everyone finds the apps your team uses in one place." };
   const invite: Step = others
     ? {
         done: true,
@@ -63,7 +68,7 @@ function useProgress(people: TeamProps, list: WorkspaceBlocks, all: boolean) {
           }
         : {
             done: false,
-            text: "Choose what they can do here, and send them a link.",
+            text: "They get the same apps, and you work in one place.",
           };
   return {
     app,
@@ -78,36 +83,47 @@ function useProgress(people: TeamProps, list: WorkspaceBlocks, all: boolean) {
   };
 }
 
-/** Offers the Owner to get started, until both steps are done or they skip it. */
-export function StartTile({
+/**
+ * Whether Get started is in the rail. Opening it puts it there, wherever that was, and only
+ * ending it takes it out again.
+ */
+export function useOffer(nav: Navigation, manages: boolean) {
+  const { place, step } = nav.tab;
+  const here = manages && place === "start";
+  const opened = useEffectEvent(() => nav.note({ start: "offered" }));
+  // Once for each visit, so that ending it in another window counts for this one too.
+  useEffect(() => {
+    if (here) opened();
+  }, [here, step]);
+  return manages && (here || nav.start === "offered");
+}
+/**
+ * Offers it to an Owner once per device, if there is something to do. Later nothing brings
+ * it back by itself. What someone undoes then is no first step.
+ */
+export function FirstOffer({
   people,
   list,
-  nav,
-  pick,
+  nav: { note },
 }: {
   people: TeamProps;
   list: WorkspaceBlocks;
   nav: Navigation;
-  pick: Navigation["go"];
 }) {
-  const here = nav.tab.place === "start";
   const { app, invite, done } = useProgress(people, list, false);
-  const { note, start } = nav;
   const undone = app.done === false || invite.done === false;
-  // Nothing brings it back once it is over. What someone undoes later is no first step.
-  const next = start === "over" || (done && !here) ? "over" : undone ? "offered" : start;
   useEffect(() => {
-    if (next !== start) note({ start: next });
+    if (done || undone) note({ start: done ? "over" : "offered" });
   });
-  // It waits for the answer only until this device has offered it once. Then it stays in
-  // its place while the page loads again.
-  if (!here && next !== "offered") return null;
+  return null;
+}
+export function StartTile({ nav, pick }: { nav: Navigation; pick: Navigation["go"] }) {
   return (
     <button
       type="button"
       aria-label="Get started"
       title="Get started"
-      aria-current={here ? "page" : undefined}
+      aria-current={nav.tab.place === "start" ? "page" : undefined}
       onClick={(event) => pick("start", event.metaKey || event.ctrlKey)}
       className={cn(tile, currentTile)}
     >
@@ -116,39 +132,65 @@ export function StartTile({
   );
 }
 
+/** Asks before Get started leaves the rail, and says where it is from then on. */
+export function EndSetup({
+  how,
+  end,
+  finalFocus,
+}: {
+  how: "skip" | "finish";
+  end: () => void;
+  finalFocus: () => HTMLElement | false | null;
+}) {
+  const action = how === "skip" ? "Skip setup" : "Finish setup";
+  return (
+    <AlertDialogContent finalFocus={finalFocus}>
+      <AlertDialogTitle>{action}?</AlertDialogTitle>
+      <AlertDialogDescription>You can find Get started again in Help.</AlertDialogDescription>
+      <div className="mt-2 flex justify-end gap-2">
+        <AlertDialogCancel
+          render={<Button variant="outline" className="max-sm:h-11 max-sm:flex-1" />}
+        >
+          Cancel
+        </AlertDialogCancel>
+        <Button className="max-sm:h-11 max-sm:flex-1" onClick={end}>
+          {action}
+        </Button>
+      </div>
+    </AlertDialogContent>
+  );
+}
+
 export function StartPage({
   people,
   list,
-  offered,
   add,
   invite,
-  leave,
+  end,
 }: {
   people: TeamProps;
   list: WorkspaceBlocks;
-  /** Whether the rail offers this page, so that there is something to skip. */
-  offered: boolean;
   add: () => void;
   invite: () => void;
-  leave: () => void;
+  end: (how: "skip" | "finish") => void;
 }) {
   const { name } = people.workspace;
-  const host = useInstanceHost();
+  const narrow = useNarrow();
   const progress = useProgress(people, list, true);
   const { done, checking, refresh } = progress;
-  const skips = offered && !done;
   return (
     <article className="page-scroll min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-xl flex-col gap-6 px-5 py-8 sm:px-8 sm:py-14">
+      <div className="mx-auto flex w-full max-w-xl flex-col gap-(--space-6) px-5 py-8 sm:px-8 sm:py-14">
         <div className="flex flex-col gap-1">
-          <h2 className="type-title text-xl">Get started</h2>
+          {/* At the top of a phone it is the title already. */}
+          {!narrow && <h2 className="type-title text-xl">Get started</h2>}
           <p role="status" className="text-base text-pretty wrap-anywhere text-text-2">
             {done
               ? `That’s it. ${name} is ready to use.`
-              : `Two steps get ${name} going. Take them in any order.`}
+              : `Two steps, and ${name} is ready for your team.`}
           </p>
         </div>
-        <ul className="surface-card divide-y divide-hair rounded-xl px-4">
+        <ul className="surface-card divide-y divide-hair rounded-xl px-(--space-4)">
           <StepRow
             title={steps.app}
             lead={progress.app.done === false}
@@ -166,22 +208,13 @@ export function StartPage({
             act={invite}
           />
         </ul>
-        {onlyThisComputer("https://" + host) && (
-          <p className="flex gap-2.5 text-pretty text-text-2">
-            <span aria-hidden className="mt-1.5 size-1.5 shrink-0 rounded-full bg-mark-amber" />
-            <span className="wrap-anywhere">
-              Teammates can’t reach this address. {host} works only on this computer, while it is
-              on. For a team, run Snowblocks on a computer that is always on, at an HTTPS address
-              they can open.
-            </span>
-          </p>
-        )}
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <Button variant={done ? "default" : "outline"} className="max-sm:h-11" onClick={leave}>
-            {skips ? "Skip" : "Go to Home"}
-          </Button>
-          {skips && <p className="text-text-2">You can find this page again under Help.</p>}
-        </div>
+        <Button
+          variant={done ? "default" : "ghost"}
+          className={cn("self-start max-sm:h-11", !done && "-ml-3")}
+          onClick={() => end(done ? "finish" : "skip")}
+        >
+          {done ? "Finish setup" : "Skip setup"}
+        </Button>
       </div>
     </article>
   );
@@ -207,7 +240,7 @@ function StepRow({
 }) {
   const Icon = done ? CircleCheck : Circle;
   return (
-    <li className="flex flex-wrap items-center gap-x-4 gap-y-3 py-4">
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-3 py-(--space-4)">
       <div className="flex min-w-0 flex-1 basis-56 gap-3">
         <Icon
           aria-hidden

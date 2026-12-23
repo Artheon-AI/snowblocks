@@ -5,6 +5,7 @@ import {
   Suspense,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useRef,
   useState,
   type ComponentProps,
@@ -12,9 +13,11 @@ import {
 } from "react";
 
 import { Leave } from "@/components/landing";
-import { StatusPanel, WindowBar } from "@/components/status-panel";
+import { StatusPanel, Waiting, WindowBar } from "@/components/status-panel";
 import { Button } from "@/components/ui/button";
+import { AccountWindow } from "@/features/account/account-window";
 import { Accounts } from "@/features/account/accounts";
+import { SignedInAs } from "@/features/account/signed-in-as";
 import { OtherConnections } from "@/features/connections/connections";
 import { resume } from "@/features/tabs/storage";
 import { Ownership } from "@/features/team/ownership";
@@ -51,17 +54,29 @@ export function WorkspaceGate({
   client,
   workspaceId,
   firstSetup,
+  begun,
   refresh: check,
   username,
+  loggedOut,
   header,
-  sessions,
+  account,
   creating: asked,
+  held,
+  ready,
 }: AccessProps & {
   username: string;
+  /** Call once there is a workspace, because the next one is not the first. */
+  begun: () => void;
+  /** They ended the session of this browser or app. */
+  loggedOut: () => void;
   header: ReactNode;
-  sessions: ReactNode;
+  /** Everything about the account itself. */
+  account: ReactNode;
   /** Whether they came here for a new workspace. */
   creating: boolean;
+  /** Something else is on screen until this says that it is ready. */
+  held: boolean;
+  ready: () => void;
 }) {
   const navigate = useNavigate();
   const [creating, setCreating] = useState(asked);
@@ -76,8 +91,13 @@ export function WorkspaceGate({
   }>(undefined);
   const [asking, setAsking] = useState(false);
   // It takes a while on a slow connection, and is needed whatever the answers are.
-  useEffect(() => void loadStation().catch(() => {}), []);
-  const { access, device, refresh, lose, startOver, putAway } = useAccess({
+  const [tried, setTried] = useState(!!loaded);
+  useEffect(() => {
+    void loadStation()
+      .catch(() => {})
+      .finally(() => setTried(true));
+  }, []);
+  const { access, device, refresh, lose, reached, startOver, putAway } = useAccess({
     client,
     actor,
     workspaceId,
@@ -189,27 +209,54 @@ export function WorkspaceGate({
   }
   /** The accounts here, for whoever helps people who are locked out. */
   const helping = { client, actor, username, signedOut: refresh };
-  function landing(content: ReactNode) {
+  /** A page without a workspace. The rest of the account is one click away. */
+  function landing(content: ReactNode, { back = false, settings = true } = {}) {
     const helps = access.data?.can_create && !access.data.workspaces.length;
     return (
-      <StatusPanel header={header}>
-        <p className="wrap-anywhere text-text-2">
-          Signed in as <strong>{username}</strong>
-          {firstSetup ? ", the instance administrator." : "."}
-        </p>
+      <StatusPanel header={back ? <Leave /> : header}>
         {content}
-        {sessions}
-        {helps && <Accounts {...helping} landing recheck={() => void access.refetch()} />}
+        <SignedInAs {...{ client, actor, username }} changed={loggedOut}>
+          {settings && (
+            <AccountWindow>
+              {account}
+              {helps && <Accounts {...helping} landing recheck={() => void access.refetch()} />}
+            </AccountWindow>
+          )}
+        </SignedInAs>
       </StatusPanel>
     );
   }
-  if (access.isPending)
+  const lastKey = `snowblocks:last:${actor.instance_id}:${actor.account_id}`;
+  const last = readId("localStorage", lastKey);
+  const known = access.data?.workspaces ?? [];
+  /** Where to go on from an address that names no workspace. */
+  const target =
+    workspaceId || creating ? undefined : (known.find((w) => w.workspace_id === last) ?? known[0]);
+  const drawable = !access.isPending && !target && (tried || !access.data?.current);
+  const onDrawable = useEffectEvent(ready);
+  useLayoutEffect(() => {
+    if (held && drawable) onDrawable();
+  }, [held, drawable]);
+  const first = firstSetup && !held && !!access.data?.current;
+  useEffect(() => {
+    if (first) begun();
+  }, [first, begun]);
+  if (held || access.isPending || target)
     return (
-      <StatusPanel>
-        <p role="status" className="text-center text-text-2">
-          Checking workspace access…
-        </p>
-      </StatusPanel>
+      <>
+        {!held && <Waiting />}
+        {target && (
+          <Navigate
+            replace
+            {...resume(actor, target)}
+            to="/instances/$instanceId/workspaces/$workspaceId"
+            params={{
+              instanceId: actor.instance_id,
+              workspaceId: target.workspace_id,
+            }}
+          />
+        )}
+      </>
     );
   // An open workspace stays during an interruption and says that it may be out of
   // date. Access that ended stays ended. Without either there is nothing to show.
@@ -221,7 +268,7 @@ export function WorkspaceGate({
           <div className="flex max-w-sm flex-col items-center gap-3 text-center">
             <h1 className="type-title text-xl">Connection lost</h1>
             <p role="alert" className="text-text-2">
-              Could not check workspace access. Check your connection and try again.
+              Check your connection and try again.
             </p>
             <Button className="max-sm:h-11" onClick={check}>
               Retry
@@ -233,16 +280,23 @@ export function WorkspaceGate({
     );
   const { current, workspaces, can_create, denied } = access.data;
   if (denied === "unavailable") return landing(<Unavailable />);
+  const joinOne = (
+    <Button
+      variant={can_create ? "outline" : "default"}
+      className="max-sm:h-11"
+      onClick={() => void navigate({ to: "/join" })}
+    >
+      Join a workspace
+    </Button>
+  );
   const starts = (
     <>
-      <Button className="max-sm:h-11" onClick={() => void navigate({ to: "/join" })}>
-        Join a workspace
-      </Button>
       {can_create && (
-        <Button variant="outline" className="max-sm:h-11" onClick={() => setCreating(true)}>
+        <Button className="max-sm:h-11" onClick={() => setCreating(true)}>
           New workspace
         </Button>
       )}
+      {joinOne}
     </>
   );
   if (denied && !(creating && can_create))
@@ -266,7 +320,6 @@ export function WorkspaceGate({
       </AccessEnded>,
     );
   const setup = firstSetup && workspaces.length === 0;
-  const lastKey = `snowblocks:last:${actor.instance_id}:${actor.account_id}`;
   if (current && !creating) {
     const people = {
       ...{
@@ -278,15 +331,7 @@ export function WorkspaceGate({
       recheck: () => void access.refetch(),
     };
     return (
-      <Suspense
-        fallback={
-          <StatusPanel>
-            <p role="status" className="text-center text-text-2">
-              Opening workspace…
-            </p>
-          </StatusPanel>
-        }
-      >
+      <Suspense fallback={<Waiting />}>
         <Station
           {...{
             client,
@@ -294,17 +339,16 @@ export function WorkspaceGate({
             username,
             current,
             workspaces,
-            sessions,
             enter,
             lastKey,
+            loggedOut,
           }}
+          sessions={account}
           device={device}
           signedOut={refresh}
           denied={lose}
           unchecked={access.isError}
-          reached={() => {
-            if (access.isError) void access.refetch();
-          }}
+          reached={reached}
           canCreate={can_create}
           join={() => void navigate({ to: "/join" })}
           create={() => {
@@ -313,12 +357,16 @@ export function WorkspaceGate({
           }}
           refresh={() => void access.refetch()}
           accounts={can_create && <Accounts {...helping} recheck={people.recheck} />}
-          team={
+          team={(workspace) => (
             <>
-              <TeamSettings {...people} />
-              <Ownership {...people} depart={(act) => depart(act, current)} />
+              <TeamSettings {...people} workspace={workspace} />
+              <Ownership
+                {...people}
+                workspace={workspace}
+                depart={(act) => depart(act, workspace)}
+              />
             </>
-          }
+          )}
         />
       </Suspense>
     );
@@ -333,50 +381,36 @@ export function WorkspaceGate({
         refresh={check}
         cancel={() => (asked ? void navigate({ to: "/" }) : setCreating(false))}
       />,
+      { settings: !setup },
     );
   }
   if (asked)
     return landing(
-      <section className="flex flex-col items-start gap-3">
+      <section className="flex flex-col gap-3">
         <div className="flex flex-col gap-1">
-          <h2 ref={continueHere} tabIndex={-1} className="type-title text-lg outline-none">
+          <h2 ref={continueHere} tabIndex={-1} className="type-title text-xl outline-none">
             You can’t create a workspace here
           </h2>
           <p className="text-pretty text-text-2">
-            Only the administrator of this instance can. Ask them, or join your team with the
-            invitation link you were sent.
+            Only the administrator can. Ask them for one, or join your team with an invitation link.
           </p>
         </div>
-        <Button className="w-full max-sm:h-11" onClick={() => void navigate({ to: "/join" })}>
-          Join a workspace
-        </Button>
-        <Leave />
+        {joinOne}
       </section>,
-    );
-  const last = readId("localStorage", lastKey);
-  const target = workspaces.find((w) => w.workspace_id === last) ?? workspaces[0];
-  if (!current && target && !denied)
-    return (
-      <Navigate
-        replace
-        {...resume(actor, target)}
-        to="/instances/$instanceId/workspaces/$workspaceId"
-        params={{
-          instanceId: actor.instance_id,
-          workspaceId: target.workspace_id,
-        }}
-      />
+      { back: true },
     );
   return landing(
-    <section className="flex flex-col gap-2">
-      <h2 ref={continueHere} tabIndex={-1} className="type-title text-lg outline-none">
-        No workspaces yet
-      </h2>
-      <p className="text-pretty text-text-2">
-        {can_create
-          ? "Create one, or join one with an invitation link."
-          : "Ask a colleague for an invitation link, then use it here."}
-      </p>
+    <section className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1">
+        <h2 ref={continueHere} tabIndex={-1} className="type-title text-xl outline-none">
+          No workspaces yet
+        </h2>
+        {!can_create && (
+          <p className="text-pretty text-text-2">
+            Ask someone on your team for an invitation link, then join with it here.
+          </p>
+        )}
+      </div>
       {starts}
     </section>,
   );

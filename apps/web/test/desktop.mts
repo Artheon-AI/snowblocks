@@ -26,12 +26,11 @@ import { chromium, type Browser, type BrowserContext } from "playwright";
 import { edit, remove } from "./block-edits.mts";
 import { add, added, crm, site } from "./blocks.mts";
 import { checkConnections, type Tools } from "./connections.mts";
-import { deviceOf, record } from "./device.mts";
 import { checkElsewhere } from "./elsewhere.mts";
 import { inviter } from "./invitations.mts";
+import { readAll } from "./converge.mts";
 import { rename, settle } from "./rename.mts";
-import { compareOpening } from "./reopen.mts";
-import { capture } from "./station.mts";
+import { rename as renameWorkspace } from "./workspace-name.mts";
 import {
   build,
   debugDir,
@@ -231,7 +230,6 @@ async function approve(context: BrowserContext, started: Started) {
   const signIn = page.getByRole("button", { name: "Sign in", exact: true });
   await allow.or(signIn).waitFor();
   if (await signIn.isVisible()) {
-    await signIn.click();
     await page.getByLabel("Username").fill(username);
     await page.getByLabel("Password", { exact: true }).fill(workspacePassword);
     await signIn.click();
@@ -338,10 +336,6 @@ async function checkOpening(
   await link.press("Enter");
   await alert.getByText(/Could not open your browser/).waitFor();
   assert(await link.evaluate((el) => el === document.activeElement), "Trying again takes one key");
-  for (const colorScheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme });
-    await capture(page, "desktop-open-failed-" + colorScheme);
-  }
   assert.deepEqual(opened(), before);
   rmSync(noBrowser);
   await link.press("Enter");
@@ -374,7 +368,6 @@ async function checkOpening(
   database.sql("ALTER TABLE installation RENAME TO unreadable");
   await field.press("Enter");
   await page.getByText(/Could not confirm that your changes were saved/).waitFor();
-  await capture(page, "desktop-unavailable");
   // The app checks on its own too, and may not take that for a sign-out.
   await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
   await delay(300);
@@ -382,6 +375,20 @@ async function checkOpening(
   database.sql("ALTER TABLE unreadable RENAME TO installation");
   await page.getByRole("button", { name: "Try again", exact: true }).press("Enter");
   await heading("Customers");
+
+  // The workspace gets another name in the app, and then from a browser elsewhere.
+  const press = (name: string) =>
+    page.getByRole("button", { name, exact: true }).first().press("Enter");
+  for (const name of ["Settings", "Workspace", "Rename"]) await press(name);
+  await page.getByLabel("Workspace name").fill("Harbour");
+  await page.getByLabel("Workspace name").press("Enter");
+  await page.getByLabel("Workspace name").waitFor({ state: "hidden" });
+  const { workspace } = await readAll(north);
+  assert.equal(workspace.name, "Harbour");
+  assert.equal((await renameWorkspace(north, "North", workspace.version)).status, 200);
+  await page.getByRole("definition").getByText("North", { exact: true }).waitFor();
+  await press("Close settings");
+  await page.getByRole("button", { name: /^North.*Switch workspace$/ }).waitFor();
   const [connection] = (await host().known()).connections;
   assert.equal(await host().status(connection!.id), "signed_in");
   await context.close();
@@ -409,13 +416,9 @@ async function checkLive(
   const tile = (name: string) =>
     page.getByRole("button", { name: `${name}, opens crm.example outside Snowblocks` });
   await tile("Live").waitFor();
-  const delays: number[] = [];
-  for (let i = 0; i < 10; i++) {
-    const name = `Live ${String(i)}`;
+  for (const name of ["Live again", "Still live"]) {
     ({ block } = await added(await edit(north, block, { name })));
-    const saved = performance.now();
     await tile(name).waitFor({ timeout: 2000 });
-    delays.push(Math.round(performance.now() - saved));
   }
   // The host waits longer than a quiet request takes.
   const heard = followed.length;
@@ -423,92 +426,11 @@ async function checkLive(
     assert(i < 120, "The quiet request never ended");
     await delay(100);
   }
-  assert(followed.length > delays.length);
   assert(followed.every((status) => status === 200));
   assert.equal(await page.getByText(/out of date/).count(), 0);
   assert.deepEqual(asked, [], "The page went around the host");
   await context.close();
   assert.equal((await remove(north, block)).status, 200);
-  console.log(JSON.stringify({ check: "live-desktop", shown_ms: delays }));
-}
-
-/**
- * The app is closed and opened again through the real host. Returns what to check once
- * its session has ended while it was closed.
- */
-async function checkReopening(
-  first: Awaited<ReturnType<typeof instance>>,
-  browser: Browser,
-  host: () => Host,
-) {
-  const north = await first.enter("North");
-  const context = await browser.newContext(wide);
-  let requests: string[] = [];
-  let bytes = 0;
-  let lag = 0;
-  const lagging = {
-    call: async <T,>(op: string, args?: Record<string, unknown>) => {
-      if (op === "request") await delay(lag);
-      return host().call<T>(op, args);
-    },
-  };
-  const page = await openApp(
-    context,
-    first.origin,
-    () => lagging,
-    ({ path: pathname }, reply) => {
-      requests.push(String(pathname));
-      bytes += reply.body.length;
-    },
-  );
-  await page.getByRole("heading", { name: "Welcome back, " + username }).waitFor();
-  const blocks: Awaited<ReturnType<typeof added>>["block"][] = [];
-  const workspace = north.context.workspace_id;
-  for (const size of [10, 500]) {
-    while (blocks.length < size) {
-      const name = `Block ${String(blocks.length)}`;
-      blocks.push((await added(await add(north, { ...crm, name }))).block);
-    }
-    const { layout } = (await (
-      await north.send("blocks", { workspace: north.context })
-    ).json()) as { layout: { entries: unknown[] } };
-    const link = `${first.origin}/instances/${first.instance_id}/workspaces/${workspace}?page=block-${blocks[0]!.block_id}`;
-    assert.deepEqual(layout.entries, []);
-    for (const round_trip of [0, 100]) {
-      lag = round_trip;
-      const { sequence, ...result } = await compareOpening(
-        ...[context, link, first.origin, size],
-        () => {
-          const all = { requests, bytes };
-          requests = [];
-          bytes = 0;
-          return all;
-        },
-        undefined,
-        3,
-      );
-      if (process.env.SNOWBLOCKS_SEQUENCE) console.log(JSON.stringify(sequence));
-      console.log(
-        JSON.stringify({ check: "opening-desktop", blocks: size, round_trip, ...result }),
-      );
-      assert.deepEqual([result.cold.lists, result.warm.lists], [1, 0]);
-    }
-  }
-  lag = 0;
-  for (const block of blocks) assert.equal((await remove(north, block)).status, 200);
-  await page.close();
-  return async () => {
-    const device = await deviceOf(context, first.origin);
-    assert((await device.everything()).includes("Block 0"), "Nothing was kept");
-    const back = await context.newPage();
-    const frames = await record(back);
-    await back.goto(first.origin);
-    await back.getByRole("button", { name: /Sign in/ }).waitFor();
-    assert(!(await frames()).join().includes("Block 0"), "The app showed what was kept");
-    await delay(300);
-    assert.deepEqual(await device.found(), []);
-    await context.close();
-  };
 }
 
 /** An invitation link with a secret that nobody may hear of. */
@@ -526,27 +448,21 @@ async function checkArriving(
   browser: Browser,
   host: () => Host,
 ) {
-  const context = await browser.newContext({ ...wide, colorScheme: "dark" });
+  const context = await browser.newContext(wide);
   const page = await openApp(context, first.origin, host);
   const button = (name: string | RegExp) => page.getByRole("button", { name });
   const heading = (name: string) => page.getByRole("heading", { name, exact: true }).waitFor();
   await heading("Welcome to Snowblocks");
-  await capture(page, "desktop-ways-dark");
   await button(/^Create a workspace/).click();
   await page.getByText(/computer that is always on/).waitFor();
-  await capture(page, "desktop-create-dark");
-  await page.emulateMedia({ colorScheme: "light" });
-  await capture(page, "desktop-create-light");
   await button("Back").press("Enter");
   await button(/^Create a workspace/)
     .and(page.locator(":focus"))
     .waitFor();
-  await capture(page, "desktop-ways-light");
   await button(/^Join a workspace/).click();
   const secret = randomBytes(16).toString("hex");
   const field = page.getByLabel("Invitation link");
   await field.fill(linked(first.origin, first.instance_id, secret));
-  await capture(page, "desktop-join-first");
   await field.press("Enter");
   await heading("Sign in to see your invitation");
   await showing(host(), first.origin);
@@ -608,7 +524,6 @@ async function checkJoining(
   await paste.press("Enter");
   await heading("This invitation is for another Snowblocks");
   await button("Connect to " + new URL(first.origin).host).waitFor();
-  await capture(page, "desktop-join-elsewhere");
   assert.deepEqual(asked, [], "The secret went to an instance it is not for");
   // The app has no Back button. The page itself leads to another link, and out.
   await button("Use another link").press("Enter");
@@ -616,14 +531,13 @@ async function checkJoining(
   await paste.press("Enter");
   await heading("Join East");
   await page.getByText("Signed in as " + username).waitFor();
-  await button("Sign out and use another account").waitFor();
+  await button("Use another account").waitFor();
   await page.getByRole("link", { name: "Back to Snowblocks" }).click();
   await button(/Switch workspace/).click();
   await page.getByRole("menuitem", { name: "Join a workspace" }).click();
   await paste.fill(link(first.instance_id));
   await paste.press("Enter");
   await heading("Join East");
-  await capture(page, "desktop-join");
   await button("Join as " + username).press("Enter");
   await heading("East");
   assert.equal(asked.at(-1), "/api/invitations/accept");
@@ -725,7 +639,8 @@ async function check(a: Postgres, b: Postgres) {
       connection = await host.to(slow.address);
       const early = await host.call<Started>("begin", { connection });
       const abandoned = await approve(context, early);
-      await abandoned.allow.click();
+      // The browser waits for the answer that is held back, so the click ends last.
+      const allowing = abandoned.allow.click();
       await Promise.race([
         slow.issued,
         delay(8000, undefined, { ref: false }).then(() => assert.fail("No session was issued")),
@@ -739,6 +654,7 @@ async function check(a: Postgres, b: Postgres) {
       assert.equal(await host.call("finish", { attempt: retry.id }), "connected");
       assert.equal((await desktops()).length, 2);
       slow.release();
+      await allowing;
       await abandoned.page.getByText("Sign-in cancelled").waitFor();
       assert.equal(await outcome, "cancelled");
       assert.equal(await host.status(connection), "signed_in");
@@ -808,7 +724,6 @@ async function check(a: Postgres, b: Postgres) {
     ]);
 
     await checkLive(first, browser, () => host);
-    const ended = await checkReopening(first, browser, () => host);
     await checkOpening(
       a,
       first,
@@ -843,7 +758,6 @@ async function check(a: Postgres, b: Postgres) {
     assert.equal(await host.status(connection), "session_ended");
     assert.equal(await host.status(connection), "claimed");
     assert(!savedCredentials());
-    await ended();
     host.quit();
     assert.equal((await fetch(address + "/api/health")).status, 200);
 

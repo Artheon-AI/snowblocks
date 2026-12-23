@@ -1,28 +1,34 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 
-import { choice, Leave, Page } from "@/components/landing";
-import { Button } from "@/components/ui/button";
+import { Page } from "@/components/landing";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { BrowserSignIn } from "@/features/account/browser-sign-in";
-import { signOutHere } from "@/features/account/session";
+import { SignedInAs } from "@/features/account/signed-in-as";
 import { describeConnection, hostOf, useDesktop, useInstanceHost } from "@/lib/desktop";
-import { hold, useHeldInvitation, type Invitation } from "@/lib/invitation";
+import { useHeldInvitation, type Invitation } from "@/lib/invitation";
+import { cn } from "@/lib/utils";
 import { useWhileShown } from "@/lib/while-shown";
-import { Losing } from "@/sync/losing";
-import { Join, type Busy, type JoinProps, type Working } from "./join";
+import { Join, type Busy, type JoinProps } from "./join";
+import { OtherLink } from "./other-link";
 import { PasteLink } from "./paste-link";
 
-/**
- * Everything about one invitation, from the link to the workspace. Whatever is known about
- * it, `Choices` below says who is signed in and offers the same ways on.
- */
+/** Everything about one invitation, from the link to the workspace. */
 export function JoinPage(props: JoinProps) {
   const { client, person, changed } = props;
   const invitation = useHeldInvitation();
   const desktop = useDesktop();
   /** One thing at a time, because each of them can change who is signed in. */
   const [busy, setBusy] = useState<Busy>();
-  const choices = <Choices {...{ client, person, changed, busy, setBusy }} link={!!invitation} />;
+  const who = person && (
+    <SignedInAs
+      {...{ client, ...person }}
+      label="Use another account"
+      changed={() => changed()}
+      locked={busy === "join"}
+      working={(leaving) => setBusy(leaving ? "leave" : undefined)}
+    />
+  );
   if (!invitation || invitation === "broken")
     return (
       <Page
@@ -34,34 +40,40 @@ export function JoinPage(props: JoinProps) {
             : "Paste the invitation link you were sent."
         }
         alert={!!invitation}
-        choices={choices}
+        footer={who}
       >
         <PasteLink />
+        {/* Someone signed in finds it in the workspace menu, if they may. */}
+        {!person && (
+          <Link to="/create" className={cn(buttonVariants({ variant: "ghost" }), "max-sm:h-11")}>
+            Create a workspace
+          </Link>
+        )}
       </Page>
     );
   if (invitation.instance !== props.instanceId)
-    return <Elsewhere key={invitation.id} {...{ invitation, choices }} />;
+    return <Elsewhere key={invitation.id} {...{ invitation, who }} />;
   if (desktop && !person)
     return (
       <Page
         key="sign-in"
         title="Sign in to see your invitation"
-        text="Use your account on this instance. If you don’t have one yet, open the invitation link in your browser and create it there."
-        choices={choices}
+        text="No account yet? Open the invitation link in your browser and create one there."
+        footer={who}
       >
         <BrowserSignIn
-          changed={() => changed("The app didn’t keep your session. Sign in again.")}
+          changed={() => changed("The app didn’t keep you signed in. Try again.")}
           refresh={props.refresh}
         />
       </Page>
     );
   // Another account or another link starts over.
   const key = `${String(invitation.id)} ${person?.actor.account_id ?? ""}`;
-  return <Join key={key} {...{ ...props, invitation, choices, busy, setBusy }} />;
+  return <Join key={key} {...{ ...props, invitation, who, busy, setBusy }} />;
 }
 
 /** A link that leads somewhere else. The page knows that by itself, and has sent nothing. */
-function Elsewhere({ invitation, choices }: { invitation: Invitation; choices: ReactNode }) {
+function Elsewhere({ invitation, who }: { invitation: Invitation; who: ReactNode }) {
   const { address } = invitation;
   const instanceHost = useInstanceHost();
   const desktop = useDesktop();
@@ -90,98 +102,36 @@ function Elsewhere({ invitation, choices }: { invitation: Invitation; choices: R
       title="This invitation is for another Snowblocks"
       text={
         replaced
-          ? `The Snowblocks at ${instanceHost} was set up again since this link was made. Nothing was sent. Ask for a new link.`
+          ? `The Snowblocks at ${instanceHost} was set up again since, so ask for a new link. Nothing was sent.`
           : host
-            ? `It is for ${host}, and you are at ${instanceHost}. Nothing was sent. ${known ? "Go there to use it." : desktop ? "Connect there to use it." : "To use it, open the link itself in your browser."}`
-            : `It doesn’t belong to the instance at ${instanceHost}. Nothing was sent. Use the whole link, with the address at its start.`
+            ? `It is for ${host}, and you are at ${instanceHost}. ${desktop ? "Use it there." : "Open the link itself in your browser to use it."} Nothing was sent.`
+            : `It isn’t for ${instanceHost}. Paste the whole link, with the address at its start. Nothing was sent.`
       }
-      choices={choices}
+      footer={who}
     >
       {failure && (
         <p role="alert" className="text-pretty text-destructive">
           {failure}
         </p>
       )}
-      {desktop &&
-        (host && !replaced ? (
-          <Button
-            className="max-sm:h-11"
-            disabled={pending}
-            focusableWhenDisabled
-            onClick={() => void connect()}
-          >
-            <span className="truncate">
-              {pending ? "Connecting…" : known ? `Go to ${host}` : `Connect to ${host}`}
-            </span>
-          </Button>
-        ) : (
-          <Button variant="outline" className="max-sm:h-11" onClick={desktop.manage}>
-            Connections
-          </Button>
-        ))}
-    </Page>
-  );
-}
-
-/** Who is signed in, and what someone can do besides what the page is about. */
-function Choices({
-  client,
-  person,
-  changed,
-  busy,
-  setBusy,
-  link,
-}: Pick<JoinProps, "client" | "person" | "changed"> & Working & { link: boolean }) {
-  const cache = useQueryClient();
-  const [failed, setFailed] = useState(false);
-  async function switchAccount() {
-    if (busy || !person) return;
-    setBusy("leave");
-    setFailed(false);
-    try {
-      await signOutHere(client, person.actor);
-      changed();
-    } catch {
-      setFailed(true);
-      setBusy(undefined);
-    }
-  }
-  return (
-    <div className="flex flex-col items-start border-t border-hair pt-3 text-text-2">
-      {person && (
-        <>
-          <p className="wrap-anywhere">
-            Signed in as <strong className="text-foreground">{person.username}</strong>
-          </p>
-          {failed && (
-            <p role="alert" className="text-pretty text-destructive">
-              Could not confirm sign-out. Try again.
-            </p>
-          )}
-          <Losing cache={cache} />
-          <button
-            type="button"
-            className={choice}
-            aria-disabled={!!busy}
-            onClick={() => void switchAccount()}
-          >
-            {busy === "leave" ? "Signing out…" : "Sign out and use another account"}
-          </button>
-        </>
-      )}
-      {link && (
-        <button
-          type="button"
-          className={choice}
-          aria-disabled={!!busy}
-          onClick={() => {
-            if (!busy) hold(undefined);
-          }}
+      {desktop && host && !replaced && (
+        <Button
+          className="max-sm:h-11"
+          disabled={pending}
+          focusableWhenDisabled
+          onClick={() => void connect()}
         >
-          Use another link
-        </button>
+          <span className="truncate">
+            {pending ? "Connecting…" : known ? `Go to ${host}` : `Connect to ${host}`}
+          </span>
+        </Button>
       )}
-      <Leave />
-    </div>
+      <OtherLink main={!desktop || !host || replaced} busy={pending} />
+      {desktop && !(host && !replaced) && (
+        <Button variant="outline" className="max-sm:h-11" onClick={desktop.manage}>
+          Connections
+        </Button>
+      )}
+    </Page>
   );
 }

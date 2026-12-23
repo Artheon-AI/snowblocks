@@ -97,6 +97,9 @@ test("an act keeps its meaning on a rail that changed since", () => {
   expect(on("a [f: b c]", "a b c", { group: "a", onto: "b", folder: "n" })).toBe("[f: b c a]");
 });
 
+/** Nobody renames anything here, see `pending.test.ts`. */
+const workspace = { name: "North", version: 0 };
+
 test("an act whose answer was lost is not done twice", async () => {
   let work = noWork;
   const blocks = all("a b c d");
@@ -104,6 +107,7 @@ test("an act whose answer was lost is not done twice", async () => {
     ...{ position: 0, mark: "0", restored: false },
     blocks,
     layout: { version: 0, entries: [], changed: {} },
+    workspace,
   };
   const sent: Arranging[] = [];
   let outcome: Problem = "unknown";
@@ -144,7 +148,7 @@ test("an act whose answer was lost is not done twice", async () => {
   const { answered } = queue.asking();
   snapshot = {
     ...{ position: 1, mark: "1", restored: true },
-    ...{ blocks, layout: { version: 1, ...layout! } },
+    ...{ blocks, workspace, layout: { version: 1, ...layout! } },
   };
   outcome = "restored";
   answered(snapshot);
@@ -287,7 +291,7 @@ async function play(seed: number) {
     let work: Work = noWork;
     const listed = ({ states, marks }: History, seen: Point[] = []): Snapshot => ({
       ...{ position: states.length - 1, mark: marks.at(-1)! },
-      ...{ restored: !holds(instance, seen), ...states.at(-1)! },
+      ...{ restored: !holds(instance, seen), workspace, ...states.at(-1)! },
     });
     let snapshot = listed(instance);
     type Request = { act: Arranging; outcome?: Outcome; answer: (outcome: Outcome) => void };

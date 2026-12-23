@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { privateRequest } from "@/lib/api";
+import { day } from "@/lib/dates";
 import { useWhileShown } from "@/lib/while-shown";
 import { useLosing } from "@/sync/unsaved";
 import { useSessions } from "./queries";
@@ -51,29 +52,29 @@ export function SessionSettings({
   }
 
   return (
-    <section aria-labelledby="sessions" className="surface-card rounded-xl px-4">
-      <h3 id="sessions" className="py-3 font-medium">
+    <section aria-labelledby="sessions" className="surface-card rounded-xl px-(--space-4)">
+      <h3 id="sessions" className="py-(--space-3) font-medium">
         Active sessions
       </h3>
       {sessions.isPending ? (
-        <p role="status" className="pb-3">
+        <p role="status" className="pb-(--space-3)">
           Checking devices…
         </p>
       ) : sessions.isError ? (
-        <p role="alert" className="pb-3">
-          Could not check sessions.
+        <p role="alert" className="pb-(--space-3)">
+          Could not load the sessions.
         </p>
       ) : (
         <ul>
           {sessions.data.map((session) => {
-            const date = new Date(session.created_at).toLocaleString();
+            const date = day(session.created_at);
             const label = session.current
-              ? "Sign out this device"
-              : `Sign out ${session.device}, ${date}`;
+              ? "Log out this device"
+              : `Log out ${session.device}, ${date}`;
             return (
               <li
                 key={session.id}
-                className="flex items-center justify-between gap-2 border-t border-hair py-3"
+                className="flex items-center justify-between gap-2 border-t border-hair py-(--space-3)"
               >
                 <div className="min-w-0">
                   <p className="font-medium">{session.current ? "This device" : session.device}</p>
@@ -93,7 +94,7 @@ export function SessionSettings({
                   focusableWhenDisabled
                   onClick={() => void revoke(session)}
                 >
-                  {pending === session.id ? "Signing out…" : "Sign out"}
+                  {pending === session.id ? "Logging out…" : "Log out"}
                 </Button>
               </li>
             );
@@ -101,13 +102,13 @@ export function SessionSettings({
         </ul>
       )}
       {failed && (
-        <p role="alert" className="pb-3 text-destructive">
-          Could not confirm sign-out.
+        <p role="alert" className="pb-(--space-3) text-destructive">
+          Could not confirm that it’s logged out.
         </p>
       )}
       {(sessions.isError || failed) && (
         <Button
-          className="mb-3 max-sm:h-11"
+          className="mb-(--space-3) max-sm:h-11"
           variant="outline"
           disabled={sessions.isFetching}
           onClick={() => {

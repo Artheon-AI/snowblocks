@@ -26,7 +26,7 @@ export function OwnerNotice({
   return (
     <div role="status">
       {!told && (
-        <div className="flex items-center justify-between gap-3 border-b border-hair bg-(--wash) py-1.5 pr-2 pl-4">
+        <div className="flex items-center justify-between gap-3 border-b border-hair bg-(--wash) py-(--space-1-5) pr-(--space-2) pl-(--space-4)">
           <p className="min-w-0 text-pretty wrap-anywhere">
             You are now the Owner of {name}. Only you can appoint Admins, hand it over or delete it.
           </p>

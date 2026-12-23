@@ -13,8 +13,6 @@ import type { Drop } from "@/sync/layout";
 const SLOP = 5;
 /** How close to the top or the foot of the rail the pointer starts to scroll it. */
 const EDGE = 44;
-/** The space between two tiles. The line sits in the middle of it. */
-const GAP = 8;
 /** How far beside the rail the pointer may be. */
 const REACH = { left: 24, right: 56, y: 24 };
 const SETTLE = { duration: 180, easing: "cubic-bezier(0.23, 1, 0.32, 1)" };
@@ -47,6 +45,9 @@ const inSlots = (box: HTMLElement | null) => [
   ...(box?.querySelectorAll<HTMLElement>("[data-flip]") ?? []),
 ];
 
+/** The space between two tiles, which depends on the look. The line sits in the middle of it. */
+const gapIn = (box: HTMLElement) => Number.parseFloat(getComputedStyle(box).rowGap);
+
 /** What a release would do with the pointer where it is. Nothing away from the rail. */
 function target({ id: dragged, source, at }: Session, box: HTMLElement): Aim | undefined {
   const view = box.getBoundingClientRect();
@@ -61,9 +62,10 @@ function target({ id: dragged, source, at }: Session, box: HTMLElement): Aim | u
   const { tile, rect } = tiles.reduce((best, next) => (next.away < best.away ? next : best));
   const id = tile.dataset.drag!;
   const share = (at.y - rect.top) / rect.height;
+  const gap = gapIn(box);
   const beside = (before: boolean, id: string, { top, bottom }: DOMRect): Aim => ({
     drop: { target: id, zone: before ? "before" : "after" },
-    line: before ? top - GAP / 2 : bottom + GAP / 2,
+    line: before ? top - gap / 2 : bottom + gap / 2,
   });
 
   const open = tile.closest<HTMLElement>("[data-folder]");
@@ -137,7 +139,9 @@ function lift({ source }: Session, box: HTMLElement) {
   const line = document.createElement("div");
   line.className = "rail-line";
   const view = box.getBoundingClientRect();
-  Object.assign(line.style, { left: px(view.left + GAP), width: px(view.width - GAP * 2) });
+  // Wider than a tile, so that it shows on both sides of the copy.
+  const gap = gapIn(box);
+  Object.assign(line.style, { left: px(view.left + gap), width: px(view.width - gap * 2) });
   for (const part of [line, ghost]) part.setAttribute("aria-hidden", "true");
   document.body.append(line, ghost);
   // One frame at rest, so that lifting is a movement and not a state.

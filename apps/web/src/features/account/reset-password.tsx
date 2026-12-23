@@ -4,10 +4,9 @@ import { useNavigate } from "@tanstack/react-router";
 import { useRef, useState, type SubmitEvent } from "react";
 
 import { Field, heldUp, passwordHelp, passwordHint, Whose } from "@/components/field";
-import { focusField, Leave, Page } from "@/components/landing";
+import { focusField, Page } from "@/components/landing";
 import { Button } from "@/components/ui/button";
 import { privateRequest } from "@/lib/api";
-import { day } from "@/lib/dates";
 import { drawSecret, type Invitation } from "@/lib/invitation";
 import { cookieHelp } from "@/lib/session-cookie";
 import { useWhileShown } from "@/lib/while-shown";
@@ -25,11 +24,6 @@ type ResetProps = {
   /** The account on this device may have changed. With a message if a session was issued. */
   changed: (message?: string) => void;
 };
-const choices = (
-  <div className="flex flex-col items-start border-t border-hair pt-3 text-text-2">
-    <Leave />
-  </div>
-);
 const askAgain = (
   <Button className="max-sm:h-11" onClick={() => holdReset(undefined)}>
     Ask for a new link
@@ -48,7 +42,6 @@ export function ResetPage(props: ResetProps) {
         alert
         title="This link is incomplete"
         text="Open the whole link again, or ask for a new one."
-        choices={choices}
       >
         {askAgain}
       </Page>
@@ -59,8 +52,7 @@ export function ResetPage(props: ResetProps) {
         key="elsewhere"
         alert
         title="This link is for another Snowblocks"
-        text="Nothing was sent. Open the link itself in your browser, or ask for a new one here."
-        choices={choices}
+        text="Nothing was sent. Open the link itself in your browser, or ask for a new one."
       >
         {askAgain}
       </Page>
@@ -74,15 +66,14 @@ function Ask() {
     <Page
       key="ask"
       title="Forgot your password?"
-      text="Ask the instance administrator for a link to set a new one."
-      choices={choices}
-    >
-      <p className="surface-card rounded-xl p-4 text-pretty text-text-2">
-        If you are the administrator, run{" "}
-        <code className="font-mono text-xs">just recover-admin</code> on the computer that runs
-        Snowblocks.
-      </p>
-    </Page>
+      text={
+        <>
+          Ask your administrator for a link to set a new one. If that’s you, run{" "}
+          <code className="font-mono text-xs">just recover-admin</code> on the computer that runs
+          Snowblocks.
+        </>
+      }
+    />
   );
 }
 
@@ -95,19 +86,17 @@ function Done({ client, instanceId, person, changed }: ResetProps) {
       title="Your new password is set"
       text={
         person
-          ? `Every browser and app that used the old one is signed out. You’re still signed in here as ${person}, which is another account.`
-          : "Every browser and app that used the old one is signed out. Sign in with the new one."
+          ? `You’re logged out everywhere else. This browser is still signed in as ${person}, which is another account.`
+          : "You’re logged out everywhere, so sign in with the new one."
       }
-      choices={choices}
     >
       {!person && (
         <SignIn
-          start
           client={client}
           instanceId={instanceId}
           changed={(issued) => {
             void navigate({ to: "/", replace: true });
-            changed(issued ? `The browser didn’t keep your session. ${cookieHelp}` : undefined);
+            changed(issued ? `The browser didn’t keep you signed in. ${cookieHelp}` : undefined);
           }}
         />
       )}
@@ -176,7 +165,7 @@ function SetPassword({
   const { data } = preview;
   if (preview.isPending)
     return (
-      <Page key="checking" title="Set a new password" choices={choices}>
+      <Page key="checking" title="Set a new password">
         <p role="status" className="text-text-2">
           Checking the link…
         </p>
@@ -189,12 +178,7 @@ function SetPassword({
         key="unchecked"
         alert
         title={limited ? "Too many attempts" : "Could not check the link"}
-        text={
-          limited
-            ? "Wait a minute, then select Retry."
-            : "Check your connection, then select Retry."
-        }
-        choices={choices}
+        text={limited ? "Wait a minute and try again." : "Check your connection and try again."}
       >
         <Button
           className="max-sm:h-11"
@@ -208,22 +192,20 @@ function SetPassword({
     );
   if ("refused" in data)
     return (
-      <Page key={data.refused} alert {...refusals[data.refused]!} choices={choices}>
+      <Page key={data.refused} alert {...refusals[data.refused]!}>
         {askAgain}
       </Page>
     );
-  const { username, expires_at } = data;
+  const { username } = data;
   return (
     <Page
       key="open"
       title="Set a new password"
       text={
         <>
-          For <strong className="text-foreground">{username}</strong>. Works until {day(expires_at)}
-          .
+          For <strong className="text-foreground">{username}</strong>
         </>
       }
-      choices={choices}
     >
       <form
         method="post"
@@ -244,14 +226,13 @@ function SetPassword({
           error={failure === "invalid_password" && passwordHelp}
         />
         <p className="text-pretty text-text-2">
-          Every browser and app signed in as {username} is signed out. Changes that aren’t saved
-          there yet are lost.
+          This logs you out everywhere, and changes that aren’t saved yet are lost.
         </p>
         {person === username && <Losing cache={cache} />}
         {failure && failure !== "invalid_password" && (
           <p role="alert" className="text-pretty text-destructive">
             {heldUp[failure] ??
-              "Could not confirm the new password. Try again. You can’t do it twice."}
+              "Could not confirm the new password. Try again. It isn’t set twice."}
           </p>
         )}
         <Button type="submit" className="max-sm:h-11" disabled={pending} focusableWhenDisabled>

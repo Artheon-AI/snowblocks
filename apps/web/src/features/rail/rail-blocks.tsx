@@ -38,22 +38,26 @@ import {
 } from "./arrange";
 import { tileIn, useRailDrag } from "./rail-drag";
 
+// Every measure is a variable, see RAIL in globals.css.
 export const tile =
-  "press grid size-10 shrink-0 place-items-center rounded-panel text-icon hover:bg-(--wash-on) hover:text-foreground max-sm:size-11 [&_svg]:size-[1.125rem]";
+  "press grid size-(--rail-tile) shrink-0 place-items-center rounded-(--rail-r) text-icon hover:bg-(--wash-on) hover:text-foreground [&_svg]:size-[1.125rem]";
 /** A page of its own among the tiles, when it is the one open now. */
 export const currentTile =
-  "relative aria-[current=page]:bg-(--wash-press) aria-[current=page]:text-foreground aria-[current=page]:before:absolute aria-[current=page]:before:-left-[13px] aria-[current=page]:before:h-5 aria-[current=page]:before:w-[3px] aria-[current=page]:before:rounded-full aria-[current=page]:before:bg-foreground";
+  "relative aria-[current=page]:bg-(--wash-press) aria-[current=page]:text-foreground aria-[current=page]:before:absolute aria-[current=page]:before:left-(--rail-bar-x) aria-[current=page]:before:h-(--rail-bar) aria-[current=page]:before:w-[3px] aria-[current=page]:before:rounded-full aria-[current=page]:before:bg-foreground";
 /** A tile with the whole width of the rail to press, and a pill for the place open now. */
 const row =
-  "press group relative grid w-full shrink-0 place-items-center outline-none select-none before:absolute before:left-[3px] before:w-[3px] before:rounded-full before:bg-foreground aria-[current]:before:h-5";
+  "press group relative grid w-full shrink-0 place-items-center outline-none select-none before:absolute before:left-[3px] before:w-[3px] before:rounded-full before:bg-foreground aria-[current=page]:before:h-(--rail-bar-block) aria-[current=true]:before:h-(--rail-bar)";
 const mark =
-  "rail-mark size-10 rounded-panel group-focus-visible:outline-2 group-focus-visible:outline-offset-2 max-sm:size-11";
-const glyphSize = "[&_svg]:size-[1.125rem]";
+  "rail-mark size-(--rail-tile) rounded-(--rail-r) group-focus-visible:outline-2 group-focus-visible:outline-offset-(--rail-focus)";
+const glyphSize = "[&_svg]:size-(--rail-glyph)";
+/** On the corner of a tile, a little outside it. */
+const badge =
+  "absolute right-[calc((var(--rail-w)-var(--rail-tile))/2-var(--rail-badge-out))] grid size-(--rail-badge) place-items-center rounded-full bg-frame [&_svg]:size-(--rail-badge-glyph)";
 
 function ProgressBadge({ progress, id }: { progress: Shown["progress"]; id: string }) {
   if (!progress) return null;
   return (
-    <span className="absolute right-3 -bottom-1 grid size-4 place-items-center rounded-full bg-frame text-foreground max-sm:right-2.5 [&_svg]:size-3">
+    <span className={cn(badge, "bottom-[calc(-1*var(--rail-badge-out))] text-foreground")}>
       {progress === "saving" ? <Ellipsis /> : <TriangleAlert />}
       <span id={id} hidden>
         {progressNames[progress]}
@@ -66,6 +70,7 @@ function ProgressBadge({ progress, id }: { progress: Shown["progress"]; id: stri
 export function RailBlocks({
   nav,
   pick,
+  oneTab,
   list,
   arrange,
   add,
@@ -73,6 +78,8 @@ export function RailBlocks({
 }: {
   nav: Navigation;
   pick: Navigation["go"];
+  /** Nothing in it opens a new tab. */
+  oneTab: boolean;
   list: WorkspaceBlocks;
   arrange: Arrange;
   add: (() => void) | undefined;
@@ -165,10 +172,10 @@ export function RailBlocks({
       >
         <BlockMark
           block={{ ...block, ...(progress && { progress }) }}
-          className={cn("tile-rail text-base", mark, glyphSize)}
+          className={cn("tile-rail text-(length:--rail-letter) leading-[1.45]", mark, glyphSize)}
         />
-        <span className="absolute -top-1 right-3 grid size-4 place-items-center rounded-full bg-frame text-icon max-sm:right-2.5">
-          <OpensOutside className="size-3" />
+        <span className={cn(badge, "top-[calc(-1*var(--rail-badge-out))] text-icon")}>
+          <OpensOutside />
         </span>
         <ProgressBadge progress={progress} id={progressId + id} />
       </button>
@@ -188,14 +195,17 @@ export function RailBlocks({
         data-flip={open ? `tray:${id}` : undefined}
         role={open ? "group" : undefined}
         aria-label={open ? name : undefined}
-        className={cn("relative flex w-full shrink-0 flex-col items-center gap-2", open && "py-1")}
+        className={cn(
+          "relative flex w-full shrink-0 flex-col items-center gap-(--rail-gap)",
+          open && "py-1",
+        )}
       >
         {open && (
           <span
             aria-hidden
             data-c={paint}
             data-receiving={dragged?.tray === id ? "" : undefined}
-            className="rail-tray absolute inset-y-0 left-1/2 w-12 -translate-x-1/2 rounded-[calc(var(--r-tile)+4px)] max-sm:w-13"
+            className="rail-tray absolute inset-y-0 left-1/2 w-[calc(var(--rail-tile)+8px)] -translate-x-1/2 rounded-[calc(var(--rail-r)+4px)]"
           />
         )}
         <button
@@ -219,7 +229,10 @@ export function RailBlocks({
           ) : (
             <span
               data-c={paint}
-              className={cn("rail-folder grid grid-cols-2 grid-rows-2 gap-[3px] p-[6px]", mark)}
+              className={cn(
+                "rail-folder grid grid-cols-2 grid-rows-2 gap-(--rail-mini-gap) p-(--rail-mini-p)",
+                mark,
+              )}
             >
               {inside.slice(0, 4).map((one) => {
                 const { name, paint, glyph } = byId.get(one)!;
@@ -227,7 +240,7 @@ export function RailBlocks({
                   <BlockMark
                     key={one}
                     block={{ name, paint, glyph: glyph ?? null }}
-                    className="size-full text-[8px] [&_svg]:size-2.5"
+                    className="size-full text-(length:--rail-mini-letter) [&_svg]:size-[1.25em]"
                   />
                 );
               })}
@@ -262,10 +275,12 @@ export function RailBlocks({
             <ArrowRight />
             Open
           </MenuItem>
-          <MenuItem onClick={() => pick(blockPlace(id), true)}>
-            <Plus />
-            Open in a new tab
-          </MenuItem>
+          {!oneTab && (
+            <MenuItem onClick={() => pick(blockPlace(id), true)}>
+              <Plus />
+              Open in a new tab
+            </MenuItem>
+          )}
         </ContextMenu.Group>
         <MenuRule />
         <MoveSubmenu id={id} arrange={here} />
@@ -292,7 +307,7 @@ export function RailBlocks({
             <span
               key={index}
               aria-hidden
-              className="skeleton size-10 shrink-0 rounded-panel max-sm:size-11"
+              className="skeleton size-(--rail-tile) shrink-0 rounded-(--rail-r)"
             />
           ))}
         </>
@@ -306,7 +321,7 @@ export function RailBlocks({
           }}
         >
           <ContextMenu.Trigger
-            className="flex w-full shrink-0 flex-col items-center gap-2"
+            className="flex w-full shrink-0 flex-col items-center gap-(--rail-gap)"
             onPointerDownCapture={note}
             onContextMenuCapture={(event: MouseEvent) => {
               if (!held.current) note(event);

@@ -1,49 +1,62 @@
 import { Link } from "@tanstack/react-router";
+import { ArrowLeft } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { continueHere } from "@/lib/focus";
 import { StatusPanel } from "./status-panel";
 
+/** One question or one message, and the way back above it. */
 export function Page({
   title,
   text,
   alert = false,
+  back = true,
   children,
-  choices,
+  footer,
 }: {
   title: ReactNode;
   text?: ReactNode;
   alert?: boolean;
+  /** Whether there is somewhere to go back to. */
+  back?: boolean;
   children?: ReactNode;
-  choices: ReactNode;
+  footer?: ReactNode;
 }) {
   return (
     <StatusPanel
       header={
-        <header role={alert ? "alert" : undefined} className="flex flex-col gap-1">
-          <h1
-            id="status-title"
-            ref={continueHere}
-            tabIndex={-1}
-            className="type-title text-xl text-balance wrap-anywhere outline-none"
-          >
-            {title}
-          </h1>
-          {text && <p className="text-pretty wrap-anywhere text-text-2">{text}</p>}
-        </header>
+        <>
+          {back && <Leave />}
+          <header role={alert ? "alert" : undefined} className="flex flex-col gap-1">
+            <h1
+              id="status-title"
+              ref={continueHere}
+              tabIndex={-1}
+              className="type-title text-xl text-balance wrap-anywhere outline-none"
+            >
+              {title}
+            </h1>
+            {text && <p className="text-pretty wrap-anywhere text-text-2">{text}</p>}
+          </header>
+        </>
       }
     >
       {children}
-      {choices}
+      {footer}
     </StatusPanel>
   );
 }
-export const choice = "inline-flex min-h-11 items-center text-left underline sm:min-h-8";
+export const choice =
+  "inline-flex min-h-11 cursor-pointer items-center text-left underline underline-offset-3 hover:text-foreground aria-disabled:cursor-wait aria-disabled:opacity-45 sm:min-h-8";
 
-/** Give up this link and go where this instance would have started. */
+/** Leave this page, with whatever link it is about, and go where this instance would have started. */
 export function Leave() {
   return (
-    <Link to="/" className={`${choice} self-start`}>
+    <Link
+      to="/"
+      className="-mb-2 inline-flex min-h-11 items-center gap-1.5 self-start text-text-2 hover:text-foreground sm:min-h-8"
+    >
+      <ArrowLeft aria-hidden className="size-3.5" />
       Back to Snowblocks
     </Link>
   );

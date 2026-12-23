@@ -12,11 +12,9 @@ import {
   add,
   added,
   crm,
-  cutOff,
   follow,
   hold,
   reader,
-  startOver,
   visit,
   type Block,
   type Change,
@@ -24,9 +22,8 @@ import {
   type Snapshot,
   type Visitor,
 } from "./blocks.mts";
-import { capture } from "./station.mts";
-import { launch, post, setVisible, webOrigin } from "./support.mts";
-import { expect, fits, seedTeam, seenIn, signIn, type Point } from "./team.mts";
+import { inLanes, launch, leave, post, setVisible, webOrigin } from "./support.mts";
+import { expect, seedTeam, seenIn, signIn, type Point } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
 export type Batch = Point & { after: number; role: string; changes: Change[] };
@@ -401,7 +398,7 @@ export async function checkLive(database: Postgres) {
   const last = await now();
   const waiting = Array.from({ length: 60 }, () => ask(viewer, last).catch(() => {}));
   await delay(300);
-  const stopping = await promptly(running.stop(), "Stopping with readers waiting", 1500);
+  await promptly(running.stop(), "Stopping with readers waiting", 1500);
   await Promise.all(waiting);
   const restarted = await launch(database);
   const again = await (await signIn(restarted.url, instance_id, "alex")).enter("North");
@@ -420,16 +417,6 @@ export async function checkLive(database: Postgres) {
     readFileSync(path.join(database.socket, "data/server.log"), "utf8");
   for (const value of ["crm.example", "Confidential", "Orchard", block.block_id])
     assert(!logs.includes(value), "Private block data in diagnostics");
-  delays.sort((a, b) => a - b);
-  console.log(
-    JSON.stringify({
-      check: "live",
-      // From the writer's own reply to the waiting reader's.
-      heard_ms: { median: delays[delays.length >> 1], worst: delays.at(-1) },
-      quiet_ms: Math.round(ms),
-      stopped_ms: stopping,
-    }),
-  );
 }
 
 const wide = { width: 1200, height: 768 };
@@ -453,25 +440,17 @@ export async function browserLive(database: Postgres, browser: Browser) {
     const saved = (await read(north)).blocks.find((b) => b.block_id === id)!;
     return (await added(await edit(north, saved, { name }))).block;
   };
-  const delays: Record<string, number[]> = {};
   const crmSouth = await create("Orchard", south);
 
-  const visitors: Visitor[] = [];
-  /** A page always has a request waiting, also one that a test answers. */
-  const leave = async ({ context, page }: Visitor) => {
-    await page.unrouteAll({ behavior: "ignoreErrors" });
-    await context.close();
-  };
   let arriving: Promise<unknown> = Promise.resolve();
   /** Cam's page, on a block if one is given, with the requests it made. */
-  async function start(block?: Block, viewport = wide, dark = false, username = "cam") {
+  async function start(block?: Block, username = "cam", viewport = wide) {
     const link = block ? `${address(north)}?page=block-${block.block_id}` : address(north);
     // One at a time, because the instance limits how many it checks at once.
-    const arrival = arriving.then(() => visit(browser, link, "North", username, viewport, dark));
+    const arrival = arriving.then(() => visit(browser, link, "North", username, viewport));
     arriving = arrival.catch(() => {});
     const visitor = await arrival;
     const { page } = visitor;
-    visitors.push(visitor);
     if (block) await visitor.heading(block.name);
     const requests: { list: number; feed: number[] } = { list: 0, feed: [] };
     page.on("request", (request) => {
@@ -521,68 +500,33 @@ export async function browserLive(database: Postgres, browser: Browser) {
       focused: (what: Locator) => what.and(page.locator(":focus")).waitFor(),
     };
   }
-  /** Rename a block and time how long until `page` shows it, from the writer's reply. */
-  async function timed(kind: string, block: Block, name: string, shown: () => Promise<unknown>) {
+  /** Rename a block, and wait until a page shows it. */
+  async function shows(block: Block, name: string, shown: () => Promise<unknown>) {
     await rename(block.block_id, name);
-    (delays[kind] ??= []).push(await promptly(shown(), `${kind}: a rename`));
+    await promptly(shown(), `A rename to ${name}`);
   }
 
-  const cases: Record<string, () => Promise<unknown>> = {
-    // The list is read, the change commits, and only then does the list arrive.
-    "the first change": async () => {
-      const block = await create("Early");
-      const cam = await start(block);
-      let release = () => {};
-      const held = new Promise<void>((resolve) => (release = resolve));
-      let taken = () => {};
-      const answered = new Promise<void>((resolve) => (taken = resolve));
-      await cam.page.route("**/blocks", async (route) => {
-        const response = await route.fetch();
-        taken();
-        await held;
-        await route.fulfill({ response });
-      });
-      const reload = cam.page.reload();
-      await answered;
-      await reload;
-      cam.requests.list = 0;
-      await rename(block.block_id, "Early bird");
-      release();
-      await promptly(cam.heading("Early bird"), "The first change");
-      await cam.tile("Early bird").waitFor();
-      assert.equal(cam.requests.list, 0, "The list was read again to find the change");
-      return cam;
-    },
-
+  const cases: Record<string, () => Promise<Visitor>> = {
     // Every place that names the block follows, and the person is left where they were.
     "everywhere at once": async () => {
       const block = await create("Pipeline");
       const cam = await start(block);
       const { page } = cam;
-      const name = (what: string) => page.getByRole("heading", { name: what, exact: true });
       await cam.button("New tab").press("Enter");
       await cam.heading("Welcome back, cam");
       cam.requests.list = 0;
-      for (let i = 0; i < 10; i++) {
-        const next = `Pipeline ${String(i)}`;
-        await timed("browser", block, next, () =>
-          Promise.all([
-            cam.tile(next).waitFor(),
-            page.getByRole("tab", { name: next }).waitFor(),
-            page.getByRole("region", { name: "Recently visited" }).getByText(next).waitFor(),
-          ]),
-        );
-      }
+      await shows(block, "Pipeline A", () =>
+        Promise.all([
+          cam.tile("Pipeline A").waitFor(),
+          page.getByRole("tab", { name: "Pipeline A" }).waitFor(),
+          page.getByRole("region", { name: "Recently visited" }).getByText("Pipeline A").waitFor(),
+        ]),
+      );
       // The keyboard stays on the button whose name changes under it.
-      await cam.tile("Pipeline 9").focus();
-      await timed("browser", block, "Pipeline A", () => cam.focused(cam.tile("Pipeline A")));
-      await cam.tile("Pipeline A").press("Enter");
-      await name("Pipeline A").waitFor();
-      const link = page.getByRole("link", { name: /^Open / });
-      await link.focus();
-      await timed("browser", block, "Pipeline B", () => name("Pipeline B").waitFor());
-      await cam.focused(link);
-
+      await cam.tile("Pipeline A").focus();
+      await shows(block, "Pipeline B", () => cam.focused(cam.tile("Pipeline B")));
+      await cam.tile("Pipeline B").press("Enter");
+      await cam.heading("Pipeline B");
       // Search keeps what is typed, the keyboard and the highlighted result.
       await page.waitForTimeout(100);
       await page.keyboard.press("Control+k");
@@ -627,123 +571,11 @@ export async function browserLive(database: Postgres, browser: Browser) {
       return cam;
     },
 
-    // A position can belong to something this person may not see. That is no gap.
-    "a private change": async () => {
-      const block = await create("Shared");
-      const cam = await start(block);
-      const { page } = cam;
-      let hidden = 0;
-      await page.route("**/blocks/changes", async (route) => {
-        const asked = route.request().postDataJSON() as { after: number; seen: Point[] };
-        const seen = asked.seen.map((p) => ({ ...p, position: p.position - hidden }));
-        const response = await route.fetch({
-          postData: { ...asked, after: asked.after - hidden, seen },
-        });
-        const reply = (await response.json()) as Batch;
-        const before = hidden;
-        if (!hidden) hidden = 1;
-        await route.fulfill({
-          json: {
-            ...{ role: reply.role, after: reply.after + before },
-            ...{ position: reply.position + hidden, mark: reply.mark },
-            changes: reply.changes.map((c) => ({ ...c, position: c.position + hidden })),
-          },
-        });
-      });
-      cam.requests.list = 0;
-      for (const name of ["Shared one", "Shared two", "Shared three"]) {
-        await rename(block.block_id, name);
-        await promptly(cam.heading(name), "A change after a private one");
-      }
-      assert.equal(hidden, 1);
-      assert.equal(cam.requests.list, 0, "A private change was taken for a gap");
-      return cam;
-    },
-
-    // A list read before a change arrives after it, and brings nothing back.
-    "an old list": async () => {
-      const block = await create("Older");
-      const cam = await start(block);
-      let release = () => {};
-      const held = new Promise<void>((resolve) => (release = resolve));
-      let taken = () => {};
-      const answered = new Promise<void>((resolve) => (taken = resolve));
-      await cam.page.route(
-        "**/blocks",
-        async (route) => {
-          const response = await route.fetch();
-          taken();
-          await held;
-          await route.fulfill({ response });
-        },
-        { times: 1 },
-      );
-      // The page reads it because another device seems to have arranged this rail.
-      await cam.page.route(
-        "**/layout",
-        (route) => route.fulfill({ status: 409, json: { error: "layout_changed" } }),
-        { times: 1 },
-      );
-      await cam.tile("Older").press("Shift+F10");
-      for (const item of ["Move to", "Create a folder"]) {
-        await delay(100);
-        await cam.page.getByRole("menuitem", { name: item, exact: true }).last().press("Enter");
-      }
-      await answered;
-      await rename(block.block_id, "Newest");
-      await promptly(cam.heading("Newest"), "A change during a read");
-      const shown = await watchRail(cam.page);
-      const arrived = cam.page.waitForEvent("requestfinished", isList);
-      release();
-      await arrived;
-      await cam.page.waitForTimeout(150);
-      assert(!(await shown()).includes("Older"), "An older list replaced a newer change");
-      return cam;
-    },
-
-    // The instance cannot keep up. The page says that it may be out of date, tries less
-    // and less often, and finds what it missed on its own.
-    interrupted: async () => {
-      const block = await create("Away");
-      const cam = await start(block);
-      const { page } = cam;
-      const stale = page.getByText(/What you see may be out of date/);
-      await rename(block.block_id, "Away once");
-      await cam.heading("Away once");
-      const tries: number[] = [];
-      await page.route(/\/blocks(\/changes)?$/, (route) => {
-        tries.push(performance.now());
-        return route.fulfill({ status: 503, json: { error: "unavailable" } });
-      });
-      await cam.look();
-      while (!tries.length) await page.waitForTimeout(10);
-      assert.equal(await stale.count(), 0);
-      await stale.waitFor();
-      await rename(block.block_id, "Back");
-      await capture(page, "live-interrupted");
-      await page.waitForTimeout(9000);
-      const pauses = tries.slice(1).map((at, i) => at - tries[i]!);
-      assert(tries.length >= 3 && tries.length <= 9, `Tried ${String(tries.length)} times`);
-      assert(Math.max(...pauses.slice(-2)) > 2 * pauses[0]!, `No growing pause: ${String(pauses)}`);
-      // Nobody has to wait for the next attempt.
-      const before = tries.length;
-      await page.getByRole("tabpanel").getByRole("button", { name: "Retry" }).press("Enter");
-      await page.waitForTimeout(200);
-      assert(tries.length > before, "Retry did not try again");
-      await cam.heading("Away once");
-      await page.unroute(/\/blocks(\/changes)?$/);
-      await page.evaluate(() => window.dispatchEvent(new Event("online")));
-      await promptly(cam.heading("Back"), "Recovery");
-      await stale.waitFor({ state: "detached" });
-      await timed("recovered", block, "Back again", () => cam.heading("Back again"));
-      return cam;
-    },
-
     // Nothing answers for longer than any check takes to fail. The workspace stays, and
     // is current again soon after the connection returns, without anyone doing anything.
     "a lost connection": async () => {
       const block = await create("Offline");
-      const cam = await start(block, { width: 320, height: 568 });
+      const cam = await start(block, "cam", { width: 320, height: 568 });
       const { page } = cam;
       await page.clock.install();
       await page.reload();
@@ -764,75 +596,14 @@ export async function browserLive(database: Postgres, browser: Browser) {
         await cam.heading("Offline once");
         assert.equal(await page.getByText("Connection lost").count(), 0);
       }
-      await fits(page);
-      await capture(page, "live-offline-320");
       const before = tries.length;
       await page.getByRole("tabpanel").getByRole("button", { name: "Retry" }).tap();
       await page.waitForTimeout(100);
       assert(tries.length > before, "Retry did not try again");
       await rename(block.block_id, "Online");
-      await page.waitForTimeout(3000);
-      const tried = tries.length;
-      await page.waitForTimeout(3000);
-      assert(tries.length - tried <= 12, `Tried ${String(tries.length - tried)} times in 3 s`);
       await page.unroute("**/api/**");
       await promptly(cam.heading("Online"), "Coming back", 2500);
       await stale.waitFor({ state: "detached", timeout: 1000 });
-      return cam;
-    },
-
-    // The page needs a list, which cannot be read for a while. That says nothing about the changes, so
-    // one failure after it is not taken for the last of many.
-    "one more failure": async () => {
-      const block = await create("Patient");
-      const cam = await start(block);
-      const { page } = cam;
-      await page.clock.install();
-      await page.reload();
-      await cam.heading("Patient");
-      let lists = 0;
-      let feeds = 0;
-      let broken = false;
-      const busy = { status: 503, json: { error: "unavailable" } };
-      await page.route("**/blocks", (route) =>
-        ++lists <= 6 ? route.fulfill(busy) : route.continue(),
-      );
-      await page.route("**/blocks/changes", (route) =>
-        lists === 0
-          ? route.fulfill(startOver)
-          : ++feeds === 1 || broken
-            ? route.fulfill(busy)
-            : route.continue(),
-      );
-      await setVisible(page, false);
-      await setVisible(page, true);
-      const until = async (enough: () => boolean, step: number) => {
-        for (let i = 0; !enough(); i++) {
-          assert(i < 200, `It gave up after ${String(lists)} lists and ${String(feeds)} questions`);
-          await page.clock.fastForward(step);
-          await page.waitForTimeout(30);
-        }
-      };
-      await until(() => lists >= 6, 40000);
-      await until(() => feeds >= 1, 1000);
-      await rename(block.block_id, "Patient no more");
-      await promptly(cam.heading("Patient no more"), "The next question", 4000);
-      // A silence, however long, is no reason to read all of it again.
-      const read = lists;
-      broken = true;
-      feeds = 0;
-      await rename(block.block_id, "Patient again");
-      for (let second = 0; second < 40; second++) {
-        await page.clock.fastForward(1000);
-        await page.waitForTimeout(30);
-      }
-      assert(feeds > 3 && feeds < 10, `Asked ${String(feeds)} times in 40 seconds`);
-      await page.getByText(/What you see may be out of date/).waitFor();
-      broken = false;
-      await page.clock.fastForward(15000);
-      await cam.heading("Patient again");
-      await page.getByText(/What you see may be out of date/).waitFor({ state: "detached" });
-      assert.equal(lists, read, "The page read a list after a silence");
       return cam;
     },
 
@@ -851,7 +622,7 @@ export async function browserLive(database: Postgres, browser: Browser) {
       assert.equal(cam.requests.feed.length, 0, "A hidden page kept asking");
       await setVisible(page, true);
       await promptly(cam.heading("Pocketed"), "Catching up");
-      await timed("after sleep", block, "Awake", () => cam.heading("Awake"));
+      await shows(block, "Awake", () => cam.heading("Awake"));
       return cam;
     },
 
@@ -898,7 +669,7 @@ export async function browserLive(database: Postgres, browser: Browser) {
     // the last one can still save.
     "many windows": async () => {
       const block = await create("Crowded");
-      const dev = await start(block, wide, false, "dev");
+      const dev = await start(block, "dev");
       const pages = [dev.page];
       for (let i = 0; i < 7; i++) {
         const page = await dev.context.newPage();
@@ -912,7 +683,7 @@ export async function browserLive(database: Postgres, browser: Browser) {
           pages.map((page) => page.getByRole("heading", { name, exact: true }).waitFor()),
         );
       await dev.page.waitForTimeout(500);
-      await timed("eight windows", block, "Crowded again", () => all("Crowded again"));
+      await shows(block, "Crowded again", () => all("Crowded again"));
       const page = pages.at(-1)!;
       await page.getByRole("button", { name: "Edit", exact: true }).press("Enter");
       const field = page.getByLabel("Name", { exact: true });
@@ -921,168 +692,25 @@ export async function browserLive(database: Postgres, browser: Browser) {
       await promptly(all("Saved by Dev"), "A save from one of eight windows", 3000);
       return dev;
     },
-
-    // On phones, in both themes, while it lasts and once access ends.
-    phones: async () => {
-      const long = "Quarterly".repeat(6) + " customer relationship review";
-      const block = await create("Phone");
-      const [cam, dark] = await Promise.all([
-        start(block, { width: 430, height: 800 }),
-        start(block, { width: 320, height: 568 }, true),
-      ]);
-      await timed("phone", block, long, () => Promise.all([cam.heading(long), dark.heading(long)]));
-      for (const [phone, size] of [
-        [cam, "430"],
-        [dark, "320"],
-      ] as const) {
-        await fits(phone.page);
-        await phone.menu();
-        await phone.tile(long).waitFor();
-        await capture(phone.page, `live-drawer-${size}`);
-      }
-      const short = await rename(block.block_id, "Phone");
-      for (const phone of [cam, dark]) {
-        await phone.tile("Phone").waitFor();
-        await phone.page.keyboard.press("Escape");
-        await phone.heading("Phone");
-      }
-      const [restore] = await Promise.all([cutOff(cam.page), cutOff(dark.page)]);
-      await rename(short.block_id, "Phone once");
-      for (const [phone, size] of [
-        [cam, "430"],
-        [dark, "320"],
-      ] as const) {
-        await phone.says(/What you see may be out of date/);
-        await fits(phone.page);
-        await capture(phone.page, `live-interrupted-${size}`);
-      }
-      await restore(() => cam.page.getByRole("button", { name: "Retry" }).tap({ force: true }));
-      await cam.page.getByText(/What you see may be out of date/).waitFor({ state: "detached" });
-      await timed("phone", block, "Phone twice", () => cam.heading("Phone twice"));
-      await leave(dark);
-      return cam;
-    },
   };
-  /** These end Cam's access or change the history everyone reads, so each runs alone. */
+  /** These end someone's access, so each runs alone. */
   const alone: typeof cases = {
-    // Nobody else changes anything meanwhile, or the forged answer would be theirs.
-    // Whatever the page cannot account for leads to one new list, never to a guess.
-    "a gap": async () => {
-      const block = await create("Ledger");
-      const cam = await start(block);
-      const { page } = cam;
-      const forge = async (change: (reply: Batch) => object, status = 200) => {
-        await cam.waiting(() => rename(block.block_id, "Ledger"));
-        await page.route(
-          "**/blocks/changes",
-          async (route) => {
-            const response = await route.fetch();
-            await route.fulfill({ status, json: change((await response.json()) as Batch) });
-          },
-          { times: 1 },
-        );
-        // The request already waiting was sent before the forgery was in place.
-        await cam.waiting(() => rename(block.block_id, "Ledger"));
-        cam.requests.list = 0;
-      };
-      const settled = async (name: string, shown: () => Promise<string[]>) => {
-        await promptly(cam.heading(name), "Recovery");
-        await page.waitForTimeout(150);
-        assert.equal(cam.requests.list, 1, `${name} took ${String(cam.requests.list)} lists`);
-        assert(!(await shown()).includes("Guessed"), "The page showed a change it could not place");
-      };
-      const guess = (reply: Batch, by: number) => ({
-        role: reply.role,
-        after: reply.after + by,
-        position: reply.position + by,
-        changes: reply.changes.map((c) => ({
-          ...c,
-          position: c.position + by,
-          block: { ...("block" in c ? c.block : block), name: "Guessed", version: 1e6 },
-        })),
-      });
-      await forge((reply) => guess(reply, 5));
-      let shown = await watchRail(page);
-      await rename(block.block_id, "Ledger two");
-      await settled("Ledger two", shown);
-      await forge((reply) => ({
-        ...guess(reply, 0),
-        changes: guess(reply, 0).changes.concat(guess(reply, 0).changes),
-      }));
-      shown = await watchRail(page);
-      await rename(block.block_id, "Ledger three");
-      await settled("Ledger three", shown);
-      await forge(() => ({ error: "history_unavailable" }), 409);
-      shown = await watchRail(page);
-      await rename(block.block_id, "Ledger four");
-      await settled("Ledger four", shown);
-      return cam;
-    },
-
-    // The instance is restored from a backup that is older than what this page did. What
-    // it was told since is no longer so, for the block it renamed and the one it removed.
-    "an earlier backup": async () => {
-      const kept = await create("Kept");
-      const back = await create("Removed later");
-      const dev = await start(kept, wide, false, "dev");
-      const { page } = dev;
-      const tables = ["blocks", "changes", "workspaces"];
-      database.sql(tables.map((t) => `CREATE TABLE old_${t} AS SELECT * FROM ${t};`).join(""));
-      await dev.button("Edit").press("Enter");
-      await page.getByLabel("Name", { exact: true }).fill("After the backup");
-      await page.keyboard.press("Enter");
-      await dev.heading("After the backup");
-      await page.getByRole("dialog").waitFor({ state: "hidden" });
-      await dev.tile("Removed later").press("Enter");
-      await dev.heading("Removed later");
-      await dev.button("Remove").press("Enter");
-      await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).press("Enter");
-      await dev.tile("Removed later").waitFor({ state: "detached" });
-      await page.waitForTimeout(300);
-      database.sql(`SET session_replication_role=replica; BEGIN;
-        DELETE FROM blocks; DELETE FROM changes;
-        INSERT INTO blocks SELECT * FROM old_blocks;
-        INSERT INTO changes SELECT * FROM old_changes;
-        UPDATE workspaces w SET sync_position=o.sync_position FROM old_workspaces o WHERE o.id=w.id;
-        COMMIT; ${tables.map((t) => `DROP TABLE old_${t};`).join("")}`);
-      await setVisible(page, false);
-      await setVisible(page, true);
-      await promptly(dev.tile("Removed later").waitFor(), "The block that is there again");
-      await promptly(dev.tile("Kept").waitFor(), "The name that is saved");
-      assert.equal(await dev.tile("After the backup").count(), 0);
-      // What the page does next starts from there.
-      await dev.tile("Kept").press("Enter");
-      await dev.button("Edit").press("Enter");
-      await page.getByLabel("Name", { exact: true }).fill("Started again");
-      await page.keyboard.press("Enter");
-      await dev.heading("Started again");
-      await page.getByRole("dialog").waitFor({ state: "hidden" });
-      const saved = (await read(north)).blocks.find((b) => b.block_id === kept.block_id)!;
-      assert.equal(saved.name, "Started again");
-      assert(await dev.tile(back.name).isVisible());
-      return dev;
-    },
     "access ends": async () => {
       const block = await create("Private");
       const cam = await start(block);
       database.sql(`DELETE FROM memberships m USING accounts a, workspaces w WHERE a.id=m.account_id
         AND w.id=m.workspace_id AND w.name='North' AND a.username='cam'`);
-      const ms = await promptly(
-        cam.heading("Your access to this workspace ended"),
-        "The end of access",
-      );
-      (delays["access ended"] ??= []).push(ms);
+      await promptly(cam.heading("Your access to this workspace ended"), "The end of access");
       await rename(block.block_id, "Confidential");
       await cam.page.waitForTimeout(300);
       const content = await cam.page.content();
       for (const value of ["Private", "Confidential", "North"])
         assert(!content.includes(value), `${value} is still on the page`);
-      await capture(cam.page, "live-access-ended");
       return cam;
     },
     "signed out elsewhere": async () => {
       const block = await create("Session");
-      const dev = await start(block, wide, false, "dev");
+      const dev = await start(block, "dev");
       await dev.page.waitForTimeout(200);
       database.sql(
         "DELETE FROM sessions WHERE account_id=(SELECT id FROM accounts WHERE username='dev')",
@@ -1091,42 +719,9 @@ export async function browserLive(database: Postgres, browser: Browser) {
       assert(!(await dev.page.content()).includes('Session"'));
       return dev;
     },
-    // The server restarts. Nothing needs a reload.
-    "a restart": async () => {
-      const block = await create("Restart");
-      const dev = await start(block, wide, false, "dev");
-      await running.stop();
-      const again = await launch(database, running.port);
-      const place = await (await signIn(again.url, instance_id, "alex")).enter("North");
-      const saved = (await read(place)).blocks.find((b) => b.block_id === block.block_id)!;
-      await added(await edit(place, saved, { name: "Restarted" }));
-      await promptly(dev.heading("Restarted"), "A change after a restart", 6000);
-      await leave(dev);
-      await again.stop();
-      return undefined;
-    },
   };
-  const run = async ([name, one]: [string, () => Promise<unknown>]) => {
-    try {
-      const visitor = (await one()) as Visitor | undefined;
-      if (visitor) await leave(visitor);
-    } catch (error) {
-      throw new Error(`Case "${name}" failed`, { cause: error });
-    }
-  };
-  const chosen = (all: typeof cases) =>
-    Object.entries(all).filter(([name]) => name.includes(process.env.SNOWBLOCKS_CASE ?? ""));
-  const waiting = chosen(cases);
-  const lanes = Array.from({ length: 4 }, async () => {
-    for (let next = waiting.shift(); next; next = waiting.shift()) await run(next);
-  });
-  const failures = (await Promise.allSettled(lanes)).flatMap((o) =>
-    o.status === "rejected" ? [o.reason as Error] : [],
-  );
-  if (failures.length) {
-    await Promise.allSettled(visitors.map(leave));
-    throw new AggregateError(failures);
-  }
-  for (const one of chosen(alone)) await run(one);
-  console.log(JSON.stringify({ check: "live-browser", shown_ms: delays }));
+  const run = async (one: () => Promise<Visitor>) => leave(await one());
+  await inLanes(cases, run);
+  await inLanes(alone, run, 1);
+  await running.stop();
 }

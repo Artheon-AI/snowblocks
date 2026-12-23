@@ -124,13 +124,14 @@ pub(crate) async fn create(
         .await?;
     }
     // The same request may have made it before. Say so only if it asks for the same, and only
-    // while the person is still a member.
+    // while the person is still a member. Someone may have renamed it since.
     let workspace = sqlx::query_as!(
         Workspace,
         r#"SELECT w.id::text AS "id!", m.id::text AS "membership_id!", w.name,
             m.role AS "role: Role"
         FROM workspaces w JOIN memberships m ON m.workspace_id = w.id
-        WHERE w.creation_id = $2 AND w.created_by = $1 AND w.name = $3 AND w.first_setup = $4
+        WHERE w.creation_id = $2 AND w.created_by = $1 AND w.first_setup = $4
+            AND (w.name = $3 OR w.named_at > 0)
             AND m.account_id = $1"#,
         account,
         creation_id,

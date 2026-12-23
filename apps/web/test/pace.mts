@@ -118,7 +118,6 @@ export async function checkPace(database: Postgres, browser: Browser) {
     }
     const page = await open();
     const button = page.getByRole("button", { name: "Sign in", exact: true });
-    await button.press("Enter");
     await page.getByLabel("Username").fill(username);
     await page.getByLabel("Password", { exact: true }).fill(workspacePassword);
     await button.press("Enter");

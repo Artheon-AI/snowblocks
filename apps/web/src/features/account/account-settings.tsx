@@ -77,31 +77,31 @@ export function AccountSettings({
   );
   const question = { client, actor, username, signedOut, done, pending, setPending };
   return (
-    <section aria-labelledby="you" className="flex flex-col gap-3">
+    <section aria-labelledby="you" className="flex flex-col gap-(--space-3)">
       <h2 ref={heading} tabIndex={-1} className="type-title w-fit text-lg outline-none" id="you">
         You
       </h2>
-      <div className="surface-card rounded-xl px-4">
+      <div className="surface-card rounded-xl px-(--space-4)">
         <div className="divide-y divide-hair">
           <Row
             title="Email address"
             text={data ? data.email : details.isError ? "Could not load it." : "Loading…"}
-            actions={!desktop && change("email", "Change email address")}
+            actions={data && !desktop && change("email", "Change email address")}
           />
           {desktop ? (
             <InBrowser connection={desktop.connection?.id} />
           ) : (
             <Row
               title="Password"
-              text="Changing it signs you out everywhere else."
+              text="Changing it logs you out everywhere else."
               actions={change("password", "Change password")}
             />
           )}
           {details.isError && (
-            <div className="flex flex-wrap items-center justify-between gap-2 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 py-(--space-3)">
               <p role="alert">
                 {data
-                  ? "Could not check for recent changes. This may be out of date."
+                  ? "Could not check for recent changes. These may be out of date."
                   : "Could not load recent changes."}
               </p>
               <Button
@@ -122,17 +122,22 @@ export function AccountSettings({
         {/* Always there, so that a screen reader announces what appears in it. */}
         <div role="status">
           {notice && (
-            <p className="border-t border-hair py-3 text-pretty wrap-anywhere">{notice}</p>
+            <p className="border-t border-hair py-(--space-3) text-pretty wrap-anywhere">
+              {notice}
+            </p>
           )}
         </div>
       </div>
       <SessionSettings {...{ client, actor, changed, refresh }} />
       {data && data.events.length > 0 && (
-        <section aria-labelledby="changes" className="surface-card rounded-xl px-4 pb-3">
-          <h3 id="changes" className="py-3 font-medium">
+        <section
+          aria-labelledby="changes"
+          className="surface-card rounded-xl px-(--space-4) pb-(--space-3)"
+        >
+          <h3 id="changes" className="py-(--space-3) font-medium">
             Recent changes
           </h3>
-          <ul className="flex flex-col gap-2.5">
+          <ul className="flex flex-col gap-(--space-2-5)">
             {data.events.map(({ what, by, at, times }) => (
               <li key={what + at}>
                 <p className="text-pretty wrap-anywhere">
@@ -143,9 +148,8 @@ export function AccountSettings({
               </li>
             ))}
           </ul>
-          <p className="mt-3 text-pretty text-text-2">
-            If one of these wasn’t you, change your password and ask an administrator of this
-            instance.
+          <p className="mt-(--space-3) text-pretty text-text-2">
+            If one of these wasn’t you, change your password.
           </p>
         </section>
       )}
@@ -164,7 +168,13 @@ export function AccountSettings({
             {asking === "password" ? (
               <ChangePassword {...question} />
             ) : (
-              <ChangeEmail {...question} />
+              data && (
+                <ChangeEmail
+                  {...question}
+                  email={data.email}
+                  look={async () => (await details.refetch()).data?.email}
+                />
+              )
             )}
           </AlertDialogContent>
         )}
@@ -175,7 +185,7 @@ export function AccountSettings({
 
 function Row({ title, text, actions }: { title: string; text: ReactNode; actions?: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-3">
+    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-(--space-3)">
       <div className="min-w-0 flex-1 basis-52">
         <h3 className="font-medium">{title}</h3>
         <div className="text-pretty wrap-anywhere text-text-2">{text}</div>
@@ -194,7 +204,7 @@ function InBrowser({ connection }: { connection: string | undefined }) {
       text={
         <>
           Change it or your email address in your browser, under Settings and You. A new password
-          also signs out this app, and changes that aren’t saved yet are lost.
+          also logs you out here, and changes that aren’t saved yet are lost.
           <LaunchFailure error={failure} />
         </>
       }

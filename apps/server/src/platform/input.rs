@@ -3,6 +3,8 @@ use anyhow::Result;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
+use super::failure::Failure;
+
 pub(crate) fn secret() -> Result<String> {
     let mut bytes = [0; 16];
     getrandom::fill(&mut bytes).map_err(|_| anyhow::anyhow!("Random source unavailable"))?;
@@ -31,6 +33,12 @@ pub(crate) fn id(value: &str) -> Option<Uuid> {
 /// The name of a workspace or a block.
 pub(crate) fn valid_name(value: &str) -> bool {
     (1..=100).contains(&value.trim().chars().count()) && !value.chars().any(char::is_control)
+}
+
+/// The name of a workspace or a block as it will be stored.
+pub(crate) fn stored_name(value: &str) -> Result<String, Failure> {
+    let valid = valid_name(value).then(|| value.trim().to_owned());
+    valid.ok_or(Failure::InvalidName)
 }
 
 /// An identity a client gives one operation, so a retry can be recognised.

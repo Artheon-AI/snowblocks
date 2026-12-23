@@ -1,8 +1,8 @@
 # Snowblocks
 
-Snowblocks is a planned AI workspace for solo founders, small teams and go-to-market (GTM) engineers. Run your business and your GTM operations, or those of your clients, in one place. Combine built-in apps called blocks, connect and automate the tools you already use, or build your own.
+Snowblocks is a workspace for solo founders, small teams and go-to-market (GTM) engineers. Today it puts the apps your team already uses in one place. Each app is a block that everyone in the workspace finds beside the others, in the browser, on a phone or in the desktop app.
 
-The goal is a free, open-source workspace you can run on your computer or self-host on a server.
+It runs on your computer or on a server of your own. Built-in apps, automation and AI are planned, and not here yet.
 
 ## Getting started (macOS and Linux)
 
@@ -62,41 +62,41 @@ just dev
 
 By default, `just dev` serves the browser client at `http://127.0.0.1:5173` and the Rust server at `http://127.0.0.1:3001`, prints both addresses and process IDs, and stops both cleanly on **Ctrl-C**. The supervisor also handles `SIGTERM` and `SIGHUP`.
 
-To test a server-only outage and recovery while the browser stays open, stop only the printed Rust server PID (`kill <server_pid>`). `just dev` keeps Vite running so you can click **Retry** in the browser to confirm the unavailable state, restart the server with `just server` in another terminal, and click **Retry** again to recover.
+To test a server-only outage and recovery while the browser stays open, stop only the printed Rust server PID (`kill <server_pid>`). `just dev` keeps Vite running so you can reload the browser to see that the instance is unavailable, restart the server with `just server` in another terminal, and click **Retry** to recover.
 
 ### Claim a new instance
 
 Open the web client at the address printed by `just dev`. On the server, run `just setup-code` in another terminal in the same checkout. For an independently managed database, use the same `SNOWBLOCKS_DATABASE_SOCKET` as the running server.
 
-Open the printed file path privately. Enter its code in the browser, choose a username and a password, enter your email address, and select **Create administrator**. Nothing is ever sent to that address. It is another name to sign in with. Delete the file after use. A code expires after ten minutes. Running the command again replaces any unused code. Once an administrator exists, the command cannot reopen registration.
+Open the printed file path privately. Enter its code in the browser, choose a username and a password, enter your email address, and select **Create account**. Nothing is ever sent to that address. It is another name to sign in with. Delete the file after use. A code expires after ten minutes. Running the command again replaces any unused code. Once an administrator exists, the command cannot reopen registration.
 
-Return in the same browser profile on the same host to resume setup. The session lasts 30 days. Use separate hostnames or separate browser profiles for independent instances. Cookies are shared across ports on the same host. Local setup requires a browser that accepts secure cookies on loopback. If the browser rejects them, use a supported browser such as Chromium. If an administrator was already created, sign in with that account. The browser remembers the public installation ID at this origin when storage is available and asks before using a replacement. This check cannot prevent the browser from sending cookies to the host.
+This first account is the administrator, and the next page asks for the name of your workspace. Return in the same browser profile on the same host to resume setup. The session lasts 30 days. Use separate hostnames or separate browser profiles for independent instances. Cookies are shared across ports on the same host. Local setup requires a browser that accepts secure cookies on loopback. If the browser rejects them, use a supported browser such as Chromium. If an administrator was already created, sign in with that account. The browser remembers the public installation ID at this origin when storage is available and asks before using a replacement. This check cannot prevent the browser from sending cookies to the host.
 
 ### Take the first steps
 
-Someone who is not signed in finds three ways in at the instance address: **Sign in**, **Join a workspace** and **Create a workspace**. `/join` and `/create` lead there directly, and stay in place through setup and sign-in. Only the instance administrator can create a workspace, and the page says so.
+Someone who is not signed in can sign in at the instance address, or choose **Join or create a workspace**. Only the instance administrator can create another workspace, there or with **New workspace** in the workspace menu. `/join` and `/create` lead to both directly, and stay in place through sign-in.
 
-Whoever creates a workspace lands on **Get started**, with two steps: add an app and invite a teammate. Both open the ordinary forms. What is done follows from the workspace itself: a saved block, and another member or an invitation that still works. So nothing is asked for twice after an interruption, and what someone undoes is open again.
+Whoever creates a workspace lands on **Get started**, with two steps: add an app and invite a teammate. Each says what it gives your team, and opens the ordinary form. What is done follows from the workspace itself: a saved block, and another member or an invitation that still works. So nothing is asked for twice after an interruption, and what someone undoes is open again.
 
-The Owner has Get started at the top of the rail until both steps are done or they choose **Skip**. The browser or app remembers that for one person in one workspace, so another device may offer it once more. The Owner and Admins find the page again under **Help** and in search.
+The Owner has Get started at the top of the rail until they choose **Skip setup** or, once both steps are done, **Finish setup**. The browser or app remembers that for one person in one workspace, so another device may offer it once more. The Owner and Admins bring the page back with **Show Get started** in **Help**, or find it in search.
 
-An instance at a loopback address works only on that computer, and Get started says so. A team needs a computer that is always on, at an HTTPS address everyone can open. See [Open an instance from a phone](#open-an-instance-from-a-phone).
+An instance at a loopback address works only on that computer, and the window that makes an invitation says so. A team needs a computer that is always on, at an HTTPS address everyone can open. See [Open an instance from a phone](#open-an-instance-from-a-phone).
 
 ### Sign in and manage sessions
 
-Open the instance address in a browser and select **Sign in**. Use the username or email address and the password for that instance. Upper and lower case make no difference in either name. Change your password or address under **Settings → You**. A new password signs you out everywhere else. If you forgot it, select **Forgot your password?**. [Look after accounts](docs/accounts.md) explains what an administrator can do and what to do if someone got in. Under **You → Active sessions**, check the device and local sign-in time. Select **Sign out** beside one session to end it on the server. To switch accounts, sign out **This device** first. Tabs on this origin share that session. An ended session requires signing in again. If the server is unreachable, restore the connection and select **Retry**.
+Open the instance address in a browser and sign in. Use the username or email address and the password for that instance. Upper and lower case make no difference in either name. Change your password or address under **Settings → You**. A new password logs you out everywhere else. If you forgot it, select **Forgot your password?**. [Look after accounts](docs/accounts.md) explains what an administrator can do and what to do if someone got in. Under **You → Active sessions**, check the device and local sign-in time. Select **Log out** beside one session to end it on the server. To switch accounts, log out **This device** first. Without a workspace, the same is under **Account** at the bottom of the page. Tabs on this origin share that session. An ended session requires signing in again. If the server is unreachable, restore the connection and select **Retry**.
 
 The local server accepts JSON requests to `POST /api/sign-in`, `POST /api/sessions` and `POST /api/sessions/revoke`. Use the same origin for the browser and API. Send the intended instance and account IDs for authenticated operations. The session list contains public IDs, never the cookie secret. Browser and device labels are estimates from the client. The `username` of a sign-in can be an email address. The server limits each account to six failed or pending checks in a rolling minute, whichever name was used. Successful checks release their slots. After 60 failed or pending checks across the instance, every sign-in waits four seconds before its password is checked. If too many wait, the answer is `429` with `busy`, and nothing was checked. Sign-in also removes up to 64 expired sessions. PostgreSQL keeps these counts, so a restart does not forget them.
 
 ### Invite someone
 
-The Owner and Admins invite people in **Settings → Workspace**. They choose a role and get a link to send. The Owner can invite Admins, Editors and Viewers. Admins can invite Editors and Viewers, and cannot touch an invitation to become an Admin.
+The Owner and Admins choose **Invite a teammate** in Get started or in **Settings → Workspace**. One window asks for a role, makes the link and copies it. The Owner can invite Admins, Editors and Viewers. Admins can invite Editors and Viewers, and cannot touch an invitation to become an Admin.
 
 Whoever has a link can use it, once and within seven days, so send it only to the person it is for. Opening it changes nothing. It shows the workspace, the role and who sent it, and that person then joins with their account or creates one. This is the only way to get an account after the first setup. Someone who is a member already keeps their role, and the link stays good for someone else.
 
-The link is shown when it is made and never again. **New link** replaces one that got lost, and **Revoke** ends it. An invitation also stops working when whoever made it leaves the workspace or may no longer give that role. A workspace can have 50 open invitations.
+The link is shown when it is made and never again. Settings lists everyone who was invited. There, **New link** replaces one that got lost, and **Revoke** ends it. An invitation also stops working when whoever made it leaves the workspace or may no longer give that role. A workspace can have 50 open invitations.
 
-A link uses the instance's own address. If that is a loopback address, only this computer can open it, and Settings says so. See [Open an instance from a phone](#open-an-instance-from-a-phone). In the desktop app, choose **Join a workspace** on the first screen, in the workspace menu or in search, and paste the link. If it is for another instance, the page names the address and nothing is sent there or anywhere else until you choose to go there. The app then compares the installation ID before it sends the secret. Someone without an account opens it in a browser instead.
+A link uses the instance's own address. If that is a loopback address, only this computer can open it, and the window says so. See [Open an instance from a phone](#open-an-instance-from-a-phone). In the desktop app, choose **Join a workspace** on the first screen, in the workspace menu or in search, and paste the link. If it is for another instance, the page names the address and nothing is sent there or anywhere else until you choose to go there. The app then compares the installation ID before it sends the secret. Someone without an account opens it in a browser instead.
 
 The secret is in the part of the link that a browser does not send, so it reaches no proxy, log or link preview by being opened. The instance stores only a digest of it. [invitations.rs](apps/server/src/workspaces/invitations.rs) records what happens when several things happen to one invitation at once.
 
@@ -122,6 +122,8 @@ Repeating any of the three after a lost reply does nothing twice, even for someo
 
 The Owner and Admins find **Edit** and **Remove** on the block's page. A block keeps its link and its place when it is renamed. If two people change different fields, both changes are saved. If they change the same field, the second person sees the saved value beside their own and chooses which to keep. What they typed also stays when the block is removed, their role changes or the connection drops while the form is open. A change whose answer never arrived is shown as unconfirmed until the instance settles it, and trying again never makes it twice. Later changes to that block wait behind it and are saved once it is settled, and so does removing the block.
 
+The Owner and Admins rename the workspace in **Settings → Workspace**. Everyone sees the new name at once, and a rename that fails or competes with another one is handled like that of a block.
+
 Removing a block takes it away from everyone in the workspace. The app it opened and its data stay as they are. An old link to the block says it is unavailable. [external.rs](apps/server/src/blocks/external.rs) records how conflicts are found, and [changes.rs](apps/server/src/blocks/changes.rs) how a client learns about a removal.
 
 ### See changes as they happen
@@ -136,7 +138,7 @@ A page also notices when the instance went back to an earlier copy of its databa
 
 ### Open an instance from a phone
 
-By default an instance answers only on the computer that runs it. A loopback address, including any `localhost` name, cannot be shared with a phone or a teammate. **Settings → Snowblocks instance** says so. To reach it from elsewhere, put your own HTTPS reverse proxy in front. Snowblocks keeps listening on loopback, opens no other port and announces itself nowhere.
+By default an instance answers only on the computer that runs it. A loopback address, including any `localhost` name, cannot be shared with a phone or a teammate. To reach it from elsewhere, put your own HTTPS reverse proxy in front. Snowblocks keeps listening on loopback, opens no other port and announces itself nowhere.
 
 Build the client, then set the address people will open. Put both values in `.env` to keep them.
 
@@ -225,7 +227,7 @@ A database that this version cannot use stays exactly as it is, and the log says
 
 To extend the schema, add the next numbered SQL file under `apps/server/migrations`. Nothing else has to name it. Never change a file that was applied anywhere, not even a comment, because SQLx compares its bytes. Then run `just prepare-queries`, see [Write through a turn](docs/shared-data.md#write-through-a-turn).
 
-`just test-instance` runs the API checks against disposable clusters. It restarts one instance on another port, reuses its old address for a new installation, interrupts a migration, refuses databases of other versions, races claims, checks isolated sessions, races administrator recovery with sign-in, checks that role changes and removals apply to one workspace from the next request, races transfers, departures and deletions with each other and with removals, interrupts the server in the middle of each, races invitations with each other and with whatever can end them, interrupts the server while someone joins, and checks that every list of blocks matches its position while writes overlap, abort, conflict or repeat, also after a removal. It first interrupts its own runner several times and checks that no database is left behind. The reset helper only accepts its own temporary instances. `just test-instance-browser` also drives the production web build in Chromium on `127.0.0.1` and `localhost` with independent databases, including keyboard retry and concurrent setup from two independent touch profiles at phone widths, manages a team in **Settings → Workspace** from desktop and phone widths, invites people who join with a new or an existing account, sets new passwords with links that were handed over, transfers ownership, leaves and deletes workspaces with other windows open, adds and opens blocks through lost replies and overlapping changes, follows [one rename](#follow-one-rename) to another client, edits and removes them through conflicts, late replies, missed changes and lost access, and runs the [checks of shared data](docs/shared-data.md#prove-it). `just test-instance-webkit` repeats sign-in, reopening, reconnecting, restarts, a restored database and the random edits in WebKit, the engine of the desktop app on macOS. All these commands manage their test data and ignore the normal database socket.
+`just test-instance` runs the API checks against disposable clusters. It restarts one instance on another port, reuses its old address for a new installation, interrupts a migration, refuses databases of other versions, races claims, checks isolated sessions, races administrator recovery with sign-in, checks that role changes and removals apply to one workspace from the next request, races transfers, departures and deletions with each other and with removals, interrupts the server in the middle of each, races invitations with each other and with whatever can end them, interrupts the server while someone joins, and checks that every list of blocks matches its position while writes overlap, abort, conflict or repeat, also after a removal. The reset helper only accepts its own temporary instances. `just test-instance-browser` also drives the production web build in Chromium on `127.0.0.1` and `localhost` with independent databases, including keyboard retry and concurrent setup from two independent touch profiles at phone widths, manages a team in **Settings → Workspace** from desktop and phone widths, invites people who join with a new or an existing account, sets new passwords with links that were handed over, transfers ownership, leaves and deletes workspaces with other windows open, adds and opens blocks through lost replies and overlapping changes, follows [one rename](#follow-one-rename) to another client, edits and removes them through conflicts, late replies, missed changes and lost access, and runs the [checks of shared data](docs/shared-data.md#prove-it). `just test-instance-webkit` repeats the cookies of a session, reopening, reconnecting and a restored database in WebKit, the engine of the desktop app on macOS. `just test-runner` interrupts the runner of these checks and proves that no database is left behind. Run it after a change to how they start or stop. All these commands manage their test data and ignore the normal database socket.
 
 ### Launch the thin Tauri desktop app
 
@@ -250,7 +252,7 @@ One app can connect to several independent instances, for example one for each b
 
 - Each connection has its own account, session, tabs, recent places and unfinished changes. No instance learns of another one, and a browser never lists them.
 - The app reads only who you are and which workspaces you have from an instance that is not on screen, about once a minute. If one cannot be reached, the others work as before.
-- **Sign out** ends the session of one instance and keeps the connection. **Forget** also removes the connection and everything this device keeps of it. It works without the instance, and then says that the session there may still be open.
+- **Log out** ends the session of one instance and keeps the connection. **Forget** also removes the connection and everything this device keeps of it. It works without the instance, and then says that you may still be signed in there.
 - **New address** is for an instance that moved. The app checks that the same installation answers there and asks you to sign in again. The session for the old address is never sent to the new one.
 - If another installation answers at a known address, the app says so and sends nothing private, also when that happens while a page is open. Use the new one, which starts with nothing, or give the old one its new address.
 - An invitation for an instance the app knows opens in that connection, wherever the link says it is. For any other instance the app names the address and asks first.
@@ -274,7 +276,7 @@ just test-desktop
 just desktop-trial
 ```
 
-`just test-desktop` signs the native host in through Chromium against disposable instances and the real Keychain. It covers declining, cancelling, a lost reply, relaunch, a different instance and revocation. It also runs the app's interface against that host to start for the first time, to join with a pasted invitation link, to connect to the instance a link is for, to open a block, with a browser that works and one that does not, to keep an open form while the instance is not ready, and to rename a block in the app's own form as in [Follow one rename](#follow-one-rename). Last, it connects one app to several instances, with a proxy at each address that records every request: two workspaces with the same name, an edit whose server stops while another instance is in use, a redirect, an instance that moved, a fresh installation at a known address, signing out, forgetting with and without the instance, and a second run of the app beside the first. Then, while one instance is on screen, someone is removed from the other and invited again with an edit on its way, and another installation takes the address of the one on screen. It also looks at each frame of a switch between a dark and a light workspace. `node apps/web/test/desktop.mts --several` runs only that part once everything is built. Before all of this it interrupts itself and the trial, with a stand-in for the app, and proves that nothing stays behind. It needs the desktop prerequisites, PostgreSQL and Playwright Chromium.
+`just test-desktop` signs the native host in through Chromium against disposable instances and the real Keychain. It covers declining, cancelling, a lost reply, relaunch, a different instance and revocation. It also runs the app's interface against that host to start for the first time, to join with a pasted invitation link, to connect to the instance a link is for, to open a block, with a browser that works and one that does not, to keep an open form while the instance is not ready, and to rename a block in the app's own form as in [Follow one rename](#follow-one-rename). Last, it connects one app to several instances, with a proxy at each address that records every request: two workspaces with the same name, an edit whose server stops while another instance is in use, a redirect, an instance that moved, a fresh installation at a known address, signing out, forgetting with and without the instance, and a second run of the app beside the first. Then, while one instance is on screen, someone is removed from the other and invited again with an edit on its way, and another installation takes the address of the one on screen. `node apps/web/test/desktop.mts --several` runs only that part once everything is built. `just test-runner-desktop` interrupts these checks and the trial, with a stand-in for the app, and proves that nothing stays behind. Run it after a change to how they start or stop. It needs the desktop prerequisites, PostgreSQL and Playwright Chromium.
 
 `just desktop-trial` opens the real app in a separate profile on the same synthetic team as the automated checks. It prints the build, the address, synthetic credentials, a local sample app to use as a block, and a command that makes the browser fail. It opens approval pages in a disposable Chromium window. Install that browser first with `bun run --cwd apps/web playwright install chromium`. Pass `--system-browser` to use your default browser instead, then sign out there afterwards. Close the app and press Enter to relaunch it. Type `r` and Enter to restart the server at the same address. `--light` shows only this app in light. `--headless` hides the disposable browser. `--several` starts a second instance, and lets you stop the first server and put a fresh installation at the second address. Ctrl-C deletes that profile's Keychain items, settings and webview data and the test instance. Your usual app data stays untouched.
 
@@ -296,7 +298,7 @@ The line starting with `{"check":"rename"` is the report, for scripts to read. T
 - `requests` lists each request with its step, client (`owner`, `member` or `outsider`), operation, status, error code and `request_id`. Request IDs start again when the server restarts, so `server` counts its runs.
 - `failed` has the step, the kind of error, the line in [rename.mts](apps/web/test/rename.mts) the request that failed and what the server logged about it.
 
-The report leaves out names, addresses, record IDs, tokens and cookies. Set `SNOWBLOCKS_SCREENSHOTS` to a directory to keep a picture of a failure as well.
+The report leaves out names, addresses, record IDs, tokens and cookies.
 
 ### Choosing alternate ports (multiple checkouts or occupied ports)
 
@@ -347,13 +349,15 @@ just lint              # fast edit-time Clippy (warnings visible) + fast Oxlint
 just fmt               # format Rust and frontend files
 just typecheck         # strict TypeScript across api-client, web, and scripts
 just test              # focused portable Rust (nextest + doctests), typecheck, and Vitest
-just test-all          # everything here, side by side, or only the suites you name
+just test-all          # every suite before a hand-off, side by side, or only those you name
 just test-instance     # live API, PostgreSQL and migration recovery
 just test-instance-browser  # same journey in the browser, requires Chromium
 just test-rename       # one rename across clients and a restart, requires Chromium
-just test-shared-data  # clients agree, businesses stay apart, and timings, requires Chromium
+just test-shared-data  # clients agree and businesses stay apart, requires Chromium
+just test-pace         # how long changes take, on demand, requires Chromium
+just test-runner       # the checks clean up after themselves, on demand
 just test-converge     # only the random edits, SNOWBLOCKS_SEEDS=100-200 for others
-just test-instance-webkit   # sign-in and recovery, requires Playwright WebKit
+just test-instance-webkit   # coming back and recovery, requires Playwright WebKit
 just test-remote       # phone journey through an HTTPS proxy, requires Chromium
 just test-remote-webkit     # same journey in WebKit
 just test-browser      # Vitest Browser Mode in headless Chromium (after `bun run --cwd apps/web playwright install --only-shell chromium`)

@@ -20,7 +20,7 @@ use crate::accounts::{
     self, KNOWN, NAMES_FOR_AN_INVITATION, valid_email, valid_password, valid_username,
 };
 use crate::platform::{
-    AccountContext, Database, Failure, Instance, Role, WorkspaceContext, digest, is_secret,
+    AccountContext, Database, Failure, Instance, Role, WorkspaceContext, digest, id, is_secret,
     secret as draw, valid_operation,
 };
 
@@ -602,10 +602,16 @@ async fn repeated(
     let hash: String = account.get(2);
     let checked = place.matches(Some(hash.clone()), input.password).await;
     drop(place);
-    let instance = attempt
-        .settle(database, checked, Failure::InvitationUsed)
-        .await?;
-    let token = accounts::begin(&instance, account.get(1), &hash, current, device).await?;
+    drop(
+        attempt
+            .settle(database, checked, Failure::InvitationUsed)
+            .await?,
+    );
+    let person = id(account.get(1)).ok_or(Failure::Unavailable)?;
+    let mut db = database.pool()?.acquire().await?;
+    let token = accounts::begin(&mut db, person, &hash, current, device).await?;
+    drop(db);
+    let instance = database.acquire().await.ok_or(Failure::Unavailable)?;
     welcome(instance, &input.username, input.secret, token).await
 }
 

@@ -2,6 +2,7 @@
 //! runs these. They are left out everywhere else, so `just verify` needs no database.
 //!
 //! Each test makes a business of its own, so they can run side by side in one database.
+mod accounts;
 mod race;
 mod turn;
 

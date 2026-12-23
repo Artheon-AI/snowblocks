@@ -1,8 +1,10 @@
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use crate::accounts::{self, AccountTurn};
 use crate::platform::{
-    AccountContext, Failure, Instance, Role, WorkspaceContext, digest, valid_name, valid_operation,
+    AccountContext, Database, Failure, Instance, Role, WorkspaceContext, digest, valid_name,
+    valid_operation,
 };
 
 #[derive(Serialize, ToSchema)]
@@ -72,63 +74,78 @@ pub(crate) struct CreateWorkspace {
 }
 
 pub(crate) async fn create(
-    instance: &Instance,
+    db: &Database,
     input: CreateWorkspace,
     token: &str,
 ) -> Result<Workspace, Failure> {
-    let name = input.name.trim();
-    let invalid = if !valid_name(&input.name) {
+    let CreateWorkspace {
+        actor,
+        creation_id,
+        name,
+        first_setup,
+    } = input;
+    let invalid = if !valid_name(&name) {
         Some(Failure::InvalidName)
-    } else if !valid_operation(&input.creation_id) {
+    } else if !valid_operation(&creation_id) {
         Some(Failure::InvalidRequest)
     } else {
         None
     };
     if let Some(error) = invalid {
-        // The create function checks authority under lock for valid writes.
-        // Invalid fields must not mask stale sessions or lost privileges.
-        let actor = instance
-            .db()
-            .query_opt(
-                "SELECT a.instance_admin FROM active_session($1,$2,$3) actor
-             JOIN accounts a ON a.id = actor.account_id",
-                &[
-                    &digest(token),
-                    &input.actor.instance_id,
-                    &input.actor.account_id,
-                ],
-            )
-            .await
-            .map_err(|_| Failure::Unavailable)?
-            .ok_or(Failure::Unauthorized)?;
-        return Err(if actor.get(0) {
+        // Invalid fields must not mask an ended session or lost privileges.
+        let person = accounts::person(db, &actor, token).await?;
+        return Err(if person.instance_admin {
             error
         } else {
             Failure::Forbidden
         });
     }
-    let row = instance
-        .db()
-        .query_one(
-            "SELECT * FROM create_workspace($1,$2,$3,$4,$5,$6)",
-            &[
-                &digest(token),
-                &input.actor.instance_id,
-                &input.actor.account_id,
-                &input.creation_id,
-                &name,
-                &input.first_setup,
-            ],
-        )
-        .await
-        .map_err(|_| Failure::Unavailable)?;
-    match row.get("outcome") {
-        "ok" => Workspace::read(&row),
-        "unauthorized" => Err(Failure::Unauthorized),
-        "forbidden" => Err(Failure::Forbidden),
-        "conflict" => Err(Failure::AccessChanged),
-        _ => Err(Failure::Unavailable),
+    let name = name.trim();
+    let (mut turn, person) = AccountTurn::take(db, &actor, token).await?;
+    if !person.instance_admin {
+        return Err(Failure::Forbidden);
     }
+    let account = turn.account;
+    // The first workspace is made in the setup, and only that one.
+    let made = sqlx::query_scalar!(
+        "INSERT INTO workspaces (created_by, creation_id, name, first_setup)
+        SELECT $1, $2, $3, $4 WHERE $4 = (NOT EXISTS (SELECT FROM workspaces))
+        ON CONFLICT DO NOTHING RETURNING id",
+        account,
+        creation_id,
+        name,
+        first_setup,
+    )
+    .fetch_optional(turn.db())
+    .await?;
+    if let Some(workspace) = made {
+        sqlx::query!(
+            "INSERT INTO memberships (workspace_id, account_id, role) VALUES ($1, $2, 'owner')",
+            workspace,
+            account,
+        )
+        .execute(turn.db())
+        .await?;
+    }
+    // The same request may have made it before. Say so only if it asks for the same, and only
+    // while the person is still a member.
+    let workspace = sqlx::query_as!(
+        Workspace,
+        r#"SELECT w.id::text AS "id!", m.id::text AS "membership_id!", w.name,
+            m.role AS "role: Role"
+        FROM workspaces w JOIN memberships m ON m.workspace_id = w.id
+        WHERE w.creation_id = $2 AND w.created_by = $1 AND w.name = $3 AND w.first_setup = $4
+            AND m.account_id = $1"#,
+        account,
+        creation_id,
+        name,
+        first_setup,
+    )
+    .fetch_optional(turn.db())
+    .await?
+    .ok_or(Failure::AccessChanged)?;
+    turn.commit().await?;
+    Ok(workspace)
 }
 
 pub(crate) async fn open(

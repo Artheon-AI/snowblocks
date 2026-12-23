@@ -15,4 +15,4 @@ pub(crate) use failure::Failure;
 pub(crate) use input::{digest, id, is_secret, secret, valid_name, valid_operation};
 pub(crate) use live::Live;
 pub(crate) use request::{json_request, request, session_name, session_token};
-pub(crate) use turn::{Change, Operation, Recorded, Taken, Turn};
+pub(crate) use turn::{Change, Operation, Recorded, Taken, Turn, Write};

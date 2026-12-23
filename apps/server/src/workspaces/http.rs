@@ -553,9 +553,9 @@ async fn create_workspace(
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
     let result = async {
-        let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance.id, &headers).ok_or(Failure::Unauthorized)?;
-        directory::create(&instance, input, token).await.map(Json)
+        let (instance, input) = request(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
+        directory::create(&database, input, token).await.map(Json)
     }
     .await;
     ([(header::CACHE_CONTROL, "no-store")], result)

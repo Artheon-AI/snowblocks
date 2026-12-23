@@ -7,6 +7,7 @@ mod limits;
 mod passwords;
 mod sessions;
 mod setup;
+mod turn;
 
 pub use setup::{Readiness, issue_setup_code, recover_admin};
 
@@ -20,3 +21,8 @@ pub(crate) use credentials::{valid_email, valid_password, valid_username};
 pub(crate) use hashing::KNOWN;
 pub(crate) use limits::{NAMES_FOR_AN_INVITATION, guessed, reserve};
 pub(crate) use sessions::begin;
+#[cfg(test)]
+pub(crate) use turn::create_account;
+
+// For whoever does something that only their own account decides.
+pub(crate) use turn::{AccountTurn, person};

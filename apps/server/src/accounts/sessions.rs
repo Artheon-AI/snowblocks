@@ -1,12 +1,14 @@
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+use sqlx::PgConnection;
 use utoipa::ToSchema;
+use uuid::Uuid;
 
 use super::credentials::possible_name;
 use super::hashing::STRANGERS;
 use super::limits::{self, PASSWORDS_FOR_A_NAME, PASSWORDS_FOR_AN_ACCOUNT};
-use crate::platform::{AccountContext, Database, Failure, Instance, digest, secret};
+use crate::platform::{AccountContext, Database, Failure, Instance, digest, id, secret};
 use Failure::{InvalidCredentials, Unavailable};
 
 #[derive(Deserialize, ToSchema)]
@@ -66,51 +68,54 @@ pub(crate) async fn sign_in(
     let hash = account.as_ref().filter(|_| checks).map(|row| row.get(1));
     let checked = place.matches(hash, input.password).await;
     drop(place);
-    let instance = attempt
-        .settle(database, checked, InvalidCredentials)
-        .await?;
+    drop(
+        attempt
+            .settle(database, checked, InvalidCredentials)
+            .await?,
+    );
     // Without an account no password is right.
     let account = account.ok_or(InvalidCredentials)?;
-    let token = begin(&instance, account.get(0), account.get(1), current, device).await?;
+    let id = id(account.get(0)).ok_or(Unavailable)?;
+    let mut db = database.pool()?.acquire().await?;
+    let token = begin(&mut db, id, account.get(1), current, device).await?;
+    let instance = database.acquire().await.ok_or(Unavailable)?;
     Ok((instance, token))
 }
 
-/// A session for an account whose password was right a moment ago.
+/// A session for an account whose password was right a moment ago. None begins if the password
+/// changed since, or for a browser whose session `current` still goes on. It also works inside a
+/// write, such as the one that made the account.
 pub(crate) async fn begin(
-    instance: &Instance,
-    account_id: &str,
+    db: &mut PgConnection,
+    account: Uuid,
     password_hash: &str,
     current: Option<&str>,
     device: &str,
 ) -> Result<String, Failure> {
     let token = secret().map_err(|_| Unavailable)?;
-    // Lock and recheck the verified credential. Recovery takes the same lock
-    // before removing every session, including a login that committed first.
-    let inserted = instance
-        .db()
-        .execute(
-            "WITH expired AS (
-                DELETE FROM sessions WHERE id IN (
-                    SELECT id FROM sessions WHERE expires_at <= now()
-                    ORDER BY expires_at LIMIT 64 FOR UPDATE SKIP LOCKED
-                )
-             )
-             INSERT INTO sessions(account_id, token_hash, expires_at, device)
-             SELECT id, $3, now() + interval '30 days', $4 FROM accounts
-             WHERE id::text=$1 AND password_hash=$2 AND NOT EXISTS (
-                 SELECT FROM sessions WHERE token_hash=$5 AND expires_at > now()
-             ) FOR UPDATE",
-            &[
-                &account_id,
-                &password_hash,
-                &digest(&token),
-                &device,
-                &current.map(digest),
-            ],
+    // One statement holds the account and compares the password again. Whoever changes it
+    // holds the account too and then ends every session, also one that began just before.
+    let begun = sqlx::query!(
+        "WITH expired AS (
+            DELETE FROM sessions WHERE id IN (
+                SELECT id FROM sessions WHERE expires_at <= clock_timestamp()
+                ORDER BY expires_at LIMIT 64 FOR UPDATE SKIP LOCKED
+            )
         )
-        .await
-        .map_err(|_| Unavailable)?;
-    if inserted == 1 {
+        INSERT INTO sessions (account_id, token_hash, expires_at, device)
+        SELECT id, $3, clock_timestamp() + interval '30 days', $4 FROM accounts
+        WHERE id = $1 AND password_hash = $2 AND NOT EXISTS (
+            SELECT FROM sessions WHERE token_hash = $5 AND expires_at > clock_timestamp()
+        ) FOR NO KEY UPDATE",
+        account,
+        password_hash,
+        digest(&token),
+        device,
+        current.map(digest),
+    )
+    .execute(db)
+    .await?;
+    if begun.rows_affected() == 1 {
         Ok(token)
     } else {
         Err(Failure::AccessChanged)

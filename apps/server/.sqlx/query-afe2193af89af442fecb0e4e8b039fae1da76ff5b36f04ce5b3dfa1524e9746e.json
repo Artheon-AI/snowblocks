@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO blocks AS b\n                    (workspace_id, added_at, version, name, destination, paint, glyph)\n                VALUES ($1,$2,$2,$3,$4,$5,$6) RETURNING block_record(b) AS \"block!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "block!",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8",
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "afe2193af89af442fecb0e4e8b039fae1da76ff5b36f04ce5b3dfa1524e9746e"
+}

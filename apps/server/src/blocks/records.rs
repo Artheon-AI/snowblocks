@@ -10,11 +10,11 @@ use crate::platform::{Failure, valid_operation};
 
 /// The most points that one request names, each of which is looked up. Our client relies
 /// on one, and on more only while answers overlap, one for each change that somebody makes
-/// at the same moment. It keeps to this number too, see `relied` in its `pending.ts`.
+/// at the same moment. It keeps to this number too, see `relied` in its `edits.ts`.
 const MOST_POINTS: usize = 50;
 
 /// A change that was committed, and with it everything before it. Another history can
-/// have the same position but never the same mark, see `migrations/016_histories.sql`.
+/// have the same position but never the same mark, see `migrations/003_blocks.sql`.
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Point {
@@ -31,20 +31,21 @@ pub(crate) fn few<'de, D: Deserializer<'de>>(value: D) -> Result<Vec<Point>, D::
     Ok(seen)
 }
 
-/// The points a client relies on, for the functions in `migrations/016_histories.sql`.
+/// The points a client relies on, for the functions in `migrations/003_blocks.sql`.
 /// PostgreSQL cannot read every string. One that is no mark is in no history.
-pub(crate) fn points(seen: &[Point]) -> String {
+pub(crate) fn points(seen: &[Point]) -> Value {
     let known = |mark: &str| valid_operation(mark).then_some(mark.to_owned());
     let seen: Vec<Value> = seen
         .iter()
         .map(|point| json!({ "position": point.position, "mark": known(&point.mark) }))
         .collect();
-    json!(seen).to_string()
+    json!(seen)
 }
 
 /// The colour of a block's tile.
-#[derive(Clone, Copy, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "lowercase")]
+#[sqlx(type_name = "text", rename_all = "lowercase")]
 pub(crate) enum Paint {
     Red,
     Orange,
@@ -58,8 +59,9 @@ pub(crate) enum Paint {
 }
 
 /// The picture on a block's tile. Without one it shows the name's first letter.
-#[derive(Clone, Copy, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "lowercase")]
+#[sqlx(type_name = "text", rename_all = "lowercase")]
 pub(crate) enum Glyph {
     Contacts,
     Building,
@@ -80,24 +82,25 @@ pub(crate) enum Glyph {
     Globe,
 }
 
-#[derive(Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub(crate) struct Block {
     #[serde(rename = "block_id")]
-    id: String,
+    pub(super) id: String,
     /// The position of the change that last wrote this block.
-    version: i64,
-    name: String,
+    pub(super) version: i64,
+    pub(super) name: String,
     /// Where the app lives. Saving it grants nobody access there.
-    destination: String,
-    paint: Paint,
-    glyph: Option<Glyph>,
+    pub(super) destination: String,
+    pub(super) paint: Paint,
+    pub(super) glyph: Option<Glyph>,
 }
 
-pub(crate) fn block(record: &str) -> Result<Block, Failure> {
-    serde_json::from_str(record).map_err(|_| Failure::Unavailable)
+/// Read what `block_record` in PostgreSQL says about a block.
+pub(crate) fn block(record: &Value) -> Result<Block, Failure> {
+    Block::deserialize(record).map_err(|_| Failure::Unavailable)
 }
 
-#[derive(Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Folder {
     /// Chosen by the client that made the folder.
@@ -110,7 +113,7 @@ pub(crate) struct Folder {
 }
 
 /// A block by its ID, or a folder of blocks.
-#[derive(Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum LayoutEntry {
     Block(String),
@@ -118,28 +121,13 @@ pub(crate) enum LayoutEntry {
 }
 
 /// An arrangement as it is saved.
-#[derive(Serialize, ToSchema)]
+// A member who never saved one has the default.
+#[derive(Default, Serialize, ToSchema)]
 pub(crate) struct Layout {
     /// The position of the change that saved it. 0 if none did.
-    version: i64,
-    entries: Vec<LayoutEntry>,
-    changed: BTreeMap<String, String>,
-}
-
-impl Layout {
-    /// The layout in one row, if this member ever saved one.
-    pub(crate) fn read(
-        version: Option<i64>,
-        entries: Option<&str>,
-        changed: Option<&str>,
-    ) -> Result<Self, Failure> {
-        let failed = |_| Failure::Unavailable;
-        Ok(Self {
-            version: version.unwrap_or(0),
-            entries: serde_json::from_str(entries.unwrap_or("[]")).map_err(failed)?,
-            changed: serde_json::from_str(changed.unwrap_or("{}")).map_err(failed)?,
-        })
-    }
+    pub(super) version: i64,
+    pub(super) entries: Vec<LayoutEntry>,
+    pub(super) changed: BTreeMap<String, String>,
 }
 
 /// What one operation did. A retry returns the original, so a client that has

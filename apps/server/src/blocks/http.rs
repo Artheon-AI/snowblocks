@@ -48,11 +48,11 @@ async fn list_blocks(
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
     let result = async {
-        let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        let (instance, input) = request(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
         let mut input: ReadBlocks = input;
         input.workspace = input.workspace.at(&workspace_id)?;
-        changes::list(&instance, input, token).await.map(Json)
+        changes::list(&database, input, token).await.map(Json)
     }
     .await;
     ([(header::CACHE_CONTROL, "no-store")], result)
@@ -82,18 +82,17 @@ async fn follow_blocks(
 ) -> impl IntoResponse {
     let result = async {
         let mut waiting = database.live.wait();
+        let (instance, mut input) = request::<FollowBlocks>(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
+        input.workspace = input.workspace.at(&workspace_id)?;
         let mut last = false;
         let mut shown = None;
         loop {
-            // Hold the turn and the connection only while reading. Whether this
-            // reader may still have the answer is checked every time.
+            // Hold the turn only while reading. Whether this reader may still have the
+            // answer is checked every time.
             let turn = database.live.turn().await;
-            let (instance, mut input) =
-                request::<FollowBlocks>(database.acquire().await, &headers, &body)?;
-            let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
-            input.workspace = input.workspace.at(&workspace_id)?;
-            let news = changes::changes(&instance, &input, token).await?;
-            drop((instance, turn));
+            let news = changes::changes(&database, &input, token).await?;
+            drop(turn);
             let (role, people) = shown.get_or_insert_with(|| {
                 let people = input.people.take().unwrap_or_else(|| news.people.clone());
                 (input.role.unwrap_or(news.role), people)
@@ -134,9 +133,9 @@ async fn add_block(
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
     let result = async {
-        let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
-        external::add(&instance, input, token, &workspace_id)
+        let (instance, input) = request(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
+        external::add(&database, input, token, &workspace_id)
             .await
             .map(Json)
     }
@@ -169,9 +168,9 @@ async fn edit_block(
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
     let result = async {
-        let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
-        external::edit(&instance, input, token, &workspace_id)
+        let (instance, input) = request(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
+        external::edit(&database, input, token, &workspace_id)
             .await
             .map(Json)
     }
@@ -203,9 +202,9 @@ async fn remove_block(
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
     let result = async {
-        let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
-        external::remove(&instance, input, token, &workspace_id)
+        let (instance, input) = request(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
+        external::remove(&database, input, token, &workspace_id)
             .await
             .map(Json)
     }
@@ -237,9 +236,9 @@ async fn arrange_blocks(
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
     let result = async {
-        let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
-        layouts::arrange(&instance, input, token, &workspace_id)
+        let (instance, input) = request(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
+        layouts::arrange(&database, input, token, &workspace_id)
             .await
             .map(Json)
     }

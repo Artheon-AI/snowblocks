@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE password_resets SET ended = 'used', ended_at = clock_timestamp(), form_hash = $2\n        WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0d2d759702c34f6f323eb1efb61ce12b63e79076a7fb42e3c260f0a022a6e3fc"
+}

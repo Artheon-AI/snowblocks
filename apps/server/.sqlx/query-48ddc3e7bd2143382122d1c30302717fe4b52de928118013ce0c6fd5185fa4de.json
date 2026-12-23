@@ -1,0 +1,70 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH told AS (SELECT * FROM changes c WHERE c.workspace_id = $1),\n                -- The last change to each block and to each layout.\n                last AS (SELECT DISTINCT ON (coalesce(arranged, removed, (block->>'block_id')::uuid))\n                        position, block, removed, arranged FROM told\n                    ORDER BY coalesce(arranged, removed, (block->>'block_id')::uuid), position DESC)\n            SELECT w.sync_position AS position,\n                (SELECT count(*) FROM told) AS \"changes!\",\n                (SELECT coalesce(max(position), 0) FROM told) AS \"last!\",\n                ARRAY(SELECT block_record(b) FROM blocks b WHERE b.workspace_id = w.id\n                    ORDER BY b.id) AS \"blocks!\",\n                ARRAY(SELECT block FROM last WHERE block IS NOT NULL\n                    ORDER BY (block->>'block_id')::uuid) AS \"told_blocks!\",\n                ARRAY(SELECT l.version FROM layouts l JOIN memberships m ON m.id = l.membership_id\n                    WHERE m.workspace_id = w.id ORDER BY l.version) AS \"layouts!\",\n                ARRAY(SELECT position FROM last WHERE arranged IS NOT NULL\n                    ORDER BY position) AS \"told_layouts!\"\n            FROM workspaces w WHERE w.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "position",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "workspaces",
+            "name": "sync_position"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "changes!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "last!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "blocks!",
+        "type_info": "JsonbArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "told_blocks!",
+        "type_info": "JsonbArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "layouts!",
+        "type_info": "Int8Array",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "told_layouts!",
+        "type_info": "Int8Array",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "48ddc3e7bd2143382122d1c30302717fe4b52de928118013ce0c6fd5185fa4de"
+}

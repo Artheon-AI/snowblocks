@@ -1,0 +1,267 @@
+//! One turn at a time: what it refuses, and what is left when it goes wrong.
+use std::time::{Duration, Instant};
+
+use serde_json::json;
+use tokio::time::sleep;
+
+use super::{Business, Person, add, adding, blocks, connect, insert_block};
+use crate::platform::{Change, Database, Failure, Operation, Role, Taken, Turn};
+
+async fn take(db: &Database, who: &Person) -> Result<Turn, Failure> {
+    Turn::take(db, &who.context, &who.token, Role::manages).await
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_repeated_operation_is_saved_once() {
+    let db = connect().await;
+    let business = Business::start(&db).await;
+    let first = add(&db, &business.owner, "first").await.unwrap();
+    let second = add(&db, &business.admin, "second").await.unwrap();
+    assert_eq!((first.position, second.position), (1, 2));
+    assert_eq!(add(&db, &business.owner, "first").await, Ok(first));
+    // The ID of someone else's operation names nothing of one's own.
+    let reused = add(&db, &business.admin, "first").await;
+    assert_eq!(reused, Err(Failure::OperationReused));
+    assert_eq!(blocks(&db, &business).await, ["first", "second"]);
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_client_from_another_history_changes_nothing() {
+    let db = connect().await;
+    let business = Business::start(&db).await;
+    let (request, owner) = (adding("lost"), &business.owner);
+    let seen = json!([{ "position": 1, "mark": "2f6f1d0c-6c1a-4d57-9a53-0b1f5f0f7a11" }]);
+    let operation = Operation {
+        id: "lost",
+        request: &request,
+        seen: &seen,
+        version: 0,
+    };
+    let taken = Turn::take_for(&db, &owner.context, &owner.token, Role::manages, &operation).await;
+    assert_eq!(taken.err(), Some(Failure::Restored));
+}
+
+/// Someone else has the workspace while the turn waits. What they do in the meantime counts.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn access_that_ends_during_the_wait_is_refused() {
+    let db = connect().await;
+    for (removed, signed_out, expected) in [
+        (true, false, Failure::Forbidden),
+        (false, true, Failure::Unauthorized),
+        // An ended session is reported before missing access.
+        (true, true, Failure::Unauthorized),
+    ] {
+        let business = Business::start(&db).await;
+        let mut held = take(&db, &business.owner).await.unwrap();
+        let waiting = take(&db, &business.admin);
+        let ending = async {
+            sleep(Duration::from_millis(200)).await;
+            if removed {
+                sqlx::query!(
+                    "DELETE FROM memberships WHERE id = $1",
+                    business.admin.membership
+                )
+                .execute(held.db())
+                .await
+                .unwrap();
+            }
+            if signed_out {
+                sqlx::query!(
+                    "DELETE FROM sessions WHERE account_id = $1",
+                    business.admin.account
+                )
+                .execute(held.db())
+                .await
+                .unwrap();
+            }
+            held.commit().await.unwrap();
+        };
+        let (waited, ()) = tokio::join!(waiting, ending);
+        assert_eq!(waited.err(), Some(expected));
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn whoever_may_not_do_something_is_told_why() {
+    let db = connect().await;
+    let business = Business::start(&db).await;
+    let admin = &business.admin;
+    let only_owner = |role| role == Role::Owner;
+    let allows = async |token, who| admin.context.allows(&db, token, who).await;
+    let take = async |token, who| {
+        let turn = Turn::take(&db, &admin.context, token, who).await;
+        turn.map(|turn| turn.role)
+    };
+    assert_eq!(allows(&admin.token, Role::manages).await, Ok(()));
+    assert_eq!(take(&admin.token, Role::manages).await, Ok(Role::Admin));
+    let refused = Err(Failure::Forbidden);
+    assert_eq!(allows(&admin.token, only_owner).await, refused);
+    assert_eq!(
+        take(&admin.token, only_owner).await,
+        Err(Failure::Forbidden)
+    );
+    let refused = Err(Failure::Unauthorized);
+    assert_eq!(allows("wrong", Role::manages).await, refused);
+    assert_eq!(
+        take("wrong", Role::manages).await,
+        Err(Failure::Unauthorized)
+    );
+}
+
+/// Nobody waits for the answer any more, so the server drops what it was doing.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_dropped_turn_leaves_nothing_behind() {
+    let db = connect().await;
+    let business = Business::start(&db).await;
+    let mut turn = take(&db, &business.owner).await.unwrap();
+    insert_block(&mut turn, "dropped").await.unwrap();
+    drop(turn);
+    let started = Instant::now();
+    let next = add(&db, &business.admin, "next").await.unwrap();
+    assert_eq!(next.position, 1);
+    assert!(
+        started.elapsed() < Duration::from_secs(1),
+        "It kept its lock"
+    );
+    assert_eq!(blocks(&db, &business).await, ["next"]);
+}
+
+/// After a failed statement a commit saves nothing, and both PostgreSQL and SQLx call that
+/// a success.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_swallowed_error_is_no_success() {
+    let db = connect().await;
+    let business = Business::start(&db).await;
+    let mut turn = take(&db, &business.owner).await.unwrap();
+    insert_block(&mut turn, "saved").await.unwrap();
+    // Two blocks cannot have been added at one position.
+    assert!(insert_block(&mut turn, "refused").await.is_err());
+    assert_eq!(turn.commit().await, Err(Failure::Unavailable));
+    assert_eq!(blocks(&db, &business).await, [""; 0]);
+}
+
+/// PostgreSQL ends a write that stopped between two statements.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_frozen_write_lets_the_next_one_through() {
+    let db = connect().await;
+    let (stuck, mut calm) = (Business::start(&db).await, Business::start(&db).await);
+    // Now and then two of them share a line, and then one does wait for the other.
+    let line = |business: &Business| Database::line_of(&business.owner.context.workspace_id);
+    while line(&calm) == line(&stuck) {
+        calm = Business::start(&db).await;
+    }
+    let mut frozen = take(&db, &stuck.owner).await.unwrap();
+    insert_block(&mut frozen, "frozen").await.unwrap();
+    let started = Instant::now();
+    // More than there are connections.
+    let names: Vec<_> = (0..12).map(|i| format!("waiting {i}")).collect();
+    let mut crowd = tokio::task::JoinSet::new();
+    let stuck = std::sync::Arc::new(stuck);
+    for name in names {
+        let (db, stuck) = (db.clone(), stuck.clone());
+        crowd.spawn(async move { add(&db, &stuck.admin, &name).await });
+    }
+    sleep(Duration::from_millis(100)).await;
+
+    // Another business notices nothing.
+    let elsewhere = Instant::now();
+    add(&db, &calm.owner, "elsewhere").await.unwrap();
+    let elsewhere = elsewhere.elapsed();
+    assert!(elsewhere < Duration::from_millis(500), "{elsewhere:?}");
+
+    for added in crowd.join_all().await {
+        added.unwrap();
+    }
+    let waited = started.elapsed();
+    assert!(
+        waited > Duration::from_millis(1500),
+        "Nothing was frozen: {waited:?}"
+    );
+    assert!(waited < Duration::from_millis(3500), "{waited:?}");
+    assert_eq!(frozen.commit().await, Err(Failure::Unavailable));
+    let saved = blocks(&db, &stuck).await;
+    assert_eq!(saved.len(), 12);
+    assert!(!saved.contains(&"frozen".to_owned()));
+}
+
+/// Reads ask PostgreSQL which roles someone may give, and writes ask the server.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn postgresql_and_the_server_agree_on_who_assigns_which_role() {
+    let db = connect().await;
+    let roles = [Role::Owner, Role::Admin, Role::Editor, Role::Viewer];
+    for actor in roles {
+        for target in roles {
+            let there = sqlx::query_scalar!(
+                r#"SELECT assignable_roles($1, $2) AS "roles!: Vec<Role>""#,
+                actor as Role,
+                target as Role,
+            )
+            .fetch_one(db.pool().unwrap())
+            .await
+            .unwrap();
+            assert_eq!(there, actor.assignable(target), "{actor:?} and {target:?}");
+        }
+    }
+}
+
+/// The history says what happened to whom.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn each_kind_of_change_is_recorded_at_the_next_position() {
+    let db = connect().await;
+    let business = Business::start(&db).await;
+    let owner = &business.owner;
+    add(&db, owner, "added").await.unwrap();
+    let block = sqlx::query_scalar!(
+        "SELECT id FROM blocks WHERE workspace_id = $1",
+        business.workspace
+    )
+    .fetch_one(db.pool().unwrap())
+    .await
+    .unwrap();
+    for (id, change) in [
+        ("removed", Change::Removed(block)),
+        ("arranged", Change::Arranged),
+    ] {
+        let (request, seen) = (json!(id), json!([]));
+        let operation = Operation {
+            id,
+            request: &request,
+            seen: &seen,
+            version: 0,
+        };
+        let taken = Turn::take_for(&db, &owner.context, &owner.token, |_| true, &operation).await;
+        let Ok(Taken::New(turn)) = taken else {
+            panic!("{id} was refused");
+        };
+        turn.record(&operation, change).await.unwrap();
+    }
+    let history = sqlx::query!(
+        "SELECT c.position, c.operation_id, c.removed, c.arranged
+        FROM changes c WHERE c.workspace_id = $1 ORDER BY c.position",
+        business.workspace
+    )
+    .fetch_all(db.pool().unwrap())
+    .await
+    .unwrap();
+    let history: Vec<_> = history
+        .iter()
+        .map(|c| (c.position, &*c.operation_id, c.removed, c.arranged))
+        .collect();
+    assert_eq!(
+        history,
+        [
+            (1, "added", None, None),
+            (2, "removed", Some(block), None),
+            (3, "arranged", None, Some(owner.membership)),
+        ]
+    );
+}

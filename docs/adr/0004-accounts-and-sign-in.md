@@ -28,7 +28,7 @@ An address is a name and nothing else. Nothing is sent to it, so nobody confirms
 
 ### A password changes in one place
 
-`set_password` in [023_links_by_hand.sql](../../apps/server/migrations/023_links_by_hand.sql) is the only way, for a person, a link and the operator. In one transaction it replaces the hash, ends sessions, ends an open link, and writes down what happened.
+`AccountTurn::set_password` in [turn.rs](../../apps/server/src/accounts/turn.rs) is the only way, for a person, a link and the operator. It holds the account, so a sign-in or another change at the same moment waits and then sees the new password. In one transaction it replaces the hash, ends sessions, ends an open link, and writes down what happened.
 
 - **Change it** in **Settings → You** with the current password. Every other session ends, in browsers and desktop apps. The one that was used stays, because the person is there and may have unfinished work.
 - **Forgot it.** An instance administrator makes a link that works once, for a day, and hands it over. Opening it spends nothing, because chat apps open links to show a preview. They confirm that with their own password. They never see or choose anyone's password, and cannot do this for another administrator.

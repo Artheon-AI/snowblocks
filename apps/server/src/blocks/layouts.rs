@@ -1,13 +1,17 @@
-//! How one member arranged the blocks for themselves. `migrations/015_layouts.sql`
+//! How one member arranged the blocks for themselves. `migrations/003_blocks.sql`
 //! explains what is kept, and why nobody else hears of it.
 use std::collections::{BTreeMap, HashSet};
 
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{Value, json};
+use sqlx::types::Json;
 use utoipa::ToSchema;
 
 use super::records::{BlockChange, Effect, Layout, LayoutEntry, Point, few, points};
-use crate::platform::{Failure, Instance, WorkspaceContext, digest, valid_name, valid_operation};
+use crate::platform::{
+    Change, Database, Failure, Operation, Taken, Turn, WorkspaceContext, digest, valid_name,
+    valid_operation,
+};
 
 /// More than anyone arranges by hand. They keep one member's layout small enough
 /// to save and send as a whole, and fit the size of a request, see `http.rs`.
@@ -95,9 +99,26 @@ fn check(arrangement: &mut Arrangement) -> Result<(), Failure> {
     .ok_or(Failure::InvalidRequest)
 }
 
+/// Enough to recognise a retry, without keeping what it said in the history.
+fn fingerprint(membership: &str, version: i64, arrangement: &Arrangement) -> Value {
+    let Arrangement { entries, changed } = arrangement;
+    let request = json!([membership, version, entries, changed]);
+    let hex = digest(&request.to_string())
+        .into_iter()
+        .fold(String::new(), |hex, byte| format!("{hex}{byte:02x}"));
+    json!(hex)
+}
+
+/// A whole layout replaces the saved one, so it has to be made from that one. Otherwise it
+/// is refused, whatever it says, and the client makes the same change to the newer layout.
+fn replaceable(saved: Option<i64>, version: i64) -> Result<(), Failure> {
+    let same = saved.unwrap_or(0) == version;
+    same.then_some(()).ok_or(Failure::LayoutChanged)
+}
+
 /// Save the layout of the member who asks. There is no way to name another one.
 pub(crate) async fn arrange(
-    instance: &Instance,
+    db: &Database,
     input: ArrangeBlocks,
     token: &str,
     route: &str,
@@ -117,47 +138,169 @@ pub(crate) async fn arrange(
     };
     if let Err(refused) = checked {
         // An invalid layout must not mask an ended session or lost access.
-        workspace.member(instance, token).await?;
+        workspace.allows(db, token, |_| true).await?;
         return Err(refused);
     }
-    let request = json!({
-        "version": version,
-        "entries": arrangement.entries,
-        "changed": arrangement.changed,
-    });
-    let row = instance
-        .db()
-        .query_one(
-            "SELECT * FROM arrange($1,$2,$3,$4,$5,$6,$7::text::jsonb,$8::text::jsonb)",
-            &[
-                &digest(token),
-                &workspace.actor.instance_id,
-                &workspace.actor.account_id,
-                &workspace.workspace_id,
-                &workspace.membership_id,
-                &operation_id,
-                &request.to_string(),
-                &points(&seen),
-            ],
-        )
-        .await
-        .map_err(|_| Failure::Unavailable)?;
-    match row.get("outcome") {
-        "ok" => Ok(BlockChange {
-            position: row.get("change_position"),
-            mark: row.get("mark"),
-            operation_id,
-            effect: Effect::Layout(Some(Layout::read(
-                row.get("layout_version"),
-                row.get("entries"),
-                row.get("changed"),
-            )?)),
-        }),
-        "unauthorized" => Err(Failure::Unauthorized),
-        "forbidden" => Err(Failure::Forbidden),
-        "restored" => Err(Failure::Restored),
-        "reused" => Err(Failure::OperationReused),
-        "changed" => Err(Failure::LayoutChanged),
-        _ => Err(Failure::Unavailable),
+    let operation = Operation {
+        id: &operation_id,
+        request: &fingerprint(&workspace.membership_id, version, &arrangement),
+        seen: &points(&seen),
+        version,
+    };
+    // A member arranges their own rail in any role.
+    let (mark, layout) = match Turn::take_for(db, &workspace, token, |_| true, &operation).await? {
+        Taken::New(turn) => save(turn, &operation, arrangement).await?,
+        Taken::Repeated(turn, _) => newest(turn).await?,
+    };
+    Ok(BlockChange {
+        position: layout.version,
+        mark,
+        operation_id,
+        effect: Effect::Layout(Some(layout)),
+    })
+}
+
+async fn save(
+    mut turn: Turn,
+    operation: &Operation<'_>,
+    arrangement: Arrangement,
+) -> Result<(String, Layout), Failure> {
+    let (membership, next) = (turn.membership, turn.next);
+    let saved = sqlx::query_scalar!(
+        "SELECT version FROM layouts WHERE membership_id = $1 FOR UPDATE",
+        membership,
+    )
+    .fetch_optional(turn.db())
+    .await?;
+    replaceable(saved, operation.version)?;
+    let Arrangement { entries, changed } = arrangement;
+    sqlx::query!(
+        "INSERT INTO layouts (membership_id, version, entries, changed) VALUES ($1,$2,$3,$4)
+        ON CONFLICT (membership_id) DO UPDATE SET version = excluded.version,
+            entries = excluded.entries, changed = excluded.changed",
+        membership,
+        next,
+        json!(entries),
+        json!(changed),
+    )
+    .execute(turn.db())
+    .await?;
+    let recorded = turn.record(operation, Change::Arranged).await?;
+    let layout = Layout {
+        version: recorded.position,
+        entries,
+        changed,
+    };
+    Ok((recorded.mark.to_string(), layout))
+}
+
+/// The answer to a retry. A later change may have saved a newer layout, and then it comes with
+/// the mark of that change, because a client compares the version with the points it relies on.
+async fn newest(mut turn: Turn) -> Result<(String, Layout), Failure> {
+    let (workspace, membership) = (turn.workspace, turn.membership);
+    let saved = sqlx::query!(
+        r#"SELECT version, entries AS "entries: Json<Vec<LayoutEntry>>",
+            changed AS "changed: Json<BTreeMap<String, String>>", mark_at($1, version) AS "mark!"
+        FROM layouts WHERE membership_id = $2"#,
+        workspace,
+        membership,
+    )
+    .fetch_one(turn.db())
+    .await?;
+    let layout = Layout {
+        version: saved.version,
+        entries: saved.entries.0,
+        changed: saved.changed.0,
+    };
+    Ok((saved.mark, layout))
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::{Arrangement, check, fingerprint, replaceable};
+    use crate::platform::Failure;
+
+    const A: &str = "11111111-1111-4111-8111-111111111111";
+    const B: &str = "22222222-2222-4222-8222-222222222222";
+    const FOLDER: &str = "33333333-3333-4333-8333-333333333333";
+
+    fn arrangement(entries: &Value, changed: &Value) -> Arrangement {
+        serde_json::from_value(json!({ "entries": entries, "changed": changed })).unwrap()
+    }
+
+    fn checked(entries: &Value, changed: &Value) -> Result<(), Failure> {
+        check(&mut arrangement(entries, changed))
+    }
+
+    fn folder(name: &str, blocks: &[&str]) -> Value {
+        json!({ "folder": { "folder_id": FOLDER, "name": name, "paint": null, "blocks": blocks } })
+    }
+
+    #[test]
+    fn a_layout_is_replaced_only_by_one_made_from_it() {
+        assert_eq!(replaceable(Some(4), 4), Ok(()));
+        assert_eq!(replaceable(Some(5), 4), Err(Failure::LayoutChanged));
+        // Nobody saved one yet.
+        assert_eq!(replaceable(None, 0), Ok(()));
+        assert_eq!(replaceable(None, 4), Err(Failure::LayoutChanged));
+    }
+
+    #[test]
+    fn each_block_has_one_place() {
+        let none = &json!({});
+        assert_eq!(checked(&json!([]), none), Ok(()));
+        let apart = json!([{ "block": A }, folder("Sales", &[B])]);
+        assert_eq!(checked(&apart, none), Ok(()));
+        let invalid = Err(Failure::InvalidRequest);
+        for twice in [
+            json!([{ "block": A }, { "block": A }]),
+            json!([{ "block": A }, folder("Sales", &[A])]),
+            json!([folder("Sales", &[A, A])]),
+            json!([folder("Sales", &[FOLDER])]),
+        ] {
+            assert_eq!(checked(&twice, none), invalid);
+        }
+        assert_eq!(checked(&json!([folder("Empty", &[])]), none), invalid);
+        assert_eq!(checked(&json!([{ "block": "no-id" }]), none), invalid);
+    }
+
+    #[test]
+    fn a_folder_has_a_name_without_space_around_it() {
+        let mut named = arrangement(&json!([folder("  Sales ", &[A])]), &json!({}));
+        assert_eq!(check(&mut named), Ok(()));
+        assert_eq!(json!(named.entries), json!([folder("Sales", &[A])]));
+        let blank = checked(&json!([folder(" ", &[A])]), &json!({}));
+        assert_eq!(blank, Err(Failure::InvalidName));
+    }
+
+    #[test]
+    fn only_what_is_there_can_have_changed() {
+        let look = format!("look:{FOLDER}");
+        let entries = json!([{ "block": A }, folder("Sales", &[B])]);
+        for what in [A, B, FOLDER, "reset", &*look] {
+            assert_eq!(checked(&entries, &json!({ what: "one" })), Ok(()));
+        }
+        let elsewhere = format!("look:{A}");
+        for (what, operation) in [(&*elsewhere, "one"), ("other", "one"), (A, "no id")] {
+            let refused = checked(&entries, &json!({ what: operation }));
+            assert_eq!(refused, Err(Failure::InvalidRequest));
+        }
+    }
+
+    #[test]
+    fn a_retry_says_the_same_and_nothing_else_does() {
+        let one = || arrangement(&json!([{ "block": A }]), &json!({ A: "one" }));
+        let first = fingerprint("member", 1, &one());
+        assert_eq!(fingerprint("member", 1, &one()), first);
+        let other = arrangement(&json!([{ "block": A }]), &json!({ A: "two" }));
+        for another in [
+            fingerprint("other", 1, &one()),
+            fingerprint("member", 2, &one()),
+            fingerprint("member", 1, &other),
+        ] {
+            assert_ne!(another, first);
+        }
     }
 }

@@ -66,10 +66,10 @@ export function SessionSettings({
       ) : (
         <ul>
           {sessions.data.map((session) => {
-            const date = session.created_at ? new Date(session.created_at).toLocaleString() : null;
+            const date = new Date(session.created_at).toLocaleString();
             const label = session.current
               ? "Sign out this device"
-              : `Sign out ${session.device}, ${date ?? "earlier session"}`;
+              : `Sign out ${session.device}, ${date}`;
             return (
               <li
                 key={session.id}
@@ -77,7 +77,7 @@ export function SessionSettings({
               >
                 <div className="min-w-0">
                   <p className="font-medium">{session.current ? "This device" : session.device}</p>
-                  <p className="text-xs text-text-2">{date ?? "Earlier session"}</p>
+                  <p className="text-xs text-text-2">{date}</p>
                   {session.current && lost && (
                     <p id="lost-here" className="mt-1 text-pretty">
                       {lost}

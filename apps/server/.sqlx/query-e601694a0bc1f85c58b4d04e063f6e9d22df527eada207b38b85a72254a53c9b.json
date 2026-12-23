@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM attempts WHERE id IN (\n            SELECT id FROM attempts\n            WHERE forget_at <= clock_timestamp() FOR UPDATE SKIP LOCKED)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "e601694a0bc1f85c58b4d04e063f6e9d22df527eada207b38b85a72254a53c9b"
+}

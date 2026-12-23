@@ -6,3 +6,11 @@ mod layouts;
 mod records;
 
 pub(crate) use self::http::routes;
+
+/// For the race test, which writes as people do.
+#[cfg(test)]
+pub(crate) use self::{
+    external::{add, edit, remove},
+    layouts::arrange,
+    records::BlockChange,
+};

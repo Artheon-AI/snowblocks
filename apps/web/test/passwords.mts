@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -407,88 +407,13 @@ export async function checkInterruptedPasswords(database: Postgres) {
   await server.stop();
 }
 
-/** An instance from before, with people, sessions, and links that were copied or sent. */
-export async function upgradePasswords(database: Postgres, other: Postgres) {
-  // The hash of a password that is known. How it is made did not change.
-  other.start();
-  await (await seedTeam(other, "passwords-hash")).running.stop();
-  const hash = other.sql("SELECT password_hash FROM accounts WHERE username = 'alex'");
-  const names = readdirSync("apps/server/migrations").sort();
-  database.sql(
-    "CREATE TABLE schema_migrations (version integer PRIMARY KEY, script text NOT NULL)",
-  );
-  const before = names.filter((name) => name < "022");
-  assert.equal(before.length, 21);
-  const migrate = (name: string, version: number) => {
-    const script = readFileSync(path.join("apps/server/migrations", name), "utf8");
-    database.sql(script);
-    database.sql(
-      `INSERT INTO schema_migrations VALUES (${String(version)},$migration$${script}$migration$)`,
-    );
-  };
-  for (const [index, name] of before.entries()) migrate(name, index + 1);
-  const fixture = (name: string) => readFileSync(`apps/server/tests/fixtures/${name}.sql`, "utf8");
-  database.sql(fixture("account"));
-  database.sql("UPDATE accounts SET username='alex'; UPDATE installation SET claimed=true");
-  for (const name of ["businesses", "team", "agency"]) database.sql(fixture(name));
-  database.sql(`UPDATE accounts SET password_hash = '${hash}', email = username || '@example.com'`);
-  const invitation = draw();
-  database.sql(`INSERT INTO invitations (workspace_id, role, secret_hash, invited_by, inviter,
-      operation_id) SELECT m.workspace_id, 'viewer', sha256('${invitation}'), m.account_id, m.id, 'one'
-      FROM memberships m JOIN workspaces w ON w.id = m.workspace_id
-      WHERE w.name = 'North' AND m.role = 'owner';
-    INSERT INTO invitation_emails (invitation_id, workspace_id, operation_id, recipient)
-    SELECT id, workspace_id, 'one', 'erin@example.com' FROM invitations`);
-  const picture = () =>
-    database.sql(`SELECT string_agg(concat_ws('/', a.id, a.username, a.password_hash, a.email,
-        a.instance_admin, (SELECT count(*) FROM sessions s WHERE s.account_id = a.id),
-        (SELECT count(*) FROM memberships m WHERE m.account_id = a.id)), E'\\n' ORDER BY a.id)
-      FROM accounts a`);
-  const old = picture();
-  // The version that sent email, with a link from an administrator, one that somebody asked
-  // for, and what was written down about them.
-  migrate(names[21]!, 22);
-  const handed = draw();
-  database.sql(`UPDATE accounts SET email_confirmed_at = now() WHERE username = 'cam';
-    INSERT INTO password_resets (account_id, made_by, secret_hash, expires_at)
-    SELECT c.id, a.id, sha256('${handed}'), now() + interval '1 day'
-    FROM accounts c, accounts a WHERE c.username = 'cam' AND a.username = 'alex';
-    INSERT INTO password_resets (account_id, expires_at)
-    SELECT id, now() + interval '1 hour' FROM accounts WHERE username = 'cam';
-    INSERT INTO reset_requests (subject) VALUES (sha256('cam'));
-    INSERT INTO account_events (account_id, what) SELECT id, t.what FROM accounts,
-      (VALUES ('email_confirmed'), ('link_sent'), ('link_made')) t(what) WHERE username = 'cam'`);
-
-  // It stops right before the new version is saved, and the next start does it again.
-  database.sql(fixture("pause"));
-  const cut = await launch(database, 0, async () => {
-    await waitForLock(database, 1, "Timeout");
-    database.stop("immediate");
-  });
-  await cut.stop();
-  database.start();
-  assert.equal(database.sql("SELECT max(version) FROM schema_migrations"), "22");
-  assert.equal(database.sql("SELECT to_regclass('invitation_emails') IS NULL"), "f");
-  database.sql("DROP TRIGGER pause_after_ddl ON schema_migrations");
-
-  let running = await launch(database);
+/** An operator goes back to a copy of the database and follows docs/restore.md. */
+export async function checkRestoredPasswords(database: Postgres) {
+  const seeded = await seedTeam(database, "passwords-restored");
+  let { running } = seeded;
   const { url, port } = running;
-  assert.equal(picture(), old, "The upgrade changed an account");
-  const { instance_id } = (await (await fetch(url + "/api/readiness")).json()) as {
-    instance_id: string;
-  };
-  const ask = asking(url, instance_id);
-  // Whoever was signed in still is, and a link that was handed over still works.
-  const cookie = `__Host-snowblocks-${instance_id}=synthetic-session`;
-  const alex = { cookie, actor: await currentActor(url, cookie) };
-  assert(await ask.works(alex));
-  await expect(await invitee(url, instance_id).preview(invitation), 200);
-  await expect(await ask.look(handed), 200);
-  const cam = await ask.enter("cam");
-  assert.deepEqual(what(await ask.details(cam)), ["link_made"]);
-  assert.equal(database.sql("SELECT count(*) FROM password_resets"), "1");
-  await expect(await ask.change(cam, workspacePassword, fresh), 204);
-  await expect(await ask.change(cam, fresh, workspacePassword), 204);
+  const ask = asking(url, seeded.instance_id);
+  const [alex, cam] = [await ask.enter("alex"), await ask.enter("cam")];
 
   // A copy brings back a password and a link that were given up since. The guide ends what
   // can be ended.

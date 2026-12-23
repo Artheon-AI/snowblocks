@@ -1,0 +1,54 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH made AS (INSERT INTO workspaces (name, created_by, creation_id, first_setup)\n                VALUES ('Synthetic', $1, $3, false) RETURNING id)\n            INSERT INTO memberships (workspace_id, account_id, role)\n            SELECT made.id, person.account, person.role\n            FROM made, (VALUES ($1::uuid, 'owner'), ($2::uuid, 'admin')) person (account, role)\n            RETURNING workspace_id, id, role",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "workspace_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "memberships",
+            "name": "workspace_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "memberships",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "role",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "memberships",
+            "name": "role"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "7ba1601761b02eb7b29c1213f3efd92432dfc51d5a9307a0b0668459951cfbfe"
+}

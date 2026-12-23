@@ -1216,7 +1216,7 @@ export interface components {
         Paint: "red" | "orange" | "amber" | "green" | "teal" | "blue" | "violet" | "pink" | "slate";
         /**
          * @description A change that was committed, and with it everything before it. Another history can
-         *     have the same position but never the same mark, see `migrations/016_histories.sql`.
+         *     have the same position but never the same mark, see `migrations/003_blocks.sql`.
          */
         Point: {
             mark: string;
@@ -1315,7 +1315,7 @@ export interface components {
         /** @enum {string} */
         Role: "owner" | "admin" | "editor" | "viewer";
         Session: {
-            created_at?: string | null;
+            created_at: string;
             current: boolean;
             device: string;
             id: string;
@@ -2092,7 +2092,7 @@ export interface operations {
                     "application/json": components["schemas"]["Failure"];
                 };
             };
-            /** @description The username is taken, or this browser is already signed in. */
+            /** @description The username or the email address is taken, or this browser is already signed in. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2110,7 +2110,7 @@ export interface operations {
                     "application/json": components["schemas"]["Failure"];
                 };
             };
-            /** @description Check the username and the password. */
+            /** @description Check the username, the email address and the password. */
             422: {
                 headers: {
                     [name: string]: unknown;

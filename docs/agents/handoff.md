@@ -29,7 +29,7 @@ Use this procedure once all implementation phases for a spec are integrated on t
 
 - Wait for GitHub Actions ([`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)) to finish with actual `success` on the latest ready head SHA.
 - A skipped draft run never counts as passing verification.
-- Confirm that `verify-linux` (clean `just verify` without desktop SDK + `just test-instance-browser`, `just test-remote` and `just test-browser`) passed, and that `desktop-macos` (`just desktop-check`) passed whenever desktop-relevant files changed.
+- Confirm that `verify-linux` (clean `just verify` without desktop SDK + `just check-queries`, `just test-database`, `just test-instance-browser`, `just test-remote` and `just test-browser`) passed, and that `desktop-macos` (`just desktop-check`) passed whenever desktop-relevant files changed.
 - If any hosted check fails, reproduce it locally with the printed command, fix and re-verify locally, push the update, and wait for actual green CI on the new head SHA.
 
 ## 5. Report and respect merge authority

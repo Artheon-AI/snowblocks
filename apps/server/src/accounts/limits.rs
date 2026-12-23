@@ -1,18 +1,19 @@
-//! How often someone may try. PostgreSQL counts, see `migrations/022_passwords.sql`, so
-//! that a restart forgives nothing and attempts at the same moment share one limit.
+//! How often someone may try. PostgreSQL counts, so that a restart forgives nothing and
+//! attempts at the same moment share one limit.
 //!
 //! Nothing here counts by network address. Behind a proxy everyone has the same one, and a
 //! header that says otherwise can say anything.
 use std::time::Duration;
 
 use tokio::time::sleep;
+use uuid::Uuid;
 
-use crate::platform::{Database, Failure, Instance, digest};
+use crate::platform::{Database, Failure, Write, digest};
 
 pub(crate) struct Limit {
     kind: &'static str,
-    per_minute: i32,
-    per_day: Option<i32>,
+    per_minute: i64,
+    per_day: Option<i64>,
 }
 
 /// For what someone typed as a name, whether or not it exists. A stranger can use these up and
@@ -67,38 +68,70 @@ const GUESSES: Limit = Limit {
 /// How often attempts and links that nobody needs any more are looked for.
 const TIDY: Duration = Duration::from_hours(1);
 
+/// From how many attempts of one kind in a minute there are many, for everyone together.
+const CROWD: i64 = 60;
+
 pub(crate) struct Attempt {
-    ids: Vec<String>,
+    ids: Vec<Uuid>,
     /// There were many attempts of this kind for everyone together.
     pub(crate) crowded: bool,
 }
 
-/// Count an attempt before checking it.
+/// Count an attempt before checking it. It is saved when this returns, so it counts even if
+/// nobody waits for the check. `subject` is kept as a digest, because people type their
+/// password into the wrong field.
 pub(crate) async fn reserve(
-    instance: &Instance,
+    db: &Database,
     limit: Limit,
     subject: &str,
 ) -> Result<Attempt, Failure> {
-    let row = instance
-        .db()
-        .query_one(
-            "SELECT attempt::text, crowded, today FROM reserve_attempt($1,$2,$3,$4)",
-            &[
-                &limit.kind,
-                &digest(subject),
-                &limit.per_minute,
-                &limit.per_day,
-            ],
-        )
-        .await
-        .map_err(|_| Failure::Unavailable)?;
+    let subject = digest(subject);
+    let mut write = Write::begin(db).await?;
+    // A statement of its own, because only a new one sees what others counted during the
+    // wait. Together with the count, thirteen of forty got past a limit of six.
+    sqlx::query!(
+        "SELECT pg_advisory_xact_lock(hashtext('snowblocks.attempts'),
+            hashtext($1::text || encode($2::bytea, 'hex')))",
+        limit.kind,
+        subject,
+    )
+    .execute(write.db())
+    .await?;
+    let counted = sqlx::query!(
+        r#"WITH forgotten AS (DELETE FROM attempts WHERE id IN (
+            SELECT id FROM attempts WHERE forget_at <= clock_timestamp()
+            ORDER BY forget_at LIMIT 64 FOR UPDATE SKIP LOCKED))
+        SELECT (SELECT count(*) FROM attempts WHERE kind = $1
+                AND at > clock_timestamp() - interval '1 minute') AS "everyone!",
+            (SELECT count(*) FROM attempts WHERE kind = $1 AND subject = $2
+                AND at > clock_timestamp() - interval '1 minute') AS "minute!",
+            (SELECT count(*) FROM attempts WHERE kind = $1 AND subject = $2
+                AND at > clock_timestamp() - interval '1 day') AS "day!""#,
+        limit.kind,
+        subject,
+    )
+    .fetch_one(write.db())
+    .await?;
+    if limit.per_day.is_some_and(|most| counted.day >= most) {
+        return Err(Failure::TooManyToday);
+    }
+    if counted.minute >= limit.per_minute {
+        return Err(Failure::RateLimited);
+    }
+    let id = sqlx::query_scalar!(
+        "INSERT INTO attempts (kind, subject, forget_at) VALUES ($1, $2, clock_timestamp()
+            + CASE WHEN $3 THEN interval '1 day' ELSE interval '1 minute' END)
+        RETURNING id",
+        limit.kind,
+        subject,
+        limit.per_day.is_some(),
+    )
+    .fetch_one(write.db())
+    .await?;
+    write.commit().await?;
     Ok(Attempt {
-        ids: vec![row.get::<_, Option<String>>(0).ok_or(if row.get(2) {
-            Failure::TooManyToday
-        } else {
-            Failure::RateLimited
-        })?],
-        crowded: row.get(1),
+        ids: vec![id],
+        crowded: counted.everyone >= CROWD,
     })
 }
 
@@ -112,52 +145,61 @@ impl Attempt {
     /// not if it was right or nobody got to check it.
     pub(crate) async fn settle(
         self,
-        database: &Database,
+        db: &Database,
         checked: Result<bool, Failure>,
         wrong: Failure,
-    ) -> Result<Instance, Failure> {
+    ) -> Result<(), Failure> {
         if let Ok(false) = checked {
             return Err(wrong);
         }
-        let instance = database.acquire().await.ok_or(Failure::Unavailable)?;
-        self.forget(&instance).await?;
-        checked.map(|_| instance)
+        self.forget(db).await?;
+        checked.map(drop)
     }
 
     /// It does not count.
-    pub(crate) async fn forget(self, instance: &Instance) -> Result<(), Failure> {
-        instance
-            .db()
-            .execute(
-                "DELETE FROM attempts WHERE id = ANY ($1::text[]::uuid[])",
-                &[&self.ids],
-            )
-            .await
-            .map_err(|_| Failure::Unavailable)?;
+    pub(crate) async fn forget(self, db: &Database) -> Result<(), Failure> {
+        sqlx::query!("DELETE FROM attempts WHERE id = ANY ($1)", &self.ids)
+            .execute(db.pool()?)
+            .await?;
         Ok(())
     }
 }
 
 /// Count a secret that belongs to nothing, and say how that ends.
-pub(crate) async fn guessed(instance: &Instance, unknown: Failure) -> Failure {
-    match reserve(instance, GUESSES, "").await {
+pub(crate) async fn guessed(db: &Database, unknown: Failure) -> Failure {
+    match reserve(db, GUESSES, "").await {
         Ok(_) => unknown,
         Err(limited) => limited,
     }
 }
 
 /// Forget what no limit counts and no link opens any more, until the server stops.
-pub(crate) async fn tidy(database: Database) {
+pub(crate) async fn tidy(db: Database) {
     loop {
-        if let Some(instance) = database.acquire().await {
-            let _ = instance
-                .db()
-                .execute("SELECT forget_old_attempts()", &[])
-                .await;
-        }
+        // The next round comes to what this one could not do.
+        let _ = forget_old_attempts(&db).await;
         tokio::select! {
             () = sleep(TIDY) => {}
-            () = database.live.stopped() => return,
+            () = db.live.stopped() => return,
         }
     }
+}
+
+/// It holds no account, so it leaves whatever someone else holds for the next time.
+async fn forget_old_attempts(db: &Database) -> Result<(), Failure> {
+    sqlx::query!(
+        "DELETE FROM password_resets WHERE id IN (
+            SELECT id FROM password_resets
+            WHERE expires_at < clock_timestamp() - interval '30 days' FOR UPDATE SKIP LOCKED)"
+    )
+    .execute(db.pool()?)
+    .await?;
+    sqlx::query!(
+        "DELETE FROM attempts WHERE id IN (
+            SELECT id FROM attempts
+            WHERE forget_at <= clock_timestamp() FOR UPDATE SKIP LOCKED)"
+    )
+    .execute(db.pool()?)
+    .await?;
+    Ok(())
 }

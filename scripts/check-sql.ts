@@ -1,0 +1,77 @@
+import { Glob } from "bun";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
+// What neither the compiler nor Clippy sees in the SQL of the server.
+
+const server = "apps/server";
+const problems: string[] = [];
+
+// SQLx looks only at the table of a column, so it often calls one from an outer join never
+// empty. That compiles, and fails when the row is missing. So the query has to say it.
+type Saved = {
+  query: string;
+  describe: { columns: { name: string }[]; nullable: (boolean | null)[] };
+};
+for (const file of new Glob(".sqlx/query-*.json").scanSync({ cwd: server, dot: true })) {
+  const { query, describe } = JSON.parse(readFileSync(path.join(server, file), "utf8")) as Saved;
+  if (!/\b(left|right|full)\s+(outer\s+)?join\b/i.test(query)) continue;
+  const unmarked = describe.columns
+    .filter(({ name }, at) => describe.nullable[at] === false && !/[!?](:.*)?$/s.test(name))
+    .map(({ name }) => name);
+  if (unmarked.length)
+    problems.push(
+      `Say whether ${unmarked.join(", ")} can be empty, as in AS "${unmarked[0]!}?" or AS "${unmarked[0]!}!", ` +
+        `because this query has an outer join:\n${query}`,
+    );
+}
+
+// Positions follow the order of commits only because a turn gives them out under its lock.
+const turn = "src/platform/turn.rs";
+const table = String.raw`(?:only\s+)?(?:public\.)?"?changes\b`;
+const writesHistory = new RegExp(
+  String.raw`\b(?:insert\s+into|update|delete\s+from|merge\s+into|truncate(?:\s+table)?|copy)\s+${table}` +
+    String.raw`|\bset\b[^;]*?\bsync_position\s*=`,
+  "i",
+);
+for (const file of new Glob("src/**/*.{rs,sql}").scanSync({ cwd: server })) {
+  if (path.normalize(file) === path.normalize(turn)) continue;
+  const text = readFileSync(path.join(server, file), "utf8").replace(/(?:(?<!:)\/\/|--).*$/gm, "");
+  if (writesHistory.test(text))
+    problems.push(`${server}/${file} writes to the history. Only ${turn} does, see Turn::record.`);
+}
+
+// Migrations run when an operator updates, on data that nobody can type in again.
+for (const file of new Glob("migrations/*.sql").scanSync({ cwd: server })) {
+  const text = readFileSync(path.join(server, file), "utf8");
+  const refuse = (what: string) => problems.push(`${server}/${file} ${what}`);
+  if (/^--\s*no-transaction/im.test(text))
+    refuse("runs without a transaction, so a start that is cut off would leave half of it.");
+  const statements = text.replace(/--.*$/gm, "").split(";");
+  for (const statement of statements) {
+    if (/\btruncate\b/i.test(statement)) refuse("empties a table with TRUNCATE.");
+    const changesRows = /\bdelete\s+from\b|\bupdate\s+(?!set\b)[^;]*?\bset\b/i;
+    if (changesRows.test(statement) && !/\bwhere\b/i.test(statement))
+      refuse(`changes every row. Say which with WHERE, if only WHERE true:\n${statement.trim()}`);
+  }
+  const writes = (name: string) =>
+    new RegExp(
+      String.raw`\b(?:insert\s+into|update|delete\s+from|merge\s+into)\s+(?:only\s+)?(?:public\.)?"?${name}\b`,
+      "i",
+    );
+  const shared = ["blocks", "layouts"].some((name) =>
+    statements.some((statement) => writes(name).test(statement)),
+  );
+  const told = [writes("changes"), /\bsync_position\s*=/i].every((write) =>
+    statements.some((statement) => write.test(statement)),
+  );
+  if (shared && !told)
+    refuse(
+      "writes blocks or layouts without their history. Lock the workspace, take positions and " +
+        "write to changes as well, or no open page learns of it.",
+    );
+}
+
+for (const problem of problems) console.error(problem);
+if (problems.length) process.exit(1);
+console.log("The SQL of the server follows the rules.");

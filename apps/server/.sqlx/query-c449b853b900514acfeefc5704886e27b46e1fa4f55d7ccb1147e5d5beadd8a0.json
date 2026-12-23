@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH actor AS MATERIALIZED (SELECT * FROM active_session($1,$2,$3))\n            SELECT (SELECT id FROM actor) AS \"session!\" FROM accounts a\n            WHERE a.id = (SELECT account_id FROM actor) FOR NO KEY UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "session!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "c449b853b900514acfeefc5704886e27b46e1fa4f55d7ccb1147e5d5beadd8a0"
+}

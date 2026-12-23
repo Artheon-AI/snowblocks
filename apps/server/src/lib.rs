@@ -1,6 +1,8 @@
 mod accounts;
 mod blocks;
 mod config;
+#[cfg(test)]
+mod database_tests;
 mod health;
 mod origin;
 mod platform;

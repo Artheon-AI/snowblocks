@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE password_resets SET ended = $2, ended_at = clock_timestamp()\n            WHERE account_id = $1 AND ended IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "494aefc94fc0a3bd9c122a7f5478390bb91603855de2c9568d8972b91e354ca6"
+}

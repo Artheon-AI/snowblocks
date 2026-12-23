@@ -16,8 +16,7 @@ const block = (block_id: string, name = "One"): Block => ({
 
 /**
  * One page with the product's own queues, and an instance that can go back to a copy. The
- * instance decides as `begin_change` does in `016_histories.sql`. Answers arrive when a
- * test lets them.
+ * instance decides as `turn.rs` does on the server. Answers arrive when a test lets them.
  */
 function page() {
   let drawn = 0;

@@ -8,6 +8,7 @@
     "**/*.md",
     "**/*.toml",
     "apps/desktop/**",
+    "apps/server/.sqlx/**",
     "apps/web/dist/**",
     "apps/web/src/routeTree.gen.ts",
     "packages/api-client/openapi.json",

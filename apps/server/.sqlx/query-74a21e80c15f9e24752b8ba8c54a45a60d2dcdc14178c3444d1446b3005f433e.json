@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT settled.request = $5 AS \"same?\"\n        FROM active_session($1,$2,$3) actor\n        LEFT JOIN settled_requests settled\n            ON settled.account_id = actor.account_id AND settled.operation_id = $4",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "same?",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Text",
+        "Text",
+        "Text",
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "74a21e80c15f9e24752b8ba8c54a45a60d2dcdc14178c3444d1446b3005f433e"
+}

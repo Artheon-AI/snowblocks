@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT claimed, setup_code_hash = $1 AND setup_expires_at > now() AS matches\n        FROM installation WHERE id::text = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "claimed",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "installation",
+            "name": "claimed"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "matches",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "323804d85899390e2df8e2436d68a00f3ce662154263be06c07086699f43598c"
+}

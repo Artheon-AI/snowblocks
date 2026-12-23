@@ -1,0 +1,44 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT b.id, block_record(b) AS \"saved!: Json<Block>\",\n            (SELECT c.block FROM changes c WHERE c.workspace_id = b.workspace_id\n                AND c.position = $3 AND c.block->>'block_id' = b.id::text) AS \"seen: Json<Block>\"\n        FROM blocks b WHERE b.workspace_id = $1 AND b.id = $2 FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "blocks",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "saved!: Json<Block>",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "seen: Json<Block>",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "5f13e0c7bc9813daf84d052e25fd01babb68d155cd5db9dd9101ba0be257c180"
+}

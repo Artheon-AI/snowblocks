@@ -56,15 +56,17 @@ const OBVIOUS: [&str; 22] = [
 /// characters where a password is all there is, for a list of obvious ones to refuse, and
 /// against rules such as one digit and one capital. What is left without the obvious parts
 /// has to be six characters, and there have to be six different ones.
-pub(crate) fn valid_password(password: &str, username: &str) -> bool {
+pub(crate) fn valid_password(password: &str, username: &str, email: &str) -> bool {
     if !(15..=256).contains(&password.chars().count()) {
         return false;
     }
     let lower = password.to_lowercase();
     let mut rest = lower.clone();
-    let username = username.to_lowercase();
-    if username.len() >= 3 {
-        rest = rest.replace(&username, "");
+    // Both names sign in. The address goes first, because the username may be a part of it.
+    for name in [email, username] {
+        if name.len() >= 3 {
+            rest = rest.replace(&name.to_lowercase(), "");
+        }
     }
     for obvious in OBVIOUS {
         rest = rest.replace(obvious, "");
@@ -114,7 +116,7 @@ mod tests {
             "840275196304718",
             "パスワードはとても長くて安全です",
         ] {
-            assert!(valid_password(good, "erin"), "{good}");
+            assert!(valid_password(good, "erin", "erin@example.com"), "{good}");
         }
         for bad in [
             "too short",
@@ -129,7 +131,14 @@ mod tests {
             "................................",
             &"long and different ".repeat(20),
         ] {
-            assert!(!valid_password(bad, "erin.petersen"), "{bad}");
+            assert!(
+                !valid_password(bad, "erin.petersen", "erin@example.com"),
+                "{bad}"
+            );
+        }
+        // Either name signs in, so neither is a secret.
+        for bad in ["founder@example.com", "Founder@Example.com 1234"] {
+            assert!(!valid_password(bad, "erin", "founder@example.com"), "{bad}");
         }
     }
 }

@@ -1,0 +1,59 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, made_by, form_hash, reset_state(r) AS \"state!\"\n        FROM password_resets r WHERE secret_hash = $1 FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "password_resets",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "made_by",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "password_resets",
+            "name": "made_by"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "form_hash",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "password_resets",
+            "name": "form_hash"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "state!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      null
+    ]
+  },
+  "hash": "11d775c60904fc0e6cd97df6f8c2ec13ea7c9cdb57fcf412df7a0cddef6f242b"
+}

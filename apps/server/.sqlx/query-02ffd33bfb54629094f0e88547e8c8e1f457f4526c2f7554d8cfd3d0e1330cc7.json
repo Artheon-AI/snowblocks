@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH begun AS (INSERT INTO memberships (workspace_id, account_id, role)\n                VALUES ($2, $3, $4) RETURNING id)\n            UPDATE invitations SET ended = 'accepted', ended_at = clock_timestamp(),\n                accepted_by = $3, membership_id = (SELECT id FROM begun), form_hash = $5\n            WHERE id = $1 RETURNING membership_id AS \"membership!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "membership!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "invitations",
+            "name": "membership_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "02ffd33bfb54629094f0e88547e8c8e1f457f4526c2f7554d8cfd3d0e1330cc7"
+}

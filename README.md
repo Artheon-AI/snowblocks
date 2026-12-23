@@ -98,13 +98,13 @@ The link is shown when it is made and never again. **New link** replaces one tha
 
 A link uses the instance's own address. If that is a loopback address, only this computer can open it, and Settings says so. See [Open an instance from a phone](#open-an-instance-from-a-phone). In the desktop app, choose **Join a workspace** on the first screen, in the workspace menu or in search, and paste the link. If it is for another instance, the page names the address and nothing is sent there or anywhere else until you choose to go there. The app then compares the installation ID before it sends the secret. Someone without an account opens it in a browser instead.
 
-The secret is in the part of the link that a browser does not send, so it reaches no proxy, log or link preview by being opened. The instance stores only a digest of it. [018_invitations.sql](apps/server/migrations/018_invitations.sql) records what happens when several things happen to one invitation at once.
+The secret is in the part of the link that a browser does not send, so it reaches no proxy, log or link preview by being opened. The instance stores only a digest of it. [invitations.rs](apps/server/src/workspaces/invitations.rs) records what happens when several things happen to one invitation at once.
 
 ### Add a block
 
 The Owner and Admins can add a block to a workspace: a name, a colour, an icon or first letter, and the HTTP or HTTPS address of an app the team already uses. Everyone in the workspace sees the block and its full address. Choosing a block shows where it leads. Only its **Open** button goes there, in a new tab or, from the desktop app, in your browser. A block grants no access to the app it opens.
 
-Adding is safe to repeat. If the reply is lost, **Try again** repeats the same operation and finds the block already saved. [010_blocks.sql](apps/server/migrations/010_blocks.sql) records how changes are ordered.
+Adding is safe to repeat. If the reply is lost, **Try again** repeats the same operation and finds the block already saved. [003_blocks.sql](apps/server/migrations/003_blocks.sql) records how changes are ordered.
 
 ### Transfer, leave or delete a workspace
 
@@ -116,13 +116,13 @@ Everyone but the Owner can **leave**. They lose access at once, their own rail i
 
 The Owner can **delete** the workspace after typing its name. Its blocks, everyone's rails, memberships and invitations are deleted for good. Accounts, other workspaces and the apps that blocks open stay as they are. Old links behave as if the workspace had never existed. A [copy of the database](docs/restore.md) made earlier still has the workspace.
 
-Repeating any of the three after a lost reply does nothing twice, even for someone who has no access any more. [021_handing_over.sql](apps/server/migrations/021_handing_over.sql) records how that works and what happens when several of them, a removal or a role change meet.
+Repeating any of the three after a lost reply does nothing twice, even for someone who has no access any more. [ownership.rs](apps/server/src/workspaces/ownership.rs) records how that works and what happens when several of them, a removal or a role change meet.
 
 ### Edit or remove a block
 
 The Owner and Admins find **Edit** and **Remove** on the block's page. A block keeps its link and its place when it is renamed. If two people change different fields, both changes are saved. If they change the same field, the second person sees the saved value beside their own and chooses which to keep. What they typed also stays when the block is removed, their role changes or the connection drops while the form is open. A change whose answer never arrived is shown as unconfirmed until the instance settles it, and trying again never makes it twice. Later changes to that block wait behind it and are saved once it is settled, and so does removing the block.
 
-Removing a block takes it away from everyone in the workspace. The app it opened and its data stay as they are. An old link to the block says it is unavailable. [011_block_edits.sql](apps/server/migrations/011_block_edits.sql) records how conflicts are found and how a client learns about a removal.
+Removing a block takes it away from everyone in the workspace. The app it opened and its data stay as they are. An old link to the block says it is unavailable. [external.rs](apps/server/src/blocks/external.rs) records how conflicts are found, and [changes.rs](apps/server/src/blocks/changes.rs) how a client learns about a removal.
 
 ### See changes as they happen
 
@@ -130,7 +130,7 @@ What someone adds, edits or removes appears on everyone's open pages without a r
 
 There is no work offline. What someone changes during an interruption stays on the open page until they try again, and closing the page discards it.
 
-A page reads the list of blocks with its position, and then asks for the changes after that position. After an interruption it goes on from the last change it has. However long that took, it reads the whole list again only when the instance cannot go on from there, because more than 200 changes that concern this person were made since or its history is another one. PostgreSQL wakes the waiting requests as soon as a change commits, see [013_live_changes.sql](apps/server/migrations/013_live_changes.sql). Each one then checks the session and the membership again before it answers. A waiting request holds no database connection.
+A page reads the list of blocks with its position, and then asks for the changes after that position. After an interruption it goes on from the last change it has. However long that took, it reads the whole list again only when the instance cannot go on from there, because more than 200 changes that concern this person were made since or its history is another one. PostgreSQL wakes the waiting requests as soon as a change commits, see [004_announcements.sql](apps/server/migrations/004_announcements.sql). Each one then checks the session and the membership again before it answers. A waiting request holds no database connection.
 
 A page also notices when the instance went back to an earlier copy of its database, even if other changes were made since. It drops what is gone, says that the workspace was restored and leaves unsaved work to the person. [Go back to a copy of the database](docs/restore.md) says what has to be reset by hand. [Shared data](docs/shared-data.md) says what a new block has to do for all of this.
 
@@ -193,7 +193,7 @@ On the phone:
 
 ### Recover administrator access
 
-With the instance running, use `just recover-admin` on its host in the same checkout. Check the target first if you set `SNOWBLOCKS_DATABASE_SOCKET`. Access to that private PostgreSQL socket gives operator authority. Enter the existing administrator username and a new password twice at the hidden password prompts. Use 15–256 characters, and no common password, repeated pattern or the username.
+With the instance running, use `just recover-admin` on its host in the same checkout. Check the target first if you set `SNOWBLOCKS_DATABASE_SOCKET`. Access to that private PostgreSQL socket gives operator authority. Enter the username or email address of the administrator and a new password twice at the hidden password prompts. Use 15–256 characters, and no common password, repeated pattern or the name you entered.
 
 The reset replaces the password and ends every session for that administrator in one transaction. Other accounts and installations keep their credentials and sessions. Recovery creates no accounts or workspace memberships. Sign in again with the new password.
 
@@ -219,9 +219,13 @@ While the server is running, this prints `{"baseUrl":"http://127.0.0.1:3001","st
 
 `GET /api/health` confirms only process reachability. `GET /api/readiness` returns `200` with a public `instance_id` and one of `setup_required`, `claimed`, `session_ended`, `signed_in` or `resume_setup`. A valid session returns its own account details. Only an administrator receives `resume_setup`. An expired or revoked cookie yields `session_ended` until the browser discards or replaces it. During migration the server returns `503` with `starting` and the browser automatically checks again. An unavailable installation returns `503` with only `needs_attention`. The ID follows the database when changing ports. It grants no access. Each response has an `x-request-id` for matching the request to this process's logs.
 
-If setup needs attention, check the PostgreSQL installation, socket and data directory, then restart the Rust server and select **Retry**. After a database restart the running server verifies the installation ID and migration history before accepting a new connection. Startup applies pending SQL and its history in one transaction. A failure rolls back the transaction and keeps setup closed until a successful restart. A newer database or changed migration history requires the matching application build. Preserve the data directory. To extend the schema, append a transactional SQL file under `apps/server/migrations` and register it in order in `apps/server/src/platform/migrate.rs`. Leave previously applied scripts unchanged.
+If setup needs attention, check the PostgreSQL installation, socket and data directory, then restart the Rust server and select **Retry**. After a database restart the running server verifies the installation ID and migration history before accepting a new connection. Startup applies each pending SQL file in a transaction of its own, together with the row that says so. A file that fails or is cut off is undone, and the next start goes on with it.
 
-`just test-instance` runs the API checks against disposable clusters. It restarts one instance on another port, reuses its old address for a new installation, interrupts migrations with and without a synthetic account, races claims, checks isolated sessions, races administrator recovery with sign-in, checks that role changes and removals apply to one workspace from the next request, races transfers, departures and deletions with each other and with removals, interrupts the server in the middle of each, races invitations with each other and with whatever can end them, interrupts the server while someone joins, and checks that every list of blocks matches its position while writes overlap, abort, conflict or repeat, also after a removal. It first interrupts its own runner several times and checks that no database is left behind. The reset helper only accepts its own temporary instances. `just test-instance-browser` also drives the production web build in Chromium on `127.0.0.1` and `localhost` with independent databases, including keyboard retry and concurrent setup from two independent touch profiles at phone widths, manages a team in **Settings → Workspace** from desktop and phone widths, invites people who join with a new or an existing account, sets new passwords with links that were handed over, transfers ownership, leaves and deletes workspaces with other windows open, adds and opens blocks through lost replies and overlapping changes, follows [one rename](#follow-one-rename) to another client, edits and removes them through conflicts, late replies, missed changes and lost access, and runs the [checks of shared data](docs/shared-data.md#prove-it). `just test-instance-webkit` repeats sign-in, reopening, reconnecting, restarts, a restored database and the random edits in WebKit, the engine of the desktop app on macOS. All these commands manage their test data and ignore the normal database socket.
+A database that this version cannot use stays exactly as it is, and the log says why and what to do. That is one from before the first release, one that a newer version has used, one made with other migrations, or one that holds something else. A development database from before the first release needs `just reset-db`.
+
+To extend the schema, add the next numbered SQL file under `apps/server/migrations`. Nothing else has to name it. Never change a file that was applied anywhere, not even a comment, because SQLx compares its bytes. Then run `just prepare-queries`, see [Write through a turn](docs/shared-data.md#write-through-a-turn).
+
+`just test-instance` runs the API checks against disposable clusters. It restarts one instance on another port, reuses its old address for a new installation, interrupts a migration, refuses databases of other versions, races claims, checks isolated sessions, races administrator recovery with sign-in, checks that role changes and removals apply to one workspace from the next request, races transfers, departures and deletions with each other and with removals, interrupts the server in the middle of each, races invitations with each other and with whatever can end them, interrupts the server while someone joins, and checks that every list of blocks matches its position while writes overlap, abort, conflict or repeat, also after a removal. It first interrupts its own runner several times and checks that no database is left behind. The reset helper only accepts its own temporary instances. `just test-instance-browser` also drives the production web build in Chromium on `127.0.0.1` and `localhost` with independent databases, including keyboard retry and concurrent setup from two independent touch profiles at phone widths, manages a team in **Settings → Workspace** from desktop and phone widths, invites people who join with a new or an existing account, sets new passwords with links that were handed over, transfers ownership, leaves and deletes workspaces with other windows open, adds and opens blocks through lost replies and overlapping changes, follows [one rename](#follow-one-rename) to another client, edits and removes them through conflicts, late replies, missed changes and lost access, and runs the [checks of shared data](docs/shared-data.md#prove-it). `just test-instance-webkit` repeats sign-in, reopening, reconnecting, restarts, a restored database and the random edits in WebKit, the engine of the desktop app on macOS. All these commands manage their test data and ignore the normal database socket.
 
 ### Launch the thin Tauri desktop app
 
@@ -334,7 +338,7 @@ Run the complete portable verification suite (the same command used by developer
 just verify
 ```
 
-`just verify` validates prerequisites, locked Bun and Cargo dependencies, workspace lint inheritance across all Cargo manifests, GitHub Actions workflow safety and action pinning, API contract freshness (without modifying tracked files), `rustfmt`, strict Clippy and Cargo lints (`missing_lints_inheritance`, `unused_dependencies`, tuned `clippy::pedantic`, `unsafe_code = "forbid"`, production panic/unwrap/debug/async checks), `cargo-deny`, Rust builds, `cargo nextest`, Rust doctests, Oxfmt, strict TypeScript (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, including `scripts/`), type-aware Oxlint (including React Hook and promise checks), Vitest, and the production Vite web build. On any failure, it prints the failing step, nonzero exit status, and local reproduction command.
+`just verify` validates prerequisites, locked Bun and Cargo dependencies, workspace lint inheritance across all Cargo manifests, GitHub Actions workflow safety and action pinning, the rules for the server's SQL, API contract freshness (without modifying tracked files), `rustfmt`, strict Clippy and Cargo lints (`missing_lints_inheritance`, `unused_dependencies`, tuned `clippy::pedantic`, `unsafe_code = "forbid"`, production panic/unwrap/debug/async checks), `cargo-deny`, Rust builds, `cargo nextest`, Rust doctests, Oxfmt, strict TypeScript (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, including `scripts/`), type-aware Oxlint (including React Hook and promise checks), Vitest, and the production Vite web build. On any failure, it prints the failing step, nonzero exit status, and local reproduction command.
 
 Fast edit-time and targeted checks remain directly runnable:
 
@@ -354,6 +358,10 @@ just test-remote       # phone journey through an HTTPS proxy, requires Chromium
 just test-remote-webkit     # same journey in WebKit
 just test-browser      # Vitest Browser Mode in headless Chromium (after `bun run --cwd apps/web playwright install --only-shell chromium`)
 just check-api         # check OpenAPI and generated TypeScript types without editing files
+just check-sql         # check outer joins and who writes the history in the server's SQL
+just prepare-queries   # save what SQLx knows about each query, after changing a query or a migration
+just check-queries     # prove that the saved queries are current, requires PostgreSQL
+just test-database     # race writes against access that ends, requires PostgreSQL
 just check-ci          # check workflow triggers, permissions, action pins and cache writes
 just deny-rust         # cargo-deny advisories, licenses, bans, and sources
 just test-desktop      # live desktop sign-in with the macOS Keychain and Chromium

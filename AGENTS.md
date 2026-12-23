@@ -51,6 +51,9 @@ When a correction repeats, add its rule here with a check. Drop a rule once its 
 | A web file has at most 500 lines. | `max-lines` in `.oxlintrc.json` |
 | A link leads to a page that exists. | The router type in `apps/web/src/app.tsx` |
 | Test databases never outlive their run for long. The next run removes those of a killed one. | `scripts/postgres.ts`, `just test-runner` |
+| Every write takes a turn, every query is checked, and only the turn writes the history. | Clippy with `clippy.toml`, `just check-sql` |
+| The saved queries fit the migrations. | `just check-queries`, also in CI |
+| Nothing is saved after access ended. | `just test-database` |
 | Suites share one build and stay below the PostgreSQL limit of macOS. | `just test-all` |
 | The desktop app allows exactly the operations it needs. | `apps/desktop/tests/sign_in.rs` |
 | Commits and pull requests carry no generated trailers. | `.claude/settings.json` for one agent program, otherwise review |

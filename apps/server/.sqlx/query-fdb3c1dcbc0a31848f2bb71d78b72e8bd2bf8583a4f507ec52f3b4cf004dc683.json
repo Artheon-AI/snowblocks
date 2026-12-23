@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO workspaces (created_by, creation_id, name, first_setup)\n        SELECT $1, $2, $3, $4 WHERE NOT $4 OR NOT EXISTS (SELECT FROM workspaces)\n        ON CONFLICT DO NOTHING RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "workspaces",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "fdb3c1dcbc0a31848f2bb71d78b72e8bd2bf8583a4f507ec52f3b4cf004dc683"
+}

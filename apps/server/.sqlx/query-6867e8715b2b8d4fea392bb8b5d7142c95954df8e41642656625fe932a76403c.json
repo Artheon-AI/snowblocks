@@ -1,0 +1,58 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH actor AS MATERIALIZED (SELECT * FROM active_membership($1,$2,$3,$4,$5)),\n                held AS (SELECT w.id, w.sync_position FROM workspaces w\n                    WHERE w.id = (SELECT workspace_id FROM actor) FOR NO KEY UPDATE)\n            SELECT actor.session_id AS \"session!\", actor.membership_id AS \"membership?\",\n                held.id AS \"workspace?\", held.sync_position AS \"position?\"\n            FROM actor LEFT JOIN held ON true",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "session!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "membership?",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "workspace?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "workspaces",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "position?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "workspaces",
+            "name": "sync_position"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      true,
+      true
+    ]
+  },
+  "hash": "6867e8715b2b8d4fea392bb8b5d7142c95954df8e41642656625fe932a76403c"
+}

@@ -42,7 +42,7 @@ import {
   browserReset,
 } from "./passwords-browser.mts";
 import { checkAttempts, checkFlood, checkTidying } from "./password-limits.mts";
-import { checkInterruptedPasswords, checkPasswords, upgradePasswords } from "./passwords.mts";
+import { checkInterruptedPasswords, checkPasswords, checkRestoredPasswords } from "./passwords.mts";
 import { checkRename } from "./rename.mts";
 import {
   browserKilled,
@@ -53,7 +53,7 @@ import {
 } from "./reopen.mts";
 import { browserFounder, browserTeammate } from "./start.mts";
 import { desktopStation, phoneStation } from "./station.mts";
-import { browserTeam, checkTeam, upgradeTeam } from "./team.mts";
+import { browserTeam, checkTeam } from "./team.mts";
 import {
   binary,
   claim,
@@ -75,18 +75,7 @@ import {
 } from "./support.mts";
 import { Postgres } from "../../../scripts/postgres.ts";
 
-async function interruptMigration(database: Postgres, port: number, withAccount = false) {
-  database.sql(readFileSync("apps/server/tests/fixtures/installation.sql", "utf8"));
-  const scripts = ["001_installation", "002_single_instance", "003_accounts"];
-  for (const [index, name] of scripts.entries()) {
-    const script = readFileSync(`apps/server/migrations/${name}.sql`, "utf8");
-    if (index > 0) database.sql(script);
-    database.sql(
-      `INSERT INTO schema_migrations VALUES (${String(index + 1)},$migration$${script}$migration$)`,
-    );
-    if (!withAccount) break;
-  }
-  if (withAccount) database.sql(readFileSync("apps/server/tests/fixtures/account.sql", "utf8"));
+async function interruptMigration(database: Postgres, port: number) {
   database.sql(readFileSync("apps/server/tests/fixtures/pause.sql", "utf8"));
   return launch(database, port, async (url) => {
     for (let i = 0; i < 60; i++) {
@@ -110,37 +99,6 @@ async function interruptMigration(database: Postgres, port: number, withAccount 
     }
     assert.fail("Server never reached the migration commit");
   });
-}
-
-async function migrateAccount(database: Postgres) {
-  const failed = await interruptMigration(database, 0, true);
-  assert.equal((await fetch(failed.url + "/api/readiness")).status, 503);
-  await failed.stop();
-  database.start();
-  database.sql("DROP TRIGGER pause_after_ddl ON schema_migrations");
-  // Nobody but the person knows their address, so this version leaves such a database alone.
-  database.sql("UPDATE accounts SET email = NULL");
-  const refused = await launch(database);
-  assert.deepEqual(await (await fetch(refused.url + "/api/readiness")).json(), {
-    status: "needs_attention",
-  });
-  assert.match(refused.logs(), /no email address.*Reset the database.*just reset-db/);
-  assert.equal(database.sql("SELECT max(version) FROM schema_migrations"), "3");
-  await refused.stop();
-  database.sql("UPDATE accounts SET email = 'summit@example.test'");
-  const recovered = await launch(database);
-  const endpoint = recovered.url + "/api/readiness";
-  const instance_id = "4a55d667-2648-4295-a0c9-c87edd1b7680";
-  const cookie = `__Host-snowblocks-${instance_id}=synthetic-session`;
-  assert.deepEqual(await (await fetch(endpoint)).json(), { status: "claimed", instance_id });
-  assert.deepEqual(await (await fetch(endpoint, { headers: { cookie } })).json(), {
-    status: "resume_setup",
-    instance_id,
-    username: "summit",
-    account_id: "9321fe61-a991-4889-89f2-263c89bb6a87",
-  });
-  assert.throws(() => issueCode(database, "migrated"), /could not issue/);
-  await recovered.stop();
 }
 
 async function identity(url: string) {
@@ -1774,11 +1732,15 @@ async function recovery(a: Postgres, b: Postgres, browser?: Browser) {
     await retry(pageB, "Ready for first setup");
   }
   a.start();
-  a.sql("DROP TRIGGER pause_after_ddl ON schema_migrations");
+  assert.equal(a.sql("SELECT max(version) FROM _sqlx_migrations"), "2");
+  assert.equal(a.sql("SELECT to_regclass('blocks') IS NULL"), "t", "Half of a file was saved");
+  const kept = a.sql("SELECT id FROM installation");
+  a.sql("DROP FUNCTION pause_migration CASCADE");
   assert.equal((await fetch(failed.url + "/api/readiness")).status, 503);
   await failed.stop();
   const recovered = await launch(a, original.port);
-  assert.equal(await identity(recovered.url), "4a55d667-2648-4295-a0c9-c87edd1b7680");
+  assert.equal(await identity(recovered.url), kept);
+  assert.equal(a.sql("SELECT count(*) FROM blocks"), "0");
   if (pageA) {
     const instance_id = await identity(recovered.url);
     sessionCookie(
@@ -1801,7 +1763,7 @@ async function recovery(a: Postgres, b: Postgres, browser?: Browser) {
   const same = await fetch(recovered.url + "/api/readiness");
   assert.deepEqual(await same.json(), {
     status: pageA ? "claimed" : "setup_required",
-    instance_id: "4a55d667-2648-4295-a0c9-c87edd1b7680",
+    instance_id: kept,
   });
   a.reset();
   const next = await launch(a);
@@ -1810,25 +1772,36 @@ async function recovery(a: Postgres, b: Postgres, browser?: Browser) {
   await next.stop();
   await recovered.stop();
   await other.stop();
-  b.sql("UPDATE schema_migrations SET script = 'synthetic mismatch' WHERE version = 1");
-  const incompatible = await launch(b);
-  const mismatch = await fetch(incompatible.url + "/api/readiness");
-  assert.equal(mismatch.status, 503);
-  assert.deepEqual(await mismatch.json(), { status: "needs_attention" });
-  assert.match(incompatible.logs(), /migration history mismatch/);
-  b.sql("INSERT INTO schema_migrations VALUES(1000,'newer')");
-  for (const [socket, reason] of [
-    [b.socket, /newer schema/],
-    [b.socket + "/missing", /connection failed/],
-    ["relative", /absolute path/],
-  ] as const) {
-    const broken = await launch({ socket });
-    assert.deepEqual(await (await fetch(broken.url + "/api/readiness")).json(), {
-      status: "needs_attention",
-    });
+  const refuses = async (database: Pick<Postgres, "socket">, reason: RegExp) => {
+    const broken = await launch(database);
+    const readiness = await fetch(broken.url + "/api/readiness");
+    assert.equal(readiness.status, 503);
+    assert.deepEqual(await readiness.json(), { status: "needs_attention" });
     assert.match(broken.logs(), reason);
     await broken.stop();
-  }
+  };
+  b.sql(`INSERT INTO _sqlx_migrations (version, description, success, checksum, execution_time)
+    VALUES (1000, 'newer', true, 'newer', 0)`);
+  const newer = b.dump();
+  await refuses(b, /A newer version.*Nothing in it was changed.*Start that version/);
+  assert.equal(b.dump(), newer);
+  b.sql(`DELETE FROM _sqlx_migrations WHERE version = 1000;
+    UPDATE _sqlx_migrations SET checksum = 'changed' WHERE version = 1`);
+  const changed = b.dump();
+  await refuses(b, /other migrations.*Nothing in it was changed.*Start the version that made it/);
+  assert.equal(b.dump(), changed);
+  b.reset();
+  b.sql(readFileSync("apps/server/tests/fixtures/earlier.sql", "utf8"));
+  const earlier = b.dump();
+  await refuses(
+    b,
+    /earlier version.*Nothing in it was changed.*stop Snowblocks, then run just reset-db/,
+  );
+  // A command on the host says the same.
+  assert.throws(() => issueCode(b, "earlier"), /earlier version.*just reset-db/s);
+  assert.equal(b.dump(), earlier);
+  await refuses({ socket: b.socket + "/missing" }, /Could not connect.*PostgreSQL runs/);
+  await refuses({ socket: "relative" }, /absolute path/);
 }
 
 /** The database that is frozen right now. An interrupt has to wake it, or it cannot be stopped. */
@@ -1954,8 +1927,6 @@ const journeys: Record<string, Journey> = {
   "stops-while-starting": (a) => stopsWhileStarting(a),
   memberships: async (a, b) => {
     b.start();
-    await migrateAccount(a);
-    a.reset();
     const businesses = await setupBusinesses(a);
     a.sql(readFileSync("apps/server/tests/fixtures/team.sql", "utf8"));
     const other = await launch(b);
@@ -1964,11 +1935,7 @@ const journeys: Record<string, Journey> = {
     await checkMemberships(a, businesses);
     await businesses.server.stop();
   },
-  team: async (a) => {
-    await checkTeam(a);
-    a.reset();
-    await upgradeTeam(a);
-  },
+  team: (a) => checkTeam(a),
   invitations: (a) => checkInvitations(a),
   "invitations-interrupted": (a) => checkInterruptedInvitations(a),
   "live-people": (a) => checkLivePeople(a),
@@ -1981,7 +1948,7 @@ const journeys: Record<string, Journey> = {
   "password-flood": (a) => checkFlood(a),
   "password-attempts": (a) => checkAttempts(a),
   "password-tidying": (a) => checkTidying(a),
-  "passwords-upgrade": (a, b) => upgradePasswords(a, b),
+  "passwords-restored": (a) => checkRestoredPasswords(a),
   blocks: (a) => checkBlocks(a),
   "block-edits": (a) => checkBlockEdits(a),
   live: (a) => checkLive(a),

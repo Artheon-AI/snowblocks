@@ -1,0 +1,44 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"accounts!\",\n            (SELECT count(*) FROM sessions s JOIN accounts a ON a.id = s.account_id\n                WHERE a.username = $1) AS \"sessions!\",\n            (SELECT count(*) FROM memberships m JOIN accounts a ON a.id = m.account_id\n                WHERE a.username = $1) AS \"memberships!\",\n            (SELECT count(*) FROM invitations i JOIN accounts a ON a.id = i.accepted_by\n                WHERE a.username = $1) AS \"links!\"\n        FROM accounts WHERE username = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "accounts!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "sessions!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "memberships!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "links!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "cdaeafd3909244e5e5be9c5e5f24312c59c26d29899c5e22135c944b37a6175f"
+}

@@ -1,0 +1,63 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT a.id::text AS \"id!\", a.username AS \"username!\",\n            a.instance_admin AS \"instance_admin!\",\n            to_char(r.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')\n                AS \"link_until?\",\n            r.id::text AS \"link_id?\"\n        FROM active_session($1,$2,$3) actor\n        JOIN accounts own ON own.id = actor.account_id AND own.instance_admin\n        CROSS JOIN accounts a\n        LEFT JOIN password_resets r ON r.account_id = a.id AND reset_state(r) = 'open'\n        ORDER BY lower(a.username)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "username!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "username"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "instance_admin!",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "instance_admin"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "link_until?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "link_id?",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      false,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "18f39b5d23042621b1310156d45d1366f3c10c7b38bef01de6bf3912113569cc"
+}

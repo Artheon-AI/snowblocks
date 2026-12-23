@@ -183,27 +183,40 @@ export async function checkLive(database: Postgres) {
   assert.deepEqual((await looking).changes, [between]);
   database.sql(original);
 
-  // Nothing is said about a change before it commits. Once it has, nobody needs
-  // the person who asked for it to stay for the answer.
+  // Nothing is said about a change before it commits. When the person who asked for it goes
+  // before that, nothing is saved, and whoever waits is not disturbed.
   database.sql(hold("NEW.block->>'name' = 'Held'"));
-  const held = batch(ask(camNorth, await now()));
+  const started = await now();
+  const held = batch(ask(camNorth, started));
   const leaving = new AbortController();
-  const abandoned = fetch(`${url}/api/workspaces/${north.context.workspace_id}/blocks/edit`, {
-    method: "POST",
-    headers: { "content-type": "application/json", origin: url, cookie: alex.cookie },
-    signal: leaving.signal,
-    body: JSON.stringify({
-      ...{ workspace: north.context, operation_id: crypto.randomUUID(), block_id: block.block_id },
-      ...{ version: (await latest()).version, set: { name: "Held" } },
-      seen: seenIn(north.context.workspace_id),
-    }),
-  }).catch(() => {});
+  const body = JSON.stringify({
+    ...{ workspace: north.context, operation_id: crypto.randomUUID(), block_id: block.block_id },
+    ...{ version: (await latest()).version, set: { name: "Held" } },
+    seen: seenIn(north.context.workspace_id),
+  });
+  const send = (signal?: AbortSignal) =>
+    fetch(`${url}/api/workspaces/${north.context.workspace_id}/blocks/edit`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: url, cookie: alex.cookie },
+      ...{ body, signal: signal ?? null },
+    });
+  const abandoned = send(leaving.signal).then(
+    () => assert.fail("The change did not wait"),
+    () => {},
+  );
   await stillWaiting(held, 400);
   leaving.abort();
   await abandoned;
-  await promptly(held, "A commit nobody waited for");
-  assert.equal((await held).changes.length, 1);
+  // Longer than the change was held for.
+  await stillWaiting(held, 1500);
+  assert.equal(await now(), started, "A change nobody waited for was saved");
   database.sql("DROP TRIGGER hold ON changes");
+  // The client sends the same operation again. It is saved once, however often it arrives.
+  const repeated = await added(await send());
+  assert.deepEqual(await added(await send()), repeated);
+  await promptly(held, "The operation that was sent again");
+  assert.deepEqual((await held).changes, [repeated]);
+  assert.equal(await now(), started + 1);
 
   // PostgreSQL drops the connection that reports commits. A change made before it
   // is back still arrives.
@@ -215,6 +228,14 @@ export async function checkLive(database: Postgres) {
   const unheard = await rename("Unheard");
   await promptly(uninformed, "A commit while nothing listened", 3000);
   assert.deepEqual((await uninformed).changes, [unheard]);
+  // The same when all of PostgreSQL goes away and comes back while someone waits.
+  const through = batch(ask(camNorth, await now()));
+  await delay(100);
+  database.stop();
+  database.start();
+  const returned = await rename("After PostgreSQL returned");
+  await promptly(through, "A commit after PostgreSQL returned", 4000);
+  assert.deepEqual((await through).changes, [returned]);
 
   // Another business is neither reported nor taken for something missed.
   const northOnly = tap(url, cam, camNorth, await now());

@@ -29,6 +29,18 @@ check-api:
 check-ci:
     bun run scripts/check-ci-workflows.ts
 
+# Check what the compiler cannot see in the SQL: outer joins, who writes the history, and migrations.
+check-sql:
+    bun run scripts/check-sql.ts
+
+# Save what SQLx knows about each query, after a change to a query or a migration (needs PostgreSQL).
+prepare-queries:
+    exec bun run scripts/database.ts prepare
+
+# Prove that the saved queries are current and none is left over (needs PostgreSQL).
+check-queries:
+    exec bun run scripts/database.ts check
+
 # Start the standalone Rust server and shared Vite web client on loopback (Ctrl-C to stop).
 dev:
     exec bun run scripts/dev.ts
@@ -142,6 +154,14 @@ test-web:
 test-all *suites:
     exec bun run scripts/test-all.ts {{suites}}
 
+# Compile the database tests, so that test-all builds everything before it runs suites.
+build-database-tests:
+    cargo test --locked --package snowblocks-server --lib --no-run
+
+# Race writes against each other and against access that ends, in a disposable PostgreSQL. Takes test names.
+test-database *names:
+    exec bun run scripts/database.ts test {{names}}
+
 # Check server discovery, operator commands and interrupted local startup.
 test-launcher:
     bun scripts/test-postgres.ts
@@ -227,7 +247,7 @@ recover-admin:
     #!/usr/bin/env bash
     set -euo pipefail
     source scripts/operator-socket.sh
-    read -r -p "Administrator username: " username
+    read -r -p "Administrator username or email address: " username
     IFS= read -rs -p "New password: " password
     echo
     IFS= read -rs -p "Confirm password: " confirm

@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"count!\" FROM (SELECT FROM invitations\n                WHERE workspace_id = $1 AND ended = 'accepted'\n                GROUP BY membership_id HAVING count(*) > 1) twice",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "b0193404f440eb1ee7c5c6bea66e65d21553e864f22a491fe5ffb14664926902"
+}

@@ -127,7 +127,9 @@ beforeEach(() => {
         layout: { version: 0, entries: [], changed: {} },
       });
     if (args.path === "/api/sessions")
-      return reply([{ id: "here", device: "Snowblocks", current: true, created_at: null }]);
+      return reply([
+        { id: "here", device: "Snowblocks", current: true, created_at: "2026-01-02T03:04:05.000Z" },
+      ]);
     return reply({ error: "forbidden" }, 403);
   });
 });

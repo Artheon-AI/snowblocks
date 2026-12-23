@@ -2,7 +2,7 @@
 
 Snowblocks has no backup or restore command yet. This is what whoever replaces the database with an earlier copy has to do, and what a future command must do for them. The copy can be the data directory of a stopped PostgreSQL server or a dump loaded into an empty database.
 
-A copied data directory only starts with the same major version of PostgreSQL that made it. A dump also loads into a newer one. Either way, use a build of Snowblocks that is at least as new as the one that last ran on the copy. A newer build migrates the copy when it starts, and an older one refuses to start.
+A copied data directory only starts with the same major version of PostgreSQL that made it. A dump also loads into a newer one. Either way, use a build of Snowblocks that is at least as new as the one that last ran on the copy. A newer build migrates the copy when it starts, and an older one refuses to start. A copy from before the first release cannot be used any more.
 
 1. **Stop Snowblocks** before you replace anything, and never run it on the old database and the copy at the same time. Both would claim to be the same instance.
 2. **Replace the whole database**, every table together. See [Open the database while Snowblocks is stopped](#open-the-database-while-snowblocks-is-stopped). Blocks, layouts, positions and the changes behind them are only right with each other.
@@ -30,7 +30,7 @@ A copied data directory only starts with the same major version of PostgreSQL th
 
    Then no password opens the account. Start Snowblocks, make a link for its owner under **Settings → Snowblocks instance** and hand it over. Nobody can make a link for an instance administrator. Replace their password with `just recover-admin`, also before you start Snowblocks. It needs only the database.
 
-   The first line also removes the codes that desktop apps were about to exchange (`client_grants`). Everyone signs in again. Leave out a line if the copy comes from an earlier build and does not have that table or column yet. Without the line about `invitations`, whoever still has an old link could join once more until it expires. Invite again whoever has not joined yet. A link made after the copy is unknown to it and does not work either.
+   The first line also removes the codes that desktop apps were about to exchange (`client_grants`). Everyone signs in again. Invite again whoever has not joined yet. A link made after the copy is unknown to it and does not work either.
 
 4. **Start Snowblocks and check who has access.** The copy also brings back what these were when it was made:
    - passwords, including one that was replaced since because someone else knew it
@@ -94,7 +94,7 @@ unset SNOWBLOCKS_DATABASE_SOCKET
 
 ## What needs no reset
 
-**The history of blocks and rails.** Each committed change to them has a random mark, and every client names the marks it relies on with each request. After a restore the instance finds that it does not have them, even when its positions have long passed those the client knows. It then sends a new list, and refuses any change made from what is gone. Nothing depends on anyone remembering a step here. See [016_histories.sql](../apps/server/migrations/016_histories.sql).
+**The history of blocks and rails.** Each committed change to them has a random mark, and every client names the marks it relies on with each request. After a restore the instance finds that it does not have them, even when its positions have long passed those the client knows. It then sends a new list, and refuses any change made from what is gone. Nothing depends on anyone remembering a step here. See [003_blocks.sql](../apps/server/migrations/003_blocks.sql).
 
 Workspaces, memberships, roles and accounts have no such marks. A page reads them again when it hears of the restore, and shows whatever the copy says. Nobody is told what changed, so step 4 is yours to do.
 

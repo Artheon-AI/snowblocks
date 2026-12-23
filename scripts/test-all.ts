@@ -19,6 +19,8 @@ const servers: Record<string, number> = {
   "test-remote-webkit": 2,
   "test-rename": 2,
   "test-launcher": 1,
+  "check-queries": 1,
+  "test-database": 1,
   "test-browser": 0,
 };
 /** macOS allows 32 at once (kern.sysv.shmmni). The rest is for whatever else runs here. */
@@ -113,8 +115,11 @@ for (const name of first.filter(wanted)) {
 const waiting = Object.keys(servers).filter(wanted);
 if (waiting.length) {
   // A suite that compiles holds up every other one that calls cargo.
-  const desktop = waiting.includes("test-desktop") ? ["build-desktop-host"] : [];
-  await run("build", 30, ["build-rust", "web-build", ...desktop]);
+  const more = [
+    ...(waiting.includes("test-desktop") ? ["build-desktop-host"] : []),
+    ...(waiting.includes("test-database") ? ["build-database-tests"] : []),
+  ];
+  await run("build", 30, ["build-rust", "web-build", ...more]);
   finish();
 }
 let held = 0;

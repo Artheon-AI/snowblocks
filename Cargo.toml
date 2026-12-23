@@ -32,9 +32,9 @@ serde_json = "1.0.157"
 tauri = { version = "2.13.0", features = ["custom-protocol"] }
 tauri-build = { version = "2.8.0", features = ["codegen"] }
 tauri-plugin-window-state = "2.5.1"
+sqlx = { version = "0.9.1", default-features = false, features = ["derive", "json", "macros", "migrate", "postgres", "runtime-tokio", "uuid"] }
 thiserror = "2.0.21"
 tokio = { version = "1.54.2", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
-tokio-postgres = "0.7.19"
 tower = { version = "0.5.3", default-features = false }
 tower-http = { version = "0.7.1", default-features = false, features = ["cors", "fs"] }
 tracing = "0.1.44"
@@ -42,6 +42,7 @@ tracing-subscriber = { version = "0.3.23", default-features = false, features = 
 url = "2.5.9"
 utoipa = { version = "6.0.0", default-features = false, features = ["macros", "axum_extras"] }
 utoipa-axum = "0.3.0"
+uuid = "1.29.3"
 
 # The recipes run this profile. Without optimization one password takes ten times as long to
 # check, and an attacker, who optimizes theirs, gains nothing from that.

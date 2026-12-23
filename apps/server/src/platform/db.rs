@@ -1,19 +1,59 @@
+//! The connections to PostgreSQL. The one that migrates at startup is closed again before
+//! anyone else comes.
+use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-use tokio::sync::{Mutex, OwnedMappedMutexGuard, OwnedMutexGuard, OwnedSemaphorePermit, Semaphore};
+use sqlx::migrate::Migrator;
+use sqlx::postgres::{PgConnectOptions, PgPoolOptions, PgSslMode};
+use sqlx::{ConnectOptions, Connection, PgPool};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use tokio::time::timeout;
-use tokio_postgres::{Client, Config, NoTls};
 
+use super::failure::Failure;
 use super::live::Live;
-use super::migrate::{Problem, migrate};
+use super::migrate::{
+    MIGRATOR, Problem, TIMED_OUT, UNREACHABLE, check, inspect, installation, migrate,
+};
 
-/// How many operations use the database at once, each with a connection of its own.
-const CONNECTIONS: usize = 8;
+/// How many operations go on at once, each with a connection of its own.
+const CONNECTIONS: u8 = 8;
 /// How long an operation waits for one of them. Many people can come at the same moment,
 /// as after a restart, and each is done in milliseconds. Shorter than a client waits.
 const PATIENCE: Duration = Duration::from_secs(2);
+
+/// How many writers of one workspace hold a connection: one that works, and one that is next.
+/// The others wait before they take one, so that a workspace with a frozen write leaves the
+/// rest to everyone else.
+const WRITERS: usize = 2;
+/// How long a writer waits in that line. Longer than PostgreSQL lets a frozen write live.
+const LINE_PATIENCE: Duration = Duration::from_secs(4);
+/// Workspaces share this many lines, which costs nothing but a short wait now and then.
+const LINES: usize = 64;
+
+/// How long PostgreSQL has at the start to say what it holds.
+const ANSWER: Duration = Duration::from_secs(15);
+/// How long the migrations may take together. Later ones can go through a large table.
+const MIGRATING: Duration = Duration::from_secs(600);
+
+/// Where the database is, and what it should look like.
+#[derive(Clone)]
+pub(crate) struct Place {
+    pub(crate) socket: PathBuf,
+    pub(crate) name: &'static str,
+    pub(crate) migrations: &'static Migrator,
+}
+
+impl From<&Path> for Place {
+    fn from(socket: &Path) -> Self {
+        Self {
+            socket: socket.to_owned(),
+            name: "snowblocks",
+            migrations: &MIGRATOR,
+        }
+    }
+}
 
 #[derive(Clone, Default)]
 pub(crate) struct Database {
@@ -22,23 +62,19 @@ pub(crate) struct Database {
 }
 
 struct Pool {
-    socket: PathBuf,
     id: String,
-    slots: [Arc<Mutex<Option<Client>>>; CONNECTIONS],
-    /// One for each slot, handed out in the order in which they were asked for.
-    turns: Arc<Semaphore>,
+    checked: PgPool,
+    lines: [Arc<Semaphore>; LINES],
 }
 
-pub(crate) struct Instance {
-    db: OwnedMappedMutexGuard<Option<Client>, Client>,
-    pub(crate) id: String,
-    /// Dropped after the slot, so whoever has the next turn finds that one free.
-    _turn: OwnedSemaphorePermit,
-}
-
-impl Instance {
-    pub(crate) fn db(&self) -> &Client {
-        &self.db
+impl Pool {
+    async fn open(place: &Place) -> Result<Self, Problem> {
+        let id = initialize(place).await?;
+        Ok(Self {
+            checked: checked_pool(place, &id, CONNECTIONS),
+            lines: std::array::from_fn(|_| Arc::new(Semaphore::new(WRITERS))),
+            id,
+        })
     }
 }
 
@@ -60,22 +96,13 @@ impl Database {
         let database = Self::default();
         let state = database.clone();
         tokio::spawn(async move {
-            let pool = initialize(&socket).await.map(|(client, id)| {
-                let mut first = Some(client);
-                Pool {
-                    socket: socket.clone(),
-                    id,
-                    slots: std::array::from_fn(|_| Arc::new(Mutex::new(first.take()))),
-                    turns: Arc::new(Semaphore::new(CONNECTIONS)),
-                }
-            });
-            let ready = pool.is_some();
+            let place = Place::from(&*socket);
+            let pool = Pool::open(&place).await.map_err(report).ok();
+            // A listener keeps its connection for good, so it has one that nobody else counts on.
+            let announcements = pool.as_ref().map(|pool| checked_pool(&place, &pool.id, 1));
             let _ = state.pool.set(pool);
-            if ready {
-                tokio::join!(
-                    state.live.listen(connection(&socket)),
-                    chores(state.clone())
-                );
+            if let Some(announcements) = announcements {
+                tokio::join!(state.live.listen(announcements), chores(state.clone()));
             }
         });
         database
@@ -85,89 +112,117 @@ impl Database {
         self.pool.get().is_none()
     }
 
-    // One exclusive connection per operation. A crowd waits for its turn, but not
-    // behind blocked statements: who gets none in time is told so and can come back.
-    pub(crate) async fn acquire(&self) -> Option<Instance> {
-        let pool = self.pool.get()?.as_ref()?;
-        let turn = timeout(PATIENCE, pool.turns.clone().acquire_owned())
+    /// The ID of this installation, once the database is ready.
+    pub(crate) fn id(&self) -> Option<&str> {
+        Some(&self.ready().ok()?.id)
+    }
+
+    /// For a read. A write takes a turn, see `turn.rs`.
+    pub(crate) fn pool(&self) -> Result<&PgPool, Failure> {
+        Ok(&self.ready()?.checked)
+    }
+
+    fn ready(&self) -> Result<&Pool, Failure> {
+        let pool = self.pool.get().ok_or(Failure::Unavailable)?;
+        pool.as_ref().ok_or(Failure::Unavailable)
+    }
+
+    /// Which line the writers of a workspace wait in.
+    pub(crate) fn line_of(workspace: &str) -> usize {
+        let hash = BuildHasherDefault::<DefaultHasher>::default().hash_one(workspace);
+        usize::try_from(hash % LINES as u64).unwrap_or_default()
+    }
+
+    /// Wait to be one of the few writers of a workspace that may hold a connection.
+    pub(super) async fn line(&self, workspace: &str) -> Result<OwnedSemaphorePermit, Failure> {
+        let line = self.ready()?.lines[Self::line_of(workspace)].clone();
+        timeout(LINE_PATIENCE, line.acquire_owned())
             .await
-            .ok()?
-            .ok()?;
-        let mut slot = pool
-            .slots
-            .iter()
-            .find_map(|s| s.clone().try_lock_owned().ok())?;
-        if slot.as_ref().is_none_or(Client::is_closed) {
-            let (client, _) = checked_connect(&pool.socket, Some(&pool.id), 2).await?;
-            *slot = Some(client);
-        }
-        let db = OwnedMutexGuard::try_map(slot, Option::as_mut).ok()?;
-        Some(Instance {
-            db,
-            id: pool.id.clone(),
-            _turn: turn,
-        })
+            .ok()
+            .and_then(Result::ok)
+            .ok_or(Failure::Unavailable)
     }
 }
 
-pub(crate) async fn operator(socket: Option<&Path>) -> Option<Client> {
-    Some(initialize(socket?).await?.0)
+/// For a command on the host. It listens to nothing and does no chores.
+pub(crate) async fn operator(place: &Place) -> Result<Database, Problem> {
+    let pool = Pool::open(place).await?;
+    Ok(Database {
+        pool: Arc::new(OnceLock::from(Some(pool))),
+        ..Database::default()
+    })
 }
 
-async fn initialize(socket: &Path) -> Option<(Client, String)> {
-    if !socket.is_absolute() {
-        tracing::error!("SNOWBLOCKS_DATABASE_SOCKET must be an absolute path.");
-        return None;
-    }
-    checked_connect(socket, None, 15).await
-}
-
-async fn checked_connect(
-    socket: &Path,
-    expected: Option<&str>,
-    seconds: u64,
-) -> Option<(Client, String)> {
-    let reason = match timeout(Duration::from_secs(seconds), connect(socket, expected)).await {
-        Ok(Ok(connection)) => return Some(connection),
-        Ok(Err(Problem(reason))) => reason,
-        Err(_) => "database check timed out",
-    };
+pub(crate) fn report(Problem(reason): Problem) {
     tracing::error!(reason, "Cannot use the PostgreSQL database.");
-    None
 }
 
-fn connection(socket: &Path) -> Config {
-    let mut config = Config::new();
-    config
-        .host_path(socket)
-        .user("snowblocks")
-        .dbname("snowblocks")
-        .application_name("snowblocks-server")
-        .options("-c statement_timeout=15000");
-    config
-}
-
-async fn connect(socket: &Path, expected: Option<&str>) -> Result<(Client, String), Problem> {
-    let (mut client, connection) = connection(socket)
-        .connect(NoTls)
-        .await
-        .map_err(|_| Problem("connection failed"))?;
-    tokio::spawn(async move {
-        if connection.await.is_err() {
-            tracing::error!("Lost PostgreSQL connection. Will reconnect on the next request.");
-        }
-    });
-
-    let txn = client.transaction().await?;
-    migrate(&txn, expected.is_none()).await?;
-    let id = txn
-        .query_one("SELECT id::text FROM installation", &[])
-        .await?
-        .try_get(0)?;
-    if expected.is_some_and(|pinned| pinned != id) {
-        return Err(Problem("installation identity changed"));
+/// Bring the schema up to date and say which installation this is.
+async fn initialize(place: &Place) -> Result<String, Problem> {
+    if !place.socket.is_absolute() {
+        return Err(Problem(
+            "SNOWBLOCKS_DATABASE_SOCKET must be an absolute path",
+        ));
     }
-    txn.commit().await?;
-    client.batch_execute("SET statement_timeout = '4s'").await?;
-    Ok((client, id))
+    let options = connection(place).options([
+        ("statement_timeout", MIGRATING.as_millis().to_string()),
+        // SQLx always asks for its table, and PostgreSQL would say each time that it is there.
+        ("client_min_messages", "warning".to_owned()),
+    ]);
+    let ours = place.migrations;
+    let connect = async {
+        let mut db = options.connect().await.map_err(|_| UNREACHABLE)?;
+        inspect(&mut db, ours).await?;
+        Ok::<_, Problem>(db)
+    };
+    let mut db = timeout(ANSWER, connect).await.map_err(|_| TIMED_OUT)??;
+    let id = timeout(MIGRATING, async {
+        migrate(&mut db, ours).await?;
+        installation(&mut db).await
+    })
+    .await
+    .map_err(|_| TIMED_OUT)??;
+    // Nothing depends on how it closes.
+    let _ = db.close().await;
+    Ok(id)
+}
+
+fn connection(place: &Place) -> PgConnectOptions {
+    PgConnectOptions::new_without_pgpass()
+        .socket(&place.socket)
+        .port(5432)
+        .username("snowblocks")
+        .database(place.name)
+        .application_name("snowblocks-server")
+        // Whatever PGSSLMODE says. The socket is private.
+        .ssl_mode(PgSslMode::Disable)
+        // A turn relies on it, and an operator can set another default.
+        .options([("default_transaction_isolation", "read committed")])
+        // Only fixed messages leave this boundary, and never a statement.
+        .disable_statement_logging()
+}
+
+/// Connections that SQLx makes when they are needed, each checked like the first.
+fn checked_pool(place: &Place, id: &str, connections: u8) -> PgPool {
+    let options = connection(place).options([
+        ("statement_timeout", "4s"),
+        // A write that froze between two statements lets the next one through.
+        ("idle_in_transaction_session_timeout", "2s"),
+    ]);
+    let id: Arc<str> = id.into();
+    let ours = place.migrations;
+    PgPoolOptions::new()
+        .max_connections(connections.into())
+        .acquire_timeout(PATIENCE)
+        .idle_timeout(None)
+        .max_lifetime(None)
+        .after_connect(move |db, _| {
+            let id = id.clone();
+            Box::pin(async move {
+                check(db, ours, &id)
+                    .await
+                    .map_err(|problem| sqlx::Error::Configuration(problem.into()))
+            })
+        })
+        .connect_lazy_with(options)
 }

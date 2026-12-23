@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH actor AS (SELECT * FROM active_session($1,$2,$3)),\n            ended AS (\n                DELETE FROM sessions s USING actor\n                WHERE s.account_id = actor.account_id AND s.id = $4\n                RETURNING s.id\n            )\n        SELECT EXISTS (SELECT FROM ended WHERE ended.id = actor.id) AS \"own!\" FROM actor",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "own!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Text",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "fd656815347aca759517f20d4c30b41cd203b195f15e9ee12a20a96bd5f4c254"
+}

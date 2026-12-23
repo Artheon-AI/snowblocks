@@ -73,6 +73,12 @@ jobs:
             sudo apt-get install -y postgresql libpq-dev
           fi
 
+      - name: Check the saved queries against a freshly migrated database
+        run: just check-queries
+
+      - name: Race writes against access that ends
+        run: just test-database
+
       - name: Run instance recovery and isolation checks in Chromium
         run: just test-instance-browser
 

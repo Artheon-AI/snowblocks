@@ -36,6 +36,11 @@ let blocks: object[];
 let members: object[];
 /** What the instance says to someone who logs out, if it answers. */
 let revoke: (() => Promise<Response>) | undefined;
+/** What the instance answers to another name for the workspace. */
+let renamed: () => Promise<Response>;
+/** The name in the list of workspaces, and what holds up the list of blocks. */
+let directoryName: string;
+let listing: Promise<unknown> | undefined;
 let invitations: { [key: string]: unknown }[];
 let joinAddress: string;
 let asked: string[];
@@ -63,16 +68,21 @@ const instance: typeof fetch = async (input) => {
   }
   // Nothing changes while anyone waits for news.
   if (path.endsWith("/blocks/changes")) return new Promise(() => {});
-  const mine = { ...north, role };
+  const mine = { ...north, role, name: directoryName };
   if (path === "/api/workspaces") return reply({ can_create: false, workspaces: [mine, south] });
   for (const workspace of [mine, south]) {
     const at = `/api/workspaces/${workspace.workspace_id}`;
     if (path === `${at}/open`) return reply(workspace);
-    if (path === `${at}/blocks`)
-      return reply({
+    if (path === `${at}/blocks`) {
+      const list = {
         ...{ position: 1, mark: "first", restored: false, blocks },
         layout: { version: 0, entries: [], changed: {} },
-      });
+        workspace: { name: workspace.name, version: 0 },
+      };
+      await listing;
+      return reply(list);
+    }
+    if (path === `${at}/rename`) return renamed();
     if (path === `${at}/members`)
       return reply(members.map((member) => ({ assignable_roles: [], ...member })));
     if (path === `${at}/invitations`)
@@ -99,6 +109,9 @@ beforeEach(() => {
   blocks = [];
   members = [{ membership_id: north.membership_id, username: "alex", role: "owner" }];
   revoke = undefined;
+  renamed = () => Promise.reject(new TypeError("Failed to fetch"));
+  directoryName = "North";
+  listing = undefined;
   invitations = [];
   joinAddress = "https://north.example.test/join";
   asked = [];
@@ -490,4 +503,79 @@ it("says that someone joined in the window that still shows their link", async (
   await dialog.findByText("Accepted by erin");
   expect(dialog.queryByRole("textbox")).toBeNull();
   dialog.getByRole("button", { name: "Done" });
+});
+
+it("shows a new name everywhere before the instance answers, and says so until it does", async () => {
+  let answer: ((response: Response) => void) | undefined;
+  renamed = () => new Promise((resolve) => (answer = resolve));
+  const user = open();
+  await button("North, Switch workspace");
+  await user.click(await button("Settings"));
+  await user.click(await button("Workspace"));
+  await user.click(await button("Rename"));
+  const name = await screen.findByLabelText<HTMLInputElement>("Workspace name");
+  await waitFor(() => expect(document.activeElement).toBe(name));
+  expect(name.value).toBe("North");
+  await user.clear(name);
+  await user.type(name, " Harbour {Enter}");
+  await screen.findByText("Saving…", { selector: "dd *" });
+  await user.click(await button("Close"));
+  // The form is gone, and Settings under it is not.
+  await waitFor(() => expect(screen.queryByLabelText("Workspace name")).toBeNull());
+  screen.getByText("Harbour", { selector: "dd *" });
+  await user.click(await button("Close settings"));
+  await closed();
+  await title("Harbour");
+  await button("Harbour, Switch workspace");
+  expect(screen.queryByText("North")).toBeNull();
+  answer!(reply({ error: "forbidden" }, 403));
+  await button("North, Switch workspace");
+  const notice = within(
+    await screen.findByRole("region", { name: "Changes to the workspace name" }),
+  );
+  notice.getByText("Your changes to the workspace name were not saved");
+  await user.click(notice.getByRole("button", { name: "Review" }));
+  expect((await screen.findByLabelText<HTMLInputElement>("Workspace name")).value).toBe("Harbour");
+  await user.click(await button("Cancel"));
+  await waitFor(() => expect(screen.queryByLabelText("Workspace name")).toBeNull());
+  await user.click(await button("Close settings"));
+  await closed();
+  expect(screen.queryByRole("region", { name: "Changes to the workspace name" })).toBeNull();
+});
+
+it("never goes back to the earlier name when the list of blocks comes late", async () => {
+  let release = () => {};
+  listing = new Promise<void>((resolve) => (release = resolve));
+  open();
+  await button("North, Switch workspace");
+  await waitFor(() => expect(asked.some((path) => path.endsWith("/blocks"))).toBe(true));
+  // The list was read before someone renamed it, and the list of workspaces after.
+  directoryName = "Harbour";
+  const before = asked.length;
+  for (const event of ["visibilitychange", "focus"]) window.dispatchEvent(new Event(event));
+  await waitFor(() => expect(asked.slice(before)).toContain("/api/workspaces"));
+  await settled();
+  expect(screen.queryByRole("button", { name: "Harbour, Switch workspace" })).toBeNull();
+  release();
+  await settled();
+  await button("North, Switch workspace");
+});
+
+it("lets only the Owner and Admins rename the workspace", async () => {
+  for (const [who, offered] of [
+    ["owner", true],
+    ["admin", true],
+    ["editor", false],
+    ["viewer", false],
+  ] as const) {
+    role = who;
+    const user = open();
+    await button("North, Switch workspace");
+    await user.click(await button("Settings"));
+    await user.click(await button("Workspace"));
+    await screen.findByRole("heading", { name: "Workspace details" });
+    await settled();
+    expect(!!screen.queryByRole("button", { name: "Rename" }), who).toBe(offered);
+    cleanup();
+  }
 });

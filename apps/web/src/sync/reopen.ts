@@ -64,7 +64,7 @@ async function catchUp(
   context: Context,
   kept: Kept,
 ) {
-  const { position, mark, blocks, layout, role } = kept;
+  const { position, mark, blocks, layout, workspace, role } = kept;
   // This page may have been here before and know more than what is kept.
   const known = cache.getQueryData<Work>(workKey(context)) ?? noWork;
   const seen = [...relied(known, MOST_POINTS - 1), { position, mark }];
@@ -80,7 +80,7 @@ async function catchUp(
   if (!data) return undefined;
   // Another role may see other things.
   if (data.role !== role) return "outdated";
-  const first = advance({ position, mark, blocks, layout, restored: false }, data);
+  const first = advance({ position, mark, blocks, layout, workspace, restored: false }, data);
   if (!first) return "outdated";
   return {
     first,
@@ -117,9 +117,9 @@ export function useKeeping(
   const write = useEffectEvent(() => {
     timer.current = undefined;
     if (!unkept.current || !device.current.keeper) return;
-    const { position, mark, blocks, layout } = unkept.current;
+    const { restored: _, ...list } = unkept.current;
     unkept.current = undefined;
-    device.current.keeper.keep({ membership_id, role: readAs, position, mark, blocks, layout });
+    device.current.keeper.keep({ membership_id, role: readAs, ...list });
   });
   const wait = useRef(SOON);
   useEffect(() => {

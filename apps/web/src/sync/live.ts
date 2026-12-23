@@ -17,7 +17,7 @@ type Heard = Batch & { applied: () => void };
  */
 export function advance(known: Snapshot, batch: Batch): Snapshot | undefined {
   if (batch.after > known.position) return undefined;
-  let { blocks, layout } = known;
+  let { blocks, layout, workspace } = known;
   let at = batch.after;
   for (const change of batch.changes) {
     if (change.position <= at || change.position > batch.position) return undefined;
@@ -25,6 +25,7 @@ export function advance(known: Snapshot, batch: Batch): Snapshot | undefined {
     if (at <= known.position) continue;
     // It is always the newest one, whichever change tells of it.
     if ("layout" in change) layout = change.layout ?? layout;
+    else if ("workspace" in change) workspace = change.workspace;
     else if ("removed" in change) blocks = blocks.filter((b) => b.block_id !== change.removed);
     else {
       const { block } = change;
@@ -33,7 +34,9 @@ export function advance(known: Snapshot, batch: Batch): Snapshot | undefined {
     }
   }
   const { position, mark } = batch;
-  return position > known.position ? { ...known, position, mark, blocks, layout } : known;
+  return position > known.position
+    ? { ...known, position, mark, blocks, layout, workspace }
+    : known;
 }
 
 /**

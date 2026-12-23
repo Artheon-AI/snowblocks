@@ -18,6 +18,7 @@ export function SettingsWindow({
   scope,
   setScope,
   username,
+  details,
   sessions,
   team,
   accounts,
@@ -28,6 +29,8 @@ export function SettingsWindow({
   scope: Scope;
   setScope: (scope: Scope) => void;
   username: string;
+  /** What the workspace is called and who this person is in it. */
+  details: ReactNode;
   sessions: ReactNode;
   team: ReactNode;
   /** Everyone's accounts, for whoever looks after the instance. */
@@ -121,19 +124,7 @@ export function SettingsWindow({
             </>
           ) : scope === "Workspace" ? (
             <>
-              <section className="flex flex-col gap-3">
-                <h2 className="type-title text-lg">Workspace details</h2>
-                <dl className="surface-card divide-y divide-hair rounded-xl px-4">
-                  <div className="flex justify-between gap-4 py-3">
-                    <dt>Name</dt>
-                    <dd className="text-right font-medium wrap-anywhere">{current.name}</dd>
-                  </div>
-                  <div className="flex justify-between gap-4 py-3">
-                    <dt>Your role</dt>
-                    <dd className="font-medium capitalize">{current.role}</dd>
-                  </div>
-                </dl>
-              </section>
+              {details}
               {team}
             </>
           ) : (

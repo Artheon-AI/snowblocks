@@ -23,6 +23,7 @@ import { Rail } from "@/features/rail/rail";
 import { useNavigation } from "@/features/tabs/use-navigation";
 import { Invite } from "@/features/team/invite";
 import type { TeamProps } from "@/features/team/types";
+import { useRenaming, WorkspaceDetails } from "@/features/workspace/workspace-details";
 import type { Switcher } from "@/features/workspace/workspace-switcher";
 import { saveId } from "@/lib/browser-id";
 import { focusClicked, useHeldFocus } from "@/lib/focus";
@@ -34,7 +35,7 @@ import { cn } from "@/lib/utils";
 import { inForm } from "@/sync/edits";
 import { foldersIn } from "@/sync/layout";
 import type { Reopened } from "@/sync/reopen";
-import type { Block } from "@/sync/types";
+import { WORKSPACE, type Block } from "@/sync/types";
 import { useOpenForm } from "@/sync/unsaved";
 import type { Edit } from "@/sync/work";
 import { AccountMenu } from "./account-menu";
@@ -66,7 +67,8 @@ type Props = Switcher & {
   lastKey: string;
   sessions: ReactNode;
   accounts: ReactNode;
-  team: ReactNode;
+  /** Who is here and who answers for the workspace, under the name it has now. */
+  team: (workspace: Switcher["current"]) => ReactNode;
   /** The instance no longer lets this membership read the workspace. */
   denied: () => void;
   /** The instance answered this membership. */
@@ -88,18 +90,26 @@ export default function Station({
   denied,
   reached,
   unchecked,
-  ...switcher
+  ...access
 }: Props) {
-  const { current } = switcher;
-  useEffect(
-    () => saveId("localStorage", lastKey, current.workspace_id),
-    [lastKey, current.workspace_id],
-  );
-  const recheck = switcher.refresh;
+  const { workspace_id } = access.current;
+  useEffect(() => saveId("localStorage", lastKey, workspace_id), [lastKey, workspace_id]);
+  const recheck = access.refresh;
   const list = useBlocks({
-    ...{ client, actor, workspace: current, device },
+    ...{ client, actor, workspace: access.current, device },
     ...{ signedOut, recheck, denied, reached },
   });
+  // Said by the list and nothing else here, so that every view has the same name at once.
+  // Until there is one it stays what it was. A later one could be newer than the list, and
+  // the name would go back when that arrives.
+  const [opened] = useState(access.current.name);
+  const current = { ...access.current, name: list.name?.shown.name ?? opened };
+  const switcher: Switcher = {
+    ...access,
+    current,
+    workspaces: access.workspaces.map((w) => (w.workspace_id === workspace_id ? current : w)),
+  };
+  const renaming = useRenaming(list);
   const [recent] = useState(() => device.current.recent);
   const nav = useNavigation(actor, current, list, recent);
   const home = nav.tab.place === "home";
@@ -152,7 +162,8 @@ export default function Station({
     switcher.refresh();
   }
   /** The edit that the form is about. Its notice would say the same beside it. */
-  const reviewed = visible && windowName === "edit" ? inForm(list.edits, editing) : undefined;
+  const reviewed =
+    renaming.edit ?? (visible && windowName === "edit" ? inForm(list.edits, editing) : undefined);
   function close() {
     setVisible(false);
     // Whoever closes the form after reading that it was refused gives it up. An
@@ -257,8 +268,12 @@ export default function Station({
     };
   };
   function review(edit: Edit) {
+    if (edit.block_id === WORKSPACE) {
+      settings("Workspace");
+      return renaming.start();
+    }
     opener.current = document.activeElement;
-    setTarget(list.blocks?.find((b) => b.block_id === edit.block_id) ?? edit.before);
+    setTarget(list.blocks?.find((b) => b.block_id === edit.block_id) ?? (edit.before as Block));
     setEditing(edit.id);
     open("edit");
   }
@@ -447,12 +462,13 @@ export default function Station({
                 setScope,
                 username,
                 sessions,
-                team,
                 accounts,
                 nav,
                 switcher,
                 finalFocus,
               }}
+              team={team(current)}
+              details={<WorkspaceDetails {...{ list, renaming }} workspace={current} />}
             />
           ) : (
             <SearchWindow

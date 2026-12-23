@@ -1,0 +1,159 @@
+import { Dialog } from "@base-ui/react/dialog";
+import type { components } from "@snowblocks/api-client";
+import { useRef, useState } from "react";
+
+import { Field } from "@/components/field";
+import { FormWindow } from "@/components/form-window";
+import { RowButton } from "@/components/row-button";
+import { progressNames } from "@/features/blocks/catalog";
+import { Conflict, EditButtons, EditNotes, useEditForm } from "@/features/blocks/edit-form";
+import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
+import { managesTeam } from "@/lib/roles";
+import { inForm } from "@/sync/edits";
+import { WORKSPACE, type Editable } from "@/sync/types";
+
+type Workspace = components["schemas"]["Workspace"];
+
+/** The form for the name of the workspace. It lies over Settings, and a notice can open it. */
+export function useRenaming(list: WorkspaceBlocks) {
+  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<string>();
+  /** The edit in the form. Its notice would say the same beside it. */
+  const edit = open ? inForm(list.edits, editing) : undefined;
+  return {
+    ...{ open, editing, setEditing, edit },
+    start: () => {
+      // One that needs a decision comes first.
+      const unfinished = list.edits.find(
+        (e) => e.block_id === WORKSPACE && (e.state === "refused" || e.state === "unknown"),
+      );
+      setEditing(unfinished?.id);
+      setOpen(true);
+    },
+    close: () => {
+      setOpen(false);
+      // Whoever closes the form after reading that it was refused gives it up.
+      if (edit?.state === "refused") list.discard(edit.id);
+    },
+  };
+}
+export type Renaming = ReturnType<typeof useRenaming>;
+
+/** The workspace in Settings. The Owner and Admins can change its name. */
+export function WorkspaceDetails({
+  list,
+  workspace,
+  renaming,
+}: {
+  list: WorkspaceBlocks;
+  workspace: Workspace;
+  renaming: Renaming;
+}) {
+  const now = list.name?.shown;
+  const heading = useRef<HTMLHeadingElement>(null);
+  return (
+    <section aria-labelledby="details" className="flex flex-col gap-3">
+      <h2
+        ref={heading}
+        id="details"
+        tabIndex={-1}
+        className="type-title w-fit text-lg outline-none"
+      >
+        Workspace details
+      </h2>
+      <dl className="surface-card divide-y divide-hair rounded-xl px-4">
+        <div className="flex min-h-13 items-center justify-between gap-4 py-2.5">
+          <dt>Name</dt>
+          <dd className="flex min-w-0 items-center gap-3">
+            <span className="flex min-w-0 flex-col text-right">
+              <span className="font-medium wrap-anywhere">{workspace.name}</span>
+              {now?.progress && (
+                <span className="text-xs text-text-2">{progressNames[now.progress]}</span>
+              )}
+            </span>
+            {now && managesTeam(workspace.role) && (
+              <RowButton
+                className="shrink-0 max-sm:h-11"
+                leave={() => heading.current?.focus()}
+                onClick={renaming.start}
+              >
+                Rename
+              </RowButton>
+            )}
+          </dd>
+        </div>
+        <div className="flex min-h-13 items-center justify-between gap-4 py-2.5">
+          <dt>Your role</dt>
+          <dd className="font-medium capitalize">{workspace.role}</dd>
+        </div>
+      </dl>
+      <Dialog.Root
+        open={renaming.open && !!now}
+        // A stray click must not throw away what someone typed.
+        disablePointerDismissal
+        onOpenChange={(open) => {
+          if (!open) renaming.close();
+        }}
+      >
+        <Dialog.Portal>
+          <Dialog.Backdrop forceRender className="fixed inset-0 bg-(--scrim)" />
+          {now && <RenameWorkspace {...{ list, workspace, renaming, now }} />}
+        </Dialog.Portal>
+      </Dialog.Root>
+    </section>
+  );
+}
+
+function RenameWorkspace({
+  list,
+  workspace,
+  renaming: { close, editing, setEditing },
+  now,
+}: {
+  list: WorkspaceBlocks;
+  workspace: Workspace;
+  renaming: Renaming;
+  now: Editable;
+}) {
+  const allowed = managesTeam(workspace.role);
+  const form = useEditForm({
+    ...{ allowed, list, close, editing, setEditing },
+    ...{ opened: now, live: now, confirmed: list.name?.saved },
+  });
+  return (
+    <FormWindow
+      title="Rename workspace"
+      description={
+        allowed
+          ? "Everyone in the workspace sees the new name."
+          : "Only the Owner and Admins can rename the workspace."
+      }
+    >
+      <form
+        ref={form.form}
+        method="post"
+        noValidate
+        className="flex flex-col gap-4"
+        onSubmit={form.submit}
+      >
+        <Field
+          label="Workspace name"
+          name="name"
+          autoComplete="off"
+          autoCapitalize="words"
+          value={form.details.name}
+          readOnly={form.readOnly}
+          error={form.problem === "invalid_name" && "Use 1 to 100 characters."}
+          onChange={(event) => form.change("name", event.target.value)}
+        />
+        {form.conflicts.length > 0 && (
+          <Conflict field="name" decide={form.decide}>
+            {form.saved.name}
+          </Conflict>
+        )}
+        <EditNotes form={form} what="The name" earlier="to the name" place={form.saved.name} />
+        <EditButtons form={form} />
+      </form>
+    </FormWindow>
+  );
+}

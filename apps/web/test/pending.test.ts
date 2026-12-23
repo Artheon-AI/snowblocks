@@ -2,8 +2,17 @@ import { expect, test } from "vitest";
 
 import { newest, type Point, type Snapshot } from "../src/sync/live";
 import { workQueue } from "../src/sync/work-queue";
-import type { Block, Change, Details, Field, Problem, Seen } from "../src/sync/types";
-import { inForm, inFront, MOST_POINTS, relied, saved, shown } from "../src/sync/edits";
+import {
+  WORKSPACE,
+  type Block,
+  type Change,
+  type Details,
+  type Editable,
+  type Field,
+  type Problem,
+  type Seen,
+} from "../src/sync/types";
+import { inForm, inFront, MOST_POINTS, relied, saved, savedName, shown } from "../src/sync/edits";
 import { noWork, type Edit, type Work } from "../src/sync/work";
 
 /** The same numbers for the same seed, so a failure can be repeated. */
@@ -18,7 +27,9 @@ function random(seed: number) {
 }
 /** Nobody arranges anything here, see `layout.test.ts`. */
 const layout = { version: 0, entries: [], changed: {} };
-type State = Record<string, Block>;
+const workspace = { name: "North", version: 0 };
+/** The blocks, and the workspace with its name beside them. */
+type State = Record<string, Editable>;
 const values: { [F in Field]: Details[F][] } = {
   name: ["One", "Two", "Three"],
   destination: ["https://one.example/", "https://two.example/"],
@@ -26,9 +37,12 @@ const values: { [F in Field]: Details[F][] } = {
   paint: ["blue", "red", "green"],
 };
 const fields = Object.keys(values) as Field[];
+/** What a person can change of it. */
+const fieldsIn = (id: string) => (id === WORKSPACE ? (["name"] as const) : fields);
 const fieldsOf = (set: Partial<Details>) => Object.keys(set) as Field[];
-const details = (block: Block) => fields.map((f) => block[f]);
-const looks = (blocks: Block[]) => Object.fromEntries(blocks.map((b) => [b.block_id, details(b)]));
+const details = (block: Editable) => fields.map((f) => block[f]);
+const looks = (blocks: Editable[]) =>
+  Object.fromEntries(blocks.map((b) => [b.block_id, details(b)]));
 
 /** One history of the instance. A restore starts another from an earlier position. */
 type History = {
@@ -67,9 +81,10 @@ async function play(seed: number) {
     paint: "blue",
     version: 0,
   });
+  const unnamed = { block_id: WORKSPACE, name: "One", version: 0 };
   let drawn = 0;
   let instance: History = {
-    ...{ fork: 0, states: [{ a: first("a"), b: first("b") }] },
+    ...{ fork: 0, states: [{ a: first("a"), b: first("b"), [WORKSPACE]: unnamed }] },
     ...{ mates: [new Set()], marks: ["start"], log: [], done: new Map() },
   };
   const histories = [instance];
@@ -78,7 +93,7 @@ async function play(seed: number) {
     const { states, mates, marks, log } = instance;
     const position = states.length;
     const { [id]: old, ...others } = now();
-    const block = { ...old!, ...set, version: position };
+    const block: Editable = { ...old!, ...set, version: position };
     const wrote = new Set(mates.at(-1));
     for (const f of fieldsOf(set ?? {}))
       if (old![f] !== block[f]) wrote[mate ? "add" : "delete"](id + f);
@@ -86,7 +101,12 @@ async function play(seed: number) {
     mates.push(wrote);
     const mark = `mark${String(drawn++)}`;
     marks.push(mark);
-    const effect = set ? { block } : { removed: id };
+    const effect =
+      id === WORKSPACE
+        ? { workspace: { name: block.name, version: position } }
+        : set
+          ? { block }
+          : { removed: id };
     const change = { position, mark, operation_id, ...effect } as Change;
     log.push(change);
     return change;
@@ -100,6 +120,9 @@ async function play(seed: number) {
     const block = now()[block_id];
     const saw = instance.states[version]?.[block_id];
     if (!block) return "block_unavailable";
+    // The instance keeps no earlier names, so it knows only whether this is the last one.
+    if (block_id === WORKSPACE && block.version !== version && block.name !== set.name)
+      return "name_changed";
     if (!saw || fieldsOf(set).some((f) => block[f] !== saw[f] && block[f] !== set[f]))
       return "block_changed";
     const change = save(block_id, id, set);
@@ -108,10 +131,15 @@ async function play(seed: number) {
   }
 
   // The page.
+  const isBlock = (one: Editable): one is Block => one.block_id !== WORKSPACE;
   let work: Work = noWork;
   const listed = ({ states, marks }: History, position: number, seen?: Point[]): Snapshot => ({
     ...{ position, mark: marks[position]!, restored: !!seen && !holds(instance, seen) },
-    ...{ blocks: Object.values(states[position]!), layout },
+    ...{ blocks: Object.values(states[position]!).filter(isBlock), layout },
+    workspace: {
+      name: states[position]![WORKSPACE]!.name,
+      version: states[position]![WORKSPACE]!.version,
+    },
   });
   let snapshot = listed(instance, 0);
   let requests: (Request & { outcome?: Outcome; from?: History })[] = [];
@@ -204,7 +232,12 @@ async function play(seed: number) {
         : answer;
     if (!outcome || typeof outcome === "string") return;
     if ("layout" in outcome) return;
-    const id = "block" in outcome ? outcome.block.block_id : outcome.removed;
+    const id =
+      "workspace" in outcome
+        ? WORKSPACE
+        : "block" in outcome
+          ? outcome.block.block_id
+          : outcome.removed;
     const { position, mark } = outcome;
     const old = told[id];
     // Lower is only older within one history.
@@ -212,7 +245,7 @@ async function play(seed: number) {
       old && position <= old.position && histories.some((h) => holds(h, [old, outcome]));
     if (!older) told = { ...told, [id]: { position, mark } };
   }
-  const list = () => saved(snapshot, work);
+  const list = (): Editable[] => [...saved(snapshot, work), savedName(snapshot, work)];
   const open = (id: string) => work.edits.some((e) => e.block_id === id && e.state !== "refused");
 
   // The person.
@@ -251,15 +284,15 @@ async function play(seed: number) {
   }
   const steps: Record<string, () => void> = {
     teammate() {
-      const id = pick(["a", "b"])!;
+      const id = pick(["a", "b", WORKSPACE])!;
       if (!now()[id]) return;
-      const field = pick(fields)!;
-      const set = below(25) ? { [field]: pick(values[field]) } : undefined;
+      const field = pick(fieldsIn(id))!;
+      const set = below(25) || id === WORKSPACE ? { [field]: pick(values[field]) } : undefined;
       save(id, `t${String(drawn)}`, set, true);
     },
     edit() {
       if (form) close();
-      const before = shown(list(), work.edits)[below(2)];
+      const before = shown(list(), work.edits)[below(3)];
       if (!before) return;
       const { block_id } = before;
       // The form opens with what needs a decision.
@@ -269,7 +302,7 @@ async function play(seed: number) {
       if (found?.state === "unknown") return below(2) ? queue.retry(found.id) : undefined;
       const set: Partial<Details> = {};
       const saw: Seen = {};
-      for (const f of fields) {
+      for (const f of fieldsIn(block_id)) {
         const mine = found && f in found.set;
         // A field with news is decided about: their own value, or the saved one.
         if (mine ? !below(3) : below(2)) continue;
@@ -392,10 +425,10 @@ async function play(seed: number) {
     // Nothing that this page was told is ever forgotten.
     const expected: Record<string, unknown> = {};
     const here = inside();
-    for (const id of ["a", "b"]) {
+    for (const id of ["a", "b", WORKSPACE]) {
       const block = here?.states[Math.max(snapshot.position, told[id]?.position ?? 0)]![id];
       if (!block) continue;
-      const seen: Details = { ...block };
+      const seen: Partial<Details> = { ...block };
       for (const { block_id, state, set, saw } of work.edits) {
         if (block_id !== id || state === "refused") continue;
         const fit = (f: Field) =>
@@ -437,7 +470,7 @@ async function play(seed: number) {
       // An edit is refused for a change that someone else made, or that a restore did.
       const as = `${edit.id} ${JSON.stringify(edit.set)}`;
       if (
-        edit.problem === "block_changed" &&
+        (edit.problem === "block_changed" || edit.problem === "name_changed") &&
         refused.get(edit.id) !== as &&
         !restored &&
         !left.some(
@@ -531,7 +564,7 @@ test("what was unfinished when the instance was restored is up to the person", a
   const [a, b] = [block("a", "One", 1), block("b", "One", 2)];
   let snapshot: Snapshot = {
     ...{ position: 2, mark: "2", restored: false },
-    ...{ blocks: [a, b], layout },
+    ...{ blocks: [a, b], layout, workspace },
   };
   let work = noWork;
   const sent: Edit[] = [];
@@ -589,7 +622,7 @@ test("a refusal because of a restore is judged by the list from after it", async
     ...{ destination: "https://one.example/", glyph: null, paint: "blue" },
   });
   const list = (position: number, name: string, restored = false): Snapshot => ({
-    ...{ position, mark: `${name} ${String(position)}`, restored, layout },
+    ...{ position, mark: `${name} ${String(position)}`, restored, layout, workspace },
     blocks: [block(name, position)],
   });
   let snapshot = list(2, "One");

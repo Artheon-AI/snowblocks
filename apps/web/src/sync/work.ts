@@ -4,13 +4,14 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { Arranging, Layout, Rail } from "./layout";
 import type { Point } from "./live";
 import type { Queued } from "./queue";
-import type { Block, Details, Problem, Seen } from "./types";
+import type { Block, Details, Editable, Problem, Seen, WorkspaceName } from "./types";
 
 /** An edit that is not known to be saved. */
 export type Edit = Queued & {
+  /** Its block, or `WORKSPACE`. */
   block_id: string;
-  /** The block as the person had it on screen. Someone may remove it since. */
-  before: Block;
+  /** What it changes, as the person had it on screen. Someone may remove a block since. */
+  before: Editable;
   set: Partial<Details>;
   /**
    * What the person saw in those fields, and what earlier edits of theirs may have
@@ -42,6 +43,8 @@ export type Work = {
   edits: Edit[];
   /** The newest layout an answer brought. The list may be ahead of it by now. */
   layout?: Layout | undefined;
+  /** The same for the name of the workspace. */
+  named?: WorkspaceName | undefined;
   /** What the person did to their own rail. */
   rail: Rail;
   /**

@@ -2,7 +2,8 @@ import type { components } from "@snowblocks/api-client";
 
 /**
  * What this device keeps of a workspace, so that opening it again needs little from the
- * instance: the confirmed blocks, the member's own layout and the position of both.
+ * instance: the confirmed blocks, the name of the workspace, the member's own layout
+ * and the position of all three.
  *
  * It is a copy that may be lost at any time. Without it, or without a browser that
  * stores anything, a page reads the whole list as on a first visit. Nothing here fails
@@ -28,6 +29,7 @@ export type Kept = {
   mark: string;
   blocks: components["schemas"]["Block"][];
   layout: components["schemas"]["Layout"];
+  workspace: components["schemas"]["WorkspaceName"];
 };
 type Actor = components["schemas"]["AccountContext"];
 /** Instance, account and workspace. */
@@ -43,7 +45,7 @@ type Stored = {
 };
 
 /** Raise it when `Kept` or anything in it changes. Records in another format are dropped. */
-const FORMAT = 1;
+const FORMAT = 2;
 const NAME = "snowblocks";
 const STORE = "workspaces";
 /** Several businesses, each with some hundred blocks. Anything beyond that is read again. */

@@ -49,9 +49,14 @@ export type Act =
   | { ungroup: string }
   | { reset: true };
 
-/** Of two layouts in one history, the newer. Whatever tells of one may be old news by now. */
-export const newer = <T extends Layout | undefined>(known: T, told: Layout | null | undefined) =>
-  told && told.version > (known?.version ?? -1) ? told : known;
+/**
+ * Of two versions of one layout or name in one history, the newer. Whatever tells of one may
+ * be old news by now.
+ */
+export const newer = <R extends { version: number }, T extends R | undefined>(
+  known: T,
+  told: R | null | undefined,
+) => (told && told.version > (known?.version ?? -1) ? told : known);
 
 /** Where `changed` notes who gave a folder its name and colour, apart from its place. */
 const lookOf = (folder: string) => `look:${folder}`;

@@ -330,12 +330,16 @@ export function WorkspaceGate({
           }}
           refresh={() => void access.refetch()}
           accounts={can_create && <Accounts {...helping} recheck={people.recheck} />}
-          team={
+          team={(workspace) => (
             <>
-              <TeamSettings {...people} />
-              <Ownership {...people} depart={(act) => depart(act, current)} />
+              <TeamSettings {...people} workspace={workspace} />
+              <Ownership
+                {...people}
+                workspace={workspace}
+                depart={(act) => depart(act, workspace)}
+              />
             </>
-          }
+          )}
         />
       </Suspense>
     );

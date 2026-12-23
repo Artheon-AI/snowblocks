@@ -10,6 +10,7 @@ import {
   refuse,
   relied,
   saved,
+  savedAt,
   savedLayout,
   without,
 } from "./edits";
@@ -17,7 +18,15 @@ import { blocksIn, type Arranging } from "./layout";
 import { layoutQueue } from "./layout-queue";
 import type { Point, Snapshot } from "./live";
 import { createQueue, type Queued } from "./queue";
-import type { Block, Change, Details, Problem, Seen } from "./types";
+import {
+  WORKSPACE,
+  type Block,
+  type Change,
+  type Details,
+  type Editable,
+  type Problem,
+  type Seen,
+} from "./types";
 import { noWork, type Edit, type Replied, type Work } from "./work";
 
 /** What the queues need from the page around them. */
@@ -33,13 +42,16 @@ export type Page = {
   reread: () => Promise<unknown>;
 };
 
-/** What one person changes in one workspace: its blocks, and their own layout of them. */
+/** What one person changes in one workspace: its blocks and its name, and their own layout. */
 export function workQueue({ work, update, snapshot, send, arrange, reread }: Page) {
   const known = () => work() ?? noWork;
   const find = ({ block_id }: Edit) => {
     const list = snapshot();
-    return list && saved(list, known()).find((b) => b.block_id === block_id);
+    return list && savedAt(list, known(), block_id);
   };
+  /** Why an edit that no longer fits is refused. The instance says the same. */
+  const changed = ({ block_id }: Edit): Problem =>
+    block_id === WORKSPACE ? "name_changed" : "block_changed";
   /** Says whether a list arrived. Without one, what is on screen may be long gone. */
   async function read() {
     const { lists } = known();
@@ -82,7 +94,7 @@ export function workQueue({ work, update, snapshot, send, arrange, reread }: Pag
     return undefined;
   }
   /** The version that an edit is made from now. */
-  const at = ({ version }: Block) => ({ version, seen: relied(known()) });
+  const at = ({ version }: Editable) => ({ version, seen: relied(known()) });
   const queue = createQueue<Edit, Problem>({
     all: () => known().edits,
     update: (change) => update((all) => ({ ...all, edits: change(all.edits) })),
@@ -93,13 +105,13 @@ export function workQueue({ work, update, snapshot, send, arrange, reread }: Pag
       if (!block) return "block_unavailable";
       // The edits before this one changed the block too. Compare with what they left
       // and not with the version they started from, but never pass over anyone else.
-      return fits(edit, block) ? { ...edit, ...at(block) } : "block_changed";
+      return fits(edit, block) ? { ...edit, ...at(block) } : changed(edit);
     },
     send: (edit) => settle(edit, () => send(edit)),
     reread: read,
     async reconsider(edit, problem) {
       if (problem === "block_unavailable") gone(edit.block_id);
-      if (problem !== "block_changed") return problem;
+      if (problem !== changed(edit)) return problem;
       await read();
       if (!snapshot()) return problem;
       // That list is from another history, and there this edit is up to the person.
@@ -246,7 +258,13 @@ export function workQueue({ work, update, snapshot, send, arrange, reread }: Pag
             seen: ended(e.seen, until),
           });
           return {
-            ...{ confirmed: {}, missing: [], layout: undefined, seen: [{ position, mark }] },
+            ...{
+              confirmed: {},
+              missing: [],
+              layout: undefined,
+              named: undefined,
+              seen: [{ position, mark }],
+            },
             ...{ history: history + 1, restored: true, replied: [], lists: lists + count },
             asked: Object.fromEntries(
               Object.entries(asked).map(([id, seen]) => [id, ended(seen, until)]),
@@ -286,8 +304,8 @@ export function workQueue({ work, update, snapshot, send, arrange, reread }: Pag
     look,
     /** This person's own rail. */
     layouts,
-    /** Change some fields of a block. Returns the name of the edit. */
-    edit: (before: Block, set: Partial<Details>, saw: Seen, replaces?: string) => {
+    /** Change some fields of a block, or the name of the workspace. Returns the name of the edit. */
+    edit: (before: Editable, set: Partial<Details>, saw: Seen, replaces?: string) => {
       const id = crypto.randomUUID();
       const { block_id, version } = before;
       const seen = relied(known());

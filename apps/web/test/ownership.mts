@@ -579,7 +579,6 @@ async function pagesOf(database: Postgres, browser: Browser, code: string) {
     const visitor = await place.open(...as);
     const { page } = visitor;
     await page.goto(address(id));
-    await visitor.button("Sign in").tap();
     await visitor.signIn(username);
     await page.getByRole("button", { name: /Switch workspace/ }).waitFor();
     const question = page.getByRole("alertdialog");
@@ -646,7 +645,7 @@ export async function browserTransfer(database: Postgres, browser: Browser) {
   // An Admin can only leave. The Owner is told what comes first.
   assert.equal(await dev.button(/^(Transfer|Delete)…$/).count(), 0);
   assert.equal(await alex.button("Leave…").count(), 0);
-  await alex.says("Transfer ownership first, then leave.");
+  await alex.says("A workspace needs an Owner, so transfer ownership first.");
   await alex.heading("Ownership").scrollIntoViewIfNeeded();
   await alex.look("ownership-owner");
   await dev.heading("Your membership").scrollIntoViewIfNeeded();
@@ -673,12 +672,8 @@ export async function browserTransfer(database: Postgres, browser: Browser) {
   ]);
   await alex.look("transfer-choice");
   await alex.type("ArrowDown", "Enter");
-  await alex.question.getByText("cam", { exact: true }).last().waitFor();
-  const outcome = async (visitor: typeof alex) =>
-    (await visitor.question.locator("dl > div").allInnerTexts()).map((row) =>
-      row.replace(/\s+/g, " "),
-    );
-  assert.deepEqual(await outcome(alex), ["cam Editor to Owner", "You Owner to Admin"]);
+  await choice.filter({ hasText: "cam" }).waitFor();
+  await alex.says("You become an Admin, and only the new Owner can give ownership back.");
 
   // Whoever was chosen can leave, or get another role, before this is answered.
   const { cam, dev: asAdmin } = await members();
@@ -687,10 +682,11 @@ export async function browserTransfer(database: Postgres, browser: Browser) {
   await alex.look("transfer-gone");
   await choice.tap();
   await alex.page.getByRole("option", { name: "dev" }).tap();
-  await alex.question.getByText("Admin to Owner").waitFor();
+  await choice.filter({ hasText: "dev" }).waitFor();
   await expect(await api.alex.change(asAdmin!, "editor"), 204);
-  await alex.question.getByText("Editor to Owner").waitFor();
-  await dev.says("Only the Owner and Admins can see and manage members.");
+  await dev.says("Only the Owner and Admins see who is here.");
+  // Another role does not undo the choice.
+  await choice.filter({ hasText: "dev" }).waitFor();
   await alex.look("transfer-chosen");
   await alex.page.emulateMedia({ colorScheme: "dark" });
   await alex.look("transfer-chosen-dark");
@@ -908,7 +904,7 @@ export async function browserDeparture(database: Postgres, browser: Browser) {
   await field.fill(" north ");
   await alex.page.route("**/delete", (route) => route.abort(), { times: 2 });
   await alex.type("Enter");
-  await alex.says("Could not confirm that it was deleted. Try again. Trying twice does no harm.");
+  await alex.says("Could not confirm that it was deleted. Try again. Twice does no harm.");
   await alex.look("delete-unconfirmed");
   await alex.page.setViewportSize({ width: 430, height: 850 });
   await alex.look("delete-question-430");
@@ -933,7 +929,7 @@ export async function browserDeparture(database: Postgres, browser: Browser) {
   await delay(500);
   assert.equal(await dev.page.getByRole("dialog").count(), 0);
   assert.doesNotMatch(await dev.page.innerText("body"), /North|CRM|Sent|Typed|not confirm|saved/);
-  await dev.says(/Ask the Owner or an Admin/);
+  await dev.says(/Your account still works/);
   await dev.look("access-ended-without-any-430");
   assert.equal((await devDevice.found()).length, 0, "The device still has North");
   await other.goto(address(northId));

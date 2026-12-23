@@ -92,8 +92,7 @@ export function Transfer({
     <form noValidate className="contents" onSubmit={(event) => void submit(event)}>
       <AlertDialogTitle>Transfer ownership of {workspace.name}?</AlertDialogTitle>
       <AlertDialogDescription>
-        The new Owner can do everything you can now, including appointing Admins and deleting the
-        workspace. Only they can give ownership back to you.
+        You become an Admin, and only the new Owner can give ownership back.
       </AlertDialogDescription>
       <div className="mt-1 flex flex-col gap-1.5">
         <span id="new-owner" className="font-medium">
@@ -138,19 +137,12 @@ export function Transfer({
           </Problem>
         )}
       </div>
-      {target && (
-        <dl aria-live="polite" className="divide-y divide-hair rounded-xl border border-hair px-3">
-          <Change name={target.username} from={roleNames[target.role]} to="Owner" />
-          <Change name="You" from="Owner" to="Admin" />
-        </dl>
-      )}
       {!!invitations?.length && (
         <p className="text-pretty text-text-2">
           {invitations.length === 1
             ? "Your open invitation for an Admin stops"
             : `Your ${String(invitations.length)} open invitations for Admins stop`}{" "}
-          working until the new Owner replaces {invitations.length === 1 ? "it" : "them"}, because
-          only the Owner can invite Admins.
+          working until the new Owner replaces {invitations.length === 1 ? "it" : "them"}.
         </p>
       )}
       {problem === "changed" && target && (
@@ -161,17 +153,5 @@ export function Transfer({
       )}
       <Buttons pending={pending} label="Transfer ownership" doing="Transferring…" />
     </form>
-  );
-}
-
-function Change({ name, from, to }: { name: string; from: string; to: string }) {
-  return (
-    <div className="flex items-baseline justify-between gap-4 py-2">
-      <dt className="min-w-0 font-medium wrap-anywhere">{name}</dt>
-      <dd className="shrink-0">
-        <span className="text-text-2">{from} to </span>
-        {to}
-      </dd>
-    </div>
   );
 }

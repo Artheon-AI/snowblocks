@@ -16,7 +16,7 @@ export function FormWindow({
   description,
   children,
   ...props
-}: { title: string; description: ReactNode } & ComponentProps<typeof Dialog.Popup>) {
+}: { title: string; description?: ReactNode } & ComponentProps<typeof Dialog.Popup>) {
   const popup = useRef<HTMLDivElement>(null);
   const onFocus = useHeldFocus(popup);
   return (
@@ -28,9 +28,11 @@ export function FormWindow({
     >
       <div className="flex flex-col gap-1">
         <Dialog.Title className="type-title text-base">{title}</Dialog.Title>
-        <Dialog.Description className="text-pretty text-text-2 wrap-anywhere">
-          {description}
-        </Dialog.Description>
+        {description && (
+          <Dialog.Description className="text-pretty text-text-2 wrap-anywhere">
+            {description}
+          </Dialog.Description>
+        )}
       </div>
       {children}
     </Dialog.Popup>

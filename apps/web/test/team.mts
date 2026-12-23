@@ -465,7 +465,6 @@ export async function browserTeam(database: Postgres, browser: Browser) {
     const received = receivedBy(page);
     await page.goto(address(north.context.workspace_id));
     const button = page.getByRole("button", { name: "Sign in", exact: true });
-    await button.tap();
     await page.getByLabel("Username").fill(username);
     await page.getByLabel("Password", { exact: true }).fill(workspacePassword);
     await button.tap();
@@ -543,7 +542,7 @@ export async function browserTeam(database: Postgres, browser: Browser) {
   await alex.role("cam").and(alex.page.locator(":focus")).waitFor();
   await cam.settings();
   await cam.page.getByText("viewer", { exact: true }).waitFor();
-  await cam.says("Only the Owner and Admins can see and manage members.");
+  await cam.says("Only the Owner and Admins see who is here.");
   await capture(cam.page, "team-viewer-430");
   await cam.page.keyboard.press("Escape");
 
@@ -737,9 +736,7 @@ export async function browserTeam(database: Postgres, browser: Browser) {
   // Dev loses the Admin role with Team settings open. The names disappear.
   await choose(alex, "dev", "Editor");
   await alex.says("dev is now an Editor.");
-  await dev.page
-    .getByText("Only the Owner and Admins can see and manage members.")
-    .waitFor({ timeout: 2000 });
+  await dev.page.getByText("Only the Owner and Admins see who is here.").waitFor({ timeout: 2000 });
   assert(!(await dev.page.innerText("body")).includes("alex"));
   await capture(dev.page, "team-downgraded-320");
 
@@ -758,7 +755,7 @@ export async function browserTeam(database: Postgres, browser: Browser) {
   await alex.page.keyboard.press("Escape");
   await alex.page.getByRole("dialog").waitFor({ state: "hidden" });
   await dev.says("Your access to this workspace ended");
-  await dev.says(/Ask the Owner or an Admin/);
+  await dev.says(/Your account still works/);
   await fits(dev.page);
   await capture(dev.page, "access-ended-320");
 

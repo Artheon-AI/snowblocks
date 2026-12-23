@@ -66,7 +66,7 @@ export function Ownership(props: OwnershipProps) {
               text={
                 others?.length === 0
                   ? "Nobody else is a member yet. Invite someone first."
-                  : "Make another member the Owner. You become an Admin."
+                  : "Someone else becomes the Owner, and you become an Admin."
               }
             >
               {!!others?.length && button("transfer", "Transfer…")}
@@ -76,16 +76,16 @@ export function Ownership(props: OwnershipProps) {
             title="Leave this workspace"
             text={
               !isOwner
-                ? "You lose access. Everyone else keeps working."
+                ? "Everyone else keeps working."
                 : others?.length === 0
-                  ? "You are the only member, so you can only delete it."
-                  : "A workspace always has an Owner. Transfer ownership first, then leave."
+                  ? "You’re the only member, so you can only delete it."
+                  : "A workspace needs an Owner, so transfer ownership first."
             }
           >
             {!isOwner && button("leave", "Leave…")}
           </Row>
           {isOwner && (
-            <Row title="Delete this workspace" text="It is gone for everyone, for good.">
+            <Row title="Delete this workspace" text="It’s gone for everyone, for good.">
               {button("delete", "Delete…")}
             </Row>
           )}

@@ -25,6 +25,7 @@ import { FolderSettings } from "@/features/rail/folder-settings";
 import { Rail } from "@/features/rail/rail";
 import { ResetRail } from "@/features/rail/reset-rail";
 import { useNavigation } from "@/features/tabs/use-navigation";
+import { Invite } from "@/features/team/invite";
 import type { TeamProps } from "@/features/team/types";
 import WorkspaceSwitcher, { type Switcher } from "@/features/workspace/workspace-switcher";
 import { saveId } from "@/lib/browser-id";
@@ -42,7 +43,6 @@ import type { Edit } from "@/sync/work";
 import { AccountMenu } from "./account-menu";
 import { HelpPage } from "./help-page";
 import { HomePage } from "./home-page";
-import { InviteWindow } from "./invite-window";
 import { OwnerNotice } from "./owner-notice";
 import { PageList, ResizeHandle, ShowStart } from "./page-list";
 import { PhoneTabs } from "./phone-tabs";
@@ -449,7 +449,7 @@ export default function Station({
               setPending={setSending}
             />
           ) : windowName === "invite" ? (
-            <InviteWindow {...{ people, finalFocus }} />
+            <Invite {...{ people, close, finalFocus }} />
           ) : windowName === "edit" && target ? (
             <EditBlock
               {...{ list, close, finalFocus }}

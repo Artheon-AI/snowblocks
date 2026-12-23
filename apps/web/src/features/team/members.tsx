@@ -207,8 +207,7 @@ export function Members({
               Remove {removing.username} from {workspace.name}?
             </AlertDialogTitle>
             <AlertDialogDescription>
-              They lose access to this workspace. Their account and other workspaces stay as they
-              are.
+              They lose access at once. Their account stays.
             </AlertDialogDescription>
             {unconfirmed && (
               <p role="alert" className="text-destructive wrap-anywhere">
@@ -268,8 +267,7 @@ function describe(
 
 function refusal({ username }: Member, status: number) {
   if (status === 403) return `You can no longer change ${username}’s access.`;
-  if (status === 409)
-    return `${username}’s access changed since you loaded this list. Check it and try again.`;
+  if (status === 409) return `${username}’s access changed meanwhile. Check it and try again.`;
   return `Could not confirm the change for ${username}. Try again.`;
 }
 

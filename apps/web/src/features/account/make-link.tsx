@@ -2,6 +2,7 @@ import type { components, SnowblocksApiClient } from "@snowblocks/api-client";
 import { useRef, useState, type SubmitEvent } from "react";
 
 import { Field, heldUp, Whose } from "@/components/field";
+import { More } from "@/components/more";
 import {
   AlertDialogCancel,
   AlertDialogDescription,
@@ -112,10 +113,12 @@ export function MakeLink({
     <form method="post" noValidate className="contents" onSubmit={(event) => void submit(event)}>
       <AlertDialogTitle>Make a link for {account.username}?</AlertDialogTitle>
       <AlertDialogDescription className="wrap-anywhere">
-        {account.username} can set a new password with it, within 24 hours. Until then nothing
-        changes for them.
-        {replaces && " The earlier link stops working at once."} They see that you made it, and so
-        do the Owner and Admins of their workspaces once it was used.
+        They can set a new password with it within 24 hours.
+        {replaces && " The earlier link stops working at once."}{" "}
+        <More label="Who sees this">
+          They see that you made the link. Once it’s used, the Owner and Admins of their workspaces
+          see that too.
+        </More>
       </AlertDialogDescription>
       <Whose username={username} />
       <div className="my-1">
@@ -134,7 +137,7 @@ export function MakeLink({
             (problem === "forbidden"
               ? "You can no longer make a link for this account."
               : problem === "access_changed"
-                ? "Something changed meanwhile, perhaps your own password. Try again."
+                ? "Something changed meanwhile. Try again."
                 : "Could not confirm the link. Try again. It isn’t made twice.")}
         </p>
       )}

@@ -13,8 +13,6 @@ import { currentTile, tile } from "@/features/rail/rail-blocks";
 import type { Navigation } from "@/features/tabs/use-navigation";
 import { useInvitations, useTeam } from "@/features/team/queries";
 import type { TeamProps } from "@/features/team/types";
-import { onlyThisComputer } from "@/lib/address";
-import { useInstanceHost } from "@/lib/desktop";
 import { cn } from "@/lib/utils";
 
 type Step = {
@@ -47,7 +45,7 @@ function useProgress(people: TeamProps, list: WorkspaceBlocks, all: boolean) {
               ? `${apps[0]!.name} is on the rail.`
               : `${String(apps.length)} apps are on the rail.`,
         }
-      : { done: false, text: "Put an app your team uses on the rail, so everyone finds it there." };
+      : { done: false, text: "Everyone finds the apps your team uses in one place." };
   const invite: Step = others
     ? {
         done: true,
@@ -69,7 +67,7 @@ function useProgress(people: TeamProps, list: WorkspaceBlocks, all: boolean) {
           }
         : {
             done: false,
-            text: "Choose what they can do here, and send them a link.",
+            text: "They get the same apps, and you work in one place.",
           };
   return {
     app,
@@ -176,7 +174,6 @@ export function StartPage({
   end: (how: "skip" | "finish") => void;
 }) {
   const { name } = people.workspace;
-  const host = useInstanceHost();
   const progress = useProgress(people, list, true);
   const { done, checking, refresh } = progress;
   return (
@@ -187,7 +184,7 @@ export function StartPage({
           <p role="status" className="text-base text-pretty wrap-anywhere text-text-2">
             {done
               ? `That’s it. ${name} is ready to use.`
-              : `Two steps get ${name} going. Take them in any order.`}
+              : `Two steps, and ${name} is ready for your team.`}
           </p>
         </div>
         <ul className="surface-card divide-y divide-hair rounded-xl px-4">
@@ -208,16 +205,6 @@ export function StartPage({
             act={invite}
           />
         </ul>
-        {onlyThisComputer("https://" + host) && (
-          <p className="flex gap-2.5 text-pretty text-text-2">
-            <span aria-hidden className="mt-1.5 size-1.5 shrink-0 rounded-full bg-mark-amber" />
-            <span className="wrap-anywhere">
-              Teammates can’t reach this address. {host} works only on this computer, while it is
-              on. For a team, run Snowblocks on a computer that is always on, at an HTTPS address
-              they can open.
-            </span>
-          </p>
-        )}
         <Button
           variant={done ? "default" : "ghost"}
           className={cn("self-start max-sm:h-11", !done && "-ml-3")}

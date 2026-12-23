@@ -13,7 +13,6 @@ export type Attempt = {
   operation_id: string;
   secret: string;
   role: Role;
-  replaces?: string;
 };
 /** An invitation as this page knows it now. The list leaves out those that were replaced. */
 export type Latest = Omit<Invitation, "state"> & {
@@ -27,7 +26,15 @@ export type Failed = {
   about?: Invitation | undefined;
   problem: Problem;
 };
-export type Asking = { act: Act; invitation: Invitation };
+
+type Listed = components["schemas"]["Invitations"];
+/** What is known now about an invitation that something here still shows. */
+export function latest(shown: Invitation, list: Listed | null | undefined): Latest {
+  const { invitation_id: id } = shown;
+  const listed = list?.invitations.find((one) => one.invitation_id === id);
+  // One in neither list was made just now, and the list could not be read since.
+  return listed ?? (list?.replaced.includes(id) ? { ...shown, state: "replaced" } : shown);
+}
 
 /** What can be done with an invitation now. Every control and message goes by this. */
 export function offers({ state, manageable }: Latest): Record<Act, boolean> {

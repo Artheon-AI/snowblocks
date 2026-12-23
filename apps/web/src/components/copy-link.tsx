@@ -1,5 +1,6 @@
 import { Input } from "@base-ui/react/input";
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { Check, Copy } from "lucide-react";
+import { useEffect, useId, useRef, useState, type RefObject } from "react";
 
 import { Button } from "@/components/ui/button";
 import { useHandOn } from "@/lib/focus";
@@ -20,16 +21,19 @@ export function CopyLink({
   hint: string;
   copied: string;
   /** What gets the keyboard first. */
-  first: RefObject<HTMLButtonElement | null>;
+  first?: RefObject<HTMLButtonElement | null>;
   leave: () => void;
   done: () => void;
 }) {
+  const id = useId();
   const field = useRef<HTMLInputElement>(null);
   const panel = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const start = first ?? button;
   useHandOn(panel, leave);
   const [copied, setCopied] = useState<boolean>();
   // It replaces the control that asked for it.
-  useEffect(() => first.current?.focus(), [first]);
+  useEffect(() => start.current?.focus(), [start]);
   async function copy() {
     try {
       await navigator.clipboard.writeText(link);
@@ -46,39 +50,43 @@ export function CopyLink({
       setCopied(done);
     }
   }
+  const Icon = copied ? Check : Copy;
   return (
-    <div ref={panel} className="flex flex-col gap-2 py-3">
-      <label className="flex flex-col gap-1.5 font-medium wrap-anywhere">
+    <div ref={panel} className="flex flex-col gap-1.5">
+      <label className="font-medium wrap-anywhere" htmlFor={id}>
         {label}
+      </label>
+      <div className="relative">
         <Input
           ref={field}
+          id={id}
           readOnly
           value={link}
           spellCheck={false}
           onFocus={(event) => event.currentTarget.select()}
-          className="surface-field h-11 min-w-0 rounded-lg px-2.5 font-mono text-xs font-normal outline-offset-1 focus-visible:outline-2 sm:h-9"
+          className="surface-field h-11 w-full min-w-0 rounded-lg pr-12 pl-2.5 font-mono text-xs font-normal outline-offset-1 focus-visible:outline-2 sm:h-9 sm:pr-10"
         />
-      </label>
+        <button
+          ref={start}
+          type="button"
+          aria-label="Copy link"
+          title="Copy link"
+          onClick={() => void copy()}
+          className="press absolute inset-y-0 right-0 grid w-11 cursor-pointer place-items-center rounded-lg text-icon hover:text-foreground sm:w-9"
+        >
+          <Icon aria-hidden className={"size-4 " + (copied ? "text-mark-green" : "")} />
+        </button>
+      </div>
       <p role="status" className="text-pretty text-text-2">
         {copied
           ? after
           : copied === false
-            ? "Your browser didn’t allow copying. The link is selected, so copy it from the field."
+            ? "Your browser didn’t let us copy it. The link is selected, so you can copy it yourself."
             : hint}
       </p>
-      <div className="flex gap-2">
-        <Button
-          ref={first}
-          size="sm"
-          className="max-sm:h-11 max-sm:flex-1"
-          onClick={() => void copy()}
-        >
-          Copy link
-        </Button>
-        <Button size="sm" variant="ghost" className="max-sm:h-11 max-sm:flex-1" onClick={done}>
-          Done
-        </Button>
-      </div>
+      <Button className="mt-2.5 self-end max-sm:h-11 max-sm:w-full" onClick={done}>
+        Done
+      </Button>
     </div>
   );
 }

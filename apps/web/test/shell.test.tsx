@@ -35,6 +35,8 @@ let blocks: object[];
 let members: object[];
 /** What the instance says to someone who logs out, if it answers. */
 let revoke: (() => Promise<Response>) | undefined;
+let invitations: { [key: string]: unknown }[];
+let joinAddress: string;
 let asked: string[];
 
 function reply(body: unknown, status = 200) {
@@ -70,8 +72,22 @@ const instance: typeof fetch = async (input) => {
         ...{ position: 1, mark: "first", restored: false, blocks },
         layout: { version: 0, entries: [], changed: {} },
       });
-    if (path === `${at}/members`) return reply(members);
-    if (path === `${at}/invitations`) return reply({ invitations: [] });
+    if (path === `${at}/members`)
+      return reply(members.map((member) => ({ assignable_roles: [], ...member })));
+    if (path === `${at}/invitations`)
+      return reply({
+        ...{ join_address: joinAddress, roles: ["admin", "editor", "viewer"], replaced: [] },
+        invitations,
+      });
+    if (path === `${at}/invitations/create`) {
+      const made = {
+        ...{ invitation_id: crypto.randomUUID(), role: "editor", invited_by: "alex" },
+        ...{ created_at: "2026-01-01T10:00:00Z", expires_at: "2026-01-08T10:00:00Z" },
+        ...{ state: "pending", accepted_by: null, manageable: true },
+      };
+      invitations = [made, ...invitations];
+      return reply(made);
+    }
   }
   return reply({ error: "forbidden" }, 403);
 };
@@ -82,6 +98,8 @@ beforeEach(() => {
   blocks = [];
   members = [{ membership_id: north.membership_id, username: "alex", role: "owner" }];
   revoke = undefined;
+  invitations = [];
+  joinAddress = "https://north.example.test/join";
   asked = [];
   Object.defineProperty(navigator, "locks", {
     configurable: true,
@@ -281,4 +299,59 @@ it("goes on in search with the arrow keys after a click elsewhere in the window"
   expect(chosen()).toBe(first);
   await user.keyboard("{Enter}");
   await screen.findByRole("complementary", { name: "Preview" });
+});
+
+const inviting = async () =>
+  within(await screen.findByRole("dialog", { name: "Invite a teammate" }));
+
+it("invites in one window that turns into the link, and says once how long it works", async () => {
+  const user = open("start");
+  await user.click(await button("Invite a teammate"));
+  let dialog = await inviting();
+  await dialog.findByText(/works once, for 7 days/);
+  await user.click(await dialog.findByRole("button", { name: "Create link" }));
+  dialog = await inviting();
+  const link = await dialog.findByRole<HTMLInputElement>("textbox", { name: "Link for an Editor" });
+  expect(link.value).toMatch(/^https:\/\/north\.example\.test\/join#/);
+  expect(dialog.getAllByText(/7 days/)).toHaveLength(1);
+  // Nothing of the form is left, and the other invitations are in Settings.
+  expect(dialog.queryByRole("button", { name: "Create link" })).toBeNull();
+  expect(dialog.queryByRole("combobox")).toBeNull();
+  expect(dialog.queryByRole("list")).toBeNull();
+  await user.click(dialog.getByRole("button", { name: "Copy link" }));
+  await dialog.findByText(/Copied/);
+  expect(await navigator.clipboard.readText()).toBe(link.value);
+  expect(dialog.queryByText(/only.*this computer|this computer/i)).toBeNull();
+  await user.click(dialog.getByRole("button", { name: "Done" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await button("Invite someone else");
+});
+
+it("tells whoever invites, and nobody else, that only this computer can open the link", async () => {
+  joinAddress = `${address}/join`;
+  const user = open("start");
+  await user.click(await button("Invite a teammate"));
+  const dialog = await inviting();
+  await dialog.findByText(/Only this computer can open links to 127\.0\.0\.1:4123/);
+  await user.click(dialog.getByRole("button", { name: "Inviting people on other devices" }));
+  await screen.findByText(/HTTPS address/);
+  await user.click(dialog.getByRole("button", { name: "Cancel" }));
+  await user.click(await button("Settings"));
+  await user.click(await button("Workspace"));
+  await title("Invitations");
+  await settled();
+  expect(screen.queryByText(/this computer/i)).toBeNull();
+});
+
+it("says that someone joined in the window that still shows their link", async () => {
+  const user = open("start");
+  await user.click(await button("Invite a teammate"));
+  const dialog = await inviting();
+  await user.click(await dialog.findByRole("button", { name: "Create link" }));
+  await dialog.findByRole("textbox");
+  invitations = [{ ...invitations[0]!, state: "accepted", accepted_by: "erin" }];
+  window.dispatchEvent(new Event("visibilitychange"));
+  await dialog.findByText("Accepted by erin");
+  expect(dialog.queryByRole("textbox")).toBeNull();
+  dialog.getByRole("button", { name: "Done" });
 });

@@ -32,8 +32,7 @@ export function Accounts(props: AccountsProps) {
           Accounts
         </h2>
         <p className="text-pretty text-text-2">
-          If someone forgets their password, make a link and send it to them. They choose the new
-          password themselves.
+          If someone forgets their password, make them a link to set a new one.
         </p>
       </div>
       {desktop ? (
@@ -58,7 +57,7 @@ function InBrowser({
     <div className="surface-card flex flex-wrap items-center justify-between gap-3 rounded-xl p-4">
       <div className="min-w-0 flex-1 basis-52 text-pretty text-text-2">
         {landing
-          ? "Do this in your browser, on the page that opens."
+          ? "Do this in your browser, under Account."
           : "Do this in your browser, under Settings and Snowblocks instance."}
         <LaunchFailure error={failure} />
       </div>
@@ -88,6 +87,7 @@ function List({
   /** The link that was just made. It is nowhere else, and gone with this window. */
   const [made, setMade] = useState<{ account: Account; link: string; id: string }>();
   const opener = useRef<Element>(null);
+  const question = useRef<HTMLDivElement>(null);
   /** The question ended with a new link. */
   const renewed = useRef(false);
   const copyButton = useRef<HTMLButtonElement>(null);
@@ -129,7 +129,7 @@ function List({
             key={made.link}
             link={made.link}
             label={`Link for ${made.account.username}`}
-            hint="Copy it now. It works once, for 24 hours, and isn’t shown again after you close this. Whoever has it can set the password, so send it only to them."
+            hint="Send it only to them, because whoever has it can set the password. It works once, for 24 hours, and you won’t see it again."
             copied={`Copied. Send it only to ${made.account.username}.`}
             first={copyButton}
             leave={leave}
@@ -140,7 +140,7 @@ function List({
       <div role="status">
         {replaced && (
           <p className="border-b border-hair py-3 text-pretty wrap-anywhere">
-            Someone made a newer link for {made.account.username}, so yours no longer works.
+            Someone made a newer link for {made.account.username}, so yours doesn’t work any more.
           </p>
         )}
       </div>
@@ -232,6 +232,10 @@ function List({
       >
         {asking && data && (
           <AlertDialogContent
+            ref={question}
+            initialFocus={() =>
+              question.current?.querySelector<HTMLElement>('input[name="current"]') ?? true
+            }
             finalFocus={() =>
               // The new link appears in the same moment, and then takes the keyboard.
               renewed.current
@@ -285,7 +289,6 @@ function List({
 
 function describe({ instance_admin, link_until }: Account) {
   if (link_until) return `Link works until ${day(link_until)}`;
-  if (instance_admin)
-    return "Instance administrator. Sets a new password on the computer that runs Snowblocks";
+  if (instance_admin) return "Administrator";
   return undefined;
 }

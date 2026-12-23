@@ -5,63 +5,27 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { continueHere } from "@/lib/focus";
-import { withArticle } from "@/lib/roles";
-import {
-  describe,
-  offers,
-  refusal,
-  type Asking,
-  type Failed,
-  type Latest,
-} from "./invitation-copy";
-
-const questions = {
-  replace: {
-    ...{
-      title: "Make a new link?",
-      confirm: "Make new link",
-      doing: "Creating…",
-    },
-    over: "You can’t make a new link from this one",
-  },
-  revoke: {
-    ...{
-      title: "Revoke this invitation?",
-      confirm: "Revoke",
-      doing: "Revoking…",
-    },
-    over: "There is nothing left to revoke",
-  },
-};
-
-/** Why a question has no answer any more. */
-function over(now: Latest) {
-  if (now.state !== "pending") return `${describe(now)}.`;
-  return "Your access changed.";
-}
+import { describe, offers, refusal, type Failed, type Latest } from "./invitation-copy";
 
 /** Asks before a link that someone may already have stops working. */
-export function Question({
-  act,
-  invitation,
+export function RevokeQuestion({
   now,
   pending,
   failed,
   confirm,
-}: Asking & {
+}: {
   now: Latest;
   pending: boolean;
   failed: Failed | undefined;
   confirm: () => Promise<void>;
 }) {
-  const question = questions[act];
-  // Whoever made a new one without hearing of it repeats that here, and gets its link.
-  const repeats = failed?.problem === "unknown" && act !== "revoke";
-  if (!pending && !repeats && !offers(now)[act])
+  if (!pending && !offers(now).revoke)
     return (
       <>
-        <AlertDialogTitle>{question.over}</AlertDialogTitle>
-        <AlertDialogDescription role="alert">{over(now)}</AlertDialogDescription>
+        <AlertDialogTitle>There is nothing left to revoke</AlertDialogTitle>
+        <AlertDialogDescription role="alert">
+          {now.state === "pending" ? "Your access changed." : `${describe(now)}.`}
+        </AlertDialogDescription>
         <AlertDialogCancel
           ref={continueHere}
           render={<Button variant="outline" className="mt-2 self-end max-sm:h-11 max-sm:w-full" />}
@@ -79,15 +43,8 @@ export function Question({
         void confirm();
       }}
     >
-      <AlertDialogTitle>{question.title}</AlertDialogTitle>
-      <AlertDialogDescription className="wrap-anywhere">
-        {now.state === "expired"
-          ? "The earlier link has expired."
-          : "The earlier link stops working at once."}{" "}
-        {act === "revoke"
-          ? "Nobody who joined loses access."
-          : `The new link also invites ${withArticle(invitation.role)} and works for 7 days.`}
-      </AlertDialogDescription>
+      <AlertDialogTitle>Revoke this invitation?</AlertDialogTitle>
+      <AlertDialogDescription>The link stops working at once.</AlertDialogDescription>
       {failed && (
         <p role="alert" className="text-pretty text-destructive">
           {refusal(failed)}
@@ -102,12 +59,12 @@ export function Question({
         </AlertDialogCancel>
         <Button
           type="submit"
-          variant={act === "revoke" ? "destructive" : "default"}
+          variant="destructive"
           className="max-sm:h-11 max-sm:flex-1"
           disabled={pending}
           focusableWhenDisabled
         >
-          {pending ? question.doing : question.confirm}
+          {pending ? "Revoking…" : "Revoke"}
         </Button>
       </div>
     </form>

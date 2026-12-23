@@ -12,6 +12,7 @@ import {
   Sun,
   Telescope,
   Workflow,
+  type LucideIcon,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
@@ -19,8 +20,9 @@ import { cn } from "@/lib/utils";
 
 import "../fonts";
 import { Button, buttonVariants } from "../ui/button";
+import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
 import { TooltipProvider } from "../ui/tooltip";
-import { Components, LookExample, States } from "./components";
+import { Components, States } from "./components";
 import {
   Chip,
   Figure,
@@ -44,6 +46,45 @@ function applyTheme(theme: Theme) {
 
 function applyLook(look: Look) {
   document.documentElement.dataset.look = look;
+}
+
+/** The two choices as the prototype and this page read them. A default is left out. */
+function asQuery(theme: Theme, look: Look) {
+  return `${look === "compact" ? "&look=compact" : ""}${theme === "dark" ? "&theme=dark" : ""}`;
+}
+
+/** One choice of two, drawn as a pair of buttons. */
+function Switcher<T extends string>({
+  label,
+  value,
+  onChange,
+  options,
+}: {
+  label: string;
+  value: T;
+  onChange: (value: T) => void;
+  options: { value: T; label: string; icon?: LucideIcon }[];
+}) {
+  return (
+    <ToggleGroup
+      aria-label={label}
+      variant="outline"
+      size="sm"
+      spacing={0}
+      value={[value]}
+      onValueChange={(next) => {
+        const picked = options.find((option) => option.value === next[0]);
+        if (picked) onChange(picked.value);
+      }}
+    >
+      {options.map(({ value: option, label: name, icon: Icon }) => (
+        <ToggleGroupItem key={option} value={option}>
+          {Icon && <Icon aria-hidden />}
+          {name}
+        </ToggleGroupItem>
+      ))}
+    </ToggleGroup>
+  );
 }
 
 const SECTIONS = [
@@ -82,6 +123,12 @@ export default function DesignPage() {
       delete document.documentElement.dataset.look;
     };
   }, [look]);
+  // The address says what is on screen, so a link opens the same page.
+  useEffect(() => {
+    const query = asQuery(theme, look).slice(1);
+    const { pathname, hash } = window.location;
+    window.history.replaceState(null, "", `${pathname}${query && `?${query}`}${hash}`);
+  }, [theme, look]);
   // The class is put back on every mount, because the cleanup below takes it away.
   useEffect(() => {
     applyTheme(theme);
@@ -123,40 +170,28 @@ export default function DesignPage() {
           <header className="flex h-(--bar-h) shrink-0 items-center gap-3 pr-(--inset) pl-4">
             <p className="font-semibold">Snowblocks design system</p>
             <p className="text-text-2">Station</p>
-            <div className="ml-auto flex items-center gap-1">
-              {(["default", "compact"] as const).map((option) => (
-                <Button
-                  key={option}
-                  variant={look === option ? "secondary" : "ghost"}
-                  size="sm"
-                  aria-pressed={look === option}
-                  onClick={() => setLook(option)}
-                >
-                  {option === "default" ? "Default" : "Compact"}
-                </Button>
-              ))}
-              <span aria-hidden className="mx-1 h-4 w-px bg-hair-2" />
-              <Button
-                variant={theme === "light" ? "secondary" : "ghost"}
-                size="sm"
-                aria-pressed={theme === "light"}
-                onClick={() => flip("light")}
-              >
-                <Sun data-icon="inline-start" />
-                Light
-              </Button>
-              <Button
-                variant={theme === "dark" ? "secondary" : "ghost"}
-                size="sm"
-                aria-pressed={theme === "dark"}
-                onClick={() => flip("dark")}
-              >
-                <MoonStar data-icon="inline-start" />
-                Dark
-              </Button>
+            <div className="ml-auto flex items-center gap-2">
+              <Switcher
+                label="Look"
+                value={look}
+                onChange={setLook}
+                options={[
+                  { value: "default", label: "Default" },
+                  { value: "compact", label: "Compact" },
+                ]}
+              />
+              <Switcher
+                label="Theme"
+                value={theme}
+                onChange={flip}
+                options={[
+                  { value: "light", label: "Light", icon: Sun },
+                  { value: "dark", label: "Dark", icon: MoonStar },
+                ]}
+              />
               <a
-                href={`/prototype?at=home${look === "compact" ? "&look=compact" : ""}`}
-                className={cn(buttonVariants({ variant: "outline", size: "sm" }), "ml-2")}
+                href={`/prototype?at=home${asQuery(theme, look)}`}
+                className={buttonVariants({ variant: "outline", size: "sm" })}
               >
                 Open the prototype
               </a>
@@ -183,7 +218,7 @@ export default function DesignPage() {
               ref={sheet}
               className="sheet mr-(--inset) mb-(--inset) min-w-0 flex-1 overflow-y-auto scroll-smooth rounded-(--r-panel) surface-panel motion-reduce:scroll-auto"
             >
-              <div className="mx-auto flex max-w-[60rem] flex-col gap-16 px-10 pt-12 pb-24">
+              <div className="mx-auto flex max-w-[60rem] flex-col gap-[calc(var(--space-8)*2)] px-(--space-10) pt-[calc(var(--space-6)*2)] pb-24">
                 <Overview />
                 <Surfaces />
                 <Colour />
@@ -445,10 +480,10 @@ function Colour() {
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-hair text-left text-xs text-faint">
-              <th className="py-2 pr-4 font-medium">Colour</th>
-              <th className="py-2 pr-4 font-medium">Says</th>
-              <th className="py-2 pr-4 font-medium">Paint</th>
-              <th className="py-2 pr-4 font-medium">Mark</th>
+              <th className="py-(--space-2) pr-4 font-medium">Colour</th>
+              <th className="py-(--space-2) pr-4 font-medium">Says</th>
+              <th className="py-(--space-2) pr-4 font-medium">Paint</th>
+              <th className="py-(--space-2) pr-4 font-medium">Mark</th>
               <th className="py-2 font-medium">Ink</th>
             </tr>
           </thead>
@@ -696,19 +731,19 @@ function Sizes() {
       <table className="w-full text-sm">
         <thead className="text-left text-xs text-text-2">
           <tr className="border-b border-hair">
-            <th className="py-2 pr-4 font-normal">Part</th>
-            <th className="py-2 pr-4 font-normal">Default</th>
-            <th className="py-2 pr-4 font-normal">Compact</th>
-            <th className="py-2 text-right font-normal">Token</th>
+            <th className="py-(--space-2) pr-4 font-normal">Part</th>
+            <th className="py-(--space-2) pr-4 font-normal">Default</th>
+            <th className="py-(--space-2) pr-4 font-normal">Compact</th>
+            <th className="py-(--space-2) text-right font-normal">Token</th>
           </tr>
         </thead>
         <tbody>
           {SIZES.map(([what, token], index) => (
             <tr key={token} className="border-b border-hair last:border-0">
-              <td className="py-2 pr-4 font-medium">{what}</td>
-              <td className="py-2 pr-4 text-text-2">{values[index]?.[0]}</td>
-              <td className="py-2 pr-4 text-text-2">{values[index]?.[1]}</td>
-              <td className="py-2 text-right">
+              <td className="py-(--space-2) pr-4 font-medium">{what}</td>
+              <td className="py-(--space-2) pr-4 text-text-2">{values[index]?.[0]}</td>
+              <td className="py-(--space-2) pr-4 text-text-2">{values[index]?.[1]}</td>
+              <td className="py-(--space-2) text-right">
                 <Token>{token}</Token>
               </td>
             </tr>
@@ -742,18 +777,8 @@ function Shape() {
       </Group>
       <Group
         title="Default and Compact"
-        note="A person picks a look for the device in Settings. Compact takes back blank space and keeps type, icons, corners and colour. A phone always gets Default."
+        note="A person picks a look for the device in Settings. Compact takes back blank space and keeps type, icons, corners and colour. A phone always gets Default. The switch at the top of this page draws every part in either one."
       >
-        <div className="grid grid-cols-2 gap-4">
-          <Figure label="Default">
-            <LookExample look="default" />
-          </Figure>
-          <Figure label="Compact">
-            <LookExample look="compact" />
-          </Figure>
-        </div>
-      </Group>
-      <Group title="Sizes">
         <Sizes />
       </Group>
     </Section>
@@ -827,8 +852,10 @@ function Motion() {
         <tbody>
           {MOTION.map(([what, time, how]) => (
             <tr key={what} className="border-b border-hair last:border-0">
-              <td className="py-2 pr-4 font-medium">{what}</td>
-              <td className="py-2 pr-4 whitespace-nowrap text-text-2 tabular-nums">{time}</td>
+              <td className="py-(--space-2) pr-4 font-medium">{what}</td>
+              <td className="py-(--space-2) pr-4 whitespace-nowrap text-text-2 tabular-nums">
+                {time}
+              </td>
               <td className="py-2 text-text-2">{how}</td>
             </tr>
           ))}

@@ -38,14 +38,14 @@ const ROW =
   "group/line flex h-(--row-h) w-full min-w-0 items-center gap-2 rounded-lg px-2 text-left text-sm text-text-2 outline-none hover:bg-(--wash-hover) hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-icon hover:[&>svg]:text-foreground";
 const ROW_ACTIVE =
   "bg-(--wash-on) font-medium text-foreground hover:bg-(--wash-on) [&>svg]:text-foreground";
-const COUNT = "ml-auto shrink-0 pr-0.5 text-xs font-normal text-faint tabular-nums";
+export const COUNT = "ml-auto shrink-0 pr-0.5 text-xs font-normal text-faint tabular-nums";
 
 /** ⌘-click opens the place in a new tab. */
 function visit(at: string) {
   return (event: MouseEvent) => go(at, { newTab: event.metaKey || event.ctrlKey });
 }
 
-function Line({
+export function Line({
   icon,
   label,
   end,
@@ -94,7 +94,7 @@ function Frame({ header, children }: { header: ReactNode; children: ReactNode })
   );
 }
 
-const HEADER =
+export const HEADER =
   "press flex h-(--ctl) min-w-0 items-center gap-1.5 rounded-lg px-2 text-left text-base font-semibold tracking-tight outline-none hover:bg-(--wash-on) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid aria-expanded:bg-(--wash-on)";
 
 /** The name of what the column lists, as a button that opens its menu (Discord's server header). */

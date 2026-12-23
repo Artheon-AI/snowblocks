@@ -307,7 +307,7 @@ function Filters({
 
 // ---------------------------------------------------------------- the list
 
-function SectionTitle({ children, count }: { children: ReactNode; count?: number }) {
+export function SectionTitle({ children, count }: { children: ReactNode; count?: number }) {
   return (
     <h2 className="flex items-center gap-2 px-(--space-4) pt-(--space-3) pb-1 text-xs font-medium text-muted-foreground">
       {children}
@@ -316,7 +316,7 @@ function SectionTitle({ children, count }: { children: ReactNode; count?: number
   );
 }
 
-function Row({
+export function InboxRow({
   item,
   selected,
   onSelect,
@@ -395,7 +395,11 @@ function ItemList({ list, selectedId, select, filter, setFilter }: LayoutProps) 
     <ul className="flex flex-col gap-px px-1.5">
       {items.map((item) => (
         <li key={item.id}>
-          <Row item={item} selected={item.id === selectedId} onSelect={() => select(item.id)} />
+          <InboxRow
+            item={item}
+            selected={item.id === selectedId}
+            onSelect={() => select(item.id)}
+          />
         </li>
       ))}
     </ul>

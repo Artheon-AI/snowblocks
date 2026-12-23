@@ -864,6 +864,7 @@ for (const [theme, look] of [
       dark: document.documentElement.classList.contains("dark"),
       font: getComputedStyle(document.body).fontFamily,
       look: document.documentElement.dataset.look,
+      scrolled: document.querySelector("main")?.scrollTop ?? 0,
       row: [...document.querySelectorAll("td")]
         .find((cell) => cell.textContent === "Title bar")
         ?.closest("tr")?.textContent,
@@ -876,9 +877,16 @@ for (const [theme, look] of [
     else if (root.look !== look) failures.push(`${label}\n    drew in the other look`);
     else if (!root.row?.includes("40px32px"))
       failures.push(`${label}\n    lists the title bar as ${String(root.row)}`);
+    else if (root.scrolled > 0) failures.push(`${label}\n    opened ${root.scrolled}px down`);
     else if (errors.length > 0) failures.push(`${label}\n    ${errors[0]}`);
   } catch (error) {
     failures.push(`${label}\n    ${String(error).split("\n").slice(0, 3).join(" ")}`);
+  }
+  if (theme === "light" && look === "default") {
+    await page.getByRole("button", { name: "Compact", exact: true }).click();
+    await page.getByRole("button", { name: "Dark", exact: true }).click();
+    if (!page.url().endsWith("/design?look=compact&theme=dark"))
+      failures.push(`${label}\n    its switches left the address at ${page.url()}`);
   }
   designPages += 1;
   await page.close();

@@ -31,7 +31,7 @@ export function Section({
         {title}
       </h2>
       <p className="mt-1.5 max-w-[66ch] text-base text-text-2">{lead}</p>
-      <div className="mt-6 flex flex-col gap-8">{children}</div>
+      <div className="mt-(--space-6) flex flex-col gap-(--space-8)">{children}</div>
     </section>
   );
 }
@@ -50,7 +50,7 @@ export function Group({
 }) {
   return (
     <div>
-      <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+      <div className="mb-(--space-3) flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
         <h3 className="text-sm font-semibold">{title}</h3>
         {note && <p className="max-w-[70ch] text-sm text-text-2">{note}</p>}
       </div>
@@ -78,13 +78,13 @@ export function TokenRow({
 }) {
   return (
     <tr className="border-b border-hair last:border-0">
-      <td className="w-10 py-2 pr-3">{swatch}</td>
-      <td className="py-2 pr-4 font-medium whitespace-nowrap">{name}</td>
-      <td className="py-2 pr-4 text-text-2">{children}</td>
-      <td className="py-2 pr-4">
+      <td className="w-10 py-(--space-2) pr-3">{swatch}</td>
+      <td className="py-(--space-2) pr-4 font-medium whitespace-nowrap">{name}</td>
+      <td className="py-(--space-2) pr-4 text-text-2">{children}</td>
+      <td className="py-(--space-2) pr-4">
         <Token>{token}</Token>
       </td>
-      <td className="py-2 text-right">
+      <td className="py-(--space-2) text-right">
         <Token>
           <TokenValue name={token} />
         </Token>
@@ -138,6 +138,8 @@ export function Figure({
 /** A piece of the window to show parts on: the frame, with room for a sheet inside it. */
 export function Stage({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className={cn("rounded-lg border border-hair bg-frame p-4", className)}>{children}</div>
+    <div className={cn("rounded-lg border border-hair bg-frame p-(--space-4)", className)}>
+      {children}
+    </div>
   );
 }

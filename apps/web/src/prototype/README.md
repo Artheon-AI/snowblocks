@@ -18,7 +18,7 @@ Station takes its look from a polar research station: matte steel, off-white and
 
 - `theme.css` holds every token, in sections: motion, surfaces, palette, derived tokens, type, shape, density, block tiles, tabs. Components use the names it gives Tailwind, such as `surface-panel`, `surface-pop`, `bg-wash`, `border-hair`, `text-faint`, `bg-acc-fill` and `type-display`.
 - `fonts.ts` loads the typefaces.
-- `design/` is the design page at `/design`. It draws from `theme.css` and the same components, in both themes and both looks, with the loading, empty and failed states. Add a part there when a second screen needs it.
+- `design/` is the design page at `/design`. It draws from `theme.css` and the same components, with the loading, empty and failed states. Two switches at its top pick the look and the theme for the whole page, and both are in its address. Add a part there when a second screen needs it.
 - A block's colour comes from `paletteProps` in `shared/identity.tsx`, which gives the block the palette colour nearest its hue.
 
 ## Decided

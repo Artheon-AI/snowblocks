@@ -34,6 +34,10 @@ function DialogOverlay({ className, ...props }: DialogPrimitive.Backdrop.Props) 
   );
 }
 
+/** The window itself, without where it stands. The design page draws one in place. */
+const DIALOG_SURFACE =
+  "grid w-full gap-(--space-4) rounded-2xl surface-pop p-(--space-4) text-sm text-popover-foreground outline-none";
+
 function DialogContent({
   className,
   children,
@@ -48,7 +52,8 @@ function DialogContent({
       <DialogPrimitive.Popup
         data-slot="dialog-content"
         className={cn(
-          "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-(--space-4) rounded-2xl surface-pop p-(--space-4) text-sm text-popover-foreground outline-none sm:max-w-sm data-open:window-in data-closed:fade-out",
+          DIALOG_SURFACE,
+          "fixed top-1/2 left-1/2 z-50 max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 sm:max-w-sm data-open:window-in data-closed:fade-out",
           className,
         )}
         {...props}
@@ -127,6 +132,7 @@ function DialogDescription({ className, ...props }: DialogPrimitive.Description.
 }
 
 export {
+  DIALOG_SURFACE,
   Dialog,
   DialogClose,
   DialogContent,

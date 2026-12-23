@@ -274,7 +274,7 @@ function find(entries: Entry[], query: string, titleOnly = false): Entry[] {
 // ---------------------------------------------------------------- shared parts
 
 /** The right edge of a row. It also keeps the row's check mark from taking room. */
-function Right({ children, className }: { children?: ReactNode; className?: string }) {
+export function Right({ children, className }: { children?: ReactNode; className?: string }) {
   return (
     <span
       data-slot="command-shortcut"
@@ -288,7 +288,7 @@ function Right({ children, className }: { children?: ReactNode; className?: stri
   );
 }
 
-function Key({ keys, children }: { keys: string; children: ReactNode }) {
+export function Key({ keys, children }: { keys: string; children: ReactNode }) {
   return (
     <span className="inline-flex items-center gap-1.5">
       <Kbd>{keys}</Kbd>
@@ -297,7 +297,7 @@ function Key({ keys, children }: { keys: string; children: ReactNode }) {
   );
 }
 
-function Foot({ children, className }: { children: ReactNode; className?: string }) {
+export function Foot({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <div
       className={cn(
@@ -314,12 +314,14 @@ function Foot({ children, className }: { children: ReactNode; className?: string
 const NOTHING = "Nothing matches. Try a company, a person or a block.";
 
 /** A taller field than the shadcn one: the field is the hero of this window. */
-function BigField({
+export function BigField({
+  autoFocus = true,
   value,
   onValueChange,
   placeholder,
   className,
 }: {
+  autoFocus?: boolean;
   value: string;
   onValueChange: (value: string) => void;
   placeholder: string;
@@ -329,7 +331,7 @@ function BigField({
     <div className={cn("flex items-center gap-3 px-(--space-4)", className)}>
       <Search className="size-[1.125rem] shrink-0 text-muted-foreground" />
       <CommandPrimitive.Input
-        autoFocus
+        autoFocus={autoFocus}
         value={value}
         onValueChange={onValueChange}
         placeholder={placeholder}

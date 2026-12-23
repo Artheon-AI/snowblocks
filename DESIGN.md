@@ -1,6 +1,6 @@
 ---
 name: Snowblocks
-description: Station, a plain and compact workspace interface with the look of a polar research station.
+description: Station, a plain and dense workspace interface with the look of a polar research station.
 colors:
   frame: "oklch(93% 0.003 250)"
   panel: "oklch(97.6% 0.002 250)"
@@ -118,16 +118,6 @@ spacing:
   title-bar: "40px"
   page-header: "48px"
   rail: "72px"
-compact:
-  inset: "6px"
-  page: "12px"
-  row: "24px"
-  cell-y: "3px"
-  title-bar: "32px"
-  page-header: "36px"
-  rail: "52px"
-  block-tile: "32px"
-  button: "28px"
 components:
   sheet:
     backgroundColor: "{colors.panel}"
@@ -199,9 +189,9 @@ The system is called Station. Its tokens live in `apps/web/src/prototype/theme.c
 
 Snowblocks looks like the inside of a polar research station. The walls are matte steel: bead-blasted aluminium in the light theme and matte charcoal in the dark one. The equipment is painted in a small set of even, slightly greyed colours, and one of them, orange, is the signal colour. The name suggests snow, but the look is the station and not the weather. It has no snowflakes, no ice texture and nothing festive.
 
-It is a working interface. People keep it open all day to run a small business across many blocks, so it is compact and quiet, and it answers at once. It takes its manners from Linear and Attio and its construction from Yoji: a window with one sheet set into it. It must still read as its own product. The rail of painted block tiles and the tabs that rise out of the sheet are what make it recognisable.
+It is a working interface. People keep it open all day to run a small business across many blocks, so it is dense and quiet, and it answers at once. It takes its manners from Linear and Attio and its construction from Yoji: a window with one sheet set into it. It must still read as its own product. The rail of painted block tiles and the tabs that rise out of the sheet are what make it recognisable.
 
-Both themes are the same design. Everything is built and checked in light and in dark.
+It comes in light and dark, and in a Default and a Compact look. All four are the same design, and everything is built and checked in each.
 
 **Key Characteristics:**
 
@@ -209,7 +199,7 @@ Both themes are the same design. Everything is built and checked in light and in
 - Hover, selected and pressed are one ink at three strengths.
 - Neutral steel does the work. Colour names a block or a status.
 - Orange is kept for what needs the person.
-- Compact rows, tight corners, ruled tables.
+- Short rows, tight corners, ruled tables.
 - Hover changes at once. Things arrive in 150 to 200 milliseconds and leave faster.
 - No pattern, texture, gradient wash or illustration behind content.
 
@@ -284,41 +274,41 @@ Plex is an engineer's typeface: plain, slightly squared and very legible small. 
 
 ## Layout
 
-The sizes in this document are those of the Default look. Compact has its own, under [Default and Compact](#default-and-compact).
+The window has four fixed parts. The title bar holds Back, Forward and search, then the tabs, with help at the right. The rail holds Home and Inbox at its top, the account at its foot, and one tile per block that scrolls between them. The sheet fills the rest, set in a little from the window's right and bottom edges. Inside the sheet, a block's page list sits on the left and can be resized, and the page takes the remainder, each under its header.
 
-The window has four fixed parts. The title bar is 40px tall and holds Back, Forward and search, then the tabs, with help at the right. The rail is 72px wide. Home and Inbox are fixed at its top and the account at its foot, and one 40px tile per block scrolls between them. The sheet fills the rest, set 8px in from the window's right and bottom edges. Inside the sheet, a block's page list sits on the left (240px by default, resizable) and the page takes the remainder, each under a 48px header.
-
-The tabs line up with nothing under them. They start after the bar's buttons and every tab is 176px wide, sharing the width when there are too many. The bar is the same in the browser and in the desktop app, where the window's own buttons come first in it. The rail starts under the bar in both.
-
-Spacing is on a 4px unit. A page's content starts 16px in from its edge, or 12px when the page is narrower than 672px. Rows in lists and menus are 28px tall. Table rows take 5px above and below their text, with 40px at least, and a two-line row is 46px. Gaps between related controls are 8px, and between groups 16px or 24px.
+Home in the rail, the block's name over its pages and the page header stand on one line. The tabs line up with nothing under them. Every tab is 176px wide, and they share the width when there are too many. The bar is the same in the browser and in the desktop app, where the window's own buttons come first in it.
 
 Pages respond to their own width through container queries, not to the window. On a phone the page fills the screen and one drawer holds the rail and the page list.
 
 ### Default and Compact
 
-A person picks one of two looks under Settings, Preferences. The choice belongs to the device and covers every workspace. Compact is for someone who wants more on the screen. It is the same design with less blank space, and not a smaller copy of it.
+A person picks one of two looks in Settings, for the device and for every workspace. Compact is the same design with less blank space, and not a smaller copy of it. A look is one list of measures in section 6b of `theme.css`. These are the ones a new screen needs. `/design` draws every part in both and lists the rest.
 
-| Part | Default | Compact |
-| --- | --- | --- |
-| Title bar, and its tabs and buttons | 40px, 28px | 32px, 24px |
-| Page header and page list header | 48px | 36px |
-| Rail, and its tiles | 72px, 40px | 52px, 32px |
-| Page list, until it is resized | 240px | 216px |
-| Row in a list | 28px | 24px |
-| Table row with one line, with two | 40px, 46px | 32px, 40px |
-| Button and field, and the small size | 32px, 28px | 28px, 24px |
-| Page padding | 16px | 12px |
-| Between groups | 24px | 16px |
+| Use it for | Token | Default | Compact |
+| --- | --- | --- | --- |
+| Title bar, and what stands in it | `--bar-h`, `--bar-item` | 40px, 28px | 32px, 24px |
+| Rail, and its tiles | `--rail-w`, `--rail-tile` | 72px, 40px | 52px, 32px |
+| Page list, until it is resized | `--list-w` | 240px | 216px |
+| Header of a page, a list or a window | `--head-h` | 48px | 36px |
+| Row in a list | `--row-h` | 28px | 24px |
+| Table head, and a cell above and below | `--th-h`, `--cell-y` | 32px, 5px | 28px, 3px |
+| Line of facts, and a table row | `--line-h` | 40px | 32px |
+| List item with a mark or two lines | `--item-h` | 48px | 40px |
+| Button and field: large, normal, small | `--ctl-lg`, `--ctl`, `--ctl-sm` | 36px, 32px, 28px | 32px, 28px, 24px |
+| Sheet from the window's edge | `--inset` | 8px | 6px |
+| Between controls | `--space-2` | 8px | 6px |
+| Page padding, card padding, between fields | `--space-4` | 16px | 12px |
+| Between groups | `--space-6` | 24px | 16px |
 
-- **What changes:** the height of bars, rows and controls, the rail, and the space around and between things. Small spaces give back about a quarter and large ones about a third.
-- **What stays:** type, icons, corners, colour, shadows and motion. Marks stay too: badges, avatars, counts, key caps, checkboxes and switches. So do Home's greeting, search box and cards, the width of a line of text, board columns and calendar hours.
-- **What lines up in both:** Home in the rail, the block's name over its pages and the page header stand on one line.
-- **The floor:** no text gets smaller than it is in Default, and no button, row or tab is under 24px.
-- **Phones:** a phone and a window narrower than 700px always get Default, because a finger needs the room.
+**The Token Rule.** A part reads a token and never asks which look it is in. There is no `compact` prop and no second component.
 
-**The Token Rule.** A look is one list of measures in section 6b of `theme.css`, and nothing else. A component reads a token and never asks which look it is in. There is no `compact` prop and no second component.
+**What gets tighter.** Heights of bars, rows and controls, and the space between things. Give it a token from the table. `--space-*` carries the number of the Tailwind step it equals in Default.
 
-For a new screen, use the parts that exist, and `--space-*`, `--row-h`, `--head-h` and `--ctl` for what you lay out yourself. A plain Tailwind step such as `gap-2` is right for the space inside a row or a control, which is the same in both looks. Add a token only for a height that must differ, give it both values, and look at the screen in both.
+**What does not.** Type, icons, corners, colour and motion. Marks such as badges, avatars, counts, checkboxes and switches. The space inside a row or a button, where a plain step such as `gap-2` is right. A place that is meant to be calm, such as Home, and a width that text or content needs.
+
+**The floor.** Text to read is at least 12px, and a count or a key cap at least 10px. Only initials inside a small mark are smaller. No button, row or tab under 24px. A phone, and a window too narrow for the rail, always get Default, because a finger needs the room.
+
+A new token is only for a height that no line above covers. Give it both values and look at the screen in both.
 
 ## Elevation & Depth
 
@@ -345,7 +335,7 @@ The sheet is a plain rounded card. Nothing is attached to it: the tabs above it 
 
 ### Tabs
 
-A tab is 28px tall with a 5px corner and holds an icon, a name and a close button. Tabs sit 2px apart in the title bar.
+A tab has a 5px corner and holds an icon, a name and a close button. Tabs sit 2px apart in the title bar.
 
 - **Open:** a chip of the sheet's surface (`--panel`) with a hairline, a lit top edge and medium weight. Its close button always shows.
 - **At rest:** an icon and a name in second text, with no fill. A hairline stands in the gap between two tabs at rest.
@@ -353,13 +343,13 @@ A tab is 28px tall with a 5px corner and holds an icon, a name and a close butto
 
 ### Block tiles
 
-A 40px square with a 6px corner, filled with one paint under a white glyph. It has a faint lit top edge and a shaded foot, like matte paint, and no gloss. The open block has a 2px ring of the window's colour and then a ring of ink. Under the pointer it brightens by 7%. A count sits on the lower right corner. A dot at the rail's edge marks a block with something unread, and a taller bar marks the open one.
+A square with a 6px corner, filled with one paint under a white glyph. It has a faint lit top edge and a shaded foot, like matte paint, and no gloss. The open block has a 2px ring of the window's colour and then a ring of ink. Under the pointer it brightens by 7%. A count sits on the lower right corner. A dot at the rail's edge marks a block with something unread, and a taller bar marks the open one.
 
-Blocks are reordered by dragging, the way Discord reorders servers. The rail holds still while a block is dragged. A copy of the tile follows the pointer and the tile itself dims to 40% in its place. A 3px line of the attention colour, drawn in the gap between two tiles, marks where the block would land. The line is 56px wide, wider than a tile, so it shows either side of the copy held over it. Over the middle of another block, that block takes a ring of the attention colour and no line is drawn, and a release there makes a folder of the two. An open folder that would take the block shows a thin ring of the same colour around its tray. Where a release would change nothing, nothing is marked. On release the tiles change place once. A release away from the rail, or Escape, sends the copy back.
+Blocks are reordered by dragging, the way Discord reorders servers. The rail holds still while a block is dragged. A copy of the tile follows the pointer and the tile itself dims to 40% in its place. A line of the attention colour, drawn in the gap between two tiles, marks where the block would land. The line is wider than a tile, so it shows either side of the copy held over it. Over the middle of another block, that block takes a ring of the attention colour and no line is drawn, and a release there makes a folder of the two. An open folder that would take the block shows a thin ring of the same colour around its tray. Where a release would change nothing, nothing is marked. On release the tiles change place once. A release away from the rail, or Escape, sends the copy back.
 
 ### Buttons
 
-- **Shape:** 5px corners, 32px tall by default, with 36, 28 and 24px sizes. In Compact these are 28, 32, 24 and 24px.
+- **Shape:** 5px corners and four sizes. Normal is for forms and dialogs, small for toolbars and rows, large for a page's one action. Extra small is 24px in both looks.
 - **Primary:** ink fill with the sheet's colour as text. One per view, for the main action.
 - **Outline:** card surface with a hairline and a contact shadow. The default for everything else.
 - **Secondary and ghost:** a selected wash, or nothing at rest. Ghost is for toolbars and rows.
@@ -369,11 +359,11 @@ Blocks are reordered by dragging, the way Discord reorders servers. The rail hol
 
 ### Fields
 
-A quiet wash with a hairline (`surface-field`). The hairline darkens on hover and again on focus, where the fill becomes the card surface. Fields are 32px tall, or 28px in a toolbar. A field with an error takes a red hairline and says what is wrong in red ink underneath.
+A quiet wash with a hairline (`surface-field`). The hairline darkens on hover and again on focus, where the fill becomes the card surface. A field is as tall as a normal button, or a small one in a toolbar. One with an error takes a red hairline and says what is wrong in red ink underneath.
 
 ### Rows and tables
 
-A list row is 28px tall with 5px corners and holds an icon, a name and an optional count on the right. Selected is the selected wash with medium weight and text colour. Tables are ruled with hairlines that run to the sheet's edge. Their headers are small, in second text and not bold. The first column is the name in medium weight, often over a quieter second line.
+A list row has 5px corners and holds an icon, a name and an optional count on the right. Selected is the selected wash with medium weight and text colour. Tables are ruled with hairlines that run to the sheet's edge. Their headers are small, in second text and not bold. The first column is the name in medium weight, often over a quieter second line.
 
 ### Status, meters and badges
 
@@ -414,7 +404,7 @@ Every control shows a 2px ring of the ink at 48% alpha from the keyboard, 1px ou
 - **Do** take a colour from the nine paints, at the strength its job needs: paint, mark or ink.
 - **Do** keep orange for what needs the person.
 - **Do** use weight and colour before size to set one line above another.
-- **Do** give every control a visible keyboard ring and check each new screen in both themes and both looks.
+- **Do** give every control a visible keyboard ring in both themes and both looks.
 - **Do** keep small coloured text at 4.5:1 and marks at 3:1 on every surface.
 
 ### Don't:

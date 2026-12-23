@@ -18,7 +18,7 @@ Use this procedure once all implementation phases for a spec are integrated on t
 
 ## 3. Run final local verification, push, and mark ready
 
-1. Run `just test-all`. It runs `just verify`, the desktop check and every suite except those on demand, builds once and runs side by side what fits, in a few minutes. It needs local PostgreSQL server tools and Playwright Chromium and WebKit, and includes the desktop suites on macOS. The last line names the tested commit. Name suites to repeat only those, such as `just test-all test-remote`.
+1. Run `just test-all`. It runs `just verify`, the desktop check and every suite except those on demand, builds once and runs side by side what fits, in a few minutes. It needs local PostgreSQL server tools and Playwright Chromium and WebKit, and includes the desktop suites on macOS. The last line names the tested commit. Name suites to repeat only those, such as `just test-all test-remote`. A test that passes when run again alone is not explained by that, so name the failed assertion and its cause, or list the failure as open.
 2. Confirm a clean checkout (`git status` shows no tracked modifications). Then check by hand what no suite covers:
    - Visual or native runtime behavior that changed, in the browser or the desktop app. `just desktop-trial` opens the real app on synthetic data.
    - Phone sign-in behind your own HTTPS proxy, with `just remote-trial`, when addresses, origins, cookies or the proxy setup changed.

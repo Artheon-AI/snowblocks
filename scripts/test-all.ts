@@ -1,5 +1,13 @@
 import { execFileSync, spawn } from "node:child_process";
-import { closeSync, mkdirSync, openSync, readFileSync } from "node:fs";
+import {
+  closeSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+} from "node:fs";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -68,6 +76,16 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
     for (const group of groups) void stop(group);
   });
 
+/** Give the log of a failure a name that no later run writes to. The newest five of a suite stay. */
+function keep(name: string, log: string) {
+  const start = `${name}.failed-`;
+  const kept = path.join(logs, `${start}${new Date().toISOString().replaceAll(":", "-")}.log`);
+  renameSync(log, kept);
+  const all = readdirSync(logs).filter((file) => file.startsWith(start));
+  for (const old of all.toSorted().slice(0, -5)) rmSync(path.join(logs, old));
+  return kept;
+}
+
 /** Run recipes with their output in a file. After the time limit the whole suite ends. */
 async function run(name: string, minutes: number, recipes = [name]) {
   if (stopping) return;
@@ -102,7 +120,9 @@ async function run(name: string, minutes: number, recipes = [name]) {
   failed.push(name);
   const why = late ? `stopped at its limit of ${minutes} minutes` : `failed after ${seconds}s`;
   const end = readFileSync(log, "utf8").trimEnd().split("\n").slice(-40).join("\n");
-  console.error(`FAILED ${name}: ${why}\n${end}\nAll of it: ${log}`);
+  // A suite that was interrupted explains nothing and must not push out one that does.
+  const all = stopping ? log : keep(name, log);
+  console.error(`FAILED ${name}: ${why}\n${end}\nAll of it: ${all}`);
 }
 
 function finish() {

@@ -48,6 +48,10 @@ let asked: string[];
 let slow: Promise<void> | undefined;
 /** Workspaces that the instance no longer opens. */
 let ended: string[];
+/** Whether the instance cannot say now which workspaces someone has. */
+let down: boolean;
+/** Answers to those who wait for changes. Without one they go on waiting. */
+let news: (Promise<Response> | Response)[];
 
 function reply(body: unknown, status = 200) {
   const text = status === 204 ? null : JSON.stringify(body);
@@ -77,8 +81,9 @@ const instance: typeof fetch = async (input) => {
     return reply(null, 204);
   }
   // Nothing changes while anyone waits for news.
-  if (path.endsWith("/blocks/changes")) return new Promise(() => {});
+  if (path.endsWith("/blocks/changes")) return news.shift() ?? new Promise(() => {});
   const mine = { ...north, role, name: directoryName };
+  if (path === "/api/workspaces" && down) return reply({ error: "unavailable" }, 503);
   if (path === "/api/workspaces") return reply({ can_create: false, workspaces: [mine, south] });
   for (const workspace of [mine, south]) {
     const at = `/api/workspaces/${workspace.workspace_id}`;
@@ -127,6 +132,8 @@ beforeEach(() => {
   asked = [];
   slow = undefined;
   ended = [];
+  down = false;
+  news = [];
   Object.defineProperty(navigator, "locks", {
     configurable: true,
     value: { request: (_: string, __: object, run: (lock: object) => unknown) => run({}) },
@@ -666,4 +673,24 @@ it("waits once when the app opens and once after signing in, and asks once who i
   const waiting = "Checking your access…";
   expect(screens.filter(Boolean)).toEqual([waiting, "Sign in", waiting, "North"]);
   expect(asked.filter((path) => path === "/api/readiness")).toHaveLength(1);
+});
+
+it("takes back that it may be out of date once a question from before the outage is answered", async () => {
+  const nothing = { after: 1, position: 1, mark: "first", role: "owner", people: "a", changes: [] };
+  let answer!: (response: Response) => void;
+  const waiting = new Promise<Response>((resolve) => (answer = resolve));
+  news = [reply(nothing), waiting];
+  open();
+  await button("North, Switch workspace");
+  // The page waits for changes when it cannot learn which workspaces there are.
+  await waitFor(() => expect(news).toEqual([]), { timeout: 3000 });
+  await settled();
+  down = true;
+  window.dispatchEvent(new Event("visibilitychange"));
+  await screen.findByText(/What you see may be out of date/);
+  down = false;
+  await settled();
+  expect(screen.queryByText(/What you see may be out of date/)).toBeTruthy();
+  answer(reply(nothing));
+  await waitFor(() => expect(screen.queryByText(/What you see may be out of date/)).toBeNull());
 });

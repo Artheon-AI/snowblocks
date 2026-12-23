@@ -94,7 +94,7 @@ export function WorkspaceGate({
       .catch(() => {})
       .finally(() => setTried(true));
   }, []);
-  const { access, device, refresh, lose, startOver, putAway } = useAccess({
+  const { access, device, refresh, lose, reached, startOver, putAway } = useAccess({
     client,
     actor,
     workspaceId,
@@ -341,9 +341,7 @@ export function WorkspaceGate({
           signedOut={refresh}
           denied={lose}
           unchecked={access.isError}
-          reached={() => {
-            if (access.isError) void access.refetch();
-          }}
+          reached={reached}
           canCreate={can_create}
           join={() => void navigate({ to: "/join" })}
           create={() => {

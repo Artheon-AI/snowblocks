@@ -185,6 +185,13 @@ export function useAccess({
     // Replaces any check that began before.
     void access.refetch();
   }
+  /**
+   * The instance answers again, so ask what it could not say before. An answer can be to a
+   * question from before that, so this looks at what is known now and not at what was drawn.
+   */
+  function reached() {
+    if (cache.getQueryState(queryKey)?.status === "error") void access.refetch();
+  }
   /** Forget which membership this page opened with, so that it can open another one. */
   function startOver() {
     opened.current = undefined;
@@ -195,5 +202,5 @@ export function useAccess({
     device.current.first = undefined;
     device.current.recent = undefined;
   }
-  return { access, device, refresh, lose, startOver, putAway };
+  return { access, device, refresh, lose, reached, startOver, putAway };
 }

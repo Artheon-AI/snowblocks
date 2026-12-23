@@ -4,10 +4,10 @@ import { useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { modifier } from "@/lib/keys";
 import { withArticle } from "@/lib/roles";
-import { placeLook } from "@/features/shell/place-look";
+import { placeLook } from "./place-look";
 import { blockIn } from "@/lib/place";
-import { hostOf, progressNames, type WorkspaceBlocks } from "./blocks";
-import type { Navigation } from "./navigation";
+import { hostOf, progressNames, type WorkspaceBlocks } from "@/features/blocks/blocks";
+import type { Navigation } from "@/features/tabs/model";
 import { places, type helpPages } from "./places";
 
 type Role = components["schemas"]["Role"];

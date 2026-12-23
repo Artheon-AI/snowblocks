@@ -7,9 +7,9 @@ import { useInstanceHost } from "@/lib/desktop";
 import { cn } from "@/lib/utils";
 import type { TeamProps } from "@/features/team/types";
 import { useInvitations, useTeam } from "@/features/team/queries";
-import type { WorkspaceBlocks } from "./blocks";
-import type { Navigation } from "./navigation";
-import { currentTile, tile } from "./rail-blocks";
+import type { WorkspaceBlocks } from "@/features/blocks/blocks";
+import type { Navigation } from "@/features/tabs/model";
+import { currentTile, tile } from "@/features/rail/rail-blocks";
 
 type Step = {
   /** Undefined until the instance has said so. */

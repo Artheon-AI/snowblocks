@@ -1,16 +1,16 @@
 import { getReadiness, type components } from "@snowblocks/api-client";
 import { QueryClient, useQueries, type QueryClient as Cache } from "@tanstack/react-query";
 
-import { forgetPlaces, resume } from "@/components/station/navigation";
-import { forgetWork } from "@/components/station/pending";
+import { forgetPlaces, resume } from "@/features/tabs/model";
+import { forgetWork } from "@/sync/work-queue";
 import { hostOf, useDesktop, type Connection, type Desktop, type Session } from "@/lib/desktop";
 import { forgetNaming } from "@/lib/browser-id";
 import { removeKeys } from "@/lib/browser-store";
-import { forget } from "@/lib/kept";
-import { afterForms, useUnfinished } from "@/lib/unsaved";
+import { forget } from "@/sync/kept";
+import { afterForms, useUnfinished } from "@/sync/unsaved";
 import { askStatusAgain, latestStatus } from "@/features/instance/queries";
 import { latestAccess } from "@/features/workspace/queries";
-import { privateRequest } from "./api";
+import { privateRequest } from "@/lib/api";
 
 type Actor = components["schemas"]["AccountContext"];
 type Workspace = components["schemas"]["Workspace"];

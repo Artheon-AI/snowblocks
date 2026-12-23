@@ -1,11 +1,11 @@
 import { Menu } from "@base-ui/react/menu";
 import { ArrowLeft, ArrowRight, CircleHelp, Plus, Search, X } from "lucide-react";
 import { useLayoutEffect, useRef } from "react";
-import type { WorkspaceBlocks } from "./blocks";
+import type { WorkspaceBlocks } from "@/features/blocks/blocks";
 import { cn } from "@/lib/utils";
 import { menuItem, menuSurface } from "@/components/menu";
-import { placeLook } from "@/features/shell/place-look";
-import type { Navigation } from "./navigation";
+import { placeLook } from "./place-look";
+import type { Navigation } from "@/features/tabs/model";
 import { places, type helpPages } from "./places";
 
 const tool =

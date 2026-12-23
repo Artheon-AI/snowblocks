@@ -30,10 +30,16 @@ import {
   ResetItem,
   type Arrange,
 } from "./arrange";
-import { BlockMark, hostOf, OpensOutside, progressNames, type WorkspaceBlocks } from "./blocks";
-import { dropped, folderOf, foldersIn, idOf, perform, type Folder } from "./layout";
-import type { Navigation } from "./navigation";
-import type { Shown } from "./pending";
+import {
+  BlockMark,
+  hostOf,
+  OpensOutside,
+  progressNames,
+  type WorkspaceBlocks,
+} from "@/features/blocks/blocks";
+import { dropped, folderOf, foldersIn, idOf, perform, type Folder } from "@/sync/layout";
+import type { Navigation } from "@/features/tabs/model";
+import type { Shown } from "@/sync/work-queue";
 import { tileIn, useRailDrag } from "./rail-drag";
 
 export const tile =

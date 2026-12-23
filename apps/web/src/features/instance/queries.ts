@@ -7,10 +7,10 @@ import {
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
 
-import { forgetWork } from "@/components/station/pending";
+import { forgetWork } from "@/sync/work-queue";
 import { readId, saveId } from "@/lib/browser-id";
 import { useDesktop } from "@/lib/desktop";
-import { forget } from "@/lib/kept";
+import { forget } from "@/sync/kept";
 import { latestIn } from "@/lib/query-cache";
 
 /** Who answers at an address, and who is signed in there. */

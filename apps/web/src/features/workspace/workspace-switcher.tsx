@@ -3,8 +3,13 @@ import type { components } from "@snowblocks/api-client";
 import { Check, ChevronDown, Link2, Plus, Server } from "lucide-react";
 
 import { hostOf, useDesktop } from "@/lib/desktop";
-import { describeState, goElsewhere, useElsewhere, type Elsewhere } from "@/lib/elsewhere";
-import { unsaved, unsavedIn } from "@/lib/unsaved";
+import {
+  describeState,
+  goElsewhere,
+  useElsewhere,
+  type Elsewhere,
+} from "@/features/connections/elsewhere";
+import { unsaved, unsavedIn } from "@/sync/unsaved";
 import { roleNames } from "@/lib/roles";
 
 type Workspace = components["schemas"]["Workspace"];

@@ -2,11 +2,11 @@ import type { components, SnowblocksApiClient } from "@snowblocks/api-client";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 
-import { forgetPlaces, recentPlaces } from "@/components/station/navigation";
-import { forgetWork } from "@/components/station/pending";
-import { askAhead, resume as resumeList, type Reopened } from "@/components/station/reopen";
+import { forgetPlaces, recentPlaces } from "@/features/tabs/model";
+import { forgetWork } from "@/sync/work-queue";
+import { askAhead, resume as resumeList, type Reopened } from "@/sync/reopen";
 import { privateRequest } from "@/lib/api";
-import { forget, lookUp } from "@/lib/kept";
+import { forget, lookUp } from "@/sync/kept";
 import { latestIn } from "@/lib/query-cache";
 
 type Workspace = components["schemas"]["Workspace"];

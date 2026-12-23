@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { InstanceStatusScreen } from "@/components/instance-status-screen";
+import { InstanceStatusScreen } from "@/app/instance-gate";
 
 export const Route = createFileRoute("/")({
   component: IndexRoute,

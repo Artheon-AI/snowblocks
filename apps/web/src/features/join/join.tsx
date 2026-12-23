@@ -4,20 +4,20 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useRef, useState, type ReactNode, type SubmitEvent } from "react";
 
-import { changeSession, SignIn, signOutHere } from "@/components/account";
-import { AccountFields, accountFields } from "@/components/claim-form";
+import { changeSession, SignIn, signOutHere } from "@/features/account/session-settings";
+import { AccountFields, accountFields } from "@/features/instance/claim-form";
 import { heldUp } from "@/components/field";
-import { Losing } from "@/components/losing";
+import { Losing } from "@/sync/losing";
 import { StatusPanel } from "@/components/status-panel";
 import { Button } from "@/components/ui/button";
-import { BrowserSignIn } from "@/components/desktop/sign-in";
+import { BrowserSignIn } from "@/features/account/browser-sign-in";
 import { describeConnection, hostOf, useDesktop, useInstanceHost } from "@/lib/desktop";
 import { continueHere } from "@/lib/focus";
 import { drawSecret, hold, readLink, useHeldInvitation, type Invitation } from "@/lib/invitation";
 import { roleNames, withArticle } from "@/lib/roles";
 import { acceptsSecureCookies, cookieHelp } from "@/lib/session-cookie";
 import { useWhileShown } from "@/lib/while-shown";
-import { previewKey, refusals, usePreview, type Known } from "@/features/join/queries";
+import { previewKey, refusals, usePreview, type Known } from "./queries";
 import { privateRequest } from "@/lib/api";
 
 type Problem = components["schemas"]["Failure"]["error"];

@@ -13,7 +13,7 @@ import { useHeldFocus } from "@/lib/focus";
 import { managesTeam } from "@/lib/roles";
 import type { Block } from "@/sync/types";
 import { hostOf, useOperation, type WorkspaceBlocks } from "./blocks";
-import { inFront } from "./pending";
+import { inFront } from "@/sync/work-queue";
 
 /** Asks before a block is removed. It is there only while there is something to ask. */
 export function RemoveBlock({

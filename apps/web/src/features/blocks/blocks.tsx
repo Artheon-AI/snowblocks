@@ -34,7 +34,7 @@ import {
   type RefObject,
 } from "react";
 
-import { OutsideLink } from "@/components/desktop/outside";
+import { OutsideLink } from "@/components/outside";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useDesktop } from "@/lib/desktop";
 import { knownRefusal } from "@/lib/refusal";
@@ -44,9 +44,9 @@ import { cn } from "@/lib/utils";
 import { Centred } from "@/components/centred";
 import type { Block, Change, Problem } from "@/sync/types";
 import { privateRequest } from "@/lib/api";
-import { shownLayout } from "./layout";
-import { newest, Struggling, useLive, type Point, type Snapshot } from "./live";
-import { useKeeping, type Reopened } from "./reopen";
+import { shownLayout } from "@/sync/layout";
+import { newest, Struggling, useLive, type Point, type Snapshot } from "@/sync/live";
+import { useKeeping, type Reopened } from "@/sync/reopen";
 import {
   noWork,
   relied,
@@ -57,7 +57,7 @@ import {
   workQueue,
   type Shown,
   type Work,
-} from "./pending";
+} from "@/sync/work-queue";
 
 export type Glyph = components["schemas"]["Glyph"];
 export type Paint = components["schemas"]["Paint"];

@@ -7,7 +7,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 
-import type { Drop } from "./layout";
+import type { Drop } from "@/sync/layout";
 
 /** How far a press travels before it is a drag and not a click. */
 const SLOP = 5;

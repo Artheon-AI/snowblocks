@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Alert, FormWindow } from "@/components/form-window";
 import { managesTeam } from "@/lib/roles";
 import type { Details } from "@/sync/types";
-import { address, BlockFields, focusField } from "./block-form";
+import { address, BlockFields, focusField } from "./block-fields";
 import { paints, useOperation, type Paint, type WorkspaceBlocks } from "./blocks";
 
 export function AddBlock({

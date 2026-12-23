@@ -1,7 +1,7 @@
 import { uuid, type SnowblocksApiClient, type components } from "@snowblocks/api-client";
 import { useState } from "react";
 
-import { CheckCode } from "@/components/desktop/sign-in";
+import { CheckCode } from "@/features/account/browser-sign-in";
 import { StatusPanel } from "@/components/status-panel";
 import { Button } from "@/components/ui/button";
 import { useWhileShown } from "@/lib/while-shown";

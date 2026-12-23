@@ -1,7 +1,7 @@
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useSyncExternalStore } from "react";
 
-import { worksIn, type Work } from "@/components/station/pending";
+import { worksIn, type Work } from "./work-queue";
 
 /** How many changes are not known to be saved, by membership. */
 export type Unfinished = Record<string, number>;

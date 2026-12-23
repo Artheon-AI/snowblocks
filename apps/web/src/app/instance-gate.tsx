@@ -4,23 +4,23 @@ import { Link } from "@tanstack/react-router";
 import { RefreshCw } from "lucide-react";
 import { useEffect } from "react";
 
-import { choice, JoinPage, Leave } from "@/components/join-invitation";
-import { ResetPage } from "@/components/reset-password";
+import { choice, JoinPage, Leave } from "@/features/join/join";
+import { ResetPage } from "@/features/account/reset-password";
 import { StatusPanel } from "@/components/status-panel";
-import { SignIn } from "@/components/account";
-import { AccountSettings } from "@/components/account-settings";
-import { ApproveClient, type ClientRequest } from "@/components/approve-client";
-import { OtherConnections } from "@/components/desktop/connections";
-import { Replaced } from "@/components/desktop/replaced";
-import { BrowserSetup, BrowserSignIn } from "@/components/desktop/sign-in";
-import { ClaimForm } from "@/components/claim-form";
+import { SignIn } from "@/features/account/session-settings";
+import { AccountSettings } from "@/features/account/account-settings";
+import { ApproveClient, type ClientRequest } from "@/features/instance/approve-client";
+import { OtherConnections } from "@/features/connections/connections";
+import { Replaced } from "@/features/connections/replaced";
+import { BrowserSetup, BrowserSignIn } from "@/features/account/browser-sign-in";
+import { ClaimForm } from "@/features/instance/claim-form";
 import { onlyThisComputer } from "@/lib/address";
 import { useDesktop } from "@/lib/desktop";
-import { forget } from "@/lib/kept";
+import { forget } from "@/sync/kept";
 import { cookieHelp } from "@/lib/session-cookie";
 import { Button } from "@/components/ui/button";
-import { forgetWork } from "@/components/station/pending";
-import { WorkspaceAccess, Unavailable } from "@/components/workspace-access";
+import { forgetWork } from "@/sync/work-queue";
+import { WorkspaceAccess, Unavailable } from "./workspace-gate";
 import { useInstanceStatus } from "@/features/instance/queries";
 
 export type InstanceStatusScreenProps = {

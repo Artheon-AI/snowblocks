@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { address } from "@/components/station/block-form";
+import { address } from "@/features/blocks/block-fields";
 import { onlyThisComputer } from "@/lib/address";
 
 it.each([

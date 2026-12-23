@@ -12,13 +12,13 @@ import {
 } from "react";
 
 import { cn } from "@/lib/utils";
-import WorkspaceSwitcher from "@/components/workspace-switcher";
+import WorkspaceSwitcher from "@/features/workspace/workspace-switcher";
 import { useTheme } from "@/lib/theme";
 import { Button } from "@/components/ui/button";
 import { AlertDialog } from "@/components/ui/alert-dialog";
 import { saveId } from "@/lib/browser-id";
 import { continueHere, focusClicked, useHeldFocus } from "@/lib/focus";
-import { useOpenForm } from "@/lib/unsaved";
+import { useOpenForm } from "@/sync/unsaved";
 import { Centred } from "@/components/centred";
 import { MoveMenu } from "@/features/rail/move-menu";
 import { blockIn, blockPlace } from "@/lib/place";
@@ -26,23 +26,29 @@ import type { TeamProps } from "@/features/team/types";
 import { managesTeam } from "@/lib/roles";
 import type { Block } from "@/sync/types";
 
-import { AddBlock } from "./add-block";
-import { arrangeWith, FolderSettings, ResetRail, whereabouts, type Arrange } from "./arrange";
+import { AddBlock } from "@/features/blocks/add-block";
+import {
+  arrangeWith,
+  FolderSettings,
+  ResetRail,
+  whereabouts,
+  type Arrange,
+} from "@/features/rail/arrange";
 import { OwnerNotice } from "./owner-notice";
-import { BlockPage, useBlocks } from "./blocks";
-import { foldersIn } from "./layout";
-import { inForm, type Edit } from "./pending";
-import type { Reopened } from "./reopen";
-import { EditBlock } from "./edit-block";
-import { RemoveBlock } from "./remove-block";
-import { InviteWindow, SearchWindow, SettingsWindow, type Scope } from "./windows";
-import { Rail, PhoneTabs } from "./rail";
+import { BlockPage, useBlocks } from "@/features/blocks/blocks";
+import { foldersIn } from "@/sync/layout";
+import { inForm, type Edit } from "@/sync/work-queue";
+import type { Reopened } from "@/sync/reopen";
+import { EditBlock } from "@/features/blocks/edit-block";
+import { RemoveBlock } from "@/features/blocks/remove-block";
+import { InviteWindow, SearchWindow, SettingsWindow, type Scope } from "./search-window";
+import { Rail, PhoneTabs } from "@/features/rail/rail";
 import { TitleBar } from "./title-bar";
-import { UnsavedEdits } from "./unsaved-edits";
-import { useNavigation } from "./navigation";
+import { UnsavedEdits } from "@/features/blocks/unsaved-edits";
+import { useNavigation } from "@/features/tabs/model";
 import { helpPages } from "./places";
 import { StartPage, StartTile } from "./start";
-import { HomePage, HelpPage, PageList, ResizeHandle } from "./pages";
+import { HomePage, HelpPage, PageList, ResizeHandle } from "./home-page";
 
 type Props = Parameters<typeof WorkspaceSwitcher>[0] & {
   client: SnowblocksApiClient;

@@ -3,8 +3,8 @@ import { Move as MoveIcon } from "lucide-react";
 import { useRef } from "react";
 
 import { MenuSurface } from "@/components/menu";
-import { MoveItems, FolderSubmenu, type Arrange } from "@/components/station/arrange";
-import { folderOf } from "@/components/station/layout";
+import { MoveItems, FolderSubmenu, type Arrange } from "./arrange";
+import { folderOf } from "@/sync/layout";
 import { Button } from "@/components/ui/button";
 
 /** The same moves on the page of a block, for whoever does not look for them in the rail. */

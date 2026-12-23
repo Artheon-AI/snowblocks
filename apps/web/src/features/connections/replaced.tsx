@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { Losing } from "@/components/losing";
+import { Losing } from "@/sync/losing";
 import { Button } from "@/components/ui/button";
 import { describeConnection, hostOf, type Desktop } from "@/lib/desktop";
 import { useWhileShown } from "@/lib/while-shown";

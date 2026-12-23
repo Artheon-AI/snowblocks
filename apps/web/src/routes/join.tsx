@@ -1,7 +1,7 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
 
-import { InstanceStatusScreen } from "@/components/instance-status-screen";
+import { InstanceStatusScreen } from "@/app/instance-gate";
 import { hold } from "@/lib/invitation";
 
 export const Route = createFileRoute("/join")({

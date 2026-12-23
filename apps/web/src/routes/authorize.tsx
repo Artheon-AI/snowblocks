@@ -1,7 +1,7 @@
 import { createFileRoute, useLocation } from "@tanstack/react-router";
 
-import { readClientRequest } from "@/components/approve-client";
-import { InstanceStatusScreen } from "@/components/instance-status-screen";
+import { readClientRequest } from "@/features/instance/approve-client";
+import { InstanceStatusScreen } from "@/app/instance-gate";
 import { StatusPanel } from "@/components/status-panel";
 
 export const Route = createFileRoute("/authorize")({

@@ -1,7 +1,7 @@
 import { ChevronRight, Plus } from "lucide-react";
 import { useRef, useState } from "react";
 
-import { Losing } from "@/components/losing";
+import { Losing } from "@/sync/losing";
 import { StatusPanel } from "@/components/status-panel";
 import {
   AlertDialog,
@@ -12,9 +12,9 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { describeConnection, useDesktop, type Connection } from "@/lib/desktop";
-import { describeState, useElsewhere, type Elsewhere } from "@/lib/elsewhere";
+import { describeState, useElsewhere, type Elsewhere } from "./elsewhere";
 import { continueHere } from "@/lib/focus";
-import { unsaved } from "@/lib/unsaved";
+import { unsaved } from "@/sync/unsaved";
 
 /** Every instance this app knows: open one, say that it moved, or forget it. */
 export function Connections({

@@ -9,7 +9,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { Invitations } from "@/components/invitations";
+import { Invitations } from "./invitations";
 import { day } from "@/lib/dates";
 import { managesTeam, roleNames, withArticle } from "@/lib/roles";
 import { useWhileShown } from "@/lib/while-shown";
@@ -21,8 +21,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { Member, TeamProps } from "@/features/team/types";
-import { useTeam } from "@/features/team/queries";
+import type { Member, TeamProps } from "./types";
+import { useTeam } from "./queries";
 import { privateRequest } from "@/lib/api";
 
 type Role = components["schemas"]["Role"];

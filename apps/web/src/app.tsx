@@ -10,8 +10,8 @@ import {
 } from "@tanstack/react-router";
 import { useState, useSyncExternalStore } from "react";
 
-import { themeAt } from "@/components/station/navigation";
-import { DesktopApp } from "@/components/desktop/connect";
+import { themeAt } from "@/features/tabs/model";
+import { DesktopApp } from "@/features/connections/desktop-app";
 import { subscribe } from "@/lib/browser-store";
 import { desktopPlatform } from "@/lib/desktop";
 import { newCache } from "@/lib/query-cache";

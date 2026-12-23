@@ -1,8 +1,8 @@
 import { expect, test } from "vitest";
 
-import type { Arranging } from "../src/components/station/layout";
-import type { Point, Snapshot } from "../src/components/station/live";
-import { noWork, workQueue, type Edit } from "../src/components/station/pending";
+import type { Arranging } from "../src/sync/layout";
+import type { Point, Snapshot } from "../src/sync/live";
+import { noWork, workQueue, type Edit } from "../src/sync/work-queue";
 import type { Block, Change, Problem } from "../src/sync/types";
 
 type Outcome = Change | Problem;

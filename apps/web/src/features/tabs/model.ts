@@ -6,7 +6,7 @@ import { keysOf, read, removeKeys, subscribe, write } from "@/lib/browser-store"
 import { roleNames } from "@/lib/roles";
 import type { Theme } from "@/lib/theme";
 import { blockIn, isPlace, type Place } from "@/lib/place";
-import type { WorkspaceBlocks } from "./blocks";
+import type { WorkspaceBlocks } from "@/features/blocks/blocks";
 
 type Actor = components["schemas"]["AccountContext"];
 type Role = components["schemas"]["Role"];

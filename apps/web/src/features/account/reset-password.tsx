@@ -3,17 +3,17 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useRef, useState, type SubmitEvent } from "react";
 
-import { SignIn } from "@/components/account";
+import { SignIn } from "./session-settings";
 import { Field, heldUp, passwordHelp, passwordHint, Whose } from "@/components/field";
-import { focusField, Leave, Page } from "@/components/join-invitation";
-import { Losing } from "@/components/losing";
+import { focusField, Leave, Page } from "@/features/join/join";
+import { Losing } from "@/sync/losing";
 import { Button } from "@/components/ui/button";
 import { day } from "@/lib/dates";
 import { drawSecret, type Invitation } from "@/lib/invitation";
-import { holdReset, useHeldReset } from "@/lib/reset-link";
+import { holdReset, useHeldReset } from "./reset-link";
 import { cookieHelp } from "@/lib/session-cookie";
 import { useWhileShown } from "@/lib/while-shown";
-import { refusals, resetKey, useReset, type Known } from "@/features/account/reset-queries";
+import { refusals, resetKey, useReset, type Known } from "./reset-queries";
 import { privateRequest } from "@/lib/api";
 
 type Problem = components["schemas"]["Failure"]["error"];

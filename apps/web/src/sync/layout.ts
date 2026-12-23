@@ -1,6 +1,6 @@
 import type { components } from "@snowblocks/api-client";
 
-import type { Block, Problem } from "@/sync/types";
+import type { Block, Problem } from "./types";
 
 import type { Point } from "./live";
 import { createQueue, type Queued } from "./queue";

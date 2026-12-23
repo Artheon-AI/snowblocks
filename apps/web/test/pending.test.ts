@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { newest, type Point, type Snapshot } from "../src/components/station/live";
+import { newest, type Point, type Snapshot } from "../src/sync/live";
 import {
   inForm,
   inFront,
@@ -12,7 +12,7 @@ import {
   type Edit,
   type Work,
   workQueue,
-} from "../src/components/station/pending";
+} from "../src/sync/work-queue";
 import type { Block, Change, Details, Field, Problem, Seen } from "../src/sync/types";
 
 /** The same numbers for the same seed, so a failure can be repeated. */

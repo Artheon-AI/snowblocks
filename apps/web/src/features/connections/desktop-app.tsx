@@ -14,7 +14,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 
-import { Losing } from "@/components/losing";
+import { Losing } from "@/sync/losing";
 import { StatusPanel } from "@/components/status-panel";
 import { Button } from "@/components/ui/button";
 import {
@@ -28,13 +28,13 @@ import {
   type Destination,
   type Session,
 } from "@/lib/desktop";
-import { askAgain, drop, enter, forgetInstance, leave, overviews } from "@/lib/elsewhere";
+import { askAgain, drop, enter, forgetInstance, leave, overviews } from "./elsewhere";
 import { continueHere } from "@/lib/focus";
 import { heldInvitation, hold, readLink, readPlace, type Invitation } from "@/lib/invitation";
 import { newCache } from "@/lib/query-cache";
 import { useWhileShown } from "@/lib/while-shown";
 import { Connections } from "./connections";
-import { OutsideLink } from "./outside";
+import { OutsideLink } from "@/components/outside";
 
 const usual = "http://127.0.0.1:3001";
 const guide = "https://github.com/Artheon-AI/snowblocks#getting-started-macos-and-linux";

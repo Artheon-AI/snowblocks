@@ -25,8 +25,8 @@ import { drawSecret, linkTo } from "@/lib/invitation";
 import { knownRefusal } from "@/lib/refusal";
 import { roleNames, withArticle } from "@/lib/roles";
 import { useWhileShown } from "@/lib/while-shown";
-import type { TeamProps } from "@/features/team/types";
-import { useInvitations } from "@/features/team/queries";
+import type { TeamProps } from "./types";
+import { useInvitations } from "./queries";
 import { privateRequest } from "@/lib/api";
 
 type Invitation = components["schemas"]["Invitation"];

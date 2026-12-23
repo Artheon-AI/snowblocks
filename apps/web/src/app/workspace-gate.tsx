@@ -13,25 +13,25 @@ import {
   type SubmitEvent,
 } from "react";
 
-import { OtherConnections } from "@/components/desktop/connections";
-import { Leave } from "@/components/join-invitation";
+import { OtherConnections } from "@/features/connections/connections";
+import { Leave } from "@/features/join/join";
 import { StatusPanel, WindowBar } from "@/components/status-panel";
-import { resume } from "@/components/station/navigation";
-import { Ownership, type Departed, type Departing } from "@/components/ownership";
-import { Accounts } from "@/components/accounts";
-import { TeamSettings } from "@/components/team-settings";
+import { resume } from "@/features/tabs/model";
+import { Ownership, type Departed, type Departing } from "@/features/team/ownership";
+import { Accounts } from "@/features/account/accounts";
+import { TeamSettings } from "@/features/team/members";
 import { readId, saveId } from "@/lib/browser-id";
 import { continueHere } from "@/lib/focus";
 import { knownRefusal } from "@/lib/refusal";
-import { useOpenForm } from "@/lib/unsaved";
+import { useOpenForm } from "@/sync/unsaved";
 import { useWhileShown } from "@/lib/while-shown";
 import { Button } from "@/components/ui/button";
 import { privateRequest } from "@/lib/api";
 import { useAccess } from "@/features/workspace/queries";
 
-type StationModule = typeof import("@/components/station/station");
+type StationModule = typeof import("@/features/shell/station");
 let loaded: StationModule | undefined;
-const loadStation = async () => (loaded = await import("@/components/station/station"));
+const loadStation = async () => (loaded = await import("@/features/shell/station"));
 const LazyStation = lazy(loadStation);
 /**
  * `lazy` shows the fallback even for code that is already here, and React then leaves

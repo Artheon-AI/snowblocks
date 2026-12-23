@@ -1,7 +1,7 @@
 import type { components } from "@snowblocks/api-client";
 import type { QueryClient } from "@tanstack/react-query";
 
-import type { Block, Change, Details, Field, Problem, Seen } from "@/sync/types";
+import type { Block, Change, Details, Field, Problem, Seen } from "./types";
 
 import { blocksIn, layoutQueue, newer, type Arranging, type Layout, type Rail } from "./layout";
 import type { Point, Snapshot } from "./live";

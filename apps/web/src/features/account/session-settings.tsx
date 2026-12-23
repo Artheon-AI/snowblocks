@@ -7,10 +7,10 @@ import { useState, type SubmitEvent } from "react";
 import { acceptsSecureCookies, cookieHelp } from "@/lib/session-cookie";
 import { heldUp } from "@/components/field";
 import { Button } from "@/components/ui/button";
-import { useLosing } from "@/lib/unsaved";
+import { useLosing } from "@/sync/unsaved";
 import { useWhileShown } from "@/lib/while-shown";
 import { privateRequest } from "@/lib/api";
-import { useSessions } from "@/features/account/queries";
+import { useSessions } from "./queries";
 
 type Session = components["schemas"]["Session"];
 type AccountProps = { client: SnowblocksApiClient; changed: () => void };

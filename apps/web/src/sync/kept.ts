@@ -13,7 +13,7 @@ import type { components } from "@snowblocks/api-client";
  *
  * Whoever reads a record may not show it. The instance has to confirm first that this
  * person still has the membership and role it was read with, and still has the history
- * it belongs to. `workspace-access.tsx` asks for that.
+ * it belongs to. `useAccess` asks for that.
  *
  * Deleting has to win over every write, also one of another window or one that is under
  * way. So a page writes with a permit that it got from the record, and deleting takes the

@@ -1,7 +1,7 @@
 import { Input } from "@base-ui/react/input";
 import { useRef, useState, type ReactNode, type SubmitEvent } from "react";
 
-import { RowButton } from "@/components/invitations";
+import { RowButton } from "./invitations";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -21,8 +21,8 @@ import {
 import { continueHere } from "@/lib/focus";
 import { managesTeam, roleNames, withArticle } from "@/lib/roles";
 import { useWhileShown } from "@/lib/while-shown";
-import type { Member, TeamProps } from "@/features/team/types";
-import { useInvitations, useTeam } from "@/features/team/queries";
+import type { Member, TeamProps } from "./types";
+import { useInvitations, useTeam } from "./queries";
 import { privateRequest } from "@/lib/api";
 
 export type Departing = "leave" | "delete";

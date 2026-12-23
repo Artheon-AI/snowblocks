@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type SubmitEvent } from "react";
 
 import { CopyLink } from "@/components/copy-link";
-import { LaunchFailure, useLaunch } from "@/components/desktop/outside";
+import { LaunchFailure, useLaunch } from "@/components/outside";
 import { Field, heldUp, Whose } from "@/components/field";
 import {
   AlertDialog,
@@ -17,10 +17,10 @@ import { day } from "@/lib/dates";
 import { host, useDesktop } from "@/lib/desktop";
 import { useHandOn } from "@/lib/focus";
 import { drawSecret, linkTo } from "@/lib/invitation";
-import { useOpenForm } from "@/lib/unsaved";
+import { useOpenForm } from "@/sync/unsaved";
 import { useWhileShown } from "@/lib/while-shown";
 import { ask, privateRequest, type Problem } from "@/lib/api";
-import { accountsKey, useAccounts } from "@/features/account/queries";
+import { accountsKey, useAccounts } from "./queries";
 
 type Account = components["schemas"]["Account"];
 type AccountsProps = {

@@ -2,7 +2,7 @@ import type { components } from "@snowblocks/api-client";
 import { useEffect } from "react";
 
 import { Button } from "@/components/ui/button";
-import type { Navigation } from "./navigation";
+import type { Navigation } from "@/features/tabs/model";
 
 /**
  * Tells someone that a workspace was handed to them. Nobody else says so: their page only

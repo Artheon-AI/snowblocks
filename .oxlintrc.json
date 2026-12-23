@@ -16,7 +16,11 @@
   "overrides": [
     {
       "files": ["apps/web/src/**"],
-      "rules": { "snowblocks/read-refusals-in-one-place": "error" }
+      "rules": {
+        "max-lines": ["error", { "max": 500, "skipBlankLines": true, "skipComments": true }],
+        "snowblocks/imports-go-down": "error",
+        "snowblocks/read-refusals-in-one-place": "error"
+      }
     }
   ],
   "ignorePatterns": [

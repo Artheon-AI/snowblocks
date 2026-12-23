@@ -431,6 +431,35 @@ async fn a_session_that_ends_during_the_wait_changes_nothing() {
     person.has_only(&db, OLD).await;
 }
 
+/// Whoever hears that a session ended can rely on it: nothing it did is saved after that.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_session_ends_only_after_the_change_it_is_making() {
+    let db = connect().await;
+    let person = Person::start(&db).await;
+    let elsewhere = person.sign_in(&db, OLD).await.unwrap();
+    let session = sqlx::query_scalar!(
+        "SELECT id FROM sessions WHERE token_hash = $1",
+        digest(&person.token)
+    )
+    .fetch_one(db.pool().unwrap())
+    .await
+    .unwrap();
+    let request = read(json!({ "actor": person.actor, "session_id": session.to_string() }));
+
+    let (mut change, _) = AccountTurn::take(&db, &person.context(), &person.token)
+        .await
+        .unwrap();
+    let mut ending = Box::pin(revoke(&db, &request, &elsewhere));
+    tokio::select! {
+        ended = &mut ending => panic!("{ended:?} while its change was still to be saved"),
+        () = until_waiting(&mut change, 1) => {}
+    }
+    change.commit().await.unwrap();
+    assert_eq!(ending.await, Ok(false));
+    assert_eq!(person.sessions(&db).await, [digest(&elsewhere)]);
+}
+
 /// Checking takes long on purpose. A few people would use up every connection.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "needs PostgreSQL: just test-database"]

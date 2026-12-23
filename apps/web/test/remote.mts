@@ -200,6 +200,8 @@ async function claimOnPhone(page: Page, host: Hosted, workspace: string) {
   await page.keyboard.press("Tab");
   await page.keyboard.type("alex");
   await page.keyboard.press("Tab");
+  await page.keyboard.type("alex@example.test");
+  await page.keyboard.press("Tab");
   await page.keyboard.type(workspacePassword);
   await checkPhone(page);
   const submit = page.getByRole("button", { name: "Create administrator" });

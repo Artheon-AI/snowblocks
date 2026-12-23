@@ -133,8 +133,10 @@ export function useAccess({
         device.current.first = list.first;
         device.current.recent = ahead?.recent;
       }
-      if (opening && !device.current.first) {
+      // Whoever waited for changes in vain does not wait for a list as well.
+      if (opening && (!ahead || list === "outdated")) {
         const context = { actor, workspace_id: workspaceId, membership_id };
+        device.current.recent = recentPlaces(actor, context);
         device.current.first = await readFirst({ client, cache, signal: options.signal }, context);
         signal.throwIfAborted();
       }

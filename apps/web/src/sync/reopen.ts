@@ -116,13 +116,19 @@ export async function readFirst(
     params: { path: { workspace_id } },
     body: { workspace: context, seen: [] },
   });
-  // Whatever is wrong, the page asks again and learns of it there.
-  return (
+  const data = (
     await within(
       1000,
       answer.catch(() => undefined),
     )
   )?.data;
+  // Whatever is wrong, the page asks again and learns of it there.
+  if (!data || signal.aborted) return undefined;
+  // The page goes on from here, and says so in what it asks.
+  cache.setQueryData<Work>(workKey(context), resumed(noWork, [], { ...data, changes: [] }));
+  // Who is here is no part of what this device keeps.
+  const { people: _, ...first } = data;
+  return first;
 }
 
 /** Until what a page opened with is kept, and then between two writes. */

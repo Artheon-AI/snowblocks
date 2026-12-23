@@ -9,6 +9,7 @@ import type { Browser, Page } from "playwright";
 import { capture } from "./station.mts";
 import { promptly, stillWaiting } from "./live.mts";
 import {
+  addressOf,
   freePort,
   launch,
   native,
@@ -30,7 +31,6 @@ type Invitation = {
   state: string;
   accepted_by: string | null;
   manageable: boolean;
-  email: object | null;
 };
 type Invitations = { join_address: string; roles: string[]; invitations: Invitation[] };
 type Workspace = { workspace_id: string; membership_id: string; name: string; role: string };
@@ -85,10 +85,24 @@ export function invitee(url: string, instance_id: string) {
       post(url, "invitations/accept", { actor, secret }, cookie),
     /** `form` is what one page repeats when it sends the same form again. */
     join: (
-      ...[secret, username, password = workspacePassword, cookie = "", form = drawSecret()]: [
+      ...[
+        secret,
+        username,
+        password = workspacePassword,
+        cookie = "",
+        form = drawSecret(),
+        email,
+      ]: [
         ...[secret: string, username: string, password?: string, cookie?: string, form?: string],
+        email?: string,
       ]
-    ) => post(url, "invitations/join", { instance_id, secret, form, username, password }, cookie),
+    ) =>
+      post(
+        url,
+        "invitations/join",
+        { instance_id, secret, form, username, email: email ?? addressOf(username), password },
+        cookie,
+      ),
   };
 }
 const joined = async (response: Response) => JSON.parse(await expect(response, 200)) as Joined;
@@ -121,7 +135,7 @@ export async function checkInvitations(database: Postgres) {
     {
       ...{ invitation_id: "", created_at: "", expires_at: "" },
       ...{ role: "editor", invited_by: "alex", state: "pending" },
-      ...{ accepted_by: null, manageable: true, email: null },
+      ...{ accepted_by: null, manageable: true },
     },
   );
   const lasts = Date.parse(first.invitation.expires_at) - Date.parse(first.invitation.created_at);
@@ -370,7 +384,7 @@ export async function checkInvitations(database: Postgres) {
       "invitations/join",
       {
         ...{ ...body, instance_id, form: drawSecret() },
-        ...{ username: "frank", password: workspacePassword },
+        ...{ username: "frank", email: addressOf("frank"), password: workspacePassword },
       },
       code,
     ),
@@ -872,8 +886,12 @@ export async function browserInvitations(database: Postgres, browser: Browser) {
   const username = erin.page.getByLabel("Username");
   const password = erin.page.getByLabel("Password", { exact: true });
   const join = erin.button("Create account and join");
+  const email = erin.page.getByLabel("Email address");
   await username.fill("cam");
   await password.fill("short");
+  await join.tap();
+  await erin.says("Enter a whole address");
+  await email.fill("CAM@example.test");
   await join.tap();
   await erin.says("Use 15 to 256 characters. Avoid");
   await password.fill(workspacePassword);
@@ -882,6 +900,15 @@ export async function browserInvitations(database: Postgres, browser: Browser) {
   assert(await username.evaluate((el) => el === document.activeElement));
   await erin.look("join-taken-320-dark");
   await username.fill("erin");
+  await join.tap();
+  await erin.says("Someone here has this email address.");
+  assert(await email.evaluate((el) => el === document.activeElement));
+  assert.deepEqual(
+    [await username.inputValue(), await password.inputValue()],
+    ["erin", workspacePassword],
+  );
+  await erin.look("join-email-taken-320-dark");
+  await email.fill("erin@example.test");
   // The account is made and nobody hears of it. Sending the form again gets in.
   await erin.page.route(
     "**/invitations/join",
@@ -941,6 +968,7 @@ export async function browserInvitations(database: Postgres, browser: Browser) {
   await alex.page.getByRole("alertdialog").waitFor({ state: "hidden" });
   await alex.says("Your new link: Revoked");
   await late.page.getByLabel("Username").fill("frank");
+  await late.page.getByLabel("Email address").fill("frank@example.test");
   await late.page.getByLabel("Password", { exact: true }).fill(workspacePassword);
   await late.page.route("**/invitations/preview", (route) => route.abort());
   await late.button("Create account and join").tap();

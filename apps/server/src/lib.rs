@@ -3,16 +3,13 @@ mod api;
 mod blocks;
 mod clients;
 mod config;
-mod deliveries;
 mod hashing;
 mod instance;
 mod invitations;
 mod layouts;
 mod limits;
 mod live;
-mod mail;
 mod members;
-mod message;
 mod origin;
 mod ownership;
 mod passwords;
@@ -76,7 +73,6 @@ pub struct BoundServer {
     local_addr: SocketAddr,
     router: Router,
     live: Arc<live::Live>,
-    deliveries: tokio::task::JoinHandle<()>,
 }
 
 impl BoundServer {
@@ -106,10 +102,7 @@ impl BoundServer {
         };
         axum::serve(self.listener, self.router)
             .with_graceful_shutdown(shutdown)
-            .await?;
-        // Ends soon by itself. An email that is on its way is then saved for what it is.
-        let _ = self.deliveries.await;
-        Ok(())
+            .await
     }
 }
 
@@ -187,10 +180,6 @@ fn team() -> Router<instance::Database> {
             "/api/workspaces/{workspace_id}/invitations/revoke",
             post(api::revoke_invitation),
         )
-        .route(
-            "/api/workspaces/{workspace_id}/invitations/resend",
-            post(api::resend_invitation),
-        )
 }
 
 /// What someone does with their own account, and an instance administrator with others.
@@ -198,8 +187,7 @@ fn account() -> Router<instance::Database> {
     Router::new()
         .route("/api/account", post(api::get_account))
         .route("/api/account/password", post(api::change_password))
-        .route("/api/account/email", post(api::set_email))
-        .route("/api/account/email/confirm", post(api::confirm_email))
+        .route("/api/account/email", post(api::change_email))
         .route("/api/accounts", post(api::list_accounts))
         .route("/api/accounts/reset", post(api::make_reset_link))
         .route("/api/accounts/reset/cancel", post(api::cancel_reset_link))
@@ -239,7 +227,6 @@ fn router(config: &ServerConfig, instance: instance::Database) -> Router {
             post(api::exchange_client_code),
         )
         .route("/api/invitations/join", post(api::join_with_invitation))
-        .route("/api/password/forgot", post(api::forgot_password))
         .route("/api/password/link", post(api::preview_reset))
         .route("/api/password/reset", post(api::reset_password))
         // Applies to the routes above, which issue a session or a code for one, or let someone
@@ -339,21 +326,11 @@ pub async fn bind(config: &ServerConfig) -> Result<BoundServer, BindError> {
         source,
     })?;
 
-    let site = match (&config.public_origin, &config.web_dir) {
-        (Some(public), _) => public.as_str().to_owned(),
-        (None, Some(_)) => format!("http://{local_addr}"),
-        (None, None) => config.web_origin.clone(),
-    };
-    let outbox = deliveries::Outbox {
-        setting: config.mail.clone(),
-        site,
-    };
-    let database = instance::Database::start(config.database_socket.clone(), outbox);
+    let database = instance::Database::start(config.database_socket.clone());
     Ok(BoundServer {
         listener,
         local_addr,
         live: database.live.clone(),
-        deliveries: tokio::spawn(deliveries::run(database.clone())),
         router: router(config, database),
     })
 }

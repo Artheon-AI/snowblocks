@@ -25,8 +25,6 @@ sha2 = "0.11.3"
 apple-native-keyring-store = { version = "1.0.3", features = ["keychain"] }
 dbus-secret-service-keyring-store = { version = "1.0.1", features = ["crypto-rust"] }
 keyring-core = "1.0.0"
-# Never enable `tracing` here: it logs whole messages, with their links and addresses.
-lettre = { version = "0.11.26", default-features = false, features = ["builder", "smtp-transport", "tokio1-native-tls"] }
 open = "5.4.5"
 reqwest = { version = "0.13.5", default-features = false, features = ["native-tls"] }
 serde = { version = "1.0.230", features = ["derive"] }

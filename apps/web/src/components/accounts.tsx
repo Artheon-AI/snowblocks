@@ -200,7 +200,9 @@ function List({
             >
               <div className="min-w-0 flex-1 basis-52">
                 <p className="font-medium wrap-anywhere">{account.username}</p>
-                <p className="text-xs text-pretty text-text-2">{describe(account)}</p>
+                {describe(account) && (
+                  <p className="text-xs text-pretty text-text-2">{describe(account)}</p>
+                )}
               </div>
               {!account.instance_admin && (
                 <div className="flex gap-2 max-sm:w-full">
@@ -320,13 +322,11 @@ function List({
   );
 }
 
-function describe({ instance_admin, email_confirmed, link_until }: Account) {
+function describe({ instance_admin, link_until }: Account) {
   if (link_until) return `Link works until ${day(link_until)}`;
   if (instance_admin)
-    return "Instance administrator. Sets a new password by email or on the computer that runs Snowblocks";
-  return email_confirmed
-    ? "Confirmed email address, so they can ask for a link themselves"
-    : "No confirmed email address";
+    return "Instance administrator. Sets a new password on the computer that runs Snowblocks";
+  return undefined;
 }
 
 /** Goes away once there is nothing to cancel, so it hands on the keyboard. */

@@ -46,7 +46,6 @@ const everything = (database: Postgres, id: string) =>
     (SELECT count(*) FROM blocks WHERE workspace_id = '${id}'),
     (SELECT count(*) FROM changes WHERE workspace_id = '${id}'),
     (SELECT count(*) FROM invitations WHERE workspace_id = '${id}'),
-    (SELECT count(*) FROM invitation_emails WHERE workspace_id = '${id}'),
     (SELECT count(*) FROM layouts l WHERE NOT EXISTS
       (SELECT FROM memberships m WHERE m.id = l.membership_id))`);
 
@@ -224,7 +223,7 @@ export async function checkOwnership(database: Postgres) {
   const before = others();
   const erased = operation();
   await expect(await north.admin.erase(erased), 204, null);
-  assert.equal(everything(database, north.id), "0|0|0|0|0|0|0");
+  assert.equal(everything(database, north.id), "0|0|0|0|0|0");
   assert.equal(others(), before);
   await expect(await north.admin.erase(erased), 204, null);
   await expect(await north.admin.erase(), 403, forbidden);
@@ -391,7 +390,7 @@ export async function checkOwnership(database: Postgres) {
         WHERE workspace_id = '${at.id}' AND role = 'owner'`),
     );
     assert.equal(owners, roles(at) ? 1 : 0);
-    assert(roles(at) || everything(database, at.id) === "0|0|0|0|0|0|0");
+    assert(roles(at) || everything(database, at.id) === "0|0|0|0|0|0");
   }
 
   // An instance without any workspace begins again like a new one, for its administrator.
@@ -927,7 +926,7 @@ export async function browserDeparture(database: Postgres, browser: Browser) {
   await promptly(Promise.all(ends), "The other pages");
   assert.equal(erased.length, 3);
   assert.equal(new Set(erased).size, 1);
-  assert.equal(everything(database, northId), "0|0|0|0|0|0|0");
+  assert.equal(everything(database, northId), "0|0|0|0|0|0");
   await alex.focused(alex.heading("North was deleted"));
   await alex.look("deleted");
   arrive();

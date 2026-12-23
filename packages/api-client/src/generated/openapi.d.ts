@@ -29,23 +29,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["setEmail"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/account/email/confirm": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["confirmEmail"];
+        post: operations["changeEmail"];
         delete?: never;
         options?: never;
         head?: never;
@@ -238,22 +222,6 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["previewInvitation"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/password/forgot": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["forgotPassword"];
         delete?: never;
         options?: never;
         head?: never;
@@ -532,22 +500,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/workspaces/{workspace_id}/invitations/resend": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["resendInvitation"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/workspaces/{workspace_id}/invitations/revoke": {
         parameters: {
             query?: never;
@@ -684,13 +636,9 @@ export interface components {
             actor: components["schemas"]["AccountContext"];
             secret: string;
         };
-        /**
-         * @description An account as an instance administrator sees it. They learn whether a link can go to an
-         *     address, and not the address.
-         */
+        /** @description An account as an instance administrator sees it. */
         Account: {
             account_id: string;
-            email_confirmed: boolean;
             instance_admin: boolean;
             /** @description Tells that link from the next one, and opens nothing. */
             link_id?: string | null;
@@ -703,17 +651,13 @@ export interface components {
             instance_id: string;
         };
         AccountDetails: {
-            email?: string | null;
-            /** @description Whether its owner proved that it is theirs. Links go nowhere else. */
-            email_confirmed: boolean;
+            /** @description Another name to sign in with. Nobody confirmed that it is theirs. */
+            email: string;
             /**
              * @description All of the last 30 days and at least the last ten, newest first. What the same person
              *     did several times on one day is one of them, so nobody can push out anything.
              */
             events: components["schemas"]["AccountEvent"][];
-            /** @description Whether this instance sends email. */
-            sending: components["schemas"]["EmailSetup"];
-            waiting?: components["schemas"]["WaitingAddress"] | null;
         };
         AccountEvent: {
             /** @description The last time on that day. */
@@ -865,6 +809,12 @@ export interface components {
             account_id: string;
             actor: components["schemas"]["AccountContext"];
         };
+        ChangeEmail: {
+            actor: components["schemas"]["AccountContext"];
+            email: string;
+            /** @description The current password. */
+            password: string;
+        };
         ChangePassword: {
             actor: components["schemas"]["AccountContext"];
             current: string;
@@ -885,7 +835,8 @@ export interface components {
         };
         Claim: {
             code: string;
-            email?: string | null;
+            /** @description Together with the username one of two names for the account. Nobody confirms it. */
+            email: string;
             instance_id: string;
             password: string;
             username: string;
@@ -927,17 +878,7 @@ export interface components {
             instance_id: string;
             token: string;
         };
-        ConfirmEmail: {
-            actor: components["schemas"]["AccountContext"];
-            /** @description The eight digits. */
-            code: string;
-        };
         CreateInvitation: {
-            /**
-             * @description Where the instance sends a link of its own, if it can send mail. It says nothing
-             *     about who may use the invitation, and is never compared with accounts.
-             */
-            email?: string | null;
             /** @description Chosen by the client for this one invitation and repeated on every retry. */
             operation_id: string;
             role: components["schemas"]["Role"];
@@ -958,8 +899,6 @@ export interface components {
             can_create: boolean;
             workspaces: components["schemas"]["Workspace"][];
         };
-        /** @enum {string} */
-        EarlierEmail: "accepted" | "unknown";
         EditBlock: {
             block_id: string;
             /** @description Chosen by the client for this one edit and repeated on every retry. */
@@ -987,18 +926,6 @@ export interface components {
         } | {
             layout: components["schemas"]["Layout"] | null;
         };
-        /**
-         * @description Why an email was not sent, for managers.
-         * @enum {string}
-         */
-        EmailProblem: "unreachable" | "busy" | "address" | "refused" | "settings";
-        /**
-         * @description Whether invitations can be sent by email.
-         * @enum {string}
-         */
-        EmailSetup: "on" | "off" | "wrong";
-        /** @enum {string} */
-        EmailState: "queued" | "sending" | "accepted" | "failed" | "unknown" | "dropped";
         /** @description Leave a workspace, or delete it for everyone. */
         EndWorkspace: {
             /** @description Repeat it to ask again after a lost answer, also without access by then. */
@@ -1059,10 +986,16 @@ export interface components {
             error: "invalid_username";
         } | {
             /** @enum {string} */
+            error: "invalid_email";
+        } | {
+            /** @enum {string} */
             error: "invalid_password";
         } | {
             /** @enum {string} */
             error: "username_taken";
+        } | {
+            /** @enum {string} */
+            error: "email_taken";
         } | {
             /** @enum {string} */
             error: "invitation_unknown";
@@ -1083,22 +1016,7 @@ export interface components {
             error: "invitation_limit";
         } | {
             /** @enum {string} */
-            error: "invalid_email";
-        } | {
-            /** @enum {string} */
-            error: "email_off";
-        } | {
-            /** @enum {string} */
-            error: "email_limit";
-        } | {
-            /** @enum {string} */
             error: "wrong_password";
-        } | {
-            /** @enum {string} */
-            error: "invalid_code";
-        } | {
-            /** @enum {string} */
-            error: "code_expired";
         } | {
             /** @enum {string} */
             error: "reset_unknown";
@@ -1147,10 +1065,6 @@ export interface components {
             wait: boolean;
             workspace: components["schemas"]["WorkspaceContext"];
         };
-        ForgotPassword: {
-            instance_id: string;
-            username: string;
-        };
         /**
          * @description The picture on a block's tile. Without one it shows the name's first letter.
          * @enum {string}
@@ -1160,7 +1074,7 @@ export interface components {
          * @description What happened to the ways into an account.
          * @enum {string}
          */
-        Happened: "password_changed" | "password_reset" | "password_recovered" | "link_sent" | "link_made" | "link_cancelled" | "email_confirmed" | "email_removed";
+        Happened: "password_changed" | "password_reset" | "password_recovered" | "email_changed" | "link_made" | "link_cancelled";
         /** @description JSON payload returned by `GET /api/health`. */
         HealthResponse: {
             status: components["schemas"]["HealthStatus"];
@@ -1176,7 +1090,6 @@ export interface components {
         Invitation: {
             accepted_by?: string | null;
             created_at: string;
-            email?: components["schemas"]["InvitationEmail"] | null;
             expires_at: string;
             invitation_id: string;
             invited_by: string;
@@ -1184,16 +1097,6 @@ export interface components {
             manageable: boolean;
             role: components["schemas"]["Role"];
             state: components["schemas"]["InvitationState"];
-        };
-        InvitationEmail: {
-            earlier?: components["schemas"]["EarlierEmail"] | null;
-            email_id: string;
-            /** @description When it is tried again, if it failed before. */
-            next_attempt?: string | null;
-            problem?: components["schemas"]["EmailProblem"] | null;
-            /** @description Gone once the invitation ended. */
-            recipient?: string | null;
-            state: components["schemas"]["EmailState"];
         };
         InvitationPreview: {
             expires_at: string;
@@ -1210,7 +1113,6 @@ export interface components {
         /** @enum {string} */
         InvitationState: "pending" | "accepted" | "revoked" | "expired" | "suspended";
         Invitations: {
-            email: components["schemas"]["EmailSetup"];
             /**
              * @description The open ones and those that ended in the last week, newest first. One that was
              *     replaced is left out, because its successor is here.
@@ -1224,6 +1126,8 @@ export interface components {
             roles: components["schemas"]["Role"][];
         };
         JoinWithInvitation: {
+            /** @description As in `Claim`. */
+            email: string;
             /**
              * @description 128 random bits in lowercase hexadecimal, drawn by the client for this one form and
              *     repeated when it is sent again. Only with them does a used link answer that form.
@@ -1379,23 +1283,11 @@ export interface components {
             workspace: components["schemas"]["WorkspaceContext"];
         };
         ReplaceInvitation: {
-            /** @description Where to send the new one, as in `CreateInvitation`. */
-            email?: string | null;
-            /** @description Its links stop working. The new one has the same role and a new expiry. */
+            /** @description Its link stops working. The new one has the same role and a new expiry. */
             invitation_id: string;
             operation_id: string;
             /** @description The secret of the new link, as in `CreateInvitation`. */
             secret: string;
-            workspace: components["schemas"]["WorkspaceContext"];
-        };
-        ResendInvitation: {
-            /**
-             * @description The email that failed or whose outcome is unknown. If there is another one by now,
-             *     nothing is sent.
-             */
-            email_id: string;
-            invitation_id: string;
-            operation_id: string;
             workspace: components["schemas"]["WorkspaceContext"];
         };
         ResetPassword: {
@@ -1428,16 +1320,10 @@ export interface components {
             device: string;
             id: string;
         };
-        SetEmail: {
-            actor: components["schemas"]["AccountContext"];
-            /** @description Where to send a code. Without one the account has no address any more. */
-            email?: string | null;
-            /** @description The current password. */
-            password: string;
-        };
         SignIn: {
             instance_id: string;
             password: string;
+            /** @description The username or the email address of the account. */
             username: string;
         };
         TransferOwnership: {
@@ -1448,16 +1334,6 @@ export interface components {
             /** @description Repeat it to ask again after a lost answer. */
             operation_id: string;
             workspace: components["schemas"]["WorkspaceContext"];
-        };
-        /** @description An address that waits for the code that was sent there. */
-        WaitingAddress: {
-            address: string;
-            /** @description Tells one code from the next. */
-            code_id: string;
-            /** @description When it is tried again, if it failed before and the code still works then. */
-            next_attempt?: string | null;
-            problem?: components["schemas"]["EmailProblem"] | null;
-            state: components["schemas"]["EmailState"];
         };
         Workspace: {
             /** @description The account's current stay in this workspace. Rejoining issues another. */
@@ -1531,7 +1407,7 @@ export interface operations {
             };
         };
     };
-    setEmail: {
+    changeEmail: {
         parameters: {
             query?: never;
             header?: never;
@@ -1540,11 +1416,11 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SetEmail"];
+                "application/json": components["schemas"]["ChangeEmail"];
             };
         };
         responses: {
-            /** @description A code is on its way, or the address was removed. */
+            /** @description The new address signs in, and the one before does not. */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -1567,7 +1443,7 @@ export interface operations {
                     "application/json": components["schemas"]["Failure"];
                 };
             };
-            /** @description This instance sends no email, or was asked to too often. */
+            /** @description Another account has this address. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -1576,6 +1452,7 @@ export interface operations {
                     "application/json": components["schemas"]["Failure"];
                 };
             };
+            /** @description The password is wrong, or this is no address. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -1585,69 +1462,6 @@ export interface operations {
                 };
             };
             429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Failure"];
-                };
-            };
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Failure"];
-                };
-            };
-        };
-    };
-    confirmEmail: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ConfirmEmail"];
-            };
-        };
-        responses: {
-            /** @description The address belongs to the account. */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Failure"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Failure"];
-                };
-            };
-            /** @description There is no code to type any more. */
-            410: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Failure"];
-                };
-            };
-            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2373,79 +2187,6 @@ export interface operations {
             };
             /** @description The invitation was used, revoked, replaced or has expired. */
             410: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Failure"];
-                };
-            };
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Failure"];
-                };
-            };
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Failure"];
-                };
-            };
-        };
-    };
-    forgotPassword: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ForgotPassword"];
-            };
-        };
-        responses: {
-            /** @description Heard. Says nothing about whether there is such an account. */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Failure"];
-                };
-            };
-            /** @description Not available to a native client. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Failure"];
-                };
-            };
-            /** @description This instance sends no email. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Failure"];
-                };
-            };
-            /** @description No username looks like this. */
-            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3469,7 +3210,7 @@ export interface operations {
                     "application/json": components["schemas"]["Failure"];
                 };
             };
-            /** @description The operation ID or the secret already stands for something else, or too many invitations are open. Also if email was asked for and is off, or the workspace asked for too many today. */
+            /** @description The operation ID or the secret already stands for something else, or too many invitations are open. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3536,74 +3277,7 @@ export interface operations {
                     "application/json": components["schemas"]["Failure"];
                 };
             };
-            /** @description The invitation already ended, the operation ID or the secret stands for something else, too many invitations are open, email was asked for and is off, or the workspace asked for too many today. Read the list again. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Failure"];
-                };
-            };
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Failure"];
-                };
-            };
-        };
-    };
-    resendInvitation: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspace_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ResendInvitation"];
-            };
-        };
-        responses: {
-            /** @description The invitation, whose email is waiting to be sent again. Repeating the operation sends nothing more. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Invitation"];
-                };
-            };
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Failure"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Failure"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Failure"];
-                };
-            };
-            /** @description The email did not fail or is not the last one, the invitation ended, email is off, or the workspace asked for too many today. Read the list again. */
+            /** @description The invitation already ended, the operation ID or the secret stands for something else, or too many invitations are open. Read the list again. */
             409: {
                 headers: {
                     [name: string]: unknown;

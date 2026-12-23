@@ -57,6 +57,7 @@ export function Whose({ username }: { username: string }) {
     />
   );
 }
+export const emailHelp = "Enter a whole address, such as name@example.com.";
 export const passwordHint = "Use 15 to 256 characters.";
 export const passwordHelp =
   "Use 15 to 256 characters. Avoid common passwords, your username and repeated patterns.";

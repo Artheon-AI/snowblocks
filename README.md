@@ -68,7 +68,7 @@ To test a server-only outage and recovery while the browser stays open, stop onl
 
 Open the web client at the address printed by `just dev`. On the server, run `just setup-code` in another terminal in the same checkout. For an independently managed database, use the same `SNOWBLOCKS_DATABASE_SOCKET` as the running server.
 
-Open the printed file path privately. Enter its code in the browser, choose a username and password, and select **Create administrator**. Email is optional. Delete the file after use. A code expires after ten minutes. Running the command again replaces any unused code. Once an administrator exists, the command cannot reopen registration.
+Open the printed file path privately. Enter its code in the browser, choose a username and a password, enter your email address, and select **Create administrator**. Nothing is ever sent to that address. It is another name to sign in with. Delete the file after use. A code expires after ten minutes. Running the command again replaces any unused code. Once an administrator exists, the command cannot reopen registration.
 
 Return in the same browser profile on the same host to resume setup. The session lasts 30 days. Use separate hostnames or separate browser profiles for independent instances. Cookies are shared across ports on the same host. Local setup requires a browser that accepts secure cookies on loopback. If the browser rejects them, use a supported browser such as Chromium. If an administrator was already created, sign in with that account. The browser remembers the public installation ID at this origin when storage is available and asks before using a replacement. This check cannot prevent the browser from sending cookies to the host.
 
@@ -76,7 +76,7 @@ Return in the same browser profile on the same host to resume setup. The session
 
 Someone who is not signed in finds three ways in at the instance address: **Sign in**, **Join a workspace** and **Create a workspace**. `/join` and `/create` lead there directly, and stay in place through setup and sign-in. Only the instance administrator can create a workspace, and the page says so.
 
-Whoever creates a workspace lands on **Get started**, with two steps: add an app and invite a teammate. Both open the ordinary forms. What is done follows from the workspace itself: a saved block, and another member or an invitation that still works. An invitation whose email was not sent does not count. So nothing is asked for twice after an interruption, and what someone undoes is open again.
+Whoever creates a workspace lands on **Get started**, with two steps: add an app and invite a teammate. Both open the ordinary forms. What is done follows from the workspace itself: a saved block, and another member or an invitation that still works. So nothing is asked for twice after an interruption, and what someone undoes is open again.
 
 The Owner has Get started at the top of the rail until both steps are done or they choose **Skip**. The browser or app remembers that for one person in one workspace, so another device may offer it once more. The Owner and Admins find the page again under **Help** and in search.
 
@@ -84,9 +84,9 @@ An instance at a loopback address works only on that computer, and Get started s
 
 ### Sign in and manage sessions
 
-Open the instance address in a browser and select **Sign in**. Use the username and password for that instance. Usernames are case-insensitive. Change your password under **Settings → You**, which signs you out everywhere else. If you forgot it, select **Forgot your password?**. [Look after accounts](docs/accounts.md) explains how that works with and without email, what an administrator can do, and what to do if someone got in. Under **You → Active sessions**, check the device and local sign-in time. Select **Sign out** beside one session to end it on the server. To switch accounts, sign out **This device** first. Tabs on this origin share that session. An ended session requires signing in again. If the server is unreachable, restore the connection and select **Retry**.
+Open the instance address in a browser and select **Sign in**. Use the username or email address and the password for that instance. Upper and lower case make no difference in either name. Change your password or address under **Settings → You**. A new password signs you out everywhere else. If you forgot it, select **Forgot your password?**. [Look after accounts](docs/accounts.md) explains what an administrator can do and what to do if someone got in. Under **You → Active sessions**, check the device and local sign-in time. Select **Sign out** beside one session to end it on the server. To switch accounts, sign out **This device** first. Tabs on this origin share that session. An ended session requires signing in again. If the server is unreachable, restore the connection and select **Retry**.
 
-The local server accepts JSON requests to `POST /api/sign-in`, `POST /api/sessions` and `POST /api/sessions/revoke`. Use the same origin for the browser and API. Send the intended instance and account IDs for authenticated operations. The session list contains public IDs, never the cookie secret. Browser and device labels are estimates from the client. The server limits each username to six failed or pending checks in a rolling minute. Successful checks release their slots. After 60 failed or pending checks across the instance, every sign-in waits four seconds before its password is checked. If too many wait, the answer is `429` with `busy`, and nothing was checked. Sign-in also removes up to 64 expired sessions. PostgreSQL keeps these counts, so a restart does not forget them.
+The local server accepts JSON requests to `POST /api/sign-in`, `POST /api/sessions` and `POST /api/sessions/revoke`. Use the same origin for the browser and API. Send the intended instance and account IDs for authenticated operations. The session list contains public IDs, never the cookie secret. Browser and device labels are estimates from the client. The `username` of a sign-in can be an email address. The server limits each account to six failed or pending checks in a rolling minute, whichever name was used. Successful checks release their slots. After 60 failed or pending checks across the instance, every sign-in waits four seconds before its password is checked. If too many wait, the answer is `429` with `busy`, and nothing was checked. Sign-in also removes up to 64 expired sessions. PostgreSQL keeps these counts, so a restart does not forget them.
 
 ### Invite someone
 
@@ -96,39 +96,9 @@ Whoever has a link can use it, once and within seven days, so send it only to th
 
 The link is shown when it is made and never again. **New link** replaces one that got lost, and **Revoke** ends it. An invitation also stops working when whoever made it leaves the workspace or may no longer give that role. A workspace can have 50 open invitations.
 
-If the instance can [send email](#send-email), **Send email** sends the invitation to one address as well. The server does that by itself, so the page can be closed right away. The email has a link of its own, and the link on screen works beside it. Whichever is used first spends the invitation. An address limits nobody: whoever holds a link can join with it, and Snowblocks neither checks the address nor connects it to an account.
-
 A link uses the instance's own address. If that is a loopback address, only this computer can open it, and Settings says so. See [Open an instance from a phone](#open-an-instance-from-a-phone). In the desktop app, choose **Join a workspace** on the first screen, in the workspace menu or in search, and paste the link. If it is for another instance, the page names the address and nothing is sent there or anywhere else until you choose to go there. The app then compares the installation ID before it sends the secret. Someone without an account opens it in a browser instead.
 
 The secret is in the part of the link that a browser does not send, so it reaches no proxy, log or link preview by being opened. The instance stores only a digest of it. [018_invitations.sql](apps/server/migrations/018_invitations.sql) records what happens when several things happen to one invitation at once.
-
-### Send email
-
-Snowblocks sends invitations, links to set a new password, codes that confirm an address, and messages about changes to an account. They go through a mail server you already have. Without one everything else works, and people copy links. Set these where the server runs, for example in `.env`, and restart it:
-
-| Setting | Meaning |
-| --- | --- |
-| `SNOWBLOCKS_SMTP_HOST` | Host name of the mail server. Required |
-| `SNOWBLOCKS_SMTP_FROM` | The address emails come from, such as `snowblocks@example.com`. Required. The mail server has to let you send from it |
-| `SNOWBLOCKS_SMTP_USERNAME` and `SNOWBLOCKS_SMTP_PASSWORD_FILE` | The sign-in, both or neither. The second is the path of a file with nothing but the password. Make it readable only for the user that runs Snowblocks (`chmod 600`) |
-| `SNOWBLOCKS_SMTP_TLS` | `starttls` (default), `tls`, or `none`, which only works with a mail server on this computer |
-| `SNOWBLOCKS_SMTP_PORT` | By default 587 for `starttls`, 465 for `tls` and 25 for `none` |
-| `SNOWBLOCKS_SMTP_CA_FILE` | One more certificate to trust, as a PEM file, for a mail server with a private one |
-
-At the start the log says **The mail server is ready**, or what is wrong. A wrong setting never stops the instance. The certificate and its name are always checked. Signing in uses a password, so a service that asks for OAuth needs an app password or an SMTP key. Turn off link tracking at your mail service, because it replaces the link in the message with its own.
-
-Set `SNOWBLOCKS_PUBLIC_ORIGIN` first. The links in emails lead there, and without it only this computer can open them.
-
-In **Settings → Workspace** managers follow each email without a reload:
-
-| What it says | What happens next |
-| --- | --- |
-| **Waiting to be sent**, **Sending…** | Nothing to do. If the mail server is busy or cannot be reached, the server tries five times over about two and a half hours |
-| **Accepted by the mail server** | It took the message. Whether it arrived is not known here |
-| **Not sent** | The reason, and **Send again** or **Change address**. Its link does not work. An address with a mistake can be changed while the server still tries |
-| **The connection broke while sending** | It may or may not arrive. The server never sends this one again by itself. **Send again** does, and if both arrive either one works, once. The page keeps saying so, whatever becomes of the next one |
-
-An invitation that was used, revoked or replaced, or that ran out, is not sent any more. A workspace can ask for 50 emails in 24 hours. The address is shown only to the Owner and Admins. It is erased as soon as the invitation is used, revoked or replaced, or a week after it ran out. Logs have a number for each email, never the address, the link or the answer of the mail server. [019_invitation_emails.sql](apps/server/migrations/019_invitation_emails.sql) explains why no link is stored either, and what is known after a crash.
 
 ### Add a block
 
@@ -140,11 +110,11 @@ Adding is safe to repeat. If the reply is lost, **Try again** repeats the same o
 
 Everyone finds this at the end of **Settings → Workspace**. A workspace always has exactly one Owner, which PostgreSQL enforces as well.
 
-The Owner can **transfer ownership** to any other member. In one step that member becomes the Owner and the former Owner an Admin. Only the new Owner can give it back. They are told so on each device they already used for this workspace, until they confirm it. Open invitations for Admins from the former Owner stop working, and emails of them that still wait are not sent, until the new Owner replaces them.
+The Owner can **transfer ownership** to any other member. In one step that member becomes the Owner and the former Owner an Admin. Only the new Owner can give it back. They are told so on each device they already used for this workspace, until they confirm it. Open invitations for Admins from the former Owner stop working until the new Owner replaces them.
 
 Everyone but the Owner can **leave**. They lose access at once, their own rail is deleted, and coming back takes a new invitation. Blocks they added stay. The Owner transfers ownership first, or deletes the workspace.
 
-The Owner can **delete** the workspace after typing its name. Its blocks, everyone's rails, memberships and invitations are deleted for good, with the emails that wait to be sent. Accounts, other workspaces and the apps that blocks open stay as they are. Old links behave as if the workspace had never existed. Once the deletion is confirmed no email leaves the server any more. One that the mail server already has can still arrive, and its link opens nothing. A [copy of the database](docs/restore.md) made earlier still has the workspace.
+The Owner can **delete** the workspace after typing its name. Its blocks, everyone's rails, memberships and invitations are deleted for good. Accounts, other workspaces and the apps that blocks open stay as they are. Old links behave as if the workspace had never existed. A [copy of the database](docs/restore.md) made earlier still has the workspace.
 
 Repeating any of the three after a lost reply does nothing twice, even for someone who has no access any more. [021_handing_over.sql](apps/server/migrations/021_handing_over.sql) records how that works and what happens when several of them, a removal or a role change meet.
 
@@ -225,7 +195,7 @@ On the phone:
 
 With the instance running, use `just recover-admin` on its host in the same checkout. Check the target first if you set `SNOWBLOCKS_DATABASE_SOCKET`. Access to that private PostgreSQL socket gives operator authority. Enter the existing administrator username and a new password twice at the hidden password prompts. Use 15–256 characters, and no common password, repeated pattern or the username.
 
-The reset replaces the password and ends every session for that administrator in one transaction. Other accounts and installations keep their credentials and sessions. Recovery creates no accounts or workspace memberships. Sign in again with the new password. No email service is required. An administrator with a confirmed address can also use **Forgot your password?**.
+The reset replaces the password and ends every session for that administrator in one transaction. Other accounts and installations keep their credentials and sessions. Recovery creates no accounts or workspace memberships. Sign in again with the new password.
 
 ### Run the standalone server and CLI health check
 
@@ -251,7 +221,7 @@ While the server is running, this prints `{"baseUrl":"http://127.0.0.1:3001","st
 
 If setup needs attention, check the PostgreSQL installation, socket and data directory, then restart the Rust server and select **Retry**. After a database restart the running server verifies the installation ID and migration history before accepting a new connection. Startup applies pending SQL and its history in one transaction. A failure rolls back the transaction and keeps setup closed until a successful restart. A newer database or changed migration history requires the matching application build. Preserve the data directory. To extend the schema, append a transactional SQL file under `apps/server/migrations` and register it in order in `apps/server/src/instance.rs`. Leave previously applied scripts unchanged.
 
-`just test-instance` runs the API checks against disposable clusters. It restarts one instance on another port, reuses its old address for a new installation, interrupts migrations with and without a synthetic account, races claims, checks isolated sessions, races administrator recovery with sign-in, checks that role changes and removals apply to one workspace from the next request, races transfers, departures and deletions with each other and with removals, interrupts the server in the middle of each, races invitations with each other and with whatever can end them, interrupts the server while someone joins, sends invitations through a mail server of its own that refuses, stalls and hangs up at each step, stops the server at each point of a delivery, and checks that every list of blocks matches its position while writes overlap, abort, conflict or repeat, also after a removal. It first interrupts its own runner several times and checks that no database is left behind. The reset helper only accepts its own temporary instances. `just test-instance-browser` also drives the production web build in Chromium on `127.0.0.1` and `localhost` with independent databases, including keyboard retry and concurrent setup from two independent touch profiles at phone widths, manages a team in **Settings → Workspace** from desktop and phone widths, invites people who join with a new or an existing account, sends an invitation from a page that is closed at once and joins with the link that arrived, transfers ownership, leaves and deletes workspaces with other windows open, adds and opens blocks through lost replies and overlapping changes, follows [one rename](#follow-one-rename) to another client, edits and removes them through conflicts, late replies, missed changes and lost access, and runs the [checks of shared data](docs/shared-data.md#prove-it). `just test-instance-webkit` repeats sign-in, reopening, reconnecting, restarts, a restored database and the random edits in WebKit, the engine of the desktop app on macOS. All these commands manage their test data and ignore the normal database socket.
+`just test-instance` runs the API checks against disposable clusters. It restarts one instance on another port, reuses its old address for a new installation, interrupts migrations with and without a synthetic account, races claims, checks isolated sessions, races administrator recovery with sign-in, checks that role changes and removals apply to one workspace from the next request, races transfers, departures and deletions with each other and with removals, interrupts the server in the middle of each, races invitations with each other and with whatever can end them, interrupts the server while someone joins, and checks that every list of blocks matches its position while writes overlap, abort, conflict or repeat, also after a removal. It first interrupts its own runner several times and checks that no database is left behind. The reset helper only accepts its own temporary instances. `just test-instance-browser` also drives the production web build in Chromium on `127.0.0.1` and `localhost` with independent databases, including keyboard retry and concurrent setup from two independent touch profiles at phone widths, manages a team in **Settings → Workspace** from desktop and phone widths, invites people who join with a new or an existing account, sets new passwords with links that were handed over, transfers ownership, leaves and deletes workspaces with other windows open, adds and opens blocks through lost replies and overlapping changes, follows [one rename](#follow-one-rename) to another client, edits and removes them through conflicts, late replies, missed changes and lost access, and runs the [checks of shared data](docs/shared-data.md#prove-it). `just test-instance-webkit` repeats sign-in, reopening, reconnecting, restarts, a restored database and the random edits in WebKit, the engine of the desktop app on macOS. All these commands manage their test data and ignore the normal database socket.
 
 ### Launch the thin Tauri desktop app
 

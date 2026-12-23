@@ -2,9 +2,7 @@ import assert from "node:assert/strict";
 import type { Browser, Page } from "playwright";
 
 import { invitee, inviter, visitors } from "./invitations.mts";
-import { startMailServer } from "./mail-server.mts";
-import { mailSettings } from "./mail.mts";
-import { arriving, asking, draw, forgive, fresh, later, recover, settled } from "./passwords.mts";
+import { asking, draw, forgive, fresh, recover } from "./passwords.mts";
 import { capture, captureAll } from "./station.mts";
 import { launch, workspacePassword } from "./support.mts";
 import { expect, fits, signIn, touchable } from "./team.mts";
@@ -72,9 +70,6 @@ export async function browserPasswords(database: Postgres, browser: Browser) {
 
   // With the keyboard alone. What is wrong is said at the field, which has the keyboard.
   await settings(cam, "You");
-  await cam.says("Without a confirmed address, you need an administrator");
-  await cam.says("This instance doesn’t send email, so it can’t send a link or a code.");
-  assert.equal(await cam.button("Add email address").count(), 0);
   await cam.button("Change password").press("Enter");
   const dialog = cam.page.getByRole("alertdialog", { name: "Change your password" });
   await focused(cam.page, "textbox", "Current password");
@@ -108,19 +103,46 @@ export async function browserPasswords(database: Postgres, browser: Browser) {
   await cam.page.setViewportSize({ width: 1200, height: 900 });
   assert(await ask.works(bea), "Someone else was signed out");
 
+  // The address needs the password too. What is wrong is said at its field, and nothing that
+  // was typed is lost.
+  await cam.button("Change email address").press("Enter");
+  const address = cam.page.getByRole("alertdialog", { name: "Change your email address" });
+  await focused(cam.page, "textbox", "New email address");
+  await captureAll(cam.page, "email-change");
+  await cam.page.setViewportSize({ width: 1200, height: 900 });
+  await type(cam.page, "New email address", "cam@new");
+  await (await type(cam.page, "Current password", fresh)).press("Enter");
+  await address.getByRole("alert").getByText("Enter a whole address").waitFor();
+  await focused(cam.page, "textbox", "New email address");
+  await (await type(cam.page, "New email address", "BEA@example.test")).press("Enter");
+  await address.getByRole("alert").getByText("Someone here has this email address.").waitFor();
+  await capture(cam.page, "email-taken");
+  await loseReply(cam.page, "account/email");
+  await (await type(cam.page, "New email address", "cam@new.test")).press("Enter");
+  await address.getByText("Could not confirm the change. Try again").waitFor();
+  await cam.button("Change email address").last().press("Enter");
+  await cam.says("Your email address is changed.");
+  await focused(cam.page, "button", "Change email address");
+  await cam.page.getByText("cam@new.test", { exact: true }).waitFor();
+  assert.equal(await cam.page.getByText("You changed your email address").count(), 1);
+  assert.equal(await cam.page.getByText(/confirmed|verified/i).count(), 0);
+  await captureAll(cam.page, "email-changed");
+  await cam.page.setViewportSize({ width: 1200, height: 900 });
+
   // The old password is worth nothing. Whoever forgot the new one asks for help.
   await phone.button("Sign in").tap();
   await enter(phone, "cam", workspacePassword);
-  await phone.says("Check your username and password.");
+  await phone.says("Check your username or email and your password.");
   await phone.page.getByRole("link", { name: "Forgot your password?" }).tap();
   await phone.titled("Forgot your password?");
-  await focused(phone.page, "textbox", "Username");
-  await phone.look("reset-ask-320-dark");
-  await phone.page.getByLabel("Username").fill("cam");
-  await phone.button("Send link").tap();
-  await phone.titled("Ask for a link");
+  // It says the same to everyone, because nobody can enter a name.
+  await phone.says("Ask the instance administrator for a link to set a new one.");
   await phone.says("just recover-admin");
-  await phone.look("reset-without-email-320-dark");
+  assert.equal(await phone.page.getByRole("textbox").count(), 0);
+  await phone.look("reset-ask-320-dark");
+  await captureAll(phone.page, "reset-ask");
+  await phone.page.emulateMedia({ colorScheme: "dark" });
+  await phone.page.setViewportSize({ width: 320, height: 640 });
 
   // An administrator makes a link, with their own password. The first reply is lost.
   await settings(alex, "Snowblocks instance");
@@ -272,71 +294,23 @@ export async function browserPasswords(database: Postgres, browser: Browser) {
   await again.stop();
 }
 
-/** Someone confirms an address, forgets the password and comes back with an email. */
+/** A link is used where someone is signed in already, as that person or as another one. */
 export async function browserReset(database: Postgres, browser: Browser) {
-  const post = await startMailServer();
-  const { SNOWBLOCKS_PUBLIC_ORIGIN: _, ...hosting } = mailSettings(database, post);
-  const place = await visitors(database, browser, "reset-browser", hosting);
-  const { running, origin, forgets, stored } = place;
-  const { come, settings, enter } = await crowd(place);
-  const cam = await come("cam", 1200, 900);
-  const home = "cam@example.com";
-
-  // The code goes back into the page that asked for it.
-  await settings(cam, "You");
-  await cam.button("Add email address").press("Enter");
-  const dialog = cam.page.getByRole("alertdialog", { name: "Your email address" });
-  await focused(cam.page, "textbox", "Email address");
-  await type(cam.page, "Email address", "cam@example");
-  await (await type(cam.page, "Current password", workspacePassword)).press("Enter");
-  await dialog.getByText("Enter one email address, such as name@example.com.").waitFor();
-  await captureAll(cam.page, "email-add");
-  await cam.page.setViewportSize({ width: 1200, height: 900 });
-  await type(cam.page, "Email address", home);
-  await cam.page.getByLabel("Current password").press("Enter");
-  const { code } = await arriving(post, 0, home);
-  await cam.says(`Enter the code from the email to ${home}. It works for 30 minutes.`);
-  const field = `Code for ${home}`;
-  await (await type(cam.page, field, code === "00000000" ? "00000001" : "00000000")).press("Enter");
-  await cam.says("This isn’t the code. Use the one from the latest email.");
-  await captureAll(cam.page, "email-code");
-  await cam.page.setViewportSize({ width: 1200, height: 900 });
-  // As some mail programs copy it.
-  await (await type(cam.page, field, `${code.slice(0, 4)} ${code.slice(4)}`)).press("Enter");
-  await cam.says(`${home} is confirmed.`);
-  await cam.says("Confirmed. If you forget your password, we send a link here.");
-  await focused(cam.page, "heading", "You");
-  await captureAll(cam.page, "email-confirmed");
-  await cam.page.setViewportSize({ width: 1200, height: 900 });
-  assert(!(await stored(cam.page)).includes(home), "The page kept an address");
-
-  // The same words for every name. Only one of them gets a link.
-  const phone = await place.open(320, 640, "dark");
-  await phone.page.goto(origin + "/reset");
-  const said: string[] = [];
-  for (const name of ["nobody", "bea", "cam"]) {
-    await phone.page.getByLabel("Username").fill(name);
-    await phone.button("Send link").tap();
-    await phone.titled("Check your email");
-    said.push(await phone.page.locator("main").innerText());
-    if (name === "cam") await phone.look("reset-asked-320-dark");
-    await phone.button("Try another username").tap();
-  }
-  assert.equal(new Set(said).size, 1, "The page tells names apart");
-  const { link: first } = await arriving(post, 1, home);
-  assert(first.startsWith(`${origin}/reset#`), first);
-  forgive(database);
-  later(database);
-  await phone.page.getByLabel("Username").fill("CAM");
-  await phone.button("Send link").tap();
-  const { link, html } = await arriving(post, 2, home);
-  assert.equal(post.taken.length, 3);
-  await settled(database);
-  await phone.page.goto(first);
-  await phone.titled("This link no longer works");
+  const place = await visitors(database, browser, "reset-browser");
+  const { running, instance_id, origin, forgets } = place;
+  const { come, enter } = await crowd(place);
+  const ask = asking(running.url, instance_id);
+  const [alex, cam] = [await ask.enter("alex"), await come("cam", 1200, 900)];
+  const { account_id } = (await ask.enter("cam")).actor;
+  const handOver = async () => {
+    const secret = draw();
+    await expect(await ask.makeLink(alex, account_id, secret), 200);
+    return { secret, link: `${origin}/reset#${instance_id}.${secret}` };
+  };
 
   // Cam opens it in the browser that is signed in, where it ends that session as well.
-  await cam.page.goto(link);
+  const first = await handOver();
+  await cam.page.goto(first.link);
   await cam.titled("Set a new password");
   await (await type(cam.page, "New password", fresh)).press("Enter");
   await cam.titled("Your new password is set");
@@ -344,105 +318,54 @@ export async function browserReset(database: Postgres, browser: Browser) {
   await captureAll(cam.page, "reset-done");
   await enter(cam, "cam", fresh);
   await cam.titled("North");
-  await phone.page.goto(origin);
-  await phone.page.goto(link);
-  await phone.titled("This link was already used");
-  await arriving(post, 3, home);
 
   // Someone else is signed in where the link is used, and stays.
-  later(database);
-  await expect(await asking(running.url, place.instance_id).forgot("cam"), 204);
-  const { link: third } = await arriving(post, 4, home);
+  const second = await handOver();
   const dev = await come("dev", 430, 800);
-  await dev.page.goto(third);
+  await dev.page.goto(second.link);
   await dev.titled("Set a new password");
   await dev.page.getByLabel("New password", { exact: true }).fill(workspacePassword);
   await dev.button("Set password").tap();
   await dev.says("You’re still signed in here as dev, which is another account.");
   await dev.look("reset-other-430");
   await cam.says("Your session ended. Sign in again.");
-  for (const one of [first, link, third]) await forgets(one.split(".").at(-1)!, cam, phone, dev);
-  await forgets(home, phone, dev);
-
-  // The message is readable on its own, narrow and wide, in both themes.
-  for (const [width, colorScheme] of [
-    ...([
-      [1200, "light"],
-      [320, "dark"],
-    ] as const),
-  ]) {
-    const context = await browser.newContext({
-      ...{ viewport: { width, height: 760 }, colorScheme, javaScriptEnabled: false },
-    });
-    const page = await context.newPage();
-    await page.setContent(html.replaceAll(link.split(".").at(-1)!, "0".repeat(32)));
-    await fits(page);
-    await capture(page, `reset-message-${width}-${colorScheme}`);
-    await context.close();
-  }
-  await post.close();
+  for (const { secret } of [first, second]) await forgets(secret, cam, dev);
+  await running.stop();
 }
 
-/** What someone reads when the instance, the mail server or a limit is in the way. */
+/** What someone reads when a limit is in the way. */
 export async function browserHeldUp(database: Postgres, browser: Browser) {
-  const post = await startMailServer();
-  const { SNOWBLOCKS_PUBLIC_ORIGIN: _, ...hosting } = mailSettings(database, post);
-  const place = await visitors(database, browser, "held-up-browser", hosting);
+  const place = await visitors(database, browser, "held-up-browser");
   const { running, instance_id, origin } = place;
-  const { come, settings } = await crowd(place);
-  const [cam, phone] = await Promise.all([
-    come("cam", 1200, 900),
-    place.open(320, 640, "dark"),
-  ] as const);
+  const phone = await place.open(320, 640, "dark");
+  const ask = asking(running.url, instance_id);
+  const [alex, cam] = [await ask.enter("alex"), await ask.enter("cam")];
 
-  // An address is no username. Nothing says that an email is on its way.
-  await phone.page.goto(origin + "/reset");
-  await phone.page.getByLabel("Username").fill("cam@example.com");
-  await phone.button("Send link").tap();
-  await phone.says("Enter your username, not an email address.");
-  await focused(phone.page, "textbox", "Username");
-  await phone.look("reset-address-320-dark");
-
-  // The mail server puts it off. The page says so, and when it is tried again.
-  const home = "cam@example.com";
-  const add = async () => {
-    await cam.button(/^(Add|Change) email address$/).press("Enter");
-    await type(cam.page, "Email address", home);
-    await (await type(cam.page, "Current password", workspacePassword)).press("Enter");
-  };
-  post.plan("rcpt", "450 4.2.0 Later");
-  await settings(cam, "You");
-  await add();
-  await cam.says(/^The mail server is busy\. Trying again at .+\.$/);
-  assert.equal(await cam.page.getByText("Sending a code to").count(), 0);
-  await cam.page.getByText("The mail server is busy").scrollIntoViewIfNeeded();
-  await captureAll(cam.page, "email-held-up");
-  await cam.page.setViewportSize({ width: 1200, height: 900 });
-  database.sql("UPDATE invitation_emails SET due_at = now(); NOTIFY snowblocks, 'email'");
-  const { code } = await arriving(post, 0, home);
-  await settled(database);
-
-  // The last wrong code takes the form away, and why stays on the page.
-  const wrong = code === "00000000" ? "00000001" : "00000000";
-  for (let i = 0; i < 5; i++) {
-    if (i) await cam.says("This isn’t the code. Use the one from the latest email.");
-    await (await type(cam.page, `Code for ${home}`, wrong)).press("Enter");
-  }
-  await cam.page.getByLabel(`Code for ${home}`).waitFor({ state: "detached" });
-  await cam.says("This code expired or was tried too often. Get a new one.");
-  await cam.page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
-  await cam.page.waitForResponse("**/api/account");
-  await cam.says("This code expired or was tried too often. Get a new one.");
-  await cam.page.getByText("This code expired").scrollIntoViewIfNeeded();
-  await captureAll(cam.page, "email-code-over");
-  await cam.page.setViewportSize({ width: 1200, height: 900 });
-  await add();
-  await arriving(post, 1, home);
-  await cam.page.getByLabel(`Code for ${home}`).waitFor();
-  assert.equal(
-    await cam.page.getByText("This code expired or was tried too often. Get a new one.").count(),
-    0,
-  );
+  // A flood of links that are not real is stopped. One that works still opens.
+  const handed = draw();
+  await expect(await ask.makeLink(alex, cam.actor.account_id, handed), 200);
+  const tries = await Promise.all(Array.from({ length: 40 }, () => ask.look(draw())));
+  assert(tries.some((r) => r.status === 429));
+  await phone.page.goto(`${origin}/reset#${instance_id}.${draw()}`);
+  await phone.titled("Too many attempts");
+  await phone.says("Wait a minute, then select Retry.");
+  await phone.look("reset-limited-320-dark");
+  forgive(database);
+  await phone.button("Retry").tap();
+  await phone.titled("This link isn’t valid");
+  await phone.page.goto(origin);
+  await phone.page.goto(`${origin}/reset#${instance_id}.${handed}`);
+  await phone.titled("Set a new password");
+  // Six tries with it that never ended, as when the server stops each time.
+  database.sql(`INSERT INTO attempts (kind, subject, forget_at)
+    SELECT 'reset', sha256('${handed}'), now() + interval '1 minute' FROM generate_series(1, 6)`);
+  await phone.page.getByLabel("New password", { exact: true }).fill(fresh);
+  await phone.button("Set password").tap();
+  await phone.says("Too many attempts. Wait a minute and try again.");
+  await phone.look("reset-tried-320-dark");
+  forgive(database);
+  await phone.button("Set password").tap();
+  await phone.titled("Your new password is set");
 
   // An invitation that was tried twenty times is over for a day, and says what works.
   const owner = inviter(await (await signIn(running.url, instance_id, "alex")).enter("North"));
@@ -455,6 +378,7 @@ export async function browserHeldUp(database: Postgres, browser: Browser) {
   await phone.page.goto(place.link(secret));
   await phone.button("Create account and join").waitFor();
   await phone.page.getByLabel("Username").fill("erin");
+  await phone.page.getByLabel("Email address").fill("erin@example.test");
   await phone.page.getByLabel("Password", { exact: true }).fill(workspacePassword);
   await phone
     .button(/^Create account/)
@@ -465,7 +389,6 @@ export async function browserHeldUp(database: Postgres, browser: Browser) {
   await phone.look("join-today-320-dark");
 
   await running.stop();
-  await post.close();
 }
 
 /** An instance administrator without a workspace has no Settings, and helps from the first page. */

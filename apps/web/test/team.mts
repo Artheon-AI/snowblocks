@@ -838,8 +838,8 @@ export async function browserTeam(database: Postgres, browser: Browser) {
   for (const person of [alex, cam, dev]) await person.context.close();
 
   // The Owner manages a long team from either phone width, in either theme.
-  database.sql(`WITH added AS (INSERT INTO accounts (username, instance_admin, password_hash)
-      SELECT name, false, a.password_hash FROM accounts a CROSS JOIN (
+  database.sql(`WITH added AS (INSERT INTO accounts (username, email, instance_admin, password_hash)
+      SELECT name, name || '@example.test', false, a.password_hash FROM accounts a CROSS JOIN (
         SELECT 'person-' || lpad(n::text, 2, '0') AS name FROM generate_series(1, 14) n
         UNION ALL SELECT '${longName}') people
       WHERE a.username='alex' RETURNING id)

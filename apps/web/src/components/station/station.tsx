@@ -139,10 +139,7 @@ export default function Station({
   }
   const manages = managesTeam(current.role);
   const pages = helpPages(current.role);
-  const people: TeamProps = {
-    ...{ client, actor, workspace: current, signedOut, recheck },
-    operates: switcher.canCreate,
-  };
+  const people: TeamProps = { client, actor, workspace: current, signedOut, recheck };
   const offered = current.role === "owner" && nav.start !== "over";
   if (visible && windowName === "invite" && !manages) setVisible(false);
   /** Whose settings are open. */

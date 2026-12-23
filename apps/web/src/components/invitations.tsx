@@ -1,7 +1,6 @@
-import { Input } from "@base-ui/react/input";
 import type { components } from "@snowblocks/api-client";
 import { useQuery } from "@tanstack/react-query";
-import { useRef, useState, type ComponentProps, type RefObject, type SubmitEvent } from "react";
+import { useRef, useState, type ComponentProps, type RefObject } from "react";
 
 import { privateRequest } from "@/components/account";
 import type { TeamProps } from "@/components/team-settings";
@@ -23,7 +22,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { onlyThisComputer } from "@/lib/address";
-import { day, time } from "@/lib/dates";
+import { day } from "@/lib/dates";
 import { continueHere, useHandOn } from "@/lib/focus";
 import { drawSecret, linkTo } from "@/lib/invitation";
 import { knownRefusal } from "@/lib/refusal";
@@ -41,46 +40,31 @@ type Attempt = {
   operation_id: string;
   secret: string;
   role: Role;
-  /** Where the instance sends a link of its own. */
-  email?: string;
   replaces?: string;
 };
 /** An invitation as this page knows it now. The list leaves out those that were replaced. */
 type Latest = Omit<Invitation, "state"> & {
   state: Invitation["state"] | "replaced";
 };
-/** What someone can do with one. `mail` replaces it like `replace`, and sends the new one. */
-type Act = "again" | "mail" | "replace" | "revoke";
+type Act = "replace" | "revoke";
 /** What someone asked for that did not happen, as far as anyone knows. */
 type Failed = {
   act: Act | "create";
   /** The invitation as it was then. */
   about?: Invitation | undefined;
-  email: boolean;
   problem: Problem;
 };
-type Asking = { act: Exclude<Act, "again">; invitation: Invitation };
+type Asking = { act: Act; invitation: Invitation };
 
 /** What can be done with an invitation now. Every control and message goes by this. */
-function offers({ state, manageable, email }: Latest, canSend: boolean): Record<Act, boolean> {
+function offers({ state, manageable }: Latest): Record<Act, boolean> {
   const open = manageable && state !== "replaced";
-  const pending = state === "pending";
-  const unsent = email?.state === "failed" || email?.state === "unknown";
-  // While the server still tries an address, only one that made trouble may be wrong.
-  const correctable = unsent || email?.state === "accepted" || !!email?.problem;
-  return {
-    // An address that was refused stays refused, and what was accepted is not sent twice.
-    again: open && canSend && pending && unsent && email.problem !== "address",
-    mail:
-      open && canSend && !!email?.recipient && (state === "expired" || (pending && correctable)),
-    replace: open,
-    revoke: open && state !== "expired",
-  };
+  return { replace: open, revoke: open && state !== "expired" };
 }
 
 /** The invitations of a workspace. Whoever shows them twice reads them once. */
 export function useInvitations(
-  { client, actor, workspace, signedOut, recheck }: Omit<TeamProps, "operates">,
+  { client, actor, workspace, signedOut, recheck }: TeamProps,
   enabled = true,
 ) {
   const whileShown = useWhileShown();
@@ -111,24 +95,19 @@ export function useInvitations(
   });
 }
 
-export function Invitations({ client, actor, workspace, operates, signedOut, recheck }: TeamProps) {
+export function Invitations({ client, actor, workspace, signedOut, recheck }: TeamProps) {
   const whileShown = useWhileShown();
   const { workspace_id, membership_id } = workspace;
   const context = { actor, workspace_id, membership_id };
   const path = { workspace_id };
   const heading = useRef<HTMLHeadingElement>(null);
   const [role, setRole] = useState<Role>("editor");
-  const [email, setEmail] = useState("");
-  const emailField = useRef<HTMLInputElement>(null);
-  /** What is being done, so that only its own button says so. */
-  const [pending, setPending] = useState<"link" | "email" | "other">();
+  const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState<Failed>();
   const [asking, setAsking] = useState<Asking>();
   /** The link that was just made. It is nowhere else, and gone with this window. */
   const [made, setMade] = useState<{ invitation: Invitation; link: string }>();
   const unanswered = useRef<Attempt>(undefined);
-  /** One operation for each email that failed, however often someone presses. */
-  const resending = useRef({ email_id: "", operation_id: "" });
   /** What asked the question. It can be gone when the question is. */
   const opener = useRef<Element>(null);
   /** The question ended with a new link, which takes the keyboard. */
@@ -142,10 +121,9 @@ export function Invitations({ client, actor, workspace, operates, signedOut, rec
   async function send<T>(
     act: Failed["act"],
     about: Invitation | undefined,
-    doing: NonNullable<typeof pending>,
     request: () => Promise<Answer<T>>,
   ) {
-    setPending(doing);
+    setPending(true);
     setFailed(undefined);
     let answer: Answer<T> | undefined;
     try {
@@ -156,49 +134,33 @@ export function Invitations({ client, actor, workspace, operates, signedOut, rec
     if (answer?.response.status === 401) whileShown(signedOut);
     if (answer?.response.status === 403) whileShown(recheck);
     await list.refetch();
-    setPending(undefined);
+    setPending(false);
     if (answer?.response.ok) return { data: answer.data };
     const known = answer && knownRefusal(answer);
-    setFailed({
-      act,
-      about,
-      email: doing === "email",
-      problem: known ?? "unknown",
-    });
+    setFailed({ act, about, problem: known ?? "unknown" });
     return { problem: known ?? ("unknown" as const) };
   }
-  async function invite(wanted: Role, address?: string, earlier?: Invitation) {
+  async function invite(wanted: Role, earlier?: Invitation) {
     if (pending || !list.data) return;
     const { join_address } = list.data;
     const replaces = earlier?.invitation_id;
     const last = unanswered.current;
     // A repeated question has the same answer. Another question is a new one.
-    if (last?.role !== wanted || last.replaces !== replaces || last.email !== address)
+    if (last?.role !== wanted || last.replaces !== replaces)
       unanswered.current = {
-        ...{
-          operation_id: crypto.randomUUID(),
-          secret: drawSecret(),
-          role: wanted,
-        },
+        ...{ operation_id: crypto.randomUUID(), secret: drawSecret(), role: wanted },
         ...(replaces && { replaces }),
-        ...(address !== undefined && { email: address }),
       };
     const attempt = unanswered.current!;
     const { operation_id, secret } = attempt;
-    const body = {
-      workspace: context,
-      operation_id,
-      secret,
-      email: address ?? null,
-    };
+    const body = { workspace: context, operation_id, secret };
     const options = {
       ...privateRequest,
       signal: AbortSignal.timeout(15000),
       params: { path },
     };
-    const doing = address === undefined ? "link" : "email";
-    const act = !earlier ? "create" : address === undefined ? "replace" : "mail";
-    const { data, problem } = await send<Invitation>(act, earlier, doing, () =>
+    const act = earlier ? "replace" : "create";
+    const { data, problem } = await send<Invitation>(act, earlier, () =>
       replaces
         ? client.POST("/api/workspaces/{workspace_id}/invitations/replace", {
             ...options,
@@ -210,44 +172,18 @@ export function Invitations({ client, actor, workspace, operates, signedOut, rec
           }),
     );
     if (problem !== "unknown") unanswered.current = undefined;
-    if (data) {
-      setMade({
-        invitation: data,
-        link: linkTo(join_address, actor.instance_id, secret),
-      });
-      if (address !== undefined) setEmail("");
-    }
+    if (data) setMade({ invitation: data, link: linkTo(join_address, actor.instance_id, secret) });
     return problem;
   }
-  async function submit(event: SubmitEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if ((await invite(chosen, email.trim())) === "invalid_email") emailField.current?.focus();
-  }
-  async function sendAgain(invitation: Invitation) {
-    const { invitation_id, email: last } = invitation;
-    if (pending || !last) return;
-    const { email_id } = last;
-    if (resending.current.email_id !== email_id)
-      resending.current = { email_id, operation_id: crypto.randomUUID() };
-    const { operation_id } = resending.current;
-    await send("again", invitation, "other", () =>
-      client.POST("/api/workspaces/{workspace_id}/invitations/resend", {
-        ...privateRequest,
-        signal: AbortSignal.timeout(15000),
-        params: { path },
-        body: { workspace: context, operation_id, invitation_id, email_id },
-      }),
-    );
-  }
-  async function confirm(address?: string) {
+  async function confirm() {
     if (!asking || pending) return;
     const { act, invitation } = asking;
     const { invitation_id } = invitation;
     const problem =
       act !== "revoke"
-        ? await invite(invitation.role, address, invitation)
+        ? await invite(invitation.role, invitation)
         : (
-            await send(act, invitation, "other", () =>
+            await send(act, invitation, () =>
               client.POST("/api/workspaces/{workspace_id}/invitations/revoke", {
                 ...privateRequest,
                 signal: AbortSignal.timeout(15000),
@@ -256,8 +192,8 @@ export function Invitations({ client, actor, workspace, operates, signedOut, rec
               }),
             )
           ).problem;
-    // They can ask again in the same place, or correct what they typed there.
-    if (problem === "unknown" || problem === "invalid_email") return problem;
+    // They can ask again in the same place.
+    if (problem === "unknown") return;
     renewed.current = act !== "revoke" && !problem;
     setAsking(undefined);
   }
@@ -274,12 +210,10 @@ export function Invitations({ client, actor, workspace, operates, signedOut, rec
   /** Whether an open outcome is still open. What the list says since then settles it. */
   function stands({ act, about, problem }: Failed) {
     if (problem !== "unknown" || act === "create" || !about) return true;
-    const now = latest(about);
-    return offers(now, canSend)[act] && now.email?.email_id === about.email?.email_id;
+    return offers(latest(about))[act];
   }
   const fresh = made && latest(made.invitation);
   const local = data && onlyThisComputer(data.join_address);
-  const canSend = data?.email === "on";
   const roles = data?.roles ?? [];
   const chosen = roles.includes(role) ? role : "editor";
   return (
@@ -295,7 +229,7 @@ export function Invitations({ client, actor, workspace, operates, signedOut, rec
         </h2>
         <p className="text-pretty text-text-2">
           Whoever has a link can use it, once and within 7 days. Send it only to the person you
-          mean. {canSend && "Sending it by email doesn’t limit it to that address."}
+          mean.
         </p>
       </div>
       <div className="surface-card rounded-xl px-4">
@@ -316,9 +250,9 @@ export function Invitations({ client, actor, workspace, operates, signedOut, rec
                     className="mt-1.5 size-1.5 shrink-0 rounded-full bg-mark-amber"
                   />
                   <span className="wrap-anywhere">
-                    Only this computer can open links to {new URL(data.join_address).host}
-                    {canSend && ", also those sent by email"}. To invite people on other devices,
-                    the instance first needs an HTTPS address they can reach.
+                    Only this computer can open links to {new URL(data.join_address).host}. To
+                    invite people on other devices, the instance first needs an HTTPS address they
+                    can reach.
                   </span>
                 </p>
               )}
@@ -326,7 +260,6 @@ export function Invitations({ client, actor, workspace, operates, signedOut, rec
                 <NewLink
                   key={made.invitation.invitation_id}
                   {...made}
-                  delivery={describeEmail(fresh, canSend)}
                   copyButton={copyButton}
                   leave={() => heading.current?.focus()}
                   done={() => setMade(undefined)}
@@ -335,77 +268,44 @@ export function Invitations({ client, actor, workspace, operates, signedOut, rec
                 <form
                   noValidate
                   aria-label="Invite someone"
-                  className="flex flex-col gap-2 py-3"
+                  className="flex flex-wrap items-center gap-2 py-3"
                   onSubmit={(event) => {
-                    if (canSend) void submit(event);
-                    else {
-                      event.preventDefault();
-                      void invite(chosen);
-                    }
+                    event.preventDefault();
+                    void invite(chosen);
                   }}
                 >
-                  {canSend && (
-                    <EmailField
-                      ref={emailField}
-                      value={email}
-                      readOnly={!!pending}
-                      onValueChange={setEmail}
-                      failed={asking ? undefined : failed}
-                    />
-                  )}
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="mr-auto max-sm:w-full">Invite someone as</span>
-                    <Select
-                      items={roleNames}
-                      value={chosen}
-                      readOnly={!!pending}
-                      onValueChange={(next) => {
-                        if (next) setRole(next);
-                      }}
-                    >
-                      <SelectTrigger
-                        aria-label="Role for the invitation"
-                        className={canSend ? "max-sm:w-full" : "max-sm:flex-1"}
-                      >
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectGroup>
-                          {roles.map((option) => (
-                            <SelectItem key={option} value={option}>
-                              {roleNames[option]}
-                            </SelectItem>
-                          ))}
-                        </SelectGroup>
-                      </SelectContent>
-                    </Select>
-                    <Button
-                      type={canSend ? "button" : "submit"}
-                      variant={canSend ? "outline" : "default"}
-                      size="sm"
-                      className="max-sm:h-11 max-sm:flex-1"
-                      disabled={!!pending}
-                      focusableWhenDisabled
-                      onClick={canSend ? () => void invite(chosen) : undefined}
-                    >
-                      {pending === "link" && !asking ? "Creating…" : "Create link"}
-                    </Button>
-                    {canSend && (
-                      <Button
-                        type="submit"
-                        size="sm"
-                        className="max-sm:h-11 max-sm:flex-1"
-                        disabled={!!pending}
-                        focusableWhenDisabled
-                      >
-                        {pending === "email" && !asking ? "Sending…" : "Send email"}
-                      </Button>
-                    )}
-                  </div>
+                  <span className="mr-auto max-sm:w-full">Invite someone as</span>
+                  <Select
+                    items={roleNames}
+                    value={chosen}
+                    readOnly={pending}
+                    onValueChange={(next) => {
+                      if (next) setRole(next);
+                    }}
+                  >
+                    <SelectTrigger aria-label="Role for the invitation" className="max-sm:flex-1">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        {roles.map((option) => (
+                          <SelectItem key={option} value={option}>
+                            {roleNames[option]}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
+                  <Button
+                    type="submit"
+                    size="sm"
+                    className="max-sm:h-11 max-sm:flex-1"
+                    disabled={pending}
+                    focusableWhenDisabled
+                  >
+                    {pending && !asking ? "Creating…" : "Create link"}
+                  </Button>
                 </form>
-              )}
-              {!canSend && (operates || workspace.role === "owner") && (
-                <EmailHelp wrong={data.email === "wrong"} />
               )}
               {invitations.length > 0 && (
                 <ul aria-label="Invitations" className="divide-y divide-hair border-t border-hair">
@@ -413,10 +313,8 @@ export function Invitations({ client, actor, workspace, operates, signedOut, rec
                     <Row
                       key={invitation.invitation_id}
                       invitation={invitation}
-                      canSend={canSend}
-                      locked={!!pending}
+                      locked={pending}
                       leave={() => heading.current?.focus()}
-                      sendAgain={() => void sendAgain(invitation)}
                       ask={(act) => {
                         opener.current = document.activeElement;
                         renewed.current = false;
@@ -460,12 +358,12 @@ export function Invitations({ client, actor, workspace, operates, signedOut, rec
         <div role="status">
           {fresh && fresh.state !== "pending" && (
             <p className="border-t border-hair py-3 text-pretty wrap-anywhere text-text-2">
-              {made.invitation.email ? "Your invitation" : "Your new link"}: {describe(fresh)}
+              Your new link: {describe(fresh)}
             </p>
           )}
         </div>
         <div role="alert">
-          {failed && !asking && failed.problem !== "invalid_email" && stands(failed) && (
+          {failed && !asking && stands(failed) && (
             <p className="border-t border-hair py-3 text-pretty text-destructive">
               {refusal(failed)}
             </p>
@@ -491,8 +389,7 @@ export function Invitations({ client, actor, workspace, operates, signedOut, rec
             <Question
               {...asking}
               now={latest(asking.invitation)}
-              canSend={canSend}
-              pending={!!pending}
+              pending={pending}
               failed={failed}
               confirm={confirm}
               key={asking.act + asking.invitation.invitation_id}
@@ -513,14 +410,6 @@ const questions = {
     },
     over: "You can’t make a new link from this one",
   },
-  mail: {
-    ...{
-      title: "Send a new invitation?",
-      confirm: "Send email",
-      doing: "Sending…",
-    },
-    over: "You can’t send this one anew",
-  },
   revoke: {
     ...{
       title: "Revoke this invitation?",
@@ -531,27 +420,10 @@ const questions = {
   },
 };
 
-/** What someone loses who has a link of this invitation already. */
-function ends({ state, email }: Latest) {
-  if (state === "expired") return "The earlier link has expired.";
-  if (!email?.recipient) return "The earlier link stops working at once.";
-  const { recipient, state: last, earlier } = email;
-  if (earlier === "unknown" || last === "unknown" || last === "sending")
-    return `An email to ${recipient} may have arrived. Its link stops working at once, like any you copied.`;
-  if (earlier || last === "accepted")
-    return `The mail server accepted an email to ${recipient}. Its link stops working at once, like any you copied.`;
-  if (last === "queued")
-    return `The email to ${recipient} won’t be sent, and a link you copied stops working at once.`;
-  return `No email was sent to ${recipient}. A link you copied stops working at once.`;
-}
-
 /** Why a question has no answer any more. */
-function over(now: Latest, canSend: boolean) {
+function over(now: Latest) {
   if (now.state !== "pending") return `${describe(now)}.`;
-  if (!now.manageable) return "Your access changed.";
-  if (!canSend)
-    return "This instance doesn’t send email now. Make a new link and send it yourself.";
-  return "Its email changed since you asked. Check the list.";
+  return "Your access changed.";
 }
 
 /** Asks before a link that someone may already have stops working. */
@@ -559,32 +431,23 @@ function Question({
   act,
   invitation,
   now,
-  canSend,
   pending,
   failed,
   confirm,
 }: Asking & {
   now: Latest;
-  canSend: boolean;
   pending: boolean;
   failed: Failed | undefined;
-  confirm: (address?: string) => Promise<Problem | undefined>;
+  confirm: () => Promise<void>;
 }) {
-  const field = useRef<HTMLInputElement>(null);
-  const [address, setAddress] = useState(invitation.email?.recipient ?? "");
   const question = questions[act];
-  async function submit(event: SubmitEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const problem = await confirm(act === "mail" ? address.trim() : undefined);
-    if (problem === "invalid_email") field.current?.focus();
-  }
   // Whoever made a new one without hearing of it repeats that here, and gets its link.
   const repeats = failed?.problem === "unknown" && act !== "revoke";
-  if (!pending && !repeats && !offers(now, canSend)[act])
+  if (!pending && !repeats && !offers(now)[act])
     return (
       <>
         <AlertDialogTitle>{question.over}</AlertDialogTitle>
-        <AlertDialogDescription role="alert">{over(now, canSend)}</AlertDialogDescription>
+        <AlertDialogDescription role="alert">{over(now)}</AlertDialogDescription>
         <AlertDialogCancel
           ref={continueHere}
           render={<Button variant="outline" className="mt-2 self-end max-sm:h-11 max-sm:w-full" />}
@@ -594,24 +457,24 @@ function Question({
       </>
     );
   return (
-    <form noValidate className="contents" onSubmit={(event) => void submit(event)}>
+    <form
+      noValidate
+      className="contents"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void confirm();
+      }}
+    >
       <AlertDialogTitle>{question.title}</AlertDialogTitle>
       <AlertDialogDescription className="wrap-anywhere">
-        {ends(now)}{" "}
+        {now.state === "expired"
+          ? "The earlier link has expired."
+          : "The earlier link stops working at once."}{" "}
         {act === "revoke"
           ? "Nobody who joined loses access."
           : `The new link also invites ${withArticle(invitation.role)} and works for 7 days.`}
       </AlertDialogDescription>
-      {act === "mail" && (
-        <EmailField
-          ref={field}
-          value={address}
-          readOnly={pending}
-          onValueChange={setAddress}
-          failed={failed}
-        />
-      )}
-      {failed && failed.problem !== "invalid_email" && (
+      {failed && (
         <p role="alert" className="text-pretty text-destructive">
           {refusal(failed)}
         </p>
@@ -637,70 +500,15 @@ function Question({
   );
 }
 
-function EmailField({
-  failed,
-  ...props
-}: Pick<ComponentProps<typeof Input>, "ref" | "value" | "readOnly" | "onValueChange"> & {
-  failed: Failed | undefined;
-}) {
-  const wrong = failed?.problem === "invalid_email";
-  return (
-    <div className="flex flex-col gap-1.5">
-      <label className="flex flex-col gap-1.5 font-medium">
-        Email address
-        <Input
-          {...props}
-          type="email"
-          // It is someone else’s address, so the browser has nothing to suggest.
-          autoComplete="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          aria-invalid={wrong || undefined}
-          aria-describedby={wrong ? "email-problem" : undefined}
-          className="surface-field h-11 min-w-0 rounded-lg px-2.5 font-normal outline-offset-1 focus-visible:outline-2 sm:h-9"
-        />
-      </label>
-      {wrong && (
-        <p id="email-problem" role="alert" className="text-pretty text-destructive">
-          Enter one email address, such as name@example.com.
-        </p>
-      )}
-    </div>
-  );
-}
-
-/** For whoever can change it, or can ask the person who runs the instance. */
-function EmailHelp({ wrong }: { wrong: boolean }) {
-  return (
-    <p className="border-t border-hair py-3 text-pretty wrap-anywhere text-text-2">
-      {wrong ? (
-        "Email is set up wrong on this instance, so it can’t send invitations. Its log says what to fix. Links work as before."
-      ) : (
-        <>
-          This instance doesn’t send email. Whoever runs it can turn that on with{" "}
-          <code className="font-mono text-xs">SNOWBLOCKS_SMTP_HOST</code> and{" "}
-          <code className="font-mono text-xs">SNOWBLOCKS_SMTP_FROM</code>. The README explains how.
-        </>
-      )}
-    </p>
-  );
-}
-
-function refusal({ act, email, problem }: Failed) {
+function refusal({ act, problem }: Failed) {
   if (problem === "invitation_limit")
     return "This workspace has 50 open invitations. Revoke one you no longer need, then try again.";
-  if (problem === "email_limit")
-    return "This workspace asked for 50 emails in the last 24 hours. Create a link and send it yourself, or try again later.";
-  if (problem === "email_off")
-    return "This instance doesn’t send email now. Create a link and send it yourself.";
   if (problem === "forbidden" || problem === "unauthorized")
     return "You can no longer do this. Your access changed.";
   if (problem === "access_changed")
     return "This invitation was used or changed since you saw it. Check the list.";
   if (act === "revoke") return "Could not confirm that the invitation was revoked. Try again.";
-  return email || act === "again"
-    ? "Could not confirm the email. Try again. It won’t be sent twice."
-    : "Could not confirm the new link. Try again. It won’t be made twice.";
+  return "Could not confirm the new link. Try again. It won’t be made twice.";
 }
 
 function describe({ state, accepted_by, invited_by, expires_at }: Latest) {
@@ -713,94 +521,13 @@ function describe({ state, accepted_by, invited_by, expires_at }: Latest) {
   return `Works until ${day(expires_at)}`;
 }
 
-type Delivery = { text: string; trouble?: boolean };
-export const waits = {
-  busy: "The mail server is busy.",
-  unreachable: "Couldn’t reach the mail server.",
-};
-export const failures = {
-  address: "The mail server refused this address.",
-  refused: "The mail server refused the message.",
-  settings:
-    "The mail server refused this instance. Whoever runs it has to check its mail settings.",
-  busy: "The mail server stayed busy.",
-  unreachable: "Couldn’t reach the mail server.",
-};
-const earlierOnes = {
-  accepted: "The mail server accepted an earlier one, and its link works.",
-  unknown: "An earlier one may have arrived, and its link works.",
-};
-
-/** What is known about the emails of an invitation that still works, the last one first. */
-function describeEmail(invitation: Latest, canSend: boolean): Delivery | undefined {
-  const last = describeLast(invitation, canSend);
-  const earlier = invitation.email?.earlier;
-  if (!last || !earlier) return last;
-  return { ...last, text: `${last.text} ${earlierOnes[earlier]}` };
-}
-
-function describeLast({ state, email }: Latest, canSend: boolean): Delivery | undefined {
-  if (state !== "pending" || !email) return undefined;
-  const { problem, next_attempt } = email;
-  switch (email.state) {
-    case "queued":
-      if (!canSend)
-        return {
-          text: "Not sent yet. This instance doesn’t send email now.",
-          trouble: true,
-        };
-      if (next_attempt && (problem === "busy" || problem === "unreachable"))
-        return {
-          text: `${waits[problem]} Trying again at ${time(next_attempt)}.`,
-          trouble: true,
-        };
-      return { text: "Waiting to be sent." };
-    case "sending":
-      return { text: "Sending…" };
-    case "accepted":
-      return {
-        text: "Accepted by the mail server. That doesn’t mean it arrived.",
-      };
-    case "unknown":
-      return {
-        text:
-          "The connection broke while sending, so it may or may not arrive." +
-          (canSend ? " If you send it again and both arrive, either one works." : ""),
-        trouble: true,
-      };
-    case "failed":
-      return {
-        text: `${email.earlier ? "The last email wasn’t sent." : "Not sent."} ${failures[problem ?? "unreachable"]}`,
-        trouble: true,
-      };
-    case "dropped":
-      return undefined;
-  }
-}
-
-export function DeliveryText({ text, trouble }: Delivery) {
-  return (
-    <>
-      {trouble && (
-        <span
-          aria-hidden
-          className="mr-1.5 inline-block size-1.5 rounded-full bg-mark-amber align-middle"
-        />
-      )}
-      {text}
-    </>
-  );
-}
-
 function NewLink({
-  invitation: { role, email },
-  delivery,
+  invitation: { role },
   copyButton,
   ...props
 }: {
   invitation: Invitation;
   link: string;
-  delivery: Delivery | undefined;
   /** What gets the keyboard first. */
   copyButton: RefObject<HTMLButtonElement | null>;
   leave: () => void;
@@ -810,25 +537,10 @@ function NewLink({
     <CopyLink
       {...props}
       first={copyButton}
-      copyFirst={!email}
-      label={email ? "Link to send yourself" : `New link for ${withArticle(role)}`}
-      hint={
-        email
-          ? "You don’t need it if the email arrives. It isn’t shown again after you close this."
-          : "Copy it now. It isn’t shown again after you close this."
-      }
+      label={`New link for ${withArticle(role)}`}
+      hint="Copy it now. It isn’t shown again after you close this."
       copied="Copied. Send it to the person you’re inviting."
-    >
-      {email && (
-        <div>
-          <p className="font-medium wrap-anywhere">
-            Invitation for {email.recipient ?? withArticle(role)}
-          </p>
-          {/* The row below announces it. */}
-          <p className="text-pretty text-text-2">{delivery && <DeliveryText {...delivery} />}</p>
-        </div>
-      )}
-    </CopyLink>
+    />
   );
 }
 
@@ -853,66 +565,36 @@ export function RowButton({
 
 function Row({
   invitation,
-  canSend,
   locked,
   leave,
-  sendAgain,
   ask,
 }: {
   invitation: Invitation;
-  canSend: boolean;
   locked: boolean;
   leave: () => void;
-  sendAgain: () => void;
-  ask: (act: Asking["act"]) => void;
+  ask: (act: Act) => void;
 }) {
-  const { role, invited_by, created_at, state, email } = invitation;
-  const recipient = email?.recipient;
-  const label = `${roleNames[role]} invitation ${recipient ? `for ${recipient} ` : ""}by ${invited_by} from ${day(created_at)}`;
+  const { role, invited_by, created_at } = invitation;
+  const label = `${roleNames[role]} invitation by ${invited_by} from ${day(created_at)}`;
   const row = useRef<HTMLLIElement>(null);
   const text = useRef<HTMLDivElement>(null);
   useHandOn(row, leave);
-  const delivery = describeEmail(invitation, canSend);
   const button = {
     disabled: locked,
     leave: () => text.current?.focus(),
   };
-  const can = offers(invitation, canSend);
-  const mail = state === "expired" || email?.state === "accepted" ? "New email" : "Change address";
+  const can = offers(invitation);
   return (
     <li ref={row} className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2 py-2.5">
       <div ref={text} tabIndex={-1} className="min-w-0 flex-1 basis-56 outline-none">
         <p className="wrap-anywhere">
-          <span className="font-medium">{recipient ?? roleNames[role]}</span>{" "}
-          <span className="text-text-2">
-            {recipient && `${roleNames[role]}, `}invited by {invited_by}
-          </span>
+          <span className="font-medium">{roleNames[role]}</span>{" "}
+          <span className="text-text-2">invited by {invited_by}</span>
         </p>
-        {email && (
-          // It stays while the text changes, so that each change is announced, with its name.
-          <p role="status" className="text-xs text-pretty wrap-anywhere text-text-2">
-            {delivery && (
-              <>
-                <span className="sr-only">Email to {recipient}: </span>
-                <DeliveryText {...delivery} />
-              </>
-            )}
-          </p>
-        )}
         <p className="text-xs text-pretty wrap-anywhere text-text-2">{describe(invitation)}</p>
       </div>
       {can.replace && (
         <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
-          {can.again && (
-            <RowButton {...button} aria-label={`Send again: ${label}`} onClick={sendAgain}>
-              Send again
-            </RowButton>
-          )}
-          {can.mail && (
-            <RowButton {...button} aria-label={`${mail}: ${label}`} onClick={() => ask("mail")}>
-              {mail}
-            </RowButton>
-          )}
           <RowButton
             {...button}
             aria-label={`New link for ${label}`}

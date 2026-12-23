@@ -8,19 +8,17 @@ use crate::clients::{
 };
 use crate::instance::Instance;
 use crate::invitations::{
-    self, AcceptInvitation, CreateInvitation, EmailSetup, EmailState, Invitation, InvitationEmail,
-    InvitationPreview, InvitationState, Invitations, JoinWithInvitation, Joined, PreviewInvitation,
-    ReplaceInvitation, ResendInvitation, RevokeInvitation, Welcome,
+    self, AcceptInvitation, CreateInvitation, Invitation, InvitationPreview, InvitationState,
+    Invitations, JoinWithInvitation, Joined, PreviewInvitation, ReplaceInvitation,
+    RevokeInvitation, Welcome,
 };
 use crate::layouts::{self, ArrangeBlocks, Arrangement, Folder, Layout, LayoutEntry};
-use crate::mail::EmailProblem;
 use crate::members::{self, ChangeRole, Member, MemberReset, RemoveMember};
 use crate::origin::Site;
 use crate::ownership::{self, EndWorkspace, TransferOwnership};
 use crate::passwords::{
-    self, Account, AccountDetails, AccountEvent, Accounts, CancelReset, ChangePassword,
-    ConfirmEmail, ForgotPassword, Happened, MadeReset, MakeReset, OpenReset, ResetPassword,
-    ResetPreview, SetEmail, WaitingAddress,
+    self, Account, AccountDetails, AccountEvent, Accounts, CancelReset, ChangeEmail,
+    ChangePassword, Happened, MadeReset, MakeReset, OpenReset, ResetPassword, ResetPreview,
 };
 use crate::sessions::{self, AccountContext, Failure, Revoke, Session, SignIn};
 use crate::workspaces::{self, CreateWorkspace, Directory, Role, Workspace, WorkspaceContext};
@@ -243,10 +241,9 @@ impl IntoResponse for Failure {
             Self::InvalidName
             | Self::InvalidDestination
             | Self::InvalidUsername
-            | Self::InvalidPassword
             | Self::InvalidEmail
-            | Self::WrongPassword
-            | Self::InvalidCode => StatusCode::UNPROCESSABLE_ENTITY,
+            | Self::InvalidPassword
+            | Self::WrongPassword => StatusCode::UNPROCESSABLE_ENTITY,
             Self::Forbidden => StatusCode::FORBIDDEN,
             Self::RateLimited | Self::TooManyToday | Self::Busy => StatusCode::TOO_MANY_REQUESTS,
             Self::AccessChanged
@@ -257,9 +254,8 @@ impl IntoResponse for Failure {
             | Self::HistoryUnavailable
             | Self::Restored
             | Self::UsernameTaken
-            | Self::InvitationLimit
-            | Self::EmailOff
-            | Self::EmailLimit => StatusCode::CONFLICT,
+            | Self::EmailTaken
+            | Self::InvitationLimit => StatusCode::CONFLICT,
             Self::BlockUnavailable | Self::InvitationUnknown | Self::ResetUnknown => {
                 StatusCode::NOT_FOUND
             }
@@ -269,8 +265,7 @@ impl IntoResponse for Failure {
             | Self::InvitationExpired
             | Self::ResetUsed
             | Self::ResetReplaced
-            | Self::ResetExpired
-            | Self::CodeExpired => StatusCode::GONE,
+            | Self::ResetExpired => StatusCode::GONE,
             Self::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
         };
         (status, Json(self)).into_response()
@@ -868,7 +863,7 @@ pub async fn list_invitations(
         (status = 400, body = Failure),
         (status = 401, body = Failure),
         (status = 403, body = Failure),
-        (status = 409, description = "The operation ID or the secret already stands for something else, or too many invitations are open. Also if email was asked for and is off, or the workspace asked for too many today.", body = Failure),
+        (status = 409, description = "The operation ID or the secret already stands for something else, or too many invitations are open.", body = Failure),
         (status = 503, body = Failure)
     )
 )]
@@ -901,7 +896,7 @@ pub async fn create_invitation(
         (status = 400, body = Failure),
         (status = 401, body = Failure),
         (status = 403, body = Failure),
-        (status = 409, description = "The invitation already ended, the operation ID or the secret stands for something else, too many invitations are open, email was asked for and is off, or the workspace asked for too many today. Read the list again.", body = Failure),
+        (status = 409, description = "The invitation already ended, the operation ID or the secret stands for something else, or too many invitations are open. Read the list again.", body = Failure),
         (status = 503, body = Failure)
     )
 )]
@@ -915,39 +910,6 @@ pub async fn replace_invitation(
         let (instance, input) = request(database.acquire().await, &headers, &body)?;
         let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
         invitations::replace(&instance, input, token, &workspace_id)
-            .await
-            .map(Json)
-    }
-    .await;
-    ([(header::CACHE_CONTROL, "no-store")], result)
-}
-
-#[utoipa::path(
-    post,
-    path = "/api/workspaces/{workspace_id}/invitations/resend",
-    params(("workspace_id" = String, Path)),
-    operation_id = "resendInvitation",
-    tag = "invitations",
-    request_body = ResendInvitation,
-    responses(
-        (status = 200, description = "The invitation, whose email is waiting to be sent again. Repeating the operation sends nothing more.", body = Invitation),
-        (status = 400, body = Failure),
-        (status = 401, body = Failure),
-        (status = 403, body = Failure),
-        (status = 409, description = "The email did not fail or is not the last one, the invitation ended, email is off, or the workspace asked for too many today. Read the list again.", body = Failure),
-        (status = 503, body = Failure)
-    )
-)]
-pub async fn resend_invitation(
-    axum::extract::Path(workspace_id): axum::extract::Path<String>,
-    State(database): State<crate::instance::Database>,
-    headers: HeaderMap,
-    body: axum::body::Bytes,
-) -> impl IntoResponse {
-    let result = async {
-        let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
-        invitations::resend(&instance, input, token, &workspace_id)
             .await
             .map(Json)
     }
@@ -1309,20 +1271,20 @@ pub async fn change_password(
 #[utoipa::path(
     post,
     path = "/api/account/email",
-    operation_id = "setEmail",
+    operation_id = "changeEmail",
     tag = "accounts",
-    request_body = SetEmail,
+    request_body = ChangeEmail,
     responses(
-        (status = 204, description = "A code is on its way, or the address was removed."),
+        (status = 204, description = "The new address signs in, and the one before does not."),
         (status = 400, body = Failure),
         (status = 401, body = Failure),
-        (status = 409, description = "This instance sends no email, or was asked to too often.", body = Failure),
-        (status = 422, body = Failure),
+        (status = 409, description = "Another account has this address.", body = Failure),
+        (status = 422, description = "The password is wrong, or this is no address.", body = Failure),
         (status = 429, body = Failure),
         (status = 503, body = Failure)
     )
 )]
-pub async fn set_email(
+pub async fn change_email(
     State(database): State<crate::instance::Database>,
     headers: HeaderMap,
     body: axum::body::Bytes,
@@ -1330,37 +1292,7 @@ pub async fn set_email(
     let result = async {
         let (instance, input) = request(database.acquire().await, &headers, &body)?;
         let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
-        passwords::set_email(&database, instance, input, token).await?;
-        Ok::<_, Failure>(StatusCode::NO_CONTENT)
-    }
-    .await;
-    ([(header::CACHE_CONTROL, "no-store")], result)
-}
-
-#[utoipa::path(
-    post,
-    path = "/api/account/email/confirm",
-    operation_id = "confirmEmail",
-    tag = "accounts",
-    request_body = ConfirmEmail,
-    responses(
-        (status = 204, description = "The address belongs to the account."),
-        (status = 400, body = Failure),
-        (status = 401, body = Failure),
-        (status = 410, description = "There is no code to type any more.", body = Failure),
-        (status = 422, body = Failure),
-        (status = 503, body = Failure)
-    )
-)]
-pub async fn confirm_email(
-    State(database): State<crate::instance::Database>,
-    headers: HeaderMap,
-    body: axum::body::Bytes,
-) -> impl IntoResponse {
-    let result = async {
-        let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
-        passwords::confirm_email(&instance, input, token).await?;
+        passwords::change_email(&database, instance, input, token).await?;
         Ok::<_, Failure>(StatusCode::NO_CONTENT)
     }
     .await;
@@ -1464,36 +1396,6 @@ pub async fn cancel_reset_link(
 
 #[utoipa::path(
     post,
-    path = "/api/password/forgot",
-    operation_id = "forgotPassword",
-    tag = "accounts",
-    request_body = ForgotPassword,
-    responses(
-        (status = 204, description = "Heard. Says nothing about whether there is such an account."),
-        (status = 400, body = Failure),
-        (status = 403, description = "Not available to a native client.", body = Failure),
-        (status = 409, description = "This instance sends no email.", body = Failure),
-        (status = 422, description = "No username looks like this.", body = Failure),
-        (status = 429, body = Failure),
-        (status = 503, body = Failure)
-    )
-)]
-pub async fn forgot_password(
-    State(database): State<crate::instance::Database>,
-    headers: HeaderMap,
-    body: axum::body::Bytes,
-) -> impl IntoResponse {
-    let result = async {
-        let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        passwords::forgot(&instance, input).await?;
-        Ok::<_, Failure>(StatusCode::NO_CONTENT)
-    }
-    .await;
-    ([(header::CACHE_CONTROL, "no-store")], result)
-}
-
-#[utoipa::path(
-    post,
     path = "/api/password/link",
     operation_id = "previewReset",
     tag = "accounts",
@@ -1585,7 +1487,6 @@ pub async fn reset_password(
         create_invitation,
         replace_invitation,
         revoke_invitation,
-        resend_invitation,
         preview_invitation,
         accept_invitation,
         join_with_invitation,
@@ -1594,12 +1495,10 @@ pub async fn reset_password(
         exchange_client_code,
         get_account,
         change_password,
-        set_email,
-        confirm_email,
+        change_email,
         list_accounts,
         make_reset_link,
         cancel_reset_link,
-        forgot_password,
         preview_reset,
         reset_password
     ),
@@ -1646,13 +1545,8 @@ pub async fn reset_password(
         Invitations,
         Invitation,
         InvitationState,
-        InvitationEmail,
-        EmailState,
-        EmailProblem,
-        EmailSetup,
         CreateInvitation,
         ReplaceInvitation,
-        ResendInvitation,
         RevokeInvitation,
         PreviewInvitation,
         InvitationPreview,
@@ -1667,16 +1561,13 @@ pub async fn reset_password(
         AccountDetails,
         AccountEvent,
         Happened,
-        WaitingAddress,
         ChangePassword,
-        SetEmail,
-        ConfirmEmail,
+        ChangeEmail,
         Accounts,
         Account,
         MakeReset,
         MadeReset,
         CancelReset,
-        ForgotPassword,
         OpenReset,
         ResetPreview,
         ResetPassword,

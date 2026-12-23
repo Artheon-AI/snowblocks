@@ -3,6 +3,10 @@
 //!
 //! Nothing here counts by network address. Behind a proxy everyone has the same one, and a
 //! header that says otherwise can say anything.
+use std::time::Duration;
+
+use tokio::time::sleep;
+
 use crate::{
     accounts::digest,
     instance::{Database, Instance},
@@ -15,10 +19,17 @@ pub(crate) struct Limit {
     per_day: Option<i32>,
 }
 
-/// For a username, whether or not it exists. A stranger can use these up and so keep its
-/// owner from signing in for that minute, but never for longer than they go on.
+/// For what someone typed as a name, whether or not it exists. A stranger can use these up and
+/// so keep its owner from signing in for that minute, but never for longer than they go on.
 pub(crate) const PASSWORDS_FOR_A_NAME: Limit = Limit {
     kind: "sign_in",
+    per_minute: 6,
+    per_day: None,
+};
+/// For an account, whichever of its two names someone types. `sessions::sign_in` never says
+/// that these ran out, because that would tell that two names belong together.
+pub(crate) const PASSWORDS_FOR_AN_ACCOUNT: Limit = Limit {
+    kind: "sign_in_account",
     per_minute: 6,
     per_day: None,
 };
@@ -35,10 +46,16 @@ pub(crate) const PASSWORDS_WITH_A_LINK: Limit = Limit {
     per_minute: 6,
     per_day: None,
 };
-/// Sign-ups with one invitation. A taken username has to be said, so this is how fast the
-/// holder of a working link can ask for names.
+/// Sign-ups with one invitation. A taken username or address has to be said, so this is how
+/// fast the holder of a working link can ask for them.
 pub(crate) const NAMES_FOR_AN_INVITATION: Limit = Limit {
     kind: "join",
+    per_minute: 6,
+    per_day: Some(20),
+};
+/// Taken addresses that someone who is signed in asks for, for the same reason.
+pub(crate) const ADDRESSES_OF_A_PERSON: Limit = Limit {
+    kind: "address",
     per_minute: 6,
     per_day: Some(20),
 };
@@ -51,8 +68,11 @@ const GUESSES: Limit = Limit {
     per_day: None,
 };
 
+/// How often attempts and links that nobody needs any more are looked for.
+const TIDY: Duration = Duration::from_hours(1);
+
 pub(crate) struct Attempt {
-    id: String,
+    ids: Vec<String>,
     /// There were many attempts of this kind for everyone together.
     pub(crate) crowded: bool,
 }
@@ -77,16 +97,21 @@ pub(crate) async fn reserve(
         .await
         .map_err(|_| Failure::Unavailable)?;
     Ok(Attempt {
-        id: row.get::<_, Option<String>>(0).ok_or(if row.get(2) {
+        ids: vec![row.get::<_, Option<String>>(0).ok_or(if row.get(2) {
             Failure::TooManyToday
         } else {
             Failure::RateLimited
-        })?,
+        })?],
         crowded: row.get(1),
     })
 }
 
 impl Attempt {
+    /// Count for both limits, and end in the same way for both.
+    pub(crate) fn join(&mut self, other: Self) {
+        self.ids.extend(other.ids);
+    }
+
     /// Go on once the password was checked. An attempt stays counted if it was `wrong`, and
     /// not if it was right or nobody got to check it.
     pub(crate) async fn settle(
@@ -108,8 +133,8 @@ impl Attempt {
         instance
             .db()
             .execute(
-                "DELETE FROM attempts WHERE id = $1::text::uuid",
-                &[&self.id],
+                "DELETE FROM attempts WHERE id = ANY ($1::text[]::uuid[])",
+                &[&self.ids],
             )
             .await
             .map_err(|_| Failure::Unavailable)?;
@@ -122,5 +147,21 @@ pub(crate) async fn guessed(instance: &Instance, unknown: Failure) -> Failure {
     match reserve(instance, GUESSES, "").await {
         Ok(_) => unknown,
         Err(limited) => limited,
+    }
+}
+
+/// Forget what no limit counts and no link opens any more, until the server stops.
+pub(crate) async fn tidy(database: &Database) {
+    loop {
+        if let Some(instance) = database.acquire().await {
+            let _ = instance
+                .db()
+                .execute("SELECT forget_old_attempts()", &[])
+                .await;
+        }
+        tokio::select! {
+            () = sleep(TIDY) => {}
+            () = database.live.stopped() => return,
+        }
     }
 }

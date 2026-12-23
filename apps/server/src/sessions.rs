@@ -6,7 +6,7 @@ use crate::{
     accounts::{digest, secret},
     hashing::STRANGERS,
     instance::{Database, Instance},
-    limits::{self, PASSWORDS_FOR_A_NAME},
+    limits::{self, PASSWORDS_FOR_A_NAME, PASSWORDS_FOR_AN_ACCOUNT},
 };
 use Failure::{InvalidCredentials, Unavailable};
 
@@ -14,6 +14,7 @@ use Failure::{InvalidCredentials, Unavailable};
 #[serde(deny_unknown_fields)]
 pub(crate) struct SignIn {
     pub(crate) instance_id: String,
+    /// The username or the email address of the account.
     pub(crate) username: String,
     pub(crate) password: String,
 }
@@ -37,8 +38,10 @@ pub(crate) enum Failure {
     HistoryUnavailable,
     Restored,
     InvalidUsername,
+    InvalidEmail,
     InvalidPassword,
     UsernameTaken,
+    EmailTaken,
     InvitationUnknown,
     InvitationUsed,
     InvitationRevoked,
@@ -46,17 +49,8 @@ pub(crate) enum Failure {
     InvitationExpired,
     /// The workspace has as many open invitations as it can have.
     InvitationLimit,
-    InvalidEmail,
-    /// This instance cannot send mail now.
-    EmailOff,
-    /// The workspace asked for as many emails as it may in a day.
-    EmailLimit,
     /// Not the current password of the person who is signed in.
     WrongPassword,
-    /// Not the code that was sent.
-    InvalidCode,
-    /// There is no code to type any more. A new one has to be sent.
-    CodeExpired,
     /// No link of this instance to set a new password.
     ResetUnknown,
     ResetUsed,
@@ -84,7 +78,7 @@ pub(crate) async fn sign_in(
     current: Option<&str>,
     device: &str,
 ) -> Result<(Instance, String), Failure> {
-    if input.instance_id != instance.id || !crate::accounts::valid_username(&input.username) {
+    if input.instance_id != instance.id || !crate::accounts::possible_name(&input.username) {
         return Err(InvalidCredentials);
     }
     // Taken before the attempt is counted, so that only passwords that are checked count.
@@ -92,23 +86,32 @@ pub(crate) async fn sign_in(
     let account = instance
         .db()
         .query_opt(
-            "SELECT id::text, password_hash FROM accounts WHERE lower(username) = lower($1)",
+            "SELECT id::text, password_hash FROM accounts
+             WHERE lower(username) = lower($1) OR lower(email) = lower($1)",
             &[&input.username],
         )
         .await
         .map_err(|_| Unavailable)?;
-    let attempt = limits::reserve(
-        &instance,
-        PASSWORDS_FOR_A_NAME,
-        &input.username.to_ascii_lowercase(),
-    )
-    .await?;
+    let name = input.username.to_ascii_lowercase();
+    let mut attempt = limits::reserve(&instance, PASSWORDS_FOR_A_NAME, &name).await?;
+    // Both names of an account share a limit. Saying that it is used up would tell that they
+    // belong to one account, so the answer is then the one for a wrong password. An unknown
+    // name takes the same steps.
+    let whom = account.as_ref().map_or(&*name, |row| row.get(0));
+    let checks = match limits::reserve(&instance, PASSWORDS_FOR_AN_ACCOUNT, whom).await {
+        Ok(shared) => {
+            attempt.join(shared);
+            true
+        }
+        Err(Failure::RateLimited) => false,
+        Err(failure) => return Err(failure),
+    };
     // Others can use the connection while this one waits and works.
     drop(instance);
     if attempt.crowded {
         tokio::time::sleep(PACE).await;
     }
-    let hash = account.as_ref().map(|row| row.get(1));
+    let hash = account.as_ref().filter(|_| checks).map(|row| row.get(1));
     let checked = place.matches(hash, input.password).await;
     drop(place);
     let instance = attempt

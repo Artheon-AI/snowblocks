@@ -19,6 +19,7 @@ import {
   checkInvitations,
   checkLivePeople,
 } from "./invitations.mts";
+import { checkAddresses } from "./addresses.mts";
 import { browserArrange } from "./arrange.mts";
 import { browserConverge } from "./converge.mts";
 import { checkPace } from "./pace.mts";
@@ -27,19 +28,6 @@ import { checkLayout } from "./layout.mts";
 import { browserLive, checkLive } from "./live.mts";
 import { browserPending } from "./pending.mts";
 import { browserReconnect, browserRestarts, browserRestore, checkHistories } from "./recovery.mts";
-import {
-  browserMail,
-  browserMailTrouble,
-  checkMail,
-  checkMailCrashes,
-  checkMailDeletion,
-  checkMailHandovers,
-  checkMailRaces,
-  checkMailRefusals,
-  checkMailRestore,
-  checkMailSetup,
-  checkMailStalls,
-} from "./mail.mts";
 import {
   browserDeparture,
   browserTransfer,
@@ -53,24 +41,17 @@ import {
   browserPasswords,
   browserReset,
 } from "./passwords-browser.mts";
-import { checkAttempts, checkFlood, checkResetRequests } from "./password-limits.mts";
-import {
-  checkInterruptedPasswords,
-  checkPasswordEmails,
-  checkPasswordMailTrouble,
-  checkPasswords,
-  upgradePasswords,
-} from "./passwords.mts";
+import { checkAttempts, checkFlood, checkTidying } from "./password-limits.mts";
+import { checkInterruptedPasswords, checkPasswords, upgradePasswords } from "./passwords.mts";
 import { checkRename } from "./rename.mts";
 import {
   browserKilled,
   browserKilledAndRestored,
-  browserOpening,
   browserReopen,
   browserReopenRestored,
   browserStores,
 } from "./reopen.mts";
-import { browserFirstEmail, browserFounder, browserTeammate } from "./start.mts";
+import { browserFounder, browserTeammate } from "./start.mts";
 import { desktopStation, phoneStation } from "./station.mts";
 import { browserTeam, checkTeam, upgradeTeam } from "./team.mts";
 import {
@@ -137,6 +118,16 @@ async function migrateAccount(database: Postgres) {
   await failed.stop();
   database.start();
   database.sql("DROP TRIGGER pause_after_ddl ON schema_migrations");
+  // Nobody but the person knows their address, so this version leaves such a database alone.
+  database.sql("UPDATE accounts SET email = NULL");
+  const refused = await launch(database);
+  assert.deepEqual(await (await fetch(refused.url + "/api/readiness")).json(), {
+    status: "needs_attention",
+  });
+  assert.match(refused.logs(), /no email address.*Reset the database.*just reset-db/);
+  assert.equal(database.sql("SELECT max(version) FROM schema_migrations"), "3");
+  await refused.stop();
+  database.sql("UPDATE accounts SET email = 'summit@example.test'");
   const recovered = await launch(database);
   const endpoint = recovered.url + "/api/readiness";
   const instance_id = "4a55d667-2648-4295-a0c9-c87edd1b7680";
@@ -233,7 +224,12 @@ async function claimThroughApi(database: Postgres, other: string) {
     assert(!response.headers.has("set-cookie"));
     assert.deepEqual(await response.json(), { error: "invalid_code" });
   }
-  for (const changes of [{ username: " " }, { password: "short" }, { email: "broken@" }]) {
+  for (const changes of [
+    { username: " " },
+    { password: "short" },
+    { email: "" },
+    { email: "broken@" },
+  ]) {
     const response = await submit(changes);
     assert.equal(response.status, 422);
     assert.deepEqual(await response.json(), { error: "invalid_" + Object.keys(changes)[0] });
@@ -451,7 +447,9 @@ async function checkBrowserApproval(database: Postgres, browser: Browser) {
     const page = await context.newPage();
     page.setDefaultTimeout(5000);
     await page.goto(link());
-    await signInForApproval(page, login);
+    // Either name connects the app.
+    const username = width === 320 ? "Aspen@example.test" : login.username;
+    await signInForApproval(page, { ...login, username });
     await page.getByText("2A8A BFA8", { exact: true }).waitFor();
     await checkPhone(page);
     const allow = page.getByRole("button", { name: "Allow" });
@@ -539,7 +537,7 @@ async function checkGuards(database: Postgres) {
     401,
   );
   database.sql(
-    "INSERT INTO accounts(username,password_hash) SELECT 'cedar',password_hash FROM accounts WHERE instance_admin",
+    "INSERT INTO accounts(username,email,password_hash) SELECT 'cedar','cedar@example.test',password_hash FROM accounts WHERE instance_admin",
   );
   assert.notEqual(recover(database.socket, "cedar", "a different synthetic password"), 0);
   const member = { ...credentials, username: "cedar" };
@@ -1092,6 +1090,8 @@ async function claimThroughBrowser(database: Postgres, chromiumBrowser: Browser)
       await page.keyboard.press("Tab");
       await page.keyboard.type(username);
       await page.keyboard.press("Tab");
+      await page.keyboard.type("not-an-address");
+      await page.keyboard.press("Tab");
       await page.keyboard.type(password);
       await page.keyboard.press("Enter");
       await page.getByText(/invalid or expired/i).waitFor();
@@ -1099,9 +1099,12 @@ async function claimThroughBrowser(database: Postgres, chromiumBrowser: Browser)
       await setup.tap();
       await setup.fill(code);
       const email = page.getByLabel("Email");
-      await email.fill("not-an-address");
       await page.keyboard.press("Enter");
-      await page.getByText(/valid email address/i).waitFor();
+      await page.getByText("Enter a whole address").waitFor();
+      assert.equal(await page.getByLabel("Password").inputValue(), password);
+      await email.fill("");
+      await page.keyboard.press("Enter");
+      await page.getByText("Enter a whole address").waitFor();
       assert(await email.evaluate((el) => document.activeElement === el));
       await email.fill(username + "@example.test");
       const submit = page.getByRole("button", { name: "Create administrator" });
@@ -1198,7 +1201,7 @@ async function signIn(
   if (checkKeyboard) {
     await pass.fill("incorrect");
     await page.keyboard.press("Enter");
-    await page.getByText("Check your username and password.").waitFor();
+    await page.getByText("Check your username or email and your password.").waitFor();
     assert(await pass.evaluate((el) => document.activeElement === el));
   }
   await pass.fill(password);
@@ -1227,7 +1230,7 @@ async function browserSessions(database: Postgres, browser: Browser) {
   );
   // Start without any live sessions. The second account has no administrator rights.
   database.sql(
-    "DELETE FROM sessions; INSERT INTO accounts(username,password_hash) SELECT 'lake',password_hash FROM accounts WHERE instance_admin",
+    "DELETE FROM sessions; INSERT INTO accounts(username,email,password_hash) SELECT 'lake','lake@example.test',password_hash FROM accounts WHERE instance_admin",
   );
   const origin = await webOrigin("127.0.0.1", running.url);
   const profiles = await Promise.all(
@@ -1644,6 +1647,7 @@ async function checkBrowserCookies(database: Postgres, browser: Browser) {
   async function submitClaim() {
     await page.getByLabel("Setup code").fill(code);
     await page.getByLabel("Username").fill(credentials.username);
+    await page.getByLabel("Email address").fill("spruce@example.test");
     await page.getByLabel("Password").fill(credentials.password);
     await page.getByRole("button", { name: "Create administrator" }).tap();
   }
@@ -1827,6 +1831,41 @@ async function recovery(a: Postgres, b: Postgres, browser?: Browser) {
   }
 }
 
+/** The database that is frozen right now. An interrupt has to wake it, or it cannot be stopped. */
+let frozen: number | undefined;
+
+/** A server that is still waiting for its database stops when it is told to. */
+async function stopsWhileStarting(database: Postgres) {
+  const [pid] = readFileSync(path.join(database.socket, "data/postmaster.pid"), "utf8").split("\n");
+  const port = await freePort();
+  // It lets everyone connect and answers nobody.
+  frozen = Number(pid);
+  process.kill(frozen, "SIGSTOP");
+  const child = spawn(binary, [], {
+    env: {
+      ...{ PATH: process.env.PATH, SNOWBLOCKS_DATABASE_SOCKET: database.socket },
+      ...{ SNOWBLOCKS_HOST: "127.0.0.1", SNOWBLOCKS_PORT: String(port) },
+    },
+    stdio: "ignore",
+  });
+  servers.add(child);
+  try {
+    let status = "";
+    for (let i = 0; status !== "starting" && i < 100; i++) {
+      await delay(50);
+      const answer = await fetch(`http://127.0.0.1:${port}/api/readiness`).catch(() => undefined);
+      status = answer ? ((await answer.json()) as { status: string }).status : "";
+    }
+    assert.equal(status, "starting");
+    const started = performance.now();
+    await stop(child);
+    assert(performance.now() - started < 3000, "It waited for the database before it stopped");
+  } finally {
+    process.kill(Number(pid), "SIGCONT");
+    frozen = undefined;
+  }
+}
+
 /** Starts the browser this run is about the first time a journey asks for it. */
 type Open = () => Promise<Browser>;
 type Journey = (a: Postgres, b: Postgres, open: Open) => Promise<void>;
@@ -1845,7 +1884,6 @@ const browserJourneys: Record<string, Journey> = {
   },
   "reopen-browser": async (a, _, open) => browserReopen(a, await open()),
   "stores-browser": async (a, _, open) => browserStores(a, await open()),
-  "opening-browser": async (a, _, open) => browserOpening(a, await open()),
   "workspaces-320": async (a, _, open) => browserWorkspaces(a, await open(), 320),
   "restarts-browser": async (a, _, open) => browserRestarts(a, await open()),
   "arrange-browser": async (a, _, open) => browserArrange(a, await open()),
@@ -1859,11 +1897,8 @@ const browserJourneys: Record<string, Journey> = {
   "reset-browser": async (a, _, open) => browserReset(a, await open()),
   "held-up-browser": async (a, _, open) => browserHeldUp(a, await open()),
   "helper-browser": async (a, _, open) => browserHelper(a, await open()),
-  "mail-browser": async (a, _, open) => browserMail(a, await open()),
-  "mail-trouble-browser": async (a, _, open) => browserMailTrouble(a, await open()),
   "founder-browser": async (a, _, open) => browserFounder(a, await open()),
   "teammate-browser": async (a, _, open) => browserTeammate(a, await open()),
-  "first-email-browser": async (a, _, open) => browserFirstEmail(a, await open()),
   "reopen-killed": (a) => browserKilled(a),
   "reopen-combined": (a) => browserKilledAndRestored(a),
   "block-recovery-browser": async (a, _, open) => browserBlockRecovery(a, await open()),
@@ -1902,8 +1937,6 @@ webkitJourneys["converge-browser"] = async (a, b, open) => {
   await browserConverge([a, b], await open(), false);
 };
 const journeys: Record<string, Journey> = {
-  // Waits for as long as the server does.
-  "mail-stalls": (a, b) => checkMailStalls(a, b),
   ...(mode === "browser" ? browserJourneys : {}),
   ...(mode === "webkit" ? webkitJourneys : {}),
   "sign-in": async (a, b) => {
@@ -1918,6 +1951,7 @@ const journeys: Record<string, Journey> = {
     await other.stop();
   },
   recovery: async (a, b, open) => recovery(a, b, mode === "browser" ? await open() : undefined),
+  "stops-while-starting": (a) => stopsWhileStarting(a),
   memberships: async (a, b) => {
     b.start();
     await migrateAccount(a);
@@ -1941,25 +1975,13 @@ const journeys: Record<string, Journey> = {
   ownership: (a) => checkOwnership(a),
   "ownership-interrupted": (a) => checkInterruptedOwnership(a),
   "live-endings": (a) => checkLiveEndings(a),
+  addresses: (a) => checkAddresses(a),
   passwords: (a) => checkPasswords(a),
   "passwords-interrupted": (a) => checkInterruptedPasswords(a),
   "password-flood": (a) => checkFlood(a),
   "password-attempts": (a) => checkAttempts(a),
-  "password-requests": (a) => checkResetRequests(a),
-  "password-emails": (a) => checkPasswordEmails(a),
-  "password-mail-trouble": (a) => checkPasswordMailTrouble(a),
+  "password-tidying": (a) => checkTidying(a),
   "passwords-upgrade": (a, b) => upgradePasswords(a, b),
-  mail: (a) => checkMail(a),
-  "mail-refusals": (a) => checkMailRefusals(a),
-  "mail-crashes": (a) => checkMailCrashes(a),
-  "mail-handovers": (a) => checkMailHandovers(a),
-  "mail-deletion": (a) => checkMailDeletion(a),
-  "mail-races": (a) => checkMailRaces(a),
-  "mail-setup": async (a) => {
-    await checkMailSetup(a);
-    a.reset();
-    await checkMailRestore(a);
-  },
   blocks: (a) => checkBlocks(a),
   "block-edits": (a) => checkBlockEdits(a),
   live: (a) => checkLive(a),
@@ -1987,6 +2009,7 @@ async function runJourney(name: string) {
   // without a listener the second one would end the cleanup halfway.
   for (const signal of signals)
     process.on(signal, () => {
+      if (frozen !== undefined) process.kill(frozen, "SIGCONT");
       for (const child of servers) child.kill();
       cleanupDatabases();
       process.exit(1);
@@ -2054,8 +2077,7 @@ async function runAll() {
     }
   }
   // macOS allows 32 PostgreSQL servers at once by default. A journey uses one or two.
-  // The first one, which mostly waits, has a lane of its own.
-  const lanes = small ? 2 : 1 + Math.min(6, Math.floor(availableParallelism() / 2.5));
+  const lanes = small ? 2 : Math.min(6, Math.floor(availableParallelism() / 2.5));
   await Promise.all(Array.from({ length: lanes }, next));
   waiting.push(...last);
   await next();
@@ -2066,6 +2088,6 @@ if (only) await runJourney(only);
 else {
   await runAll();
   console.log(
-    `Instance checks passed (${{ api: "API", browser: "API and Chromium, with finding blocks again", webkit: "API and WebKit" }[mode]}). Isolation, migration recovery, private setup, concurrent claims, sign-in, isolated revocation, administrator recovery, expiry, attempt limits, workspace retries, membership isolation, team roles and removal, transferred ownership, departures and deletions, one-use invitations, their emails through refusals, crashes and races, retry-safe blocks in commit order, conflicting edits and removals, live changes, pending edits, restored histories, reopening from what a device kept, and cleanup verified.`,
+    `Instance checks passed (${{ api: "API", browser: "API and Chromium, with finding blocks again", webkit: "API and WebKit" }[mode]}). Isolation, migration recovery, private setup, concurrent claims, sign-in, isolated revocation, administrator recovery, expiry, attempt limits, workspace retries, membership isolation, team roles and removal, transferred ownership, departures and deletions, one-use invitations, links for a new password, retry-safe blocks in commit order, conflicting edits and removals, live changes, pending edits, restored histories, reopening from what a device kept, and cleanup verified.`,
   );
 }

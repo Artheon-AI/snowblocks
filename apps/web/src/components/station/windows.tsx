@@ -349,7 +349,7 @@ export function SearchWindow({
       command(
         scope === "You" ? "Personal settings" : scope + " settings",
         scope === "You"
-          ? "Theme, password, email and active sessions"
+          ? "Theme, password and active sessions"
           : scope === "Workspace"
             ? "Workspace name and your role"
             : switcher.canCreate

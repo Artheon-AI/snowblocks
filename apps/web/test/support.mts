@@ -62,17 +62,7 @@ export function issueCode(database: Postgres, name: string) {
 
 /** How an instance is set up. What a check leaves out is off, whatever this checkout has. */
 export type Hosting = Partial<Record<(typeof hostingKeys)[number], string>>;
-const hostingKeys = [
-  "SNOWBLOCKS_PUBLIC_ORIGIN",
-  "SNOWBLOCKS_WEB_DIR",
-  "SNOWBLOCKS_SMTP_HOST",
-  "SNOWBLOCKS_SMTP_PORT",
-  "SNOWBLOCKS_SMTP_TLS",
-  "SNOWBLOCKS_SMTP_USERNAME",
-  "SNOWBLOCKS_SMTP_PASSWORD_FILE",
-  "SNOWBLOCKS_SMTP_FROM",
-  "SNOWBLOCKS_SMTP_CA_FILE",
-] as const;
+const hostingKeys = ["SNOWBLOCKS_PUBLIC_ORIGIN", "SNOWBLOCKS_WEB_DIR"] as const;
 
 export const servers = new Set<ReturnType<typeof spawn>>();
 export async function launch(
@@ -87,7 +77,7 @@ export async function launch(
   const child = spawn(binary, [], {
     env: {
       ...process.env,
-      // Ignore how this checkout is hosted. No check may use its mail server.
+      // Ignore how this checkout is hosted.
       ...Object.fromEntries(hostingKeys.map((key) => [key, undefined])),
       ...hosting,
       SNOWBLOCKS_HOST: "127.0.0.1",
@@ -134,11 +124,16 @@ export async function stop(child: ReturnType<typeof spawn>) {
   servers.delete(child);
 }
 
-export function claim(url: string, body: unknown, origin = url) {
+/** With an address made from the username, unless the body has one. */
+export function claim(
+  url: string,
+  body: { username?: string; [field: string]: unknown },
+  origin = url,
+) {
   return fetch(url + "/api/claim", {
     method: "POST",
     headers: { "content-type": "application/json", origin },
-    body: JSON.stringify(body),
+    body: JSON.stringify({ email: addressOf(body.username ?? "nobody"), ...body }),
   });
 }
 
@@ -177,6 +172,9 @@ export function native(url: string, operation: string, body: unknown, token = ""
 }
 
 export const workspacePassword = "synthetic workspace passphrase";
+
+/** The address of everyone in the fixtures, and of whoever a test signs up. */
+export const addressOf = (username: string) => `${username}@example.test`;
 
 export async function currentActor(url: string, cookie: string) {
   const { instance_id, account_id } = (await (

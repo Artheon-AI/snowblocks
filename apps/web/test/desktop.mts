@@ -632,7 +632,7 @@ async function checkJoining(
   await assert.rejects(
     host().request(connection!.id, "/api/invitations/join", {
       ...{ instance_id: first.instance_id, secret, form: secret },
-      ...{ username: "erin", password: workspacePassword },
+      ...{ username: "erin", email: "erin@example.test", password: workspacePassword },
     }),
     /block/,
   );

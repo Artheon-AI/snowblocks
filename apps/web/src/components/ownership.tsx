@@ -281,7 +281,6 @@ function Transfer({
   const invitations = useInvitations(props).data?.invitations.filter(
     ({ state, role, invited_by }) => state === "pending" && role === "admin" && invited_by === me,
   );
-  const waiting = invitations?.some(({ email }) => email?.state === "queued");
 
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -388,7 +387,6 @@ function Transfer({
             : `Your ${String(invitations.length)} open invitations for Admins stop`}{" "}
           working until the new Owner replaces {invitations.length === 1 ? "it" : "them"}, because
           only the Owner can invite Admins.
-          {waiting && " An email that still waits to be sent isn’t sent until then."}
         </p>
       )}
       {problem === "changed" && target && (
@@ -473,7 +471,7 @@ function Depart({
             points={[
               "All blocks, and everyone’s own rail",
               `Everyone’s access${members ? ` (${String(members)} ${members > 1 ? "members" : "member"})` : ""}`,
-              "Open invitations, and their emails that wait to be sent",
+              "Open invitations",
             ]}
           />
           <Points
@@ -483,9 +481,6 @@ function Depart({
               "The apps that blocks open, and what is in them",
             ]}
           />
-          <p className="text-pretty text-text-2">
-            An email the mail server already has can still arrive. Its link won’t work.
-          </p>
           <label className="mt-1 flex flex-col gap-1.5 font-medium">
             <span className="wrap-anywhere">Type “{name}” to confirm</span>
             <Input

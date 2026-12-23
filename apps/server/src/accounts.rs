@@ -71,8 +71,9 @@ pub(crate) struct Claim {
     instance_id: String,
     code: String,
     username: String,
+    /// Together with the username one of two names for the account. Nobody confirms it.
+    email: String,
     password: String,
-    email: Option<String>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -167,24 +168,34 @@ pub(super) fn valid_username(username: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-' | b'.'))
 }
 
+/// The one check of an email address. It allows only ASCII, so that PostgreSQL compares the
+/// letter case in the same way whatever its locale. Browsers write other domains that way too.
+pub(super) fn valid_email(email: &str) -> bool {
+    let options = Options::default()
+        .with_required_tld()
+        .without_domain_literal()
+        .without_display_text();
+    email.len() <= 254
+        && email.bytes().all(|c| c.is_ascii_graphic())
+        && EmailAddress::parse_with_options(email, options).is_ok()
+}
+
+/// Whether an account could have this name. A username has no `@` and every address has one,
+/// so the two never stand for different accounts.
+pub(super) fn possible_name(name: &str) -> bool {
+    valid_username(name) || (name.len() <= 254 && name.contains('@'))
+}
+
 impl Claim {
     fn validate(&self) -> Result<(), ClaimError> {
         if !valid_username(&self.username) {
             return Err(ClaimError::InvalidUsername);
         }
+        if !valid_email(&self.email) {
+            return Err(ClaimError::InvalidEmail);
+        }
         if !valid_password(&self.password, &self.username) {
             return Err(ClaimError::InvalidPassword);
-        }
-        if let Some(email) = &self.email
-            && (email.len() > 254
-                || email.chars().any(char::is_control)
-                || EmailAddress::parse_with_options(
-                    email,
-                    Options::default().without_display_text(),
-                )
-                .is_err())
-        {
-            return Err(ClaimError::InvalidEmail);
         }
         Ok(())
     }
@@ -193,7 +204,7 @@ impl Claim {
 pub(crate) async fn claim(
     database: &Database,
     instance: Instance,
-    mut input: Claim,
+    input: Claim,
     device: &str,
 ) -> Result<(Instance, String), ClaimError> {
     use ClaimError::{Claimed, InvalidCode, Unavailable};
@@ -217,7 +228,6 @@ pub(crate) async fn claim(
     if row.get::<_, Option<bool>>(1) != Some(true) {
         return Err(InvalidCode);
     }
-    input.email = input.email.filter(|v| !v.is_empty());
     input.validate()?;
     let place = KNOWN.enter()?;
     // Someone else can use the connection while this one works on the password.
@@ -318,13 +328,8 @@ pub async fn recover_admin(config: &ServerConfig, username: &str, password: Stri
         .await
         .ok()
         .context("Password hashing failed")?;
-    // The server that is running sends the email, if there is one to send.
-    let can_send = matches!(config.mail, crate::mail::MailSetting::On(_));
     let recovered: bool = db
-        .query_one(
-            "SELECT recover_administrator($1,$2,$3)",
-            &[&username, &hash, &can_send],
-        )
+        .query_one("SELECT recover_administrator($1,$2)", &[&username, &hash])
         .await
         .ok()
         .context("Could not reset this administrator")?
@@ -335,7 +340,34 @@ pub async fn recover_admin(config: &ServerConfig, username: &str, password: Stri
 
 #[cfg(test)]
 mod tests {
-    use super::valid_password;
+    use super::{valid_email, valid_password};
+
+    #[test]
+    fn an_email_address_is_whole_and_nothing_else() {
+        for good in [
+            "erin@example.com",
+            "Erin.Petersen+north@mail.example.co.uk",
+            "o'brien@xn--mller-kva.example",
+        ] {
+            assert!(valid_email(good), "{good}");
+        }
+        for bad in [
+            "",
+            "erin",
+            "erin@",
+            "@example.com",
+            "erin@example",
+            "erin@[127.0.0.1]",
+            "erin petersen@example.com",
+            " erin@example.com",
+            "Erin <erin@example.com>",
+            "erin@example.com\n",
+            "müller@example.com",
+            &format!("{}@example.com", "x".repeat(250)),
+        ] {
+            assert!(!valid_email(bad), "{bad}");
+        }
+    }
 
     #[test]
     fn a_password_is_long_and_not_obvious() {

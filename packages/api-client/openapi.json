@@ -841,7 +841,7 @@
             }
           },
           "409": {
-            "description": "The username is taken, or this browser is already signed in.",
+            "description": "The username or the email address is taken, or this browser is already signed in.",
             "content": {
               "application/json": {
                 "schema": {
@@ -861,7 +861,7 @@
             }
           },
           "422": {
-            "description": "Check the username and the password.",
+            "description": "Check the username, the email address and the password.",
             "content": {
               "application/json": {
                 "schema": {

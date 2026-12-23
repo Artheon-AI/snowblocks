@@ -501,9 +501,9 @@ async fn accept_invitation(
         (status = 400, body = Failure),
         (status = 403, description = "Not available to a native client.", body = Failure),
         (status = 404, description = "No such invitation on this instance.", body = Failure),
-        (status = 409, description = "The username is taken, or this browser is already signed in.", body = Failure),
+        (status = 409, description = "The username or the email address is taken, or this browser is already signed in.", body = Failure),
         (status = 410, description = "The invitation was used, revoked, replaced or has expired.", body = Failure),
-        (status = 422, description = "Check the username and the password.", body = Failure),
+        (status = 422, description = "Check the username, the email address and the password.", body = Failure),
         (status = 429, body = Failure),
         (status = 503, body = Failure)
     )

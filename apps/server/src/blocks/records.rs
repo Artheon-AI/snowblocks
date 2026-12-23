@@ -10,7 +10,7 @@ use crate::platform::{Failure, valid_operation};
 
 /// The most points that one request names, each of which is looked up. Our client relies
 /// on one, and on more only while answers overlap, one for each change that somebody makes
-/// at the same moment. It keeps to this number too, see `relied` in its `pending.ts`.
+/// at the same moment. It keeps to this number too, see `relied` in its `edits.ts`.
 const MOST_POINTS: usize = 50;
 
 /// A change that was committed, and with it everything before it. Another history can

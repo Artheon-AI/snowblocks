@@ -2092,7 +2092,7 @@ export interface operations {
                     "application/json": components["schemas"]["Failure"];
                 };
             };
-            /** @description The username is taken, or this browser is already signed in. */
+            /** @description The username or the email address is taken, or this browser is already signed in. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2110,7 +2110,7 @@ export interface operations {
                     "application/json": components["schemas"]["Failure"];
                 };
             };
-            /** @description Check the username and the password. */
+            /** @description Check the username, the email address and the password. */
             422: {
                 headers: {
                     [name: string]: unknown;

@@ -18,6 +18,7 @@ import { day, time } from "@/lib/dates";
 import { host, useDesktop } from "@/lib/desktop";
 import { useHandOn } from "@/lib/focus";
 import { drawSecret } from "@/lib/invitation";
+import { knownRefusal } from "@/lib/refusal";
 import { useOpenForm } from "@/lib/unsaved";
 import { useWhileShown } from "@/lib/while-shown";
 
@@ -39,8 +40,7 @@ export async function ask(request: () => Promise<Answer>, signedOut: () => void)
   }
   if (answer.response.ok) return undefined;
   if (answer.response.status === 401) signedOut();
-  // Only the instance gives a reason. Something in front of it may have answered.
-  return answer.response.status < 500 ? (answer.error?.error ?? "unknown") : "unknown";
+  return knownRefusal(answer) ?? "unknown";
 }
 
 const happened: Record<

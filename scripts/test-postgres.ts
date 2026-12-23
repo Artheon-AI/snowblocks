@@ -22,6 +22,7 @@ const data = path.join(temp, ".data/postgres");
 const pid = path.join(data, "postmaster.pid");
 const env = { ...process.env };
 delete env.SNOWBLOCKS_DATABASE_SOCKET;
+delete env.SNOWBLOCKS_PUBLIC_ORIGIN;
 try {
   const versions = path.join(temp, "versions");
   const server = path.join(versions, "16/bin");
@@ -98,6 +99,27 @@ try {
     first.stop();
     first.start();
     assert.equal(first.sql("SELECT 1"), "1");
+
+    first.sql("CREATE TABLE kept ()");
+    const reset = (answer: string, extra = {}) =>
+      spawnSync("just", ["reset-db"], {
+        env: { ...env, ...extra },
+        encoding: "utf8",
+        input: answer,
+      });
+    assert.match(reset("y\n").stderr, /Stop just dev first/);
+    assert.equal(first.sql("SELECT count(*) FROM kept"), "0");
+    first.stop();
+    for (const name of ["SNOWBLOCKS_DATABASE_SOCKET", "SNOWBLOCKS_PUBLIC_ORIGIN"])
+      assert.match(reset("y\n", { [name]: "set" }).stderr, new RegExp(`${name} is set`));
+    assert.notEqual(reset("n\n").status, 0);
+    assert(existsSync(data), "A refused reset deleted the database");
+    // A crash leaves this file behind, here with the ID of a process that has ended.
+    writeFileSync(pid, `${String(spawnSync("true").pid)}\n`);
+    assert.equal(reset("y\n").status, 0);
+    assert(!existsSync(data));
+    first.start();
+    assert.equal(first.sql("SELECT to_regclass('kept') IS NULL"), "t");
   } finally {
     second.close();
     first.close();

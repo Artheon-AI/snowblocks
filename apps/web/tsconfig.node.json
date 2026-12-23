@@ -1,7 +1,7 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "lib": ["ES2023", "DOM"],
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
     "allowImportingTsExtensions": true,
     "types": ["node"]
   },
@@ -11,6 +11,7 @@
     "vitest.browser.config.ts",
     "test/instance.mts",
     "test/desktop.mts",
-    "test/remote.mts"
+    "test/remote.mts",
+    "test/runner.mts"
   ]
 }

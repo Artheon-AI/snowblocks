@@ -4,11 +4,13 @@ import {
   constants,
   cpSync,
   existsSync,
+  lstatSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
+  writeFileSync,
 } from "node:fs";
 import path from "node:path";
 
@@ -63,6 +65,104 @@ const env = Object.fromEntries(
   Object.entries(process.env).filter(([key]) => !key.startsWith("PG")),
 );
 
+/** Names the process a disposable cluster belongs to. A folder without it is never removed. */
+const ownerFile = "disposable-owner";
+type Owner = { pid: number; started: string };
+
+function processes() {
+  const listed = execFileSync("ps", ["-Awwo", "pid=,lstart=,command="], {
+    encoding: "utf8",
+    env: { ...process.env, LC_ALL: "C", TZ: "UTC" },
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  return listed.split("\n").flatMap((line) => {
+    // The start time has five words, as in Mon Dec 21 19:55:03 2026.
+    const [, pid, started, command] = /^\s*(\d+)\s+((?:\S+\s+){4}\d{4})\s+(.*)$/.exec(line) ?? [];
+    return pid && started && command !== undefined ? [{ pid: Number(pid), started, command }] : [];
+  });
+}
+
+function readOwner(folder: string): Owner | undefined {
+  try {
+    const { pid, started } = JSON.parse(
+      readFileSync(path.join(folder, ownerFile), "utf8"),
+    ) as Partial<Owner>;
+    return Number.isInteger(pid) && Date.parse(started ?? "")
+      ? { pid: pid!, started: started! }
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function recordedFolders() {
+  return readdirSync("/tmp")
+    .filter((name) => /^snowblocks-\w{6}$/.test(name))
+    .flatMap((name) => {
+      const folder = path.join("/tmp", name);
+      const owner = readOwner(folder);
+      const mine = lstatSync(folder, { throwIfNoEntry: false })?.uid === process.getuid?.();
+      return owner && mine ? [{ folder, owner }] : [];
+    });
+}
+
+/**
+ * Remove a cluster whose run ended without cleaning up, as after kill -9.
+ * Several runs may do this at once, so what another one already removed is fine.
+ */
+function remove(folder: string, server?: number) {
+  // Without the whole path, which tests read as a database of this run.
+  const name = path.basename(folder);
+  try {
+    // PostgreSQL ends all its processes at once and frees its shared memory.
+    if (server && isRunning(server)) process.kill(server, "SIGQUIT");
+    for (let i = 0; server && isRunning(server); i++) {
+      if (i === 100) throw new Error("PostgreSQL did not stop.");
+      sleep(50);
+    }
+    // The record goes last, so that a removal that is cut off can be finished.
+    for (const entry of readdirSync(folder))
+      if (entry !== ownerFile) rmSync(path.join(folder, entry), { recursive: true, force: true });
+    rmSync(folder, { recursive: true, force: true });
+    console.log(`Removed the database of an ended run (${name})`);
+  } catch (error) {
+    if (existsSync(folder))
+      console.warn(`Could not remove the database of an ended run (${name}):`, error);
+  }
+}
+
+function isRunning(pid: number) {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+}
+const sleep = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+let self: Owner | undefined;
+/** Record this process as the owner. The first call also cleans up after runs that ended. */
+function claim(folder: string) {
+  if (!self) {
+    // Read the records first. A run that starts in between is then missing here, not below.
+    const recorded = recordedFolders();
+    const running = processes();
+    const found = running.find(({ pid }) => pid === process.pid);
+    if (!found) throw new Error("ps does not list this process.");
+    self = { pid: found.pid, started: found.started };
+    for (const { folder: other, owner } of recorded) {
+      // Another process may have the same ID by now. Linux can be a second off.
+      const alive = running.some(
+        ({ pid, started }) =>
+          pid === owner.pid && Math.abs(Date.parse(started) - Date.parse(owner.started)) < 5000,
+      );
+      if (!alive)
+        remove(other, running.find(({ command }) => command.includes(` -D ${other}/data `))?.pid);
+    }
+  }
+  writeFileSync(path.join(folder, ownerFile), JSON.stringify(self));
+}
+
 export class Postgres {
   readonly #temporary: boolean;
   readonly #data: string;
@@ -73,6 +173,7 @@ export class Postgres {
     this.#temporary = temporary;
     this.#socket = mkdtempSync("/tmp/snowblocks-");
     this.#data = temporary ? path.join(this.#socket, "data") : path.resolve(".data/postgres");
+    if (temporary) claim(this.#socket);
   }
 
   static disposable() {

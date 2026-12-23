@@ -1,6 +1,6 @@
 # Snowblocks
 
-Snowblocks is a planned AI workspace for solo founders and small teams to run their business in one place. Combine built-in apps called blocks, connect tools you already use, or build your own.
+Snowblocks is a planned AI workspace for solo founders, small teams and go-to-market (GTM) engineers. Run your business and your GTM operations, or those of your clients, in one place. Combine built-in apps called blocks, connect and automate the tools you already use, or build your own.
 
 The goal is a free, open-source workspace you can run on your computer or self-host on a server.
 
@@ -47,6 +47,8 @@ For other Linux distributions, see [Tauri prerequisites](https://v2.tauri.app/st
 Install the server tools as a normal development prerequisite. On macOS use `brew install postgresql@17`. On Debian or Ubuntu use `sudo apt-get install postgresql`. The client library alone lacks `initdb` and `pg_ctl`. The launcher looks for a complete set of server tools in Homebrew PostgreSQL 17, `pg_config --bindir`, `PATH` and versioned directories under `/usr/lib/postgresql`. Existing clusters require the major version in `.data/postgres/PG_VERSION`. To select one version explicitly, run e.g. `SNOWBLOCKS_PG_BIN=/usr/lib/postgresql/16/bin just dev` with the installed version number. Run Snowblocks as a non-root user.
 
 `just dev` and `just server` start PostgreSQL for this checkout, create the `snowblocks` database on first use and stop PostgreSQL when Rust exits. No system service, password or database administration is needed. The cluster lives under `.data/postgres` and accepts connections only on a private Unix socket. Use one running server per checkout. Keep the same PostgreSQL major version for that data directory. After an unclean supervisor exit, check for a surviving cluster with `pg_ctl -D .data/postgres status` and stop it with `pg_ctl -D .data/postgres -m fast stop` before restarting.
+
+To start from scratch, stop `just dev` and run `just reset-db`. It asks once, then deletes every account and workspace in `.data/postgres`. It is only for development. It refuses while the database is running, and when `SNOWBLOCKS_DATABASE_SOCKET` or `SNOWBLOCKS_PUBLIC_ORIGIN` is set.
 
 For an independently managed local cluster, set `SNOWBLOCKS_DATABASE_SOCKET` to its absolute socket directory. The Rust binary uses that directory, port 5432, role and database `snowblocks`. Use a dedicated database per installation and grant the role schema creation and migration privileges. Running the binary directly without a socket leaves setup unavailable.
 
@@ -371,6 +373,7 @@ just lint              # fast edit-time Clippy (warnings visible) + fast Oxlint
 just fmt               # format Rust and frontend files
 just typecheck         # strict TypeScript across api-client, web, and scripts
 just test              # focused portable Rust (nextest + doctests), typecheck, and Vitest
+just test-all          # everything here, side by side, or only the suites you name
 just test-instance     # live API, PostgreSQL and migration recovery
 just test-instance-browser  # same journey in the browser, requires Chromium
 just test-rename       # one rename across clients and a restart, requires Chromium
@@ -449,7 +452,7 @@ Snowblocks uses a virtual Cargo workspace ([Cargo.toml](Cargo.toml), Rust 2024, 
 Snowblocks is licensed under the GNU Affero General Public License, version 3 only (`AGPL-3.0-only`). You can use, modify and redistribute Snowblocks under its terms; if you run a modified version for users over a network, you must make its corresponding source available under the same license. See [LICENSE](LICENSE) for the full text. Any separate third-party material remains under its own license and notices.
 
 ```text
-Snowblocks — AI workspace for solo founders and small teams
+Snowblocks — AI workspace for solo founders, small teams and GTM engineers
 Copyright (C) 2026 Artheon
 SPDX-License-Identifier: AGPL-3.0-only
 

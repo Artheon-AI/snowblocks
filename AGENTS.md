@@ -6,8 +6,10 @@ See [README.md](README.md) for the product idea. Keep internal planning in Notio
 
 - `just setup` — check prerequisites, install pinned dependencies and prepare safe local defaults.
 - `just dev` — start the standalone Rust server and browser client.
+- `just reset-db` — delete the development database of this checkout (asks first, needs `just dev` stopped).
 - `just desktop` — launch the Tauri desktop app against the server.
 - `just verify` — run the portable verification suite locally and in CI (requires no T3 credentials or provider subscriptions).
+- `just test-all` — run every local check side by side, or only the suites you name.
 - Run focused `cargo` and `bun` commands directly for fast feedback while editing.
 
 ## Delivery and review workflow
@@ -37,6 +39,20 @@ Before designing a native block, study real user journeys in one to three releva
 - Verify the affected behavior during development and report what you ran and what remains unverified.
 - When a correction repeats, prevent it through the design, types or an automated check. Show that the check catches the original mistake. Reserve written rules for judgment calls.
 - Before delegating, verify the repository, base commit, worktree state and required skills. Confirm integrated commits are preserved on the integration branch before removing a worktree.
+
+### Rules and what enforces them
+
+When a correction repeats, add its rule here with a check. Drop a rule once its mistake cannot happen.
+
+| Rule | Enforced by |
+| --- | --- |
+| Only a reason from the instance is a refusal. Any other failed change has an unknown outcome. | `knownRefusal()` and a lint rule in `scripts/lint-rules.ts` |
+| Test databases never outlive their run for long. The next run removes those of a killed one. | `scripts/postgres.ts`, `just test-runner` |
+| Suites share one build and stay below the PostgreSQL limit of macOS. | `just test-all` |
+| The desktop app allows exactly the operations it needs. | `apps/desktop/tests/sign_in.rs` |
+| Commits and pull requests carry no generated trailers. | `.claude/settings.json` for one agent program, otherwise review |
+| Tests fail for the right reason. | Review, with [CODING_STANDARDS.md](CODING_STANDARDS.md) |
+| A review finding is fixed when it matters, and listed otherwise. | Judgment, with the bar in [`snowblocks-review`](.agents/skills/snowblocks-review/SKILL.md) |
 
 ### UI checks
 

@@ -1,6 +1,7 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["typescript", "react", "oxc", "import"],
+  "jsPlugins": ["./scripts/lint-rules.ts"],
   "categories": {
     "correctness": "error"
   },
@@ -11,6 +12,12 @@
     "typescript/no-floating-promises": "error",
     "typescript/no-misused-promises": "error"
   },
+  "overrides": [
+    {
+      "files": ["apps/web/src/**"],
+      "rules": { "snowblocks/read-refusals-in-one-place": "error" }
+    }
+  ],
   "ignorePatterns": [
     "apps/web/dist/**",
     "apps/web/src/routeTree.gen.ts",

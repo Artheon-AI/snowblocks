@@ -7,7 +7,7 @@ import { createServer } from "node:net";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-import { chromium, webkit, type Browser, type Page } from "playwright";
+import { chromium, webkit, type Browser, type Page, type Route } from "playwright";
 import { preview, type PreviewServer } from "vite";
 
 import { certificate } from "../../../scripts/https-proxy.ts";
@@ -249,6 +249,55 @@ export async function launchWebKit(): Promise<Browser> {
   const open = browser.newContext.bind(browser);
   browser.newContext = (options) => open({ ...options, ignoreHTTPSErrors: true });
   return browser;
+}
+
+/**
+ * What can become of the next request a page sends to `address`, for tests of lost and late
+ * answers. Each case also proves itself: a check that runs before the page could have acted
+ * on a late answer passes without the protection it is there for.
+ */
+export function nextRequest(page: Page, address: string | RegExp) {
+  const once = (handle: (route: Route) => Promise<void>) =>
+    page.route(address, handle, { times: 1 });
+  return {
+    /** The request never reaches the instance. */
+    neverArrives: () => once((route) => route.abort()),
+    /** The instance acts on the request, and its answer is lost. */
+    losesReply: () =>
+      once(async (route) => {
+        const reply = await route.fetch();
+        assert(reply.ok(), `The instance refused it with ${String(reply.status())}`);
+        await route.abort();
+      }),
+    /** The instance acts on the request, and its answer waits for `release`. */
+    async holdsReply() {
+      const acted = Promise.withResolvers<void>();
+      const released = Promise.withResolvers<void>();
+      const handled = Promise.withResolvers<void>();
+      await once(async (route) => {
+        const reply = await route.fetch();
+        acted.resolve();
+        await released.promise;
+        // A page that gave up on the request meanwhile has nothing to handle.
+        await route.fulfill({ response: reply }).catch(() => {});
+        await (await route.request().response())?.finished();
+        handled.resolve();
+      });
+      return {
+        /** The instance has acted on it. */
+        done: acted.promise,
+        /** Let the answer through, and wait until the page has handled it and drawn the result. */
+        async release() {
+          released.resolve();
+          await handled.promise;
+          await page.evaluate(async () => {
+            for (let i = 0; i < 2; i++)
+              await new Promise((drawn) => requestAnimationFrame(() => setTimeout(drawn)));
+          });
+        },
+      };
+    },
+  };
 }
 
 /** Playwright pages never lose focus, so report the change browsers would. */

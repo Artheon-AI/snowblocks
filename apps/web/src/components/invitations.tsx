@@ -26,6 +26,7 @@ import { onlyThisComputer } from "@/lib/address";
 import { day, time } from "@/lib/dates";
 import { continueHere, useHandOn } from "@/lib/focus";
 import { drawSecret, linkTo } from "@/lib/invitation";
+import { knownRefusal } from "@/lib/refusal";
 import { roleNames, withArticle } from "@/lib/roles";
 import { useWhileShown } from "@/lib/while-shown";
 
@@ -157,8 +158,7 @@ export function Invitations({ client, actor, workspace, operates, signedOut, rec
     await list.refetch();
     setPending(undefined);
     if (answer?.response.ok) return { data: answer.data };
-    // Only the instance gives a reason. Something in front of it may have answered.
-    const known = answer && answer.response.status < 500 ? answer.error?.error : undefined;
+    const known = answer && knownRefusal(answer);
     setFailed({
       act,
       about,

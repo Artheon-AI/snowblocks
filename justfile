@@ -37,6 +37,22 @@ dev:
 server:
     exec bun run scripts/dev.ts --server-only
 
+# Delete the development database of this checkout, so that just dev starts from scratch.
+[confirm("Delete every account and workspace in the development database of this checkout? [y/N]")]
+reset-db:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for name in SNOWBLOCKS_DATABASE_SOCKET SNOWBLOCKS_PUBLIC_ORIGIN; do
+        [[ -z "${!name:-}" ]] || { echo "$name is set, so this may be a real instance. Nothing was deleted." >&2; exit 1; }
+    done
+    pid="$(sed -n '1p' .data/postgres/postmaster.pid 2>/dev/null || true)"
+    if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
+        echo "The database is running. Stop just dev first. Nothing was deleted." >&2
+        exit 1
+    fi
+    rm -rf .data/postgres
+    echo "Development database deleted. Start just dev, then run just setup-code to create the first administrator."
+
 # Launch the thin Tauri desktop host against the running standalone Rust server.
 desktop:
     exec ./scripts/desktop.sh
@@ -122,6 +138,10 @@ test-rust:
 test-web:
     bun run test
 
+# Run every local check, or only the named suites: builds once, then side by side.
+test-all *suites:
+    exec bun run scripts/test-all.ts {{suites}}
+
 # Check server discovery, operator commands and interrupted local startup.
 test-launcher:
     bun scripts/test-postgres.ts
@@ -168,9 +188,12 @@ test-remote-webkit: build-rust web-build
 remote-trial *args: build-rust web-build
     node apps/web/test/remote.mts --trial {{args}}
 
-# Prove desktop sign-in with the real system keychain and Chromium approval (macOS, needs the desktop SDK).
-test-desktop: build-rust web-build
+# Build the native host that the desktop checks drive (needs the desktop SDK).
+build-desktop-host:
     cargo build --locked --package snowblocks-desktop --example host
+
+# Prove desktop sign-in with the real system keychain and Chromium approval (macOS, needs the desktop SDK).
+test-desktop: build-rust web-build build-desktop-host
     node apps/web/test/runner.mts --desktop
     node apps/web/test/desktop.mts
 

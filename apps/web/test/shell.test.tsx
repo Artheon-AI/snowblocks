@@ -251,7 +251,7 @@ it("logs out at the end of the account menu, and says so when nobody answers", a
   expect(asked.filter((path) => path === "/api/sessions/revoke")).toHaveLength(2);
 });
 
-it("does not log out twice, and comes back to say it failed when the menu was closed", async () => {
+it("does not log out twice, and says it failed on the page when the menu was closed", async () => {
   let fail = () => {};
   revoke = () =>
     new Promise((_, reject) => {
@@ -265,8 +265,9 @@ it("does not log out twice, and comes back to say it failed when the menu was cl
   await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
   expect(asked.filter((path) => path === "/api/sessions/revoke")).toHaveLength(1);
   fail();
-  await screen.findByRole("menu");
-  expect(screen.getByRole("alert").textContent).toMatch(/Could not confirm/);
+  await screen.findByText(/Could not confirm that you are logged out/);
+  await user.click(await button("Dismiss"));
+  expect(screen.queryByText(/Could not confirm/)).toBeNull();
 });
 
 it("leaves moving a block to the rail", async () => {

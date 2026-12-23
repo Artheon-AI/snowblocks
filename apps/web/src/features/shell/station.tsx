@@ -43,6 +43,7 @@ import type { Edit } from "@/sync/work";
 import { AccountMenu } from "./account-menu";
 import { HelpPage } from "./help-page";
 import { HomePage } from "./home-page";
+import { LogOutNotice, useLogOut } from "./log-out";
 import { OwnerNotice } from "./owner-notice";
 import { PageList, ResizeHandle, ShowStart } from "./page-list";
 import { PhoneTabs } from "./phone-tabs";
@@ -167,6 +168,9 @@ export default function Station({
   }
   const manages = managesTeam(current.role);
   const people: TeamProps = { client, actor, workspace: current, signedOut, recheck };
+  const logOut = useLogOut(client, actor, loggedOut);
+  /** Whether the account menu is open. */
+  const [inMenu, setInMenu] = useState(false);
   const offered = useOffer(nav, manages);
   if (visible && windowName === "invite" && !manages) setVisible(false);
   /** Whose settings are open. */
@@ -266,7 +270,8 @@ export default function Station({
     start: offered && <StartTile {...{ nav, pick }} />,
     account: (
       <AccountMenu
-        {...{ client, actor, username, switcher, nav, pick, loggedOut }}
+        {...{ username, switcher, nav, pick, logOut }}
+        shown={setInMenu}
         settings={(from) => settings("You", from)}
         resetRail={arrange.reset}
       />
@@ -355,6 +360,7 @@ export default function Station({
                 <Search className="size-4" />
               </button>
             </header>
+            <LogOutNotice {...{ logOut, inMenu }} />
             {stale && (
               <StaleNotice
                 retry={() => {

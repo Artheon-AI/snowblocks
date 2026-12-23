@@ -1,17 +1,16 @@
 import { Menu } from "@base-ui/react/menu";
-import type { components, SnowblocksApiClient } from "@snowblocks/api-client";
 import { useQueryClient } from "@tanstack/react-query";
 import { Keyboard, LogOut, Monitor, Moon, RotateCcw, Sun } from "lucide-react";
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 
 import { MenuItem, menuItem, MenuRule, menuSurface } from "@/components/menu";
-import { signOutHere } from "@/features/account/session";
 import { tile } from "@/features/rail/rail-blocks";
 import type { Navigation } from "@/features/tabs/use-navigation";
 import { WorkspaceSubmenu, type Switcher } from "@/features/workspace/workspace-switcher";
 import { useInstanceHost } from "@/lib/desktop";
 import { cn } from "@/lib/utils";
 import { useLosing } from "@/sync/unsaved";
+import type { LoggingOut } from "./log-out";
 
 const darkSystem = matchMedia("(prefers-color-scheme: dark)");
 function onSystemTheme(changed: () => void) {
@@ -21,18 +20,15 @@ function onSystemTheme(changed: () => void) {
 
 /** Who is signed in, and what is about them and not about the page. */
 export function AccountMenu({
-  client,
-  actor,
   username,
   switcher,
   nav,
   pick,
   settings,
   resetRail,
-  loggedOut,
+  logOut,
+  shown,
 }: {
-  client: SnowblocksApiClient;
-  actor: components["schemas"]["AccountContext"];
   username: string;
   switcher: Switcher;
   nav: Navigation;
@@ -41,8 +37,9 @@ export function AccountMenu({
   settings: (opener: Element | null) => void;
   /** Missing while there is nothing to reset. */
   resetRail: ((opener: Element | null) => void) | undefined;
-  /** They ended the session of this browser or app. */
-  loggedOut: () => void;
+  logOut: LoggingOut;
+  /** Whether the menu is open, and says itself how logging out goes. */
+  shown: (open: boolean) => void;
 }) {
   const instanceHost = useInstanceHost();
   const systemIsDark = useSyncExternalStore(onSystemTheme, () => darkSystem.matches);
@@ -50,25 +47,19 @@ export function AccountMenu({
   const losing = useLosing(useQueryClient());
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
-  const [leaving, setLeaving] = useState<"asked" | "failed">();
-  async function logOut() {
-    if (leaving === "asked") return;
-    setLeaving("asked");
-    try {
-      await signOutHere(client, actor);
-      loggedOut();
-    } catch {
-      setLeaving("failed");
-      // Whoever closed the menu and walks away must not think that it worked.
-      setOpen(true);
-    }
-  }
+  const told = useEffectEvent(shown);
+  useEffect(() => {
+    if (!open) return;
+    told(true);
+    return () => told(false);
+  }, [open]);
   return (
     <Menu.Root
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
-        if (!next && leaving === "failed") setLeaving(undefined);
+        // They have read it here.
+        if (!next && logOut.failed && !logOut.asked) logOut.dismiss();
       }}
     >
       <Menu.Trigger ref={trigger} aria-label={username + ", account menu"} className={tile}>
@@ -109,7 +100,7 @@ export function AccountMenu({
               </MenuItem>
             </Menu.Group>
             <MenuRule />
-            {leaving === "failed" && (
+            {logOut.failed && !logOut.asked && (
               <p role="alert" className="px-2 py-1.5 text-pretty text-destructive">
                 Could not confirm that you are logged out. Try again.
               </p>
@@ -123,10 +114,10 @@ export function AccountMenu({
             <MenuItem
               closeOnClick={false}
               aria-describedby={losing ? "lost-by-logging-out" : undefined}
-              onClick={() => void logOut()}
+              onClick={logOut.start}
             >
               <LogOut aria-hidden />
-              {leaving === "asked" ? "Logging out…" : "Log out"}
+              {logOut.asked ? "Logging out…" : "Log out"}
             </MenuItem>
           </Menu.Popup>
         </Menu.Positioner>

@@ -460,7 +460,6 @@ async function checkBrowserApproval(database: Postgres, browser: Browser) {
 
 async function signInForApproval(page: Page, login: { username: string; password: string }) {
   const button = page.getByRole("button", { name: "Sign in", exact: true });
-  await button.tap();
   await page.getByLabel("Username").fill(login.username);
   await page.getByLabel("Password", { exact: true }).fill(login.password);
   await button.tap();
@@ -1019,9 +1018,8 @@ async function openPage(context: BrowserContext, origin: string, expectedId: str
     status: "setup_required",
     instance_id: expectedId,
   });
-  await page.getByText("Ready for first setup").waitFor();
-  await page.keyboard.press("Tab");
-  assert.equal(await page.locator(":focus-visible").textContent(), "Retry");
+  await page.getByText("Set up Snowblocks").waitFor();
+  assert.equal(await page.getByRole("button", { name: "Retry" }).count(), 0);
   return page;
 }
 
@@ -1052,7 +1050,7 @@ async function claimThroughBrowser(database: Postgres, chromiumBrowser: Browser)
       await page.keyboard.press("Tab");
       await page.keyboard.type(password);
       await page.keyboard.press("Enter");
-      await page.getByText(/invalid or expired/i).waitFor();
+      await page.getByText(/wrong, or older than 10 minutes/).waitFor();
       assert(await setup.evaluate((el) => document.activeElement === el));
       await setup.tap();
       await setup.fill(code);
@@ -1065,7 +1063,7 @@ async function claimThroughBrowser(database: Postgres, chromiumBrowser: Browser)
       await page.getByText("Enter a whole address").waitFor();
       assert(await email.evaluate((el) => document.activeElement === el));
       await email.fill(username + "@example.test");
-      const submit = page.getByRole("button", { name: "Create administrator" });
+      const submit = page.getByRole("button", { name: "Create account" });
       for (const colorScheme of ["light", "dark"] as const) {
         await page.emulateMedia({ colorScheme });
         await submit.scrollIntoViewIfNeeded();
@@ -1111,8 +1109,8 @@ async function claimThroughBrowser(database: Postgres, chromiumBrowser: Browser)
   const winner = race.find((r) => r.status === 204)!;
   const loser = race.find((r) => r.status === 409)!;
   await winner.page.close();
-  await loser.page.getByText(/already claimed/i).waitFor();
-  assert.equal(await loser.page.locator("input").count(), 0);
+  await loser.page.getByText(/set up already/).waitFor();
+  assert.equal(await loser.page.getByLabel("Setup code").count(), 0);
   assert.equal((await claim(running.url, loser.body)).status, 409);
   await running.stop();
   database.stop();
@@ -1125,17 +1123,15 @@ async function claimThroughBrowser(database: Postgres, chromiumBrowser: Browser)
     if (client === winner) {
       await page.getByText(/signed in as/i).waitFor();
       assert((await page.innerText("main")).includes(winner.body.username));
-      await page.getByText(/first workspace/i).waitFor();
+      await page.getByText("Name your workspace").waitFor();
+      // Nothing about the account asks for attention here.
+      assert.equal(await page.locator("input").count(), 1);
+      assert.equal(await page.getByRole("button", { name: "Account" }).count(), 0);
     } else {
-      await page.getByText("Use your account on this instance.").waitFor();
+      await page.getByRole("heading", { name: "Sign in", exact: true }).waitFor();
       assert(!(await page.innerText("main")).includes(winner.body.username));
+      assert.equal(await page.locator('input[name="email"]').count(), 0);
     }
-    assert.equal(
-      await page
-        .locator('input[type="password"], input[name="username"], input[name="email"]')
-        .count(),
-      0,
-    );
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     await client.context.close();
   }
@@ -1150,7 +1146,6 @@ async function signIn(
   inWorkspace = false,
 ) {
   const button = page.getByRole("button", { name: "Sign in", exact: true });
-  await button.tap();
   const user = page.getByLabel("Username");
   await user.fill(username);
   await page.keyboard.press("Tab");
@@ -1173,10 +1168,18 @@ async function signIn(
     await page.locator("#sheet").waitFor();
     return;
   }
-  await page.getByText("This device").waitFor();
-  // Their own name is in the list of accounts too, if they are an administrator.
-  await page.getByText(username, { exact: true }).first().waitFor();
+  await page.getByText("Signed in as " + username).waitFor();
 }
+
+/** Someone without a workspace finds their sessions here. */
+async function openAccount(page: Page) {
+  await page.getByRole("button", { name: "Account", exact: true }).tap();
+  await page.getByRole("dialog").getByText("This device").waitFor();
+}
+
+/** Another window says that the account changed, so this one asks who is here. */
+const askAgain = (page: Page) =>
+  page.evaluate(() => new BroadcastChannel("snowblocks:account").postMessage("refresh"));
 
 async function browserSessions(database: Postgres, browser: Browser) {
   const running = await launch(database);
@@ -1190,6 +1193,14 @@ async function browserSessions(database: Postgres, browser: Browser) {
   database.sql(
     "DELETE FROM sessions; INSERT INTO accounts(username,email,password_hash) SELECT 'lake','lake@example.test',password_hash FROM accounts WHERE instance_admin",
   );
+  // Someone else has a workspace, so nobody here is asked to name the first one.
+  database.sql(`WITH pond AS (INSERT INTO accounts(username,email,password_hash)
+      SELECT 'pond','pond@example.test',password_hash FROM accounts WHERE instance_admin
+      RETURNING id),
+    east AS (INSERT INTO workspaces (name, created_by, creation_id, first_setup)
+      SELECT 'East', id, gen_random_uuid(), false FROM pond RETURNING id)
+    INSERT INTO memberships (workspace_id, account_id, role)
+    SELECT east.id, pond.id, 'owner' FROM east, pond`);
   const origin = await webOrigin("127.0.0.1", running.url);
   const profiles = await Promise.all(
     [320, 430].map(async (width) => {
@@ -1219,13 +1230,15 @@ async function browserSessions(database: Postgres, browser: Browser) {
   const retry = a.page.getByRole("button", { name: "Retry" });
   await running.stop();
   await a.context.setOffline(true);
-  await retry.tap();
+  await askAgain(a.page);
   await a.page.getByText("Local instance unavailable").waitFor();
   assert(!(await a.page.innerText("main")).includes("alpine"));
   await a.context.setOffline(false);
   const restarted = await launch(database, running.port);
   await retry.tap();
-  const remote = a.page.getByRole("button", { name: /Sign out Safari on iPhone, / });
+  await openAccount(a.page);
+  await openAccount(b.page);
+  const remote = a.page.getByRole("button", { name: /Log out Safari on iPhone, / });
   for (const colorScheme of ["dark", "light"] as const) {
     for (const { page } of profiles) {
       await page.emulateMedia({ colorScheme });
@@ -1233,8 +1246,8 @@ async function browserSessions(database: Postgres, browser: Browser) {
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     }
     await remote.scrollIntoViewIfNeeded();
-    await a.page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    assert(await a.page.evaluate(() => scrollY > 0));
+    const { y, height } = (await remote.boundingBox())!;
+    assert(y >= 0 && y + height <= 360, "Nobody can reach the button");
   }
   await remote.tap();
   await remote.waitFor({ state: "detached" });
@@ -1281,16 +1294,17 @@ async function browserSessions(database: Postgres, browser: Browser) {
   );
   await sibling.goto(origin);
   await waiting;
-  await a.page.getByRole("button", { name: "Sign out this device" }).tap();
-  await sibling.getByText("Use your account on this instance.").waitFor();
+  await a.page.getByRole("button", { name: "Log out this device" }).tap();
+  await sibling.getByRole("heading", { name: "Sign in", exact: true }).waitFor();
   await signIn(a.page, "lake", credentials.password);
-  await sibling.getByText("lake", { exact: true }).waitFor();
+  await sibling.getByText("Signed in as lake").waitFor();
   release();
   await lateResponse;
-  await sibling.getByText("This device").waitFor();
+  await delay(300);
+  await sibling.getByText("Signed in as lake").waitFor();
   for (const page of [a.page, sibling]) {
     assert(!(await page.innerText("main")).includes("alpine"));
-    assert(!(await page.innerText("main")).includes("first workspace"));
+    assert(!(await page.innerText("main")).includes("Name your workspace"));
     assert(
       await page.evaluate(
         (id) =>
@@ -1303,7 +1317,7 @@ async function browserSessions(database: Postgres, browser: Browser) {
     );
   }
   database.sql("UPDATE sessions SET expires_at=now()");
-  await retry.tap();
+  await askAgain(a.page);
   await a.page.getByText("Your session ended. Sign in again.").waitFor();
   assert(!(await a.page.innerText("main")).includes("lake"));
   await Promise.all(profiles.map((profile) => profile.context.close()));
@@ -1356,28 +1370,23 @@ async function browserWorkspaces(database: Postgres, browser: Browser, width: nu
   await page.route(
     "**/api/workspaces",
     async (route) => {
-      await page.getByText("Checking workspace access…").waitFor();
+      await page.getByText("Checking your access…").waitFor();
       await checkPhone(page);
       await route.abort();
     },
     { times: 1 },
   );
   await page.reload();
-  await page.getByText(/Could not check workspace access/).waitFor();
+  await page.getByText("Connection lost").waitFor();
   await checkPhone(page);
   await page.getByRole("button", { name: "Retry" }).tap();
   const field = page.getByLabel("Workspace name");
   await field.waitFor();
   await checkPhone(page);
-  if (width === 320) {
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    assert(await page.evaluate(() => scrollY > 0));
-    await field.scrollIntoViewIfNeeded();
-  }
   await field.tap();
   await field.fill("   ");
   await page.keyboard.press("Enter");
-  await page.getByText(/Use 1–100/).waitFor();
+  await page.getByText(/Use 1 to 100/).waitFor();
   assert(await field.evaluate((el) => document.activeElement === el));
   await field.fill("North");
   await page.route(
@@ -1390,7 +1399,7 @@ async function browserWorkspaces(database: Postgres, browser: Browser, width: nu
     { times: 1 },
   );
   await page.keyboard.press("Enter");
-  await page.getByText(/Could not confirm creation/).waitFor();
+  await page.getByText(/Could not confirm the new workspace/).waitFor();
   await checkPhone(page);
   const submit = page.getByRole("button", { name: "Create workspace" });
   await submit.tap();
@@ -1440,11 +1449,11 @@ async function browserWorkspaces(database: Postgres, browser: Browser, width: nu
     { times: 1 },
   );
   await submit.tap();
-  await page.getByText(/Could not confirm creation/).waitFor();
+  await page.getByText(/Could not confirm the new workspace/).waitFor();
   if (width === 430) {
     await page.getByRole("button", { name: "Cancel" }).tap();
     await newWorkspace();
-    await page.getByText(/Enter the same name/).waitFor();
+    await page.getByText(/Your last try may have worked/).waitFor();
   }
   await page.reload();
   async function newWorkspace() {
@@ -1453,7 +1462,7 @@ async function browserWorkspaces(database: Postgres, browser: Browser, width: nu
     await field.waitFor();
   }
   await newWorkspace();
-  await page.getByText(/Enter the same name/).waitFor();
+  await page.getByText(/Your last try may have worked/).waitFor();
   await checkPhone(page);
   await field.fill("South");
   await submit.tap();
@@ -1473,7 +1482,7 @@ async function browserWorkspaces(database: Postgres, browser: Browser, width: nu
     await signIn(desktop, "alex", workspacePassword, false, true);
     await desktopStation(desktop, north, south);
     await desktop.getByRole("button", { name: "Settings", exact: true }).click();
-    await desktop.getByRole("button", { name: "Sign out this device" }).click();
+    await desktop.getByRole("button", { name: "Log out this device" }).click();
     await desktop.getByRole("button", { name: "Sign in" }).waitFor();
     await desktop.goto(north + "?page=shortcuts");
     await signIn(desktop, "cam", workspacePassword, false, true);
@@ -1514,7 +1523,7 @@ async function browserWorkspaces(database: Postgres, browser: Browser, width: nu
   await page.reload();
   await current("South").waitFor();
   await newWorkspace();
-  assert.equal(await page.getByText(/Enter the same name/).count(), 0);
+  assert.equal(await page.getByText(/Your last try may have worked/).count(), 0);
   await field.fill("South");
   let unconfirmed = "";
   await page.route(
@@ -1528,7 +1537,7 @@ async function browserWorkspaces(database: Postgres, browser: Browser, width: nu
     { times: 1 },
   );
   await submit.tap();
-  await page.getByRole("button", { name: "Start a separate request" }).tap();
+  await page.getByRole("button", { name: "Start over" }).tap();
   await submit.tap();
   await current("South").waitFor();
   assert.notEqual(page.url(), south);
@@ -1558,7 +1567,7 @@ async function browserWorkspaces(database: Postgres, browser: Browser, width: nu
         await member.getByRole("button", { name: "New workspace" }).count(),
         username === "operator" ? 1 : 0,
       );
-      await member.getByText(/invitation link/).waitFor();
+      await member.getByRole("button", { name: "Join a workspace" }).waitFor();
     }
     await checkPhone(member);
     await member.goto(north);
@@ -1570,7 +1579,7 @@ async function browserWorkspaces(database: Postgres, browser: Browser, width: nu
       database.sql(`INSERT INTO memberships(workspace_id, account_id, role)
         SELECT w.id, a.id, 'editor' FROM accounts a, workspaces w
         WHERE a.username='guest' AND w.name='North'`);
-      await member.getByRole("button", { name: "Retry" }).tap();
+      await member.reload();
       await member.getByRole("heading", { name: "North" }).waitFor();
     }
     await member.close();
@@ -1607,10 +1616,10 @@ async function checkBrowserCookies(database: Postgres, browser: Browser) {
     await page.getByLabel("Username").fill(credentials.username);
     await page.getByLabel("Email address").fill("spruce@example.test");
     await page.getByLabel("Password").fill(credentials.password);
-    await page.getByRole("button", { name: "Create administrator" }).tap();
+    await page.getByRole("button", { name: "Create account" }).tap();
   }
   await submitClaim();
-  const guidance = page.getByText(/secure cookies/i);
+  const guidance = page.getByText(/Allow cookies/);
   await guidance.waitFor();
   await checkPhone(page);
   assert.equal(await identity(running.url), instance_id);
@@ -1623,7 +1632,7 @@ async function checkBrowserCookies(database: Postgres, browser: Browser) {
       await route.fulfill({ status: 204 });
     });
     await submitClaim();
-    await page.getByText(/administrator was created/i).waitFor();
+    await page.getByText(/Your account is ready/).waitFor();
     await guidance.waitFor();
   } else {
     sessionCookie(await claim(running.url, { ...credentials, code }));
@@ -1635,7 +1644,6 @@ async function checkBrowserCookies(database: Postgres, browser: Browser) {
     await login.goto(await webOrigin(hostname, running.url));
     async function signInWithoutCookie() {
       const button = login.getByRole("button", { name: "Sign in" });
-      await button.click();
       await login.getByLabel("Username").fill(credentials.username);
       await login.getByLabel("Password").fill(credentials.password);
       await button.click();
@@ -1647,7 +1655,7 @@ async function checkBrowserCookies(database: Postgres, browser: Browser) {
         { times: 1 },
       );
       await signInWithoutCookie();
-      await login.getByText(/Access changed/).waitFor();
+      await login.getByText(/Something changed meanwhile/).waitFor();
       await login.route("**/api/sign-in", async (route) => {
         const response = await post(running.url, "sign-in", route.request().postDataJSON());
         assert.equal(response.status, 204);
@@ -1655,7 +1663,7 @@ async function checkBrowserCookies(database: Postgres, browser: Browser) {
       });
     }
     await signInWithoutCookie();
-    await login.getByText(/secure cookies/i).waitFor();
+    await login.getByText(/Allow cookies/).waitFor();
     assert(!(await login.innerText("main")).includes(credentials.username));
     assert.equal(await login.getByText("This device").count(), 0);
     await login.close();
@@ -1663,12 +1671,14 @@ async function checkBrowserCookies(database: Postgres, browser: Browser) {
   await running.stop();
 }
 
-async function retry(page: Page, message: string) {
+/** Look at the instance again. A page where something is wrong has a button for that. */
+async function recheck(page: Page, message: string) {
+  const button = page.getByRole("button", { name: "Retry" });
   const ready = page.waitForResponse((response) => response.url().endsWith("/api/readiness"));
-  await page.keyboard.press("Enter");
+  if (await button.count()) await button.press("Enter");
+  else await askAgain(page);
   await ready;
   await page.getByText(message).waitFor();
-  assert.equal(await page.locator(":focus-visible").textContent(), "Retry");
 }
 
 assert(
@@ -1705,14 +1715,13 @@ async function recovery(a: Postgres, b: Postgres, browser?: Browser) {
   assert.notEqual(await identity(fresh.url), first);
   assert.equal(await identity(other.url), second);
   if (pageA) {
-    await retry(pageA, "This address now serves a different instance");
+    await recheck(pageA, "This address now serves a different instance");
     assert.equal(await pageA.locator("input").count(), 0);
     await pageA.reload();
     await pageA.getByRole("button", { name: "Use this instance" }).press("Enter");
-    await pageA.getByText("Ready for first setup").waitFor();
+    await pageA.getByText("Set up Snowblocks").waitFor();
     await pageA.reload();
     await pageA.getByLabel("Setup code").waitFor();
-    await pageA.getByRole("button", { name: "Retry" }).focus();
   }
   await fresh.stop();
   a.reset();
@@ -1725,11 +1734,15 @@ async function recovery(a: Postgres, b: Postgres, browser?: Browser) {
   if (pageA && pageB) {
     await pageA.setViewportSize({ width: 375, height: 667 });
     await pageA.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
-    await retry(pageA, "Instance needs operator attention");
+    await recheck(pageA, "Snowblocks needs attention");
     await pageA.getByText("Server reachable").waitFor();
-    assert.equal(await pageA.getByText("Ready for first setup").count(), 0);
+    // The keyboard stays on the button that asked, and can ask again.
+    await pageA.getByRole("button", { name: "Retry" }).press("Enter");
+    await pageA.getByText("Snowblocks needs attention").waitFor();
+    assert.equal(await pageA.locator(":focus-visible").textContent(), "Retry");
+    assert.equal(await pageA.getByText("Set up Snowblocks").count(), 0);
     assert(await pageA.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
-    await retry(pageB, "Ready for first setup");
+    await recheck(pageB, "Set up Snowblocks");
   }
   a.start();
   assert.equal(a.sql("SELECT max(version) FROM _sqlx_migrations"), "2");
@@ -1751,7 +1764,7 @@ async function recovery(a: Postgres, b: Postgres, browser?: Browser) {
         password: workspacePassword,
       }),
     );
-    await retry(pageA, "This address now serves a different instance");
+    await recheck(pageA, "This address now serves a different instance");
     assert.equal(await pageA.getByRole("button", { name: "Sign in" }).count(), 0);
     await pageA.getByRole("button", { name: "Use this instance" }).press("Enter");
     await pageA.getByRole("button", { name: "Sign in" }).waitFor();

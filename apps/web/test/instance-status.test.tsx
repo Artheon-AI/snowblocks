@@ -50,7 +50,7 @@ describe("Snowblocks local instance status screen", () => {
     render(<SnowblocksApp apiBaseUrl={targetUrl} apiClient={apiClient} initialPath="/" />);
 
     expect(await screen.findByText(targetUrl)).toBeTruthy();
-    expect(await screen.findByText(/ready for first setup/i)).toBeTruthy();
+    expect(await screen.findByText(/set up snowblocks/i)).toBeTruthy();
     expect(observedRequests).toEqual([
       { url: `${targetUrl}/api/health`, cache: "no-store" },
       { url: `${targetUrl}/api/readiness`, cache: "no-store" },
@@ -58,10 +58,12 @@ describe("Snowblocks local instance status screen", () => {
 
     // Simulate stopping only the Rust server while the client stays open.
     mode = "down";
-    await user.click(screen.getByRole("button", { name: /retry|check again/i }));
+    // Nothing is wrong yet, so there is nothing to retry. Coming back to the page asks again.
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
 
     expect(await screen.findByText(/local instance unavailable/i)).toBeTruthy();
-    expect(screen.queryByText(/ready for first setup/i)).toBeNull();
+    expect(screen.queryByText(/set up snowblocks/i)).toBeNull();
     expect(screen.getByRole("alert").textContent).toMatch(/could not reach/i);
     expect(observedRequests).toHaveLength(3);
 
@@ -69,14 +71,14 @@ describe("Snowblocks local instance status screen", () => {
     mode = "ok";
     await user.click(screen.getByRole("button", { name: /retry|check again/i }));
 
-    expect(await screen.findByText(/ready for first setup/i)).toBeTruthy();
+    expect(await screen.findByText(/set up snowblocks/i)).toBeTruthy();
     expect(screen.queryByText(/local instance unavailable/i)).toBeNull();
     expect(observedRequests).toHaveLength(5);
     expect(observedRequests.every((req) => req.cache === "no-store")).toBe(true);
   });
 
   it.each([
-    ["down", /could not reach this address.*private network.*awake/i],
+    ["down", /could not reach this address.*private network.*is on/i],
     [502, /snowblocks behind it doesn’t \(HTTP 502\)/i],
     [421, /isn’t set up for this address/i],
     ["other", /something other than snowblocks answered/i],
@@ -102,8 +104,10 @@ describe("Snowblocks local instance status screen", () => {
     render(<SnowblocksApp apiBaseUrl={targetUrl} apiClient={apiClient} initialPath="/" />);
 
     expect(await screen.findByText(/local instance unavailable/i)).toBeTruthy();
-    expect(screen.queryByText(/ready for first setup/i)).toBeNull();
-    expect(screen.getByRole("alert").textContent).toMatch(/health contract|unexpected|invalid/i);
+    expect(screen.queryByText(/set up snowblocks/i)).toBeNull();
+    expect(screen.getByRole("alert").textContent).toMatch(
+      /something other than snowblocks answered/i,
+    );
   });
 
   it("reports HTTP errors visibly instead of showing connected", async () => {
@@ -136,7 +140,7 @@ describe("Snowblocks local instance status screen", () => {
       render(<SnowblocksApp apiBaseUrl={targetUrl} apiClient={apiClient} initialPath="/" />);
       expect(await screen.findByText("Server reachable")).toBeTruthy();
       expect(screen.getByRole("alert").textContent).toMatch(/operator/i);
-      expect(screen.queryByText(/ready for first setup/i)).toBeNull();
+      expect(screen.queryByText(/set up snowblocks/i)).toBeNull();
     },
   );
 
@@ -158,7 +162,7 @@ describe("Snowblocks local instance status screen", () => {
     expect(await screen.findByText("Starting instance")).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
     starting = false;
-    expect(await screen.findByText("Ready for first setup", {}, { timeout: 3000 })).toBeTruthy();
+    expect(await screen.findByText("Set up Snowblocks", {}, { timeout: 3000 })).toBeTruthy();
   });
 
   it("says to wait when the proxy limits attempts to set up", async () => {
@@ -178,7 +182,7 @@ describe("Snowblocks local instance status screen", () => {
     });
     render(<SnowblocksApp apiBaseUrl={targetUrl} apiClient={apiClient} initialPath="/" />);
     await user.type(await screen.findByLabelText("Setup code"), "synthetic-code");
-    await user.click(screen.getByRole("button", { name: "Create administrator" }));
+    await user.click(screen.getByRole("button", { name: "Create account" }));
     expect((await screen.findByRole("alert")).textContent).toBe(
       "Too many attempts. Wait a minute and try again.",
     );

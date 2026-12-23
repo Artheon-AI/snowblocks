@@ -61,15 +61,15 @@ export function SessionSettings({
         </p>
       ) : sessions.isError ? (
         <p role="alert" className="pb-3">
-          Could not check sessions.
+          Could not load the sessions.
         </p>
       ) : (
         <ul>
           {sessions.data.map((session) => {
             const date = new Date(session.created_at).toLocaleString();
             const label = session.current
-              ? "Sign out this device"
-              : `Sign out ${session.device}, ${date}`;
+              ? "Log out this device"
+              : `Log out ${session.device}, ${date}`;
             return (
               <li
                 key={session.id}
@@ -93,7 +93,7 @@ export function SessionSettings({
                   focusableWhenDisabled
                   onClick={() => void revoke(session)}
                 >
-                  {pending === session.id ? "Signing out…" : "Sign out"}
+                  {pending === session.id ? "Logging out…" : "Log out"}
                 </Button>
               </li>
             );
@@ -102,7 +102,7 @@ export function SessionSettings({
       )}
       {failed && (
         <p role="alert" className="pb-3 text-destructive">
-          Could not confirm sign-out.
+          Could not confirm that it’s logged out.
         </p>
       )}
       {(sessions.isError || failed) && (

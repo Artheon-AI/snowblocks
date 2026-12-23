@@ -93,7 +93,7 @@ export function AccountSettings({
           ) : (
             <Row
               title="Password"
-              text="Changing it signs you out everywhere else."
+              text="Changing it logs you out everywhere else."
               actions={change("password", "Change password")}
             />
           )}
@@ -101,7 +101,7 @@ export function AccountSettings({
             <div className="flex flex-wrap items-center justify-between gap-2 py-3">
               <p role="alert">
                 {data
-                  ? "Could not check for recent changes. This may be out of date."
+                  ? "Could not check for recent changes. These may be out of date."
                   : "Could not load recent changes."}
               </p>
               <Button
@@ -144,8 +144,7 @@ export function AccountSettings({
             ))}
           </ul>
           <p className="mt-3 text-pretty text-text-2">
-            If one of these wasn’t you, change your password and ask an administrator of this
-            instance.
+            If one of these wasn’t you, change your password and tell your administrator.
           </p>
         </section>
       )}
@@ -194,7 +193,7 @@ function InBrowser({ connection }: { connection: string | undefined }) {
       text={
         <>
           Change it or your email address in your browser, under Settings and You. A new password
-          also signs out this app, and changes that aren’t saved yet are lost.
+          also logs you out here, and changes that aren’t saved yet are lost.
           <LaunchFailure error={failure} />
         </>
       }

@@ -142,14 +142,14 @@ export function describeConnection(error: unknown, linked = false) {
       return "Snowblocks is there, but it isn’t ready yet. Try again in a moment.";
     case "replaced":
       return linked
-        ? "Another Snowblocks than the one that made this link answers there. Ask for a new link."
-        : "Another Snowblocks answers at this address. Nothing was sent. Check the address, or connect to it as a new one.";
+        ? "Another Snowblocks answers there now. Ask for a new link."
+        : "Another Snowblocks answers at this address, so nothing was sent. Check it, or connect to it as a new one.";
     case "moved":
       return "This connection was changed or forgotten meanwhile. Go back and try again.";
     case "known":
       return "This app already has a connection to this Snowblocks. Open it under Connections.";
     case "storage":
-      return "Could not change the system keychain or the settings of this app. Unlock the keychain, then try again.";
+      return "Could not save this on your computer. Unlock the system keychain, then try again.";
     default:
       return "Could not reach this address. Check that the instance is running, then try again.";
   }

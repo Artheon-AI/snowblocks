@@ -77,7 +77,7 @@ export function Connections({
             Connections
           </h1>
           <p className="text-pretty text-text-2">
-            Each Snowblocks here is separate. None of them learns of the others.
+            Each one is separate and doesn’t know about the others.
           </p>
         </header>
       }
@@ -158,8 +158,8 @@ export function Connections({
           >
             <AlertDialogTitle>Forget {asked.host}?</AlertDialogTitle>
             <AlertDialogDescription className="wrap-anywhere">
-              This app signs out there and removes your open tabs, recent places and everything else
-              it keeps of it. Your account and the workspaces stay on the instance.
+              This logs you out there and forgets your tabs and recent places. Your account and
+              workspaces stay.
             </AlertDialogDescription>
             <Losing cache={desktop.sessionOf(asked.connection).cache} />
             {failure && (

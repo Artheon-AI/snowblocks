@@ -63,8 +63,7 @@ export function BlockPage({
         <div className="flex flex-col gap-1.5">
           <h2 className="type-title text-lg">Block unavailable</h2>
           <p className="text-pretty text-text-2">
-            This workspace has no block at this address. It may have been removed, or belong to
-            another workspace.
+            It may have been removed, or be in another workspace.
           </p>
         </div>
         <Button variant="outline" className="max-sm:h-11" onClick={home}>
@@ -98,11 +97,10 @@ export function BlockPage({
       {/* Both take the same room, so that nothing moves when the address is saved. */}
       <div id={help} className="grid text-xs text-pretty text-text-2 *:col-start-1 *:row-start-1">
         <p className={cn(block.unsavedAddress && "invisible")}>
-          Opens {desktop ? "in your browser" : "in a new tab"}, outside Snowblocks. Check the
-          address and the account you use there.
+          Opens {desktop ? "in your browser" : "in a new tab"}.
         </p>
         <p className={cn(!block.unsavedAddress && "invisible")}>
-          This address is not saved yet. You can open it as soon as it is.
+          You can open it once the new address is saved.
         </p>
       </div>
       {edit && remove && (

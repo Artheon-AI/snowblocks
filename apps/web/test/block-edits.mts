@@ -387,7 +387,7 @@ export async function browserBlockEdits(database: Postgres, browser: Browser) {
   await capture(page, "edit-form");
   await name.fill("  ");
   await name.press("Enter");
-  await alex.says("Use 1–100 characters for the name.");
+  await alex.says("Use 1 to 100 characters.");
   await focused(name);
   await web.fill("ftp://crm.example");
   await name.fill("Sales");

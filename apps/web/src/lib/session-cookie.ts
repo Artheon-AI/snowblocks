@@ -1,5 +1,5 @@
 export const cookieHelp =
-  "Allow secure cookies and use HTTPS or a browser that supports secure cookies on loopback.";
+  "Allow cookies for this page, and open it over HTTPS or in another browser.";
 
 // A short-lived, non-secret probe avoids spending a setup code on browsers
 // that reject Secure cookies here. Only readiness can confirm a real session.

@@ -231,7 +231,6 @@ async function approve(context: BrowserContext, started: Started) {
   const signIn = page.getByRole("button", { name: "Sign in", exact: true });
   await allow.or(signIn).waitFor();
   if (await signIn.isVisible()) {
-    await signIn.click();
     await page.getByLabel("Username").fill(username);
     await page.getByLabel("Password", { exact: true }).fill(workspacePassword);
     await signIn.click();
@@ -616,7 +615,7 @@ async function checkJoining(
   await paste.press("Enter");
   await heading("Join East");
   await page.getByText("Signed in as " + username).waitFor();
-  await button("Sign out and use another account").waitFor();
+  await button("Use another account").waitFor();
   await page.getByRole("link", { name: "Back to Snowblocks" }).click();
   await button(/Switch workspace/).click();
   await page.getByRole("menuitem", { name: "Join a workspace" }).click();

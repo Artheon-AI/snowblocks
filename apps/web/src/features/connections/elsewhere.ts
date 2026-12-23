@@ -186,7 +186,7 @@ export function describeState({ state, known }: Elsewhere) {
     case "offline":
       return "Can’t be reached now";
     case "signed_out":
-      return "Signed out";
+      return "Logged out";
     case "replaced":
       return "Another Snowblocks answers there";
     case "attention":

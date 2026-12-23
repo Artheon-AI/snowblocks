@@ -64,7 +64,7 @@ export function BlockFields({
       </div>
       {invalid === "invalid_name" && (
         <p id="block-name-error" role="alert" className="-mt-2 text-destructive">
-          Use 1–100 characters for the name.
+          Use 1 to 100 characters.
         </p>
       )}
       {conflicts?.name}
@@ -91,7 +91,7 @@ export function BlockFields({
             Use a web address that starts with http:// or https://, without a username or password.
           </span>
         ) : (
-          "It opens outside Snowblocks. Each person needs their own access there."
+          "Everyone signs in there with their own account."
         )}
       </p>
       {conflicts?.destination}

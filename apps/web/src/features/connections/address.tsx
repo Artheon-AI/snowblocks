@@ -130,8 +130,8 @@ export function Address({
               You already use this Snowblocks
             </h1>
             <p className="text-pretty wrap-anywhere text-text-2">
-              {now} says that it is the one you know at {before}. If it moved, use the new address
-              and sign in there again. If you didn’t expect this, keep the one you have.
+              {now} says it’s the one you know at {before}. If it moved, use the new address and
+              sign in again. If you didn’t expect this, keep the one you have.
             </p>
           </header>
         }
@@ -165,6 +165,11 @@ export function Address({
       </StatusPanel>
     );
   }
+  const help =
+    failure ||
+    (joining
+      ? "No account yet? Open the link in your browser first and create one there."
+      : way === "create" && `On this computer it is usually ${usual}.`);
   return (
     <StatusPanel
       header={
@@ -174,36 +179,17 @@ export function Address({
           </h1>
           <p className="text-pretty text-text-2">
             {moved
-              ? "Enter where this Snowblocks is now. You sign in there again, and your tabs stay."
+              ? "Your tabs stay, but you sign in again."
               : joining
-                ? "Paste the link you were sent. It says where your team’s Snowblocks is."
+                ? "Paste the invitation link you were sent."
                 : way === "create"
-                  ? "Snowblocks runs on a computer you choose. Enter its address."
-                  : "Enter the address of the instance you want to use."}
+                  ? "For a team, run Snowblocks on a computer that is always on, at an https:// address. Just for you, this computer is enough."
+                  : "Where is your Snowblocks?"}
           </p>
           {moved && <Losing cache={app.sessionOf(moved).cache} />}
         </header>
       }
     >
-      {way === "create" && (
-        <dl className="flex flex-col gap-3">
-          {[
-            [
-              "For a team",
-              "Use a computer that is always on, such as a server. Everyone opens it at the same https:// address.",
-            ],
-            [
-              "Only for you",
-              "This computer is enough. It works while this computer is on, and nobody else can open it.",
-            ],
-          ].map(([term, text]) => (
-            <div key={term}>
-              <dt className="font-medium">{term}</dt>
-              <dd className="text-pretty text-text-2">{text}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
       <form
         noValidate
         className="surface-card flex flex-col gap-4 rounded-xl p-4"
@@ -222,23 +208,19 @@ export function Address({
             placeholder={joining ? "https://…/join#…" : "https://…"}
             readOnly={pending}
             aria-invalid={!!failure}
-            aria-describedby="address-hint"
+            aria-describedby={help ? "address-hint" : undefined}
             className="surface-field h-11 min-w-0 rounded-lg px-2.5 font-normal outline-offset-1 focus-visible:outline-2 sm:h-9"
           />
         </label>
-        <p id="address-hint" className="-mt-2 text-pretty text-text-2">
-          {failure ? (
-            <span role="alert" className="text-destructive">
-              {failure}
-            </span>
-          ) : joining ? (
-            "No account yet? Open the link in your browser first, and create it there."
-          ) : way === "create" ? (
-            `On this computer it is usually ${usual}.`
-          ) : (
-            "An instance on this computer is available while the computer is on. One on a server is always available."
-          )}
-        </p>
+        {help && (
+          <p
+            id="address-hint"
+            role={failure ? "alert" : undefined}
+            className={"-mt-2 text-pretty " + (failure ? "text-destructive" : "text-text-2")}
+          >
+            {help}
+          </p>
+        )}
         <div className="flex gap-2">
           <Button
             type="button"

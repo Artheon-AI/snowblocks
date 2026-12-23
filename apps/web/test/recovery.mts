@@ -745,9 +745,8 @@ export async function browserReconnect(database: Postgres, browser: Browser) {
       await window.goto(mine.link);
       await window.getByRole("heading", { name: "Private", exact: true }).waitFor();
       await window.keyboard.press("Control+,");
-      await window.getByRole("button", { name: "Sign out this device" }).press("Enter");
+      await window.getByRole("button", { name: "Log out this device" }).press("Enter");
       const enter = window.getByRole("button", { name: "Sign in", exact: true });
-      await enter.click();
       await window.getByLabel("Username").fill("dev");
       await window.getByLabel("Password", { exact: true }).fill(workspacePassword);
       await enter.click();

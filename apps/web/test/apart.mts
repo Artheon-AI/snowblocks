@@ -379,13 +379,12 @@ export async function apart(
     await bea.button("bea, account menu").press("Enter");
     await delay(100);
     await bea.page.getByRole("menuitem", { name: "Manage sessions" }).press("Enter");
-    await bea.button("Sign out this device").press("Enter");
+    await bea.button("Log out this device").press("Enter");
     await bea.button("Sign in").waitFor();
     assert.deepEqual(await bea.device.found(), [], "Bea's copy stayed");
     const signedOut = await bea.page.content();
     for (const gone of ["Ledger", hostOf("here", "South")])
       assert(!signedOut.includes(gone), `The page still has ${gone}`);
-    await bea.button("Sign in").press("Enter");
     await bea.page.getByLabel("Username").fill("cam");
     await bea.page.getByLabel("Password", { exact: true }).fill("synthetic workspace passphrase");
     await bea.button("Sign in").press("Enter");

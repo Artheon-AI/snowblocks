@@ -11,17 +11,17 @@ import { accountFields, AccountFields } from "@/features/account/account-fields"
 import { changeSession } from "@/features/account/session";
 import { SignIn } from "@/features/account/sign-in";
 import { privateRequest } from "@/lib/api";
-import { useInstanceHost } from "@/lib/desktop";
 import { drawSecret, type Invitation } from "@/lib/invitation";
-import { roleNames, withArticle } from "@/lib/roles";
+import { withArticle } from "@/lib/roles";
 import { acceptsSecureCookies, cookieHelp } from "@/lib/session-cookie";
 import { useWhileShown } from "@/lib/while-shown";
+import { OtherLink } from "./other-link";
 import { previewKey, refusals, usePreview, type Known } from "./queries";
 
 type Problem = components["schemas"]["Failure"]["error"];
 type Workspace = components["schemas"]["Workspace"];
 const noMoreToday =
-  "This link was tried too often today. Ask whoever invited you for a new link, which works at once, or try again tomorrow.";
+  "This link was tried too often today. Ask for a new one, or try again tomorrow.";
 
 export type JoinProps = {
   client: SnowblocksApiClient;
@@ -44,14 +44,13 @@ export function Join({
   changed,
   refresh,
   invitation,
-  choices,
+  who,
   busy,
   setBusy,
-}: JoinProps & Working & { invitation: Invitation; choices: ReactNode }) {
+}: JoinProps & Working & { invitation: Invitation; who: ReactNode }) {
   const navigate = useNavigate();
   const cache = useQueryClient();
   const whileShown = useWhileShown();
-  const instanceHost = useInstanceHost();
   const [failure, setFailure] = useState<string>();
   /** The instance may have done what was asked, and nobody heard. */
   const [unconfirmed, setUnconfirmed] = useState(false);
@@ -93,7 +92,7 @@ export function Join({
     else if (error && refusals[error]) await know({ status: "refused", error });
     else {
       setUnconfirmed(true);
-      setFailure("Could not confirm that you joined. Try again. You can’t join twice.");
+      setFailure("Could not confirm that you joined. Try again. You won’t join twice.");
     }
   }
   async function accept() {
@@ -167,12 +166,11 @@ export function Join({
   }
   const signIn = (
     <SignIn
-      start
       beside
       client={client}
       instanceId={instanceId}
       changed={(issued) =>
-        changed(issued ? `The browser didn’t keep your session. ${cookieHelp}` : undefined)
+        changed(issued ? `The browser didn’t keep you signed in. ${cookieHelp}` : undefined)
       }
     />
   );
@@ -183,7 +181,7 @@ export function Join({
         <p role="status" className="text-center text-text-2">
           Checking the invitation…
         </p>
-        {choices}
+        {who}
       </StatusPanel>
     );
   const { data } = preview;
@@ -203,18 +201,23 @@ export function Join({
         key="unchecked"
         alert
         title="Could not check the invitation"
-        text="Check your connection, then select Retry."
-        choices={choices}
+        text="Check your connection and try again."
+        footer={who}
       >
         {retry}
+        <OtherLink />
       </Page>
     );
   if (data.status === "refused") {
     const { title, text, signedIn = text } = refusals[data.error]!;
     return (
-      <Page key={data.error} alert title={title} text={person ? signedIn : text} choices={choices}>
+      <Page key={data.error} alert title={title} text={person ? signedIn : text} footer={who}>
         {data.error === "rate_limited" && retry}
         {data.error === "invitation_used" && !person && signIn}
+        <OtherLink
+          main={data.error !== "rate_limited" && !(data.error === "invitation_used" && !person)}
+          busy={!!busy}
+        />
       </Page>
     );
   }
@@ -224,8 +227,8 @@ export function Join({
       <Page
         key="member"
         title={`You’re already in ${name}`}
-        text={`You are ${withArticle(role)} there, and this link changes nothing about that.`}
-        choices={choices}
+        text={`You’re ${withArticle(role)} there, so you don’t need this link.`}
+        footer={who}
       >
         <Button className="max-sm:h-11" onClick={() => enter(data.workspace, false)}>
           <span className="truncate">Open {name}</span>
@@ -255,29 +258,12 @@ export function Join({
       title={`Join ${data.workspace_name}`}
       text={
         <>
-          <strong>{data.invited_by}</strong> invites you to this workspace.
+          <strong className="text-foreground">{data.invited_by}</strong> invited you as{" "}
+          {withArticle(data.role)}.
         </>
       }
-      choices={choices}
+      footer={who}
     >
-      <dl className="surface-card divide-y divide-hair rounded-xl px-4">
-        {[
-          ["Your role", roleNames[data.role]],
-          ["Snowblocks at", instanceHost],
-          [
-            "Works until",
-            new Date(data.expires_at).toLocaleString([], {
-              dateStyle: "medium",
-              timeStyle: "short",
-            }),
-          ],
-        ].map(([term, value]) => (
-          <div key={term} className="flex justify-between gap-4 py-2.5">
-            <dt className="shrink-0 text-text-2">{term}</dt>
-            <dd className="min-w-0 text-right font-medium wrap-anywhere">{value}</dd>
-          </div>
-        ))}
-      </dl>
       {person ? (
         <>
           {alert}

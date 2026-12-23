@@ -63,18 +63,17 @@ export async function browserFounder(database: Postgres, browser: Browser) {
   const { open } = receive(browser, running, instance_id, origin);
   const count = (table: string) => Number(database.sql(`SELECT count(*) FROM ${table}`));
 
-  // Nobody has set it up. It says how far this address goes, before anyone relies on it.
+  // Nobody has set it up.
   const alex = await open(1200, 800);
   await alex.page.goto(origin + "/create");
-  await alex.says("Ready for first setup");
-  await alex.says(/Only this computer can open this address/);
+  await alex.titled("Set up Snowblocks");
   await capture(alex.page, "start-setup-1200");
   await alex.page.getByLabel("Setup code").fill(issueCode(database, "founder"));
   await alex.page.getByLabel("Username").fill("alex");
   await alex.page.getByLabel("Email address").fill("alex@example.test");
   await alex.page.getByLabel("Password", { exact: true }).fill(workspacePassword);
-  await alex.button("Create administrator").tap();
-  await alex.titled("Set up your first workspace");
+  await alex.button("Create account").tap();
+  await alex.titled("Name your workspace");
   await alex.page.getByLabel("Workspace name").fill("North");
   await alex.button("Create workspace").tap();
 
@@ -84,7 +83,7 @@ export async function browserFounder(database: Postgres, browser: Browser) {
   await app.is("to do");
   await invite.is("to do");
   await tile(alex).waitFor();
-  await alex.says(/Teammates can’t reach this address/);
+  assert.equal(await alex.page.getByText(/this computer/).count(), 0, "Inviting says that");
   await capture(alex.page, "start-1200");
   await alex.page.emulateMedia({ colorScheme: "dark" });
   await capture(alex.page, "start-1200-dark");
@@ -140,7 +139,6 @@ export async function browserFounder(database: Postgres, browser: Browser) {
   await phone.page.goto(origin);
   await phone.titled("Sign in");
   await phone.look("start-ways-320-dark");
-  await phone.button("Sign in").tap();
   await phone.signIn("alex");
   await phone.titled("Welcome back, alex");
   await phone.button("Open navigation").tap();
@@ -158,9 +156,10 @@ export async function browserFounder(database: Postgres, browser: Browser) {
   await invite.button("Invite a teammate").press("Enter");
   const form = alex.page.getByRole("dialog", { name: "Invite a teammate" });
   await form.getByRole("combobox", { name: "Role for the invitation" }).waitFor();
+  await form.getByText(/Only this computer can open links to 127\.0\.0\.1/).waitFor();
   await capture(alex.page, "start-invite-1200");
   await form.getByRole("button", { name: "Create link" }).tap();
-  const field = form.getByRole("textbox", { name: /^New link for/ });
+  const field = form.getByRole("textbox", { name: /^Link for/ });
   await field.waitFor();
   // A stray click beside the window must not take away a link that is shown once.
   await alex.page.mouse.click(5, 400);
@@ -220,10 +219,9 @@ export async function browserFounder(database: Postgres, browser: Browser) {
   await invite.button("Retry").tap();
   await invite.is("to do");
 
-  // Signed out, someone who wants another workspace gets there after signing in.
+  // Someone who wants another workspace gets there after signing in.
   const again = await open(430, 800);
-  await again.page.goto(origin);
-  await again.page.getByRole("link", { name: "Create a workspace" }).tap();
+  await again.page.goto(origin + "/create");
   await again.titled("Sign in to create a workspace");
   await again.look("create-sign-in-430");
   await again.signIn("alex");
@@ -327,7 +325,6 @@ export async function browserTeammate(database: Postgres, browser: Browser) {
   const dev = await open(430, 800, "dark");
   const at = `${origin}/instances/${instance_id}/workspaces/${north.context.workspace_id}`;
   await dev.page.goto(at + "?page=shortcuts");
-  await dev.button("Sign in").tap();
   await dev.signIn("dev");
   await dev.titled("Keyboard shortcuts");
   const notice = dev.page.getByText("You are now the Owner of North.");

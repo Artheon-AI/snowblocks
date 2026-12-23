@@ -143,7 +143,7 @@ export function SearchWindow({
           ],
     ),
     ...(add && list.blocks
-      ? [command("Add a block", "Save an app this team uses, for everyone here", Plus, add)]
+      ? [command("Add a block", "Put an app on the rail for everyone", Plus, add)]
       : []),
     ...(["You", "Workspace", "Snowblocks instance"] as const).map((scope) =>
       command(
@@ -153,8 +153,8 @@ export function SearchWindow({
           : scope === "Workspace"
             ? "Workspace name and your role"
             : switcher.canCreate
-              ? "Instance address and accounts"
-              : "Instance address and account",
+              ? "Address, accounts and new workspaces"
+              : "Address and your account",
         scopes[scope],
         () => settings(scope),
       ),
@@ -168,10 +168,10 @@ export function SearchWindow({
       : []),
     command("Join a workspace", "Use an invitation link you were sent", Link2, switcher.join),
     ...(switcher.canCreate
-      ? [command("New workspace", "Create a workspace on this instance", Plus, switcher.create)]
+      ? [command("New workspace", "Start another workspace here", Plus, switcher.create)]
       : []),
     ...(desktop
-      ? [command("Connections", "Add, move or forget an instance", Server, desktop.manage)]
+      ? [command("Connections", "Every Snowblocks this app knows", Server, desktop.manage)]
       : []),
   ];
   const term = query.trim().toLowerCase();
@@ -369,9 +369,7 @@ function BlockPreview({ block }: { block: Shown }) {
     <>
       <p className="font-mono text-xs wrap-anywhere">{block.destination}</p>
       {block.progress && <p className="text-xs">{progressNames[block.progress]}</p>}
-      <p className="text-xs text-pretty">
-        Shows this block in Snowblocks. Its app opens only when you choose Open there.
-      </p>
+      <p className="text-xs text-pretty">Shows its page here. You open the app from there.</p>
     </>
   );
 }

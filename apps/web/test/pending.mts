@@ -605,7 +605,7 @@ export async function browserPending(
       await page.getByLabel("Web address").fill(outside.url + "new");
       await dev.sendOff();
       await dev.says(outside.url + "new");
-      await dev.says("This address is not saved yet. You can open it as soon as it is.");
+      await dev.says("You can open it once the new address is saved.");
       assert.equal(await link.getAttribute("href"), null);
       assert.equal(await link.getAttribute("aria-disabled"), "true");
       await dev.progress.getByText("Saving…").waitFor();
@@ -1036,8 +1036,7 @@ export async function browserPending(
       await dev.sendOff();
       const sent = await net.request("edit");
       const switchTo = async (username: string) => {
-        await page.getByRole("button", { name: "Sign out this device" }).press("Enter");
-        await dev.button("Sign in").click();
+        await page.getByRole("button", { name: "Log out this device" }).press("Enter");
         await page.getByLabel("Username").fill(username);
         await page.getByLabel("Password", { exact: true }).fill(workspacePassword);
         await dev.button("Sign in").click();
@@ -1217,7 +1216,6 @@ export async function browserPending(
       await dev.says("Your session ended. Sign in again.");
       assert(!(await page.content()).includes("Typed before"));
       await net.open("feed", "edit");
-      await dev.button("Sign in").click();
       await page.getByLabel("Username").fill("dev");
       await page.getByLabel("Password", { exact: true }).fill(workspacePassword);
       await dev.button("Sign in").click();

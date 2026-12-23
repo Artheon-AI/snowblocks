@@ -92,11 +92,10 @@ export async function browserFind(database: Postgres, browser: Browser) {
       },
       signOut: async () => {
         await button("Settings").press("Enter");
-        await button("Sign out this device").click();
+        await button("Log out this device").click();
         await button("Sign in").waitFor();
       },
       signIn: async (name: string) => {
-        await button("Sign in").click();
         await page.getByLabel("Username").fill(name);
         await page.getByLabel("Password", { exact: true }).fill("synthetic workspace passphrase");
         await button("Sign in").click();
@@ -521,7 +520,7 @@ export async function browserFind(database: Postgres, browser: Browser) {
       await bea.go(linkTo(secret.block_id));
       await bea.heading("Workspace unavailable");
       await hidden();
-      await bea.page.getByRole("link", { name: "Return to this instance" }).press("Enter");
+      await bea.page.getByRole("link", { name: "Back to Snowblocks" }).press("Enter");
       await bea.heading("South");
       await hidden();
       await bea.page.goBack();

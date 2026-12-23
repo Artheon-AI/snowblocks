@@ -84,7 +84,7 @@ export async function desktopStation(page: Page, north: string, south: string) {
   await page.getByRole("menuitem", { name: "Light theme" }).press("Enter");
   await page.route("**/api/sessions", (route) => route.abort(), { times: 1 });
   await button("Settings").press("Enter");
-  await page.getByText(/Could not check sessions/).waitFor();
+  await page.getByText(/Could not load the sessions/).waitFor();
   await button("Retry").click();
   await page.getByText("This device", { exact: true }).waitFor();
   // Retry held the keyboard and is gone, so the window takes it back one frame later.
@@ -169,7 +169,7 @@ export async function phoneStation(page: Page, width: number) {
   await page.getByText("owner", { exact: true }).waitFor();
   await button("Snowblocks instance").tap();
   await button("New workspace").waitFor();
-  await page.getByText(/Only this computer can open this address/).waitFor();
+  assert.equal(await page.getByText(/Only this computer/).count(), 0, "Inviting says that");
   await capture(page, "instance-" + String(width));
   await page.keyboard.press("Escape");
   await page.getByRole("dialog").waitFor({ state: "hidden" });

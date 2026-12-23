@@ -192,7 +192,7 @@ async function capture(page: Page, name: string) {
 
 async function claimOnPhone(page: Page, host: Hosted, workspace: string) {
   await page.goto(host.origin);
-  await page.getByText("Ready for first setup").waitFor();
+  await heading(page, "Set up Snowblocks").waitFor();
   await page.getByText(host.origin, { exact: true }).waitFor();
   const code = page.getByLabel("Setup code");
   await code.tap();
@@ -204,7 +204,7 @@ async function claimOnPhone(page: Page, host: Hosted, workspace: string) {
   await page.keyboard.press("Tab");
   await page.keyboard.type(workspacePassword);
   await checkPhone(page);
-  const submit = page.getByRole("button", { name: "Create administrator" });
+  const submit = page.getByRole("button", { name: "Create account" });
   await submit.scrollIntoViewIfNeeded();
   await capture(page, "claim-" + workspace);
   await submit.tap();
@@ -212,9 +212,7 @@ async function claimOnPhone(page: Page, host: Hosted, workspace: string) {
   await checkPhone(page);
   await page.getByRole("button", { name: "Create workspace" }).tap();
   await heading(page, workspace).waitFor();
-  // Nothing on this page may call an address local that others can open.
   await heading(page, "Get started").waitFor();
-  assert.equal(await page.getByText(/works only on this computer/).count(), 0);
   await checkPhone(page);
   await capture(page, "start-" + workspace);
   await page.getByRole("button", { name: "Skip setup" }).tap();
@@ -262,10 +260,13 @@ async function manageTeam(page: Page, host: Hosted) {
  */
 async function inviteNewcomer(page: Page, host: Hosted) {
   await openSettings(page, "Workspace");
-  await page.getByText("Whoever has a link can use it, once and within 7 days.").waitFor();
-  assert.equal(await page.getByText(/Only this computer can open links/).count(), 0);
-  await page.getByRole("button", { name: "Create link" }).tap();
-  const link = await page.getByRole("textbox", { name: /^New link for/ }).inputValue();
+  await page.getByRole("button", { name: "Invite a teammate" }).tap();
+  const window = page.getByRole("dialog", { name: "Invite a teammate" });
+  await window.getByText("You get a link to send them. It works once, for 7 days.").waitFor();
+  // Nothing may call an address local that others can open.
+  assert.equal(await page.getByText(/Only this computer/).count(), 0);
+  await window.getByRole("button", { name: "Create link" }).tap();
+  const link = await window.getByRole("textbox", { name: /^Link for/ }).inputValue();
   assert(link.startsWith(host.origin + "/join#"));
   const secret = link.split(".").at(-1)!;
   // A manager on the host itself gives out the same address.
@@ -301,7 +302,8 @@ async function inviteNewcomer(page: Page, host: Hosted) {
     await phone.close();
   }
   // The Owner hears of it through the proxy, without a reload.
-  await page.getByText("Your new link: Accepted by erin").waitFor();
+  await window.getByText("Accepted by erin").waitFor();
+  await window.getByRole("button", { name: "Done" }).tap();
   await page.getByRole("combobox", { name: "Role of erin" }).waitFor();
   await page.getByRole("button", { name: "Close settings" }).tap();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
@@ -645,7 +647,7 @@ try {
   await checkSeparate(second, north);
   assert.equal((await context.cookies(north.origin))[0]?.value, cookie.value);
   await openSettings(second);
-  await second.getByRole("button", { name: "Sign out this device" }).tap();
+  await second.getByRole("button", { name: "Log out this device" }).tap();
   await second.getByRole("button", { name: "Sign in", exact: true }).waitFor();
   await page.reload();
   await heading(page, "Welcome back, alex").waitFor();
@@ -699,7 +701,6 @@ try {
   await page.getByText("Your session ended. Sign in again.").waitFor();
   assert(!(await page.innerText("body")).includes("North"));
   const signIn = page.getByRole("button", { name: "Sign in", exact: true });
-  await signIn.tap();
   await page.getByLabel("Username").fill("alex");
   await page.keyboard.press("Tab");
   await page.keyboard.type(workspacePassword);
@@ -715,10 +716,10 @@ try {
   await page.goBack();
   await heading(page, "Welcome back, alex").waitFor();
 
-  // The host itself still reaches the instance, and says how far that goes.
+  // The host itself still reaches the instance.
   const host = await context.newPage();
   await host.goto(north.running.url);
-  await host.getByText("Use your account on this instance.").waitFor();
+  await heading(host, "Sign in").waitFor();
   assert.equal((await context.cookies(north.running.url)).length, 0);
 
   const token = cookie.value;

@@ -83,78 +83,76 @@ export function CreateWorkspace({
   }
 
   return (
-    <form
-      method="post"
-      className="surface-card flex flex-col gap-4 rounded-xl p-4"
-      onSubmit={(event) => void submit(event)}
-    >
-      <h2 className="type-title text-lg">
-        {firstSetup ? "Set up your first workspace" : "New workspace"}
+    <section aria-labelledby="new-workspace" className="flex flex-col gap-4">
+      <h2 id="new-workspace" className="type-title text-xl">
+        {firstSetup ? "Name your workspace" : "New workspace"}
       </h2>
-      <label className="flex flex-col gap-1.5 font-medium">
-        Workspace name
-        <Input
-          name="name"
-          autoComplete="off"
-          ref={firstSetup ? undefined : focusName}
-          readOnly={pending}
-          aria-invalid={error === "name"}
-          aria-describedby="workspace-hint"
-          className="surface-field h-11 min-w-0 rounded-lg px-2.5 font-normal outline-offset-1 focus-visible:outline-2 sm:h-9"
-        />
-      </label>
-      <p id="workspace-hint" className="-mt-2 text-sm text-text-2">
-        {error === "name" ? (
-          <span role="alert" className="text-destructive">
-            Use 1–100 characters for the name.
-          </span>
-        ) : (
-          "Use the name of your business or team."
-        )}
-      </p>
-      {error === "unknown" && (
-        <p role="alert" className="text-destructive">
-          Could not confirm creation. Submit again to retry safely.
-        </p>
-      )}
-      {receipt && !firstSetup && (
-        <div className="flex flex-col gap-2">
-          <p className="text-sm text-text-2">
-            Enter the same name to retry your last request. Starting a separate request can create
-            another workspace with that name.
+      <form
+        method="post"
+        className="surface-card flex flex-col gap-4 rounded-xl p-4"
+        onSubmit={(event) => void submit(event)}
+      >
+        <label className="flex flex-col gap-1.5 font-medium">
+          Workspace name
+          <Input
+            name="name"
+            autoComplete="off"
+            ref={focusName}
+            readOnly={pending}
+            aria-invalid={error === "name"}
+            aria-describedby={error === "name" ? "workspace-hint" : undefined}
+            className="surface-field h-11 min-w-0 rounded-lg px-2.5 font-normal outline-offset-1 focus-visible:outline-2 sm:h-9"
+          />
+        </label>
+        {error === "name" && (
+          <p id="workspace-hint" role="alert" className="-mt-2 text-destructive">
+            Use 1 to 100 characters.
           </p>
+        )}
+        {error === "unknown" && (
+          <p role="alert" className="text-destructive">
+            Could not confirm the new workspace. Try again. It isn’t made twice.
+          </p>
+        )}
+        {receipt && !firstSetup && (
+          <div className="flex flex-col gap-2">
+            <p className="text-pretty text-text-2">
+              Your last try may have worked. Use the same name to try it again, or start over, which
+              can leave you with two workspaces.
+            </p>
+            <Button
+              type="button"
+              className="max-sm:h-11"
+              variant="outline"
+              disabled={pending}
+              onClick={forget}
+            >
+              Start over
+            </Button>
+          </div>
+        )}
+        <div className="flex gap-2">
+          {!firstSetup && (
+            <Button
+              type="button"
+              className="max-sm:h-11"
+              variant="ghost"
+              disabled={pending}
+              onClick={cancel}
+            >
+              Cancel
+            </Button>
+          )}
           <Button
-            type="button"
-            className="max-sm:h-11"
-            variant="outline"
+            type="submit"
+            className="flex-1 max-sm:h-11"
             disabled={pending}
-            onClick={forget}
+            focusableWhenDisabled
           >
-            Start a separate request
+            {pending ? "Creating…" : "Create workspace"}
           </Button>
         </div>
-      )}
-      <div className="flex gap-2">
-        {!firstSetup && (
-          <Button
-            type="button"
-            className="max-sm:h-11"
-            variant="ghost"
-            disabled={pending}
-            onClick={cancel}
-          >
-            Cancel
-          </Button>
-        )}
-        <Button
-          type="submit"
-          className="flex-1 max-sm:h-11"
-          disabled={pending}
-          focusableWhenDisabled
-        >
-          {pending ? "Creating…" : "Create workspace"}
-        </Button>
-      </div>
-    </form>
+      </form>
+    </section>
   );
 }

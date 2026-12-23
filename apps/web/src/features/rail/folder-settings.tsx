@@ -28,7 +28,7 @@ export function FolderSettings({
   return (
     <FormWindow
       title="Folder settings"
-      description="Only you see how your rail is arranged."
+      description="Only you see this folder."
       finalFocus={finalFocus}
     >
       <form
@@ -62,7 +62,7 @@ export function FolderSettings({
         </label>
         {refused && invalid && (
           <p id="folder-name-error" role="alert" className="-mt-2 text-destructive">
-            Use 1–100 characters for the name.
+            Use 1 to 100 characters.
           </p>
         )}
         <Choices legend="Folder colour" readOnly={false}>

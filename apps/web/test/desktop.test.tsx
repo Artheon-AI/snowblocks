@@ -178,7 +178,7 @@ it("keeps what someone came for: a new workspace, and back to the choice", async
   expect(document.activeElement).toBe(await button(/^Join a workspace/));
   await user.click(await button(/^Create a workspace/));
   expect(await screen.findByText(/computer that is always on/)).toBeTruthy();
-  expect(await screen.findByText(/nobody else can open it/)).toBeTruthy();
+  expect(await screen.findByText(/Just for you, this computer is enough/)).toBeTruthy();
   await user.click(await button("Connect"));
   expect(made("connect")[0]?.payload).toEqual({
     address: "http://127.0.0.1:3001",
@@ -351,6 +351,7 @@ it("sends an administrator without a workspace to the browser to help someone", 
   const user = userEvent.setup();
   render(<SnowblocksApp />);
   expect(await screen.findByText("No workspaces yet")).toBeTruthy();
+  await user.click(await button("Account"));
   const accounts = within(await screen.findByRole("region", { name: "Accounts" }));
   // Without a workspace there is no Settings to go to.
   expect(accounts.queryByText(/Settings/)).toBeNull();
@@ -563,7 +564,7 @@ it("says what someone would lose wherever a connection or a session is given up"
   await unanswered(user);
   await user.click(await button("alex, account menu"));
   await user.click(await screen.findByRole("menuitem", { name: "Manage sessions" }));
-  await button("Sign out this device");
+  await button("Log out this device");
   await screen.findByText(loses);
   await user.keyboard("{Escape}");
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

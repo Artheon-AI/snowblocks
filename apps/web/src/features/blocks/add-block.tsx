@@ -64,7 +64,7 @@ export function AddBlock({
       finalFocus={finalFocus}
       description={
         allowed
-          ? `Save an app your team already uses. Everyone in ${workspace.name} can see it and its address.`
+          ? `Everyone in ${workspace.name} will see it.`
           : `Only the Owner and Admins can add blocks to ${workspace.name}.`
       }
     >

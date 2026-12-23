@@ -6,7 +6,7 @@ import { useEffect } from "react";
 
 import { choice, Leave } from "@/components/landing";
 import { StatusPanel } from "@/components/status-panel";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { AccountSettings } from "@/features/account/account-settings";
 import { BrowserSetup, BrowserSignIn } from "@/features/account/browser-sign-in";
 import { ResetPage } from "@/features/account/reset-password";
@@ -21,7 +21,9 @@ import { JoinPage } from "@/features/join/join-page";
 import { Unavailable } from "@/features/workspace/unavailable";
 import { onlyThisComputer } from "@/lib/address";
 import { useDesktop } from "@/lib/desktop";
+import { continueHere } from "@/lib/focus";
 import { cookieHelp } from "@/lib/session-cookie";
+import { cn } from "@/lib/utils";
 import { forget } from "@/sync/kept";
 import { forgetWork } from "@/sync/work";
 import { WorkspaceGate } from "./workspace-gate";
@@ -79,30 +81,34 @@ export function InstanceGate({
   const state = invalidDestination ? null : ready;
   const failed = !ready || ready.status === "needs_attention";
 
+  // The app cannot reload a page, so it always has a way to look again.
+  const retry = (failed || !!desktop) && (
+    <Button
+      type="button"
+      className="max-sm:h-11"
+      variant={failed ? "default" : "ghost"}
+      onClick={reset}
+      disabled={checking}
+      focusableWhenDisabled
+    >
+      <RefreshCw data-icon="inline-start" aria-hidden="true" />
+      Retry
+    </Button>
+  );
   const header = (
-    <header className="flex items-center justify-between gap-2">
-      <div className="min-w-0">
-        <h1 id="status-title" className="type-title text-xl">
+    <header className="flex min-h-8 items-center justify-between gap-2">
+      <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+        <h1 id="status-title" className="font-medium">
           Snowblocks
         </h1>
         <p className="font-mono text-xs break-all text-text-2">{apiBaseUrl}</p>
         {desktop && (
-          <button type="button" className={choice} onClick={desktop.manage}>
+          <button type="button" className={`${choice} w-full`} onClick={desktop.manage}>
             Connections
           </button>
         )}
       </div>
-      <Button
-        type="button"
-        className="max-sm:h-11"
-        variant={failed ? "default" : "ghost"}
-        onClick={reset}
-        disabled={checking}
-        focusableWhenDisabled
-      >
-        <RefreshCw data-icon="inline-start" aria-hidden="true" />
-        Retry
-      </Button>
+      {retry}
     </header>
   );
   if (
@@ -117,8 +123,7 @@ export function InstanceGate({
         <div role="alert" className="flex flex-col gap-1">
           <h2 className="type-title text-lg">The app asked for a different instance</h2>
           <p className="text-text-2">
-            Nothing was shared. Check the address in the Snowblocks app and sign in again from
-            there.
+            Nothing was shared. Check the address in the app and sign in again from there.
           </p>
         </div>
       </StatusPanel>
@@ -169,6 +174,12 @@ export function InstanceGate({
       instance_id: state.instance_id,
       account_id: state.account_id,
     };
+    const loggedOut = () => {
+      void forget(
+        (at) => at.instance_id === actor.instance_id && at.account_id === actor.account_id,
+      );
+      changed();
+    };
     if (request)
       return (
         <ApproveClient
@@ -176,14 +187,9 @@ export function InstanceGate({
           client={apiClient}
           username={state.username}
           refresh={reset}
+          loggedOut={loggedOut}
         />
       );
-    const loggedOut = () => {
-      void forget(
-        (at) => at.instance_id === actor.instance_id && at.account_id === actor.account_id,
-      );
-      changed();
-    };
     return (
       <WorkspaceGate
         key={state.instance_id + state.account_id + (destination?.workspaceId ?? "")}
@@ -196,7 +202,7 @@ export function InstanceGate({
         refresh={reset}
         loggedOut={loggedOut}
         header={header}
-        sessions={
+        account={
           <AccountSettings
             client={apiClient}
             actor={actor}
@@ -208,8 +214,16 @@ export function InstanceGate({
       />
     );
   }
+  const leaving = joining || (creating && state?.status !== "setup_required");
   return (
-    <StatusPanel header={header}>
+    <StatusPanel
+      header={
+        <>
+          {leaving && <Leave />}
+          {(!leaving || failed || desktop) && header}
+        </>
+      }
+    >
       <div className="flex flex-col gap-2" role="status" aria-busy={checking}>
         {failed && (
           <p className="flex items-center gap-2 font-medium">
@@ -258,51 +272,47 @@ export function InstanceGate({
           )
         ) : state?.status === "claimed" || state?.status === "session_ended" ? (
           <div className="flex flex-col gap-1">
+            <h2 ref={continueHere} tabIndex={-1} className="type-title text-xl outline-none">
+              {creating
+                ? "Sign in to create a workspace"
+                : state.status === "claimed" || state.notice
+                  ? "Sign in"
+                  : "Your session ended. Sign in again."}
+            </h2>
             {state.notice ? (
-              <p role="alert" className="text-destructive">
+              <p role="alert" className="text-pretty text-destructive">
                 {state.notice}
               </p>
+            ) : creating ? (
+              <p className="text-pretty text-text-2">Only the administrator can create one.</p>
             ) : (
-              <>
-                <h2 className="type-title text-lg">
-                  {creating
-                    ? "Sign in to create a workspace"
-                    : state.status === "claimed"
-                      ? "Sign in"
-                      : "Your session ended. Sign in again."}
-                </h2>
+              state.status === "session_ended" && (
                 <p className="text-pretty text-text-2">
-                  {creating
-                    ? "Only the administrator of this instance can create one. To join your team, use the invitation link you were sent."
-                    : state.status === "claimed"
-                      ? "Use your account on this instance."
-                      : "Someone signed out this device, or your password changed. If it wasn’t you, set a new password and look at Recent changes in Settings."}
+                  You were logged out on this device, or your password changed. If that wasn’t you,
+                  set a new password.
                 </p>
-              </>
+              )
             )}
           </div>
         ) : state?.status === "setup_required" ? (
-          <>
-            <p className="flex items-center gap-2 font-medium">
-              <span aria-hidden="true" className="size-1.5 rounded-full bg-mark-green" />
-              Ready for first setup
-            </p>
+          <div className="flex flex-col gap-1">
+            <h2 ref={continueHere} tabIndex={-1} className="type-title text-xl outline-none">
+              Set up Snowblocks
+            </h2>
             <p className="text-pretty text-text-2">
-              {local
-                ? "Only this computer can open this address, and only while it is on. For a team, run Snowblocks on a computer that is always on, at an HTTPS address everyone can open."
-                : "Your team can use this address while the computer that runs Snowblocks is on. Keep it on."}
+              Create the first account. It will be the administrator.
             </p>
-          </>
+          </div>
         ) : (
           <div role="alert" className="flex flex-col gap-1">
             <p className="flex items-center gap-2 font-medium">
               <span aria-hidden="true" className="size-1.5 rounded-full bg-mark-amber" />
-              Instance needs operator attention
+              Snowblocks needs attention
             </p>
             <p className="pl-3.5 text-text-2">
               {query.data === null
-                ? "Could not verify readiness. Check the server version and retry."
-                : "Ask the operator to check PostgreSQL and restart the server. Then retry."}
+                ? "The server answered with something unexpected. Ask your operator to check its version, then retry."
+                : "Ask your operator to check PostgreSQL and restart the server, then retry."}
             </p>
           </div>
         )}
@@ -312,21 +322,20 @@ export function InstanceGate({
         (desktop ? (
           <BrowserSignIn
             key={state.instance_id}
-            changed={() => changed("The app didn’t keep your session. Sign in again.")}
+            changed={() => changed("The app didn’t keep you signed in. Try again.")}
             refresh={reset}
           />
         ) : (
           <SignIn
             key={state.instance_id}
-            start={creating}
             beside={!!request}
             client={apiClient}
             instanceId={state.instance_id}
             changed={(issued) =>
               changed(
                 issued
-                  ? `The browser didn’t keep your session. ${cookieHelp}`
-                  : "Access changed. Sign in again.",
+                  ? `The browser didn’t keep you signed in. ${cookieHelp}`
+                  : "Something changed meanwhile. Sign in again.",
               )
             }
           />
@@ -342,34 +351,22 @@ export function InstanceGate({
             refresh={(issued) =>
               changed(
                 issued
-                  ? `The administrator was created, but the browser didn’t keep your session. ${cookieHelp} Then sign in.`
-                  : "This instance was already claimed. Sign in, or ask whoever set it up for an invitation.",
+                  ? `Your account is ready, but the browser didn’t keep you signed in. ${cookieHelp} Then sign in.`
+                  : "Snowblocks is set up already. Sign in, or ask whoever did it for an invitation.",
               )
             }
           />
         ))}
-      {joining || request ? (
-        joining && <Leave />
-      ) : state?.status === "claimed" ||
-        state?.status === "session_ended" ||
-        state?.status === "setup_required" ? (
-        <nav
-          aria-label="Other ways to start"
-          className="flex flex-col items-start border-t border-hair pt-3 text-text-2"
-        >
-          <Link to="/join" className={choice}>
+      {!joining &&
+        !creating &&
+        !request &&
+        (state?.status === "claimed" ||
+          state?.status === "session_ended" ||
+          state?.status === "setup_required") && (
+          <Link to="/join" className={cn(buttonVariants({ variant: "ghost" }), "max-sm:h-11")}>
             Join a workspace
           </Link>
-          {/* Setting it up creates the first one. */}
-          {state.status === "setup_required" ? null : creating ? (
-            <Leave />
-          ) : (
-            <Link to="/create" className={choice}>
-              Create a workspace
-            </Link>
-          )}
-        </nav>
-      ) : null}
+        )}
     </StatusPanel>
   );
 }

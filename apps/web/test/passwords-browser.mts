@@ -44,7 +44,6 @@ async function crowd(place: Visitors) {
     come: async (name: string, width: number, height: number, scheme?: "dark") => {
       const visitor = await open(width, height, scheme);
       await visitor.page.goto(address);
-      await visitor.button("Sign in").tap();
       await visitor.signIn(name);
       await visitor.titled("North");
       return visitor;
@@ -81,7 +80,7 @@ export async function browserPasswords(database: Postgres, browser: Browser) {
   await focused(cam.page, "textbox", "Current password");
   await type(cam.page, "Current password", workspacePassword);
   await (await type(cam.page, "New password", "cam")).press("Enter");
-  await dialog.getByRole("alert").getByText("Avoid common passwords").waitFor();
+  await dialog.getByRole("alert").getByText("nothing easy to guess").waitFor();
   await focused(cam.page, "textbox", "New password");
   await capture(cam.page, "password-weak");
   assert.equal(await phone.page.getByRole("heading", { name: "North" }).count(), 1);
@@ -89,16 +88,18 @@ export async function browserPasswords(database: Postgres, browser: Browser) {
   // The reply is lost after it was saved. The phone hears of it at once, and is told why.
   await loseReply(cam.page, "account/password");
   await (await type(cam.page, "New password", fresh)).press("Enter");
-  await dialog.getByText("Could not confirm the change. Try again").waitFor();
+  await dialog
+    .getByText("Could not confirm the change. Try the same again. It isn’t made twice.")
+    .waitFor();
   await phone.says("Your session ended. Sign in again.");
-  await phone.says("Someone signed out this device, or your password changed.");
+  await phone.says("You were logged out on this device, or your password changed.");
   await phone.look("password-ended-320-dark");
   await cam.button("Change password").last().press("Enter");
-  await cam.says("Your password is changed. You are signed out everywhere else.");
+  await cam.says("Your password is changed. You’re logged out everywhere else.");
   await focused(cam.page, "button", "Change password");
   await cam.says("You changed your password");
   assert.equal(await cam.page.getByText("You changed your password").count(), 1);
-  assert.equal(await cam.button(/^Sign out/).count(), 1, "A session that ended is still listed");
+  assert.equal(await cam.button(/^Log out/).count(), 1, "A session that ended is still listed");
   await captureAll(cam.page, "password-changed");
   await cam.page.setViewportSize({ width: 1200, height: 900 });
   assert(await ask.works(bea), "Someone else was signed out");
@@ -119,7 +120,9 @@ export async function browserPasswords(database: Postgres, browser: Browser) {
   await capture(cam.page, "email-taken");
   await loseReply(cam.page, "account/email");
   await (await type(cam.page, "New email address", "cam@new.test")).press("Enter");
-  await address.getByText("Could not confirm the change. Try again").waitFor();
+  await address
+    .getByText("Could not confirm the change. Try the same again. It isn’t made twice.")
+    .waitFor();
   await cam.button("Change email address").last().press("Enter");
   await cam.says("Your email address is changed.");
   await focused(cam.page, "button", "Change email address");
@@ -130,13 +133,12 @@ export async function browserPasswords(database: Postgres, browser: Browser) {
   await cam.page.setViewportSize({ width: 1200, height: 900 });
 
   // The old password is worth nothing. Whoever forgot the new one asks for help.
-  await phone.button("Sign in").tap();
   await enter(phone, "cam", workspacePassword);
   await phone.says("Check your username or email and your password.");
   await phone.page.getByRole("link", { name: "Forgot your password?" }).tap();
   await phone.titled("Forgot your password?");
   // It says the same to everyone, because nobody can enter a name.
-  await phone.says("Ask the instance administrator for a link to set a new one.");
+  await phone.says("Ask your administrator for a link to set a new one.");
   await phone.says("just recover-admin");
   assert.equal(await phone.page.getByRole("textbox").count(), 0);
   await phone.look("reset-ask-320-dark");
@@ -202,7 +204,7 @@ export async function browserPasswords(database: Postgres, browser: Browser) {
   }
   for (const visitor of [phone, other]) {
     await visitor.titled("Set a new password");
-    await visitor.says("Every browser and app signed in as cam is signed out.");
+    await visitor.says("This logs you out everywhere, and changes that aren’t saved yet are lost.");
   }
   await phone.look("reset-form-320-dark");
   await captureAll(other.page, "reset-form");
@@ -214,7 +216,7 @@ export async function browserPasswords(database: Postgres, browser: Browser) {
   const again = await launch(database, running.port, undefined, Number(new URL(origin).port));
   await phone.page.getByLabel("New password", { exact: true }).fill("password12345678");
   await phone.button("Set password").tap();
-  await phone.says("Avoid common passwords");
+  await phone.says("nothing easy to guess");
   await focused(phone.page, "textbox", "New password");
   await phone.look("reset-weak-320-dark");
   await loseReply(phone.page, "password/reset");
@@ -273,7 +275,7 @@ export async function browserPasswords(database: Postgres, browser: Browser) {
   const dev = await ask.enter("dev");
   await expect(await ask.makeLink(operator, dev.actor.account_id, draw()), 200);
   await alex.page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
-  await alex.says("Someone made a newer link for dev, so yours no longer works.");
+  await alex.says("Someone made a newer link for dev, so yours doesn’t work any more.");
   assert.equal(await alex.page.getByLabel("Link for dev", { exact: true }).count(), 0);
   await alex.page.getByText("Someone made a newer link").scrollIntoViewIfNeeded();
   await captureAll(alex.page, "accounts-replaced");
@@ -326,7 +328,7 @@ export async function browserReset(database: Postgres, browser: Browser) {
   await dev.titled("Set a new password");
   await dev.page.getByLabel("New password", { exact: true }).fill(workspacePassword);
   await dev.button("Set password").tap();
-  await dev.says("You’re still signed in here as dev, which is another account.");
+  await dev.says("This browser is still signed in as dev, which is another account.");
   await dev.look("reset-other-430");
   await cam.says("Your session ended. Sign in again.");
   for (const { secret } of [first, second]) await forgets(secret, cam, dev);
@@ -348,7 +350,7 @@ export async function browserHeldUp(database: Postgres, browser: Browser) {
   assert(tries.some((r) => r.status === 429));
   await phone.page.goto(`${origin}/reset#${instance_id}.${draw()}`);
   await phone.titled("Too many attempts");
-  await phone.says("Wait a minute, then select Retry.");
+  await phone.says("Wait a minute and try again.");
   await phone.look("reset-limited-320-dark");
   forgive(database);
   await phone.button("Retry").tap();
@@ -385,7 +387,7 @@ export async function browserHeldUp(database: Postgres, browser: Browser) {
     .last()
     .tap();
   await phone.says("This link was tried too often today.");
-  await phone.says("Ask whoever invited you for a new link, which works at once");
+  await phone.says("Ask for a new one, or try again tomorrow.");
   await phone.look("join-today-320-dark");
 
   await running.stop();
@@ -408,7 +410,6 @@ export async function browserHelper(database: Postgres, browser: Browser) {
   ] as const;
   for (const [visitor, name] of people) {
     await visitor.page.goto(address);
-    await visitor.button("Sign in").tap();
     await visitor.signIn(name);
     await visitor.titled("North");
   }
@@ -423,6 +424,7 @@ export async function browserHelper(database: Postgres, browser: Browser) {
   for (const [visitor, name] of people) {
     await expect(await north.remove(members.find((m) => m.username === name)!), 204);
     await visitor.titled("Your access to this workspace ended");
+    await visitor.button("Account").tap();
     await visitor.button("Change password").waitFor();
   }
   await operator.button("Make link for cam").waitFor();
@@ -430,6 +432,7 @@ export async function browserHelper(database: Postgres, browser: Browser) {
   for (const visitor of [operator, guest]) {
     await visitor.page.goto(origin);
     await visitor.titled("No workspaces yet");
+    await visitor.button("Account").tap();
     await visitor.button("Change password").waitFor();
   }
   await operator.button("Make link for cam").waitFor();
@@ -444,7 +447,7 @@ export async function browserHelper(database: Postgres, browser: Browser) {
   await operator.page.addStyleTag({ content: "input[readonly] { -webkit-text-security: disc }" });
   await captureAll(operator.page, "helper-link");
   await operator.page.setViewportSize({ width: 320, height: 640 });
-  await touchable(operator.page, "region");
+  await touchable(operator.page, "dialog");
   await operator.button("Done").press("Enter");
   await focused(operator.page, "heading", "Accounts");
 
@@ -463,11 +466,11 @@ export async function browserHelper(database: Postgres, browser: Browser) {
   assert.equal(await accounts(guest).count(), 0);
   await forgets(link.split(".").at(-1)!, phone, operator);
 
-  // People still have accounts after the last workspace of the instance was deleted.
+  // After the last workspace was deleted, the first page only asks for a new one.
   database.sql("DELETE FROM workspaces");
   await operator.page.reload();
-  await operator.titled("Set up your first workspace");
-  await operator.button("Make link for cam").waitFor();
+  await operator.titled("Name your workspace");
+  assert.equal(await operator.button("Account").count(), 0, "It asks for more than a name");
   await captureAll(operator.page, "helper-none");
   await running.stop();
 }

@@ -14,29 +14,28 @@ export const refusals: Partial<
 > = {
   invitation_unknown: {
     title: "This invitation link isn’t valid",
-    text: "Part of it may be missing. Copy the whole link and select Use another link, or ask whoever sent it for a new one.",
+    text: "Part of it may be missing. Copy the whole link, or ask for a new one.",
   },
   invitation_used: {
     title: "This invitation was already used",
-    text: "Each link works once. If you used it yourself, sign in with that account. Otherwise ask for a new link.",
-    signedIn:
-      "Each link works once. If you used it with another account, sign out and use that one. Otherwise ask for a new link.",
+    text: "If that was you, sign in with the account you used. Otherwise ask for a new link.",
+    signedIn: "If that was you with another account, use that one. Otherwise ask for a new link.",
   },
   invitation_revoked: {
     title: "This invitation was withdrawn",
-    text: "Ask whoever sent it for a new link if you still need access.",
+    text: "Ask for a new link if you still need one.",
   },
   invitation_replaced: {
     title: "This invitation was replaced by a newer one",
-    text: "Use the latest link you were sent, or ask for it again.",
+    text: "Use the latest link you were sent.",
   },
   invitation_expired: {
     title: "This invitation has expired",
-    text: "Ask whoever sent it for a new link.",
+    text: "Ask for a new link.",
   },
   rate_limited: {
     title: "Too many attempts",
-    text: "Wait a minute, then select Retry.",
+    text: "Wait a minute and try again.",
   },
 };
 /** What the instance said about the link. A refusal is an answer too. */

@@ -28,17 +28,17 @@ export function Replaced({ desktop, instance }: { desktop: Desktop; instance: st
     <div className="flex flex-col gap-3">
       <h2 className="type-title text-lg">Another Snowblocks answers at this address</h2>
       <p className="text-pretty wrap-anywhere text-text-2">
-        It isn’t the one you used here, so nothing was sent to it.{" "}
+        It isn’t the one you used here, so nothing was sent.{" "}
         {known
           ? `You know it at ${hostOf(known)}.`
-          : "If yours moved, give it its new address under Connections. If it was set up again, ask whoever runs it whether this is the new one."}
+          : "If yours moved, give it its new address under Connections. If it was set up again, ask whoever runs it if this is the right one."}
       </p>
       {!known && (
         <>
           <p className="text-text-2">ID of the new one</p>
           <code className="-mt-3 text-sm break-all">{instance}</code>
           <p className="text-pretty text-text-2">
-            The new one starts with nothing here, and the app forgets the one you used before.
+            If you use it, the app forgets the one you used before.
           </p>
           <Losing cache={desktop.sessionOf(desktop.connection!).cache} />
         </>

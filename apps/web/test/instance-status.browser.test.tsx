@@ -40,19 +40,19 @@ describe("Snowblocks status screen in a real browser", () => {
     await page.viewport(1280, 800);
     await render(<SnowblocksApp apiBaseUrl={targetUrl} apiClient={apiClient} initialPath="/" />);
 
-    await expect.element(page.getByText(/ready for first setup/i)).toBeVisible();
+    await expect.element(page.getByText(/set up snowblocks/i)).toBeVisible();
     await expect.element(page.getByText(targetUrl)).toBeVisible();
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
 
     // Verify phone viewport layout fits cleanly without horizontal overflow.
     await page.viewport(390, 844);
     const retryButton = page.getByRole("button", { name: /retry/i });
-    await expect.element(retryButton).toBeVisible();
+    expect(retryButton.elements()).toHaveLength(0);
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
 
-    // Stop server and click Retry in real Chromium.
+    // Stop the server, and let another window say that something changed.
     down = true;
-    await retryButton.click();
+    new BroadcastChannel("snowblocks:account").postMessage("refresh");
     await expect.element(page.getByText("Checking local instance")).toBeVisible();
     finishCheck();
     await expect.element(page.getByText(/local instance unavailable/i)).toBeVisible();
@@ -60,9 +60,14 @@ describe("Snowblocks status screen in a real browser", () => {
     await expect.element(alert).toBeVisible();
     expect(alert.element().textContent).toMatch(/could not reach/i);
 
-    // Retry should retain keyboard focus through the pending and failed states.
+    // Retry keeps the keyboard while it asks again, and hands it on once there is an answer.
+    await retryButton.click();
+    await expect.element(alert).toBeVisible();
+    await expect.element(retryButton).toHaveFocus();
     down = false;
     await userEvent.keyboard("{Enter}");
-    await expect.element(page.getByText(/ready for first setup/i)).toBeVisible();
+    const heading = page.getByRole("heading", { name: "Set up Snowblocks" });
+    await expect.element(heading).toBeVisible();
+    await expect.element(heading).toHaveFocus();
   });
 });

@@ -299,7 +299,7 @@ export async function browserReopen(database: Postgres, browser: Browser) {
 
   const signOut = async (page: Page) => {
     await page.keyboard.press("Control+,");
-    await page.getByRole("button", { name: "Sign out this device" }).press("Enter");
+    await page.getByRole("button", { name: "Log out this device" }).press("Enter");
     await page.getByRole("button", { name: "Sign in", exact: true }).waitFor();
   };
 
@@ -317,7 +317,7 @@ export async function browserReopen(database: Postgres, browser: Browser) {
         const token = (await context.cookies())[0]!.value;
         database.sql(`DELETE FROM sessions WHERE token_hash=sha256('${token}')`);
       },
-      says("Someone signed out this device, or your password changed."),
+      says("You were logged out on this device, or your password changed."),
     ),
     // The instance decides what each role sees, so a copy made for another one is no use.
     "another role meanwhile": changed(
@@ -983,7 +983,6 @@ function ownBrowser() {
 }
 async function signInAs(page: Page, username: string) {
   const enter = page.getByRole("button", { name: "Sign in", exact: true });
-  await enter.click();
   await page.getByLabel("Username").fill(username);
   await page.getByLabel("Password", { exact: true }).fill(workspacePassword);
   await enter.click();

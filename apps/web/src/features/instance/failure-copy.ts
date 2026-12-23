@@ -1,10 +1,10 @@
 import { HealthCheckError } from "@snowblocks/api-client";
 
 export function describeFailure(error: unknown, local: boolean): string {
-  if (!(error instanceof HealthCheckError)) return "The health check failed unexpectedly.";
+  if (!(error instanceof HealthCheckError)) return "Something went wrong. Retry in a moment.";
   if (!local) {
     if (error.kind === "network_error" || error.kind === "timeout")
-      return "Could not reach this address. Check your connection, including any private network it needs, and that the computer running Snowblocks is awake. Then retry.";
+      return "Could not reach this address. Check your connection, any private network it needs, and that the computer running Snowblocks is on. Then retry.";
     if (error.kind === "invalid_response")
       return "Something other than Snowblocks answered at this address. Check the address, then retry.";
     if (error.statusCode === 421)
@@ -14,14 +14,14 @@ export function describeFailure(error: unknown, local: boolean): string {
   }
   switch (error.kind) {
     case "network_error":
-      return "Could not reach the server. Confirm it is running at this address, then retry.";
+      return "Could not reach the server. Check that it’s running, then retry.";
     case "invalid_response":
-      return "The response did not match the Snowblocks health contract. Check which service is listening on this port.";
+      return "Something other than Snowblocks answered here. Check what runs at this address, then retry.";
     case "http_error":
-      return `Health check failed (HTTP ${String(error.statusCode)}). Confirm the server is running and retry.`;
+      return `The server isn’t working (HTTP ${String(error.statusCode)}). Check it, then retry.`;
     case "timeout":
-      return "The health check timed out. Check the server and retry.";
+      return "The server took too long to answer. Check it, then retry.";
     case "aborted":
-      return "The health check was interrupted. Retry to send a fresh request.";
+      return "The check was interrupted. Retry.";
   }
 }

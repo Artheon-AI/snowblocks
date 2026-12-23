@@ -14,11 +14,11 @@ export const refusals: Partial<Record<Problem, { title: string; text: string }>>
   },
   reset_used: {
     title: "This link was already used",
-    text: "Each link works once. If you set a password with it, sign in with that one. If someone else used it, ask for a new link now.",
+    text: "If you set your password with it, sign in with that one. If it wasn’t you, ask for a new link now.",
   },
   reset_replaced: {
     title: "This link no longer works",
-    text: "A newer link was made, this one was cancelled, or the password changed since. Use the latest link, or ask for a new one.",
+    text: "There may be a newer one. Use the latest link you were sent, or ask for another.",
   },
   reset_expired: {
     title: "This link has expired",

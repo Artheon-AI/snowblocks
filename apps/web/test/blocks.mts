@@ -463,7 +463,6 @@ export async function visit(
   page.setDefaultTimeout(7000);
   await page.goto(address);
   const signInButton = page.getByRole("button", { name: "Sign in", exact: true });
-  await signInButton.tap();
   await page.getByLabel("Username").fill(username);
   await page.getByLabel("Password", { exact: true }).fill(workspacePassword);
   await signInButton.tap();
@@ -612,7 +611,7 @@ export async function browserBlocks(database: Postgres, browser: Browser) {
   await capture(page, "block-add");
   await web.fill(outside.url);
   await web.press("Enter");
-  await alex.says("Use 1–100 characters for the name.");
+  await alex.says("Use 1 to 100 characters.");
   await name.and(page.locator(":focus")).waitFor();
   await name.fill("CRM");
   for (const wrong of [

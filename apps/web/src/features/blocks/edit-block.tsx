@@ -160,7 +160,7 @@ export function EditBlock({
         removed
           ? `${saved.name} was removed from ${workspace.name}.`
           : allowed
-            ? `Everyone in ${workspace.name} sees what you save. The app it opens stays as it is.`
+            ? `Everyone in ${workspace.name} sees what you save.`
             : `Only the Owner and Admins can edit blocks in ${workspace.name}.`
       }
     >

@@ -78,10 +78,6 @@ export function ClaimForm({
       onSubmit={(event) => void submit(event)}
       className="surface-card flex flex-col gap-4 rounded-xl p-4"
     >
-      <div className="flex flex-col gap-1">
-        <h2 className="type-title text-lg">Create an administrator</h2>
-        <p className="text-text-2">Your account will manage this instance.</p>
-      </div>
       <AccountFields {...{ fields, failure, pending }} />
       {failure === "cookies" && (
         <p role="alert" className="text-destructive">
@@ -95,11 +91,11 @@ export function ClaimForm({
       )}
       {failure === "unavailable" && (
         <p role="alert" className="text-destructive">
-          Could not confirm setup. Check your connection and select Retry to check the instance.
+          Could not confirm the setup. Check your connection and try again.
         </p>
       )}
       <Button type="submit" className="max-sm:h-11" disabled={pending} focusableWhenDisabled>
-        {pending ? "Creating administrator…" : "Create administrator"}
+        {pending ? "Creating…" : "Create account"}
       </Button>
     </form>
   );

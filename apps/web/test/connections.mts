@@ -440,7 +440,7 @@ export async function checkConnections<Run extends Host>(databases: Postgres[], 
     };
     await change(workspacePassword, "a passphrase for the other one");
     await switcher(gateOne).click();
-    await row(`${gateNew.host} Signed out`).waitFor();
+    await row(`${gateNew.host} Logged out`).waitFor();
     assert.equal(await row(/North/).count(), 1);
     await page.keyboard.press("Escape");
     for (let i = 0; await kept(); i++) {
@@ -463,7 +463,7 @@ export async function checkConnections<Run extends Host>(databases: Postgres[], 
     await page.getByText("Do this in your browser, under Settings").waitFor();
     await capture(page, "several-accounts");
     await button("You").click();
-    await button("Sign out this device").click();
+    await button("Log out this device").click();
     await button("Sign in with your browser").waitFor();
     assert(!tools.vault(three.instance_id, gateOne.url));
     assert(tools.vault(two.instance_id, gateNew.url));
@@ -495,7 +495,7 @@ export async function checkConnections<Run extends Host>(databases: Postgres[], 
     }
     await page.setViewportSize(wide.viewport);
     await question.getByRole("button", { name: "Forget" }).press("Enter");
-    await page.getByText(/your session there may still be open/).waitFor();
+    await page.getByText(/You may still be signed in there/).waitFor();
     await capture(page, "several-forgotten");
     assert(!tools.vault(three.instance_id, gateOne.url));
     host.quit();

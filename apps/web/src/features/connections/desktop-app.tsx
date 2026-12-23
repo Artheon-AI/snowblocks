@@ -178,7 +178,7 @@ export function DesktopApp({
         setNotice(
           ended
             ? `${hostOf(connection)} is forgotten.`
-            : `${hostOf(connection)} is forgotten. It could not be told, so your session there may still be open. To end it, sign in there in your browser and sign it out under Active sessions.`,
+            : `${hostOf(connection)} is forgotten. You may still be signed in there. To end that, sign in there in your browser and log this app out under Active sessions.`,
         );
       },
     };

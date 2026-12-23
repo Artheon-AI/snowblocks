@@ -11,7 +11,7 @@ const messages = {
   cancelled: "",
   expired: "The sign-in request expired. Try again.",
   failed: "Could not finish signing in. Try again.",
-  storage: "Could not save your session in the system keychain. Unlock it, then try again.",
+  storage: "Could not keep you signed in. Unlock the system keychain, then try again.",
 };
 
 /** Passwords belong in the system browser, so this app never shows a field for one. */
@@ -93,7 +93,7 @@ function Waiting({ id, check, cancel }: Started & { cancel: (id: string) => void
         <h2 ref={continueHere} tabIndex={-1} className="type-title text-lg outline-none">
           Continue in your browser
         </h2>
-        <p className="text-text-2">Allow this app only if the browser shows the same code.</p>
+        <p className="text-text-2">Only allow it if the browser shows the same code.</p>
       </div>
       <CheckCode value={check} />
       <LaunchFailure error={failure} />
@@ -121,7 +121,7 @@ export function BrowserSetup() {
   return (
     <div className="flex flex-col gap-3">
       <p className="text-text-2">
-        Create the administrator in your browser. Then return here and select Retry.
+        Create your account in your browser, then come back and select Retry.
       </p>
       <LaunchFailure error={failure} />
       <Button onClick={() => launch(() => host.openInstance(connection.id))}>

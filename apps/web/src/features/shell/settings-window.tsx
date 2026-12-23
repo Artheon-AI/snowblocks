@@ -5,7 +5,6 @@ import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import type { Navigation } from "@/features/tabs/use-navigation";
 import type { Switcher } from "@/features/workspace/workspace-switcher";
-import { onlyThisComputer } from "@/lib/address";
 import { useDesktop, useInstanceHost } from "@/lib/desktop";
 import { Close, frame } from "./window-frame";
 
@@ -145,14 +144,8 @@ export function SettingsWindow({
                   <div>
                     <p className="font-medium wrap-anywhere">{instanceHost}</p>
                     <p className="text-text-2">
-                      {canCreate ? "Instance administrator" : "User account"}
+                      {canCreate ? "You’re the administrator" : "You have an account here"}
                     </p>
-                    {onlyThisComputer("https://" + instanceHost) && (
-                      <p className="mt-2 text-text-2">
-                        Only this computer can open this address. Phones and teammates need the
-                        instance at an HTTPS address they can reach.
-                      </p>
-                    )}
                   </div>
                   {canCreate && (
                     <Button variant="outline" className="max-sm:h-11" onClick={create}>
@@ -163,10 +156,7 @@ export function SettingsWindow({
                 </div>
                 {desktop && (
                   <div className="surface-card flex flex-wrap items-center justify-between gap-3 rounded-xl p-4">
-                    <div>
-                      <p className="font-medium">Connections</p>
-                      <p className="text-text-2">Use several Snowblocks instances in this app.</p>
-                    </div>
+                    <p className="font-medium">Connections</p>
                     <Button variant="outline" className="max-sm:h-11" onClick={desktop.manage}>
                       Manage connections
                     </Button>

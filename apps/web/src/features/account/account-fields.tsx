@@ -1,7 +1,7 @@
 import { Input } from "@base-ui/react/input";
 import type { ReactNode } from "react";
 
-import { emailHelp } from "@/components/field";
+import { emailHelp, passwordHelp, passwordHint } from "@/components/field";
 
 /** What an account needs, wherever it is made. */
 export const accountFields = [
@@ -26,8 +26,8 @@ export const accountFields = [
     label: "Password",
     type: "password",
     autoComplete: "new-password",
-    hint: "Use 15 to 256 characters.",
-    error: "Use 15 to 256 characters. Avoid common passwords, your username and repeated patterns.",
+    hint: passwordHint,
+    error: passwordHelp,
   },
 ] as const;
 
@@ -39,10 +39,10 @@ export const fields = [
     autoComplete: "one-time-code",
     hint: (
       <>
-        Run <code>just setup-code</code> on the server. The code lasts 10 minutes.
+        Run <code>just setup-code</code> on the server to get one.
       </>
     ),
-    error: "This code is invalid or expired. Use the latest code or request a new one.",
+    error: "This code is wrong, or older than 10 minutes. Run just setup-code again for a new one.",
   },
   ...accountFields,
 ] as const;

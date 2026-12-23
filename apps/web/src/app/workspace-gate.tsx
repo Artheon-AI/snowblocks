@@ -11,25 +11,25 @@ import {
   type ReactNode,
 } from "react";
 
-import { OtherConnections } from "@/features/connections/connections";
+import { Leave } from "@/components/landing";
 import { StatusPanel, WindowBar } from "@/components/status-panel";
-import { Ownership } from "@/features/team/ownership";
+import { Button } from "@/components/ui/button";
 import { Accounts } from "@/features/account/accounts";
+import { OtherConnections } from "@/features/connections/connections";
+import { resume } from "@/features/tabs/storage";
+import { Ownership } from "@/features/team/ownership";
+import type { Departed, Departing } from "@/features/team/ownership-parts";
+import { TeamSettings } from "@/features/team/team-settings";
+import { AccessEnded, type Departure } from "@/features/workspace/access-ended";
+import { CreateWorkspace } from "@/features/workspace/create-workspace";
+import { useAccess } from "@/features/workspace/queries";
+import type { AccessProps } from "@/features/workspace/types";
+import { Unavailable } from "@/features/workspace/unavailable";
+import { privateRequest } from "@/lib/api";
 import { readId } from "@/lib/browser-id";
 import { continueHere } from "@/lib/focus";
 import { knownRefusal } from "@/lib/refusal";
 import { useWhileShown } from "@/lib/while-shown";
-import { Button } from "@/components/ui/button";
-import { privateRequest } from "@/lib/api";
-import { useAccess } from "@/features/workspace/queries";
-import { resume } from "@/features/tabs/storage";
-import type { Departed, Departing } from "@/features/team/ownership-parts";
-import { TeamSettings } from "@/features/team/team-settings";
-import { Leave } from "@/components/landing";
-import { AccessEnded, type Departure } from "@/features/workspace/access-ended";
-import { CreateWorkspace } from "@/features/workspace/create-workspace";
-import type { AccessProps } from "@/features/workspace/types";
-import { Unavailable } from "@/features/workspace/unavailable";
 
 type StationModule = typeof import("@/features/shell/station");
 let loaded: StationModule | undefined;
@@ -46,7 +46,7 @@ function Station(props: ComponentProps<StationModule["default"]>) {
 
 type Workspace = components["schemas"]["Workspace"];
 
-export function WorkspaceAccess({
+export function WorkspaceGate({
   actor,
   client,
   workspaceId,

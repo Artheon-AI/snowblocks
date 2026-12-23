@@ -2,14 +2,14 @@ import { Circle, CircleCheck, Flag } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
+import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
+import { currentTile, tile } from "@/features/rail/rail-blocks";
+import type { Navigation } from "@/features/tabs/use-navigation";
+import { useInvitations, useTeam } from "@/features/team/queries";
+import type { TeamProps } from "@/features/team/types";
 import { onlyThisComputer } from "@/lib/address";
 import { useInstanceHost } from "@/lib/desktop";
 import { cn } from "@/lib/utils";
-import type { TeamProps } from "@/features/team/types";
-import { useInvitations, useTeam } from "@/features/team/queries";
-import { currentTile, tile } from "@/features/rail/rail-blocks";
-import type { Navigation } from "@/features/tabs/use-navigation";
-import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
 
 type Step = {
   /** Undefined until the instance has said so. */

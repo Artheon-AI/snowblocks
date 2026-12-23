@@ -9,9 +9,6 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { day } from "@/lib/dates";
-import { roleNames, withArticle } from "@/lib/roles";
-import { useWhileShown } from "@/lib/while-shown";
 import {
   Select,
   SelectContent,
@@ -20,9 +17,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { Member, TeamProps } from "./types";
-import { useTeam } from "./queries";
 import { privateRequest } from "@/lib/api";
+import { day } from "@/lib/dates";
+import { roleNames, withArticle } from "@/lib/roles";
+import { useWhileShown } from "@/lib/while-shown";
+import { useTeam } from "./queries";
+import type { Member, TeamProps } from "./types";
 
 type Role = components["schemas"]["Role"];
 

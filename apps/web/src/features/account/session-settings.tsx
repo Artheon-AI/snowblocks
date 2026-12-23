@@ -3,9 +3,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { useLosing } from "@/sync/unsaved";
-import { useWhileShown } from "@/lib/while-shown";
 import { privateRequest } from "@/lib/api";
+import { useWhileShown } from "@/lib/while-shown";
+import { useLosing } from "@/sync/unsaved";
 import { useSessions } from "./queries";
 import { changeSession } from "./session";
 

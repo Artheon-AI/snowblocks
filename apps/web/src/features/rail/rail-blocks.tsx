@@ -19,9 +19,15 @@ import {
   type SyntheticEvent,
 } from "react";
 
-import { cn } from "@/lib/utils";
 import { MenuItem, MenuRule, MenuSurface } from "@/components/menu";
+import { BlockMark, OpensOutside } from "@/features/blocks/block-mark";
+import { hostOf, progressNames } from "@/features/blocks/catalog";
+import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
+import type { Navigation } from "@/features/tabs/use-navigation";
 import { blockIn, blockPlace } from "@/lib/place";
+import { cn } from "@/lib/utils";
+import type { Shown } from "@/sync/edits";
+import { dropped, folderOf, foldersIn, idOf, perform, type Folder } from "@/sync/layout";
 import {
   countOf,
   FolderItems,
@@ -30,12 +36,6 @@ import {
   ResetItem,
   type Arrange,
 } from "./arrange";
-import { dropped, folderOf, foldersIn, idOf, perform, type Folder } from "@/sync/layout";
-import type { Shown } from "@/sync/edits";
-import type { Navigation } from "@/features/tabs/use-navigation";
-import { BlockMark, OpensOutside } from "@/features/blocks/block-mark";
-import { hostOf, progressNames } from "@/features/blocks/catalog";
-import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
 import { tileIn, useRailDrag } from "./rail-drag";
 
 export const tile =

@@ -1,9 +1,9 @@
 import { useState } from "react";
 
-import { Losing } from "@/sync/losing";
 import { Button } from "@/components/ui/button";
 import { describeConnection, hostOf, type Desktop } from "@/lib/desktop";
 import { useWhileShown } from "@/lib/while-shown";
+import { Losing } from "@/sync/losing";
 
 /** Another installation answers where this connection's own was. It got nothing. */
 export function Replaced({ desktop, instance }: { desktop: Desktop; instance: string }) {

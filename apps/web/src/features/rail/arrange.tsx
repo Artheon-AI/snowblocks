@@ -16,7 +16,8 @@ import {
 } from "lucide-react";
 
 import { MenuItem, menuItem, MenuRule, Submenu } from "@/components/menu";
-import type { Block } from "@/sync/types";
+import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
+import type { Navigation } from "@/features/tabs/use-navigation";
 import {
   dropped,
   foldersIn,
@@ -30,8 +31,7 @@ import {
   type Folder,
   type Move,
 } from "@/sync/layout";
-import type { Navigation } from "@/features/tabs/use-navigation";
-import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
+import type { Block } from "@/sync/types";
 
 export const countOf = ({ blocks: { length } }: Folder) =>
   `${String(length)} ${length === 1 ? "block" : "blocks"}`;

@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 
-import { places } from "./places";
+import { BlockMark } from "@/features/blocks/block-mark";
 import { blockIn, type Place } from "@/lib/place";
 import type { Shown } from "@/sync/edits";
-import { BlockMark } from "@/features/blocks/block-mark";
+import { places } from "./places";
 
 /** How a place is named in a tab and in the phone's list of tabs. */
 export function placeLook(

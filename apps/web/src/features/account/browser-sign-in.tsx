@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 
+import { describeLaunch, LaunchFailure, useLaunch } from "@/components/outside";
 import { Button } from "@/components/ui/button";
 import { host, useDesktop } from "@/lib/desktop";
 import { continueHere } from "@/lib/focus";
-import { describeLaunch, LaunchFailure, useLaunch } from "@/components/outside";
 
 type Started = { id: string; check: string };
 const messages = {

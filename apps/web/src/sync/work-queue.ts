@@ -1,8 +1,3 @@
-import type { Block, Change, Details, Problem, Seen } from "./types";
-
-import { blocksIn, type Arranging } from "./layout";
-import type { Point, Snapshot } from "./live";
-import { createQueue, type Queued } from "./queue";
 import {
   confirm,
   ended,
@@ -18,7 +13,11 @@ import {
   savedLayout,
   without,
 } from "./edits";
+import { blocksIn, type Arranging } from "./layout";
 import { layoutQueue } from "./layout-queue";
+import type { Point, Snapshot } from "./live";
+import { createQueue, type Queued } from "./queue";
+import type { Block, Change, Details, Problem, Seen } from "./types";
 import { noWork, type Edit, type Replied, type Work } from "./work";
 
 /** What the queues need from the page around them. */

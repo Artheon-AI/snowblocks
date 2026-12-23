@@ -1,6 +1,7 @@
 import type { components } from "@snowblocks/api-client";
 import { useRef, useState } from "react";
 
+import { Alert } from "@/components/form-window";
 import {
   AlertDialogCancel,
   AlertDialogContent,
@@ -8,11 +9,10 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { Alert } from "@/components/form-window";
 import { useHeldFocus } from "@/lib/focus";
 import { managesTeam } from "@/lib/roles";
-import type { Block } from "@/sync/types";
 import { inFront } from "@/sync/edits";
+import type { Block } from "@/sync/types";
 import { hostOf } from "./catalog";
 import type { WorkspaceBlocks } from "./use-blocks";
 import { useOperation } from "./use-operation";

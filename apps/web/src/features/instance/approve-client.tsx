@@ -1,11 +1,11 @@
 import { uuid, type SnowblocksApiClient, type components } from "@snowblocks/api-client";
 import { useState } from "react";
 
-import { CheckCode } from "@/features/account/browser-sign-in";
 import { StatusPanel } from "@/components/status-panel";
 import { Button } from "@/components/ui/button";
-import { useWhileShown } from "@/lib/while-shown";
+import { CheckCode } from "@/features/account/browser-sign-in";
 import { privateRequest } from "@/lib/api";
+import { useWhileShown } from "@/lib/while-shown";
 
 export type ClientRequest = { instance: string; challenge: string; state: string; port: number };
 

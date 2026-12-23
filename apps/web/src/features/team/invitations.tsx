@@ -12,13 +12,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { onlyThisComputer } from "@/lib/address";
+import { privateRequest, type Problem } from "@/lib/api";
 import { drawSecret, linkTo } from "@/lib/invitation";
 import { knownRefusal } from "@/lib/refusal";
 import { roleNames } from "@/lib/roles";
 import { useWhileShown } from "@/lib/while-shown";
-import type { TeamProps } from "./types";
-import { useInvitations } from "./queries";
-import { privateRequest, type Problem } from "@/lib/api";
 import {
   describe,
   offers,
@@ -31,6 +29,8 @@ import {
 import { Question } from "./invitation-question";
 import { InvitationRow } from "./invitation-row";
 import { NewLink } from "./new-invitation-link";
+import { useInvitations } from "./queries";
+import type { TeamProps } from "./types";
 
 type Invitation = components["schemas"]["Invitation"];
 type Role = components["schemas"]["Role"];

@@ -1,10 +1,10 @@
 import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
 import { useState, type SubmitEvent } from "react";
 
-import { acceptsSecureCookies, cookieHelp } from "@/lib/session-cookie";
 import { heldUp } from "@/components/field";
 import { Button } from "@/components/ui/button";
 import { AccountFields, fields } from "@/features/account/account-fields";
+import { acceptsSecureCookies, cookieHelp } from "@/lib/session-cookie";
 
 type Failure = components["schemas"]["ClaimError"]["error"];
 

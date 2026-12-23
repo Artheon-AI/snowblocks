@@ -6,13 +6,13 @@ import { CopyLink } from "@/components/copy-link";
 import { LaunchFailure, useLaunch } from "@/components/outside";
 import { AlertDialog, AlertDialogContent } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { ask, privateRequest } from "@/lib/api";
 import { day } from "@/lib/dates";
 import { host, useDesktop } from "@/lib/desktop";
 import { linkTo } from "@/lib/invitation";
 import { useWhileShown } from "@/lib/while-shown";
-import { ask, privateRequest } from "@/lib/api";
-import { accountsKey, useAccounts } from "./queries";
 import { CancelLink, MakeLink, type AccountsProps } from "./make-link";
+import { accountsKey, useAccounts } from "./queries";
 
 type Account = components["schemas"]["Account"];
 

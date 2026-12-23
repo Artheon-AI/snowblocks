@@ -1,7 +1,7 @@
 import type { components } from "@snowblocks/api-client";
 
-import type { Theme } from "@/lib/theme";
 import type { Place } from "@/lib/place";
+import type { Theme } from "@/lib/theme";
 
 type Role = components["schemas"]["Role"];
 /** One stop on a tab's way. Its ID tells apart two visits to the same place. */

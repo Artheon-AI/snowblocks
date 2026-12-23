@@ -9,8 +9,8 @@ import { useCallback, useEffect, useRef } from "react";
 
 import { readId, saveId } from "@/lib/browser-id";
 import { useDesktop } from "@/lib/desktop";
-import { forget } from "@/sync/kept";
 import { latestIn } from "@/lib/query-cache";
+import { forget } from "@/sync/kept";
 import { forgetWork } from "@/sync/work";
 
 /** Who answers at an address, and who is signed in there. */

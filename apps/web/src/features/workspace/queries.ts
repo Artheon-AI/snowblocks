@@ -2,12 +2,12 @@ import type { components, SnowblocksApiClient } from "@snowblocks/api-client";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 
-import { askAhead, resume as resumeList, type Reopened } from "@/sync/reopen";
-import { privateRequest } from "@/lib/api";
-import { forget, lookUp } from "@/sync/kept";
-import { latestIn } from "@/lib/query-cache";
-import { forgetWork } from "@/sync/work";
 import { forgetPlaces, recentPlaces } from "@/features/tabs/storage";
+import { privateRequest } from "@/lib/api";
+import { latestIn } from "@/lib/query-cache";
+import { forget, lookUp } from "@/sync/kept";
+import { askAhead, resume as resumeList, type Reopened } from "@/sync/reopen";
+import { forgetWork } from "@/sync/work";
 
 type Workspace = components["schemas"]["Workspace"];
 /** The workspaces of an account, and the one that this page is about. */

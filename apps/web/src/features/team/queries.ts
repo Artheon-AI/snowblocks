@@ -1,4 +1,5 @@
 import { useQuery, type QueryClient } from "@tanstack/react-query";
+
 import { privateRequest } from "@/lib/api";
 import { useWhileShown } from "@/lib/while-shown";
 import type { TeamProps } from "./types";

@@ -9,11 +9,11 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 
-import { Button } from "@/components/ui/button";
 import { Alert, FormWindow } from "@/components/form-window";
+import { Button } from "@/components/ui/button";
 import { managesTeam } from "@/lib/roles";
-import type { Block, Details, Field, Seen } from "@/sync/types";
 import { inForm, inFront, isNews } from "@/sync/edits";
+import type { Block, Details, Field, Seen } from "@/sync/types";
 import { address, BlockFields, focusField } from "./block-fields";
 import { BlockMark } from "./block-mark";
 import { glyphs, paints } from "./catalog";

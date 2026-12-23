@@ -4,29 +4,29 @@ import { Link } from "@tanstack/react-router";
 import { RefreshCw } from "lucide-react";
 import { useEffect } from "react";
 
-import { ResetPage } from "@/features/account/reset-password";
+import { choice, Leave } from "@/components/landing";
 import { StatusPanel } from "@/components/status-panel";
+import { Button } from "@/components/ui/button";
 import { AccountSettings } from "@/features/account/account-settings";
-import { ApproveClient, type ClientRequest } from "@/features/instance/approve-client";
+import { BrowserSetup, BrowserSignIn } from "@/features/account/browser-sign-in";
+import { ResetPage } from "@/features/account/reset-password";
+import { SignIn } from "@/features/account/sign-in";
 import { OtherConnections } from "@/features/connections/connections";
 import { Replaced } from "@/features/connections/replaced";
-import { BrowserSetup, BrowserSignIn } from "@/features/account/browser-sign-in";
+import { ApproveClient, type ClientRequest } from "@/features/instance/approve-client";
 import { ClaimForm } from "@/features/instance/claim-form";
+import { describeFailure } from "@/features/instance/failure-copy";
+import { useInstanceStatus } from "@/features/instance/queries";
+import { JoinPage } from "@/features/join/join-page";
+import { Unavailable } from "@/features/workspace/unavailable";
 import { onlyThisComputer } from "@/lib/address";
 import { useDesktop } from "@/lib/desktop";
-import { forget } from "@/sync/kept";
 import { cookieHelp } from "@/lib/session-cookie";
-import { Button } from "@/components/ui/button";
-import { WorkspaceAccess } from "./workspace-gate";
-import { useInstanceStatus } from "@/features/instance/queries";
+import { forget } from "@/sync/kept";
 import { forgetWork } from "@/sync/work";
-import { SignIn } from "@/features/account/sign-in";
-import { choice, Leave } from "@/components/landing";
-import { JoinPage } from "@/features/join/join-page";
-import { describeFailure } from "@/features/instance/failure-copy";
-import { Unavailable } from "@/features/workspace/unavailable";
+import { WorkspaceGate } from "./workspace-gate";
 
-export type InstanceStatusScreenProps = {
+export type InstanceGateProps = {
   apiBaseUrl: string;
   apiClient: SnowblocksApiClient;
   destination?: { instanceId: string; workspaceId: string };
@@ -40,7 +40,7 @@ export type InstanceStatusScreenProps = {
   creating?: boolean;
 };
 
-export function InstanceStatusScreen({
+export function InstanceGate({
   apiBaseUrl,
   apiClient,
   destination,
@@ -48,7 +48,7 @@ export function InstanceStatusScreen({
   joining = false,
   resetting = false,
   creating = false,
-}: InstanceStatusScreenProps) {
+}: InstanceGateProps) {
   const desktop = useDesktop();
   const local = onlyThisComputer(apiBaseUrl);
   const cache = useQueryClient();
@@ -179,7 +179,7 @@ export function InstanceStatusScreen({
         />
       );
     return (
-      <WorkspaceAccess
+      <WorkspaceGate
         key={state.instance_id + state.account_id + (destination?.workspaceId ?? "")}
         client={apiClient}
         actor={actor}

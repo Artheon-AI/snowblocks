@@ -4,19 +4,19 @@ import { useNavigate } from "@tanstack/react-router";
 import { useRef, useState, type ReactNode, type SubmitEvent } from "react";
 
 import { heldUp } from "@/components/field";
+import { Page } from "@/components/landing";
 import { StatusPanel } from "@/components/status-panel";
 import { Button } from "@/components/ui/button";
+import { accountFields, AccountFields } from "@/features/account/account-fields";
+import { changeSession } from "@/features/account/session";
+import { SignIn } from "@/features/account/sign-in";
+import { privateRequest } from "@/lib/api";
 import { useInstanceHost } from "@/lib/desktop";
 import { drawSecret, type Invitation } from "@/lib/invitation";
 import { roleNames, withArticle } from "@/lib/roles";
 import { acceptsSecureCookies, cookieHelp } from "@/lib/session-cookie";
 import { useWhileShown } from "@/lib/while-shown";
 import { previewKey, refusals, usePreview, type Known } from "./queries";
-import { privateRequest } from "@/lib/api";
-import { accountFields, AccountFields } from "@/features/account/account-fields";
-import { changeSession } from "@/features/account/session";
-import { SignIn } from "@/features/account/sign-in";
-import { Page } from "@/components/landing";
 
 type Problem = components["schemas"]["Failure"]["error"];
 type Workspace = components["schemas"]["Workspace"];

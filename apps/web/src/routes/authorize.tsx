@@ -1,8 +1,8 @@
 import { createFileRoute, useLocation } from "@tanstack/react-router";
 
-import { readClientRequest } from "@/features/instance/approve-client";
-import { InstanceStatusScreen } from "@/app/instance-gate";
+import { InstanceGate } from "@/app/instance-gate";
 import { StatusPanel } from "@/components/status-panel";
+import { readClientRequest } from "@/features/instance/approve-client";
 
 export const Route = createFileRoute("/authorize")({
   component: AuthorizeRoute,
@@ -34,7 +34,7 @@ function AuthorizeRoute() {
   const request = readClientRequest(search);
   // Another site must not dress this approval up inside its own page.
   if (request && window.top === window.self)
-    return <InstanceStatusScreen {...{ apiBaseUrl, apiClient, request }} />;
+    return <InstanceGate {...{ apiBaseUrl, apiClient, request }} />;
   const { title, text } =
     results[
       result === "connected" || result === "cancelled" || result === "failed" ? result : "invalid"

@@ -14,12 +14,12 @@ import {
   type Destination,
   type Session,
 } from "@/lib/desktop";
-import { askAgain, drop, enter, forgetInstance, leave, overviews } from "./elsewhere";
 import { heldInvitation, hold, type Invitation } from "@/lib/invitation";
 import { newCache } from "@/lib/query-cache";
-import { Connections } from "./connections";
 import { Address } from "./address";
 import { Connect } from "./connect-form";
+import { Connections } from "./connections";
+import { askAgain, drop, enter, forgetInstance, leave, overviews } from "./elsewhere";
 
 type Start = (address: string, client: SnowblocksApiClient, history: RouterHistory) => AnyRouter;
 type Known = { connections: Connection[]; current: string | null };

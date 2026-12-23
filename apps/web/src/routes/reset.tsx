@@ -1,7 +1,7 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
 
-import { InstanceStatusScreen } from "@/app/instance-gate";
+import { InstanceGate } from "@/app/instance-gate";
 import { holdReset } from "@/features/account/reset-link";
 
 export const Route = createFileRoute("/reset")({
@@ -18,5 +18,5 @@ function ResetRoute() {
     },
     [router],
   );
-  return <InstanceStatusScreen {...{ apiBaseUrl, apiClient }} resetting />;
+  return <InstanceGate {...{ apiBaseUrl, apiClient }} resetting />;
 }

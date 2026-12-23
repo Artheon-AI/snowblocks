@@ -1,7 +1,7 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
 
-import { InstanceStatusScreen } from "@/app/instance-gate";
+import { InstanceGate } from "@/app/instance-gate";
 import { hold } from "@/lib/invitation";
 
 export const Route = createFileRoute("/join")({
@@ -18,5 +18,5 @@ function JoinRoute() {
     },
     [router],
   );
-  return <InstanceStatusScreen {...{ apiBaseUrl, apiClient }} joining />;
+  return <InstanceGate {...{ apiBaseUrl, apiClient }} joining />;
 }

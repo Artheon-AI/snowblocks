@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { InstanceStatusScreen } from "@/app/instance-gate";
+import { InstanceGate } from "@/app/instance-gate";
 
 export const Route = createFileRoute("/")({
   component: IndexRoute,
@@ -8,5 +8,5 @@ export const Route = createFileRoute("/")({
 
 function IndexRoute() {
   const { apiBaseUrl, apiClient } = Route.useRouteContext();
-  return <InstanceStatusScreen apiBaseUrl={apiBaseUrl} apiClient={apiClient} />;
+  return <InstanceGate apiBaseUrl={apiBaseUrl} apiClient={apiClient} />;
 }

@@ -2,11 +2,11 @@ import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
 import type { QueryClient } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useRef, useState, type RefObject } from "react";
 
-import type { Keeper, Kept, lookUp } from "./kept";
-import type { Place } from "@/lib/place";
 import { privateRequest } from "@/lib/api";
-import { advance, type Snapshot } from "./live";
+import type { Place } from "@/lib/place";
 import { MOST_POINTS, relied, resumed } from "./edits";
+import type { Keeper, Kept, lookUp } from "./kept";
+import { advance, type Snapshot } from "./live";
 import { noWork, workKey, type Work } from "./work";
 
 type Context = components["schemas"]["WorkspaceContext"];

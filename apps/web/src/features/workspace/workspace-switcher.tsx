@@ -2,15 +2,15 @@ import { Menu } from "@base-ui/react/menu";
 import type { components } from "@snowblocks/api-client";
 import { Check, ChevronDown, Link2, Plus, Server } from "lucide-react";
 
-import { hostOf, useDesktop } from "@/lib/desktop";
 import {
   describeState,
   goElsewhere,
   useElsewhere,
   type Elsewhere,
 } from "@/features/connections/elsewhere";
-import { unsaved, unsavedIn } from "@/sync/unsaved";
+import { hostOf, useDesktop } from "@/lib/desktop";
 import { roleNames } from "@/lib/roles";
+import { unsaved, unsavedIn } from "@/sync/unsaved";
 
 type Workspace = components["schemas"]["Workspace"];
 

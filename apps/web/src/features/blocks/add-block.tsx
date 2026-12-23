@@ -1,8 +1,8 @@
 import type { components } from "@snowblocks/api-client";
 import { useRef, useState, type SubmitEvent } from "react";
 
-import { Button } from "@/components/ui/button";
 import { Alert, FormWindow } from "@/components/form-window";
+import { Button } from "@/components/ui/button";
 import { managesTeam } from "@/lib/roles";
 import type { Details } from "@/sync/types";
 import { address, BlockFields, focusField } from "./block-fields";

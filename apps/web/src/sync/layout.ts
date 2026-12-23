@@ -1,9 +1,8 @@
 import type { components } from "@snowblocks/api-client";
 
-import type { Block, Problem } from "./types";
-
 import type { Point } from "./live";
 import type { Queued } from "./queue";
+import type { Block, Problem } from "./types";
 
 /** A member's arrangement as the instance keeps it, see `015_layouts.sql`. */
 export type Layout = components["schemas"]["Layout"];

@@ -1,13 +1,13 @@
 import { useRef, useState, type ReactNode } from "react";
 
+import { RowButton } from "@/components/row-button";
 import { AlertDialog, AlertDialogContent } from "@/components/ui/alert-dialog";
 import { managesTeam, roleNames, withArticle } from "@/lib/roles";
-import { RowButton } from "@/components/row-button";
-import type { Member } from "./types";
-import { useTeam } from "./queries";
 import { Depart } from "./depart";
 import { Over, type Departing, type OwnershipProps } from "./ownership-parts";
+import { useTeam } from "./queries";
 import { Transfer } from "./transfer";
+import type { Member } from "./types";
 
 type Asking = Departing | "transfer";
 

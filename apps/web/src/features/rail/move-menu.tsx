@@ -3,9 +3,9 @@ import { Move as MoveIcon } from "lucide-react";
 import { useRef } from "react";
 
 import { MenuSurface } from "@/components/menu";
-import { MoveItems, FolderSubmenu, type Arrange } from "./arrange";
-import { folderOf } from "@/sync/layout";
 import { Button } from "@/components/ui/button";
+import { folderOf } from "@/sync/layout";
+import { MoveItems, FolderSubmenu, type Arrange } from "./arrange";
 
 /** The same moves on the page of a block, for whoever does not look for them in the rail. */
 export function MoveMenu({ id, arrange }: { id: string; arrange: Arrange }) {

@@ -2,7 +2,6 @@ import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type ReactNode } from "react";
 
-import { SessionSettings } from "./session-settings";
 import { LaunchFailure, useLaunch } from "@/components/outside";
 import { AlertDialog, AlertDialogContent } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
@@ -11,6 +10,7 @@ import { host, useDesktop } from "@/lib/desktop";
 import { useWhileShown } from "@/lib/while-shown";
 import { sessionsKey, useAccount } from "./queries";
 import { ChangeEmail, ChangePassword } from "./questions";
+import { SessionSettings } from "./session-settings";
 
 type Actor = components["schemas"]["AccountContext"];
 

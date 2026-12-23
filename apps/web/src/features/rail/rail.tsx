@@ -14,12 +14,13 @@ import {
   Settings,
   Sun,
 } from "lucide-react";
+
+import { menuItem, menuSurface } from "@/components/menu";
+import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
+import type { Navigation } from "@/features/tabs/use-navigation";
 import { useInstanceHost } from "@/lib/desktop";
 import { cn } from "@/lib/utils";
-import { menuItem, menuSurface } from "@/components/menu";
 import type { Arrange } from "./arrange";
-import type { Navigation } from "@/features/tabs/use-navigation";
-import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
 import { currentTile, RailBlocks, tile } from "./rail-blocks";
 
 const darkSystem = matchMedia("(prefers-color-scheme: dark)");

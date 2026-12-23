@@ -1,10 +1,11 @@
 import { Menu } from "@base-ui/react/menu";
 import { ArrowLeft, ArrowRight, CircleHelp, Plus, Search, X } from "lucide-react";
 import { useLayoutEffect, useRef } from "react";
-import { cn } from "@/lib/utils";
+
 import { menuItem, menuSurface } from "@/components/menu";
-import type { Navigation } from "@/features/tabs/use-navigation";
 import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
+import type { Navigation } from "@/features/tabs/use-navigation";
+import { cn } from "@/lib/utils";
 import { placeLook } from "./place-look";
 import { places, type helpPages } from "./places";
 

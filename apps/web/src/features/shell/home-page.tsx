@@ -1,11 +1,12 @@
 import { Search } from "lucide-react";
+
 import { Button } from "@/components/ui/button";
-import { modifier } from "@/lib/keys";
-import { placeLook } from "./place-look";
-import { blockIn } from "@/lib/place";
-import type { Navigation } from "@/features/tabs/use-navigation";
 import { hostOf, progressNames } from "@/features/blocks/catalog";
 import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
+import type { Navigation } from "@/features/tabs/use-navigation";
+import { modifier } from "@/lib/keys";
+import { blockIn } from "@/lib/place";
+import { placeLook } from "./place-look";
 
 export function HomePage({
   username,

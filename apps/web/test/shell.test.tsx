@@ -896,3 +896,14 @@ it("replaces the email address someone saw, and not one that came after it", asy
   await screen.findByText("Your email address is changed.");
   expect(email).toBe("alex@new.test");
 });
+
+it("no longer calls it the first workspace once there was one", async () => {
+  fresh = true;
+  const user = open();
+  await button("North, Switch workspace");
+  gone = true;
+  window.dispatchEvent(new Event("visibilitychange"));
+  await title("Your access to this workspace ended");
+  await user.click(await button("New workspace"));
+  await title("New workspace");
+});

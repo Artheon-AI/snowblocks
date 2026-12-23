@@ -54,6 +54,7 @@ export function WorkspaceGate({
   client,
   workspaceId,
   firstSetup,
+  begun,
   refresh: check,
   username,
   loggedOut,
@@ -64,6 +65,8 @@ export function WorkspaceGate({
   ready,
 }: AccessProps & {
   username: string;
+  /** Call once there is a workspace, because the next one is not the first. */
+  begun: () => void;
   /** They ended the session of this browser or app. */
   loggedOut: () => void;
   header: ReactNode;
@@ -234,6 +237,10 @@ export function WorkspaceGate({
   useLayoutEffect(() => {
     if (held && drawable) onDrawable();
   }, [held, drawable]);
+  const first = firstSetup && !held && !!access.data?.current;
+  useEffect(() => {
+    if (first) begun();
+  }, [first, begun]);
   if (held || access.isPending || target)
     return (
       <>

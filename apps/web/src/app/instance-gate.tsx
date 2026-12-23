@@ -79,7 +79,7 @@ export function InstanceGate({
   const desktop = useDesktop();
   const local = onlyThisComputer(apiBaseUrl);
   const cache = useQueryClient();
-  const { query, reset, changed, accept } = useInstanceStatus(apiBaseUrl, apiClient);
+  const { query, reset, changed, accept, begun } = useInstanceStatus(apiBaseUrl, apiClient);
   // An instance that is starting is asked again and again, and says so meanwhile.
   const checking = query.isPending || (query.isFetching && query.data?.status !== "starting");
   const ready = checking || query.isError ? null : query.data;
@@ -252,6 +252,7 @@ export function InstanceGate({
               creating={page.creating}
               held={page.id !== shown?.id}
               ready={() => setShown(page)}
+              begun={begun}
               refresh={reset}
               loggedOut={loggedOut}
               header={header}

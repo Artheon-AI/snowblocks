@@ -84,9 +84,19 @@ Adding is safe to repeat. If the reply is lost, **Try again** repeats the same o
 
 ### Edit or remove a block
 
-The Owner and Admins find **Edit** and **Remove** on the block's page. A block keeps its link and its place when it is renamed. If two people change different fields, both changes are saved. If they change the same field, the second person sees the saved value beside their own and chooses which to keep. What they typed also stays when the block is removed, their role changes or the connection drops while the form is open. A change whose answer never arrived is shown as unconfirmed until the instance settles it, and trying again never makes it twice.
+The Owner and Admins find **Edit** and **Remove** on the block's page. A block keeps its link and its place when it is renamed. If two people change different fields, both changes are saved. If they change the same field, the second person sees the saved value beside their own and chooses which to keep. What they typed also stays when the block is removed, their role changes or the connection drops while the form is open. A change whose answer never arrived is shown as unconfirmed until the instance settles it, and trying again never makes it twice. Later changes to that block wait behind it and are saved once it is settled, and so does removing the block.
 
 Removing a block takes it away from everyone in the workspace. The app it opened and its data stay as they are. An old link to the block says it is unavailable. [011_block_edits.sql](apps/server/migrations/011_block_edits.sql) records how conflicts are found and how a client learns about a removal.
+
+### See changes as they happen
+
+What someone adds, edits or removes appears on everyone's open pages without a reload, usually within a second. So does a new role, or the end of someone's access or session. When the connection drops, the page keeps what it had, says that it may be out of date and keeps trying, so it is current again a second or two after the instance can be reached. When many people return at once, a request waits up to two seconds for its turn before the instance says that it is busy. An instance that answers with errors is asked less and less often. Pages nobody is looking at stop asking and catch up when they are shown again.
+
+There is no work offline. What someone changes during an interruption stays on the open page until they try again, and closing the page discards it.
+
+A page reads the list of blocks with its position, and then asks for the changes after that position. After an interruption it goes on from the last change it has. However long that took, it reads the whole list again only when the instance cannot go on from there, because more than 200 changes that concern this person were made since or its history is another one. PostgreSQL wakes the waiting requests as soon as a change commits, see [013_live_changes.sql](apps/server/migrations/013_live_changes.sql). Each one then checks the session and the membership again before it answers. A waiting request holds no database connection.
+
+A page also notices when the instance went back to an earlier copy of its database, even if other changes were made since. It drops what is gone, says that the workspace was restored and leaves unsaved work to the person. [Go back to a copy of the database](docs/restore.md) says what has to be reset by hand.
 
 ### Open an instance from a phone
 
@@ -106,13 +116,13 @@ Point the proxy at `http://127.0.0.1:3001` and check these:
 
 - **Certificate.** The phone must already trust it. Never install a root certificate on a phone for this.
 - **Host header.** Pass it through unchanged. Snowblocks ignores `X-Forwarded-Host` and answers `421` at any other name.
-- **Long responses.** Later releases will keep a response open for live updates. Send each part as it arrives and allow long pauses.
+- **Waiting requests.** To show other people's changes live, the app keeps a request open for up to 8 seconds. Allow at least 15 before giving up. The proxy may buffer responses.
 - **Reach.** Limit it to your own private network or VPN. Never point a public tunnel at an unclaimed instance.
 
-| Proxy | Host header | Long responses |
+| Proxy | Host header | Waiting requests |
 | --- | --- | --- |
-| [Caddy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy) `reverse_proxy 127.0.0.1:3001` | Kept | Event streams are sent as they arrive |
-| [nginx](https://nginx.org/en/docs/http/ngx_http_proxy_module.html) `proxy_pass http://127.0.0.1:3001;` | Add `proxy_set_header Host $http_host;` | Add `proxy_buffering off;` and raise `proxy_read_timeout` from 60 seconds |
+| [Caddy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy) `reverse_proxy 127.0.0.1:3001` | Kept | Nothing to change |
+| [nginx](https://nginx.org/en/docs/http/ngx_http_proxy_module.html) `proxy_pass http://127.0.0.1:3001;` | Add `proxy_set_header Host $http_host;` | Nothing to change. `proxy_read_timeout` is 60 seconds |
 
 Each host name is a separate instance to the browser, with its own session. Give two instances different names. Ports on one name share cookies. A cookie belongs to the exact host and is sent only over HTTPS, so signing in needs the HTTPS address.
 
@@ -142,7 +152,7 @@ On the phone:
 1. Open the address and sign in with the printed credentials. Switch between North and East.
 2. Close the browser and reopen the address. The session is still there.
 3. Switch to another app for a minute and come back. Then lock and unlock the phone.
-4. Leave the private network. Snowblocks reports the lost connection. Rejoin and select **Retry**.
+4. Leave the private network. Snowblocks says that what you see may be out of date. Rejoin, and it catches up by itself.
 5. Stop the trial with Ctrl-C and select **Retry**. The proxy answers without Snowblocks.
 
 ### Recover administrator access

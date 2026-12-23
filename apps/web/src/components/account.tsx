@@ -5,6 +5,7 @@ import { useState, type SubmitEvent } from "react";
 
 import { acceptsSecureCookies, cookieHelp } from "@/lib/session-cookie";
 import { Button } from "@/components/ui/button";
+import { useWhileShown } from "@/lib/while-shown";
 
 type Session = components["schemas"]["Session"];
 type AccountProps = { client: SnowblocksApiClient; changed: () => void };
@@ -126,6 +127,7 @@ export function SessionSettings({
   changed,
   refresh,
 }: AccountProps & { actor: components["schemas"]["AccountContext"]; refresh: () => void }) {
+  const whileShown = useWhileShown();
   const [pending, setPending] = useState("");
   const [failed, setFailed] = useState(false);
   const sessions = useQuery({
@@ -158,7 +160,7 @@ export function SessionSettings({
           body: { actor, session_id: session.id },
         }),
       );
-      if (response.status === 401) refresh();
+      if (response.status === 401) whileShown(refresh);
       else if (response.status !== 204) setFailed(true);
       else if (session.current) changed();
       else await sessions.refetch();

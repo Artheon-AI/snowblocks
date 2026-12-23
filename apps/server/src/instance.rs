@@ -2,9 +2,11 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-use tokio::sync::{Mutex, OwnedMappedMutexGuard, OwnedMutexGuard};
+use tokio::sync::{Mutex, OwnedMappedMutexGuard, OwnedMutexGuard, OwnedSemaphorePermit, Semaphore};
 use tokio::time::timeout;
 use tokio_postgres::{Client, Config, NoTls};
+
+use crate::live::Live;
 
 const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/001_installation.sql"),
@@ -19,22 +21,40 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/010_blocks.sql"),
     include_str!("../migrations/011_block_edits.sql"),
     include_str!("../migrations/012_repeated_client_codes.sql"),
+    include_str!("../migrations/013_live_changes.sql"),
+    include_str!("../migrations/014_live_roles.sql"),
+    include_str!("../migrations/015_layouts.sql"),
+    include_str!("../migrations/016_histories.sql"),
+    include_str!("../migrations/017_told_changes.sql"),
 ];
 
+/// How many operations use the database at once, each with a connection of its own.
+const CONNECTIONS: usize = 8;
+/// How long an operation waits for one of them. Many people can come at the same moment,
+/// as after a restart, and each is done in milliseconds. Shorter than a client waits.
+const PATIENCE: Duration = Duration::from_secs(2);
+
 #[derive(Clone, Default)]
-pub(crate) struct Database(Arc<OnceLock<Option<Pool>>>);
+pub(crate) struct Database {
+    pool: Arc<OnceLock<Option<Pool>>>,
+    pub(crate) live: Arc<Live>,
+}
 
 struct Pool {
     socket: PathBuf,
     id: String,
     attempts: Arc<crate::sessions::Attempts>,
-    slots: [Arc<Mutex<Option<Client>>>; 8],
+    slots: [Arc<Mutex<Option<Client>>>; CONNECTIONS],
+    /// One for each slot, handed out in the order in which they were asked for.
+    turns: Arc<Semaphore>,
 }
 
 pub(crate) struct Instance {
     db: OwnedMappedMutexGuard<Option<Client>, Client>,
     pub(crate) attempts: Arc<crate::sessions::Attempts>,
     pub(crate) id: String,
+    /// Dropped after the slot, so whoever has the next turn finds that one free.
+    _turn: OwnedSemaphorePermit,
 }
 
 impl Instance {
@@ -46,7 +66,10 @@ impl Instance {
 impl Database {
     pub(crate) fn start(socket: Option<PathBuf>) -> Self {
         let Some(socket) = socket else {
-            return Self(Arc::new(OnceLock::from(None)));
+            return Self {
+                pool: Arc::new(OnceLock::from(None)),
+                ..Self::default()
+            };
         };
         let database = Self::default();
         let state = database.clone();
@@ -54,25 +77,34 @@ impl Database {
             let pool = initialize(&socket).await.map(|(client, id)| {
                 let mut first = Some(client);
                 Pool {
-                    socket,
+                    socket: socket.clone(),
                     id,
                     attempts: Arc::default(),
                     slots: std::array::from_fn(|_| Arc::new(Mutex::new(first.take()))),
+                    turns: Arc::new(Semaphore::new(CONNECTIONS)),
                 }
             });
-            let _ = state.0.set(pool);
+            let ready = pool.is_some();
+            let _ = state.pool.set(pool);
+            if ready {
+                state.live.listen(socket).await;
+            }
         });
         database
     }
 
     pub(crate) fn starting(&self) -> bool {
-        self.0.get().is_none()
+        self.pool.get().is_none()
     }
 
-    // One exclusive connection per operation. Fail fast at capacity instead
-    // of queuing unbounded work behind a blocked statement.
+    // One exclusive connection per operation. A crowd waits for its turn, but not
+    // behind blocked statements: who gets none in time is told so and can come back.
     pub(crate) async fn acquire(&self) -> Option<Instance> {
-        let pool = self.0.get()?.as_ref()?;
+        let pool = self.pool.get()?.as_ref()?;
+        let turn = timeout(PATIENCE, pool.turns.clone().acquire_owned())
+            .await
+            .ok()?
+            .ok()?;
         let mut slot = pool
             .slots
             .iter()
@@ -86,6 +118,7 @@ impl Database {
             db,
             attempts: pool.attempts.clone(),
             id: pool.id.clone(),
+            _turn: turn,
         })
     }
 }
@@ -132,13 +165,19 @@ impl From<tokio_postgres::Error> for Problem {
     }
 }
 
-async fn connect(socket: &Path, expected: Option<&str>) -> Result<(Client, String), Problem> {
-    let (mut client, connection) = Config::new()
+pub(crate) fn connection(socket: &Path) -> Config {
+    let mut config = Config::new();
+    config
         .host_path(socket)
         .user("snowblocks")
         .dbname("snowblocks")
         .application_name("snowblocks-server")
-        .options("-c statement_timeout=15000")
+        .options("-c statement_timeout=15000");
+    config
+}
+
+async fn connect(socket: &Path, expected: Option<&str>) -> Result<(Client, String), Problem> {
+    let (mut client, connection) = connection(socket)
         .connect(NoTls)
         .await
         .map_err(|_| Problem("connection failed"))?;

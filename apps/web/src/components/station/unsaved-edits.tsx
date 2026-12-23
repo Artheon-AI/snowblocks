@@ -1,0 +1,194 @@
+import type { components } from "@snowblocks/api-client";
+
+import { managesTeam } from "@/components/team-settings";
+import { Button } from "@/components/ui/button";
+import type { WorkspaceBlocks } from "./blocks";
+import type { Edit } from "./pending";
+
+/**
+ * Edits that need the person who made them, wherever they are now. An edit that
+ * is only slow is announced and shown on its block. All of it says what is so
+ * now, so it changes and goes with the edits.
+ */
+export function UnsavedEdits({
+  list,
+  workspace,
+  review,
+  reviewed,
+}: {
+  list: WorkspaceBlocks;
+  workspace: components["schemas"]["Workspace"];
+  /** Open the form with what they typed. */
+  review: (edit: Edit) => void;
+  /** Already in the form. */
+  reviewed: Edit | undefined;
+}) {
+  const allowed = managesTeam(workspace.role);
+  const nameOf = ({ block_id, before }: Edit) =>
+    (list.blocks?.find((b) => b.block_id === block_id) ?? before).name;
+  const waiting = list.edits.find((e) => e.slow && e.state === "sending" && !e.retried);
+  const stuck = list.edits.filter(
+    (e) => (e.state === "refused" || e.state === "unknown" || e.retried) && e !== reviewed,
+  );
+  // All that a person does to their rail waits for the first of these.
+  const move = list.arranging.find(
+    (a) => a.state === "refused" || a.state === "unknown" || a.retried,
+  );
+  const slow = list.arranging.find((a) => a.slow && a.state === "sending" && !a.retried);
+  // About no tile in particular, so none of them shows it.
+  const whole = !!slow && ("reset" in slow.act || "ungroup" in slow.act);
+  return (
+    <>
+      <p role="status" className="sr-only">
+        {waiting
+          ? `Saving your changes to ${nameOf(waiting)}…`
+          : slow && !whole && "Saving your rail…"}
+      </p>
+      <div
+        role="status"
+        data-notices=""
+        className="pointer-events-none fixed inset-x-2 bottom-2 z-10 flex max-h-[50dvh] flex-col gap-2 overflow-y-auto sm:left-auto sm:right-[calc(var(--inset)+1rem)] sm:bottom-[calc(var(--inset)+1rem)] sm:w-88"
+      >
+        {list.restored && (
+          <section
+            aria-label="Restored workspace"
+            className="pointer-events-auto flex flex-col gap-2 rounded-xl border border-hair-2 bg-popover p-3 shadow-(--sh-toast)"
+          >
+            <div className="flex flex-col gap-0.5">
+              <p className="font-medium wrap-anywhere">{workspace.name} was restored</p>
+              <p className="text-pretty text-text-2">
+                It is back at an earlier state, so some of the latest changes are gone.
+              </p>
+              {list.undone.map(({ block_id, name, was }) => (
+                <p key={block_id} className="wrap-anywhere text-text-2">
+                  {was === "added"
+                    ? `${name}, which you added, is not there any more.`
+                    : `${name}, which you removed, is back.`}
+                </p>
+              ))}
+            </div>
+            <div className="flex justify-end">
+              <Button variant="ghost" className="max-sm:h-11" onClick={list.noted}>
+                Dismiss
+              </Button>
+            </div>
+          </section>
+        )}
+        {whole && (
+          <p className="pointer-events-auto rounded-xl border border-hair-2 bg-popover p-3 shadow-(--sh-toast)">
+            Saving your rail…
+          </p>
+        )}
+        {move && (
+          <section
+            aria-label="Changes to your rail"
+            className="pointer-events-auto flex flex-col gap-2 rounded-xl border border-hair-2 bg-popover p-3 shadow-(--sh-toast)"
+          >
+            <div className="flex flex-col gap-0.5">
+              <p className="font-medium">
+                {move.state === "refused"
+                  ? "Your last change to your rail was not saved"
+                  : "Could not confirm your changes to your rail"}
+              </p>
+              <p className="text-pretty text-text-2">
+                {move.state !== "refused"
+                  ? "Try again. It won’t undo anything newer."
+                  : move.problem === "restored"
+                    ? `${workspace.name} was restored. You can arrange your rail again.`
+                    : move.problem === "target_gone"
+                      ? "Something it needs was removed meanwhile. You can arrange your rail again."
+                      : move.problem === "changed_elsewhere"
+                        ? "You changed the same thing on another device, and that is what was kept."
+                        : "It is back as it was. You can arrange it again."}
+              </p>
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button
+                variant="ghost"
+                className="max-sm:h-11"
+                disabled={move.state === "sending"}
+                onClick={() => list.arrange.discard(move.id)}
+              >
+                Dismiss
+              </Button>
+              {move.state !== "refused" && (
+                <Button
+                  variant="outline"
+                  className="max-sm:h-11"
+                  disabled={move.state === "sending"}
+                  focusableWhenDisabled
+                  onClick={() => list.arrange.retry(move.id)}
+                >
+                  {move.state === "sending" ? "Trying again…" : "Try again"}
+                </Button>
+              )}
+            </div>
+          </section>
+        )}
+        {stuck.map((edit) => {
+          const removed = !!list.blocks && !list.blocks.some((b) => b.block_id === edit.block_id);
+          const refused = edit.state === "refused";
+          const name = nameOf(edit);
+          return (
+            <section
+              key={edit.block_id + String(refused)}
+              aria-label={`Changes to ${name}`}
+              className="pointer-events-auto flex flex-col gap-2 rounded-xl border border-hair-2 bg-popover p-3 shadow-(--sh-toast)"
+            >
+              <div className="flex flex-col gap-0.5">
+                <p className="font-medium wrap-anywhere">
+                  {removed
+                    ? `${name} was removed`
+                    : refused
+                      ? `Your changes to ${name} were not saved`
+                      : `Could not confirm your changes to ${name}`}
+                </p>
+                <p className="text-pretty text-text-2">
+                  {removed
+                    ? "You can still copy your changes."
+                    : !allowed
+                      ? "Only the Owner and Admins can edit blocks."
+                      : !refused
+                        ? "Try again. It won’t undo anything newer."
+                        : edit.problem === "block_changed"
+                          ? "The block changed before this was saved."
+                          : edit.problem === "restored"
+                            ? `${workspace.name} was restored. What you typed is still here.`
+                            : "What you typed is still here."}
+                </p>
+              </div>
+              <div className="flex justify-end gap-2">
+                <Button
+                  variant="ghost"
+                  className="max-sm:h-11"
+                  disabled={edit.state === "sending"}
+                  onClick={() => list.discard(edit.id)}
+                >
+                  {refused ? "Discard" : "Dismiss"}
+                </Button>
+                {refused ? (
+                  <Button variant="outline" className="max-sm:h-11" onClick={() => review(edit)}>
+                    Review
+                  </Button>
+                ) : (
+                  allowed &&
+                  !removed && (
+                    <Button
+                      variant="outline"
+                      className="max-sm:h-11"
+                      disabled={edit.state === "sending"}
+                      focusableWhenDisabled
+                      onClick={() => list.retry(edit.id)}
+                    >
+                      {edit.state === "sending" ? "Trying again…" : "Try again"}
+                    </Button>
+                  )
+                )}
+              </div>
+            </section>
+          );
+        })}
+      </div>
+    </>
+  );
+}

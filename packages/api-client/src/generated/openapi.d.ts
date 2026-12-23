@@ -212,6 +212,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/blocks/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["followBlocks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/blocks/edit": {
         parameters: {
             query?: never;
@@ -238,6 +254,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["removeBlock"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/layout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["arrangeBlocks"];
         delete?: never;
         options?: never;
         head?: never;
@@ -323,6 +355,8 @@ export interface components {
             /** @description Chosen by the client for this one addition and repeated on every retry. */
             operation_id: string;
             paint: components["schemas"]["Paint"];
+            /** @description Every point that what the person saw relies on. */
+            seen: components["schemas"]["Point"][];
             workspace: components["schemas"]["WorkspaceContext"];
         };
         ApproveClient: {
@@ -334,6 +368,37 @@ export interface components {
              * @description The client's temporary listener on 127.0.0.1.
              */
             port: number;
+        };
+        ArrangeBlocks: {
+            layout: components["schemas"]["Arrangement"];
+            /** @description Chosen by the client for this one change and repeated on every retry. */
+            operation_id: string;
+            /** @description Every point that the layout and the blocks in it rely on. */
+            seen: components["schemas"]["Point"][];
+            /**
+             * Format: int64
+             * @description The version of the layout this one was made from. If another client of the
+             *     same member saved one since, nothing is changed.
+             */
+            version: number;
+            workspace: components["schemas"]["WorkspaceContext"];
+        };
+        /**
+         * @description One member's arrangement, as they ask for it. It may name blocks that
+         *     were removed since, and lack others that were added. Leave out the first and
+         *     show the others at the end, in the order they were added.
+         */
+        Arrangement: {
+            /**
+             * @description The operation that last changed the place of a block or of a folder, by its ID,
+             *     the look of a folder, by `look:` and its ID, or all of it, by `reset`. It tells a
+             *     client whether another one got there first.
+             */
+            changed: {
+                [key: string]: string;
+            };
+            /** @description None means that every block is in the order it was added. */
+            entries: components["schemas"]["LayoutEntry"][];
         };
         Block: {
             block_id: string;
@@ -350,12 +415,32 @@ export interface components {
         };
         /**
          * @description What one operation did. A retry returns the original, so a client that has
-         *     already covered this position must keep what it has.
+         *     already covered this position must keep what it has. Only of a layout it returns the
+         *     newest one, with the position and the mark of the change that saved that.
          */
         BlockChange: components["schemas"]["Effect"] & {
+            /** @description Names this position in this history, for `seen`. */
+            mark: string;
             operation_id: string;
             /** Format: int64 */
             position: number;
+        };
+        /**
+         * @description Everything this reader may see of the changes after one position, up to and
+         *     including another. It continues only from a client that is at `after`. A
+         *     position covered here without a change of its own was not for this reader.
+         */
+        BlockChanges: {
+            /** Format: int64 */
+            after: number;
+            /** @description In the order they were committed. */
+            changes: components["schemas"]["BlockChange"][];
+            /** @description Names `position` in this history, for `seen`. */
+            mark: string;
+            /** Format: int64 */
+            position: number;
+            /** @description The role this reader has now. Nobody else is told when it changes. */
+            role: components["schemas"]["Role"];
         };
         /** @description New values for some fields of a block. The others stay as they are. */
         BlockFields: {
@@ -364,14 +449,25 @@ export interface components {
             name?: string;
             paint?: components["schemas"]["Paint"];
         };
-        /** @description Every block in one workspace at one moment, in the order they were added. */
+        /**
+         * @description Every block in one workspace at one moment, in the order they were added, and
+         *     how the member who asks arranged them.
+         */
         Blocks: {
             blocks: components["schemas"]["Block"][];
+            layout: components["schemas"]["Layout"];
+            /** @description Names this position in this history, for `seen`. */
+            mark: string;
             /**
              * Format: int64
-             * @description The list contains exactly the changes up to and including this one.
+             * @description Both contain exactly the changes up to and including this one.
              */
             position: number;
+            /**
+             * @description Something in `seen` is not in this history, as after an older copy of the
+             *     database was put back. Nothing the client learned before is certain any more.
+             */
+            restored: boolean;
         };
         ChangeRole: {
             /** @description The role shown when the person chose another one. */
@@ -436,6 +532,8 @@ export interface components {
             block_id: string;
             /** @description Chosen by the client for this one edit and repeated on every retry. */
             operation_id: string;
+            /** @description Every point that what the person saw relies on. */
+            seen: components["schemas"]["Point"][];
             set: components["schemas"]["BlockFields"];
             /**
              * Format: int64
@@ -445,11 +543,17 @@ export interface components {
             version: number;
             workspace: components["schemas"]["WorkspaceContext"];
         };
-        /** @description The block as the change left it, or the ID of the one it removed. */
+        /**
+         * @description The block as the change left it, the ID of the one it removed, or the reader's
+         *     own layout. Of that they always get the newest, which may be from a later change. In
+         *     an answer with several, only the last one has it and the others are null.
+         */
         Effect: {
             block: components["schemas"]["Block"];
         } | {
             removed: string;
+        } | {
+            layout: components["schemas"]["Layout"] | null;
         };
         ExchangeClientCode: {
             code: string;
@@ -490,10 +594,40 @@ export interface components {
             error: "block_unavailable";
         } | {
             /** @enum {string} */
+            error: "layout_changed";
+        } | {
+            /** @enum {string} */
+            error: "history_unavailable";
+        } | {
+            /** @enum {string} */
+            error: "restored";
+        } | {
+            /** @enum {string} */
             error: "rate_limited";
         } | {
             /** @enum {string} */
             error: "unavailable";
+        };
+        Folder: {
+            /** @description Block IDs in the member's order, never none. */
+            blocks: string[];
+            /** @description Chosen by the client that made the folder. */
+            folder_id: string;
+            name: string;
+            paint?: components["schemas"]["Paint"] | null;
+        };
+        FollowBlocks: {
+            /**
+             * Format: int64
+             * @description The position of what the client has. It is one of `seen`, or before one.
+             */
+            after: number;
+            role?: components["schemas"]["Role"] | null;
+            /** @description Every point that what the client has relies on. */
+            seen: components["schemas"]["Point"][];
+            /** @description Whether to wait a few seconds for a change if there is none yet. */
+            wait: boolean;
+            workspace: components["schemas"]["WorkspaceContext"];
         };
         /**
          * @description The picture on a block's tile. Without one it shows the name's first letter.
@@ -511,6 +645,24 @@ export interface components {
          * @enum {string}
          */
         HealthStatus: "ok";
+        /** @description An arrangement as it is saved. */
+        Layout: {
+            changed: {
+                [key: string]: string;
+            };
+            entries: components["schemas"]["LayoutEntry"][];
+            /**
+             * Format: int64
+             * @description The position of the change that saved it. 0 if none did.
+             */
+            version: number;
+        };
+        /** @description A block by its ID, or a folder of blocks. */
+        LayoutEntry: {
+            block: string;
+        } | {
+            folder: components["schemas"]["Folder"];
+        };
         Member: {
             /**
              * @description Roles the person asking may give this member. Empty means they can
@@ -528,6 +680,20 @@ export interface components {
          * @enum {string}
          */
         Paint: "red" | "orange" | "amber" | "green" | "teal" | "blue" | "violet" | "pink" | "slate";
+        /**
+         * @description A change that was committed, and with it everything before it. Another history can
+         *     have the same position but never the same mark, see `migrations/016_histories.sql`.
+         */
+        Point: {
+            mark: string;
+            /** Format: int64 */
+            position: number;
+        };
+        ReadBlocks: {
+            /** @description Every point that what the client has relies on. None for a client with nothing. */
+            seen: components["schemas"]["Point"][];
+            workspace: components["schemas"]["WorkspaceContext"];
+        };
         Readiness: {
             instance_id: string;
             /** @enum {string} */
@@ -563,6 +729,8 @@ export interface components {
             block_id: string;
             /** @description Chosen by the client for this one removal and repeated on every retry. */
             operation_id: string;
+            /** @description Every point that what the person saw relies on. */
+            seen: components["schemas"]["Point"][];
             /**
              * Format: int64
              * @description The version the person agreed to remove.
@@ -1158,7 +1326,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["WorkspaceContext"];
+                "application/json": components["schemas"]["ReadBlocks"];
             };
         };
         responses: {
@@ -1253,7 +1421,7 @@ export interface operations {
                     "application/json": components["schemas"]["Failure"];
                 };
             };
-            /** @description This operation ID already stands for something else. */
+            /** @description This operation ID already stands for something else, or `seen` is not in this history and nothing was saved. Read the blocks again. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -1272,6 +1440,73 @@ export interface operations {
                 };
             };
             /** @description The outcome is unknown. Repeat the same operation. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    followBlocks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FollowBlocks"];
+            };
+        };
+        responses: {
+            /** @description Every change since and the reader's role, or nothing new after a quiet wait. Ask again from the new position. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlockChanges"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The changes after this position cannot all be told, because they are too many or `seen` is not in this history. Read the blocks again. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -1339,7 +1574,7 @@ export interface operations {
                     "application/json": components["schemas"]["Failure"];
                 };
             };
-            /** @description Someone saved another value for the same field, or the operation ID already stands for something else. Read the blocks again. */
+            /** @description Someone saved another value for the same field, the operation ID already stands for something else, or `seen` is not in this history. Read the blocks again. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -1425,8 +1660,85 @@ export interface operations {
                     "application/json": components["schemas"]["Failure"];
                 };
             };
-            /** @description The block changed since this version, or the operation ID already stands for something else. Read the blocks again. */
+            /** @description The block changed since this version, the operation ID already stands for something else, or `seen` is not in this history. Read the blocks again. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The outcome is unknown. Repeat the same operation. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    arrangeBlocks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArrangeBlocks"];
+            };
+        };
+        responses: {
+            /** @description Your own layout as it is saved now, also when the operation is repeated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlockChange"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Another client of yours saved a layout since this version, the operation ID already stands for something else, or `seen` is not in this history. Read the blocks again. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Check the names of the folders. */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

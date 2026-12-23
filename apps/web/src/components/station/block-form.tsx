@@ -2,19 +2,8 @@ import { Dialog } from "@base-ui/react/dialog";
 import { Input } from "@base-ui/react/input";
 import { useRef, type ComponentProps, type ReactNode } from "react";
 
-import {
-  BlockMark,
-  glyphs,
-  paints,
-  useHeldFocus,
-  type Block,
-  type Glyph,
-  type Paint,
-  type Problem,
-} from "./blocks";
-
-/** What a person can choose for a block. */
-export type Details = Pick<Block, "name" | "destination" | "paint" | "glyph">;
+import { BlockMark, glyphs, paints, useHeldFocus, type Glyph, type Paint } from "./blocks";
+import type { Details, Problem } from "./pending";
 
 /**
  * People type "crm.example". Anything that names a scheme goes to the server as
@@ -26,9 +15,9 @@ export function address(typed: string) {
   return !value || scheme.test(value) ? value : "https://" + value;
 }
 
-const field =
+export const field =
   "surface-field h-11 min-w-0 rounded-lg px-2.5 text-[1rem] font-normal outline-offset-1 focus-visible:outline-2 aria-invalid:border-destructive sm:h-8 sm:text-sm";
-const option =
+export const option =
   "grid h-11 cursor-pointer place-items-center rounded-lg text-icon hover:bg-(--wash-on) has-checked:bg-(--wash-press) has-checked:text-foreground has-focus-visible:outline-2 has-disabled:cursor-default sm:h-8 [&_svg]:size-4";
 const options =
   "grid grid-cols-[repeat(auto-fill,minmax(2.75rem,1fr))] gap-0.5 sm:grid-cols-[repeat(auto-fill,minmax(2.25rem,1fr))]";
@@ -207,7 +196,7 @@ export function Alert({ children }: { children: ReactNode }) {
 }
 
 /** While nothing can change, the chosen option stays enabled so it can keep the keyboard. */
-function Choices({
+export function Choices({
   legend,
   readOnly,
   children,

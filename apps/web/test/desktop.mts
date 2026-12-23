@@ -23,8 +23,11 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import { chromium, type Browser, type BrowserContext } from "playwright";
 
+import { edit, remove } from "./block-edits.mts";
 import { add, added, crm, site } from "./blocks.mts";
+import { deviceOf, record } from "./device.mts";
 import { rename, settle } from "./rename.mts";
+import { compareOpening } from "./reopen.mts";
 import { capture } from "./station.mts";
 import {
   build,
@@ -235,7 +238,7 @@ async function connect(host: Host, browser: Browser, address: string, instance: 
 async function openApp(
   context: BrowserContext,
   address: string,
-  host: () => Host,
+  host: () => Pick<Host, "call">,
   seen: (args: Record<string, unknown>, reply: Reply) => void = () => {},
 ) {
   const commands: Record<string, string> = {
@@ -335,7 +338,7 @@ async function checkOpening(
   for (const url of ["file:///etc/passwd", "javascript:alert(1)", "https://a:b@crm.example/"])
     await assert.rejects(host().call("open_page", { url }), /blocked/);
   assert.deepEqual(opened(), [...before, outside.url]);
-  const saved = await (await north.send("blocks", north.context)).json();
+  const saved = await (await north.send("blocks", { workspace: north.context })).json();
   assert.deepEqual((saved as { blocks: unknown[] }).blocks, [block]);
 
   // The instance answers but cannot say who it is, so it gets no session. That is
@@ -357,6 +360,129 @@ async function checkOpening(
   assert.equal(await host().status(first.running.url), "signed_in");
   await context.close();
   outside.close();
+}
+
+/** Alex renames in a browser, and the app shows it through the host's own requests. */
+async function checkLive(
+  first: Awaited<ReturnType<typeof instance>>,
+  browser: Browser,
+  host: () => Host,
+) {
+  const north = await first.enter("North");
+  let { block } = await added(await add(north, { ...crm, name: "Live" }));
+  const context = await browser.newContext(wide);
+  const asked: string[] = [];
+  // What the page itself could reach. The app's own files come from the web server.
+  context.on("request", (request) => {
+    if (new URL(request.url()).pathname.startsWith("/api/")) asked.push(request.url());
+  });
+  const followed: number[] = [];
+  const page = await openApp(context, first.origin, host, ({ path: pathname }, reply) => {
+    if (String(pathname).endsWith("/blocks/changes")) followed.push(reply.status);
+  });
+  const tile = (name: string) =>
+    page.getByRole("button", { name: `${name}, opens crm.example outside Snowblocks` });
+  await tile("Live").waitFor();
+  const delays: number[] = [];
+  for (let i = 0; i < 10; i++) {
+    const name = `Live ${String(i)}`;
+    ({ block } = await added(await edit(north, block, { name })));
+    const saved = performance.now();
+    await tile(name).waitFor({ timeout: 2000 });
+    delays.push(Math.round(performance.now() - saved));
+  }
+  // The host waits longer than a quiet request takes.
+  const heard = followed.length;
+  for (let i = 0; followed.length === heard; i++) {
+    assert(i < 120, "The quiet request never ended");
+    await delay(100);
+  }
+  assert(followed.length > delays.length);
+  assert(followed.every((status) => status === 200));
+  assert.equal(await page.getByText(/out of date/).count(), 0);
+  assert.deepEqual(asked, [], "The page went around the host");
+  await context.close();
+  assert.equal((await remove(north, block)).status, 200);
+  console.log(JSON.stringify({ check: "live-desktop", shown_ms: delays }));
+}
+
+/**
+ * The app is closed and opened again through the real host. Returns what to check once
+ * its session has ended while it was closed.
+ */
+async function checkReopening(
+  first: Awaited<ReturnType<typeof instance>>,
+  browser: Browser,
+  host: () => Host,
+) {
+  const north = await first.enter("North");
+  const context = await browser.newContext(wide);
+  let requests: string[] = [];
+  let bytes = 0;
+  let lag = 0;
+  const lagging = {
+    call: async <T,>(op: string, args?: Record<string, unknown>) => {
+      if (op === "request") await delay(lag);
+      return host().call<T>(op, args);
+    },
+  };
+  const page = await openApp(
+    context,
+    first.origin,
+    () => lagging,
+    ({ path: pathname }, reply) => {
+      requests.push(String(pathname));
+      bytes += reply.body.length;
+    },
+  );
+  await page.getByRole("heading", { name: "Welcome back, " + username }).waitFor();
+  const blocks: Awaited<ReturnType<typeof added>>["block"][] = [];
+  const workspace = north.context.workspace_id;
+  for (const size of [10, 500]) {
+    while (blocks.length < size) {
+      const name = `Block ${String(blocks.length)}`;
+      blocks.push((await added(await add(north, { ...crm, name }))).block);
+    }
+    const { layout } = (await (
+      await north.send("blocks", { workspace: north.context })
+    ).json()) as { layout: { entries: unknown[] } };
+    const link = `${first.origin}/instances/${first.instance_id}/workspaces/${workspace}?page=block-${blocks[0]!.block_id}`;
+    assert.deepEqual(layout.entries, []);
+    for (const round_trip of [0, 100]) {
+      lag = round_trip;
+      const { sequence, ...result } = await compareOpening(
+        ...[context, link, first.origin, size],
+        () => {
+          const all = { requests, bytes };
+          requests = [];
+          bytes = 0;
+          return all;
+        },
+        undefined,
+        3,
+      );
+      if (process.env.SNOWBLOCKS_SEQUENCE) console.log(JSON.stringify(sequence));
+      console.log(
+        JSON.stringify({ check: "opening-desktop", blocks: size, round_trip, ...result }),
+      );
+      assert.deepEqual([result.cold.lists, result.warm.lists], [1, 0]);
+    }
+  }
+  lag = 0;
+  for (const block of blocks) assert.equal((await remove(north, block)).status, 200);
+  await page.close();
+  return async () => {
+    const device = await deviceOf(context, first.origin);
+    assert((await device.everything()).includes("Block 0"), "Nothing was kept");
+    const back = await context.newPage();
+    const frames = await record(back);
+    await back.goto(first.origin);
+    await back.getByRole("button", { name: /Sign in/ }).waitFor();
+    assert(!(await frames()).join().includes("Block 0"), "The app showed what was kept");
+    await delay(300);
+    assert.deepEqual(await device.found(), []);
+    await context.close();
+  };
 }
 
 /** Rename in the app on this host and follow it to a browser. */
@@ -524,6 +650,8 @@ async function check(a: Postgres, b: Postgres) {
       "South",
     ]);
 
+    await checkLive(first, browser, () => host);
+    const ended = await checkReopening(first, browser, () => host);
     await checkOpening(
       a,
       first,
@@ -557,6 +685,7 @@ async function check(a: Postgres, b: Postgres) {
     assert.equal(await host.status(address), "session_ended");
     assert.equal(await host.status(address), "claimed");
     assert(!savedCredentials());
+    await ended();
     host.quit();
     assert.equal((await fetch(address + "/api/health")).status, 200);
 
@@ -761,5 +890,5 @@ try {
   cleanup();
 }
 console.log(
-  "Desktop checks passed: decline, cancel, late and lost replies, approval, relaunch, opening a block, a failed launch, an instance that is not ready, refused addresses, instance isolation, revocation, rename in the app seen in a browser and cleanup.",
+  "Desktop checks passed: decline, cancel, late and lost replies, approval, relaunch, opening a block, a failed launch, live renames, an instance that is not ready, refused addresses, instance isolation, revocation, rename in the app seen in a browser and cleanup.",
 );

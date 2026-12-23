@@ -1,12 +1,13 @@
 use crate::accounts::{self, Claim, ClaimError, Readiness};
 use crate::blocks::{
-    self, AddBlock, Block, BlockChange, BlockFields, Blocks, EditBlock, Effect, Glyph, Paint,
-    RemoveBlock,
+    self, AddBlock, Block, BlockChange, BlockChanges, BlockFields, Blocks, EditBlock, Effect,
+    FollowBlocks, Glyph, Paint, Point, ReadBlocks, RemoveBlock,
 };
 use crate::clients::{
     self, ApproveClient, ClientAuthorization, ClientCode, ClientSession, ExchangeClientCode,
 };
 use crate::instance::Instance;
+use crate::layouts::{self, ArrangeBlocks, Arrangement, Folder, Layout, LayoutEntry};
 use crate::members::{self, ChangeRole, Member, RemoveMember};
 use crate::origin::Site;
 use crate::sessions::{self, AccountContext, Failure, Revoke, Session, SignIn};
@@ -228,9 +229,12 @@ impl IntoResponse for Failure {
             Self::InvalidName | Self::InvalidDestination => StatusCode::UNPROCESSABLE_ENTITY,
             Self::Forbidden => StatusCode::FORBIDDEN,
             Self::RateLimited => StatusCode::TOO_MANY_REQUESTS,
-            Self::AccessChanged | Self::OperationReused | Self::BlockChanged => {
-                StatusCode::CONFLICT
-            }
+            Self::AccessChanged
+            | Self::OperationReused
+            | Self::BlockChanged
+            | Self::LayoutChanged
+            | Self::HistoryUnavailable
+            | Self::Restored => StatusCode::CONFLICT,
             Self::BlockUnavailable => StatusCode::NOT_FOUND,
             Self::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
         };
@@ -379,7 +383,7 @@ pub async fn open_workspace(
     params(("workspace_id" = String, Path)),
     operation_id = "listBlocks",
     tag = "blocks",
-    request_body = WorkspaceContext,
+    request_body = ReadBlocks,
     responses(
         (status = 200, description = "The blocks and the position they match.", body = Blocks),
         (status = 400, body = Failure),
@@ -397,8 +401,57 @@ pub async fn list_blocks(
     let result = async {
         let (instance, input) = request(database.acquire().await, &headers, &body)?;
         let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
-        let input = WorkspaceContext::at(input, &workspace_id)?;
+        let mut input: ReadBlocks = input;
+        input.workspace = input.workspace.at(&workspace_id)?;
         blocks::list(&instance, input, token).await.map(Json)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/workspaces/{workspace_id}/blocks/changes",
+    params(("workspace_id" = String, Path)),
+    operation_id = "followBlocks",
+    tag = "blocks",
+    request_body = FollowBlocks,
+    responses(
+        (status = 200, description = "Every change since and the reader's role, or nothing new after a quiet wait. Ask again from the new position.", body = BlockChanges),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 403, body = Failure),
+        (status = 409, description = "The changes after this position cannot all be told, because they are too many or `seen` is not in this history. Read the blocks again.", body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+pub async fn follow_blocks(
+    axum::extract::Path(workspace_id): axum::extract::Path<String>,
+    State(database): State<crate::instance::Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let mut waiting = database.live.wait();
+        let mut last = false;
+        let mut shown = None;
+        loop {
+            // Hold the turn and the connection only while reading. Whether this
+            // reader may still have the answer is checked every time.
+            let turn = database.live.turn().await;
+            let (instance, mut input) =
+                request::<FollowBlocks>(database.acquire().await, &headers, &body)?;
+            let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+            input.workspace = input.workspace.at(&workspace_id)?;
+            let news = blocks::changes(&instance, &input, token).await?;
+            drop((instance, turn));
+            let role = *shown.get_or_insert(input.role.unwrap_or(news.role));
+            if last || !input.wait || !news.changes.is_empty() || news.role != role {
+                return Ok::<_, Failure>(Json(news));
+            }
+            let WorkspaceContext { actor, .. } = &input.workspace;
+            last = !waiting.hint([&workspace_id, &actor.account_id]).await;
+        }
     }
     .await;
     ([(header::CACHE_CONTROL, "no-store")], result)
@@ -416,7 +469,7 @@ pub async fn list_blocks(
         (status = 400, body = Failure),
         (status = 401, body = Failure),
         (status = 403, body = Failure),
-        (status = 409, description = "This operation ID already stands for something else.", body = Failure),
+        (status = 409, description = "This operation ID already stands for something else, or `seen` is not in this history and nothing was saved. Read the blocks again.", body = Failure),
         (status = 422, description = "Check the name and the destination.", body = Failure),
         (status = 503, description = "The outcome is unknown. Repeat the same operation.", body = Failure)
     )
@@ -451,7 +504,7 @@ pub async fn add_block(
         (status = 401, body = Failure),
         (status = 403, body = Failure),
         (status = 404, description = "This workspace has no such block.", body = Failure),
-        (status = 409, description = "Someone saved another value for the same field, or the operation ID already stands for something else. Read the blocks again.", body = Failure),
+        (status = 409, description = "Someone saved another value for the same field, the operation ID already stands for something else, or `seen` is not in this history. Read the blocks again.", body = Failure),
         (status = 422, description = "Check the name and the destination.", body = Failure),
         (status = 503, description = "The outcome is unknown. Repeat the same operation.", body = Failure)
     )
@@ -486,7 +539,7 @@ pub async fn edit_block(
         (status = 401, body = Failure),
         (status = 403, body = Failure),
         (status = 404, description = "This workspace has no such block.", body = Failure),
-        (status = 409, description = "The block changed since this version, or the operation ID already stands for something else. Read the blocks again.", body = Failure),
+        (status = 409, description = "The block changed since this version, the operation ID already stands for something else, or `seen` is not in this history. Read the blocks again.", body = Failure),
         (status = 503, description = "The outcome is unknown. Repeat the same operation.", body = Failure)
     )
 )]
@@ -500,6 +553,40 @@ pub async fn remove_block(
         let (instance, input) = request(database.acquire().await, &headers, &body)?;
         let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
         blocks::remove(&instance, input, token, &workspace_id)
+            .await
+            .map(Json)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/workspaces/{workspace_id}/layout",
+    params(("workspace_id" = String, Path)),
+    operation_id = "arrangeBlocks",
+    tag = "blocks",
+    request_body = ArrangeBlocks,
+    responses(
+        (status = 200, description = "Your own layout as it is saved now, also when the operation is repeated.", body = BlockChange),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 403, body = Failure),
+        (status = 409, description = "Another client of yours saved a layout since this version, the operation ID already stands for something else, or `seen` is not in this history. Read the blocks again.", body = Failure),
+        (status = 422, description = "Check the names of the folders.", body = Failure),
+        (status = 503, description = "The outcome is unknown. Repeat the same operation.", body = Failure)
+    )
+)]
+pub async fn arrange_blocks(
+    axum::extract::Path(workspace_id): axum::extract::Path<String>,
+    State(database): State<crate::instance::Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(database.acquire().await, &headers, &body)?;
+        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        layouts::arrange(&instance, input, token, &workspace_id)
             .await
             .map(Json)
     }
@@ -775,9 +862,11 @@ pub async fn exchange_client_code(
         open_workspace,
         list_workspaces,
         list_blocks,
+        follow_blocks,
         add_block,
         edit_block,
         remove_block,
+        arrange_blocks,
         list_members,
         change_member_role,
         remove_member,
@@ -802,6 +891,10 @@ pub async fn exchange_client_code(
         Role,
         Workspace,
         Blocks,
+        ReadBlocks,
+        Point,
+        FollowBlocks,
+        BlockChanges,
         Block,
         Paint,
         Glyph,
@@ -811,6 +904,11 @@ pub async fn exchange_client_code(
         RemoveBlock,
         BlockChange,
         Effect,
+        ArrangeBlocks,
+        Arrangement,
+        Layout,
+        LayoutEntry,
+        Folder,
         Member,
         ChangeRole,
         RemoveMember,

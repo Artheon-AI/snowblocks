@@ -1,20 +1,28 @@
 import type { components } from "@snowblocks/api-client";
-import { useLayoutEffect, useRef, useState, type ReactNode, type SubmitEvent } from "react";
+import {
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type SubmitEvent,
+} from "react";
 import { flushSync } from "react-dom";
 
 import { managesTeam } from "@/components/team-settings";
 import { Button } from "@/components/ui/button";
-import { address, Alert, BlockFields, BlockWindow, focusField, type Details } from "./block-form";
+import { address, Alert, BlockFields, BlockWindow, focusField } from "./block-form";
+import { BlockMark, glyphs, paints, type WorkspaceBlocks } from "./blocks";
 import {
-  BlockMark,
-  glyphs,
-  paints,
-  useOperation,
+  inForm,
+  inFront,
+  isNews,
   type Block,
-  type WorkspaceBlocks,
-} from "./blocks";
+  type Details,
+  type Field,
+  type Seen,
+} from "./pending";
 
-type Field = keyof Details;
 const labels: Record<Field, string> = {
   name: "name",
   destination: "address",
@@ -34,15 +42,16 @@ function stored(field: Field, value: Details[Field]) {
  * Change a saved block. A field the person has not touched follows the saved
  * block. A field they have touched keeps their value, together with the saved
  * one they saw, so a different saved value is shown to them and never replaced
- * unseen.
+ * unseen. Once sent, the form can be closed. The edit is then kept in the list,
+ * and opening it again finds what was typed.
  */
 export function EditBlock({
   opened,
   workspace,
   list,
   close,
-  pending,
-  setPending,
+  editing,
+  setEditing,
   finalFocus,
 }: {
   /** The block when the person started. */
@@ -50,28 +59,39 @@ export function EditBlock({
   workspace: components["schemas"]["Workspace"];
   list: WorkspaceBlocks;
   close: () => void;
-  /** The window stays open while a request is on its way. */
-  pending: boolean;
-  setPending: (pending: boolean) => void;
+  /** The edit this form sent, or was opened to look at. */
+  editing: string | undefined;
+  setEditing: (id: string) => void;
   finalFocus: () => HTMLElement | false | null;
 }) {
   const live = list.blocks?.find((b) => b.block_id === opened.block_id);
   const [saved, setSaved] = useState(opened);
   if (live && live !== saved) setSaved(live);
-  const [mine, setMine] = useState<Partial<Details>>({});
-  const [seen, setSeen] = useState<Partial<Details>>({});
-  const { problem, run } = useOperation(list.edit, setPending);
+  const edit = inForm(list.edits, editing);
+  /** The edit that needs an answer first. This one waits behind it, or is it. */
+  const front = edit && inFront(list.edits, edit);
+  const [mine, setMine] = useState<Partial<Details>>(edit?.set ?? {});
+  const [seen, setSeen] = useState<Seen>(edit?.saw ?? {});
+  const refusal = edit?.state === "refused" ? edit : undefined;
+  const [taken, setTaken] = useState(refusal);
+  if (refusal && refusal !== taken) {
+    setTaken(refusal);
+    setMine({ ...refusal.set, ...mine });
+    setSeen({ ...seen, ...refusal.saw });
+  }
   const form = useRef<HTMLFormElement>(null);
 
   const touched = Object.keys(mine) as Field[];
   const differs = touched.filter((f) => stored(f, mine[f]!) !== saved[f]);
   const allowed = managesTeam(workspace.role);
-  const unknown = problem === "unknown";
+  const problem = refusal?.problem;
+  const unknown = front?.state === "unknown";
+  const news = differs.filter((field) => isNews(field, saved, seen));
+  const pending = front?.state === "waiting" || front?.state === "sending";
   const removed = !pending && !!list.blocks && !live;
   const over = !allowed || removed;
   // Until the instance answers, a different value may be this person's own.
-  const conflicts =
-    pending || unknown || over ? [] : differs.filter((field) => saved[field] !== seen[field]);
+  const conflicts = pending || unknown || over ? [] : news;
 
   const refused = problem === "block_changed" && conflicts.length > 0;
   useLayoutEffect(() => {
@@ -79,16 +99,37 @@ export function EditBlock({
     if (refused)
       form.current?.querySelector("[data-conflict]")?.scrollIntoView({ block: "nearest" });
   }, [refused]);
+  useLayoutEffect(() => {
+    if (problem && form.current) focusField(form.current, problem);
+  }, [problem, refusal]);
+  // The edit left the list because it is saved, whichever way this page heard of it.
+  const finished = !!editing && !edit;
+  const onFinished = useEffectEvent(close);
+  useLayoutEffect(() => {
+    if (finished) onFinished();
+  }, [finished]);
 
+  /**
+   * What is no news in a field: what is on screen, and what may be there instead, because
+   * their own earlier edits are on their way and can still be refused.
+   */
+  function known(field: Field) {
+    const at = opened.block_id;
+    const own = list.edits.filter((e) => e.block_id === at && e.state !== "refused");
+    const below = list.saved?.filter((b) => b.block_id === at) ?? [];
+    return [saved, ...below, ...own.flatMap((e) => (field in e.set ? [e.set] : []))].map(
+      (details) => details[field],
+    );
+  }
   function change<F extends Field>(field: F, value: Details[F]) {
-    if (!(field in mine)) setSeen({ ...seen, [field]: saved[field] });
+    if (!(field in mine)) setSeen({ ...seen, [field]: known(field) });
     setMine({ ...mine, [field]: value });
   }
   function decide(field: Field, keep: boolean) {
     // The buttons go away, so hand on their focus first.
     if (form.current) focusField(form.current, field);
     flushSync(() => {
-      if (keep) return setSeen({ ...seen, [field]: saved[field] });
+      if (keep) return setSeen({ ...seen, [field]: [saved[field]] });
       const { [field]: _, ...rest } = mine;
       setMine(rest);
     });
@@ -96,27 +137,20 @@ export function EditBlock({
     if (form.current) focusField(form.current, field);
   }
 
-  async function submit(event: SubmitEvent<HTMLFormElement>) {
+  function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending || over) return;
     if (conflicts.length) {
       form.current?.querySelector<HTMLElement>("[data-conflict] button")?.focus();
       return;
     }
-    if (!unknown && !differs.length) return close();
-    const outcome = await run(() => ({
-      workspace: list.context,
-      operation_id: crypto.randomUUID(),
-      block_id: saved.block_id,
-      version: saved.version,
-      set: Object.fromEntries(
-        differs.map((f) => [f, f === "destination" ? address(mine[f] ?? "") : mine[f]]),
-      ),
-    }));
-    // The person may have moved to another workspace by now.
-    if (!form.current) return;
-    if (typeof outcome === "string") focusField(form.current, outcome);
-    else close();
+    if (unknown) return list.retry(front.id);
+    if (!differs.length) return close();
+    const only = (value: (field: Field) => unknown) =>
+      Object.fromEntries(differs.map((f) => [f, value(f)]));
+    const set: Partial<Details> = only((f) => stored(f, mine[f]!));
+    const saw: Seen = only((f) => seen[f]);
+    setEditing(list.edit(saved, set, saw, edit?.id));
   }
 
   const lost = differs.length > 0 && !unknown;
@@ -132,13 +166,7 @@ export function EditBlock({
             : `Only the Owner and Admins can edit blocks in ${workspace.name}.`
       }
     >
-      <form
-        ref={form}
-        method="post"
-        noValidate
-        className="flex flex-col gap-4"
-        onSubmit={(event) => void submit(event)}
-      >
+      <form ref={form} method="post" noValidate className="flex flex-col gap-4" onSubmit={submit}>
         <BlockFields
           details={{ ...saved, ...mine }}
           change={change}
@@ -154,21 +182,27 @@ export function EditBlock({
         {over ? (
           !pending &&
           (lost ? (
-            <Alert>Your changes were not saved. You can still copy them.</Alert>
+            <Alert>
+              {removed
+                ? "You can still copy your changes."
+                : "Your changes were not saved. You can still copy them."}
+            </Alert>
           ) : (
             unknown && <Alert>Could not confirm whether your changes were saved.</Alert>
           ))
         ) : unknown ? (
           <Alert>
-            Could not confirm that your changes were saved. Try again. It won’t undo anything newer.
+            {front === edit
+              ? "Could not confirm that your changes were saved. Try again. It won’t undo anything newer."
+              : "Could not confirm that your earlier changes to this block were saved. Try again. These are saved after them."}
           </Alert>
         ) : problem === "block_changed" ? (
           differs.length > 0 &&
           !conflicts.length && (
             <Alert>
               {list.failed
-                ? "Someone changed this block and the saved values could not be loaded. Try again."
-                : "Someone changed this block before yours was saved. Check it and save again."}
+                ? "This block changed and the saved values could not be loaded. Try again."
+                : "This block changed before yours was saved. Check it and save again."}
             </Alert>
           )
         ) : (
@@ -176,7 +210,9 @@ export function EditBlock({
           problem !== "invalid_name" &&
           problem !== "invalid_destination" && (
             <Alert>
-              {workspace.name} did not accept these changes. Check your access and try again.
+              {problem === "restored"
+                ? `${workspace.name} was restored to an earlier state, and this is not saved there. Check it and save again.`
+                : `${workspace.name} did not accept these changes. Check your access and try again.`}
             </Alert>
           )
         )}
@@ -185,10 +221,9 @@ export function EditBlock({
             type="button"
             variant="outline"
             className="max-sm:h-11 max-sm:flex-1"
-            disabled={pending}
             onClick={close}
           >
-            {over ? "Close" : "Cancel"}
+            {over || pending || unknown ? "Close" : "Cancel"}
           </Button>
           {!over && (
             <Button
@@ -206,7 +241,7 @@ export function EditBlock({
   );
 }
 
-/** Someone saved another value for a field this person is changing. */
+/** Another value was saved for a field this person is changing. */
 function Conflict({
   field,
   saved,
@@ -230,7 +265,7 @@ function Conflict({
       className="-mt-2 flex scroll-mt-24 flex-col gap-2 rounded-lg border border-hair-2 bg-(--wash) p-2.5"
     >
       <p className="text-pretty text-text-2">
-        Someone saved another {labels[field]} while you were editing:
+        Another {labels[field]} was saved while you were editing:
       </p>
       <p className="flex items-center gap-2 font-medium wrap-anywhere">
         {(field === "glyph" || field === "paint") && <BlockMark block={saved} />}

@@ -31,6 +31,15 @@ type Person = Awaited<ReturnType<typeof signIn>>;
 const fixture = (name: string) => readFileSync(`apps/server/tests/fixtures/${name}.sql`, "utf8");
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
+export type Point = { position: number; mark: string };
+const told = new Map<string, Point>();
+/** Remember the last point in a workspace's history that anyone here was told of. */
+export function tell(workspace: string, { position, mark }: Point, restored = false) {
+  if (restored || position >= (told.get(workspace)?.position ?? 0))
+    told.set(workspace, { position, mark });
+}
+export const seenIn = (workspace: string) => [told.get(workspace) ?? []].flat();
+
 /** Alex owns North and South. Bea, Cam, Dev and two accounts without access are seeded. */
 export async function seedTeam(database: Postgres, code: string, webPort?: number) {
   const running = await launch(database, 0, undefined, webPort);
@@ -62,8 +71,19 @@ export async function signIn(url: string, instance_id: string, username: string)
       workspace_id: workspace.workspace_id,
       membership_id: workspace.membership_id,
     };
-    const send = (operation: string, body: object) =>
-      post(url, `workspaces/${workspace.workspace_id}/${operation}`, body, cookie);
+    /** Like a client, say what the change is made from, unless the test says it. */
+    async function send(operation: string, body: object) {
+      const seen = operation === "blocks" ? [] : seenIn(workspace!.workspace_id);
+      const response = await post(
+        url,
+        `workspaces/${workspace!.workspace_id}/${operation}`,
+        /^(blocks|layout)/.test(operation) ? { seen, ...body } : body,
+        cookie,
+      );
+      if (response.ok && /^(blocks|layout)/.test(operation))
+        tell(workspace!.workspace_id, (await response.clone().json()) as Point);
+      return response;
+    }
     return {
       workspace,
       context,
@@ -444,7 +464,7 @@ export async function fits(page: Page) {
 }
 
 /** Controls a thumb has to hit, in the topmost window. */
-export async function touchable(page: Page, role: "dialog" | "alertdialog") {
+export async function touchable(page: Page, role: "dialog" | "alertdialog" | "region") {
   for (const control of await page.getByRole(role).last().locator("button:visible").all()) {
     const box = await control.boundingBox();
     assert(box && box.height >= 44, `${await control.innerText()} is too small to tap`);
@@ -486,12 +506,10 @@ export async function browserTeam(database: Postgres, browser: Browser) {
       await page.getByRole("button", { name: "Workspace", exact: true }).tap();
       await page.getByRole("heading", { name: "Team", exact: true }).waitFor();
     }
-    /** Make this page's next request to the instance. */
-    const recheck = () => page.getByRole("button", { name: /Switch workspace/ }).tap();
     const row = (name: string) => page.getByRole("listitem").filter({ hasText: name });
     const role = (name: string) => page.getByRole("combobox", { name: "Role of " + name });
     const says = (text: string | RegExp) => page.getByText(text).waitFor();
-    return { page, context, settings, recheck, row, role, says, received };
+    return { page, context, settings, row, role, says, received };
   }
 
   const alex = await open("alex", { width: 1200, height: 768 });
@@ -569,8 +587,17 @@ export async function browserTeam(database: Postgres, browser: Browser) {
   await choose(alex, "cam", "Editor");
   await alex.says("cam is now an Editor.");
   await alex.page.route("**/members/role", (route) => route.abort(), { times: 1 });
+  // Screen readers announce only what appears in a region that was there before.
+  const regions = await alex.page.evaluateHandle(() => [
+    ...Array.from(document.querySelectorAll('[role="alert"]')),
+  ]);
   await choose(alex, "cam", "Viewer");
   await alex.says("Could not confirm the change for cam. Try again.");
+  const text = "Could not confirm the change for cam";
+  assert(
+    await regions.evaluate((all, said) => all.some((r) => r.textContent?.includes(said)), text),
+    "The failure appeared in a new region",
+  );
   assert.equal(await alex.role("cam").innerText(), "Editor");
   await capture(alex.page, "team-unconfirmed");
 
@@ -672,12 +699,11 @@ export async function browserTeam(database: Postgres, browser: Browser) {
   const team = dev.page.getByRole("heading", { name: "Team", exact: true });
   assert(await team.evaluate((el) => el === document.activeElement));
 
-  // Cam's open page loses North on its next request and South still opens.
+  // Cam's open page loses North by itself and South still opens.
   const other = await cam.context.newPage();
   other.setDefaultTimeout(7000);
   await other.goto(address(south.context.workspace_id));
   await other.getByRole("heading", { name: "South", exact: true }).waitFor();
-  await cam.recheck();
   await cam.says("Your access to this workspace ended");
   assert(!(await cam.page.innerText("body")).includes("North"));
   await fits(cam.page);
@@ -701,14 +727,13 @@ export async function browserTeam(database: Postgres, browser: Browser) {
   assert.equal(cam.page.url(), address(south.context.workspace_id));
   await cam.page.goto(address(north.context.workspace_id));
   await cam.page.getByRole("heading", { name: "North", exact: true }).waitFor();
-  // Leave and rejoin between two requests from the same page.
+  // Leave and rejoin while the same page waits for changes.
   database.sql(`WITH left_ AS (DELETE FROM memberships m USING workspaces w, accounts a
       WHERE w.id=m.workspace_id AND a.id=m.account_id AND w.name='North' AND a.username='cam')
     SELECT 1`);
   database.sql(`INSERT INTO memberships (workspace_id, account_id, role)
     SELECT w.id, a.id, 'editor' FROM workspaces w, accounts a
     WHERE w.name='North' AND a.username='cam'`);
-  await cam.recheck();
   await cam.says("Your access to this workspace ended");
   await cam.page.getByRole("button", { name: /Open North/ }).tap();
   await cam.page.getByRole("heading", { name: "North", exact: true }).waitFor();
@@ -720,9 +745,9 @@ export async function browserTeam(database: Postgres, browser: Browser) {
   // Dev loses the Admin role with Team settings open. The names disappear.
   await choose(alex, "dev", "Editor");
   await alex.says("dev is now an Editor.");
-  await dev.role("cam").or(team).first().waitFor();
-  await dev.page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
-  await dev.says("Only the Owner and Admins can see and manage members.");
+  await dev.page
+    .getByText("Only the Owner and Admins can see and manage members.")
+    .waitFor({ timeout: 2000 });
   assert(!(await dev.page.innerText("body")).includes("alex"));
   await capture(dev.page, "team-downgraded-320");
 
@@ -740,8 +765,6 @@ export async function browserTeam(database: Postgres, browser: Browser) {
   await capture(alex.page, "team-owner-dark");
   await alex.page.keyboard.press("Escape");
   await alex.page.getByRole("dialog").waitFor({ state: "hidden" });
-  await dev.page.keyboard.press("Escape");
-  await dev.recheck();
   await dev.says("Your access to this workspace ended");
   await dev.says(/Ask the Owner or an Admin/);
   await fits(dev.page);

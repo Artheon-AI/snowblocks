@@ -1,7 +1,14 @@
 import { Dialog } from "@base-ui/react/dialog";
 import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
 import { Menu, Search } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 
 import { cn } from "@/lib/utils";
 import WorkspaceSwitcher from "@/components/workspace-switcher";
@@ -12,17 +19,23 @@ import { saveId } from "@/lib/browser-id";
 import { continueHere, focusClicked } from "@/lib/focus";
 
 import { AddBlock } from "./add-block";
-import { BlockPage, Centred, useBlocks, useHeldFocus, type Block } from "./blocks";
+import { arrangeWith, FolderSettings, ResetRail, whereabouts, type Arrange } from "./arrange";
+import { BlockPage, Centred, useBlocks, useHeldFocus } from "./blocks";
+import { foldersIn } from "./layout";
+import { inForm, type Block, type Edit } from "./pending";
+import type { Reopened } from "./reopen";
 import { EditBlock } from "./edit-block";
 import { RemoveBlock } from "./remove-block";
 import { SearchWindow, SettingsWindow, type Scope } from "./windows";
 import { Rail, PhoneTabs } from "./rail";
 import { TitleBar } from "./title-bar";
+import { UnsavedEdits } from "./unsaved-edits";
 import { blockIn, blockPlace, useNavigation } from "./navigation";
 import { HomePage, HelpPage, PageList, ResizeHandle } from "./pages";
 
 type Props = Parameters<typeof WorkspaceSwitcher>[0] & {
   client: SnowblocksApiClient;
+  device: RefObject<Reopened>;
   signedOut: () => void;
   actor: components["schemas"]["AccountContext"];
   username: string;
@@ -31,19 +44,23 @@ type Props = Parameters<typeof WorkspaceSwitcher>[0] & {
   team: ReactNode;
   /** The instance no longer lets this membership read the workspace. */
   denied: () => void;
-  /** Whether this page holds something the person typed or has not finished. */
-  holdInput: (holding: boolean) => void;
+  /** The instance answered this membership. */
+  reached: () => void;
+  /** Access could not be checked again since this workspace was opened. */
+  unchecked: boolean;
 };
 export default function Station({
   client,
+  device,
   signedOut,
   lastKey,
   actor,
   username,
   sessions,
   team,
-  holdInput,
   denied,
+  reached,
+  unchecked,
   ...switcher
 }: Props) {
   const { current } = switcher;
@@ -52,16 +69,22 @@ export default function Station({
     [lastKey, current.workspace_id],
   );
   const recheck = switcher.refresh;
-  const list = useBlocks({ client, actor, workspace: current, signedOut, recheck, denied });
-  const nav = useNavigation(actor, current.workspace_id, list);
+  const list = useBlocks({
+    ...{ client, actor, workspace: current, device },
+    ...{ signedOut, recheck, denied, reached },
+  });
+  const [recent] = useState(() => device.current.recent);
+  const nav = useNavigation(actor, current.workspace_id, list, recent);
   const home = nav.tab.place === "home";
   const block = blockIn(nav.tab.place);
   const help = !home && !block;
   const [sending, setSending] = useState(false);
   /** The block being edited or removed, as it was when the person asked. */
   const [target, setTarget] = useState<Block>();
+  /** The edit in the form. It is gone from the list once it is saved. */
+  const [editing, setEditing] = useState<string>();
   const [windowName, setWindow] = useState<
-    "search" | "settings" | "drawer" | "add" | "edit" | "remove"
+    "search" | "settings" | "drawer" | "add" | "edit" | "remove" | "folder" | "reset"
   >("drawer");
   const [visible, setVisible] = useState(false);
   function open(name: typeof windowName) {
@@ -81,8 +104,13 @@ export default function Station({
     // Access to the other workspaces it lists may have changed.
     switcher.refresh();
   }
+  /** The edit that the form is about. Its notice would say the same beside it. */
+  const reviewed = visible && windowName === "edit" ? inForm(list.edits, editing) : undefined;
   function close() {
     setVisible(false);
+    // Whoever closes the form after reading that it was refused gives it up. An
+    // edit that is still on its way goes on.
+    if (reviewed?.state === "refused") list.discard(reviewed.id);
   }
   /** Note what to return to. A window opened from another one replaces it. */
   function openedBy(control: Element | null) {
@@ -98,16 +126,37 @@ export default function Station({
     switcher.refresh();
   }
   const manages = managesTeam(current.role);
-  const asking = visible && windowName === "remove";
-  const live = list.blocks?.find((b) => b.block_id === target?.block_id);
+  /** Whose settings are open. */
+  const [folderId, setFolderId] = useState<string>();
+  const folder = foldersIn(list.rail ?? []).find((f) => f.folder_id === folderId);
+  if (visible && windowName === "folder" && !folder) setVisible(false);
+  /** Where this person put something last. It is only said while that is so. */
+  const [placed, setPlaced] = useState<{ id: string; words: string | undefined }>();
+  const { isFlat, ...arranging } = arrangeWith(list, nav, (id, words) => setPlaced({ id, words }));
+  const isThere =
+    placed && whereabouts(arranging.rail, list.blocks ?? [], placed.id) === placed.words;
+  const arrange: Arrange = {
+    ...arranging,
+    settings(id, opener = document.activeElement) {
+      openedBy(opener);
+      setFolderId(id);
+      open("folder");
+    },
+    reset: isFlat
+      ? undefined
+      : (opener = document.activeElement) => {
+          openedBy(opener);
+          open("reset");
+        },
+  };
+  const removing = visible && windowName === "remove";
+  const resetting = visible && windowName === "reset";
+  const asking = removing || resetting;
+  // Nobody removes a name or an address that may not exist.
+  const live = list.saved?.find((b) => b.block_id === target?.block_id);
   // Once the block is gone, by whoever, nothing is left to ask. This is for good.
-  if (asking && !sending && list.blocks && !live) setVisible(false);
-  const form = asking || (visible && (windowName === "add" || windowName === "edit"));
-  useEffect(() => {
-    if (!form) return;
-    holdInput(true);
-    return () => holdInput(false);
-  }, [form, holdInput]);
+  if (removing && !sending && list.blocks && !live) setVisible(false);
+  const form = asking || (visible && ["add", "edit", "folder"].includes(windowName));
   // By the time a removal is confirmed they may be on another page.
   const leave = useRef<(id: string) => void>(undefined);
   useLayoutEffect(() => {
@@ -138,20 +187,33 @@ export default function Station({
       }
     : undefined;
   const manage = (name: "edit" | "remove") => {
-    const shown = manages && list.blocks?.find((b) => b.block_id === block);
-    if (!shown) return undefined;
+    const blocks = name === "remove" ? list.saved : list.blocks;
+    const found = manages && blocks?.find((b) => b.block_id === block);
+    if (!found) return undefined;
     return () => {
       opener.current = document.activeElement;
-      setTarget(shown);
+      setTarget(found);
+      // One that needs a decision comes first.
+      const unfinished = list.edits.find(
+        (e) => e.block_id === block && (e.state === "refused" || e.state === "unknown"),
+      );
+      setEditing(unfinished?.id);
       open(name);
     };
   };
+  function review(edit: Edit) {
+    opener.current = document.activeElement;
+    setTarget(list.blocks?.find((b) => b.block_id === edit.block_id) ?? edit.before);
+    setEditing(edit.id);
+    open("edit");
+  }
   const rail = {
     nav,
     username,
     pick,
     settings: (from: Element | null) => settings("You", from),
     list,
+    arrange,
     add,
     close,
   };
@@ -194,10 +256,17 @@ export default function Station({
       window.removeEventListener("keydown", keydown);
     };
   });
+  const stale = unchecked || (list.failed && !!list.blocks);
   return (
-    <main className="flex h-dvh flex-col bg-frame" onClickCapture={focusClicked}>
+    // Windows lie over everything in here, whatever layer it has.
+    <main className="isolate flex h-dvh flex-col bg-frame" onClickCapture={focusClicked}>
       <TitleBar nav={nav} blocks={list.blocks} search={search} />
-      <div className="flex min-h-0 flex-1">
+      {/* Said from here, because the menu that did it may be gone. One that is still open
+          hides everything from a screen reader except what has this attribute. */}
+      <p role="status" aria-live="polite" className="sr-only">
+        {isThere && placed.words}
+      </p>
+      <div className="flex min-h-0 flex-1" onFocus={onFocus}>
         <div className="hidden sm:flex">
           <Rail {...rail} />
         </div>
@@ -205,7 +274,6 @@ export default function Station({
           id="sheet"
           ref={sheet}
           tabIndex={-1}
-          onFocus={onFocus}
           role="tabpanel"
           aria-labelledby={"tab-" + nav.active}
           className="flex min-w-0 flex-1 overflow-hidden bg-panel outline-none sm:surface-panel sm:mr-(--inset) sm:mb-(--inset) sm:rounded-panel"
@@ -249,6 +317,24 @@ export default function Station({
                 <Search className="size-4" />
               </button>
             </header>
+            {stale && (
+              <div className="flex shrink-0 items-center justify-between gap-3 border-b border-hair bg-(--wash) py-1.5 pr-2 pl-4">
+                <p role="alert" className="flex min-w-0 items-center gap-2.5 text-pretty">
+                  <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-mark-amber" />
+                  Could not check for changes. What you see may be out of date.
+                </p>
+                <Button
+                  variant="outline"
+                  className="shrink-0 max-sm:h-11"
+                  onClick={() => {
+                    list.refresh();
+                    recheck();
+                  }}
+                >
+                  Retry
+                </Button>
+              </div>
+            )}
             {nav.unavailable ? (
               <Centred role="alert">
                 <h2 className="type-title text-lg">Page unavailable</h2>
@@ -262,6 +348,7 @@ export default function Station({
                 id={block}
                 list={list}
                 home={() => pick("home")}
+                arrange={arrange}
                 edit={manage("edit")}
                 remove={manage("remove")}
               />
@@ -276,6 +363,7 @@ export default function Station({
             )}
           </div>
         </div>
+        <UnsavedEdits list={list} workspace={current} review={review} reviewed={reviewed} />
       </div>
       <Dialog.Root
         open={visible && !asking}
@@ -322,9 +410,11 @@ export default function Station({
               {...{ list, close, finalFocus }}
               opened={target}
               workspace={current}
-              pending={sending}
-              setPending={setSending}
+              editing={editing}
+              setEditing={setEditing}
             />
+          ) : windowName === "folder" && folder ? (
+            <FolderSettings key={folderId} {...{ folder, close, finalFocus }} act={arrange.act} />
           ) : windowName === "settings" ? (
             <SettingsWindow
               {...{ scope, setScope, username, sessions, team, nav, switcher, finalFocus }}
@@ -343,7 +433,16 @@ export default function Station({
           if (!value && !sending) close();
         }}
       >
-        {asking && target && (
+        {resetting && (
+          <ResetRail
+            finalFocus={finalFocus}
+            reset={() => {
+              arrange.act({ reset: true });
+              close();
+            }}
+          />
+        )}
+        {removing && target && (
           <RemoveBlock
             {...{ list, finalFocus }}
             block={live ?? target}

@@ -5,7 +5,7 @@ import path from "node:path";
 import type { Browser, Locator } from "playwright";
 
 import { edit, removed, remove } from "./block-edits.mts";
-import { add, added, crm, site, visit, type Block, type Visitor } from "./blocks.mts";
+import { add, added, crm, cutOff, site, visit, type Block, type Visitor } from "./blocks.mts";
 import { capture } from "./station.mts";
 import { post, webOrigin } from "./support.mts";
 import { expect, fits, seedTeam, signIn } from "./team.mts";
@@ -472,7 +472,7 @@ export async function browserFind(database: Postgres, browser: Browser) {
       await alex.cards.first().waitFor();
       let release = () => {};
       const held = new Promise<void>((resolve) => (release = resolve));
-      await page.route("**/blocks", async (route) => {
+      const restore = await cutOff(page, async (route) => {
         await held;
         await route.abort();
       });
@@ -492,8 +492,7 @@ export async function browserFind(database: Postgres, browser: Browser) {
       assert.equal(await page.getByText("No recent places yet.").count(), 0);
       await capture(page, "find-home-failed");
       await alex.searchFor("crm");
-      await page.unroute("**/blocks");
-      await alex.window.getByRole("button", { name: "Retry" }).press("Enter");
+      await restore(() => alex.window.getByRole("button", { name: "Retry" }).press("Enter"));
       await alex.option("CRM").waitFor();
       await alex.focused(alex.input);
       await alex.input.press("Escape");
@@ -535,7 +534,7 @@ export async function browserFind(database: Postgres, browser: Browser) {
           await post(
             running.url,
             `workspaces/${north.context.workspace_id}/blocks`,
-            { ...north.context, actor: beaApi.actor, membership_id },
+            { workspace: { ...north.context, actor: beaApi.actor, membership_id }, seen: [] },
             beaApi.cookie,
           ),
           403,
@@ -552,10 +551,9 @@ export async function browserFind(database: Postgres, browser: Browser) {
       await alex.button("New tab").press("Enter");
       await alex.heading("Welcome back, alex");
       assert.deepEqual(await alex.recent(), ["Pipeline"]);
-      const { block: renamed } = await added(await edit(north, block, { name: "Deals" }));
       await alex.searchFor("pipeline");
       await alex.option("Pipeline").waitFor();
-      await alex.recheck();
+      const { block: renamed } = await added(await edit(north, block, { name: "Deals" }));
       await alex.says("No matches");
       await alex.input.fill("deals");
       await alex.option("Deals").waitFor();
@@ -575,7 +573,6 @@ export async function browserFind(database: Postgres, browser: Browser) {
       await alex.selected.filter({ hasText: "Deals" }).waitFor();
       assert((await alex.options.count()) > 1);
       await removed(await remove(north, renamed));
-      await alex.recheck();
       await alex.option("Deals").waitFor({ state: "detached" });
       await alex.input.press("Enter");
       assert(await alex.input.isVisible(), "Something else opened in its place");

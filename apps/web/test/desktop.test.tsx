@@ -80,7 +80,11 @@ beforeEach(() => {
       return reply({ can_create: false, workspaces: listed ? [north] : [] });
     if (args.path === `/api/workspaces/${north.workspace_id}/open`) return reply(north);
     if (args.path === `/api/workspaces/${north.workspace_id}/blocks`)
-      return reply({ position: 1, blocks: [crm] });
+      return reply({
+        ...{ position: 1, mark: "first", restored: false },
+        blocks: [crm],
+        layout: { version: 0, entries: [], changed: {} },
+      });
     if (args.path === "/api/sessions") return reply([]);
     return reply({ error: "forbidden" }, 403);
   });

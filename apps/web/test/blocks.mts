@@ -5,10 +5,10 @@ import { createServer } from "node:http";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-import type { Browser } from "playwright";
+import type { Browser, Page, Route } from "playwright";
 
 import { capture } from "./station.mts";
-import { launch, post, webOrigin, workspacePassword } from "./support.mts";
+import { launch, post, setVisible, webOrigin, workspacePassword } from "./support.mts";
 import { expect, fits, seedTeam, signIn, touchable, waitForLock } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
@@ -21,7 +21,7 @@ export type Block = {
   glyph: string | null;
 };
 export type Snapshot = { position: number; blocks: Block[] };
-type Numbered = { position: number; operation_id: string };
+type Numbered = { position: number; mark: string; operation_id: string };
 export type Saved = Numbered & { block: Block };
 export type Removed = Numbered & { removed: string };
 export type Change = Saved | Removed;
@@ -30,12 +30,18 @@ export type Place = Awaited<ReturnType<Awaited<ReturnType<typeof signIn>>["enter
 export const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 export const crm = { name: "CRM", destination: "https://crm.example/", paint: "blue", glyph: null };
 
+/** The layout of someone who never arranged anything. */
+export const unarranged = { version: 0, entries: [], changed: {} };
+
 /** Read a list, and prove that it holds exactly the changes its position says. */
 export function reader(database: Postgres) {
   return async (place: Place) => {
-    const snapshot = JSON.parse(
-      await expect(await place.send("blocks", place.context), 200),
+    // How the reader arranged them is theirs alone. `layout.mts` is about that.
+    // Which history it is in is what `recovery.mts` is about.
+    const { position, blocks } = JSON.parse(
+      await expect(await place.send("blocks", { workspace: place.context }), 200),
     ) as Snapshot;
+    const snapshot = { position, blocks };
     const recorded = JSON.parse(
       database.sql(`SELECT coalesce(json_agg(json_strip_nulls(json_build_object('position', position,
           'operation_id', operation_id, 'removed', removed))::jsonb
@@ -146,8 +152,9 @@ export async function checkBlocks(database: Postgres) {
   const saved = await added(await add(north, crm, operation));
   assert.match(saved.block.block_id, uuid);
   const { block_id, version } = saved.block;
+  assert.match(saved.mark, uuid);
   assert.deepEqual(saved, {
-    position: 1,
+    ...{ position: 1, mark: saved.mark },
     operation_id: operation,
     block: { block_id, version, ...crm },
   });
@@ -158,8 +165,8 @@ export async function checkBlocks(database: Postgres) {
   assert.deepEqual(await read(beaSouth), { position: 0, blocks: [] });
   const outsider = { ...north.context, actor: operator.actor };
   for (const [name, body] of [
-    ["blocks", outsider],
-    ["blocks/add", { workspace: outsider, operation_id: operation, ...crm }],
+    ["blocks", { workspace: outsider, seen: [] }],
+    ["blocks/add", { workspace: outsider, operation_id: operation, seen: [], ...crm }],
   ] as const)
     await expect(
       await post(url, `workspaces/${north.context.workspace_id}/${name}`, body, operator.cookie),
@@ -381,7 +388,7 @@ export async function checkBlocks(database: Postgres) {
     dev.cookie,
   );
   await expect(await add(devNorth, { ...crm, name: "By Dev" }, devOperation), 401);
-  await expect(await devNorth.send("blocks", devNorth.context), 401);
+  await expect(await devNorth.send("blocks", { workspace: devNorth.context }), 401);
   // Leaving ends it too. A retry prepared before rejoining stays refused.
   const devAgain = await person("dev");
   const stale = await devAgain.enter("North");
@@ -391,7 +398,7 @@ export async function checkBlocks(database: Postgres) {
   database.sql(`INSERT INTO memberships (workspace_id, account_id, role)
     SELECT w.id, a.id, 'admin' FROM workspaces w, accounts a
     WHERE w.name='North' AND a.username='dev'`);
-  await expect(await stale.send("blocks", stale.context), 403);
+  await expect(await stale.send("blocks", { workspace: stale.context }), 403);
   await expect(await add(stale, { ...crm, name: "By Dev" }, devOperation), 403);
 
   // After a restart another session reads the same list, and the first
@@ -468,12 +475,45 @@ export async function visit(
   };
   const tile = (name: string) =>
     page.getByRole("button", { name: new RegExp(`^${name}, opens .+ outside Snowblocks$`) });
-  const heading = (name: string) => page.getByRole("heading", { name, exact: true }).waitFor();
+  const heading = (name: string | RegExp) =>
+    page.getByRole("heading", { name, exact: true }).waitFor();
   const says = (text: string | RegExp) => page.getByText(text).waitFor();
-  const recheck = () => page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  /** The person looks at another window and at this one again. */
+  const recheck = () =>
+    page.evaluate(() => {
+      for (const event of ["visibilitychange", "focus"]) window.dispatchEvent(new Event(event));
+    });
   return { page, context, phone, button, menu, tile, heading, says, recheck };
 }
 export type Visitor = Awaited<ReturnType<typeof visit>>;
+
+const reads = /\/blocks(\/changes)?$/;
+/** What the instance says when a page cannot go on from where it is. It then reads a list. */
+export const startOver = { status: 409, json: { error: "history_unavailable" } };
+/**
+ * From now on this page hears of no change. With `list` it has to read its list, and that
+ * goes as `list` says. The page keeps trying by itself. So the reads that `restore` lets through
+ * wait until `act` is done, such as choosing Retry while it is still there.
+ */
+export async function cutOff(page: Page, list?: (route: Route) => Promise<void>) {
+  let back: Promise<void> | undefined;
+  const answer = async (route: Route) => {
+    if (back) return back.then(() => route.continue()).catch(() => {});
+    if (!list) return route.abort();
+    return route.request().url().endsWith("/changes") ? route.fulfill(startOver) : list(route);
+  };
+  await page.route(reads, answer);
+  // Ends the request that was already waiting.
+  await setVisible(page, false);
+  await setVisible(page, true);
+  return async function restore(act?: () => Promise<void>) {
+    let allow = () => {};
+    back = new Promise((resolve) => (allow = resolve));
+    await act?.();
+    allow();
+    await page.unroute(reads, answer);
+  };
+}
 
 export async function browserBlocks(database: Postgres, browser: Browser) {
   const read = reader(database);
@@ -513,21 +553,17 @@ export async function browserBlocks(database: Postgres, browser: Browser) {
   // Loading keeps the shape of the rail. A failure can be retried.
   let release = () => {};
   const held = new Promise<void>((resolve) => (release = resolve));
-  await page.route(
-    "**/blocks",
-    async (route) => {
-      await held;
-      await route.abort();
-    },
-    { times: 1 },
-  );
+  const reachable = await cutOff(page, async (route) => {
+    await held;
+    await route.abort();
+  });
   await page.reload();
   await page.getByText("Loading blocks…").waitFor({ state: "attached" });
   await capture(page, "blocks-loading");
   release();
   await alex.button("Could not check blocks. Retry").waitFor();
   await capture(page, "blocks-failed");
-  await alex.button("Could not check blocks. Retry").press("Enter");
+  await reachable(() => alex.button("Could not check blocks. Retry").press("Enter"));
   await addButton.waitFor();
   await capture(page, "blocks-empty");
   // An Editor sees no way to add one.
@@ -539,7 +575,7 @@ export async function browserBlocks(database: Postgres, browser: Browser) {
   // Wrong details are explained beside their field and keep everything typed.
   await addButton.press("Enter");
   await dialog.waitFor();
-  assert(await name.evaluate((el) => el === document.activeElement));
+  await name.and(page.locator(":focus")).waitFor();
   await capture(page, "block-add");
   await web.fill(outside.url);
   await web.press("Enter");
@@ -697,12 +733,13 @@ export async function browserBlocks(database: Postgres, browser: Browser) {
   await page.emulateMedia({ colorScheme: "light" });
 
   // A list that cannot be checked keeps what it had and says so.
-  await page.route("**/blocks", (route) => route.abort(), { times: 1 });
-  await alex.recheck();
-  await alex.says(/This address may be out of date/);
+  const restore = await cutOff(page);
+  await alex.says(/What you see may be out of date/);
   await capture(page, "block-stale");
-  await page.getByRole("tabpanel").getByRole("button", { name: "Retry" }).press("Enter");
-  await page.getByText(/This address may be out of date/).waitFor({ state: "detached" });
+  await restore(() =>
+    page.getByRole("tabpanel").getByRole("button", { name: "Retry" }).press("Enter"),
+  );
+  await page.getByText(/What you see may be out of date/).waitFor({ state: "detached" });
 
   // A block from nowhere is named as missing. Nothing else takes its place.
   await page.goto(address + "?page=block-" + crypto.randomUUID());
@@ -711,7 +748,9 @@ export async function browserBlocks(database: Postgres, browser: Browser) {
   await alex.button("Go Home").press("Enter");
   await alex.heading("Welcome back, alex");
 
-  // Dev loses the right to add while the form is open.
+  // Dev loses the right to add while the form is open, and learns of it by adding.
+  await dev.page.route("**/blocks/changes", () => {});
+  await dev.page.reload();
   await dev.menu();
   await dev.button("Add a block").tap();
   await dev.page.getByLabel("Name", { exact: true }).fill("Late");
@@ -773,11 +812,11 @@ export async function browserBlocks(database: Postgres, browser: Browser) {
   }, south);
   await alex.heading("South");
   const settled = page.waitForEvent("requestfinished", (r) => r.url().endsWith("/blocks/add"));
-  const reread = page.waitForResponse((r) => r.url().endsWith("/blocks"));
   answer();
   await settled;
+  const asked = page.waitForResponse((r) => r.url().endsWith("/blocks/changes"));
   await alex.recheck();
-  await reread;
+  await asked;
   await addButton.waitFor();
   assert.equal(await page.getByRole("button", { name: /outside Snowblocks$/ }).count(), 0);
   assert(!page.url().includes("page=block-"));

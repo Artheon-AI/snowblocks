@@ -18,6 +18,8 @@ type Tabs = { tabs: Tab[]; active: string };
 type Device = {
   /** Places opened last, newest first. Their names are looked up when shown. */
   recent: Place[];
+  /** The folders that are open in the rail, by ID. What is in them follows the account. */
+  folders: string[];
   width: number;
   theme: Theme;
 };
@@ -81,9 +83,10 @@ function readTabs(saved: Partial<Tabs> | null): Tabs | undefined {
   return whole ? { tabs: known, active: saved.active! } : undefined;
 }
 function readDevice(saved: Partial<Device> | null): Device {
-  const { recent, width, theme } = saved ?? {};
+  const { recent, folders, width, theme } = saved ?? {};
   return {
     recent: Array.isArray(recent) ? [...new Set(recent.filter(isPlace))].slice(0, 6) : [],
+    folders: Array.isArray(folders) ? folders.filter(isText).slice(-200) : [],
     width: Number.isInteger(width) && width! >= 192 && width! <= 360 ? width! : 240,
     theme: theme === "light" || theme === "dark" ? theme : "system",
   };
@@ -103,6 +106,8 @@ function keyFor(actor: Actor, workspace: string) {
 const savedTabs = (key: string) =>
   readTabs(parse(read("sessionStorage", key))) ?? readTabs(parse(read("localStorage", key)));
 const savedDevice = (key: string) => readDevice(parse(read("localStorage", key)));
+export const recentPlaces = (actor: Actor, workspace: string) =>
+  savedDevice(keyFor(actor, workspace)).recent;
 /** Starts from what is saved now, so it keeps what other windows wrote. */
 function save(key: string, changes: Partial<Tabs & Device>) {
   const saved = read("localStorage", key);
@@ -201,7 +206,13 @@ function prune(layout: Tabs, gone: (place: Place) => boolean, asked: boolean): T
   return { tabs: left, active: left[Math.min(before, left.length - 1)]!.id };
 }
 
-export function useNavigation(actor: Actor, workspace: string, list: WorkspaceBlocks) {
+export function useNavigation(
+  actor: Actor,
+  workspace: string,
+  list: WorkspaceBlocks,
+  /** The recent places before the instance was asked for the list this page opened with. */
+  before: Place[] | undefined,
+) {
   const key = keyFor(actor, workspace);
   const navigate = useNavigate();
   // The router publishes the next URL before it unmounts the previous workspace.
@@ -277,15 +288,19 @@ export function useNavigation(actor: Actor, workspace: string, list: WorkspaceBl
   }, [key, exists, tab.id, tab.step, tab.place]);
 
   // Another window can add a block and open it while this one still has an
-  // older list. Only a list requested after a place was saved can rule it out.
-  const held = useRef<Place[]>([]);
+  // older list. Only a list requested after a place was saved can rule it out,
+  // or the news that the block was removed.
+  const held = useRef(before ?? []);
   useLayoutEffect(() => {
     if (list.checking) held.current = savedDevice(key).recent;
   }, [key, list.checking]);
   useLayoutEffect(() => {
     if (list.checking) return;
     const { recent } = savedDevice(key);
-    const kept = recent.filter((other) => !(held.current.includes(other) && gone(other)));
+    const kept = recent.filter((other) => {
+      const id = blockIn(other);
+      return !((id && list.removed(id)) || (held.current.includes(other) && gone(other)));
+    });
     if (kept.length < recent.length) save(key, { recent: kept });
   });
 
@@ -314,6 +329,10 @@ export function useNavigation(actor: Actor, workspace: string, list: WorkspaceBl
     activate: (active: string) => commit({ ...layout, active }),
     resize: (width: number) =>
       save(key, { width: Math.max(192, Math.min(360, Math.round(width))) }),
+    showFolders: (ids: string[], open: boolean) => {
+      const others = savedDevice(key).folders.filter((id) => !ids.includes(id));
+      save(key, { folders: open ? [...others, ...ids] : others });
+    },
     setTheme: (theme: Theme) => save(key, { theme }),
   };
 }

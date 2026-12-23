@@ -122,11 +122,16 @@ export async function desktopStation(page: Page, north: string, south: string) {
   await page.getByRole("heading", { name: "Welcome back, alex" }).waitFor();
   await page.context().setOffline(true);
   await page.getByRole("button", { name: /Switch workspace/ }).click();
-  await page.getByText(/Could not check workspace access/).waitFor();
+  await page.getByRole("menu").waitFor();
+  await page.waitForTimeout(100);
+  await page.keyboard.press("Escape");
+  await page.getByRole("menu").waitFor({ state: "hidden" });
+  const stale = page.getByText(/What you see may be out of date/);
+  await stale.waitFor();
+  await page.getByRole("heading", { name: "Welcome back, alex" }).waitFor();
   await capture(page, "connection-lost");
   await page.context().setOffline(false);
-  await button("Retry").click();
-  await page.getByRole("heading", { name: "Welcome back, alex" }).waitFor();
+  await stale.waitFor({ state: "detached" });
 }
 
 export async function phoneStation(page: Page, width: number) {

@@ -9,7 +9,14 @@ import { networkInterfaces, tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-import { chromium, webkit, type BrowserContext, type Locator, type Page } from "playwright";
+import {
+  chromium,
+  webkit,
+  type BrowserContext,
+  type Locator,
+  type Page,
+  type Request,
+} from "playwright";
 
 import {
   claim,
@@ -20,6 +27,7 @@ import {
   post,
   servers,
   sessionCookie,
+  setVisible,
   stop,
   workspacePassword,
 } from "./support.mts";
@@ -60,23 +68,25 @@ class Hosted {
   }
 }
 
-/** Streams an answer that never ends by itself, as live updates will. */
+/** One stand-in passes on a long answer part by part. The other holds it back to the end. */
 async function checkStreaming() {
   let ended = false;
   const upstream = createServer((request, response) => {
     response.writeHead(200, { "content-type": "text/event-stream" }).flushHeaders();
     request.on("close", () => (ended = true));
     void delay(300).then(() => response.write("data: first\n\n"));
-    void delay(1500).then(() =>
-      request.url === "/broken" ? response.destroy() : response.write("data: second\n\n"),
-    );
+    void delay(1500).then(() => {
+      if (request.url === "/broken") return response.destroy();
+      response.write("data: second\n\n");
+      if (request.url === "/ends") response.end();
+    });
   }).listen(0, "127.0.0.1");
   await once(upstream, "listening");
   const address = upstream.address();
   assert(address && typeof address !== "string");
-  const streaming = await startHttpsProxy({
-    localhost: `http://127.0.0.1:${String(address.port)}`,
-  });
+  const route = { localhost: `http://127.0.0.1:${String(address.port)}` };
+  const streaming = await startHttpsProxy(route);
+  const buffering = await startHttpsProxy(route, { buffers: true });
   async function open(pathname: string) {
     const started = Date.now();
     const client = secureRequest({
@@ -103,8 +113,16 @@ async function checkStreaming() {
     const broken = await open("/broken");
     const [error] = (await once(broken.response, "error")) as [NodeJS.ErrnoException];
     assert.equal(error.code, "ECONNRESET");
+    const started = Date.now();
+    const client = secureRequest({
+      ...{ host: "127.0.0.1", port: buffering.port, path: "/ends" },
+      ...{ headers: { host: "localhost" }, rejectUnauthorized: false },
+    }).end();
+    const [whole] = (await once(client, "response")) as [IncomingMessage];
+    assert(Date.now() - started > 1400, "This proxy was meant to hold back an answer");
+    assert.equal((await whole.toArray()).join(""), "data: first\n\ndata: second\n\n");
   } finally {
-    await streaming.close();
+    await Promise.all([streaming.close(), buffering.close()]);
     upstream.closeAllConnections();
     upstream.close();
   }
@@ -262,6 +280,67 @@ async function findBlock(page: Page, home: string) {
   return link;
 }
 
+/**
+ * A rename from another client reaches the open page without a reload, and so
+ * does the quiet answer when nothing happens. Returns the delays in milliseconds.
+ * With `kept`, this device opens the page with what it has and reads no list.
+ */
+async function followLive(page: Page, host: Hosted, link: string, kept: boolean) {
+  let lists = 0;
+  const count = (request: Request) => {
+    if (request.url().endsWith("/blocks")) lists++;
+  };
+  page.on("request", count);
+  const asking = page.waitForRequest((request) => request.url().endsWith("/blocks/changes"));
+  await page.goto(link);
+  const { workspace } = (await asking).postDataJSON() as { workspace: { workspace_id: string } };
+  const listed = await page
+    .context()
+    .request.post(`${host.origin}/api/workspaces/${workspace.workspace_id}/blocks`, {
+      headers: { origin: host.origin },
+      data: { workspace, seen: [] },
+    });
+  type Block = { block_id: string; version: number; name: string };
+  type Point = { position: number; mark: string };
+  const first = (await listed.json()) as Point & { blocks: Block[] };
+  let block = first.blocks[0]!;
+  let at: Point = first;
+  await heading(page, block.name).waitFor();
+  if (kept) assert.equal(lists, 0, "The page read the list again");
+  page.off("request", count);
+  let loads = 0;
+  page.on("load", () => loads++);
+  const delays: number[] = [];
+  for (const name of ["Deals", "Leads", "Sales", "Clients", "CRM"]) {
+    const reply = await page
+      .context()
+      .request.post(`${host.origin}/api/workspaces/${workspace.workspace_id}/blocks/edit`, {
+        headers: { origin: host.origin },
+        data: {
+          ...{ workspace, operation_id: crypto.randomUUID(), block_id: block.block_id },
+          ...{ version: block.version, set: { name } },
+          seen: [{ position: at.position, mark: at.mark }],
+        },
+      });
+    assert.equal(reply.status(), 200);
+    const change = (await reply.json()) as Point & { block: Block };
+    ({ block } = change);
+    at = change;
+    const saved = performance.now();
+    await heading(page, name).waitFor({ timeout: 2000 });
+    delays.push(Math.round(performance.now() - saved));
+  }
+  // Nothing happens for a while. The proxy lets the request wait, and it ends well.
+  const quiet = await page.waitForResponse((r) => r.url().endsWith("/blocks/changes"), {
+    timeout: 12000,
+  });
+  assert.equal(quiet.status(), 200);
+  assert.deepEqual(((await quiet.json()) as { changes: unknown[] }).changes, []);
+  assert.equal(await page.getByText(/may be out of date/).count(), 0);
+  assert.equal(loads, 0, "The page was loaded again");
+  return delays;
+}
+
 /** Whatever goes away, the keyboard stays with what opened it or the page's heading. */
 async function keepKeyboard(context: BrowserContext, home: string) {
   const page = await context.newPage();
@@ -301,18 +380,6 @@ async function keepKeyboard(context: BrowserContext, home: string) {
   await search("North");
   await focused(heading(page, "North"));
   await page.close();
-}
-
-/** Playwright pages never lose focus, so report the change browsers would. */
-async function setVisible(page: Page, visible: boolean) {
-  await page.evaluate(
-    (state) => {
-      Object.defineProperty(document, "visibilityState", { value: state, configurable: true });
-      Object.defineProperty(document, "hidden", { value: state === "hidden", configurable: true });
-      document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
-    },
-    visible ? "visible" : "hidden",
-  );
 }
 
 async function checkCookie(context: BrowserContext, host: Hosted, other: Hosted) {
@@ -491,6 +558,20 @@ try {
 
   await manageTeam(page, north);
   const link = await findBlock(page, home);
+
+  // The proxy in between may pass answers on at once, or hold them back until they end.
+  const shown = {
+    streaming: await followLive(page, north, link, false),
+    buffering: [] as number[],
+  };
+  await proxy.close();
+  proxy = await startHttpsProxy(routes, { port, buffers: true });
+  shown.buffering = await followLive(page, north, link, true);
+  await proxy.close();
+  proxy = await startHttpsProxy(routes, { port });
+  console.log(JSON.stringify({ check: "live-remote", engine: engine.name(), shown_ms: shown }));
+  await page.goto(home);
+  await heading(page, "Welcome back, alex").waitFor();
   await keepKeyboard(context, home);
 
   // The same browser signs in to a second instance on its own.
@@ -517,11 +598,15 @@ try {
   await setVisible(page, false);
   await north.halt();
   await setVisible(page, true);
-  await page.getByRole("heading", { name: "Connection lost" }).waitFor();
+  await page.getByText(/What you see may be out of date/).waitFor();
+  await heading(page, "Welcome back, alex").waitFor();
   await checkPhone(page);
   await capture(page, "lost-430");
   const retry = page.getByRole("button", { name: "Retry" });
   await retry.tap();
+  await heading(page, "Welcome back, alex").waitFor();
+  // Another window says that the account changed. Nothing is shown until that is checked.
+  await page.evaluate(() => new BroadcastChannel("snowblocks:account").postMessage("refresh"));
   await page.getByText("Instance unavailable").waitFor();
   await page.getByText(/HTTP 502/).waitFor();
   assert(!(await page.innerText("body")).includes("North"));
@@ -533,7 +618,7 @@ try {
   await page.setViewportSize({ width: 320, height: 568 });
   await checkPhone(page);
   await capture(page, "unreachable-320");
-  proxy = await startHttpsProxy(routes, port);
+  proxy = await startHttpsProxy(routes, { port });
   await north.start();
   await retry.focus();
   await page.keyboard.press("Enter");
@@ -587,5 +672,5 @@ try {
   await cleanup();
 }
 console.log(
-  `Remote checks passed (${engine.name()}). Claim, reopen, resume, separate instances, wrong address, team roles and removal, finding a block again, disconnection and streaming through HTTPS verified.`,
+  `Remote checks passed (${engine.name()}). Claim, reopen, resume, separate instances, wrong address, team roles and removal, finding a block again, live renames through a streaming and a buffering proxy, and disconnection through HTTPS verified.`,
 );

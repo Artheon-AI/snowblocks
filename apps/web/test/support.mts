@@ -7,6 +7,7 @@ import { createServer } from "node:net";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
+import type { Page } from "playwright";
 import { preview, type PreviewServer } from "vite";
 
 import type { Postgres } from "../../../scripts/postgres.ts";
@@ -186,4 +187,16 @@ export async function webOrigin(hostname: string, api: string, port = 0) {
   });
   previews.push(server);
   return `http://${hostname}:${port}`;
+}
+
+/** Playwright pages never lose focus, so report the change browsers would. */
+export async function setVisible(page: Page, visible: boolean) {
+  await page.evaluate(
+    (state) => {
+      Object.defineProperty(document, "visibilityState", { value: state, configurable: true });
+      Object.defineProperty(document, "hidden", { value: state === "hidden", configurable: true });
+      document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+    },
+    visible ? "visible" : "hidden",
+  );
 }

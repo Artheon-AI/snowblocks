@@ -3,8 +3,9 @@ import { useRef, useState, type SubmitEvent } from "react";
 
 import { managesTeam } from "@/components/team-settings";
 import { Button } from "@/components/ui/button";
-import { address, Alert, BlockFields, BlockWindow, focusField, type Details } from "./block-form";
+import { address, Alert, BlockFields, BlockWindow, focusField } from "./block-form";
 import { paints, useOperation, type Paint, type WorkspaceBlocks } from "./blocks";
+import type { Details } from "./pending";
 
 export function AddBlock({
   workspace,
@@ -44,6 +45,7 @@ export function AddBlock({
     const outcome = await run(() => ({
       workspace: list.context,
       operation_id: crypto.randomUUID(),
+      seen: list.seen,
       ...details,
       destination: address(details.destination),
     }));
@@ -90,7 +92,9 @@ export function AddBlock({
           problem !== "invalid_name" &&
           problem !== "invalid_destination" && (
             <Alert>
-              {workspace.name} did not accept this block. Check your access and try again.
+              {problem === "restored"
+                ? `${workspace.name} was restored to an earlier state, and this block is not there. Check it and add it again.`
+                : `${workspace.name} did not accept this block. Check your access and try again.`}
             </Alert>
           )
         )}

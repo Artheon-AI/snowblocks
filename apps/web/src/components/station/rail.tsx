@@ -10,15 +10,17 @@ import {
   Moon,
   PanelsTopLeft,
   Plus,
-  RotateCw,
+  RotateCcw,
   Settings,
   Sun,
   X,
 } from "lucide-react";
 import { useInstanceHost } from "@/lib/desktop";
 import { cn } from "@/lib/utils";
-import { BlockMark, hostOf, OpensOutside, placeLook, type WorkspaceBlocks } from "./blocks";
-import { blockPlace, type Navigation } from "./navigation";
+import type { Arrange } from "./arrange";
+import { placeLook, type WorkspaceBlocks } from "./blocks";
+import type { Navigation } from "./navigation";
+import { RailBlocks, tile } from "./rail-blocks";
 import { menuItem, menuSurface } from "./title-bar";
 
 const darkSystem = matchMedia("(prefers-color-scheme: dark)");
@@ -26,14 +28,13 @@ function onSystemTheme(changed: () => void) {
   darkSystem.addEventListener("change", changed);
   return () => darkSystem.removeEventListener("change", changed);
 }
-const tile =
-  "press grid size-10 shrink-0 place-items-center rounded-panel text-icon hover:bg-(--wash-on) hover:text-foreground max-sm:size-11 [&_svg]:size-[1.125rem]";
 export function Rail({
   nav,
   username,
   pick,
   settings,
   list,
+  arrange,
   add,
   panel,
   close,
@@ -44,6 +45,7 @@ export function Rail({
   /** Give the control to return to when it is not the one in use. */
   settings: (opener: Element | null) => void;
   list: WorkspaceBlocks;
+  arrange: Arrange;
   /** Missing for people who cannot add blocks. */
   add: (() => void) | undefined;
   panel?: (panel: "help" | "tabs") => void;
@@ -53,6 +55,7 @@ export function Rail({
   const systemIsDark = useSyncExternalStore(onSystemTheme, () => darkSystem.matches);
   const dark = nav.theme === "dark" || (nav.theme === "system" && systemIsDark);
   const account = useRef<HTMLButtonElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
   return (
     <nav
       aria-label="Workspace navigation"
@@ -71,8 +74,11 @@ export function Rail({
       >
         <Home />
       </button>
-      <div className="flex w-full min-h-0 flex-1 flex-col items-center gap-2 overflow-x-hidden overflow-y-auto py-1">
-        <BlockTiles {...{ nav, pick, list, add }} />
+      <div
+        ref={scroller}
+        className="relative flex w-full min-h-0 flex-1 flex-col items-center gap-2 overflow-x-hidden overflow-y-auto py-1"
+      >
+        <RailBlocks {...{ nav, pick, list, arrange, add, scroller }} />
         {panel && (
           <>
             {(add || !!list.blocks?.length) && (
@@ -165,6 +171,14 @@ export function Rail({
                     <Monitor />
                     Manage sessions
                   </Menu.Item>
+                  <Menu.Item
+                    className={cn(menuItem, "data-disabled:opacity-45")}
+                    disabled={!arrange.reset}
+                    onClick={() => arrange.reset?.(account.current)}
+                  >
+                    <RotateCcw />
+                    Reset your rail…
+                  </Menu.Item>
                 </Menu.Group>
               </Menu.Popup>
             </Menu.Positioner>
@@ -172,88 +186,6 @@ export function Rail({
         </Menu.Root>
       </div>
     </nav>
-  );
-}
-function BlockTiles({
-  nav,
-  pick,
-  list,
-  add,
-}: {
-  nav: Navigation;
-  pick: Navigation["go"];
-  list: WorkspaceBlocks;
-  add: (() => void) | undefined;
-}) {
-  const { blocks, failed, checking, refresh } = list;
-  return (
-    <>
-      {!blocks && !failed && (
-        <>
-          <p role="status" className="sr-only">
-            Loading blocks…
-          </p>
-          {[0, 1, 2].map((index) => (
-            <span
-              key={index}
-              aria-hidden
-              className="skeleton size-10 shrink-0 rounded-panel max-sm:size-11"
-            />
-          ))}
-        </>
-      )}
-      {blocks?.map((block) => {
-        const place = blockPlace(block.block_id);
-        const open = nav.tab.place === place;
-        return (
-          <button
-            key={block.block_id}
-            type="button"
-            title={`${block.name}, ${hostOf(block)}`}
-            aria-label={`${block.name}, opens ${hostOf(block)} outside Snowblocks`}
-            aria-current={open ? "page" : undefined}
-            onClick={(event) => pick(place, event.metaKey || event.ctrlKey)}
-            className="press group relative grid w-full shrink-0 place-items-center outline-none before:absolute before:left-[3px] before:w-[3px] before:rounded-full before:bg-foreground aria-[current=page]:before:h-5"
-          >
-            <BlockMark
-              block={block}
-              className="tile-rail size-10 rounded-panel text-base group-focus-visible:outline-2 group-focus-visible:outline-offset-2 max-sm:size-11 [&_svg]:size-[1.125rem]"
-            />
-            <span className="absolute -top-1 right-3 grid size-4 place-items-center rounded-full bg-frame text-icon max-sm:right-2.5">
-              <OpensOutside className="size-3" />
-            </span>
-          </button>
-        );
-      })}
-      {failed && (
-        <button
-          type="button"
-          title="Could not check blocks. Retry"
-          aria-label="Could not check blocks. Retry"
-          disabled={checking}
-          className={cn(tile, "disabled:opacity-40")}
-          onClick={refresh}
-        >
-          <RotateCw />
-        </button>
-      )}
-      {add && blocks && (
-        <button
-          type="button"
-          title="Add a block"
-          aria-label="Add a block"
-          onClick={add}
-          className={cn(
-            tile,
-            blocks.length
-              ? "border border-dashed border-hair-3 hover:border-solid"
-              : "bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground",
-          )}
-        >
-          <Plus />
-        </button>
-      )}
-    </>
   );
 }
 export function PhoneTabs({

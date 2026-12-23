@@ -101,10 +101,11 @@ pub(crate) async fn create(
         return Err(Failure::Forbidden);
     }
     let account = turn.account;
-    // The first workspace is made in the setup, and only that one.
+    // Only the first setup insists on being first. A page that does not know yet that the last
+    // workspace was deleted can still make another one.
     let made = sqlx::query_scalar!(
         "INSERT INTO workspaces (created_by, creation_id, name, first_setup)
-        SELECT $1, $2, $3, $4 WHERE $4 = (NOT EXISTS (SELECT FROM workspaces))
+        SELECT $1, $2, $3, $4 WHERE NOT $4 OR NOT EXISTS (SELECT FROM workspaces)
         ON CONFLICT DO NOTHING RETURNING id",
         account,
         creation_id,

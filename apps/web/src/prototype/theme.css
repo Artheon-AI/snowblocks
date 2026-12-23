@@ -525,6 +525,250 @@ html.proto-doc {
   --menu-y: 4px;
 }
 
+/* ================================================================== 6b. RAIL SIZE
+ * OPEN: the "Rail size" tweak (tweaks.ts) sets data-rail-size on the document. Every measure of
+ * the rail, and the few of the title bar that go with it, is a token here, so a size is one block
+ * of values and no component is copied. The first block is today's size. The phone's drawer always
+ * uses it, because its targets are for a finger.
+ *
+ * A tile's marks have to live in the space around it: the open block's ring, the focus ring and
+ * the drop line in the gap, the unread mark in the side padding. So they shrink with the gap. */
+html.proto-doc {
+  /* The title bar: its height, its tabs and buttons, and where Back starts. */
+  --bar-h: 40px;
+  --bar-item: 28px;
+  --bar-pl: 10px;
+  /* The desktop window's own buttons, from the start of the bar's content. */
+  --bar-lights-x: 2px;
+  --bar-lights-w: 52px;
+
+  --rail-w: 72px;
+  --rail-top: 5px;
+  /* A block's tile, its glyph and its corner, and the space to the next one. */
+  --rail-tile: 40px;
+  --rail-glyph: 18px;
+  --rail-stroke: 1.6;
+  --rail-letter: var(--text-base);
+  --rail-r: var(--r-tile);
+  --rail-gap: 8px;
+  /* Home, Inbox, the cog and your avatar. */
+  --rail-place: 40px;
+  --rail-place-glyph: 18px;
+  --rail-avatar: 28px;
+  --rail-avatar-fs: 0.6875rem;
+  --rail-presence: 10px;
+  /* The short line under Home and Inbox and over the cog. */
+  --rail-rule: 28px;
+  --rail-rule-m: 0px;
+  /* Above the first block, where the list also fades. */
+  --rail-list-top: 8px;
+  --rail-scrollbar: thin;
+  /* The mark on the left edge: unread, under the pointer, open. */
+  --rail-mark-x: 3px;
+  --rail-mark-w: 3px;
+  --rail-mark-r: 999px;
+  --rail-mark-unread: 6px;
+  --rail-mark-hover: 14px;
+  --rail-mark-on: 20px;
+  /* Whether the open block has the bar as well as its ring. */
+  --rail-mark-block: 1;
+  /* The open block's ring: the space inside it, then the ring. */
+  --rail-ring-gap: 2px;
+  --rail-ring: 1.5px;
+  /* How far out the focus ring and the "drop into" ring stand. */
+  --rail-focus: 2px;
+  /* On the open block the focus ring is drawn inside its edge instead. */
+  --rail-focus-in: -4px;
+  /* The count on the lower right corner. */
+  --rail-count: 16px;
+  --rail-count-px: 4px;
+  --rail-count-x: -4px;
+  --rail-count-y: -4px;
+  --rail-count-ring: 2px;
+  --rail-count-z: auto;
+  /* The arrow of a block that opens outside. */
+  --rail-out: 14px;
+  --rail-out-glyph: 12px;
+  --rail-out-at: -4px;
+  /* A closed folder: four small tiles, with glyphs while they are big enough to read. */
+  --rail-mini-p: 6px;
+  --rail-mini-gap: 3px;
+  --rail-mini-r: var(--r-xs);
+  --rail-mini-glyph: block;
+  /* An open folder's tray: how far it stands out from its tiles, and from its neighbours. */
+  --rail-tray: 4px;
+  --rail-tray-m: 0px;
+  /* The line that marks where a dragged block would land. */
+  --rail-line: 3px;
+  --rail-line-in: 8px;
+}
+/* Trim: HighLevel's width and pitch, 56 and 36, with our painted tiles. */
+html.proto-doc[data-rail-size="trim"] {
+  --bar-pl: 14px;
+  --bar-lights-x: 0px;
+  --rail-w: 56px;
+  --rail-top: 4px;
+  --rail-tile: 32px;
+  --rail-glyph: 16px;
+  --rail-stroke: 1.75;
+  --rail-letter: 0.875rem;
+  --rail-r: 5px;
+  --rail-gap: 4px;
+  --rail-place: 32px;
+  --rail-avatar: 24px;
+  --rail-avatar-fs: 0.625rem;
+  --rail-presence: 9px;
+  --rail-rule: 24px;
+  --rail-rule-m: 2px;
+  --rail-list-top: 6px;
+  --rail-mark-unread: 6px;
+  --rail-mark-hover: 12px;
+  --rail-mark-on: 16px;
+  --rail-ring-gap: 1.5px;
+  --rail-focus: 1px;
+  --rail-count-y: -2px;
+  --rail-count-z: 1;
+  --rail-out: 12px;
+  --rail-out-glyph: 10px;
+  --rail-out-at: -3px;
+  --rail-mini-p: 5px;
+  --rail-mini-gap: 2px;
+  --rail-mini-glyph: none;
+  --rail-line: 2px;
+  --rail-line-in: 5px;
+}
+/* Square 48: bar and rail both 48, and 8 everywhere else: beside a tile, between two and around
+   the sheet. Tabs and tiles are both 32. */
+html.proto-doc[data-rail-size="square-48"] {
+  --bar-h: 48px;
+  --bar-item: 32px;
+  --bar-pl: 8px;
+  --bar-lights-x: 10px;
+  --bar-lights-w: 62px;
+  --rail-w: 48px;
+  --rail-top: 0px;
+  --rail-tile: 32px;
+  --rail-glyph: 18px;
+  --rail-stroke: 1.6;
+  --rail-letter: 0.875rem;
+  --rail-r: 5px;
+  --rail-gap: 8px;
+  --rail-place: 32px;
+  --rail-avatar: 24px;
+  --rail-avatar-fs: 0.625rem;
+  --rail-presence: 9px;
+  --rail-rule: 24px;
+  --rail-scrollbar: none;
+  --rail-mark-x: 0px;
+  --rail-mark-r: 0 2px 2px 0;
+  --rail-mark-hover: 12px;
+  --rail-mark-on: 16px;
+  --rail-out: 12px;
+  --rail-out-glyph: 10px;
+  --rail-out-at: -3px;
+  --rail-mini-p: 5px;
+  --rail-mini-gap: 2px;
+  --rail-mini-glyph: none;
+  --rail-line-in: 2px;
+}
+/* The three that share the title bar's 40. */
+html.proto-doc:is(
+    [data-rail-size="square-40"],
+    [data-rail-size="small"],
+    [data-rail-size="icons"]
+  ) {
+  --bar-pl: 6px;
+  --bar-lights-x: 8px;
+  --bar-lights-w: 60px;
+  --rail-w: 40px;
+  --rail-top: 0px;
+  --rail-tile: 28px;
+  --rail-glyph: 16px;
+  --rail-stroke: 1.75;
+  --rail-letter: 0.8125rem;
+  --rail-r: 5px;
+  --rail-gap: 4px;
+  --rail-place: 28px;
+  --rail-place-glyph: 16px;
+  --rail-avatar: 22px;
+  --rail-avatar-fs: 0.5938rem;
+  --rail-presence: 8px;
+  --rail-rule: 20px;
+  --rail-rule-m: 2px;
+  --rail-list-top: 6px;
+  --rail-scrollbar: none;
+  --rail-mark-x: 0px;
+  --rail-mark-w: 2px;
+  --rail-mark-r: 0 2px 2px 0;
+  --rail-mark-hover: 10px;
+  --rail-mark-on: 14px;
+  --rail-ring-gap: 1.5px;
+  --rail-focus: 1px;
+  --rail-focus-in: -3px;
+  --rail-count: 14px;
+  --rail-count-px: 3px;
+  --rail-count-y: -2px;
+  --rail-count-ring: 1.5px;
+  --rail-count-z: 1;
+  --rail-out: 11px;
+  --rail-out-glyph: 9px;
+  --rail-out-at: -2px;
+  --rail-mini-p: 5px;
+  --rail-mini-gap: 2px;
+  --rail-mini-r: 2px;
+  --rail-mini-glyph: none;
+  --rail-tray: 3px;
+  --rail-line: 2px;
+  --rail-line-in: 0px;
+}
+html.proto-doc[data-rail-size="square-40"] {
+  --rail-mark-block: 0;
+}
+/* Small: 24px tiles with 8px beside them, the same as the sheet's inset. */
+html.proto-doc[data-rail-size="small"] {
+  --rail-tile: 24px;
+  --rail-glyph: 14px;
+  --rail-stroke: 2;
+  --rail-letter: 0.75rem;
+  --rail-r: 4px;
+  --rail-mark-w: 3px;
+  --rail-out: 10px;
+  --rail-out-glyph: 8px;
+  --rail-mini-p: 4px;
+}
+/* Icons: HighLevel's idea. A block at rest is a coloured glyph with no tile, on a 28px row like a
+   page in the list. Only the open block is painted. */
+html.proto-doc[data-rail-size="icons"] {
+  --rail-glyph: 18px;
+  --rail-stroke: 1.7;
+  --rail-letter: 0.6875rem;
+  --rail-place-glyph: 18px;
+  --rail-gap: 0px;
+  --rail-rule-m: 6px;
+  --rail-focus: -2px;
+  --rail-ring-gap: 0px;
+  --rail-ring: 0px;
+  --rail-mark-w: 3px;
+  --rail-count-y: 0px;
+  --rail-out-at: 0px;
+  --rail-tray: 2px;
+  --rail-tray-m: 2px;
+}
+html.proto-doc .rail-count {
+  box-shadow: 0 0 0 var(--rail-count-ring) var(--frame);
+}
+/* In a narrow gap a count hangs over the next tile, so its row is drawn over that one. */
+html.proto-doc .rail-row:has(.rail-count) {
+  z-index: var(--rail-count-z);
+}
+/* Where the ring reaches the bar on the left edge, the ring alone marks the open block. */
+html.proto-doc .rail-row:has(.tile-rail[data-on]) .rail-mark {
+  opacity: var(--rail-mark-block);
+}
+html.proto-doc .rail-mini > * {
+  display: var(--rail-mini-glyph);
+}
+
 @theme inline {
   --radius-xs: var(--r-xs);
   --radius-sm: var(--r-sm);
@@ -822,8 +1066,33 @@ html.proto-doc .tile-rail[data-on] {
   box-shadow:
     inset 0 1px 0 oklch(100% 0 0 / 0.16),
     inset 0 -1px 0 oklch(0% 0 0 / 0.1),
-    0 0 0 2px var(--frame),
-    0 0 0 3.5px var(--foreground);
+    0 0 0 var(--rail-ring-gap) var(--frame),
+    0 0 0 calc(var(--rail-ring-gap) + var(--rail-ring)) var(--foreground);
+}
+/* Its own ring stands where the focus ring would, so there the focus ring is drawn inside. */
+html.proto-doc .tile-rail[data-on]:focus-visible {
+  outline-color: #fff;
+  outline-offset: var(--rail-focus-in);
+}
+/* The "Icons" size: a glyph in its block's colour, and a tile only for the open block. An external
+   app keeps a small plate behind its letter. */
+html.proto-doc[data-rail-size="icons"] nav .tile-rail:not([data-on]) {
+  background: transparent;
+  box-shadow: none;
+  color: oklch(from var(--c) clamp(var(--mark-lo), l, var(--mark-hi)) c h);
+}
+html.proto-doc[data-rail-size="icons"] nav .tile-rail:not([data-on]):hover {
+  background: var(--wash-on);
+  filter: none;
+}
+html.proto-doc[data-rail-size="icons"] nav .tile-rail:not([data-on]) .rail-letter {
+  display: grid;
+  place-items: center;
+  width: var(--rail-glyph);
+  height: var(--rail-glyph);
+  border-radius: var(--r-md);
+  background: var(--c);
+  color: #fff;
 }
 
 /* ---- Dragging in the rail (shells/rail-drag.tsx).
@@ -838,9 +1107,9 @@ html.proto-doc [data-drag][data-lifted] {
 /* The line: wider than a tile, so it shows either side of the copy held over it. */
 html.proto-doc .rail-line {
   position: fixed;
-  top: -1.5px;
+  top: calc(var(--rail-line) / -2);
   z-index: 99;
-  height: 3px;
+  height: var(--rail-line);
   border-radius: 999px;
   background: var(--acc);
   opacity: 0;
@@ -866,7 +1135,7 @@ html.proto-doc.rail-dragging [data-drag] {
 }
 html.proto-doc.rail-dragging [data-drag][data-drop-into] {
   outline-color: var(--acc);
-  outline-offset: 2px;
+  outline-offset: var(--rail-focus);
 }
 html.proto-doc .rail-tray {
   transition: box-shadow var(--dur-fast) linear;
@@ -881,7 +1150,7 @@ html.proto-doc .rail-ghost {
   pointer-events: none;
 }
 html.proto-doc .rail-ghost > div {
-  border-radius: var(--r-tile);
+  border-radius: var(--rail-r);
   transition:
     transform var(--dur-fast) var(--ease-enter),
     opacity var(--dur-fast) linear,

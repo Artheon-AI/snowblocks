@@ -350,6 +350,11 @@ function StatesPanel() {
         </button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
+        <Group title="To decide" note="Pick one and the others go.">
+          {group("open").map((tweak) => (
+            <Segmented key={tweak.id} tweak={tweak} />
+          ))}
+        </Group>
         <Group title="What to look at" note="The same design in other situations.">
           {group("scenario").map((tweak) => (
             <Segmented key={tweak.id} tweak={tweak} />

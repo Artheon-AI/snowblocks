@@ -37,7 +37,7 @@ const LIST_DEFAULT = 240;
 function RailFoot() {
   return (
     <div className="flex shrink-0 flex-col items-center [--under:var(--frame)]">
-      <span aria-hidden className="h-px w-7 rounded-full bg-hair-2" />
+      <span aria-hidden className="h-px w-(--rail-rule) rounded-full bg-hair-2" />
       <AccountRow />
     </div>
   );

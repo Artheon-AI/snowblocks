@@ -7,7 +7,14 @@
 // prototype-shot.ts for that.
 import { chromium, type Page } from "playwright";
 
+import type { ProtoStore } from "./src/prototype/state";
 import type { TweakDef } from "./src/prototype/tweaks";
+
+declare global {
+  interface Window {
+    __snowblocksProto?: ProtoStore;
+  }
+}
 
 const port = process.env.SNOWBLOCKS_WEB_PORT ?? "5173";
 const PLACES = ["home", "inbox", "b/crm/companies", "b/outreach", "b/linear"];
@@ -178,6 +185,94 @@ const folderOf = (page: Page, id: string) =>
         ?.getAttribute("data-folder") ?? null,
     id,
   );
+/** The marks of a rail size that its drag and its counts depend on, in px. */
+const railNow = (page: Page) =>
+  page.evaluate(() => {
+    const box = (selector: string) => {
+      const found = document.querySelector(selector)?.getBoundingClientRect();
+      if (!found) throw new Error(`No ${selector}`);
+      return found;
+    };
+    const list = box('nav[aria-label="Blocks"] .hover-scrollbar');
+    const tiles = [...document.querySelectorAll('nav[aria-label="Blocks"] [data-block]')].map(
+      (tile) => tile.getBoundingClientRect(),
+    );
+    const [first, second] = tiles;
+    if (!first || !second) throw new Error("The rail has fewer than two blocks");
+    return {
+      rail: box('nav[aria-label="Blocks"]').width,
+      bar: box("header").height,
+      tab: box('[role="tab"]').height,
+      tile: first.width,
+      gap: second.top - first.bottom,
+      fits: tiles.filter((tile) => tile.bottom <= list.bottom).length,
+      places: box('[data-rail="home"]').width,
+    };
+  });
+/** What one size of the rail promises: its hint, targets, drag and folders. */
+const railSize = (size: string, hint: string): Step[] => [
+  async (page) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    // The counts in the hints are for a rail with no folders in it.
+    await page.evaluate(() =>
+      window.__snowblocksProto?.set({
+        railOrder: { "labs|many": [{ kind: "block", id: "leads" }] },
+      }),
+    );
+    await page.waitForTimeout(200);
+    const now = await railNow(page);
+    for (const [says, is] of [
+      [/Fits (\d+) blocks/, now.fits],
+      [/Rail (\d+)/, now.rail],
+      [/tile (\d+)/, now.tile],
+    ] as const) {
+      const said = says.exec(hint)?.[1];
+      if (said !== undefined && Number(said) !== is)
+        throw new Error(`The hint says "${says.exec(hint)?.[0] ?? ""}" and the rail has ${is}`);
+    }
+    if (now.tile + now.gap < 24 || now.places < 24)
+      throw new Error(`Targets are ${now.tile + now.gap} and ${now.places}, under 24`);
+    if (size.startsWith("square") && (now.rail !== now.bar || now.tile !== now.tab))
+      throw new Error(`Not square: ${JSON.stringify(now)}`);
+  },
+  async (page) => {
+    const box = async (id: string) => {
+      const found = await page.locator(`[data-block="${id}"]`).boundingBox();
+      if (!found) throw new Error(`No tile for ${id}`);
+      return found;
+    };
+    const { gap } = await railNow(page);
+    const grab = async (id: string) => {
+      const from = await box(id);
+      await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+      await page.mouse.down();
+    };
+    // Near the top edge of a tile: the line stands in the middle of the gap, whatever its size.
+    await grab("booking");
+    const leads = await box("outreach");
+    await page.mouse.move(leads.x + 12, leads.y + leads.height / 2, { steps: 5 });
+    await page.mouse.move(leads.x + 12, leads.y + 3, { steps: 3 });
+    const line = page.locator(".rail-line[data-on]");
+    await line.waitFor({ timeout: 2000 });
+    await page.waitForTimeout(200);
+    const mark = await line.boundingBox();
+    if (!mark || Math.abs(mark.y + mark.height / 2 - (leads.y - gap / 2)) > 0.6)
+      throw new Error("The line is not in the middle of the gap");
+    if (mark.width <= leads.width) throw new Error("The line is no wider than a tile");
+    await page.mouse.up();
+    await page.locator(".rail-ghost").waitFor({ state: "detached", timeout: 2000 });
+    const order = await railOrder(page);
+    if (order.indexOf("booking") !== order.indexOf("outreach") - 1)
+      throw new Error(`Booking did not land above Outreach: ${order.join(", ")}`);
+    // The middle of a tile: the two become a folder.
+    await grab("content");
+    const crm = await box("crm");
+    await page.mouse.move(crm.x + 12, crm.y + crm.height / 2, { steps: 6 });
+    await page.locator('[data-block="crm"][data-drop-into]').waitFor({ timeout: 2000 });
+    await page.mouse.up();
+    await page.locator('[aria-label="New folder, close folder"]').waitFor({ timeout: 2000 });
+  },
+];
 const listWidth = (page: Page) =>
   page.evaluate(
     () => document.querySelector('nav[aria-label="CRM pages"]')?.getBoundingClientRect().width ?? 0,
@@ -694,6 +789,27 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
         await page.setViewportSize({ width: 1280, height: 420 });
         await page.locator('[aria-label$="you below"]').first().waitFor({ timeout: 4000 });
         await page.setViewportSize({ width: 1280, height: 800 });
+      },
+    ],
+  },
+  ...(tweaks.find((tweak) => tweak.id === "rail")?.options ?? []).map((option) => ({
+    name: `rail size ${option.value} keeps what its hint says, its targets and its drag`,
+    query: `at=home&scenario=many&rail=${option.value}`,
+    steps: railSize(option.value, option.hint ?? ""),
+  })),
+  {
+    name: "a phone keeps today's rail whatever the rail size is",
+    query: "at=home&scenario=many&rail=small&device=phone",
+    phone: true,
+    steps: [
+      click('[aria-label="Open navigation"]'),
+      expectVisible('[role=dialog] [data-block="crm"]'),
+      async (page) => {
+        await page.waitForTimeout(300);
+        const tile = await page.locator('[role=dialog] [data-block="crm"]').boundingBox();
+        const next = await page.locator('[role=dialog] [data-block="booking"]').boundingBox();
+        if (!tile || !next || tile.width !== 40 || next.y - tile.y !== 48)
+          throw new Error(`The drawer's tiles are ${String(tile?.width)} wide`);
       },
     ],
   },

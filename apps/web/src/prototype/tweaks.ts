@@ -1,15 +1,16 @@
-// PROTOTYPE ONLY. The shell and its design are decided, so nothing here changes either. What
-// remains is what to look at: the workspace, the connection, the window, the device and the theme. Each is
-// mirrored to the URL. The first option is the default unless defaultValue is set.
+// PROTOTYPE ONLY. The shell and its design are decided, except for the size of the rail, which is
+// the one tweak in the "open" group. The rest is what to look at: the workspace, the connection,
+// the window, the device and the theme. Each is mirrored to the URL. The first option is the default unless defaultValue is set.
 import { store, useProto, type ShellId } from "./state";
 
 export type TweakOption = {
   value: string;
   label: string;
-  /** Where the option comes from or why it is here. Shown while it is selected. */
+  /** Where the option comes from or why it is here. Shown while it is selected. The smoke script
+      measures the "Fits N blocks" of a rail size and fails when it is wrong. */
   hint?: string;
 };
-export type TweakGroup = "scenario" | "frame";
+export type TweakGroup = "open" | "scenario" | "frame";
 export type TweakDef = {
   id: string;
   label: string;
@@ -43,6 +44,46 @@ export const SHELLS: ShellMeta[] = [
 ];
 
 export const TWEAKS: TweakDef[] = [
+  // ---- Open: still to be decided. The measures are in theme.css, section 6b. ----
+  {
+    id: "rail",
+    label: "Rail size",
+    hint: "The counts are for a window 900px high, with no folders open. A phone keeps today's size.",
+    group: "open",
+    options: [
+      {
+        value: "today",
+        label: "Today, 72",
+        hint: "The size so far, and Discord's. Rail 72, tile 40, glyph 18, gap 8. Fits 13 blocks.",
+      },
+      {
+        value: "trim",
+        label: "Trim, 56",
+        hint: "HighLevel's rail width and spacing with our painted tiles. Rail 56, tile 32, glyph 16, gap 4. Fits 19 blocks.",
+      },
+      {
+        value: "square-48",
+        label: "Square, 48",
+        hint: "Rail as wide as the title bar is high, with both at 48. Tiles match the tabs at 32, and every margin is 8. Glyph 18, gap 8. Fits 17 blocks.",
+      },
+      {
+        value: "square-40",
+        label: "Square, 40",
+        hint: "Rail as wide as today's title bar is high. Tiles match the tabs: 28 with the same corner. Rail 40, glyph 16, gap 4. Fits 22 blocks.",
+      },
+      {
+        value: "small",
+        label: "Small, 40",
+        hint: "The smallest painted tile, with the sheet's 8 beside it. The bar is 40 too. Rail 40, tile 24, glyph 14, gap 4. Fits 25 blocks.",
+      },
+      {
+        value: "icons",
+        label: "Icons, 40",
+        hint: "HighLevel's idea: coloured icons with no tile, and only the open block is painted. The bar is 40 too. Rail 40, row 28, glyph 18, no gap. Fits 25 blocks.",
+      },
+    ],
+  },
+
   // ---- Scenario ----
   {
     id: "scenario",
@@ -50,6 +91,7 @@ export const TWEAKS: TweakDef[] = [
     group: "scenario",
     options: [
       { value: "mix", label: "Six months in" },
+      { value: "many", label: "Many blocks" },
       { value: "native", label: "Native only" },
       { value: "external", label: "External only" },
       { value: "one", label: "One block" },

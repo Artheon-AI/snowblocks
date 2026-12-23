@@ -3,14 +3,25 @@
 import {
   BookOpen,
   CalendarClock,
+  ChartColumn,
+  ClipboardList,
   Contact,
+  FileSignature,
   FolderKanban,
+  Globe,
+  LifeBuoy,
   Megaphone,
   PenLine,
+  Phone,
   Radar,
+  Receipt,
   ScrollText,
   Send,
+  Star,
   Telescope,
+  Ticket,
+  TrendingUp,
+  UserSearch,
   Workflow,
   type LucideIcon,
 } from "lucide-react";
@@ -494,6 +505,46 @@ export const CUSTOM_BLOCKS: Record<string, Block> = {
   },
 };
 
+/** Blocks only the "Many blocks" workspace has, to judge a full rail. They have no screens. */
+const more = (
+  id: string,
+  name: string,
+  icon: LucideIcon,
+  hue: number,
+  about: string,
+  sections: string[],
+  unread = 0,
+): Block => ({
+  id,
+  name,
+  kind: "custom",
+  icon,
+  hue,
+  group: BUILT,
+  about,
+  sections: sections.map((section) => ({ id: section.toLowerCase(), name: section })),
+  ...(unread > 0 ? { unread } : {}),
+  author: "Built by Priya Nair for this workspace",
+});
+const MORE_BLOCKS: Record<string, Block> = Object.fromEntries(
+  [
+    more("website", "Website", Globe, 200, "Pages, forms and visits.", ["Pages", "Visits"]),
+    more("events", "Events", Ticket, 292, "Webinars and who signed up.", ["Upcoming", "Past"], 2),
+    more("reviews", "Reviews", Star, 84, "What customers say in public.", ["New", "Answered"]),
+    more("phone", "Phone", Phone, 152, "Calls, recordings and numbers.", ["Calls", "Numbers"], 1),
+    more("proposals", "Proposals", FileSignature, 27, "Offers sent and signed.", [
+      "Open",
+      "Signed",
+    ]),
+    more("support", "Support", LifeBuoy, 345, "Customer questions.", ["Open", "Solved"], 5),
+    more("invoices", "Invoices", Receipt, 152, "What is owed and paid.", ["Unpaid", "Paid"]),
+    more("forecast", "Forecast", TrendingUp, 27, "Cash for the next quarter.", ["Cash", "Plans"]),
+    more("reports", "Reports", ChartColumn, 250, "Numbers across blocks.", ["Weekly", "Saved"]),
+    more("forms", "Forms", ClipboardList, 200, "Surveys and intake forms.", ["Forms", "Answers"]),
+    more("hiring", "Hiring", UserSearch, 50, "Roles and candidates.", ["Roles", "Candidates"], 3),
+  ].map((block) => [block.id, block]),
+);
+
 const pick = (source: Record<string, Block>, ids: string[]): Block[] =>
   ids.flatMap((id) => (source[id] ? [source[id]] : []));
 
@@ -506,6 +557,39 @@ const LABS_NATIVE = pick(NATIVE_BLOCKS, [
   "knowledge",
   "projects",
   "automations",
+]);
+
+/** A year or two in: 29 blocks, some of them filed in folders (see `startingRail`). */
+const LABS_MANY = pick({ ...NATIVE_BLOCKS, ...EXTERNAL_APPS, ...CUSTOM_BLOCKS, ...MORE_BLOCKS }, [
+  "leads",
+  "outreach",
+  "crm",
+  "booking",
+  "content",
+  "advertising",
+  "website",
+  "events",
+  "reviews",
+  "phone",
+  "proposals",
+  "support",
+  "invoices",
+  "stripe",
+  "xero",
+  "forecast",
+  "knowledge",
+  "projects",
+  "automations",
+  "linear",
+  "notion",
+  "slack",
+  "gcal",
+  "reports",
+  "forms",
+  "renewal-radar",
+  "investor-updates",
+  "hiring",
+  "calendly",
 ]);
 
 /** Blocks per workspace. "labs" changes with the scenario tweak; see `blocksFor`. */
@@ -544,6 +628,7 @@ export function blocksFor(ws: string, scenario: string, added: string[] = []): B
   let blocks = WORKSPACE_BLOCKS[ws] ?? [];
   if (ws === "labs") {
     if (scenario === "native") blocks = LABS_NATIVE;
+    if (scenario === "many") blocks = LABS_MANY;
     if (scenario === "external") {
       blocks = pick(EXTERNAL_APPS, [
         "attio",

@@ -13,9 +13,6 @@ export default defineConfig({
       "@": path.resolve(currentDir, "src"),
     },
   },
-  define: {
-    __SNOWBLOCKS_TARGET_ENV__: JSON.stringify({}),
-  },
   test: {
     environment: "happy-dom",
     include: ["test/**/*.test.{ts,tsx}"],

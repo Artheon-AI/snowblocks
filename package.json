@@ -6,6 +6,7 @@
     "apps/web",
     "packages/*"
   ],
+  "type": "module",
   "scripts": {
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",

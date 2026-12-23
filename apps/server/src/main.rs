@@ -8,9 +8,37 @@ async fn main() -> Result<()> {
     init_tracing("info,snowblocks_server=debug,tower_http=info")?;
 
     let config = ServerConfig::from_env().context("failed to load Snowblocks server config")?;
-    let config = match std::env::args_os().nth(1) {
+    let mut args = std::env::args_os().skip(1);
+    let config = match args.next() {
+        Some(flag) if flag == "--issue-setup-code" => {
+            let path = args
+                .next()
+                .context("Specify a new private file for the setup code")?;
+            return snowblocks_server::issue_setup_code(&config, path.as_ref()).await;
+        }
+        Some(flag) if flag == "--recover-admin" => {
+            use std::io::{BufRead, IsTerminal};
+            let username = args
+                .next()
+                .and_then(|value| value.into_string().ok())
+                .context("Specify the administrator username")?;
+            anyhow::ensure!(
+                args.next().is_none() && !std::io::stdin().is_terminal(),
+                "Use just recover-admin to enter the password privately"
+            );
+            let password = std::io::stdin()
+                .lock()
+                .lines()
+                .next()
+                .context("Supply a password on stdin")??;
+            return snowblocks_server::recover_admin(&config, &username, password).await;
+        }
         Some(flag) if flag == "--ephemeral" => config.with_ephemeral_port(),
-        Some(_) => anyhow::bail!("usage: snowblocks-server [--ephemeral]"),
+        Some(_) => {
+            anyhow::bail!(
+                "usage: snowblocks-server [--ephemeral | --issue-setup-code FILE | --recover-admin USERNAME]"
+            )
+        }
         None => config,
     };
     let bound = bind(&config)

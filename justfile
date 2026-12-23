@@ -35,7 +35,7 @@ dev:
 
 # Start the standalone Rust server on loopback (press Ctrl-C to stop).
 server:
-    cargo run --locked --package snowblocks-server --bin snowblocks-server
+    exec bun run scripts/dev.ts --server-only
 
 # Launch the thin Tauri desktop host against the running standalone Rust server.
 desktop:
@@ -122,6 +122,22 @@ test-rust:
 test-web:
     bun run test
 
+# Check server discovery, operator commands and interrupted local startup.
+test-launcher:
+    bun scripts/test-postgres.ts
+
+# Prove instance isolation, migrations and recovery with local PostgreSQL.
+test-instance: build-rust test-launcher
+    node apps/web/test/instance.mts
+
+# Run the same journey through Chromium with two independent browser hosts.
+test-instance-browser: build-rust web-build test-launcher
+    node apps/web/test/instance.mts --browser
+
+# Exercise secure-cookie handling in Playwright WebKit on HTTP loopback.
+test-instance-webkit: build-rust web-build
+    node apps/web/test/instance.mts --webkit
+
 # Run Vitest Browser Mode checks in headless Chromium (requires `bun run --cwd apps/web playwright install --only-shell chromium`).
 test-browser:
     bun run test:browser
@@ -131,3 +147,27 @@ test:
     just test-rust
     just typecheck
     just test-web
+
+# Issue a new private, short-lived code on the running instance's host.
+setup-code:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    source scripts/operator-socket.sh
+    dir="$(mktemp -d /tmp/snowblocks-setup.XXXXXXXX)"
+    trap 'rm -f "$dir/code"; rmdir "$dir"' ERR
+    cargo run --locked --quiet --bin snowblocks-server -- --issue-setup-code "$dir/code"
+    echo "Open $dir/code privately. The code expires in ten minutes. Delete the file after use."
+
+# Reset an existing administrator and end all their sessions on this instance.
+recover-admin:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    source scripts/operator-socket.sh
+    read -r -p "Administrator username: " username
+    IFS= read -rs -p "New password: " password
+    echo
+    IFS= read -rs -p "Confirm password: " confirm
+    echo
+    [[ "$password" == "$confirm" ]] || { echo "Passwords differ." >&2; exit 1; }
+    printf '%s\n' "$password" | cargo run --locked --quiet --bin snowblocks-server -- --recover-admin "$username"
+    echo "Password reset. All sessions for this administrator have ended."

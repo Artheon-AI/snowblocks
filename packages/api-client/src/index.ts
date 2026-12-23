@@ -216,3 +216,48 @@ export async function getHealth(options: GetHealthOptions): Promise<HealthRespon
     options.signal?.removeEventListener("abort", onCallerAbort);
   }
 }
+
+export type Readiness = components["schemas"]["Readiness"];
+
+export const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+export async function getReadiness({
+  client,
+  signal,
+  timeoutMs = DEFAULT_HEALTH_TIMEOUT_MS,
+}: GetHealthOptions): Promise<Readiness> {
+  const timeout = AbortSignal.timeout(timeoutMs);
+  const { data, error, response } = await client.GET("/api/readiness", {
+    cache: "no-store",
+    redirect: "error",
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+  });
+  if (isJsonContentType(response.headers.get("content-type"))) {
+    if (response.status === 503 && error?.status === "starting") return { status: "starting" };
+    if (response.status === 503 && error?.status === "needs_attention") {
+      return { status: "needs_attention" };
+    }
+    if (
+      response.status === 200 &&
+      data &&
+      data.status !== "needs_attention" &&
+      data.status !== "starting" &&
+      typeof data.instance_id === "string" &&
+      uuid.test(data.instance_id)
+    ) {
+      const { status, instance_id } = data;
+      if (status === "setup_required" || status === "claimed" || status === "session_ended")
+        return { status, instance_id };
+      if (
+        (status === "resume_setup" || status === "signed_in") &&
+        typeof data.account_id === "string" &&
+        uuid.test(data.account_id) &&
+        typeof data.username === "string" &&
+        data.username
+      ) {
+        return { status, instance_id, account_id: data.account_id, username: data.username };
+      }
+    }
+  }
+  throw new Error("Cannot verify instance readiness.");
+}

@@ -15,9 +15,6 @@ export default defineConfig({
       "@": path.resolve(currentDir, "src"),
     },
   },
-  define: {
-    __SNOWBLOCKS_TARGET_ENV__: JSON.stringify({}),
-  },
   test: {
     include: ["test/**/*.browser.test.{ts,tsx}"],
     browser: {

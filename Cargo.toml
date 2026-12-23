@@ -16,16 +16,21 @@ version = "0.1.0"
 [workspace.dependencies]
 snowblocks-local = { path = "crates/local", version = "0.1.0" }
 anyhow = "1.0.105"
-axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
+argon2 = "0.6.0"
+axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "matched-path", "tokio"] }
+email_address = { version = "0.3.0", default-features = false }
+getrandom = "0.4.4"
 http = "1.4.0"
+sha2 = "0.11.3"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 tauri = { version = "2.13.0", features = ["custom-protocol"] }
 tauri-build = "2.8.0"
 thiserror = "2.0.21"
-tokio = { version = "1.54.2", features = ["macros", "net", "rt-multi-thread", "signal"] }
+tokio = { version = "1.54.2", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tokio-postgres = "0.7.19"
 tower = { version = "0.5.3", default-features = false }
-tower-http = { version = "0.7.1", default-features = false, features = ["cors", "trace"] }
+tower-http = { version = "0.7.1", default-features = false, features = ["cors"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["env-filter", "fmt"] }
 utoipa = { version = "6.0.0", default-features = false, features = ["macros", "axum_extras"] }

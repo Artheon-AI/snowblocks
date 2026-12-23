@@ -11,6 +11,9 @@ import {
   resolveWebPort,
 } from "../packages/api-client/src/index";
 
+import { Postgres } from "./postgres";
+
+const serverOnly = process.argv.includes("--server-only");
 const cancellation = new AbortController();
 const { signal } = cancellation;
 const children = new Set<Child>();
@@ -32,10 +35,11 @@ async function checkPort(host: string, port: number, key: string) {
 
 type Child = ReturnType<typeof launch>;
 
-function launch(command: string, args: string[], cwd = ".") {
+function launch(command: string, args: string[], cwd = ".", env = process.env) {
   signal.throwIfAborted();
   const child = spawn(command, args, {
     cwd,
+    env,
     detached: true,
     stdio: ["ignore", "inherit", "inherit"],
   });
@@ -78,6 +82,8 @@ async function ready(job: Child, url: string, probe: () => Promise<boolean>) {
   throw new Error(`Timed out waiting for ${url}.`);
 }
 
+let database: Postgres | undefined;
+
 async function dev() {
   const env = {
     host: process.env.SNOWBLOCKS_HOST,
@@ -87,16 +93,16 @@ async function dev() {
   const { host, port, url } = resolveServerAddress(env);
   const webPort = resolveWebPort(process.env.SNOWBLOCKS_WEB_PORT);
   const webUrl = `http://127.0.0.1:${String(webPort)}`;
-  if (resolveApiBaseUrl(env) !== url) {
+  if (!serverOnly && resolveApiBaseUrl(env) !== url) {
     throw new Error(
       "SNOWBLOCKS_API_URL must match the server started by just dev. Unset it or change SNOWBLOCKS_HOST and SNOWBLOCKS_PORT.",
     );
   }
-  if (host === "127.0.0.1" && port === webPort) {
+  if (!serverOnly && host === "127.0.0.1" && port === webPort) {
     throw new Error("SNOWBLOCKS_PORT and SNOWBLOCKS_WEB_PORT must differ on the same host.");
   }
   await checkPort(host, port, "SNOWBLOCKS_PORT");
-  await checkPort("127.0.0.1", webPort, "SNOWBLOCKS_WEB_PORT");
+  if (!serverOnly) await checkPort("127.0.0.1", webPort, "SNOWBLOCKS_WEB_PORT");
 
   const build = launch("cargo", ["build", "--locked", "--bin", "snowblocks-server"]);
   if (await build.exited) throw new Error("Rust build failed.");
@@ -104,7 +110,28 @@ async function dev() {
   const metadata = JSON.parse(
     execFileSync("cargo", ["metadata", "--no-deps", "--format-version", "1"], { encoding: "utf8" }),
   ) as { target_directory: string };
-  const server = launch(path.join(metadata.target_directory, "debug", "snowblocks-server"), []);
+  database = process.env.SNOWBLOCKS_DATABASE_SOCKET === undefined ? Postgres.local() : undefined;
+  try {
+    database?.start();
+  } catch (error) {
+    database?.stop();
+    console.error(error instanceof Error ? error.message : "Database startup failed.");
+  }
+  const server = launch(
+    path.join(metadata.target_directory, "debug", "snowblocks-server"),
+    [],
+    ".",
+    {
+      ...process.env,
+      SNOWBLOCKS_DATABASE_SOCKET: database?.socket ?? process.env.SNOWBLOCKS_DATABASE_SOCKET,
+    },
+  );
+  void server.exited.then(() => database?.close());
+  if (serverOnly) {
+    const code = await server.exited;
+    if (!signal.aborted) process.exitCode = code;
+    return;
+  }
   const client = createSnowblocksClient(url);
   await ready(
     server,
@@ -161,4 +188,5 @@ try {
 } finally {
   cancellation.abort();
   await Promise.all([...children].map((job) => job.exited));
+  database?.close();
 }

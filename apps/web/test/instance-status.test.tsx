@@ -38,6 +38,11 @@ describe("Snowblocks local instance status screen", () => {
         throw new TypeError("Failed to fetch");
       }
 
+      if (request.url.endsWith("/api/readiness"))
+        return jsonResponse({
+          status: "setup_required",
+          instance_id: "156c4f4a-53d7-4601-8702-c82cee7818ba",
+        });
       return jsonResponse({ status: "ok" });
     };
 
@@ -45,25 +50,28 @@ describe("Snowblocks local instance status screen", () => {
     render(<SnowblocksApp apiBaseUrl={targetUrl} apiClient={apiClient} initialPath="/" />);
 
     expect(await screen.findByText(targetUrl)).toBeTruthy();
-    expect(await screen.findByText(/connected to local instance/i)).toBeTruthy();
-    expect(observedRequests).toEqual([{ url: `${targetUrl}/api/health`, cache: "no-store" }]);
+    expect(await screen.findByText(/ready for first setup/i)).toBeTruthy();
+    expect(observedRequests).toEqual([
+      { url: `${targetUrl}/api/health`, cache: "no-store" },
+      { url: `${targetUrl}/api/readiness`, cache: "no-store" },
+    ]);
 
     // Simulate stopping only the Rust server while the client stays open.
     mode = "down";
     await user.click(screen.getByRole("button", { name: /retry|check again/i }));
 
     expect(await screen.findByText(/local instance unavailable/i)).toBeTruthy();
-    expect(screen.queryByText(/connected to local instance/i)).toBeNull();
+    expect(screen.queryByText(/ready for first setup/i)).toBeNull();
     expect(screen.getByRole("alert").textContent).toMatch(/could not reach/i);
-    expect(observedRequests).toHaveLength(2);
+    expect(observedRequests).toHaveLength(3);
 
     // Simulate restarting the Rust server and clicking Retry to recover.
     mode = "ok";
     await user.click(screen.getByRole("button", { name: /retry|check again/i }));
 
-    expect(await screen.findByText(/connected to local instance/i)).toBeTruthy();
+    expect(await screen.findByText(/ready for first setup/i)).toBeTruthy();
     expect(screen.queryByText(/local instance unavailable/i)).toBeNull();
-    expect(observedRequests).toHaveLength(3);
+    expect(observedRequests).toHaveLength(5);
     expect(observedRequests.every((req) => req.cache === "no-store")).toBe(true);
   });
 
@@ -75,7 +83,7 @@ describe("Snowblocks local instance status screen", () => {
     render(<SnowblocksApp apiBaseUrl={targetUrl} apiClient={apiClient} initialPath="/" />);
 
     expect(await screen.findByText(/local instance unavailable/i)).toBeTruthy();
-    expect(screen.queryByText(/connected to local instance/i)).toBeNull();
+    expect(screen.queryByText(/ready for first setup/i)).toBeNull();
     expect(screen.getByRole("alert").textContent).toMatch(/health contract|unexpected|invalid/i);
   });
 
@@ -89,7 +97,49 @@ describe("Snowblocks local instance status screen", () => {
     await waitFor(() => {
       expect(screen.getByText(/local instance unavailable/i)).toBeTruthy();
     });
-    expect(screen.getByRole("alert").textContent).toMatch(/503/);
+    expect(screen.getByRole("alert").textContent).toMatch(/503.*retry/i);
+  });
+
+  it.each([
+    [503, { status: "needs_attention" }],
+    [200, { status: "setup_required", instance_id: "invalid" }],
+    [503, { status: "setup_required", instance_id: "156c4f4a-53d7-4601-8702-c82cee7818ba" }],
+  ] as const)(
+    "keeps a reachable server separate from an unready instance (%i)",
+    async (code, payload) => {
+      const targetUrl = "http://127.0.0.1:4141";
+      const apiClient = createSnowblocksClient(targetUrl, {
+        fetch: async (input) =>
+          new Request(input).url.endsWith("/api/health")
+            ? jsonResponse({ status: "ok" })
+            : jsonResponse(payload, code),
+      });
+      render(<SnowblocksApp apiBaseUrl={targetUrl} apiClient={apiClient} initialPath="/" />);
+      expect(await screen.findByText("Server reachable")).toBeTruthy();
+      expect(screen.getByRole("alert").textContent).toMatch(/operator/i);
+      expect(screen.queryByText(/ready for first setup/i)).toBeNull();
+    },
+  );
+
+  it("keeps checking a starting instance until setup is available", async () => {
+    const targetUrl = "http://127.0.0.1:4142";
+    let starting = true;
+    const apiClient = createSnowblocksClient(targetUrl, {
+      fetch: async (input) => {
+        if (new Request(input).url.endsWith("/api/health")) return jsonResponse({ status: "ok" });
+        return starting
+          ? jsonResponse({ status: "starting" }, 503)
+          : jsonResponse({
+              status: "setup_required",
+              instance_id: "156c4f4a-53d7-4601-8702-c82cee7818ba",
+            });
+      },
+    });
+    render(<SnowblocksApp apiBaseUrl={targetUrl} apiClient={apiClient} initialPath="/" />);
+    expect(await screen.findByText("Starting instance")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    starting = false;
+    expect(await screen.findByText("Ready for first setup", {}, { timeout: 3000 })).toBeTruthy();
   });
 
   it("uses runtime target injected by the desktop host for non-default ports", () => {
@@ -112,5 +162,59 @@ describe("Snowblocks local instance status screen", () => {
         runtimeHolder.__SNOWBLOCKS_RUNTIME_TARGET__ = previous;
       }
     }
+  });
+});
+
+describe("Workspace links", () => {
+  const instance_id = "156c4f4a-53d7-4601-8702-c82cee7818ba";
+  const account_id = "fbcc382d-6a48-437e-83c0-f320faf88b44";
+  const workspace_id = "6996da09-2518-42ce-ab65-2e60e89d2fe5";
+
+  function visit(instance: string, workspace: string) {
+    const requests: { path: string; body: unknown }[] = [];
+    const origin = window.location.origin;
+    const client = createSnowblocksClient(origin, {
+      fetch: async (input) => {
+        const request = new Request(input);
+        const path = new URL(request.url).pathname;
+        if (path === "/api/health") return jsonResponse({ status: "ok" });
+        if (path === "/api/readiness")
+          return jsonResponse({ status: "signed_in", instance_id, account_id, username: "alex" });
+        if (path === "/api/sessions") return jsonResponse([]);
+        requests.push({ path, body: await request.json() });
+        return jsonResponse({ error: "forbidden" }, 403);
+      },
+    });
+    render(
+      <SnowblocksApp
+        apiBaseUrl={origin}
+        apiClient={client}
+        initialPath={`/instances/${instance}/workspaces/${workspace}`}
+      />,
+    );
+    return requests;
+  }
+
+  it.each([
+    [instance_id, "North"],
+    ["31108e43-d4aa-4ba6-ab61-9c76638ac3f9", workspace_id],
+  ])(
+    "rejects foreign instances and names before sending a workspace request",
+    async (instance, workspace) => {
+      const requests = visit(instance, workspace);
+      expect(await screen.findByText("Workspace unavailable")).toBeTruthy();
+      expect(requests).toEqual([]);
+    },
+  );
+
+  it("binds a direct link to the current account and refuses a denied destination", async () => {
+    const requests = visit(instance_id, workspace_id);
+    expect(await screen.findByText("Workspace unavailable")).toBeTruthy();
+    expect(requests).toEqual([
+      {
+        path: `/api/workspaces/${workspace_id}/open`,
+        body: { actor: { instance_id, account_id }, workspace_id },
+      },
+    ]);
   });
 });

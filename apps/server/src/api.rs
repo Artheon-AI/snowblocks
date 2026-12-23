@@ -1,6 +1,11 @@
+use crate::accounts::{self, Claim, ClaimError, Readiness};
+use crate::instance::Instance;
+use crate::sessions::{self, AccountContext, Failure, Revoke, Session, SignIn};
+use crate::workspaces::{self, CreateWorkspace, Directory, Role, Workspace, WorkspaceContext};
 use axum::Json;
-use axum::response::IntoResponse;
-use http::header;
+use axum::extract::State;
+use axum::response::{IntoResponse, Response};
+use http::{HeaderMap, StatusCode, header};
 use serde::{Deserialize, Serialize};
 use utoipa::{OpenApi, ToSchema};
 
@@ -37,6 +42,397 @@ pub async fn get_health() -> impl IntoResponse {
     )
 }
 
+fn session_name(instance: &Instance) -> String {
+    format!("__Host-snowblocks-{}", instance.id)
+}
+
+fn session_token<'a>(instance: &Instance, headers: &'a HeaderMap) -> Option<&'a str> {
+    let name = session_name(instance);
+    headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|value| value.split(';'))
+        .filter_map(|pair| pair.trim().split_once('='))
+        .find_map(|(key, value)| (key == name).then_some(value))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/readiness",
+    operation_id = "getReadiness",
+    tag = "system",
+    responses(
+        (status = 200, description = "Installation and current setup session.", body = Readiness),
+        (status = 503, description = "Setup is unavailable.", body = Readiness)
+    )
+)]
+pub async fn get_readiness(
+    State(database): State<crate::instance::Database>,
+    headers: HeaderMap,
+) -> impl IntoResponse {
+    let starting = database.starting();
+    let result = match database.acquire().await {
+        Some(instance) => tokio::time::timeout(
+            std::time::Duration::from_secs(2),
+            accounts::readiness(&instance, session_token(&instance, &headers)),
+        )
+        .await
+        .ok()
+        .and_then(Result::ok),
+        None => None,
+    };
+    let status = if result.is_some() {
+        StatusCode::OK
+    } else {
+        StatusCode::SERVICE_UNAVAILABLE
+    };
+    (
+        status,
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(result.unwrap_or(if starting {
+            Readiness::Starting
+        } else {
+            Readiness::NeedsAttention
+        })),
+    )
+}
+
+impl IntoResponse for ClaimError {
+    fn into_response(self) -> Response {
+        let status = match self {
+            Self::InvalidRequest => StatusCode::BAD_REQUEST,
+            Self::InvalidCode => StatusCode::FORBIDDEN,
+            Self::Claimed => StatusCode::CONFLICT,
+            Self::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
+            _ => StatusCode::UNPROCESSABLE_ENTITY,
+        };
+        (status, Json(self)).into_response()
+    }
+}
+
+fn local_request(headers: &HeaderMap) -> bool {
+    let Some(host) = headers.get(header::HOST).and_then(|v| v.to_str().ok()) else {
+        return false;
+    };
+    snowblocks_local::is_local_authority("http", host)
+        && headers
+            .get(header::ORIGIN)
+            .is_none_or(|origin| *origin == format!("http://{host}"))
+        && headers
+            .get("sec-fetch-site")
+            .is_none_or(|site| site == "same-origin")
+}
+
+fn json_request(headers: &HeaderMap) -> bool {
+    headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.split(';').next() == Some("application/json"))
+}
+
+async fn submit(
+    instance: Option<Instance>,
+    headers: &HeaderMap,
+    body: &[u8],
+) -> Result<Response, ClaimError> {
+    if !local_request(headers) {
+        return Err(ClaimError::InvalidCode);
+    }
+    if !json_request(headers) {
+        return Err(ClaimError::InvalidRequest);
+    }
+    let instance = instance.ok_or(ClaimError::Unavailable)?;
+    let input = serde_json::from_slice(body).map_err(|_| ClaimError::InvalidRequest)?;
+    let token = accounts::claim(&instance, input, &device(headers)).await?;
+    Ok(issued(&instance, &token))
+}
+
+fn issued(instance: &Instance, token: &str) -> Response {
+    // Keep an expired proof for one extra day to explain why access ended.
+    let cookie = format!(
+        "{}={token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=2678400",
+        session_name(instance)
+    );
+    (StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie)]).into_response()
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/claim",
+    operation_id = "claimInstance",
+    tag = "accounts",
+    request_body = Claim,
+    responses(
+        (status = 204, description = "Administrator created and browser session issued."),
+        (status = 400, description = "Invalid request.", body = ClaimError),
+        (status = 403, description = "Invalid or expired setup code.", body = ClaimError),
+        (status = 409, description = "Instance already claimed.", body = ClaimError),
+        (status = 422, description = "Check the account fields.", body = ClaimError),
+        (status = 503, description = "Setup unavailable.", body = ClaimError)
+    )
+)]
+pub async fn claim_instance(
+    State(database): State<crate::instance::Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    (
+        [(header::CACHE_CONTROL, "no-store")],
+        submit(database.acquire().await, &headers, &body).await,
+    )
+}
+
+// Save a coarse label, never a raw user agent or network address.
+fn device(headers: &HeaderMap) -> String {
+    let agent = headers
+        .get(header::USER_AGENT)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or_default();
+    let browser = [
+        ("Edg/", "Edge"),
+        ("Firefox/", "Firefox"),
+        ("FxiOS/", "Firefox"),
+        ("Chrome/", "Chrome"),
+        ("CriOS/", "Chrome"),
+        ("Safari/", "Safari"),
+    ]
+    .into_iter()
+    .find_map(|(marker, label)| agent.contains(marker).then_some(label))
+    .unwrap_or("Browser");
+    for (marker, label) in [
+        ("iPhone", "iPhone"),
+        ("iPad", "iPad"),
+        ("Android", "Android"),
+        ("Windows", "Windows"),
+        ("Macintosh", "Mac"),
+        ("Linux", "Linux"),
+    ] {
+        if agent.contains(marker) {
+            return format!("{browser} on {label}");
+        }
+    }
+    browser.to_owned()
+}
+
+impl IntoResponse for Failure {
+    fn into_response(self) -> Response {
+        let status = match self {
+            Self::InvalidRequest => StatusCode::BAD_REQUEST,
+            Self::InvalidCredentials | Self::Unauthorized => StatusCode::UNAUTHORIZED,
+            Self::InvalidName => StatusCode::UNPROCESSABLE_ENTITY,
+            Self::Forbidden => StatusCode::FORBIDDEN,
+            Self::RateLimited => StatusCode::TOO_MANY_REQUESTS,
+            Self::AccessChanged => StatusCode::CONFLICT,
+            Self::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
+        };
+        (status, Json(self)).into_response()
+    }
+}
+
+fn request<T: serde::de::DeserializeOwned>(
+    instance: Option<Instance>,
+    headers: &HeaderMap,
+    body: &[u8],
+) -> Result<(Instance, T), Failure> {
+    if !local_request(headers) || !json_request(headers) {
+        return Err(Failure::InvalidRequest);
+    }
+    Ok((
+        instance.ok_or(Failure::Unavailable)?,
+        serde_json::from_slice(body).map_err(|_| Failure::InvalidRequest)?,
+    ))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/sign-in",
+    operation_id = "signIn",
+    tag = "accounts",
+    request_body = SignIn,
+    responses(
+        (status = 204, description = "Browser session issued."),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 409, body = Failure),
+        (status = 429, body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+pub async fn sign_in(
+    State(database): State<crate::instance::Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(database.acquire().await, &headers, &body)?;
+        let token = sessions::sign_in(
+            &instance,
+            input,
+            session_token(&instance, &headers),
+            &device(&headers),
+        )
+        .await?;
+        Ok::<_, Failure>(issued(&instance, &token))
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/sessions",
+    operation_id = "listSessions",
+    tag = "accounts",
+    request_body = AccountContext,
+    responses(
+        (status = 200, body = [Session]),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+pub async fn list_sessions(
+    State(database): State<crate::instance::Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(database.acquire().await, &headers, &body)?;
+        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        sessions::list(&instance, input, token).await.map(Json)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/workspaces",
+    operation_id = "listWorkspaces",
+    tag = "workspaces",
+    request_body = AccountContext,
+    responses(
+        (status = 200, body = Directory),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+pub async fn list_workspaces(
+    State(database): State<crate::instance::Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(database.acquire().await, &headers, &body)?;
+        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        workspaces::list(&instance, input, token).await.map(Json)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/workspaces/{workspace_id}/open",
+    params(("workspace_id" = String, Path)),
+    operation_id = "openWorkspace",
+    tag = "workspaces",
+    request_body = WorkspaceContext,
+    responses(
+        (status = 200, body = Workspace),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 403, body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+pub async fn open_workspace(
+    axum::extract::Path(workspace_id): axum::extract::Path<String>,
+    State(database): State<crate::instance::Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(database.acquire().await, &headers, &body)?;
+        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        workspaces::open(&instance, input, token, &workspace_id)
+            .await
+            .map(Json)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/workspaces/create",
+    operation_id = "createWorkspace",
+    tag = "workspaces",
+    request_body = CreateWorkspace,
+    responses(
+        (status = 200, body = Workspace),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 403, body = Failure),
+        (status = 409, body = Failure),
+        (status = 422, body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+pub async fn create_workspace(
+    State(database): State<crate::instance::Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(database.acquire().await, &headers, &body)?;
+        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        workspaces::create(&instance, input, token).await.map(Json)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/sessions/revoke",
+    operation_id = "revokeSession",
+    tag = "accounts",
+    request_body = Revoke,
+    responses(
+        (status = 204, description = "Session ended."),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+pub async fn revoke_session(
+    State(database): State<crate::instance::Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(database.acquire().await, &headers, &body)?;
+        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        let mut response = StatusCode::NO_CONTENT.into_response();
+        if sessions::revoke(&instance, input, token).await? {
+            let cookie = format!(
+                "{}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0",
+                session_name(&instance)
+            );
+            response.headers_mut().insert(
+                header::SET_COOKIE,
+                cookie.parse().map_err(|_| Failure::Unavailable)?,
+            );
+        }
+        Ok::<_, Failure>(response)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
 #[derive(OpenApi)]
 #[openapi(
     info(
@@ -44,8 +440,34 @@ pub async fn get_health() -> impl IntoResponse {
         version = "0.1.0",
         description = "HTTP API exposed by the standalone Snowblocks server."
     ),
-    paths(get_health),
-    components(schemas(HealthResponse, HealthStatus))
+    paths(
+        get_health,
+        get_readiness,
+        claim_instance,
+        sign_in,
+        list_sessions,
+        revoke_session,
+        create_workspace,
+        open_workspace,
+        list_workspaces
+    ),
+    components(schemas(
+        HealthResponse,
+        HealthStatus,
+        Readiness,
+        Claim,
+        ClaimError,
+        SignIn,
+        Failure,
+        AccountContext,
+        Revoke,
+        CreateWorkspace,
+        WorkspaceContext,
+        Session,
+        Directory,
+        Role,
+        Workspace
+    ))
 )]
 struct ApiDoc;
 

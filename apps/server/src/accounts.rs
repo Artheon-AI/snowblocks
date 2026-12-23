@@ -1,0 +1,287 @@
+use std::io::Write;
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+use std::path::Path;
+
+use anyhow::{Context, Result, ensure};
+use argon2::{Argon2, password_hash::PasswordHasher};
+use email_address::{EmailAddress, Options};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use utoipa::ToSchema;
+
+use crate::{ServerConfig, instance::Instance};
+
+pub(super) fn secret() -> Result<String> {
+    let mut bytes = [0; 16];
+    getrandom::fill(&mut bytes).map_err(|_| anyhow::anyhow!("Random source unavailable"))?;
+    Ok(format!("{:032x}", u128::from_be_bytes(bytes)))
+}
+
+pub(super) fn digest(secret: &str) -> Vec<u8> {
+    Sha256::digest(secret.as_bytes()).to_vec()
+}
+
+/// Issue a ten-minute code from the operator's local database connection.
+///
+/// # Errors
+/// Fails if setup has closed, the database is unavailable or the file cannot be created.
+pub async fn issue_setup_code(config: &ServerConfig, path: &Path) -> Result<()> {
+    let mut db = crate::instance::operator(config.database_socket.as_deref())
+        .await
+        .context("Check the local database socket and migration history")?;
+    let code = secret()?;
+    let txn = db.transaction().await?;
+    let issued = txn
+        .execute(
+            "UPDATE installation SET setup_code_hash = $1,
+                setup_expires_at = clock_timestamp() + interval '10 minutes' WHERE NOT claimed",
+            &[&digest(&code)],
+        )
+        .await
+        .ok()
+        .context("Could not issue a setup code")?;
+    ensure!(issued == 1, "This instance has already been claimed");
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(path)?;
+    let result = async {
+        writeln!(file, "{code}")?;
+        txn.commit().await?;
+        Ok(())
+    }
+    .await;
+    if result.is_err()
+        && let (Ok(created), Ok(current)) = (file.metadata(), path.symlink_metadata())
+        && (created.dev(), created.ino()) == (current.dev(), current.ino())
+    {
+        std::fs::remove_file(path)?;
+    }
+    result
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Claim {
+    instance_id: String,
+    code: String,
+    username: String,
+    password: String,
+    email: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(tag = "error", rename_all = "snake_case")]
+pub(crate) enum ClaimError {
+    InvalidRequest,
+    InvalidCode,
+    InvalidUsername,
+    InvalidPassword,
+    InvalidEmail,
+    Claimed,
+    Unavailable,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(tag = "status", rename_all = "snake_case")]
+pub enum Readiness {
+    SetupRequired {
+        instance_id: String,
+    },
+    Claimed {
+        instance_id: String,
+    },
+    SessionEnded {
+        instance_id: String,
+    },
+    SignedIn {
+        instance_id: String,
+        account_id: String,
+        username: String,
+    },
+    ResumeSetup {
+        instance_id: String,
+        account_id: String,
+        username: String,
+    },
+    Starting,
+    NeedsAttention,
+}
+
+pub(crate) async fn readiness(instance: &Instance, token: Option<&str>) -> Result<Readiness> {
+    let row = instance
+        .db()
+        .query_one(
+            "SELECT claimed, accounts.id::text, username,
+                    instance_admin AND NOT EXISTS (SELECT FROM workspaces)
+             FROM installation
+             LEFT JOIN sessions ON token_hash = $1 AND expires_at > now()
+             LEFT JOIN accounts ON accounts.id = account_id
+             WHERE installation.id::text = $2",
+            &[&token.map(digest), &instance.id],
+        )
+        .await?;
+    let instance_id = instance.id.clone();
+    if !row.try_get::<_, bool>(0)? {
+        Ok(Readiness::SetupRequired { instance_id })
+    } else if let Some(account_id) = row.try_get(1)? {
+        if !row.try_get::<_, bool>(3)? {
+            return Ok(Readiness::SignedIn {
+                instance_id,
+                account_id,
+                username: row.try_get(2)?,
+            });
+        }
+        Ok(Readiness::ResumeSetup {
+            instance_id,
+            account_id,
+            username: row.try_get(2)?,
+        })
+    } else if token.is_some() {
+        Ok(Readiness::SessionEnded { instance_id })
+    } else {
+        Ok(Readiness::Claimed { instance_id })
+    }
+}
+
+pub(super) fn valid_username(username: &str) -> bool {
+    (1..=64).contains(&username.len())
+        && username
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-' | b'.'))
+}
+
+impl Claim {
+    fn validate(&self) -> Result<(), ClaimError> {
+        if !valid_username(&self.username) {
+            return Err(ClaimError::InvalidUsername);
+        }
+        if !valid_password(&self.password) {
+            return Err(ClaimError::InvalidPassword);
+        }
+        if let Some(email) = &self.email
+            && (email.len() > 254
+                || email.chars().any(char::is_control)
+                || EmailAddress::parse_with_options(
+                    email,
+                    Options::default().without_display_text(),
+                )
+                .is_err())
+        {
+            return Err(ClaimError::InvalidEmail);
+        }
+        Ok(())
+    }
+}
+
+pub(crate) async fn claim(
+    instance: &Instance,
+    mut input: Claim,
+    device: &str,
+) -> Result<String, ClaimError> {
+    use ClaimError::{Claimed, InvalidCode, Unavailable};
+    let db = instance.db();
+    let code = digest(input.code.trim());
+    // Avoid expensive password work until a live operator code matches.
+    let row = db
+        .query_opt(
+            "SELECT claimed, setup_code_hash = $1 AND setup_expires_at > now()
+             FROM installation WHERE id::text = $2",
+            &[&code, &input.instance_id],
+        )
+        .await
+        .map_err(|_| Unavailable)?;
+    let Some(row) = row else {
+        return Err(InvalidCode);
+    };
+    if row.get(0) {
+        return Err(Claimed);
+    }
+    if row.get::<_, Option<bool>>(1) != Some(true) {
+        return Err(InvalidCode);
+    }
+    input.email = input.email.filter(|v| !v.is_empty());
+    input.validate()?;
+    let password_hash = hash_password(input.password)
+        .await
+        .map_err(|_| Unavailable)?;
+    let token = secret().map_err(|_| Unavailable)?;
+    // The conditional update locks the singleton and rechecks the proof after
+    // concurrent issuance or claim. Both inserts depend on its returned row.
+    let inserted = db
+        .execute(
+            include_str!("claim.sql"),
+            &[
+                &input.instance_id,
+                &code,
+                &input.username,
+                &password_hash,
+                &input.email,
+                &digest(&token),
+                &device,
+            ],
+        )
+        .await
+        .map_err(|_| Unavailable)?;
+    if inserted == 1 {
+        return Ok(token);
+    }
+    match readiness(instance, None).await {
+        Ok(Readiness::Claimed { .. }) => Err(Claimed),
+        Ok(_) => Err(InvalidCode),
+        Err(_) => Err(Unavailable),
+    }
+}
+
+// Cap memory use even when requests are cancelled during Argon2 work.
+pub(super) static HASH_SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
+
+fn valid_password(password: &str) -> bool {
+    (15..=256).contains(&password.chars().count()) && !password.trim().is_empty()
+}
+
+async fn hash_password(password: String) -> Result<String> {
+    let slot = HASH_SLOTS.try_acquire()?;
+    tokio::task::spawn_blocking(move || {
+        let _slot = slot;
+        Argon2::default()
+            .hash_password(password.as_bytes())
+            .map(|hash| hash.to_string())
+    })
+    .await?
+    .ok()
+    .context("Password hashing failed")
+}
+
+/// Reset one existing administrator via the operator's private database socket.
+///
+/// # Errors
+/// Returns an error if the password is invalid, the administrator doesn't exist
+/// or the database cannot commit both changes together.
+pub async fn recover_admin(config: &ServerConfig, username: &str, password: String) -> Result<()> {
+    ensure!(
+        valid_password(&password),
+        "Use 15–256 characters with at least one non-space character"
+    );
+    let mut db = crate::instance::operator(config.database_socket.as_deref())
+        .await
+        .context("Check the local database socket and migration history")?;
+    let hash = hash_password(password).await?;
+    let txn = db.transaction().await?;
+    let admin = txn.query_opt(
+        "UPDATE accounts SET password_hash=$2 WHERE lower(username)=lower($1) AND instance_admin RETURNING id::text",
+        &[&username,&hash],
+    ).await.ok().flatten().context("Could not reset this administrator")?;
+    // A separate statement gets a fresh snapshot after waiting for any
+    // concurrent login holding the account lock.
+    txn.execute(
+        "DELETE FROM sessions WHERE account_id::text=$1",
+        &[&admin.get::<_, &str>(0)],
+    )
+    .await
+    .ok()
+    .context("Could not invalidate administrator sessions")?;
+    txn.commit().await?;
+    Ok(())
+}

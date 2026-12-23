@@ -1,6 +1,6 @@
 # Snowblocks
 
-Snowblocks is a company workspace for a solo founder or small team running a startup or agency.
+Snowblocks is a company workspace for a solo founder or small team running a startup or agency, and for a go-to-market (GTM) engineer running GTM for their own business or their clients.
 
 ## Language
 

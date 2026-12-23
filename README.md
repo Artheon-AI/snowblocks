@@ -1,6 +1,6 @@
 # Snowblocks
 
-Snowblocks is a planned AI workspace for solo founders and small teams to run their business in one place. Combine built-in apps called blocks, connect tools you already use, or build your own.
+Snowblocks is a planned AI workspace for solo founders, small teams and go-to-market (GTM) engineers. Run your business and your GTM operations, or those of your clients, in one place. Combine built-in apps called blocks, connect and automate the tools you already use, or build your own.
 
 The goal is a free, open-source workspace you can run on your computer or self-host on a server.
 
@@ -450,7 +450,7 @@ Snowblocks uses a virtual Cargo workspace ([Cargo.toml](Cargo.toml), Rust 2024, 
 Snowblocks is licensed under the GNU Affero General Public License, version 3 only (`AGPL-3.0-only`). You can use, modify and redistribute Snowblocks under its terms; if you run a modified version for users over a network, you must make its corresponding source available under the same license. See [LICENSE](LICENSE) for the full text. Any separate third-party material remains under its own license and notices.
 
 ```text
-Snowblocks — AI workspace for solo founders and small teams
+Snowblocks — AI workspace for solo founders, small teams and GTM engineers
 Copyright (C) 2026 Artheon
 SPDX-License-Identifier: AGPL-3.0-only
 

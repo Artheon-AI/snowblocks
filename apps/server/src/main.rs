@@ -18,10 +18,10 @@ async fn main() -> Result<()> {
         }
         Some(flag) if flag == "--recover-admin" => {
             use std::io::{BufRead, IsTerminal};
-            let username = args
+            let name = args
                 .next()
                 .and_then(|value| value.into_string().ok())
-                .context("Specify the administrator username")?;
+                .context("Specify the username or email address of the administrator")?;
             anyhow::ensure!(
                 args.next().is_none() && !std::io::stdin().is_terminal(),
                 "Use just recover-admin to enter the password privately"
@@ -31,12 +31,12 @@ async fn main() -> Result<()> {
                 .lines()
                 .next()
                 .context("Supply a password on stdin")??;
-            return snowblocks_server::recover_admin(&config, &username, password).await;
+            return snowblocks_server::recover_admin(&config, &name, password).await;
         }
         Some(flag) if flag == "--ephemeral" => config.with_ephemeral_port(),
         Some(_) => {
             anyhow::bail!(
-                "usage: snowblocks-server [--ephemeral | --issue-setup-code FILE | --recover-admin USERNAME]"
+                "usage: snowblocks-server [--ephemeral | --issue-setup-code FILE | --recover-admin NAME]"
             )
         }
         None => config,

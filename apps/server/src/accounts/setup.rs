@@ -231,29 +231,29 @@ pub(crate) async fn claim(db: &Database, input: Claim, device: &str) -> Result<S
     }
 }
 
-/// Reset one existing administrator via the operator's private database socket.
+/// Reset one existing administrator, by username or email address, via the operator's private
+/// database socket.
 ///
 /// # Errors
 /// Returns an error if the password is invalid, the administrator doesn't exist
 /// or the database cannot commit both changes together.
-pub async fn recover_admin(config: &ServerConfig, username: &str, password: String) -> Result<()> {
+pub async fn recover_admin(config: &ServerConfig, name: &str, password: String) -> Result<()> {
     ensure!(
-        valid_password(&password, username, username),
-        "Use 15–256 characters that are not a common password, the username or a repeated pattern"
+        valid_password(&password, name, name),
+        "Use 15–256 characters that are not a common password, the name you entered or a repeated pattern"
     );
     let db = database(config).await?;
     let hash = async { KNOWN.enter()?.hash(password).await }
         .await
         .ok()
         .context("Password hashing failed")?;
-    recover(&db, username, &hash)
-        .await
-        .ok()
-        .context("Could not reset this administrator")
+    recover(&db, name, &hash).await.ok().context(
+        "Could not reset the password. Check the username or email address of the administrator",
+    )
 }
 
-async fn recover(db: &Database, username: &str, hash: &str) -> Result<(), Failure> {
-    let mut turn = AccountTurn::for_operator(db, username).await?;
+pub(crate) async fn recover(db: &Database, name: &str, hash: &str) -> Result<(), Failure> {
+    let mut turn = AccountTurn::for_operator(db, name).await?;
     turn.set_password(hash, Happened::PasswordRecovered, None, None)
         .await?;
     turn.commit().await

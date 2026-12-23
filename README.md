@@ -193,7 +193,7 @@ On the phone:
 
 ### Recover administrator access
 
-With the instance running, use `just recover-admin` on its host in the same checkout. Check the target first if you set `SNOWBLOCKS_DATABASE_SOCKET`. Access to that private PostgreSQL socket gives operator authority. Enter the existing administrator username and a new password twice at the hidden password prompts. Use 15–256 characters, and no common password, repeated pattern or the username.
+With the instance running, use `just recover-admin` on its host in the same checkout. Check the target first if you set `SNOWBLOCKS_DATABASE_SOCKET`. Access to that private PostgreSQL socket gives operator authority. Enter the username or email address of the administrator and a new password twice at the hidden password prompts. Use 15–256 characters, and no common password, repeated pattern or the name you entered.
 
 The reset replaces the password and ends every session for that administrator in one transaction. Other accounts and installations keep their credentials and sessions. Recovery creates no accounts or workspace memberships. Sign in again with the new password.
 

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id FROM accounts\n            WHERE lower(username) = lower($1) AND instance_admin FOR NO KEY UPDATE",
+  "query": "SELECT id FROM accounts\n            WHERE (lower(username) = lower($1) OR lower(email) = lower($1)) AND instance_admin\n            FOR NO KEY UPDATE",
   "describe": {
     "columns": [
       {
@@ -24,5 +24,5 @@
       false
     ]
   },
-  "hash": "6409ffbf0e60526ac569c0a7da2116fccf1e5f006f8d057ff0047b61369b585e"
+  "hash": "b31feb161d2e57333c2a176bcb4de44d18471c3d2e466f1225a542a8361f75d7"
 }

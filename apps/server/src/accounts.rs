@@ -28,6 +28,7 @@ pub(crate) use {
     limits::PASSWORDS_OF_A_PERSON,
     passwords::{change, change_email, make_link, reset},
     sessions::{revoke, sign_in},
+    setup::recover,
 };
 
 // For whoever does something that only their own account decides.

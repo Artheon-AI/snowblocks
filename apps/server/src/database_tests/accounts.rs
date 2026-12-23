@@ -17,7 +17,7 @@ use uuid::Uuid;
 use super::connect;
 use crate::accounts::{
     AccountTurn, KNOWN, PASSWORDS_OF_A_PERSON, approve, begin, change, change_email,
-    create_account, exchange, make_link, reserve, reset, revoke, sign_in,
+    create_account, exchange, make_link, recover, reserve, reset, revoke, sign_in,
 };
 use crate::platform::{AccountContext, Database, Failure, Write, digest, secret};
 
@@ -572,6 +572,28 @@ async fn an_address_belongs_to_one_account() {
     .unwrap();
     // Only asking for the taken one still counts.
     assert_eq!((left.email, left.events, left.counted), (free, 1, 1));
+}
+
+/// It is the only way back for an administrator, who may have forgotten the username as well.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn an_administrator_is_recovered_by_either_name() {
+    let db = connect().await;
+    let (person, other) = (Person::start(&db).await, Person::start(&db).await);
+    sqlx::query!(
+        "UPDATE accounts SET instance_admin = true WHERE id = $1",
+        person.account
+    )
+    .execute(db.pool().unwrap())
+    .await
+    .unwrap();
+    let hash = KNOWN.enter().ok().unwrap().hash(NEW.into()).await.unwrap();
+    let address = |person: &Person| format!("{}@EXAMPLE.test", person.username);
+    assert_eq!(recover(&db, &address(&person), &hash).await, Ok(()));
+    assert!(person.sign_in(&db, NEW).await.is_ok());
+    // Nobody else, whichever name it is.
+    let refused = recover(&db, &address(&other), &hash).await;
+    assert_eq!(refused, Err(Failure::Forbidden));
 }
 
 /// Whoever joins gets an account, a session and a membership together, or none of them.

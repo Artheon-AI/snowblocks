@@ -247,7 +247,7 @@ recover-admin:
     #!/usr/bin/env bash
     set -euo pipefail
     source scripts/operator-socket.sh
-    read -r -p "Administrator username: " username
+    read -r -p "Administrator username or email address: " username
     IFS= read -rs -p "New password: " password
     echo
     IFS= read -rs -p "Confirm password: " confirm

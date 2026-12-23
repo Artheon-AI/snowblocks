@@ -105,13 +105,15 @@ impl AccountTurn {
         })
     }
 
-    /// For the operator of the host, who needs no session. Only for an instance administrator.
-    pub(super) async fn for_operator(db: &Database, username: &str) -> Result<Self, Failure> {
+    /// For the operator of the host, who needs no session. Only for an instance administrator,
+    /// by either of their names.
+    pub(super) async fn for_operator(db: &Database, name: &str) -> Result<Self, Failure> {
         let mut write = Write::begin(db).await?;
         let account = sqlx::query_scalar!(
             "SELECT id FROM accounts
-            WHERE lower(username) = lower($1) AND instance_admin FOR NO KEY UPDATE",
-            username,
+            WHERE (lower(username) = lower($1) OR lower(email) = lower($1)) AND instance_admin
+            FOR NO KEY UPDATE",
+            name,
         )
         .fetch_optional(write.db())
         .await?

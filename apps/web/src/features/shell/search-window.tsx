@@ -10,8 +10,16 @@ import {
   UsersRound,
   type LucideIcon,
 } from "lucide-react";
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 
+import { Keys } from "@/components/keys";
 import { Button } from "@/components/ui/button";
 import { BlockMark } from "@/features/blocks/block-mark";
 import { hostOf, progressNames } from "@/features/blocks/catalog";
@@ -19,7 +27,6 @@ import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
 import { goElsewhere, useElsewhere } from "@/features/connections/elsewhere";
 import type { Navigation } from "@/features/tabs/use-navigation";
 import { useDesktop, useInstanceHost } from "@/lib/desktop";
-import { modifier } from "@/lib/keys";
 import { blockPlace, type Place } from "@/lib/place";
 import { managesTeam } from "@/lib/roles";
 import type { Shown } from "@/sync/edits";
@@ -186,10 +193,12 @@ export function SearchWindow({
   useLayoutEffect(() => {
     options.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
   }, [chosen, query]);
-  function keydown(event: KeyboardEvent<HTMLInputElement>) {
+  /** The arrows work from anywhere in the window. Enter on a button is for that button. */
+  function keydown(event: KeyboardEvent) {
     // Safari ends a composition before the key that ended it, and marks only that key.
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
     if (event.key === "Enter") {
+      if (event.target instanceof Element && event.target.closest("button")) return;
       event.preventDefault();
       selected?.run(event.metaKey || event.ctrlKey);
     } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -199,8 +208,18 @@ export function SearchWindow({
       choose(results.at((from + (down ? 1 : -1)) % results.length)?.id);
     }
   }
+  /** A click elsewhere in the window takes the keyboard from the input, so give it back. */
+  function clicked({ detail, nativeEvent }: MouseEvent) {
+    // Enter on a button counts no click. On a phone the keyboard would come up again.
+    if (!detail || (nativeEvent instanceof PointerEvent && nativeEvent.pointerType === "touch"))
+      return;
+    // Someone may have marked the address in the preview to copy it.
+    if (getSelection()?.isCollapsed !== false) input.current?.focus();
+  }
   return (
     <Dialog.Popup
+      onKeyDown={keydown}
+      onClick={clicked}
       initialFocus={input}
       finalFocus={finalFocus}
       className={
@@ -226,7 +245,6 @@ export function SearchWindow({
           }}
           placeholder={"Search " + current.name}
           className="h-full min-w-0 flex-1 text-base outline-none placeholder:text-text-3"
-          onKeyDown={keydown}
         />
         <button
           type="button"
@@ -326,16 +344,16 @@ export function SearchWindow({
           </aside>
         )}
       </div>
-      <div className="hidden h-9 [&_kbd]:mr-1 [&_kbd]:rounded-sm [&_kbd]:border [&_kbd]:border-hair [&_kbd]:bg-(--wash) [&_kbd]:px-1 [&_kbd]:font-mono shrink-0 items-center gap-4 border-t border-hair px-3 text-xs text-text-2 sm:flex">
-        <span>
-          <kbd>↑ ↓</kbd> Select
+      <div className="hidden h-9 shrink-0 items-center gap-4 border-t border-hair px-3 text-xs text-text-2 sm:flex">
+        <span className="flex items-center gap-1.5">
+          <Keys keys={["↑", "↓"]} /> Select
         </span>
-        <span>
-          <kbd>↵</kbd> Open
+        <span className="flex items-center gap-1.5">
+          <Keys keys={["↵"]} /> Open
         </span>
         {selected?.place && (
-          <span>
-            <kbd>{modifier()} ↵</kbd> New tab
+          <span className="flex items-center gap-1.5">
+            <Keys keys={["mod", "↵"]} /> New tab
           </span>
         )}
       </div>

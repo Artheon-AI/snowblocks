@@ -1,10 +1,10 @@
 import { Search } from "lucide-react";
 
+import { Keys } from "@/components/keys";
 import { Button } from "@/components/ui/button";
 import { hostOf, progressNames } from "@/features/blocks/catalog";
 import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
 import type { Navigation } from "@/features/tabs/use-navigation";
-import { modifier } from "@/lib/keys";
 import { blockIn } from "@/lib/place";
 import { placeLook } from "./place-look";
 
@@ -44,12 +44,9 @@ export function HomePage({
             >
               <Search aria-hidden className="size-[1.125rem] shrink-0 text-icon" />
               <span className="min-w-0 flex-1 truncate">Search {name}</span>
-              <kbd
-                aria-hidden
-                className="rounded-sm border border-hair bg-(--wash) px-1 font-mono text-xs max-sm:hidden"
-              >
-                {modifier()} K
-              </kbd>
+              <span aria-hidden className="flex max-sm:hidden">
+                <Keys keys={["mod", "K"]} />
+              </span>
             </button>
           </div>
           <Recent {...{ recent, list, pick, add }} />

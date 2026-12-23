@@ -13,6 +13,7 @@ For whoever reviews a change. Formatting, types and lint rules are checked by `j
 - Prove a rule where it is enforced. Access, limits, conflicts and races belong in tests of the API or the database, and what one component shows belongs in a component test.
 - Add a journey only when a person would lose something and neither of those would notice, for example an edit, a session or their place, or when they would see what is not theirs. Say in the pull request why the others miss it.
 - First look for a journey that passes the same place, and add a step there. Its other steps are not repeated for another width, theme or browser engine, unless the failure needs that one.
+- A step first waits for what a person would see before doing it. It uses Playwright's own actions, which respect read only.
 - Screenshots, themes, widths and measurements are looked at while building. They are not permanent tests.
 
 ## Screens that follow the data

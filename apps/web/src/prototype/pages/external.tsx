@@ -27,18 +27,22 @@ export default function ExternalPage({ block }: { block: Block }) {
     <>
       <PageHeader title={block.name} icon={<BlockIcon block={block} />} />
       <div className="flex min-h-0 flex-1 overflow-y-auto">
-        <div className="m-auto flex w-full max-w-sm flex-col items-center gap-5 px-6 pt-10 pb-[14vh] text-center">
-          <BlockIcon block={block} variant="tile" size="xl" />
-          <div className="flex flex-col gap-1.5">
-            <h2 className="type-title text-lg">{block.name}</h2>
-            <p className="text-sm text-pretty text-muted-foreground">
-              {block.about} It opens in {where}.
-            </p>
+        <div className="m-auto flex w-full max-w-sm flex-col items-center gap-4 px-6 pt-10 pb-[14vh]">
+          <div className="surface-card flex w-full flex-col gap-5 rounded-2xl p-5">
+            <div className="flex items-center gap-3">
+              <BlockIcon block={block} variant="tile" size="lg" />
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <h2 className="type-title text-base">{block.name}</h2>
+                <p className="text-sm text-pretty text-muted-foreground">
+                  {block.about} It opens in {where}.
+                </p>
+              </div>
+            </div>
+            <Button size="lg" onClick={() => handOff(block)}>
+              Open {block.name}
+              <OpensOutside className="text-current" />
+            </Button>
           </div>
-          <Button size="lg" onClick={() => handOff(block)}>
-            Open {block.name}
-            <OpensOutside className="text-current" />
-          </Button>
           {app && (
             <p className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
               <span className="flex items-center gap-1.5">

@@ -10,12 +10,12 @@ import {
 } from "@tanstack/react-router";
 import { useState, useSyncExternalStore } from "react";
 
-import { themeAt } from "@/features/tabs/model";
 import { DesktopApp } from "@/features/connections/desktop-app";
 import { subscribe } from "@/lib/browser-store";
 import { desktopPlatform } from "@/lib/desktop";
 import { newCache } from "@/lib/query-cache";
 import { useTheme } from "@/lib/theme";
+import { themeAt } from "@/features/tabs/storage";
 import { routeTree } from "@/routeTree.gen";
 
 export type SnowblocksAppProps = {

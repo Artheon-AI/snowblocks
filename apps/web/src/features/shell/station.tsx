@@ -44,9 +44,9 @@ import { InviteWindow, SearchWindow, SettingsWindow, type Scope } from "./search
 import { Rail, PhoneTabs } from "@/features/rail/rail";
 import { TitleBar } from "./title-bar";
 import { UnsavedEdits } from "@/features/blocks/unsaved-edits";
-import { useNavigation } from "@/features/tabs/model";
 import { inForm } from "@/sync/edits";
 import type { Edit } from "@/sync/work";
+import { useNavigation } from "@/features/tabs/use-navigation";
 import { helpPages } from "./places";
 import { StartPage, StartTile } from "./start";
 import { HomePage, HelpPage, PageList, ResizeHandle } from "./home-page";

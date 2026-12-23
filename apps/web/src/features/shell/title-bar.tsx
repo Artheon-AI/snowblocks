@@ -4,8 +4,8 @@ import { useLayoutEffect, useRef } from "react";
 import type { WorkspaceBlocks } from "@/features/blocks/blocks";
 import { cn } from "@/lib/utils";
 import { menuItem, menuSurface } from "@/components/menu";
+import type { Navigation } from "@/features/tabs/use-navigation";
 import { placeLook } from "./place-look";
-import type { Navigation } from "@/features/tabs/model";
 import { places, type helpPages } from "./places";
 
 const tool =

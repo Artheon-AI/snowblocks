@@ -38,8 +38,8 @@ import {
   type WorkspaceBlocks,
 } from "@/features/blocks/blocks";
 import { dropped, folderOf, foldersIn, idOf, perform, type Folder } from "@/sync/layout";
-import type { Navigation } from "@/features/tabs/model";
 import type { Shown } from "@/sync/edits";
+import type { Navigation } from "@/features/tabs/use-navigation";
 import { tileIn, useRailDrag } from "./rail-drag";
 
 export const tile =

@@ -16,7 +16,6 @@ import {
 import { OtherConnections } from "@/features/connections/connections";
 import { Leave } from "@/features/join/join";
 import { StatusPanel, WindowBar } from "@/components/status-panel";
-import { resume } from "@/features/tabs/model";
 import { Ownership, type Departed, type Departing } from "@/features/team/ownership";
 import { Accounts } from "@/features/account/accounts";
 import { TeamSettings } from "@/features/team/members";
@@ -28,6 +27,7 @@ import { useWhileShown } from "@/lib/while-shown";
 import { Button } from "@/components/ui/button";
 import { privateRequest } from "@/lib/api";
 import { useAccess } from "@/features/workspace/queries";
+import { resume } from "@/features/tabs/storage";
 
 type StationModule = typeof import("@/features/shell/station");
 let loaded: StationModule | undefined;

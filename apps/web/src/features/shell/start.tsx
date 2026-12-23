@@ -8,8 +8,8 @@ import { cn } from "@/lib/utils";
 import type { TeamProps } from "@/features/team/types";
 import { useInvitations, useTeam } from "@/features/team/queries";
 import type { WorkspaceBlocks } from "@/features/blocks/blocks";
-import type { Navigation } from "@/features/tabs/model";
 import { currentTile, tile } from "@/features/rail/rail-blocks";
+import type { Navigation } from "@/features/tabs/use-navigation";
 
 type Step = {
   /** Undefined until the instance has said so. */

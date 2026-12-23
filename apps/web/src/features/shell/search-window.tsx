@@ -26,8 +26,8 @@ import { blockPlace, type Place } from "@/lib/place";
 import type { TeamProps } from "@/features/team/types";
 import { managesTeam } from "@/lib/roles";
 import { BlockMark, hostOf, progressNames, type WorkspaceBlocks } from "@/features/blocks/blocks";
-import type { Navigation } from "@/features/tabs/model";
 import type { Shown } from "@/sync/edits";
+import type { Navigation } from "@/features/tabs/use-navigation";
 import { helpPages, places } from "./places";
 
 type Switcher = Parameters<typeof WorkspaceSwitcher>[0];

@@ -41,7 +41,7 @@ import {
   type Folder,
   type Move,
 } from "@/sync/layout";
-import type { Navigation } from "@/features/tabs/model";
+import type { Navigation } from "@/features/tabs/use-navigation";
 
 export const countOf = ({ blocks: { length } }: Folder) =>
   `${String(length)} ${length === 1 ? "block" : "blocks"}`;

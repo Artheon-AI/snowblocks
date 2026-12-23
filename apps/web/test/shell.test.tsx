@@ -1,9 +1,10 @@
 import { createSnowblocksClient } from "@snowblocks/api-client";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it } from "vitest";
 
 import { SnowblocksApp } from "@/app";
+import { wide } from "./viewport";
 
 const address = "http://127.0.0.1:4123";
 const instance_id = "156c4f4a-53d7-4601-8702-c82cee7818ba";
@@ -108,6 +109,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  wide(1024);
   localStorage.clear();
   sessionStorage.clear();
 });
@@ -122,6 +124,13 @@ const button = (name: string | RegExp) => screen.findByRole("button", { name });
 const item = (name: string | RegExp) => screen.findByRole("menuitem", { name });
 const title = (name: string) => screen.findByRole("heading", { name });
 const tile = () => screen.queryByRole("button", { name: "Get started" });
+/** What is on the page and not in the title bar, which only wider windows show. */
+const page = () => within(screen.getByRole("tabpanel"));
+const menu = async (user: UserEvent) => {
+  await user.click(await button("Open navigation"));
+  return within(await screen.findByRole("dialog", { name: "Navigation" }));
+};
+const closed = () => waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 const settled = () => new Promise((resolve) => setTimeout(resolve, 100));
 
 it("opens Help with one click, with its own pages and no workspace switcher", async () => {
@@ -268,6 +277,132 @@ it("does not log out twice, and says it failed on the page when the menu was clo
   await screen.findByText(/Could not confirm that you are logged out/);
   await user.click(await button("Dismiss"));
   expect(screen.queryByText(/Could not confirm/)).toBeNull();
+});
+
+it("says on a phone that logging out failed after the menu was closed, in any workspace", async () => {
+  wide(390);
+  let fail = () => {};
+  revoke = () =>
+    new Promise((_, reject) => {
+      fail = () => reject(new TypeError("Failed to fetch"));
+    });
+  const user = open();
+  const first = await menu(user);
+  await user.click(first.getByRole("button", { name: "alex, account menu" }));
+  await user.click(await item("Log out"));
+  await user.keyboard("{Escape}{Escape}");
+  await closed();
+  await user.click(await button("North, Switch workspace"));
+  await user.click(await item(/^South/));
+  await button("South, Switch workspace");
+  fail();
+  await screen.findByText(/Could not confirm that you are logged out/);
+  revoke = undefined;
+  await user.click(await button("Log out"));
+  await title("Sign in");
+});
+
+it("has everything in one menu on a phone, with Help and the account below the blocks", async () => {
+  wide(390);
+  blocks = Array.from({ length: 12 }, (_, i) => ({
+    ...crm,
+    block_id: crm.block_id.slice(0, -2) + String(10 + i),
+    name: `App ${String(i)}`,
+  }));
+  const user = open();
+  await button("North, Switch workspace");
+  const inside = await menu(user);
+  await inside.findByRole("button", { name: /^App 11, opens/ });
+  const names = inside.getAllByRole("button").map((one) => one.getAttribute("aria-label"));
+  expect(names).toEqual([
+    "Get started",
+    "Home",
+    ...blocks.map((_, i) => `App ${String(i)}, opens crm.example outside Snowblocks`),
+    ...["Add a block", "Help", "Settings", "alex, account menu"],
+  ]);
+  // Nothing in it opens a new tab.
+  const block = inside.getByRole("button", { name: /^App 3, opens/ });
+  await user.pointer({ keys: "[MouseRight]", target: block });
+  await item("Open");
+  expect(screen.queryByRole("menuitem", { name: "Open in a new tab" })).toBeNull();
+  await user.keyboard("{Escape}");
+  await user.keyboard("{Control>}");
+  await user.click(block);
+  await user.keyboard("{/Control}");
+  await closed();
+  // The page is named at the top, once, and has no list of its own.
+  await title("App 3");
+  expect(screen.queryByRole("button", { name: /Switch workspace/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Open tabs" })).toBeNull();
+  const again = await menu(user);
+  expect(again.queryByRole("navigation", { name: "Help pages" })).toBeNull();
+  await user.click(again.getByRole("button", { name: "Add a block" }));
+  await screen.findByRole("dialog", { name: "Add a block" });
+});
+
+it("opens Help from the phone menu with its own list of pages", async () => {
+  wide(390);
+  const user = open();
+  const inside = await menu(user);
+  const tile = inside.getByRole("button", { name: "Help" });
+  expect(tile.getAttribute("aria-expanded")).toBe("false");
+  await user.click(tile);
+  expect(tile.getAttribute("aria-expanded")).toBe("true");
+  await user.click(inside.getByRole("button", { name: "Keyboard shortcuts" }));
+  await closed();
+  await title("Keyboard shortcuts");
+  // Its list is there again while they are in Help.
+  const again = await menu(user);
+  again.getByRole("navigation", { name: "Help pages" });
+  expect(again.getByRole("button", { name: "Help" }).getAttribute("aria-current")).toBe("page");
+  await user.click(again.getByRole("button", { name: "Home" }));
+  await closed();
+  await button("North, Switch workspace");
+});
+
+it("keeps the tabs of a window that gets narrow behind one icon", async () => {
+  blocks = [crm];
+  const user = open();
+  await user.click(await button(/^CRM, opens/));
+  await user.click(await button("New tab"));
+  await user.click(await button("New tab"));
+  await user.click(await button("Help"));
+  const tabs = () => screen.getAllByRole("tab").map((tab) => tab.title);
+  expect(tabs()).toEqual(["CRM", "Home", "Getting around"]);
+  expect(page().queryByRole("button", { name: "Open tabs" })).toBeNull();
+  wide(390);
+  await user.click(await button("Open tabs"));
+  const list = within(await screen.findByRole("dialog", { name: "Open tabs" }));
+  const rows = () =>
+    list.getAllByRole("button", { name: /^Close / }).map((x) => x.getAttribute("aria-label"));
+  expect(rows()).toEqual(["Close CRM", "Close Home", "Close Getting around"]);
+  const current = list.getByRole("button", { current: true });
+  expect(current.textContent).toBe("Getting around");
+  await waitFor(() => expect(document.activeElement).toBe(current));
+  await user.click(list.getByRole("button", { name: /^C?CRM$/ }));
+  await closed();
+  await title("CRM");
+  wide(1024);
+  expect(tabs()).toEqual(["CRM", "Home", "Getting around"]);
+  // Wider with the list open closes it. Nothing is left to press there.
+  wide(390);
+  await user.click(await button("Open tabs"));
+  await screen.findByRole("dialog", { name: "Open tabs" });
+  wide(1024);
+  await closed();
+  wide(390);
+  await user.click(await button("Open tabs"));
+  await user.click(await button("Close Home"));
+  // The keyboard goes on with the tab that took its place.
+  await waitFor(() => expect(document.activeElement?.textContent).toBe("Getting around"));
+  await user.click(await button("Close CRM"));
+  await closed();
+  await title("Getting around");
+  expect(screen.queryByRole("button", { name: "Open tabs" })).toBeNull();
+  await waitFor(() =>
+    expect(screen.getByRole("tabpanel").contains(document.activeElement)).toBe(true),
+  );
+  expect(page().queryByRole("button", { name: "Back" })).toBeNull();
 });
 
 it("leaves moving a block to the rail", async () => {

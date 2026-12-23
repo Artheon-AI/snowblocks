@@ -5,6 +5,7 @@ import { Centred } from "@/components/centred";
 import { OutsideLink } from "@/components/outside";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useDesktop } from "@/lib/desktop";
+import { useNarrow } from "@/lib/narrow";
 import { cn } from "@/lib/utils";
 import { BlockMark, OpensOutside } from "./block-mark";
 import { progressNames } from "./catalog";
@@ -26,6 +27,8 @@ export function BlockPage({
   remove: (() => void) | undefined;
 }) {
   const desktop = useDesktop();
+  // At the top of a phone it is the title already.
+  const Name = useNarrow() ? "p" : "h2";
   const help = useId();
   const block = list.blocks?.find((b) => b.block_id === id);
   const retry = (
@@ -76,7 +79,7 @@ export function BlockPage({
     <Centred>
       <BlockMark block={block} className="size-14 rounded-2xl text-xl [&_svg]:size-6" />
       <div className="relative flex max-w-full flex-col gap-1.5">
-        <h2 className="type-title text-lg wrap-anywhere">{block.name}</h2>
+        <Name className="type-title text-lg wrap-anywhere">{block.name}</Name>
         <p className="font-mono text-xs text-text-2 wrap-anywhere">{block.destination}</p>
         {block.progress && (
           // In the gap below, so that nothing moves when it comes and goes.

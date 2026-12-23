@@ -184,7 +184,7 @@ export async function phoneStation(page: Page, width: number) {
   await page.getByRole("dialog").waitFor({ state: "hidden" });
   await page.getByRole("heading", { name: "Keyboard shortcuts" }).waitFor();
   await open.tap();
-  await button("New tab").tap();
+  await button("Home").tap();
   await page.getByRole("heading", { name: "Welcome back, alex" }).waitFor();
   await page.reload();
   await page.getByRole("heading", { name: "Welcome back, alex" }).waitFor();

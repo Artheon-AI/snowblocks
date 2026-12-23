@@ -466,7 +466,13 @@ export async function visit(
   await page.getByLabel("Username").fill(username);
   await page.getByLabel("Password", { exact: true }).fill(workspacePassword);
   await signInButton.tap();
-  await page.getByRole("heading", { name: workspace, exact: true }).waitFor();
+  // On a phone only Home names the workspace. Any other page has its own title there.
+  const elsewhere = phone && new URL(address).searchParams.has("page");
+  await (
+    elsewhere
+      ? page.locator("#sheet h1")
+      : page.getByRole("heading", { name: workspace, exact: true })
+  ).waitFor();
   const button = (name: string | RegExp) =>
     page.getByRole("button", { name, exact: typeof name === "string" });
   const menu = async () => {
@@ -726,10 +732,6 @@ export async function browserBlocks(database: Postgres, browser: Browser) {
   assert((await read(devNorth)).blocks[1]!.destination.startsWith("https://127.0.0.1:"));
   await fits(dev.page);
   await capture(dev.page, "block-320");
-  await dev.menu();
-  await dev.button("Open tabs").tap();
-  await capture(dev.page, "blocks-tabs-320");
-  await dev.page.keyboard.press("Escape");
 
   // Dev's block lands between Alex's change and its reply. The list ends complete, in order.
   await page.route(

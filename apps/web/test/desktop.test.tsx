@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 import { SnowblocksApp } from "@/app";
 import { write } from "@/lib/browser-store";
 import { hold } from "@/lib/invitation";
+import { wide } from "./viewport";
 
 const instance_id = "156c4f4a-53d7-4601-8702-c82cee7818ba";
 const address = "https://office.example.test";
@@ -676,4 +677,31 @@ it("follows the theme that someone chooses, also at the same address", async () 
   expect(theme()).toBe("dark");
   write("localStorage", layoutOf(north.membership_id), JSON.stringify({ theme: "light" }));
   await waitFor(() => expect(theme()).toBe("light"));
+});
+
+it("keeps Back and Forward in a narrow window", async () => {
+  listed = true;
+  readiness = { status: "signed_in", instance_id, ...alex };
+  const user = userEvent.setup();
+  render(<SnowblocksApp />);
+  await button("Home");
+  const bar = within(screen.getByRole("tabpanel"));
+  expect(bar.queryByRole("button", { name: "Back" })).toBeNull();
+  wide(480);
+  try {
+    const step = (name: string) => bar.getByRole<HTMLButtonElement>("button", { name });
+    expect(step("Back").disabled).toBe(true);
+    await user.click(await button("Open navigation"));
+    const menu = within(await screen.findByRole("dialog", { name: "Navigation" }));
+    await user.click(menu.getByRole("button", { name: "Help" }));
+    await user.click(menu.getByRole("button", { name: "Keyboard shortcuts" }));
+    await screen.findByRole("heading", { name: "Keyboard shortcuts" });
+    await user.click(step("Back"));
+    await button(/Switch workspace/);
+    await user.click(step("Forward"));
+    await screen.findByRole("heading", { name: "Keyboard shortcuts" });
+    expect(step("Forward").disabled).toBe(true);
+  } finally {
+    wide(1024);
+  }
 });

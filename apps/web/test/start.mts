@@ -233,7 +233,6 @@ export async function browserFounder(database: Postgres, browser: Browser) {
   await again.page.goto(origin + "/create");
   await again.page.getByLabel("Workspace name").fill("South");
   await again.button("Create workspace").tap();
-  await again.titled("South");
   await again.titled("Get started");
   await again.look("start-430");
   assert.equal(count("workspaces"), 2);

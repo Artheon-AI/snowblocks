@@ -211,7 +211,6 @@ async function claimOnPhone(page: Page, host: Hosted, workspace: string) {
   await page.getByLabel("Workspace name").fill(workspace);
   await checkPhone(page);
   await page.getByRole("button", { name: "Create workspace" }).tap();
-  await heading(page, workspace).waitFor();
   await heading(page, "Get started").waitFor();
   await checkPhone(page);
   await capture(page, "start-" + workspace);

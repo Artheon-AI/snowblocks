@@ -1404,12 +1404,12 @@ async function browserWorkspaces(database: Postgres, browser: Browser, width: nu
   const submit = page.getByRole("button", { name: "Create workspace" });
   await submit.tap();
   const current = (name: string) => page.getByRole("heading", { name, exact: true });
-  await current("North").waitFor();
   // Whoever created it can get started, or go on Home.
   await current("Get started").waitFor();
   const north = page.url().replace("?page=start", "");
   await page.goto(north);
   await page.getByRole("heading", { name: "Welcome back, alex" }).waitFor();
+  await current("North").waitFor();
   await phoneStation(page, width);
   assert(north.startsWith(origin + "/instances/" + instance_id + "/workspaces/"));
   // With storage blocked, nothing outlives the reload.
@@ -1466,7 +1466,7 @@ async function browserWorkspaces(database: Postgres, browser: Browser, width: nu
   await checkPhone(page);
   await field.fill("South");
   await submit.tap();
-  await current("South").waitFor();
+  await current("Get started").waitFor();
   const south = page.url().replace("?page=start", "");
   assert.equal(south, origin + "/instances/" + instance_id + "/workspaces/" + committed);
   assert.equal(page.url(), south + "?page=start");
@@ -1510,6 +1510,7 @@ async function browserWorkspaces(database: Postgres, browser: Browser, width: nu
     await desktop.close();
     assert.equal(page.url(), south + "?page=start");
   }
+  await page.goto(south);
   await switcher.tap();
   await page.getByRole("menuitem", { name: /North/ }).waitFor();
   assert.equal(await page.getByRole("menuitem").count(), 4);
@@ -1539,9 +1540,9 @@ async function browserWorkspaces(database: Postgres, browser: Browser, width: nu
   await submit.tap();
   await page.getByRole("button", { name: "Start over" }).tap();
   await submit.tap();
-  await current("South").waitFor();
-  assert.notEqual(page.url(), south);
-  assert(!page.url().endsWith(unconfirmed));
+  await current("Get started").waitFor();
+  assert.notEqual(page.url(), south + "?page=start");
+  assert(!page.url().includes(unconfirmed));
   await page.goto(north.replace(instance_id, crypto.randomUUID()));
   await page.getByText("Workspace unavailable").waitFor();
   assert(!(await page.innerText("main")).includes("North"));

@@ -5,7 +5,7 @@ import { blockIn, type Place } from "@/lib/place";
 import type { Shown } from "@/sync/edits";
 import { places } from "./places";
 
-/** How a place is named in a tab and in the phone's list of tabs. */
+/** How a place is named in a tab, in the list of tabs and at the top of a phone. */
 export function placeLook(
   place: Place,
   blocks: Shown[] | undefined,

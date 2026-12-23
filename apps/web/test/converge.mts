@@ -686,6 +686,15 @@ export async function converging(database: Postgres, browser: Browser) {
             const again = button("Retry");
             for (let i = 0; i < 40 && !(await switcher.isVisible()); i++) {
               if (await again.isVisible()) await again.press("Enter").catch(gaveUp);
+              else if (who === "phone") {
+                // There the name of the workspace is only on Home.
+                await drawer();
+                await page
+                  .getByRole("dialog")
+                  .getByRole("button", { name: "Home" })
+                  .press("Enter")
+                  .catch(gaveUp);
+              }
               await delay(200);
             }
             await switcher.press("Enter");

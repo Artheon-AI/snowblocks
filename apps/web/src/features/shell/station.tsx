@@ -1,7 +1,6 @@
 import { Dialog } from "@base-ui/react/dialog";
 import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
 import { useLocation } from "@tanstack/react-router";
-import { Menu, Search } from "lucide-react";
 import {
   useEffect,
   useLayoutEffect,
@@ -12,24 +11,22 @@ import {
 } from "react";
 
 import { Centred } from "@/components/centred";
-import { AlertDialog } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { AddBlock } from "@/features/blocks/add-block";
 import { BlockPage } from "@/features/blocks/block-page";
 import { EditBlock } from "@/features/blocks/edit-block";
-import { RemoveBlock } from "@/features/blocks/remove-block";
 import { UnsavedEdits } from "@/features/blocks/unsaved-edits";
 import { useBlocks } from "@/features/blocks/use-blocks";
 import { arrangeWith, whereabouts, type Arrange } from "@/features/rail/arrange";
 import { FolderSettings } from "@/features/rail/folder-settings";
 import { Rail } from "@/features/rail/rail";
-import { ResetRail } from "@/features/rail/reset-rail";
 import { useNavigation } from "@/features/tabs/use-navigation";
 import { Invite } from "@/features/team/invite";
 import type { TeamProps } from "@/features/team/types";
-import WorkspaceSwitcher, { type Switcher } from "@/features/workspace/workspace-switcher";
+import type { Switcher } from "@/features/workspace/workspace-switcher";
 import { saveId } from "@/lib/browser-id";
-import { continueHere, focusClicked, useHeldFocus } from "@/lib/focus";
+import { focusClicked, useHeldFocus } from "@/lib/focus";
+import { useNarrow } from "@/lib/narrow";
 import { blockIn, blockPlace } from "@/lib/place";
 import { managesTeam } from "@/lib/roles";
 import { useTheme } from "@/lib/theme";
@@ -46,13 +43,16 @@ import { HomePage } from "./home-page";
 import { LogOutNotice, useLogOut } from "./log-out";
 import { OwnerNotice } from "./owner-notice";
 import { PageList, ResizeHandle, ShowStart } from "./page-list";
+import { PhoneMenu } from "./phone-menu";
 import { PhoneTabs } from "./phone-tabs";
 import { help, sectionOf } from "./places";
+import { isQuestion, Questions } from "./questions";
 import { SearchWindow } from "./search-window";
 import { SettingsWindow, type Scope } from "./settings-window";
 import { StaleNotice } from "./stale-notice";
-import { EndSetup, FirstOffer, StartPage, StartTile, useOffer } from "./start";
+import { FirstOffer, StartPage, StartTile, useOffer } from "./start";
 import { TitleBar } from "./title-bar";
+import { TopBar } from "./top-bar";
 import { useShortcuts } from "./use-shortcuts";
 
 type Props = Switcher & {
@@ -117,7 +117,8 @@ export default function Station({
   const [windowName, setWindow] = useState<
     | "search"
     | "settings"
-    | "drawer"
+    | "menu"
+    | "tabs"
     | "add"
     | "invite"
     | "edit"
@@ -126,13 +127,18 @@ export default function Station({
     | "reset"
     | "skip"
     | "finish"
-  >("drawer");
+  >("menu");
   const [visible, setVisible] = useState(false);
   function open(name: typeof windowName) {
     setWindow(name);
     setVisible(true);
   }
-  const [panel, setPanel] = useState<"help" | "tabs" | null>(null);
+  /** Whether the menu of a phone also has the pages of the section. */
+  const [listed, setListed] = useState(false);
+  const narrow = useNarrow();
+  // A wider window shows both itself.
+  if (visible && !narrow && (windowName === "menu" || windowName === "tabs")) setVisible(false);
+  if (visible && windowName === "tabs" && nav.tabs.length === 1) setVisible(false);
   const [scope, setScope] = useState<Scope>("You");
   const menu = useRef<HTMLButtonElement>(null);
   const pick: typeof nav.go = (place, separate) => {
@@ -156,8 +162,8 @@ export default function Station({
   /** Note what to return to. A window opened from another one replaces it. */
   function openedBy(control: Element | null) {
     if (!visible) opener.current = control;
-    // On a phone the button is in the drawer, which goes away.
-    else if (windowName === "drawer") opener.current = menu.current;
+    // On a phone the button is in the menu, which goes away.
+    else if (windowName === "menu") opener.current = menu.current;
   }
   function settings(next: Scope = "You", control = document.activeElement) {
     openedBy(control);
@@ -199,15 +205,12 @@ export default function Station({
           open("reset");
         },
   };
-  const removing = visible && windowName === "remove";
-  const resetting = visible && windowName === "reset";
-  const ending = visible && (windowName === "skip" || windowName === "finish") && windowName;
-  const asking = removing || resetting || !!ending;
+  const asking = visible && isQuestion(windowName) && windowName;
   // Nobody removes a name or an address that may not exist.
   const live = list.saved?.find((b) => b.block_id === target?.block_id);
   // Once the block is gone, by whoever, nothing is left to ask. This is for good.
-  if (removing && !sending && list.blocks && !live) setVisible(false);
-  const form = asking || (visible && ["add", "invite", "edit", "folder"].includes(windowName));
+  if (asking === "remove" && !sending && list.blocks && !live) setVisible(false);
+  const form = !!asking || (visible && ["add", "invite", "edit", "folder"].includes(windowName));
   useOpenForm(form || (visible && windowName === "settings"));
   // By the time a removal is confirmed they may be on another page.
   const leave = useRef<(id: string) => void>(undefined);
@@ -266,7 +269,6 @@ export default function Station({
     list,
     arrange,
     add,
-    close,
     start: offered && <StartTile {...{ nav, pick }} />,
     account: (
       <AccountMenu
@@ -289,10 +291,8 @@ export default function Station({
     settings: () => settings(),
     step: nav.step,
     home: () => pick("home"),
-    widened: () => {
-      if (windowName === "drawer") close();
-    },
   });
+  const missing = nav.unavailable || (starting && !manages);
   const stale = unchecked || (list.failed && !!list.blocks);
   return (
     // Windows lie over everything in here, whatever layer it has.
@@ -327,39 +327,19 @@ export default function Station({
             </div>
           )}
           <div className="flex min-w-0 flex-1 flex-col">
-            <header className="flex h-12 shrink-0 items-center gap-2 border-b border-hair px-2 ">
-              <button
-                ref={menu}
-                className="grid size-11 shrink-0 place-items-center rounded-lg sm:hidden"
-                type="button"
-                aria-label="Open navigation"
-                onClick={() => {
-                  setPanel(section ? "help" : null);
-                  open("drawer");
-                }}
-              >
-                <Menu className="size-4" />
-              </button>
-              <h1
-                ref={continueHere}
-                tabIndex={-1}
-                aria-label={section ? undefined : current.name}
-                className={cn(
-                  "min-w-0 outline-none",
-                  section && "truncate px-2 text-base font-semibold",
-                )}
-              >
-                {section ? section.title : <WorkspaceSwitcher {...switcher} />}
-              </h1>
-              <button
-                type="button"
-                aria-label="Search"
-                className="ml-auto grid size-11 shrink-0 place-items-center rounded-lg sm:hidden"
-                onClick={search}
-              >
-                <Search className="size-4" />
-              </button>
-            </header>
+            <TopBar
+              {...{ nav, switcher, menu, search }}
+              blocks={list.blocks}
+              missing={missing}
+              openMenu={() => {
+                setListed(!!section);
+                open("menu");
+              }}
+              openTabs={() => {
+                openedBy(document.activeElement);
+                open("tabs");
+              }}
+            />
             <LogOutNotice {...{ logOut, inMenu }} />
             {stale && (
               <StaleNotice
@@ -370,7 +350,7 @@ export default function Station({
               />
             )}
             <OwnerNotice {...{ nav, workspace: current }} leave={() => sheet.current?.focus()} />
-            {nav.unavailable || (starting && !manages) ? (
+            {missing ? (
               <Centred role="alert">
                 <h2 className="type-title text-lg">Page unavailable</h2>
                 <Button variant="outline" className="max-sm:h-11" onClick={() => pick("home")}>
@@ -425,26 +405,20 @@ export default function Station({
           <Dialog.Backdrop
             className={cn(
               "fixed inset-0 bg-(--scrim)",
-              windowName === "drawer" && "backdrop-blur-xs",
+              windowName === "menu" && "backdrop-blur-xs",
             )}
           />
-          {windowName === "drawer" ? (
-            <Dialog.Popup
-              finalFocus={menu}
-              className="fixed inset-y-0 left-0 flex max-w-[calc(100vw-2rem)] bg-frame pt-2 shadow-(--sh-pop)"
-            >
-              <Dialog.Title className="sr-only">Navigation</Dialog.Title>
-              <Rail {...rail} panel={setPanel} />
-              {panel && (
-                <div className="flex w-60 min-w-0">
-                  {panel === "help" ? (
-                    pageList
-                  ) : (
-                    <PhoneTabs nav={nav} blocks={list.blocks} close={close} />
-                  )}
-                </div>
-              )}
-            </Dialog.Popup>
+          {windowName === "menu" ? (
+            <PhoneMenu
+              rail={rail}
+              here={section?.section}
+              shown={listed}
+              show={setListed}
+              pages={pageList}
+              finalFocus={() => menu.current ?? sheet.current}
+            />
+          ) : windowName === "tabs" ? (
+            <PhoneTabs {...{ nav, close, finalFocus }} blocks={list.blocks} />
           ) : windowName === "add" ? (
             <AddBlock
               {...{ list, close, finalFocus }}
@@ -488,42 +462,22 @@ export default function Station({
           )}
         </Dialog.Portal>
       </Dialog.Root>
-      <AlertDialog
-        open={asking}
-        onOpenChange={(value) => {
-          if (!value && !sending) close();
+      <Questions
+        {...{ asking, list, close, finalFocus }}
+        workspace={current}
+        target={live ?? target}
+        pending={sending}
+        setPending={setSending}
+        end={() => {
+          nav.note({ start: "over" });
+          pick("home");
         }}
-      >
-        {ending && (
-          <EndSetup
-            how={ending}
-            finalFocus={finalFocus}
-            end={() => {
-              nav.note({ start: "over" });
-              pick("home");
-            }}
-          />
-        )}
-        {resetting && (
-          <ResetRail
-            finalFocus={finalFocus}
-            reset={() => {
-              arrange.act({ reset: true });
-              close();
-            }}
-          />
-        )}
-        {removing && target && (
-          <RemoveBlock
-            {...{ list, finalFocus }}
-            block={live ?? target}
-            workspace={current}
-            removed={(id) => leave.current?.(id)}
-            pending={sending}
-            setPending={setSending}
-          />
-        )}
-      </AlertDialog>
+        reset={() => {
+          arrange.act({ reset: true });
+          close();
+        }}
+        removed={(id) => leave.current?.(id)}
+      />
     </main>
   );
 }

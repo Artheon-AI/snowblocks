@@ -13,6 +13,7 @@ import { currentTile, tile } from "@/features/rail/rail-blocks";
 import type { Navigation } from "@/features/tabs/use-navigation";
 import { useInvitations, useTeam } from "@/features/team/queries";
 import type { TeamProps } from "@/features/team/types";
+import { useNarrow } from "@/lib/narrow";
 import { cn } from "@/lib/utils";
 
 type Step = {
@@ -174,13 +175,15 @@ export function StartPage({
   end: (how: "skip" | "finish") => void;
 }) {
   const { name } = people.workspace;
+  const narrow = useNarrow();
   const progress = useProgress(people, list, true);
   const { done, checking, refresh } = progress;
   return (
     <article className="page-scroll min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto flex w-full max-w-xl flex-col gap-6 px-5 py-8 sm:px-8 sm:py-14">
         <div className="flex flex-col gap-1">
-          <h2 className="type-title text-xl">Get started</h2>
+          {/* At the top of a phone it is the title already. */}
+          {!narrow && <h2 className="type-title text-xl">Get started</h2>}
           <p role="status" className="text-base text-pretty wrap-anywhere text-text-2">
             {done
               ? `That’s it. ${name} is ready to use.`

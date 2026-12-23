@@ -66,6 +66,7 @@ function ProgressBadge({ progress, id }: { progress: Shown["progress"]; id: stri
 export function RailBlocks({
   nav,
   pick,
+  oneTab,
   list,
   arrange,
   add,
@@ -73,6 +74,8 @@ export function RailBlocks({
 }: {
   nav: Navigation;
   pick: Navigation["go"];
+  /** Nothing in it opens a new tab. */
+  oneTab: boolean;
   list: WorkspaceBlocks;
   arrange: Arrange;
   add: (() => void) | undefined;
@@ -262,10 +265,12 @@ export function RailBlocks({
             <ArrowRight />
             Open
           </MenuItem>
-          <MenuItem onClick={() => pick(blockPlace(id), true)}>
-            <Plus />
-            Open in a new tab
-          </MenuItem>
+          {!oneTab && (
+            <MenuItem onClick={() => pick(blockPlace(id), true)}>
+              <Plus />
+              Open in a new tab
+            </MenuItem>
+          )}
         </ContextMenu.Group>
         <MenuRule />
         <MoveSubmenu id={id} arrange={here} />

@@ -7,11 +7,9 @@ type Shortcuts = {
   settings: () => void;
   step: (way: "back" | "forward") => void;
   home: () => void;
-  /** The page is wide enough again for what a phone keeps in a drawer. */
-  widened: () => void;
 };
 /** The keys that work anywhere in a workspace, see the page about them in Help. */
-export function useShortcuts({ off, search, settings, step, home, widened }: Shortcuts) {
+export function useShortcuts({ off, search, settings, step, home }: Shortcuts) {
   useEffect(() => {
     let prefix = 0;
     function keydown(event: KeyboardEvent) {
@@ -33,15 +31,7 @@ export function useShortcuts({ off, search, settings, step, home, widened }: Sho
       } else if (key === "h" && Date.now() - prefix < 1000) home();
       prefix = key === "g" ? Date.now() : 0;
     }
-    const desktop = matchMedia("(min-width:40rem)");
-    function resize() {
-      if (desktop.matches) widened();
-    }
-    desktop.addEventListener("change", resize);
     window.addEventListener("keydown", keydown);
-    return () => {
-      desktop.removeEventListener("change", resize);
-      window.removeEventListener("keydown", keydown);
-    };
+    return () => window.removeEventListener("keydown", keydown);
   });
 }

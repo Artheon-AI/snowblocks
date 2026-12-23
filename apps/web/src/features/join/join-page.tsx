@@ -1,11 +1,13 @@
+import { Link } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 
 import { Page } from "@/components/landing";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { BrowserSignIn } from "@/features/account/browser-sign-in";
 import { SignedInAs } from "@/features/account/signed-in-as";
 import { describeConnection, hostOf, useDesktop, useInstanceHost } from "@/lib/desktop";
 import { useHeldInvitation, type Invitation } from "@/lib/invitation";
+import { cn } from "@/lib/utils";
 import { useWhileShown } from "@/lib/while-shown";
 import { Join, type Busy, type JoinProps } from "./join";
 import { OtherLink } from "./other-link";
@@ -41,6 +43,12 @@ export function JoinPage(props: JoinProps) {
         footer={who}
       >
         <PasteLink />
+        {/* Someone signed in finds it in the workspace menu, if they may. */}
+        {!person && (
+          <Link to="/create" className={cn(buttonVariants({ variant: "ghost" }), "max-sm:h-11")}>
+            Create a workspace
+          </Link>
+        )}
       </Page>
     );
   if (invitation.instance !== props.instanceId)

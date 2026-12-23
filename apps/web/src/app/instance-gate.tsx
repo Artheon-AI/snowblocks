@@ -364,7 +364,7 @@ export function InstanceGate({
           state?.status === "session_ended" ||
           state?.status === "setup_required") && (
           <Link to="/join" className={cn(buttonVariants({ variant: "ghost" }), "max-sm:h-11")}>
-            Join a workspace
+            {state.status === "setup_required" ? "Join a workspace" : "Join or create a workspace"}
           </Link>
         )}
     </StatusPanel>

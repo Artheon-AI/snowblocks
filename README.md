@@ -74,7 +74,7 @@ This first account is the administrator, and the next page asks for the name of 
 
 ### Take the first steps
 
-Someone who is not signed in can sign in at the instance address, or choose **Join a workspace**. Only the instance administrator can create another workspace, with **New workspace** in the workspace menu. `/join` and `/create` lead to both directly, and stay in place through sign-in.
+Someone who is not signed in can sign in at the instance address, or choose **Join or create a workspace**. Only the instance administrator can create another workspace, there or with **New workspace** in the workspace menu. `/join` and `/create` lead to both directly, and stay in place through sign-in.
 
 Whoever creates a workspace lands on **Get started**, with two steps: add an app and invite a teammate. Each says what it gives your team, and opens the ordinary form. What is done follows from the workspace itself: a saved block, and another member or an invitation that still works. So nothing is asked for twice after an interruption, and what someone undoes is open again.
 

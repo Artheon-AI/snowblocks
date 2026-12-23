@@ -247,8 +247,10 @@ it("drops an invitation when someone goes to another address by themselves", asy
   await user.click(await button(/^Sign in/));
   await user.type(await screen.findByLabelText("Instance address"), south + "{Enter}");
   expect(await screen.findByText("https://south.example.test")).toBeTruthy();
-  await user.click(await screen.findByRole("link", { name: "Join a workspace" }));
+  await user.click(await screen.findByRole("link", { name: "Join or create a workspace" }));
   expect(await screen.findByLabelText("Invitation link")).toBeTruthy();
+  await user.click(screen.getByRole("link", { name: "Create a workspace" }));
+  expect(await screen.findByText("Sign in to create a workspace")).toBeTruthy();
   expect(told()).toEqual([]);
 });
 

@@ -383,15 +383,17 @@ export function WorkspaceGate({
       />
     );
   return landing(
-    <section className="flex flex-col gap-2">
-      <h2 ref={continueHere} tabIndex={-1} className="type-title text-xl outline-none">
-        No workspaces yet
-      </h2>
-      {!can_create && (
-        <p className="text-pretty text-text-2">
-          Ask someone on your team for an invitation link, then join with it here.
-        </p>
-      )}
+    <section className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1">
+        <h2 ref={continueHere} tabIndex={-1} className="type-title text-xl outline-none">
+          No workspaces yet
+        </h2>
+        {!can_create && (
+          <p className="text-pretty text-text-2">
+            Ask someone on your team for an invitation link, then join with it here.
+          </p>
+        )}
+      </div>
       {starts}
     </section>,
   );

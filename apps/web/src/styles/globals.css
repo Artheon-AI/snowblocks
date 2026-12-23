@@ -488,6 +488,12 @@ html {
 html[data-desktop="macos"]:not([data-fullscreen]) .title-bar {
   padding-left: 5rem;
 }
+/* In a narrow window these reach up to there. */
+@media (width < 40rem) {
+  html[data-desktop="macos"]:not([data-fullscreen]) .window-top {
+    padding-top: 2.5rem;
+  }
+}
 .station-tab:has([aria-selected="true"]) {
   background: var(--panel);
   border-color: var(--line);

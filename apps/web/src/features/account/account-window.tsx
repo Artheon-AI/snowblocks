@@ -11,7 +11,7 @@ export function AccountWindow({ children }: { children: ReactNode }) {
       <Dialog.Trigger className={choice}>Account</Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Backdrop className="fixed inset-0 bg-(--scrim)" />
-        <Dialog.Popup className="fixed top-1/2 left-1/2 flex max-h-dvh w-full max-w-xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden bg-popover shadow-(--sh-pop) outline-none max-sm:h-dvh sm:max-h-[88dvh] sm:rounded-2xl sm:border sm:border-hair">
+        <Dialog.Popup className="window-top fixed top-1/2 left-1/2 flex max-h-dvh w-full max-w-xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden bg-popover shadow-(--sh-pop) outline-none max-sm:h-dvh sm:max-h-[88dvh] sm:rounded-2xl sm:border sm:border-hair">
           <header className="flex h-12 shrink-0 items-center justify-between border-b border-hair px-4">
             <Dialog.Title className="font-semibold">Account</Dialog.Title>
             <Dialog.Close

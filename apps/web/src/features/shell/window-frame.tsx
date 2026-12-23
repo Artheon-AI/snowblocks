@@ -2,7 +2,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import { X } from "lucide-react";
 
 export const frame =
-  "fixed left-1/2 flex max-h-dvh w-full -translate-x-1/2 flex-col overflow-hidden bg-popover shadow-(--sh-pop) outline-none sm:rounded-2xl sm:border sm:border-hair";
+  "window-top fixed left-1/2 flex max-h-dvh w-full -translate-x-1/2 flex-col overflow-hidden bg-popover shadow-(--sh-pop) outline-none sm:rounded-2xl sm:border sm:border-hair";
 export function Close({ label }: { label: string }) {
   return (
     <Dialog.Close

@@ -28,7 +28,7 @@ export function PhoneMenu({
   return (
     <Dialog.Popup
       finalFocus={finalFocus}
-      className="fixed inset-y-0 left-0 flex max-w-[calc(100vw-2rem)] bg-frame shadow-(--sh-pop)"
+      className="window-top fixed inset-y-0 left-0 flex max-w-[calc(100vw-2rem)] bg-frame shadow-(--sh-pop)"
     >
       <Dialog.Title className="sr-only">Navigation</Dialog.Title>
       <div className="flex pt-2">

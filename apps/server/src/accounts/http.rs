@@ -87,7 +87,7 @@ pub(crate) fn issued(instance: &Instance, token: &str) -> Response {
     // Keep an expired proof for one extra day to explain why access ended.
     let cookie = format!(
         "{}={token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=2678400",
-        session_name(instance)
+        session_name(&instance.id)
     );
     (StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie)]).into_response()
 }
@@ -140,7 +140,7 @@ async fn get_readiness(State(database): State<Database>, headers: HeaderMap) -> 
     let result = match database.acquire().await {
         Some(instance) => tokio::time::timeout(
             std::time::Duration::from_secs(2),
-            setup::readiness(&instance, session_token(&instance, &headers)),
+            setup::readiness(&instance, session_token(&instance.id, &headers)),
         )
         .await
         .ok()
@@ -213,7 +213,7 @@ async fn sign_in(
 ) -> impl IntoResponse {
     let result = async {
         let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let current = session_token(&instance, &headers);
+        let current = session_token(&instance.id, &headers);
         let device = device(&headers);
         let (instance, token) =
             sessions::sign_in(&database, instance, input, current, &device).await?;
@@ -243,7 +243,7 @@ async fn list_sessions(
 ) -> impl IntoResponse {
     let result = async {
         let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        let token = session_token(&instance.id, &headers).ok_or(Failure::Unauthorized)?;
         sessions::list(&instance, input, token).await.map(Json)
     }
     .await;
@@ -270,12 +270,12 @@ async fn revoke_session(
 ) -> impl IntoResponse {
     let result = async {
         let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        let token = session_token(&instance.id, &headers).ok_or(Failure::Unauthorized)?;
         let mut response = StatusCode::NO_CONTENT.into_response();
         if sessions::revoke(&instance, input, token).await? {
             let cookie = format!(
                 "{}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0",
-                session_name(&instance)
+                session_name(&instance.id)
             );
             response.headers_mut().insert(
                 header::SET_COOKIE,
@@ -336,7 +336,7 @@ async fn approve_client(
 ) -> impl IntoResponse {
     let result = async {
         let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        let token = session_token(&instance.id, &headers).ok_or(Failure::Unauthorized)?;
         clients::approve(&instance, input, token).await.map(Json)
     }
     .await;
@@ -395,7 +395,7 @@ async fn get_account(
 ) -> impl IntoResponse {
     let result = async {
         let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        let token = session_token(&instance.id, &headers).ok_or(Failure::Unauthorized)?;
         let input: AccountContext = input;
         passwords::details(&instance, &input, token).await.map(Json)
     }
@@ -426,7 +426,7 @@ async fn change_password(
 ) -> impl IntoResponse {
     let result = async {
         let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        let token = session_token(&instance.id, &headers).ok_or(Failure::Unauthorized)?;
         passwords::change(&database, instance, input, token).await?;
         Ok::<_, Failure>(StatusCode::NO_CONTENT)
     }
@@ -457,7 +457,7 @@ async fn change_email(
 ) -> impl IntoResponse {
     let result = async {
         let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        let token = session_token(&instance.id, &headers).ok_or(Failure::Unauthorized)?;
         passwords::change_email(&database, instance, input, token).await?;
         Ok::<_, Failure>(StatusCode::NO_CONTENT)
     }
@@ -487,7 +487,7 @@ async fn list_accounts(
 ) -> impl IntoResponse {
     let result = async {
         let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        let token = session_token(&instance.id, &headers).ok_or(Failure::Unauthorized)?;
         let input: AccountContext = input;
         let address = format!("{}/reset", site.shared);
         passwords::list(&instance, &input, token, address)
@@ -522,7 +522,7 @@ async fn make_reset_link(
 ) -> impl IntoResponse {
     let result = async {
         let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        let token = session_token(&instance.id, &headers).ok_or(Failure::Unauthorized)?;
         passwords::make_link(&database, instance, input, token)
             .await
             .map(Json)
@@ -552,7 +552,7 @@ async fn cancel_reset_link(
 ) -> impl IntoResponse {
     let result = async {
         let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        let token = session_token(&instance.id, &headers).ok_or(Failure::Unauthorized)?;
         passwords::cancel_link(&instance, input, token).await?;
         Ok::<_, Failure>(StatusCode::NO_CONTENT)
     }

@@ -209,7 +209,7 @@ pub(crate) async fn changes(
         changes: told
             .into_iter()
             .map(|row| {
-                Ok(BlockChange {
+                Ok::<_, Failure>(BlockChange {
                     position: row.get(1),
                     mark: row.get("mark"),
                     operation_id: row.get(2),

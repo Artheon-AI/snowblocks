@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH changed AS (UPDATE accounts SET password_hash = 'other' WHERE id = $1)\n                DELETE FROM sessions WHERE account_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "aa6ac2b2228fb39e16970771efdcf43cf284411eb9c6ea8701316429e714245f"
+}

@@ -49,7 +49,7 @@ async fn list_blocks(
 ) -> impl IntoResponse {
     let result = async {
         let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        let token = session_token(&instance.id, &headers).ok_or(Failure::Unauthorized)?;
         let mut input: ReadBlocks = input;
         input.workspace = input.workspace.at(&workspace_id)?;
         changes::list(&instance, input, token).await.map(Json)
@@ -89,8 +89,8 @@ async fn follow_blocks(
             // reader may still have the answer is checked every time.
             let turn = database.live.turn().await;
             let (instance, mut input) =
-                request::<FollowBlocks>(database.acquire().await, &headers, &body)?;
-            let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+                request::<_, FollowBlocks>(database.acquire().await, &headers, &body)?;
+            let token = session_token(&instance.id, &headers).ok_or(Failure::Unauthorized)?;
             input.workspace = input.workspace.at(&workspace_id)?;
             let news = changes::changes(&instance, &input, token).await?;
             drop((instance, turn));
@@ -135,7 +135,7 @@ async fn add_block(
 ) -> impl IntoResponse {
     let result = async {
         let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        let token = session_token(&instance.id, &headers).ok_or(Failure::Unauthorized)?;
         external::add(&instance, input, token, &workspace_id)
             .await
             .map(Json)
@@ -170,7 +170,7 @@ async fn edit_block(
 ) -> impl IntoResponse {
     let result = async {
         let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        let token = session_token(&instance.id, &headers).ok_or(Failure::Unauthorized)?;
         external::edit(&instance, input, token, &workspace_id)
             .await
             .map(Json)
@@ -204,7 +204,7 @@ async fn remove_block(
 ) -> impl IntoResponse {
     let result = async {
         let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        let token = session_token(&instance.id, &headers).ok_or(Failure::Unauthorized)?;
         external::remove(&instance, input, token, &workspace_id)
             .await
             .map(Json)
@@ -238,7 +238,7 @@ async fn arrange_blocks(
 ) -> impl IntoResponse {
     let result = async {
         let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        let token = session_token(&instance.id, &headers).ok_or(Failure::Unauthorized)?;
         layouts::arrange(&instance, input, token, &workspace_id)
             .await
             .map(Json)

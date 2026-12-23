@@ -1,6 +1,7 @@
 //! Secrets, their digests, and the checks of values that several features take.
 use anyhow::Result;
 use sha2::{Digest, Sha256};
+use uuid::Uuid;
 
 pub(crate) fn secret() -> Result<String> {
     let mut bytes = [0; 16];
@@ -18,6 +19,13 @@ pub(crate) fn is_secret(value: &str) -> bool {
         && value
             .bytes()
             .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// An ID from a request, to look for. One that cannot be read belongs to nothing, like one
+/// that does not exist, so look for `NULL` and say the same. Never refuse it earlier, because
+/// an ended session comes first.
+pub(crate) fn id(value: &str) -> Option<Uuid> {
+    Uuid::try_parse(value).ok()
 }
 
 /// The name of a workspace or a block.

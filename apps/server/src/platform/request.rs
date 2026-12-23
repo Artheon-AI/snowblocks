@@ -1,14 +1,14 @@
 //! What every handler reads from a request.
 use http::{HeaderMap, header};
 
-use super::db::Instance;
 use super::failure::Failure;
 
-pub(crate) fn session_name(instance: &Instance) -> String {
-    format!("__Host-snowblocks-{}", instance.id)
+/// `instance` is the ID of the installation, here and below.
+pub(crate) fn session_name(instance: &str) -> String {
+    format!("__Host-snowblocks-{instance}")
 }
 
-pub(crate) fn session_token<'a>(instance: &Instance, headers: &'a HeaderMap) -> Option<&'a str> {
+pub(crate) fn session_token<'a>(instance: &str, headers: &'a HeaderMap) -> Option<&'a str> {
     // Browsers send cookies and native clients send a bearer token. Never fall
     // back from a rejected native credential to a cookie.
     if let Some(value) = headers.get(header::AUTHORIZATION) {
@@ -37,11 +37,13 @@ pub(crate) fn json_request(headers: &HeaderMap) -> bool {
         .is_some_and(|v| v.split(';').next() == Some("application/json"))
 }
 
-pub(crate) fn request<T: serde::de::DeserializeOwned>(
-    instance: Option<Instance>,
+/// Read the body. `instance` is what the handler goes on with: `Database::id`, or a connection
+/// of the old driver.
+pub(crate) fn request<I, T: serde::de::DeserializeOwned>(
+    instance: Option<I>,
     headers: &HeaderMap,
     body: &[u8],
-) -> Result<(Instance, T), Failure> {
+) -> Result<(I, T), Failure> {
     if !json_request(headers) {
         return Err(Failure::InvalidRequest);
     }

@@ -1,19 +1,35 @@
+//! The connections to PostgreSQL. Two drivers share them until every query is checked by
+//! SQLx: `Database::pool` is the new one, `Database::acquire` hands out the old one. No
+//! request may hold one of each.
+use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
+use sqlx::postgres::{PgConnectOptions, PgPoolOptions, PgSslMode};
+use sqlx::{ConnectOptions, PgPool};
 use tokio::sync::{Mutex, OwnedMappedMutexGuard, OwnedMutexGuard, OwnedSemaphorePermit, Semaphore};
 use tokio::time::timeout;
 use tokio_postgres::{Client, Config, NoTls};
 
+use super::failure::Failure;
 use super::live::Live;
-use super::migrate::{Problem, migrate};
+use super::migrate::{Problem, check, migrate};
 
-/// How many operations use the database at once, each with a connection of its own.
-const CONNECTIONS: usize = 8;
+/// How many operations use each driver at once, each with a connection of its own.
+const CONNECTIONS: u8 = 4;
 /// How long an operation waits for one of them. Many people can come at the same moment,
 /// as after a restart, and each is done in milliseconds. Shorter than a client waits.
 const PATIENCE: Duration = Duration::from_secs(2);
+
+/// How many writers of one workspace hold a connection: one that works, and one that is next.
+/// The others wait before they take one, so that a workspace with a frozen write leaves the
+/// rest to everyone else.
+const WRITERS: usize = 2;
+/// How long a writer waits in that line. Longer than PostgreSQL lets a frozen write live.
+const LINE_PATIENCE: Duration = Duration::from_secs(4);
+/// Workspaces share this many lines, which costs nothing but a short wait now and then.
+const LINES: usize = 64;
 
 #[derive(Clone, Default)]
 pub(crate) struct Database {
@@ -24,7 +40,9 @@ pub(crate) struct Database {
 struct Pool {
     socket: PathBuf,
     id: String,
-    slots: [Arc<Mutex<Option<Client>>>; CONNECTIONS],
+    checked: PgPool,
+    lines: [Arc<Semaphore>; LINES],
+    slots: [Arc<Mutex<Option<Client>>>; CONNECTIONS as usize],
     /// One for each slot, handed out in the order in which they were asked for.
     turns: Arc<Semaphore>,
 }
@@ -64,9 +82,11 @@ impl Database {
                 let mut first = Some(client);
                 Pool {
                     socket: socket.clone(),
+                    checked: checked_pool(&socket, &id),
+                    lines: std::array::from_fn(|_| Arc::new(Semaphore::new(WRITERS))),
                     id,
                     slots: std::array::from_fn(|_| Arc::new(Mutex::new(first.take()))),
-                    turns: Arc::new(Semaphore::new(CONNECTIONS)),
+                    turns: Arc::new(Semaphore::new(CONNECTIONS.into())),
                 }
             });
             let ready = pool.is_some();
@@ -83,6 +103,33 @@ impl Database {
 
     pub(crate) fn starting(&self) -> bool {
         self.pool.get().is_none()
+    }
+
+    /// The ID of this installation, once the database is ready.
+    pub(crate) fn id(&self) -> Option<&str> {
+        Some(&self.ready().ok()?.id)
+    }
+
+    /// For a read. A write takes a turn, see `turn.rs`.
+    pub(crate) fn pool(&self) -> Result<&PgPool, Failure> {
+        Ok(&self.ready()?.checked)
+    }
+
+    fn ready(&self) -> Result<&Pool, Failure> {
+        let pool = self.pool.get().ok_or(Failure::Unavailable)?;
+        pool.as_ref().ok_or(Failure::Unavailable)
+    }
+
+    /// Wait to be one of the few writers of a workspace that may hold a connection.
+    pub(super) async fn line(&self, workspace: &str) -> Result<OwnedSemaphorePermit, Failure> {
+        let hash = BuildHasherDefault::<DefaultHasher>::default().hash_one(workspace);
+        let lines = &self.ready()?.lines;
+        let line = usize::try_from(hash % LINES as u64).unwrap_or_default();
+        timeout(LINE_PATIENCE, lines[line].clone().acquire_owned())
+            .await
+            .ok()
+            .and_then(Result::ok)
+            .ok_or(Failure::Unavailable)
     }
 
     // One exclusive connection per operation. A crowd waits for its turn, but not
@@ -136,6 +183,42 @@ async fn checked_connect(
     None
 }
 
+/// Connections that SQLx makes when they are needed, each checked like the first.
+fn checked_pool(socket: &Path, id: &str) -> PgPool {
+    let options = PgConnectOptions::new_without_pgpass()
+        .socket(socket)
+        .port(5432)
+        .username("snowblocks")
+        .database("snowblocks")
+        .application_name("snowblocks-server")
+        // Whatever PGSSLMODE says. The socket is private.
+        .ssl_mode(PgSslMode::Disable)
+        .options([
+            ("statement_timeout", "4s"),
+            // A write that froze between two statements lets the next one through.
+            ("idle_in_transaction_session_timeout", "2s"),
+            // A turn relies on it, and an operator can set another default.
+            ("default_transaction_isolation", "read committed"),
+        ])
+        // Only fixed messages leave this boundary, and never a statement.
+        .disable_statement_logging();
+    let id: Arc<str> = id.into();
+    PgPoolOptions::new()
+        .max_connections(CONNECTIONS.into())
+        .acquire_timeout(PATIENCE)
+        .idle_timeout(None)
+        .max_lifetime(None)
+        .after_connect(move |db, _| {
+            let id = id.clone();
+            Box::pin(async move {
+                check(db, &id)
+                    .await
+                    .map_err(|problem| sqlx::Error::Configuration(problem.into()))
+            })
+        })
+        .connect_lazy_with(options)
+}
+
 fn connection(socket: &Path) -> Config {
     let mut config = Config::new();
     config
@@ -143,7 +226,7 @@ fn connection(socket: &Path) -> Config {
         .user("snowblocks")
         .dbname("snowblocks")
         .application_name("snowblocks-server")
-        .options("-c statement_timeout=15000");
+        .options("-c statement_timeout=15000 -c default_transaction_isolation=read\\ committed");
     config
 }
 

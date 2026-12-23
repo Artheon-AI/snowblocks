@@ -1,4 +1,5 @@
 //! Brings the schema up to date, or refuses a database that does not fit this server.
+use sqlx::PgConnection;
 use tokio_postgres::Transaction;
 
 const MIGRATIONS: &[&str] = &[
@@ -29,6 +30,8 @@ const MIGRATIONS: &[&str] = &[
 ];
 
 // Only fixed operator messages may leave the database boundary.
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
 pub(super) struct Problem(pub(super) &'static str);
 
 /// Raised by `024_either_name.sql`.
@@ -47,6 +50,30 @@ impl From<tokio_postgres::Error> for Problem {
         } else {
             Self("migration or installation check failed")
         }
+    }
+}
+
+impl From<sqlx::Error> for Problem {
+    fn from(_: sqlx::Error) -> Self {
+        Self("installation check failed")
+    }
+}
+
+/// Refuse a connection to another installation than `expected`, or to one whose schema is not
+/// exactly the one this server brought about when it started.
+pub(super) async fn check(db: &mut PgConnection, expected: &str) -> Result<(), Problem> {
+    let found = sqlx::query!(
+        r#"SELECT (SELECT id::text FROM installation) AS id,
+            ARRAY(SELECT script FROM schema_migrations ORDER BY version) AS "scripts!""#
+    )
+    .fetch_one(db)
+    .await?;
+    if found.scripts != MIGRATIONS {
+        Err(Problem("migration history mismatch"))
+    } else if found.id.as_deref() != Some(expected) {
+        Err(Problem("installation identity changed"))
+    } else {
+        Ok(())
     }
 }
 

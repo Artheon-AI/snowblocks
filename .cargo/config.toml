@@ -1,2 +1,7 @@
 [registry]
 global-min-publish-age = "3 days"
+
+[env]
+# Queries are checked against the saved data in apps/server/.sqlx, so a build never needs a
+# database. just prepare-queries overrides this to write that data.
+SQLX_OFFLINE = "true"

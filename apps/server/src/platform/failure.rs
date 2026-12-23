@@ -4,7 +4,7 @@ use http::StatusCode;
 use serde::Serialize;
 use utoipa::ToSchema;
 
-#[derive(Serialize, ToSchema)]
+#[derive(Debug, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(tag = "error", rename_all = "snake_case")]
 pub(crate) enum Failure {
     InvalidRequest,
@@ -49,6 +49,15 @@ pub(crate) enum Failure {
     /// Too many others wait for the same work. It says nothing about whoever asks.
     Busy,
     Unavailable,
+}
+
+/// A database error is never a refusal. It says that nobody knows the outcome, and the client
+/// repeats the same operation. What a constraint refuses on purpose is asked for with
+/// `ON CONFLICT`, and our own code decides what that means.
+impl From<sqlx::Error> for Failure {
+    fn from(_: sqlx::Error) -> Self {
+        Self::Unavailable
+    }
 }
 
 impl IntoResponse for Failure {

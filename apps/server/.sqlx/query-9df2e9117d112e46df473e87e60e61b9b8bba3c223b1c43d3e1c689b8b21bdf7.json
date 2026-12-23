@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO blocks AS b (workspace_id, added_at, version, name, destination, paint)\n        VALUES ($1, $2, $2, $3, 'https://app.example/', 'red') RETURNING block_record(b) AS \"b!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "b!",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "9df2e9117d112e46df473e87e60e61b9b8bba3c223b1c43d3e1c689b8b21bdf7"
+}

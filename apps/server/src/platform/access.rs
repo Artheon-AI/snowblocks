@@ -2,7 +2,7 @@
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use super::db::Instance;
+use super::db::{Database, Instance};
 use super::failure::Failure;
 use super::input::digest;
 
@@ -13,8 +13,9 @@ pub(crate) struct AccountContext {
     pub(crate) account_id: String,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "lowercase")]
+#[sqlx(type_name = "text", rename_all = "lowercase")]
 pub(crate) enum Role {
     Owner,
     Admin,
@@ -23,6 +24,24 @@ pub(crate) enum Role {
 }
 
 impl Role {
+    /// Whether they manage the team and the blocks.
+    pub(crate) const fn manages(self) -> bool {
+        matches!(self, Self::Owner | Self::Admin)
+    }
+
+    /// The roles they may give someone who has the role `target`. Whoever can give a member no
+    /// role cannot remove them either, which protects the Owner from everyone. PostgreSQL has
+    /// the same rule in `assignable_roles`, for reads.
+    pub(crate) const fn assignable(self, target: Self) -> &'static [Self] {
+        match (self, target) {
+            (Self::Owner, Self::Admin | Self::Editor | Self::Viewer) => {
+                &[Self::Admin, Self::Editor, Self::Viewer]
+            }
+            (Self::Admin, Self::Editor | Self::Viewer) => &[Self::Editor, Self::Viewer],
+            _ => &[],
+        }
+    }
+
     pub(crate) fn read(value: &str) -> Result<Self, Failure> {
         Ok(match value {
             "owner" => Self::Owner,
@@ -61,6 +80,34 @@ impl WorkspaceContext {
         } else {
             Err(Failure::InvalidRequest)
         }
+    }
+
+    /// Refuse whoever may not do this, without a turn. For a request that is invalid anyway,
+    /// so that this does not mask an ended session or a lost role.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "blocks and invitations still use the old driver")
+    )]
+    pub(crate) async fn allows(
+        &self,
+        db: &Database,
+        token: &str,
+        who: fn(Role) -> bool,
+    ) -> Result<(), Failure> {
+        let role = sqlx::query_scalar!(
+            r#"SELECT role AS "role: Role" FROM active_membership($1,$2,$3,$4,$5)"#,
+            digest(token),
+            self.actor.instance_id,
+            self.actor.account_id,
+            self.workspace_id,
+            self.membership_id,
+        )
+        .fetch_optional(db.pool()?)
+        .await?
+        .ok_or(Failure::Unauthorized)?;
+        role.filter(|role| who(*role))
+            .map(drop)
+            .ok_or(Failure::Forbidden)
     }
 
     /// Refuse anyone but the Owner and Admins. A write checks again under lock.

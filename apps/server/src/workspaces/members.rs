@@ -2,7 +2,7 @@
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::platform::{Failure, Instance, Role, WorkspaceContext, digest};
+use crate::platform::{Database, Failure, Instance, Role, Turn, WorkspaceContext, digest, id};
 
 /// Someone else had a hand in the password of a member. Those who answer for the workspace
 /// see that for a month, because it could have let another person in.
@@ -96,14 +96,14 @@ pub(crate) struct ChangeRole {
 }
 
 pub(crate) async fn change_role(
-    instance: &Instance,
+    db: &Database,
     input: ChangeRole,
     token: &str,
     destination: &str,
 ) -> Result<(), Failure> {
     let workspace = input.workspace.at(destination)?;
     let roles = Some((input.from, input.to));
-    manage(instance, &workspace, token, &input.membership_id, roles).await
+    manage(db, &workspace, token, &input.membership_id, roles).await
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -115,44 +115,130 @@ pub(crate) struct RemoveMember {
 }
 
 pub(crate) async fn remove(
-    instance: &Instance,
+    db: &Database,
     input: RemoveMember,
     token: &str,
     destination: &str,
 ) -> Result<(), Failure> {
     let workspace = input.workspace.at(destination)?;
-    manage(instance, &workspace, token, &input.membership_id, None).await
+    manage(db, &workspace, token, &input.membership_id, None).await
+}
+
+/// What to do about someone's membership.
+#[derive(Debug, PartialEq, Eq)]
+enum Decision {
+    Remove,
+    Give(Role),
+    /// They have that role. It is a retry after a lost reply.
+    Nothing,
+}
+
+/// `held` is the role the member has now. `roles` are the one the person saw and the one they
+/// chose, or nothing to remove the member.
+fn decide(actor: Role, held: Role, roles: Option<(Role, Role)>) -> Result<Decision, Failure> {
+    let allowed = actor.assignable(held);
+    match roles {
+        _ if allowed.is_empty() => Err(Failure::Forbidden),
+        None => Ok(Decision::Remove),
+        Some((_, to)) if !allowed.contains(&to) => Err(Failure::Forbidden),
+        Some((_, to)) if to == held => Ok(Decision::Nothing),
+        Some((from, _)) if from != held => Err(Failure::AccessChanged),
+        Some((_, to)) => Ok(Decision::Give(to)),
+    }
 }
 
 async fn manage(
-    instance: &Instance,
+    db: &Database,
     workspace: &WorkspaceContext,
     token: &str,
     target: &str,
     roles: Option<(Role, Role)>,
 ) -> Result<(), Failure> {
-    let row = instance
-        .db()
-        .query_one(
-            "SELECT manage_member($1,$2,$3,$4,$5,$6,$7,$8)",
-            &[
-                &digest(token),
-                &workspace.actor.instance_id,
-                &workspace.actor.account_id,
-                &workspace.workspace_id,
-                &workspace.membership_id,
-                &target,
-                &roles.map(|(from, _)| from.name()),
-                &roles.map(|(_, to)| to.name()),
-            ],
-        )
-        .await
-        .map_err(|_| Failure::Unavailable)?;
-    match row.get(0) {
-        "ok" => Ok(()),
-        "unauthorized" => Err(Failure::Unauthorized),
-        "forbidden" => Err(Failure::Forbidden),
-        "changed" => Err(Failure::AccessChanged),
-        _ => Err(Failure::Unavailable),
+    let mut turn = Turn::take(db, workspace, token, Role::manages).await?;
+    let target = id(target);
+    let held = sqlx::query_scalar!(
+        r#"SELECT role AS "role: Role" FROM memberships
+        WHERE id = $1 AND workspace_id = $2 FOR UPDATE"#,
+        target,
+        turn.workspace,
+    )
+    .fetch_optional(turn.db())
+    .await?
+    .ok_or(Failure::AccessChanged)?;
+    match decide(turn.role, held, roles)? {
+        Decision::Nothing => return Ok(()),
+        Decision::Remove => {
+            sqlx::query!("DELETE FROM memberships WHERE id = $1", target)
+                .execute(turn.db())
+                .await?;
+        }
+        Decision::Give(role) => {
+            sqlx::query!(
+                "UPDATE memberships SET role = $2 WHERE id = $1",
+                target,
+                role as Role,
+            )
+            .execute(turn.db())
+            .await?;
+        }
+    }
+    turn.commit().await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Decision, Role, decide};
+    use crate::platform::Failure;
+    use Role::{Admin, Editor, Owner, Viewer};
+
+    const EVERYONE: [Role; 4] = [Owner, Admin, Editor, Viewer];
+
+    #[test]
+    fn an_owner_gives_any_role_but_their_own_to_anyone_else() {
+        for held in [Admin, Editor, Viewer] {
+            assert_eq!(Owner.assignable(held), [Admin, Editor, Viewer]);
+        }
+        assert_eq!(Owner.assignable(Owner), []);
+    }
+
+    #[test]
+    fn an_admin_manages_only_editors_and_viewers() {
+        for held in [Editor, Viewer] {
+            assert_eq!(Admin.assignable(held), [Editor, Viewer]);
+        }
+        for held in [Owner, Admin] {
+            assert_eq!(Admin.assignable(held), []);
+        }
+    }
+
+    #[test]
+    fn editors_and_viewers_manage_nobody() {
+        for actor in [Editor, Viewer] {
+            assert!(!actor.manages());
+            for held in EVERYONE {
+                assert_eq!(actor.assignable(held), []);
+                assert_eq!(decide(actor, held, None), Err(Failure::Forbidden));
+            }
+        }
+    }
+
+    #[test]
+    fn whoever_can_give_no_role_cannot_remove_either() {
+        assert_eq!(decide(Admin, Owner, None), Err(Failure::Forbidden));
+        assert_eq!(decide(Admin, Admin, None), Err(Failure::Forbidden));
+        assert_eq!(decide(Owner, Owner, None), Err(Failure::Forbidden));
+        assert_eq!(decide(Admin, Viewer, None), Ok(Decision::Remove));
+        assert_eq!(decide(Owner, Admin, None), Ok(Decision::Remove));
+    }
+
+    #[test]
+    fn a_role_changes_only_from_the_one_that_was_seen() {
+        let change = |held, from, to| decide(Owner, held, Some((from, to)));
+        assert_eq!(change(Editor, Editor, Viewer), Ok(Decision::Give(Viewer)));
+        assert_eq!(change(Admin, Editor, Viewer), Err(Failure::AccessChanged));
+        // The first request did it, and its reply was lost.
+        assert_eq!(change(Viewer, Editor, Viewer), Ok(Decision::Nothing));
+        // A role nobody may give is refused, whatever was seen.
+        assert_eq!(change(Admin, Editor, Owner), Err(Failure::Forbidden));
     }
 }

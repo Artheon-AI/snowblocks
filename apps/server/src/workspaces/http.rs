@@ -64,7 +64,7 @@ async fn list_workspaces(
 ) -> impl IntoResponse {
     let result = async {
         let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        let token = session_token(&instance.id, &headers).ok_or(Failure::Unauthorized)?;
         directory::list(&instance, input, token).await.map(Json)
     }
     .await;
@@ -94,7 +94,7 @@ async fn open_workspace(
 ) -> impl IntoResponse {
     let result = async {
         let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        let token = session_token(&instance.id, &headers).ok_or(Failure::Unauthorized)?;
         let input = WorkspaceContext::at(input, &workspace_id)?;
         directory::open(&instance, input, token).await.map(Json)
     }
@@ -125,7 +125,7 @@ async fn list_members(
 ) -> impl IntoResponse {
     let result = async {
         let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        let token = session_token(&instance.id, &headers).ok_or(Failure::Unauthorized)?;
         let input = WorkspaceContext::at(input, &workspace_id)?;
         members::list(&instance, input, token).await.map(Json)
     }
@@ -156,9 +156,9 @@ async fn change_member_role(
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
     let result = async {
-        let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
-        members::change_role(&instance, input, token, &workspace_id).await?;
+        let (instance, input) = request(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
+        members::change_role(&database, input, token, &workspace_id).await?;
         Ok::<_, Failure>(StatusCode::NO_CONTENT)
     }
     .await;
@@ -188,9 +188,9 @@ async fn remove_member(
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
     let result = async {
-        let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
-        members::remove(&instance, input, token, &workspace_id).await?;
+        let (instance, input) = request(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
+        members::remove(&database, input, token, &workspace_id).await?;
         Ok::<_, Failure>(StatusCode::NO_CONTENT)
     }
     .await;
@@ -221,7 +221,7 @@ async fn transfer_ownership(
 ) -> impl IntoResponse {
     let result = async {
         let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        let token = session_token(&instance.id, &headers).ok_or(Failure::Unauthorized)?;
         ownership::transfer(&instance, input, token, &workspace_id).await?;
         Ok::<_, Failure>(StatusCode::NO_CONTENT)
     }
@@ -253,7 +253,7 @@ async fn leave_workspace(
 ) -> impl IntoResponse {
     let result = async {
         let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        let token = session_token(&instance.id, &headers).ok_or(Failure::Unauthorized)?;
         ownership::leave(&instance, input, token, &workspace_id).await?;
         Ok::<_, Failure>(StatusCode::NO_CONTENT)
     }
@@ -285,7 +285,7 @@ async fn delete_workspace(
 ) -> impl IntoResponse {
     let result = async {
         let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        let token = session_token(&instance.id, &headers).ok_or(Failure::Unauthorized)?;
         ownership::delete(&instance, input, token, &workspace_id).await?;
         Ok::<_, Failure>(StatusCode::NO_CONTENT)
     }
@@ -317,7 +317,7 @@ async fn list_invitations(
 ) -> impl IntoResponse {
     let result = async {
         let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        let token = session_token(&instance.id, &headers).ok_or(Failure::Unauthorized)?;
         let input = WorkspaceContext::at(input, &workspace_id)?;
         let address = format!("{}/join", site.shared);
         invitations::list(&instance, input, token, address)
@@ -352,7 +352,7 @@ async fn create_invitation(
 ) -> impl IntoResponse {
     let result = async {
         let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        let token = session_token(&instance.id, &headers).ok_or(Failure::Unauthorized)?;
         invitations::create(&instance, input, token, &workspace_id)
             .await
             .map(Json)
@@ -385,7 +385,7 @@ async fn replace_invitation(
 ) -> impl IntoResponse {
     let result = async {
         let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        let token = session_token(&instance.id, &headers).ok_or(Failure::Unauthorized)?;
         invitations::replace(&instance, input, token, &workspace_id)
             .await
             .map(Json)
@@ -418,7 +418,7 @@ async fn revoke_invitation(
 ) -> impl IntoResponse {
     let result = async {
         let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        let token = session_token(&instance.id, &headers).ok_or(Failure::Unauthorized)?;
         invitations::revoke(&instance, input, token, &workspace_id).await?;
         Ok::<_, Failure>(StatusCode::NO_CONTENT)
     }
@@ -449,7 +449,7 @@ async fn preview_invitation(
 ) -> impl IntoResponse {
     let result = async {
         let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance, &headers);
+        let token = session_token(&instance.id, &headers);
         invitations::preview(&instance, input, token)
             .await
             .map(Json)
@@ -481,7 +481,7 @@ async fn accept_invitation(
 ) -> impl IntoResponse {
     let result = async {
         let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        let token = session_token(&instance.id, &headers).ok_or(Failure::Unauthorized)?;
         invitations::accept(&instance, &input, token)
             .await
             .map(Json)
@@ -515,7 +515,7 @@ async fn join_with_invitation(
 ) -> impl IntoResponse {
     let result = async {
         let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let current = session_token(&instance, &headers).map(str::to_owned);
+        let current = session_token(&instance.id, &headers).map(str::to_owned);
         let device = device(&headers);
         let Welcome {
             instance,
@@ -554,7 +554,7 @@ async fn create_workspace(
 ) -> impl IntoResponse {
     let result = async {
         let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        let token = session_token(&instance.id, &headers).ok_or(Failure::Unauthorized)?;
         directory::create(&instance, input, token).await.map(Json)
     }
     .await;

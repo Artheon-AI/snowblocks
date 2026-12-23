@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE memberships SET role = 'admin' WHERE id = $1 AND role <> 'admin'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1fca65007c88378a076a66d771f59b2d263f516bc0381c7efd95029d03cfd1fd"
+}

@@ -1,0 +1,49 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT w.sync_position AS position,\n                (SELECT count(*) FROM changes c WHERE c.workspace_id = w.id) AS \"changes!\",\n                (SELECT coalesce(max(c.position), 0) FROM changes c WHERE c.workspace_id = w.id)\n                    AS \"last!\",\n                (SELECT count(*) FROM blocks b WHERE b.workspace_id = w.id) AS \"blocks!\"\n            FROM workspaces w WHERE w.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "position",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "workspaces",
+            "name": "sync_position"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "changes!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "last!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "blocks!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "fd596a478baec05a7c87feacbdedf03dc061406b30a3d220fb5258e2b4edad58"
+}

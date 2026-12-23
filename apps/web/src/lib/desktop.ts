@@ -2,6 +2,8 @@ import { createClientWith, type SnowblocksApiClient } from "@snowblocks/api-clie
 import { invoke } from "@tauri-apps/api/core";
 import { createContext, use } from "react";
 
+import type { Invitation } from "./invitation";
+
 // The native host owns the connection, the credential and every request. This
 // webview only names an operation and shows the result.
 type Outcome = "connected" | "denied" | "cancelled" | "expired" | "failed" | "storage";
@@ -54,7 +56,13 @@ export function createDesktopClient(address: string): SnowblocksApiClient {
   });
 }
 
-type Desktop = { address: string; change: () => void };
+type Desktop = {
+  address: string;
+  /** Let the person choose another address. */
+  change: () => void;
+  /** Connect to where an invitation leads, and show it there. Fails like `host.connect`. */
+  join: (invitation: Invitation & { address: string }) => Promise<void>;
+};
 export const DesktopContext = createContext<Desktop | null>(null);
 export const useDesktop = () => use(DesktopContext);
 
@@ -62,4 +70,19 @@ export const useDesktop = () => use(DesktopContext);
 export function useInstanceHost() {
   const desktop = useDesktop();
   return desktop ? new URL(desktop.address).host : window.location.host;
+}
+
+/** Why the app could not connect to an address, which someone typed or a link had. */
+export function describeConnection(error: unknown, linked = false) {
+  switch (error) {
+    case "invalid_address":
+      if (linked) return "This app can’t use the address in this link. Ask for a new one.";
+      return "Enter only the address, such as https://snowblocks.example.com or 127.0.0.1:3001.";
+    case "insecure_address":
+      return "Use an https:// address. Only an instance on this computer can use http://.";
+    case "not_snowblocks":
+      return "Something else answered at this address. Check the address and port.";
+    default:
+      return "Could not reach this address. Check that the instance is running, then try again.";
+  }
 }

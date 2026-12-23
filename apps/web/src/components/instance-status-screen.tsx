@@ -7,9 +7,11 @@ import {
   type Readiness,
 } from "@snowblocks/api-client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useRef } from "react";
 
+import { choice, JoinPage, Leave } from "@/components/join-invitation";
 import { StatusPanel } from "@/components/status-panel";
 import { SessionSettings, SignIn } from "@/components/account";
 import { ApproveClient, type ClientRequest } from "@/components/approve-client";
@@ -30,6 +32,10 @@ export type InstanceStatusScreenProps = {
   destination?: { instanceId: string; workspaceId: string };
   /** A native app waiting for approval of its own session. */
   request?: ClientRequest;
+  /** Someone came to join a workspace, with the link in memory. */
+  joining?: boolean;
+  /** Someone came to create a workspace. */
+  creating?: boolean;
 };
 
 function describeFailure(error: unknown, local: boolean): string {
@@ -63,6 +69,8 @@ export function InstanceStatusScreen({
   apiClient,
   destination,
   request,
+  joining = false,
+  creating = false,
 }: InstanceStatusScreenProps) {
   const desktop = useDesktop();
   const local = onlyThisComputer(apiBaseUrl);
@@ -162,7 +170,7 @@ export function InstanceStatusScreen({
         </h1>
         <p className="font-mono text-xs break-all text-text-2">{apiBaseUrl}</p>
         {desktop && (
-          <button type="button" className="text-text-2 underline" onClick={desktop.change}>
+          <button type="button" className="text-text-2 underline" onClick={() => desktop.change()}>
             Use another address
           </button>
         )}
@@ -198,6 +206,28 @@ export function InstanceStatusScreen({
         </div>
       </StatusPanel>
     );
+  if (
+    joining &&
+    state &&
+    "instance_id" in state &&
+    state.status !== "replacement" &&
+    !("notice" in state && state.notice)
+  ) {
+    const { instance_id } = state;
+    return (
+      <JoinPage
+        client={apiClient}
+        instanceId={instance_id}
+        person={
+          "account_id" in state
+            ? { actor: { instance_id, account_id: state.account_id }, username: state.username }
+            : undefined
+        }
+        changed={changed}
+        refresh={reset}
+      />
+    );
+  }
   if (state?.status === "signed_in" || state?.status === "resume_setup") {
     const actor = { instance_id: state.instance_id, account_id: state.account_id };
     if (request)
@@ -217,6 +247,7 @@ export function InstanceStatusScreen({
         username={state.username}
         firstSetup={state.status === "resume_setup"}
         workspaceId={destination?.workspaceId}
+        creating={creating}
         refresh={reset}
         header={header}
         sessions={
@@ -295,22 +326,32 @@ export function InstanceStatusScreen({
             ) : (
               <>
                 <h2 className="type-title text-lg">
-                  {state.status === "claimed"
-                    ? "Instance already claimed"
-                    : "Your session ended. Sign in again."}
+                  {creating
+                    ? "Sign in to create a workspace"
+                    : state.status === "claimed"
+                      ? "Sign in"
+                      : "Your session ended. Sign in again."}
                 </h2>
-                <p className="text-text-2">
-                  Use your account on this instance. Contact the operator if you need help signing
-                  in.
+                <p className="text-pretty text-text-2">
+                  {creating
+                    ? "Only the administrator of this instance can create one. To join your team, use the invitation link you were sent."
+                    : "Use your account on this instance. If you can’t sign in, ask the person who runs it."}
                 </p>
               </>
             )}
           </div>
         ) : state?.status === "setup_required" ? (
-          <p className="flex items-center gap-2 font-medium">
-            <span aria-hidden="true" className="size-1.5 rounded-full bg-mark-green" />
-            Ready for first setup
-          </p>
+          <>
+            <p className="flex items-center gap-2 font-medium">
+              <span aria-hidden="true" className="size-1.5 rounded-full bg-mark-green" />
+              Ready for first setup
+            </p>
+            <p className="text-pretty text-text-2">
+              {local
+                ? "Only this computer can open this address, and only while it is on. For a team, run Snowblocks on a computer that is always on, at an HTTPS address everyone can open."
+                : "Your team can use this address while the computer that runs Snowblocks is on. Keep it on."}
+            </p>
+          </>
         ) : (
           <div role="alert" className="flex flex-col gap-1">
             <p className="flex items-center gap-2 font-medium">
@@ -336,6 +377,7 @@ export function InstanceStatusScreen({
         ) : (
           <SignIn
             key={state.instance_id}
+            start={creating}
             client={apiClient}
             instanceId={state.instance_id}
             changed={(issued) =>
@@ -359,11 +401,33 @@ export function InstanceStatusScreen({
               changed(
                 issued
                   ? `The administrator was created, but the browser didn’t keep your session. ${cookieHelp} Then sign in.`
-                  : undefined,
+                  : "This instance was already claimed. Sign in, or ask whoever set it up for an invitation.",
               )
             }
           />
         ))}
+      {joining || request ? (
+        joining && <Leave />
+      ) : state?.status === "claimed" ||
+        state?.status === "session_ended" ||
+        state?.status === "setup_required" ? (
+        <nav
+          aria-label="Other ways to start"
+          className="flex flex-col items-start border-t border-hair pt-3 text-text-2"
+        >
+          <Link to="/join" className={choice}>
+            Join a workspace
+          </Link>
+          {/* Setting it up creates the first one. */}
+          {state.status === "setup_required" ? null : creating ? (
+            <Leave />
+          ) : (
+            <Link to="/create" className={choice}>
+              Create a workspace
+            </Link>
+          )}
+        </nav>
+      ) : null}
     </StatusPanel>
   );
 }

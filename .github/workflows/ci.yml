@@ -60,6 +60,13 @@ jobs:
           cache-bin: "false"
           save-if: "false"
 
+      - name: Ensure OpenSSL headers for the mail client are installed
+        run: |
+          if ! pkg-config --exists openssl; then
+            sudo apt-get update
+            sudo apt-get install -y libssl-dev pkg-config
+          fi
+
       - name: Run portable verification suite (no desktop SDK)
         run: just verify
 

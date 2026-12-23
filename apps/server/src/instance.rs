@@ -6,6 +6,7 @@ use tokio::sync::{Mutex, OwnedMappedMutexGuard, OwnedMutexGuard, OwnedSemaphoreP
 use tokio::time::timeout;
 use tokio_postgres::{Client, Config, NoTls};
 
+use crate::deliveries::Outbox;
 use crate::live::Live;
 
 const MIGRATIONS: &[&str] = &[
@@ -26,6 +27,10 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/015_layouts.sql"),
     include_str!("../migrations/016_histories.sql"),
     include_str!("../migrations/017_told_changes.sql"),
+    include_str!("../migrations/018_invitations.sql"),
+    include_str!("../migrations/019_invitation_emails.sql"),
+    include_str!("../migrations/020_what_a_link_still_opens.sql"),
+    include_str!("../migrations/021_handing_over.sql"),
 ];
 
 /// How many operations use the database at once, each with a connection of its own.
@@ -38,12 +43,14 @@ const PATIENCE: Duration = Duration::from_secs(2);
 pub(crate) struct Database {
     pool: Arc<OnceLock<Option<Pool>>>,
     pub(crate) live: Arc<Live>,
+    pub(crate) outbox: Arc<Outbox>,
 }
 
 struct Pool {
     socket: PathBuf,
     id: String,
     attempts: Arc<crate::sessions::Attempts>,
+    guests: Arc<crate::sessions::Attempts>,
     slots: [Arc<Mutex<Option<Client>>>; CONNECTIONS],
     /// One for each slot, handed out in the order in which they were asked for.
     turns: Arc<Semaphore>,
@@ -52,7 +59,11 @@ struct Pool {
 pub(crate) struct Instance {
     db: OwnedMappedMutexGuard<Option<Client>, Client>,
     pub(crate) attempts: Arc<crate::sessions::Attempts>,
+    /// What people tried who have no account yet. Apart from `attempts`, so that it
+    /// slows nobody down who signs in.
+    pub(crate) guests: Arc<crate::sessions::Attempts>,
     pub(crate) id: String,
+    pub(crate) outbox: Arc<Outbox>,
     /// Dropped after the slot, so whoever has the next turn finds that one free.
     _turn: OwnedSemaphorePermit,
 }
@@ -64,14 +75,19 @@ impl Instance {
 }
 
 impl Database {
-    pub(crate) fn start(socket: Option<PathBuf>) -> Self {
+    pub(crate) fn start(socket: Option<PathBuf>, outbox: Outbox) -> Self {
+        let outbox = Arc::new(outbox);
         let Some(socket) = socket else {
             return Self {
                 pool: Arc::new(OnceLock::from(None)),
+                outbox,
                 ..Self::default()
             };
         };
-        let database = Self::default();
+        let database = Self {
+            outbox,
+            ..Self::default()
+        };
         let state = database.clone();
         tokio::spawn(async move {
             let pool = initialize(&socket).await.map(|(client, id)| {
@@ -80,6 +96,7 @@ impl Database {
                     socket: socket.clone(),
                     id,
                     attempts: Arc::default(),
+                    guests: Arc::default(),
                     slots: std::array::from_fn(|_| Arc::new(Mutex::new(first.take()))),
                     turns: Arc::new(Semaphore::new(CONNECTIONS)),
                 }
@@ -117,7 +134,9 @@ impl Database {
         Some(Instance {
             db,
             attempts: pool.attempts.clone(),
+            guests: pool.guests.clone(),
             id: pool.id.clone(),
+            outbox: self.outbox.clone(),
             _turn: turn,
         })
     }

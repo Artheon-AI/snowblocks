@@ -11,6 +11,8 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Invitations } from "@/components/invitations";
+import { roleNames, withArticle } from "@/lib/roles";
 import { useWhileShown } from "@/lib/while-shown";
 import {
   Select,
@@ -21,28 +23,22 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-type Member = components["schemas"]["Member"];
+export type Member = components["schemas"]["Member"];
 type Role = components["schemas"]["Role"];
-type TeamProps = {
+export type TeamProps = {
   client: SnowblocksApiClient;
   actor: components["schemas"]["AccountContext"];
   workspace: components["schemas"]["Workspace"];
+  /** Whether this person looks after the instance itself, not only this workspace. */
+  operates: boolean;
   /** The session ended. */
   signedOut: () => void;
   /** This person's own access may have changed. */
   recheck: () => void;
 };
 
-const roleNames: Record<Role, string> = {
-  owner: "Owner",
-  admin: "Admin",
-  editor: "Editor",
-  viewer: "Viewer",
-};
 /** A finished request. What it says on screen depends on the latest list. */
 type Outcome = { member: Member; to: Role | "removed"; status: number; at: number };
-
-const withArticle = (role: Role) => (role === "viewer" ? "a " : "an ") + roleNames[role];
 
 export function managesTeam(role: Role) {
   return role === "owner" || role === "admin";
@@ -50,26 +46,64 @@ export function managesTeam(role: Role) {
 
 export function TeamSettings(props: TeamProps) {
   const heading = useRef<HTMLHeadingElement>(null);
+  const manages = managesTeam(props.workspace.role);
   return (
-    <section aria-labelledby="team" className="flex flex-col gap-3">
-      <div className="flex flex-col gap-1">
-        <h2 ref={heading} id="team" tabIndex={-1} className="type-title w-fit text-lg">
-          Team
-        </h2>
-        <p className="text-pretty text-text-2">
-          The Owner and Admins manage members. Only the Owner can appoint or remove Admins.
-        </p>
-      </div>
-      {managesTeam(props.workspace.role) ? (
-        // Unmounting drops the list, so names don't outlive the right to see them.
-        <Members {...props} focusHeading={() => heading.current} />
-      ) : (
-        <p className="surface-card rounded-xl p-4 text-text-2">
-          Only the Owner and Admins can see and manage members.
-        </p>
-      )}
-    </section>
+    <>
+      <section aria-labelledby="team" className="flex flex-col gap-3">
+        <div className="flex flex-col gap-1">
+          <h2 ref={heading} id="team" tabIndex={-1} className="type-title w-fit text-lg">
+            Team
+          </h2>
+          <p className="text-pretty text-text-2">
+            The Owner and Admins manage members. Only the Owner can appoint or remove Admins.
+          </p>
+        </div>
+        {manages ? (
+          // Unmounting drops the list, so names don't outlive the right to see them.
+          <Members {...props} focusHeading={() => heading.current} />
+        ) : (
+          <p className="surface-card rounded-xl p-4 text-text-2">
+            Only the Owner and Admins can see and manage members.
+          </p>
+        )}
+      </section>
+      {manages && <Invitations {...props} />}
+    </>
   );
+}
+
+/** The members of a workspace. Whoever shows them twice reads them once. */
+export function useTeam(
+  { client, actor, workspace, signedOut, recheck }: Omit<TeamProps, "operates">,
+  enabled = true,
+) {
+  const whileShown = useWhileShown();
+  const { workspace_id, membership_id } = workspace;
+  const context = { actor, workspace_id, membership_id };
+  return useQuery({
+    enabled,
+    queryKey: ["members", context],
+    gcTime: 0,
+    networkMode: "always",
+    refetchOnWindowFocus: true,
+    refetchInterval: 30000,
+    queryFn: async ({ signal }) => {
+      const { response, data } = await client.POST("/api/workspaces/{workspace_id}/members", {
+        ...privateRequest,
+        signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+        params: { path: { workspace_id } },
+        body: context,
+      });
+      if (response.status === 401 && !signal.aborted) whileShown(signedOut);
+      if (response.status === 403) {
+        if (!signal.aborted) whileShown(recheck);
+        // Replace the list already on screen.
+        return null;
+      }
+      if (!data) throw new Error("Team unavailable");
+      return data;
+    },
+  });
 }
 
 function Members({
@@ -89,29 +123,7 @@ function Members({
   const [removing, setRemoving] = useState<Member>();
   const [unconfirmed, setUnconfirmed] = useState(false);
   const removed = useRef(false);
-  const team = useQuery({
-    queryKey: ["members", context],
-    gcTime: 0,
-    networkMode: "always",
-    refetchOnWindowFocus: true,
-    refetchInterval: 30000,
-    queryFn: async ({ signal }) => {
-      const { response, data } = await client.POST("/api/workspaces/{workspace_id}/members", {
-        ...privateRequest,
-        signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
-        params: { path },
-        body: context,
-      });
-      if (response.status === 401 && !signal.aborted) whileShown(signedOut);
-      if (response.status === 403) {
-        if (!signal.aborted) whileShown(recheck);
-        // Replace the list already on screen.
-        return null;
-      }
-      if (!data) throw new Error("Team unavailable");
-      return data;
-    },
-  });
+  const team = useTeam({ client, actor, workspace, signedOut, recheck });
 
   // A list read before the reply cannot confirm or contradict it.
   const latest = outcome && team.dataUpdatedAt >= outcome.at ? team.data : undefined;

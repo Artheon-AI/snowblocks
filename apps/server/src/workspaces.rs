@@ -34,6 +34,16 @@ impl Role {
             Self::Viewer => "viewer",
         }
     }
+
+    /// As people read it.
+    pub(crate) const fn title(self) -> &'static str {
+        match self {
+            Self::Owner => "Owner",
+            Self::Admin => "Admin",
+            Self::Editor => "Editor",
+            Self::Viewer => "Viewer",
+        }
+    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -47,7 +57,7 @@ pub(crate) struct Workspace {
 }
 
 impl Workspace {
-    fn read(row: &tokio_postgres::Row) -> Result<Self, Failure> {
+    pub(crate) fn read(row: &tokio_postgres::Row) -> Result<Self, Failure> {
         Ok(Self {
             id: row.get("workspace_id"),
             membership_id: row.get("membership_id"),

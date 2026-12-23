@@ -3,6 +3,7 @@ use std::net::SocketAddr;
 use http::HeaderValue;
 use snowblocks_local::{ConfigError, env, is_local_authority, port, server_addr};
 
+use crate::mail::MailSetting;
 use crate::origin::PublicOrigin;
 
 pub const DEFAULT_WEB_PORT: u16 = 5173;
@@ -16,6 +17,8 @@ pub struct ServerConfig {
     pub(crate) web_origin: String,
     pub(crate) public_origin: Option<PublicOrigin>,
     pub(crate) web_dir: Option<std::path::PathBuf>,
+    /// Never stops the server. Without mail everything else works.
+    pub(crate) mail: MailSetting,
 }
 
 impl ServerConfig {
@@ -76,6 +79,7 @@ impl ServerConfig {
                 .map(|raw| PublicOrigin::parse(&raw))
                 .transpose()?,
             web_dir: get("SNOWBLOCKS_WEB_DIR").map(Into::into),
+            mail: MailSetting::from_vars(&get),
         })
     }
 

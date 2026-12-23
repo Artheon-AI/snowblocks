@@ -7,7 +7,7 @@ import { createServer } from "node:net";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-import type { Page } from "playwright";
+import { chromium, type Browser, type Page } from "playwright";
 import { preview, type PreviewServer } from "vite";
 
 import type { Postgres } from "../../../scripts/postgres.ts";
@@ -59,22 +59,35 @@ export function issueCode(database: Postgres, name: string) {
   return code;
 }
 
+/** How an instance is set up. What a check leaves out is off, whatever this checkout has. */
+export type Hosting = Partial<Record<(typeof hostingKeys)[number], string>>;
+const hostingKeys = [
+  "SNOWBLOCKS_PUBLIC_ORIGIN",
+  "SNOWBLOCKS_WEB_DIR",
+  "SNOWBLOCKS_SMTP_HOST",
+  "SNOWBLOCKS_SMTP_PORT",
+  "SNOWBLOCKS_SMTP_TLS",
+  "SNOWBLOCKS_SMTP_USERNAME",
+  "SNOWBLOCKS_SMTP_PASSWORD_FILE",
+  "SNOWBLOCKS_SMTP_FROM",
+  "SNOWBLOCKS_SMTP_CA_FILE",
+] as const;
+
 export const servers = new Set<ReturnType<typeof spawn>>();
 export async function launch(
   database: Pick<Postgres, "socket">,
   port = 0,
   afterSpawn?: (url: string) => Promise<void>,
   webPort = 5173,
-  hosting: { SNOWBLOCKS_PUBLIC_ORIGIN?: string; SNOWBLOCKS_WEB_DIR?: string } = {},
+  hosting: Hosting = {},
 ) {
   const apiPort = port || (await freePort());
   const url = `http://127.0.0.1:${apiPort}`;
   const child = spawn(binary, [], {
     env: {
       ...process.env,
-      // Ignore how this checkout is hosted.
-      SNOWBLOCKS_PUBLIC_ORIGIN: undefined,
-      SNOWBLOCKS_WEB_DIR: undefined,
+      // Ignore how this checkout is hosted. No check may use its mail server.
+      ...Object.fromEntries(hostingKeys.map((key) => [key, undefined])),
       ...hosting,
       SNOWBLOCKS_HOST: "127.0.0.1",
       SNOWBLOCKS_PORT: String(apiPort),
@@ -100,7 +113,11 @@ export async function launch(
     ) {
       const readiness = await fetch(url + "/api/readiness");
       if (((await readiness.json()) as { status: string }).status !== "starting")
-        return { url, port: apiPort, logs: () => logs, stop: () => stop(child) };
+        return {
+          ...{ url, port: apiPort, logs: () => logs, stop: () => stop(child) },
+          /** Without letting it finish anything. */
+          kill: () => child.kill("SIGKILL"),
+        };
     }
     await delay(50);
   }
@@ -187,6 +204,22 @@ export async function webOrigin(hostname: string, api: string, port = 0) {
   });
   previews.push(server);
   return `http://${hostname}:${port}`;
+}
+
+/**
+ * Chromium that always asks Playwright about its requests. Playwright otherwise switches
+ * that on with the first route of a page and off after the last. Under load, a request sent
+ * a moment after `page.route` sometimes got past it, and a test broke nothing.
+ */
+export async function launchChromium(): Promise<Browser> {
+  const browser = await chromium.launch();
+  const open = browser.newContext.bind(browser);
+  browser.newContext = async (options) => {
+    const context = await open(options);
+    await context.route("**/never-requested", (route) => route.abort());
+    return context;
+  };
+  return browser;
 }
 
 /** Playwright pages never lose focus, so report the change browsers would. */

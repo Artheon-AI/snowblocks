@@ -15,6 +15,7 @@ import {
   sessionCookie,
   webOrigin,
   workspacePassword,
+  type Hosting,
 } from "./support.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
@@ -41,8 +42,13 @@ export function tell(workspace: string, { position, mark }: Point, restored = fa
 export const seenIn = (workspace: string) => [told.get(workspace) ?? []].flat();
 
 /** Alex owns North and South. Bea, Cam, Dev and two accounts without access are seeded. */
-export async function seedTeam(database: Postgres, code: string, webPort?: number) {
-  const running = await launch(database, 0, undefined, webPort);
+export async function seedTeam(
+  database: Postgres,
+  code: string,
+  webPort?: number,
+  hosting?: Hosting,
+) {
+  const running = await launch(database, 0, undefined, webPort, hosting);
   const { instance_id } = (await (await fetch(running.url + "/api/readiness")).json()) as {
     instance_id: string;
   };
@@ -459,8 +465,19 @@ function receivedBy(page: Page) {
   return async () => (await Promise.all(bodies)).join("\n");
 }
 
+/** Nothing is wider than the screen, and a phone does not zoom into a field on it. */
 export async function fits(page: Page) {
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  const small = await page.evaluate(() =>
+    window.innerWidth < 640
+      ? Array.from(document.querySelectorAll("input, textarea"))
+          .filter(
+            (field) => field.checkVisibility() && parseFloat(getComputedStyle(field).fontSize) < 16,
+          )
+          .map((field) => field.closest("label")?.textContent ?? field.outerHTML)
+      : [],
+  );
+  assert.deepEqual(small, [], "A phone zooms into these fields");
 }
 
 /** Controls a thumb has to hit, in the topmost window. */
@@ -513,6 +530,12 @@ export async function browserTeam(database: Postgres, browser: Browser) {
   }
 
   const alex = await open("alex", { width: 1200, height: 768 });
+  /** Who is here, as Alex's page last heard. It says so whenever it asks for news. */
+  let heard: string | null | undefined;
+  alex.page.on("request", (r) => {
+    if (r.url().endsWith("/blocks/changes"))
+      heard = (r.postDataJSON() as { people: string | null }).people;
+  });
   const cam = await open("cam", { width: 430, height: 800 });
   const dev = await open("dev", { width: 320, height: 420 }, true);
 
@@ -637,12 +660,28 @@ export async function browserTeam(database: Postgres, browser: Browser) {
   await alex.page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
   await alex.role("cam").filter({ hasText: "Editor" }).waitFor();
   assert.equal(await nowViewer.count(), 0, "The message outlived the role");
+  // The page has heard of everything up to now. A change that is taken back at once is no news.
+  const owner = await (await signIn(running.url, instance_id, "alex")).enter("North");
+  async function caughtUp() {
+    const now = { workspace: owner.context, after: 0, wait: false };
+    const answer = await expect(await owner.send("blocks/changes", now), 200);
+    const { people } = JSON.parse(answer) as { people: string };
+    for (const end = Date.now() + 7_000; heard !== people; await delay(20))
+      assert(Date.now() < end, "Alex's page never heard of the last change");
+  }
+  await caughtUp();
   // The change is saved and the list cannot be read. The old list does not hide the result.
-  await alex.page.route("**/members", (route) => route.abort(), { times: 1 });
+  await alex.page.route("**/members", (route) => route.abort());
   await choose(alex, "cam", "Viewer");
   await nowViewer.waitFor();
   await alex.says("Could not check the team. This list may be out of date.");
+  await caughtUp();
+  // The page hears of the next change too, and cannot read the list then either.
+  const unread = alex.page.waitForEvent("requestfailed", (r) => r.url().endsWith("/members"));
   await setCam("editor");
+  await unread;
+  await caughtUp();
+  await alex.page.unroute("**/members");
   await alex.page.getByRole("button", { name: "Retry" }).tap();
   await alex.page.getByRole("button", { name: "Retry" }).waitFor({ state: "hidden" });
   assert.equal(await alex.role("cam").innerText(), "Editor");
@@ -654,7 +693,7 @@ export async function browserTeam(database: Postgres, browser: Browser) {
   await fits(dev.page);
   await touchable(dev.page, "dialog");
   await capture(dev.page, "team-admin-320");
-  assert.equal(await dev.page.getByRole("combobox").count(), 1);
+  assert.equal(await dev.page.getByRole("combobox", { name: /^Role of/ }).count(), 1);
   assert.equal(await dev.page.getByRole("button", { name: /^Remove / }).count(), 1);
   await dev.role("cam").tap();
   await dev.page.getByRole("option", { name: "Viewer" }).waitFor();
@@ -678,7 +717,7 @@ export async function browserTeam(database: Postgres, browser: Browser) {
   await confirm.tap();
   await question.waitFor({ state: "hidden" });
   await dev.says("You can no longer change cam’s access.");
-  assert.equal(await dev.page.getByRole("combobox").count(), 0);
+  assert.equal(await dev.page.getByRole("combobox", { name: /^Role of/ }).count(), 0);
   await choose(alex, "cam", "Editor");
   await alex.says("cam is now an Editor.");
   await dev.page.keyboard.press("Escape");
@@ -712,7 +751,7 @@ export async function browserTeam(database: Postgres, browser: Browser) {
   await capture(cam.page, "access-ended-430-dark");
   await other.getByRole("button", { name: /Switch workspace/ }).tap();
   await other.getByRole("menuitem", { name: /South.*Editor/i }).waitFor();
-  assert.equal(await other.getByRole("menuitem").count(), 1);
+  assert.equal(await other.getByRole("menuitem").count(), 2);
   await other.close();
 
   // Rejoining does not revive the open page. Cam opens the new membership.

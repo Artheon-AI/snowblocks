@@ -7,9 +7,16 @@ use crate::clients::{
     self, ApproveClient, ClientAuthorization, ClientCode, ClientSession, ExchangeClientCode,
 };
 use crate::instance::Instance;
+use crate::invitations::{
+    self, AcceptInvitation, CreateInvitation, EmailSetup, EmailState, Invitation, InvitationEmail,
+    InvitationPreview, InvitationState, Invitations, JoinWithInvitation, Joined, PreviewInvitation,
+    ReplaceInvitation, ResendInvitation, RevokeInvitation, Welcome,
+};
 use crate::layouts::{self, ArrangeBlocks, Arrangement, Folder, Layout, LayoutEntry};
+use crate::mail::EmailProblem;
 use crate::members::{self, ChangeRole, Member, RemoveMember};
 use crate::origin::Site;
+use crate::ownership::{self, EndWorkspace, TransferOwnership};
 use crate::sessions::{self, AccountContext, Failure, Revoke, Session, SignIn};
 use crate::workspaces::{self, CreateWorkspace, Directory, Role, Workspace, WorkspaceContext};
 use axum::Json;
@@ -226,16 +233,29 @@ impl IntoResponse for Failure {
         let status = match self {
             Self::InvalidRequest => StatusCode::BAD_REQUEST,
             Self::InvalidCredentials | Self::Unauthorized => StatusCode::UNAUTHORIZED,
-            Self::InvalidName | Self::InvalidDestination => StatusCode::UNPROCESSABLE_ENTITY,
+            Self::InvalidName
+            | Self::InvalidDestination
+            | Self::InvalidUsername
+            | Self::InvalidPassword
+            | Self::InvalidEmail => StatusCode::UNPROCESSABLE_ENTITY,
             Self::Forbidden => StatusCode::FORBIDDEN,
             Self::RateLimited => StatusCode::TOO_MANY_REQUESTS,
             Self::AccessChanged
+            | Self::OwnerMustTransfer
             | Self::OperationReused
             | Self::BlockChanged
             | Self::LayoutChanged
             | Self::HistoryUnavailable
-            | Self::Restored => StatusCode::CONFLICT,
-            Self::BlockUnavailable => StatusCode::NOT_FOUND,
+            | Self::Restored
+            | Self::UsernameTaken
+            | Self::InvitationLimit
+            | Self::EmailOff
+            | Self::EmailLimit => StatusCode::CONFLICT,
+            Self::BlockUnavailable | Self::InvitationUnknown => StatusCode::NOT_FOUND,
+            Self::InvitationUsed
+            | Self::InvitationRevoked
+            | Self::InvitationReplaced
+            | Self::InvitationExpired => StatusCode::GONE,
             Self::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
         };
         (status, Json(self)).into_response()
@@ -445,8 +465,12 @@ pub async fn follow_blocks(
             input.workspace = input.workspace.at(&workspace_id)?;
             let news = blocks::changes(&instance, &input, token).await?;
             drop((instance, turn));
-            let role = *shown.get_or_insert(input.role.unwrap_or(news.role));
-            if last || !input.wait || !news.changes.is_empty() || news.role != role {
+            let (role, people) = shown.get_or_insert_with(|| {
+                let people = input.people.take().unwrap_or_else(|| news.people.clone());
+                (input.role.unwrap_or(news.role), people)
+            });
+            let same = news.role == *role && news.people == *people;
+            if last || !input.wait || !news.changes.is_empty() || !same {
                 return Ok::<_, Failure>(Json(news));
             }
             let WorkspaceContext { actor, .. } = &input.workspace;
@@ -691,6 +715,373 @@ pub async fn remove_member(
 
 #[utoipa::path(
     post,
+    path = "/api/workspaces/{workspace_id}/transfer",
+    params(("workspace_id" = String, Path)),
+    operation_id = "transferOwnership",
+    tag = "workspaces",
+    request_body = TransferOwnership,
+    responses(
+        (status = 204, description = "That member is the Owner now, and the person asking an Admin."),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 403, body = Failure),
+        (status = 409, description = "That member left or has another role by now. Read the list again.", body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+pub async fn transfer_ownership(
+    axum::extract::Path(workspace_id): axum::extract::Path<String>,
+    State(database): State<crate::instance::Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(database.acquire().await, &headers, &body)?;
+        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        ownership::transfer(&instance, input, token, &workspace_id).await?;
+        Ok::<_, Failure>(StatusCode::NO_CONTENT)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/workspaces/{workspace_id}/leave",
+    params(("workspace_id" = String, Path)),
+    operation_id = "leaveWorkspace",
+    tag = "workspaces",
+    request_body = EndWorkspace,
+    responses(
+        (status = 204, description = "The person asking is no longer a member."),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 403, body = Failure),
+        (status = 409, description = "The Owner has to transfer ownership first.", body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+pub async fn leave_workspace(
+    axum::extract::Path(workspace_id): axum::extract::Path<String>,
+    State(database): State<crate::instance::Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(database.acquire().await, &headers, &body)?;
+        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        ownership::leave(&instance, input, token, &workspace_id).await?;
+        Ok::<_, Failure>(StatusCode::NO_CONTENT)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/workspaces/{workspace_id}/delete",
+    params(("workspace_id" = String, Path)),
+    operation_id = "deleteWorkspace",
+    tag = "workspaces",
+    request_body = EndWorkspace,
+    responses(
+        (status = 204, description = "The workspace and everything in it is gone, for everyone."),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 403, body = Failure),
+        (status = 409, description = "That operation was another request.", body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+pub async fn delete_workspace(
+    axum::extract::Path(workspace_id): axum::extract::Path<String>,
+    State(database): State<crate::instance::Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(database.acquire().await, &headers, &body)?;
+        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        ownership::delete(&instance, input, token, &workspace_id).await?;
+        Ok::<_, Failure>(StatusCode::NO_CONTENT)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/workspaces/{workspace_id}/invitations",
+    params(("workspace_id" = String, Path)),
+    operation_id = "listInvitations",
+    tag = "invitations",
+    request_body = WorkspaceContext,
+    responses(
+        (status = 200, description = "Open and lately ended invitations, for the Owner and Admins.", body = Invitations),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 403, body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+pub async fn list_invitations(
+    axum::extract::Path(workspace_id): axum::extract::Path<String>,
+    State(database): State<crate::instance::Database>,
+    axum::Extension(site): axum::Extension<Site>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(database.acquire().await, &headers, &body)?;
+        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        let input = WorkspaceContext::at(input, &workspace_id)?;
+        let address = format!("{}/join", site.shared);
+        invitations::list(&instance, input, token, address)
+            .await
+            .map(Json)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/workspaces/{workspace_id}/invitations/create",
+    params(("workspace_id" = String, Path)),
+    operation_id = "createInvitation",
+    tag = "invitations",
+    request_body = CreateInvitation,
+    responses(
+        (status = 200, description = "The invitation this operation made, also when it is repeated.", body = Invitation),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 403, body = Failure),
+        (status = 409, description = "The operation ID or the secret already stands for something else, or too many invitations are open. Also if email was asked for and is off, or the workspace asked for too many today.", body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+pub async fn create_invitation(
+    axum::extract::Path(workspace_id): axum::extract::Path<String>,
+    State(database): State<crate::instance::Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(database.acquire().await, &headers, &body)?;
+        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        invitations::create(&instance, input, token, &workspace_id)
+            .await
+            .map(Json)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/workspaces/{workspace_id}/invitations/replace",
+    params(("workspace_id" = String, Path)),
+    operation_id = "replaceInvitation",
+    tag = "invitations",
+    request_body = ReplaceInvitation,
+    responses(
+        (status = 200, description = "The new invitation, also when the operation is repeated. The earlier link stopped working.", body = Invitation),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 403, body = Failure),
+        (status = 409, description = "The invitation already ended, the operation ID or the secret stands for something else, too many invitations are open, email was asked for and is off, or the workspace asked for too many today. Read the list again.", body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+pub async fn replace_invitation(
+    axum::extract::Path(workspace_id): axum::extract::Path<String>,
+    State(database): State<crate::instance::Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(database.acquire().await, &headers, &body)?;
+        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        invitations::replace(&instance, input, token, &workspace_id)
+            .await
+            .map(Json)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/workspaces/{workspace_id}/invitations/resend",
+    params(("workspace_id" = String, Path)),
+    operation_id = "resendInvitation",
+    tag = "invitations",
+    request_body = ResendInvitation,
+    responses(
+        (status = 200, description = "The invitation, whose email is waiting to be sent again. Repeating the operation sends nothing more.", body = Invitation),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 403, body = Failure),
+        (status = 409, description = "The email did not fail or is not the last one, the invitation ended, email is off, or the workspace asked for too many today. Read the list again.", body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+pub async fn resend_invitation(
+    axum::extract::Path(workspace_id): axum::extract::Path<String>,
+    State(database): State<crate::instance::Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(database.acquire().await, &headers, &body)?;
+        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        invitations::resend(&instance, input, token, &workspace_id)
+            .await
+            .map(Json)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/workspaces/{workspace_id}/invitations/revoke",
+    params(("workspace_id" = String, Path)),
+    operation_id = "revokeInvitation",
+    tag = "invitations",
+    request_body = RevokeInvitation,
+    responses(
+        (status = 204, description = "The link does not work any more."),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 403, body = Failure),
+        (status = 409, description = "The invitation was used or replaced. Read the list again.", body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+pub async fn revoke_invitation(
+    axum::extract::Path(workspace_id): axum::extract::Path<String>,
+    State(database): State<crate::instance::Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(database.acquire().await, &headers, &body)?;
+        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        invitations::revoke(&instance, input, token, &workspace_id).await?;
+        Ok::<_, Failure>(StatusCode::NO_CONTENT)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/invitations/preview",
+    operation_id = "previewInvitation",
+    tag = "invitations",
+    request_body = PreviewInvitation,
+    responses(
+        (status = 200, description = "Where the invitation leads. Asking changes nothing.", body = InvitationPreview),
+        (status = 400, body = Failure),
+        (status = 401, description = "`actor` is not signed in here.", body = Failure),
+        (status = 404, description = "No such invitation on this instance.", body = Failure),
+        (status = 410, description = "The invitation was used, revoked, replaced or has expired.", body = Failure),
+        (status = 429, body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+pub async fn preview_invitation(
+    State(database): State<crate::instance::Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(database.acquire().await, &headers, &body)?;
+        let token = session_token(&instance, &headers);
+        invitations::preview(&instance, input, token)
+            .await
+            .map(Json)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/invitations/accept",
+    operation_id = "acceptInvitation",
+    tag = "invitations",
+    request_body = AcceptInvitation,
+    responses(
+        (status = 200, description = "The membership this account has in the workspace, also when it is repeated.", body = Joined),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 404, description = "No such invitation on this instance.", body = Failure),
+        (status = 410, description = "The invitation was used, revoked, replaced or has expired.", body = Failure),
+        (status = 429, body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+pub async fn accept_invitation(
+    State(database): State<crate::instance::Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(database.acquire().await, &headers, &body)?;
+        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        invitations::accept(&instance, &input, token)
+            .await
+            .map(Json)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/invitations/join",
+    operation_id = "joinWithInvitation",
+    tag = "invitations",
+    request_body = JoinWithInvitation,
+    responses(
+        (status = 200, description = "Account made, joined and signed in, also when the same person repeats it.", body = Joined),
+        (status = 400, body = Failure),
+        (status = 403, description = "Not available to a native client.", body = Failure),
+        (status = 404, description = "No such invitation on this instance.", body = Failure),
+        (status = 409, description = "The username is taken, or this browser is already signed in.", body = Failure),
+        (status = 410, description = "The invitation was used, revoked, replaced or has expired.", body = Failure),
+        (status = 422, description = "Check the username and the password.", body = Failure),
+        (status = 429, body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+pub async fn join_with_invitation(
+    State(database): State<crate::instance::Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(database.acquire().await, &headers, &body)?;
+        let current = session_token(&instance, &headers).map(str::to_owned);
+        let device = device(&headers);
+        let Welcome {
+            instance,
+            token,
+            joined,
+        } = invitations::join(&database, instance, input, current, &device).await?;
+        let mut response = issued(&instance, &token);
+        *response.status_mut() = StatusCode::OK;
+        let (head, _) = response.into_parts();
+        Ok::<_, Failure>((head.headers, Json(joined)))
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+#[utoipa::path(
+    post,
     path = "/api/workspaces/create",
     operation_id = "createWorkspace",
     tag = "workspaces",
@@ -870,6 +1261,17 @@ pub async fn exchange_client_code(
         list_members,
         change_member_role,
         remove_member,
+        transfer_ownership,
+        leave_workspace,
+        delete_workspace,
+        list_invitations,
+        create_invitation,
+        replace_invitation,
+        revoke_invitation,
+        resend_invitation,
+        preview_invitation,
+        accept_invitation,
+        join_with_invitation,
         get_client_authorization,
         approve_client,
         exchange_client_code
@@ -912,6 +1314,24 @@ pub async fn exchange_client_code(
         Member,
         ChangeRole,
         RemoveMember,
+        TransferOwnership,
+        EndWorkspace,
+        Invitations,
+        Invitation,
+        InvitationState,
+        InvitationEmail,
+        EmailState,
+        EmailProblem,
+        EmailSetup,
+        CreateInvitation,
+        ReplaceInvitation,
+        ResendInvitation,
+        RevokeInvitation,
+        PreviewInvitation,
+        InvitationPreview,
+        AcceptInvitation,
+        Joined,
+        JoinWithInvitation,
         ClientAuthorization,
         ApproveClient,
         ClientCode,

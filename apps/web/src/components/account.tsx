@@ -18,10 +18,29 @@ export const privateRequest = {
 
 // A shared cookie can change in another tab. Never queue a second sign-in
 // or sign-out behind an operation from an earlier account.
-function changeSession<T>(run: () => Promise<T>) {
+export function changeSession<T>(run: () => Promise<T>) {
   return navigator.locks.request("snowblocks:account", { ifAvailable: true }, async (lock) => {
     if (!lock) throw new Error("Another tab is changing accounts.");
     return run();
+  });
+}
+
+/** End the session of this browser or app, so that someone can use another account. */
+export function signOutHere(
+  client: SnowblocksApiClient,
+  actor: components["schemas"]["AccountContext"],
+) {
+  return changeSession(async () => {
+    const options = { ...privateRequest, signal: AbortSignal.timeout(15000) };
+    const { data, response } = await client.POST("/api/sessions", { ...options, body: actor });
+    if (response.status === 401) return;
+    const session = data?.find((s) => s.current);
+    if (!session) throw new Error("Sessions unavailable");
+    const ended = await client.POST("/api/sessions/revoke", {
+      ...options,
+      body: { actor, session_id: session.id },
+    });
+    if (![204, 401].includes(ended.response.status)) throw new Error("Could not sign out");
   });
 }
 
@@ -29,12 +48,15 @@ export function SignIn({
   client,
   instanceId,
   changed,
+  start = false,
 }: {
+  /** Whether the person has already chosen to sign in. */
+  start?: boolean;
   client: SnowblocksApiClient;
   instanceId: string;
   changed: (issued: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(start);
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState("");
   if (!open)
@@ -77,7 +99,7 @@ export function SignIn({
         setFailure("Too many attempts. Wait a minute and try again.");
       } else throw new Error();
     } catch {
-      setFailure("Could not confirm sign-in. Select Retry to check this instance.");
+      setFailure("Could not confirm that you signed in. Try again.");
     } finally {
       setPending(false);
     }
@@ -101,7 +123,7 @@ export function SignIn({
             spellCheck={false}
             required
             readOnly={pending}
-            className="surface-field h-11 min-w-0 rounded-lg px-2.5 text-base font-normal outline-offset-1 focus-visible:outline-2 sm:h-9 sm:text-sm"
+            className="surface-field h-11 min-w-0 rounded-lg px-2.5 font-normal outline-offset-1 focus-visible:outline-2 sm:h-9"
           />
         </label>
       ))}

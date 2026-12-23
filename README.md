@@ -10,7 +10,7 @@ The portable suite needs no database, native desktop SDKs, release credentials o
 
 ### First-time setup
 
-Install Git, Bash, `curl`, and a C compiler and linker (`cc`). On macOS, use `xcode-select --install` for the Command Line Tools. On Debian or Ubuntu, install `build-essential git curl ca-certificates`. Install [rustup](https://rustup.rs/) to get the compiler, rustfmt and Clippy specified in [rust-toolchain.toml](rust-toolchain.toml).
+Install Git, Bash, `curl`, and a C compiler and linker (`cc`). On macOS, use `xcode-select --install` for the Command Line Tools. On Debian or Ubuntu, install `build-essential git curl ca-certificates libssl-dev pkg-config`. Install [rustup](https://rustup.rs/) to get the compiler, rustfmt and Clippy specified in [rust-toolchain.toml](rust-toolchain.toml).
 
 For a clean shell, install [Mise](https://mise.jdx.dev/). Review [mise.toml](mise.toml) before trusting this checkout. From the repository root, install the pinned tools, including Just, and activate them in the current shell.
 
@@ -70,17 +70,81 @@ Open the printed file path privately. Enter its code in the browser, choose a us
 
 Return in the same browser profile on the same host to resume setup. The session lasts 30 days. Use separate hostnames or separate browser profiles for independent instances. Cookies are shared across ports on the same host. Local setup requires a browser that accepts secure cookies on loopback. If the browser rejects them, use a supported browser such as Chromium. If an administrator was already created, sign in with that account. The browser remembers the public installation ID at this origin when storage is available and asks before using a replacement. This check cannot prevent the browser from sending cookies to the host.
 
+### Take the first steps
+
+Someone who is not signed in finds three ways in at the instance address: **Sign in**, **Join a workspace** and **Create a workspace**. `/join` and `/create` lead there directly, and stay in place through setup and sign-in. Only the instance administrator can create a workspace, and the page says so.
+
+Whoever creates a workspace lands on **Get started**, with two steps: add an app and invite a teammate. Both open the ordinary forms. What is done follows from the workspace itself: a saved block, and another member or an invitation that still works. An invitation whose email was not sent does not count. So nothing is asked for twice after an interruption, and what someone undoes is open again.
+
+The Owner has Get started at the top of the rail until both steps are done or they choose **Skip**. The browser or app remembers that for one person in one workspace, so another device may offer it once more. The Owner and Admins find the page again under **Help** and in search.
+
+An instance at a loopback address works only on that computer, and Get started says so. A team needs a computer that is always on, at an HTTPS address everyone can open. See [Open an instance from a phone](#open-an-instance-from-a-phone).
+
 ### Sign in and manage sessions
 
 Open the instance address in a browser and select **Sign in**. Use the username and password for that instance. Usernames are case-insensitive. Under **You → Active sessions**, check the device and local sign-in time. Select **Sign out** beside one session to end it on the server. To switch accounts, sign out **This device** first. Tabs on this origin share that session. An ended session requires signing in again. If the server is unreachable, restore the connection and select **Retry**.
 
 The local server accepts JSON requests to `POST /api/sign-in`, `POST /api/sessions` and `POST /api/sessions/revoke`. Use the same origin for the browser and API. Send the intended instance and account IDs for authenticated operations. The session list contains public IDs, never the cookie secret. Browser and device labels are estimates from the client. The server limits each username to six failed or pending checks in a rolling minute. Successful checks release their slots. After 60 failed or pending checks across the instance, each of the four password slots waits four seconds before checking another password. Sign-in also removes up to 64 expired sessions. These counters reset on server restart.
 
+### Invite someone
+
+The Owner and Admins invite people in **Settings → Workspace**. They choose a role and get a link to send. The Owner can invite Admins, Editors and Viewers. Admins can invite Editors and Viewers, and cannot touch an invitation to become an Admin.
+
+Whoever has a link can use it, once and within seven days, so send it only to the person it is for. Opening it changes nothing. It shows the workspace, the role and who sent it, and that person then joins with their account or creates one. This is the only way to get an account after the first setup. Someone who is a member already keeps their role, and the link stays good for someone else.
+
+The link is shown when it is made and never again. **New link** replaces one that got lost, and **Revoke** ends it. An invitation also stops working when whoever made it leaves the workspace or may no longer give that role. A workspace can have 50 open invitations.
+
+If the instance can [send email](#send-invitations-by-email), **Send email** sends the invitation to one address as well. The server does that by itself, so the page can be closed right away. The email has a link of its own, and the link on screen works beside it. Whichever is used first spends the invitation. An address limits nobody: whoever holds a link can join with it, and Snowblocks neither checks the address nor connects it to an account.
+
+A link uses the instance's own address. If that is a loopback address, only this computer can open it, and Settings says so. See [Open an instance from a phone](#open-an-instance-from-a-phone). In the desktop app, choose **Join a workspace** on the first screen, in the workspace menu or in search, and paste the link. If it is for another instance, the page names the address and nothing is sent there or anywhere else until you choose to connect. The app then compares the installation ID before it sends the secret. Someone without an account opens it in a browser instead.
+
+The secret is in the part of the link that a browser does not send, so it reaches no proxy, log or link preview by being opened. The instance stores only a digest of it. [018_invitations.sql](apps/server/migrations/018_invitations.sql) records what happens when several things happen to one invitation at once.
+
+### Send invitations by email
+
+Snowblocks sends invitations through a mail server you already have. Without one everything else works, and people copy links. Set these where the server runs, for example in `.env`, and restart it:
+
+| Setting | Meaning |
+| --- | --- |
+| `SNOWBLOCKS_SMTP_HOST` | Host name of the mail server. Required |
+| `SNOWBLOCKS_SMTP_FROM` | The address invitations come from, such as `snowblocks@example.com`. Required. The mail server has to let you send from it |
+| `SNOWBLOCKS_SMTP_USERNAME` and `SNOWBLOCKS_SMTP_PASSWORD_FILE` | The sign-in, both or neither. The second is the path of a file with nothing but the password. Make it readable only for the user that runs Snowblocks (`chmod 600`) |
+| `SNOWBLOCKS_SMTP_TLS` | `starttls` (default), `tls`, or `none`, which only works with a mail server on this computer |
+| `SNOWBLOCKS_SMTP_PORT` | By default 587 for `starttls`, 465 for `tls` and 25 for `none` |
+| `SNOWBLOCKS_SMTP_CA_FILE` | One more certificate to trust, as a PEM file, for a mail server with a private one |
+
+At the start the log says **The mail server is ready**, or what is wrong. A wrong setting never stops the instance. The certificate and its name are always checked. Signing in uses a password, so a service that asks for OAuth needs an app password or an SMTP key. Turn off link tracking at your mail service, because it replaces the link in the message with its own.
+
+Set `SNOWBLOCKS_PUBLIC_ORIGIN` first. The links in emails lead there, and without it only this computer can open them.
+
+In **Settings → Workspace** managers follow each email without a reload:
+
+| What it says | What happens next |
+| --- | --- |
+| **Waiting to be sent**, **Sending…** | Nothing to do. If the mail server is busy or cannot be reached, the server tries five times over about two and a half hours |
+| **Accepted by the mail server** | It took the message. Whether it arrived is not known here |
+| **Not sent** | The reason, and **Send again** or **Change address**. Its link does not work. An address with a mistake can be changed while the server still tries |
+| **The connection broke while sending** | It may or may not arrive. The server never sends this one again by itself. **Send again** does, and if both arrive either one works, once. The page keeps saying so, whatever becomes of the next one |
+
+An invitation that was used, revoked or replaced, or that ran out, is not sent any more. A workspace can ask for 50 emails in 24 hours. The address is shown only to the Owner and Admins. It is erased as soon as the invitation is used, revoked or replaced, or a week after it ran out. Logs have a number for each email, never the address, the link or the answer of the mail server. [019_invitation_emails.sql](apps/server/migrations/019_invitation_emails.sql) explains why no link is stored either, and what is known after a crash.
+
 ### Add a block
 
 The Owner and Admins can add a block to a workspace: a name, a colour, an icon or first letter, and the HTTP or HTTPS address of an app the team already uses. Everyone in the workspace sees the block and its full address. Choosing a block shows where it leads. Only its **Open** button goes there, in a new tab or, from the desktop app, in your browser. A block grants no access to the app it opens.
 
 Adding is safe to repeat. If the reply is lost, **Try again** repeats the same operation and finds the block already saved. [010_blocks.sql](apps/server/migrations/010_blocks.sql) records how changes are ordered.
+
+### Transfer, leave or delete a workspace
+
+Everyone finds this at the end of **Settings → Workspace**. A workspace always has exactly one Owner, which PostgreSQL enforces as well.
+
+The Owner can **transfer ownership** to any other member. In one step that member becomes the Owner and the former Owner an Admin. Only the new Owner can give it back. They are told so on each device they already used for this workspace, until they confirm it. Open invitations for Admins from the former Owner stop working, and emails of them that still wait are not sent, until the new Owner replaces them.
+
+Everyone but the Owner can **leave**. They lose access at once, their own rail is deleted, and coming back takes a new invitation. Blocks they added stay. The Owner transfers ownership first, or deletes the workspace.
+
+The Owner can **delete** the workspace after typing its name. Its blocks, everyone's rails, memberships and invitations are deleted for good, with the emails that wait to be sent. Accounts, other workspaces and the apps that blocks open stay as they are. Old links behave as if the workspace had never existed. Once the deletion is confirmed no email leaves the server any more. One that the mail server already has can still arrive, and its link opens nothing. A [copy of the database](docs/restore.md) made earlier still has the workspace.
+
+Repeating any of the three after a lost reply does nothing twice, even for someone who has no access any more. [021_handing_over.sql](apps/server/migrations/021_handing_over.sql) records how that works and what happens when several of them, a removal or a role change meet.
 
 ### Edit or remove a block
 
@@ -90,7 +154,7 @@ Removing a block takes it away from everyone in the workspace. The app it opened
 
 ### See changes as they happen
 
-What someone adds, edits or removes appears on everyone's open pages without a reload, usually within a second. So does a new role, or the end of someone's access or session. When the connection drops, the page keeps what it had, says that it may be out of date and keeps trying, so it is current again a second or two after the instance can be reached. When many people return at once, a request waits up to two seconds for its turn before the instance says that it is busy. An instance that answers with errors is asked less and less often. Pages nobody is looking at stop asking and catch up when they are shown again.
+What someone adds, edits or removes appears on everyone's open pages without a reload, usually within a second. So does a new role, a workspace someone joined, the end of someone's access or session, a new Owner, or a workspace that was deleted. Those who manage the team also see who joined and what became of each invitation. When the connection drops, the page keeps what it had, says that it may be out of date and keeps trying, so it is current again a second or two after the instance can be reached. When many people return at once, a request waits up to two seconds for its turn before the instance says that it is busy. An instance that answers with errors is asked less and less often. Pages nobody is looking at stop asking and catch up when they are shown again.
 
 There is no work offline. What someone changes during an interruption stays on the open page until they try again, and closing the page discards it.
 
@@ -185,7 +249,7 @@ While the server is running, this prints `{"baseUrl":"http://127.0.0.1:3001","st
 
 If setup needs attention, check the PostgreSQL installation, socket and data directory, then restart the Rust server and select **Retry**. After a database restart the running server verifies the installation ID and migration history before accepting a new connection. Startup applies pending SQL and its history in one transaction. A failure rolls back the transaction and keeps setup closed until a successful restart. A newer database or changed migration history requires the matching application build. Preserve the data directory. To extend the schema, append a transactional SQL file under `apps/server/migrations` and register it in order in `apps/server/src/instance.rs`. Leave previously applied scripts unchanged.
 
-`just test-instance` runs the API checks against disposable clusters. It restarts one instance on another port, reuses its old address for a new installation, interrupts migrations with and without a synthetic account, races claims, checks isolated sessions, races administrator recovery with sign-in, checks that role changes and removals apply to one workspace from the next request, and checks that every list of blocks matches its position while writes overlap, abort, conflict or repeat, also after a removal. It first interrupts its own runner several times and checks that no database is left behind. The reset helper only accepts its own temporary instances. `just test-instance-browser` also drives the production web build in Chromium on `127.0.0.1` and `localhost` with independent databases, including keyboard retry and concurrent setup from two independent touch profiles at phone widths, manages a team in **Settings → Workspace** from desktop and phone widths, adds and opens blocks through lost replies and overlapping changes, follows [one rename](#follow-one-rename) to another client, and edits and removes them through conflicts, late replies, missed changes and lost access. Both commands manage their test data and ignore the normal database socket.
+`just test-instance` runs the API checks against disposable clusters. It restarts one instance on another port, reuses its old address for a new installation, interrupts migrations with and without a synthetic account, races claims, checks isolated sessions, races administrator recovery with sign-in, checks that role changes and removals apply to one workspace from the next request, races transfers, departures and deletions with each other and with removals, interrupts the server in the middle of each, races invitations with each other and with whatever can end them, interrupts the server while someone joins, sends invitations through a mail server of its own that refuses, stalls and hangs up at each step, stops the server at each point of a delivery, and checks that every list of blocks matches its position while writes overlap, abort, conflict or repeat, also after a removal. It first interrupts its own runner several times and checks that no database is left behind. The reset helper only accepts its own temporary instances. `just test-instance-browser` also drives the production web build in Chromium on `127.0.0.1` and `localhost` with independent databases, including keyboard retry and concurrent setup from two independent touch profiles at phone widths, manages a team in **Settings → Workspace** from desktop and phone widths, invites people who join with a new or an existing account, sends an invitation from a page that is closed at once and joins with the link that arrived, transfers ownership, leaves and deletes workspaces with other windows open, adds and opens blocks through lost replies and overlapping changes, follows [one rename](#follow-one-rename) to another client, and edits and removes them through conflicts, late replies, missed changes and lost access. Both commands manage their test data and ignore the normal database socket.
 
 ### Launch the thin Tauri desktop app
 
@@ -195,7 +259,7 @@ With the standalone Rust server running (`just dev` or `just server`), open the 
 just desktop
 ```
 
-`just desktop` builds the shared production web bundle (`apps/web/dist`), embeds it in `snowblocks-desktop` and opens it on the instance set by your `.env`. Pass the same variables as for `just dev` or `just server` to target another port, e.g. `SNOWBLOCKS_PORT=3101 just desktop`. Without `SNOWBLOCKS_HOST`, `SNOWBLOCKS_PORT` or `SNOWBLOCKS_API_URL`, the app asks for an instance address and remembers it. An instance on this computer may use HTTP. Any other address needs HTTPS.
+`just desktop` builds the shared production web bundle (`apps/web/dist`), embeds it in `snowblocks-desktop` and opens it on the instance set by your `.env`. Pass the same variables as for `just dev` or `just server` to target another port, e.g. `SNOWBLOCKS_PORT=3101 just desktop`. Without `SNOWBLOCKS_HOST`, `SNOWBLOCKS_PORT` or `SNOWBLOCKS_API_URL`, the app asks whether you want to create a workspace, join one or sign in, then for an instance address or an invitation link, and remembers the address. An instance on this computer may use HTTP. Any other address needs HTTPS.
 
 Select **Sign in with your browser**. The system browser opens the instance's own approval page. Sign in there if needed, check that both show the same code and select **Allow**. The app has its own session, listed as "Snowblocks desktop on Mac" or "Snowblocks desktop on Linux" under **You → Active sessions**. Sign it out there or in the app. A local instance must also have its web client running, because the approval page is part of it.
 
@@ -221,7 +285,7 @@ just test-desktop
 just desktop-trial
 ```
 
-`just test-desktop` signs the native host in through Chromium against disposable instances and the real Keychain. It covers declining, cancelling, a lost reply, relaunch, a different instance and revocation. It also runs the app's interface against that host to open a block, with a browser that works and one that does not, to keep an open form while the instance is not ready, and to rename a block in the app's own form as in [Follow one rename](#follow-one-rename). First it interrupts itself and the trial, with a stand-in for the app, and proves that nothing stays behind. It needs the desktop prerequisites, PostgreSQL and Playwright Chromium.
+`just test-desktop` signs the native host in through Chromium against disposable instances and the real Keychain. It covers declining, cancelling, a lost reply, relaunch, a different instance and revocation. It also runs the app's interface against that host to start for the first time, to join with a pasted invitation link, to move to the instance a link is for, to open a block, with a browser that works and one that does not, to keep an open form while the instance is not ready, and to rename a block in the app's own form as in [Follow one rename](#follow-one-rename). First it interrupts itself and the trial, with a stand-in for the app, and proves that nothing stays behind. It needs the desktop prerequisites, PostgreSQL and Playwright Chromium.
 
 `just desktop-trial` opens the real app in a separate profile on the same synthetic team as the automated checks. It prints the build, the address, synthetic credentials, a local sample app to use as a block, and a command that makes the browser fail. It opens approval pages in a disposable Chromium window. Install that browser first with `bun run --cwd apps/web playwright install chromium`. Pass `--system-browser` to use your default browser instead, then sign out there afterwards. Close the app and press Enter to relaunch it. Type `r` and Enter to restart the server at the same address. `--light` shows only this app in light. `--headless` hides the disposable browser. Ctrl-C deletes that profile's Keychain items, settings and webview data and the test instance. Your usual app data stays untouched.
 

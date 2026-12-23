@@ -8,6 +8,7 @@ use std::{
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
+use tokio::sync::SemaphorePermit;
 use utoipa::ToSchema;
 
 use crate::{
@@ -19,9 +20,9 @@ use Failure::{InvalidCredentials, Unavailable};
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct SignIn {
-    instance_id: String,
-    username: String,
-    password: String,
+    pub(crate) instance_id: String,
+    pub(crate) username: String,
+    pub(crate) password: String,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -34,12 +35,29 @@ pub(crate) enum Failure {
     Unauthorized,
     InvalidCredentials,
     AccessChanged,
+    /// The Owner cannot leave before someone else is the Owner.
+    OwnerMustTransfer,
     OperationReused,
     BlockChanged,
     BlockUnavailable,
     LayoutChanged,
     HistoryUnavailable,
     Restored,
+    InvalidUsername,
+    InvalidPassword,
+    UsernameTaken,
+    InvitationUnknown,
+    InvitationUsed,
+    InvitationRevoked,
+    InvitationReplaced,
+    InvitationExpired,
+    /// The workspace has as many open invitations as it can have.
+    InvitationLimit,
+    InvalidEmail,
+    /// This instance cannot send mail now.
+    EmailOff,
+    /// The workspace asked for as many emails as it may in a day.
+    EmailLimit,
     RateLimited,
     Unavailable,
 }
@@ -50,14 +68,16 @@ pub(crate) enum Failure {
 pub(crate) struct Attempts(Mutex<VecDeque<(Instant, Arc<str>)>>);
 
 impl Attempts {
-    fn reserve(&self, username: &str) -> Result<(Arc<str>, bool), Failure> {
+    /// Refuse a name that was reserved `most` times in the last minute. Also says whether
+    /// there were many attempts for all names together.
+    pub(crate) fn reserve(&self, username: &str, most: usize) -> Result<(Arc<str>, bool), Failure> {
         let mut attempts = self.0.lock().map_err(|_| Unavailable)?;
         attempts.retain(|(at, _)| at.elapsed() < Duration::from_secs(60));
         if attempts
             .iter()
             .filter(|(_, name)| name.eq_ignore_ascii_case(username))
             .count()
-            >= 6
+            >= most
         {
             return Err(Failure::RateLimited);
         }
@@ -71,7 +91,7 @@ impl Attempts {
         Ok((attempt, throttled))
     }
 
-    fn verified(&self, attempt: &Arc<str>) -> Result<(), Failure> {
+    pub(crate) fn verified(&self, attempt: &Arc<str>) -> Result<(), Failure> {
         self.0
             .lock()
             .map_err(|_| Unavailable)?
@@ -100,38 +120,57 @@ pub(crate) async fn sign_in(
         )
         .await
         .map_err(|_| Unavailable)?;
-    let (attempt, throttled) = instance.attempts.reserve(&input.username)?;
+    let (attempt, throttled) = instance.attempts.reserve(&input.username, 6)?;
     // Above the spray threshold pace the four hash slots to one check per
     // second in aggregate. Other usernames can still sign in on loopback.
     if throttled {
         tokio::time::sleep(Duration::from_secs(4)).await;
     }
-    let hash: Option<String> = account.as_ref().map(|row| row.get(1));
-    let verified = tokio::task::spawn_blocking(move || {
+    let hash = account.as_ref().map(|row| row.get(1));
+    let verified = check_password(slot, hash, input.password).await?;
+    let Some(account) = account.filter(|_| verified) else {
+        return Err(InvalidCredentials);
+    };
+    instance.attempts.verified(&attempt)?;
+    begin(instance, account.get(0), account.get(1), current, device).await
+}
+
+/// Whether a password belongs to a stored hash. Without one it takes as long to say no.
+pub(crate) async fn check_password(
+    slot: SemaphorePermit<'static>,
+    hash: Option<String>,
+    password: String,
+) -> Result<bool, Failure> {
+    tokio::task::spawn_blocking(move || {
         let _slot = slot;
         let argon = Argon2::default();
         if let Some(hash) = hash
             .as_deref()
             .and_then(|value| argon2::password_hash::phc::PasswordHash::new(value).ok())
         {
-            return argon
-                .verify_password(input.password.as_bytes(), &hash)
-                .is_ok();
+            return argon.verify_password(password.as_bytes(), &hash).is_ok();
         }
         // Give unknown usernames the same password work and public result.
-        let _ = argon.hash_password(input.password.as_bytes());
+        let _ = argon.hash_password(password.as_bytes());
         false
     })
     .await
-    .map_err(|_| Unavailable)?;
-    let Some(account) = account.filter(|_| verified) else {
-        return Err(InvalidCredentials);
-    };
-    instance.attempts.verified(&attempt)?;
+    .map_err(|_| Unavailable)
+}
+
+/// A session for an account whose password was right a moment ago.
+pub(crate) async fn begin(
+    instance: &Instance,
+    account_id: &str,
+    password_hash: &str,
+    current: Option<&str>,
+    device: &str,
+) -> Result<String, Failure> {
     let token = secret().map_err(|_| Unavailable)?;
     // Lock and recheck the verified credential. Recovery takes the same lock
     // before removing every session, including a login that committed first.
-    let inserted = db
+    let inserted = instance
+        .db()
         .execute(
             "WITH expired AS (
                 DELETE FROM sessions WHERE id IN (
@@ -145,8 +184,8 @@ pub(crate) async fn sign_in(
                  SELECT FROM sessions WHERE token_hash=$5 AND expires_at > now()
              ) FOR UPDATE",
             &[
-                &account.get::<_, &str>(0),
-                &account.get::<_, &str>(1),
+                &account_id,
+                &password_hash,
                 &digest(&token),
                 &device,
                 &current.map(digest),

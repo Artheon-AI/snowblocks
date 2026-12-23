@@ -44,6 +44,10 @@ impl PublicOrigin {
         Ok(Self(raw.to_owned()))
     }
 
+    pub(crate) fn as_str(&self) -> &str {
+        &self.0
+    }
+
     fn authority(&self) -> &str {
         self.0.trim_start_matches("https://")
     }
@@ -62,6 +66,9 @@ pub(crate) struct Site {
     origin: String,
     /// Where people open the web client for this address.
     pub(crate) web: String,
+    /// Where other people do. The configured address, also for a manager who uses
+    /// this computer's own.
+    pub(crate) shared: String,
 }
 
 impl Origins {
@@ -82,12 +89,18 @@ impl Origins {
             return Some(Site {
                 origin: public.0.clone(),
                 web: public.0.clone(),
+                shared: public.0.clone(),
             });
         }
         is_local_authority("http", host).then(|| {
             let origin = format!("http://{host}");
             let web = self.web.clone().unwrap_or_else(|| origin.clone());
-            Site { origin, web }
+            let shared = self.public.as_ref().map_or(&web, |p| &p.0).clone();
+            Site {
+                origin,
+                web,
+                shared,
+            }
         })
     }
 }

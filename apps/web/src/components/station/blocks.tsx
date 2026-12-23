@@ -141,6 +141,16 @@ export function useBlocks({
     gcTime: Infinity,
     structuralSharing: false,
   });
+  /** Who is here, as this page last heard, see `BlockChanges.people`. */
+  const people = useRef<string>(undefined);
+  /** Read the lists of people again when one of them changed. */
+  function heardOf(now: string) {
+    if (people.current === now) return;
+    people.current = now;
+    recheck();
+    for (const list of ["members", "invitations"])
+      void cache.invalidateQueries({ queryKey: [list] });
+  }
   const list = useQuery({
     queryKey,
     gcTime: 0,
@@ -165,9 +175,11 @@ export function useBlocks({
       if (error?.error === "forbidden") denied();
       if (!data) throw new Struggling();
       reached();
+      const { people: here, ...read } = data;
+      people.current ??= here;
       // Nobody sees one of them without the other.
       notifyManager.batch(() => {
-        if (data.restored) cache.setQueryData<Snapshot>(queryKey, data);
+        if (data.restored) cache.setQueryData<Snapshot>(queryKey, read);
         answered(data);
       });
       if (data.restored) {
@@ -175,9 +187,10 @@ export function useBlocks({
         device.current.keeper?.renew();
         // So are names, roles and members. They are read elsewhere.
         recheck();
-        void cache.invalidateQueries({ queryKey: ["members"] });
+        for (const people of ["members", "invitations"])
+          void cache.invalidateQueries({ queryKey: [people] });
       }
-      return { ...data, restored: false };
+      return { ...read, restored: false };
     },
   });
   const { behind, retry: retryNow } = useLive({
@@ -195,7 +208,7 @@ export function useBlocks({
           ...privateRequest,
           signal: leaving,
           params: { path: { workspace_id } },
-          body: { workspace: context, after, seen, wait, role },
+          body: { workspace: context, after, seen, wait, role, people: people.current ?? null },
         },
       );
       if (leaving.aborted) throw leaving.reason;
@@ -207,6 +220,7 @@ export function useBlocks({
       if (!data) throw new Struggling();
       reached();
       if (data.role !== role) recheck();
+      heardOf(data.people);
       const applied = () => {
         answered(data);
         data.changes.forEach(queue.applied);

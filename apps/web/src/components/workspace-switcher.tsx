@@ -1,6 +1,6 @@
 import { Menu } from "@base-ui/react/menu";
 import type { components } from "@snowblocks/api-client";
-import { Check, ChevronDown, Plus } from "lucide-react";
+import { Check, ChevronDown, Link2, Plus } from "lucide-react";
 
 type Workspace = components["schemas"]["Workspace"];
 
@@ -10,6 +10,7 @@ export default function WorkspaceSwitcher({
   canCreate,
   enter,
   create,
+  join,
   refresh,
 }: {
   workspaces: Workspace[];
@@ -17,6 +18,8 @@ export default function WorkspaceSwitcher({
   canCreate: boolean;
   enter: (workspace: Workspace) => void;
   create: () => void;
+  /** Use an invitation link. */
+  join: () => void;
   refresh: () => void;
 }) {
   return (
@@ -62,17 +65,22 @@ export default function WorkspaceSwitcher({
                 )}
               </Menu.Item>
             ))}
+            <Menu.Separator className="my-1 h-px bg-hair" />
+            <Menu.Item
+              onClick={join}
+              className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-2 outline-none data-highlighted:bg-muted"
+            >
+              <Link2 className="size-4" aria-hidden />
+              Join a workspace
+            </Menu.Item>
             {canCreate && (
-              <>
-                <Menu.Separator className="my-1 h-px bg-hair" />
-                <Menu.Item
-                  onClick={create}
-                  className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-2 outline-none data-highlighted:bg-muted"
-                >
-                  <Plus className="size-4" aria-hidden />
-                  New workspace
-                </Menu.Item>
-              </>
+              <Menu.Item
+                onClick={create}
+                className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-2 outline-none data-highlighted:bg-muted"
+              >
+                <Plus className="size-4" aria-hidden />
+                New workspace
+              </Menu.Item>
             )}
           </Menu.Popup>
         </Menu.Positioner>

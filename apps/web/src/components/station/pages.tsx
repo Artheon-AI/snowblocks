@@ -1,14 +1,20 @@
 import { Search } from "lucide-react";
+import type { components } from "@snowblocks/api-client";
 import { useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { modifier } from "@/lib/keys";
+import { withArticle } from "@/lib/roles";
 import { hostOf, placeLook, progressNames, type WorkspaceBlocks } from "./blocks";
 import { blockIn, type Navigation } from "./navigation";
-import { places } from "./places";
+import { places, type helpPages } from "./places";
+
+type Role = components["schemas"]["Role"];
 
 export function HomePage({
   username,
   name,
+  arrived,
+  add,
   search,
   recent,
   list,
@@ -16,6 +22,10 @@ export function HomePage({
 }: {
   username: string;
   name: string;
+  /** Whether they joined or created this workspace just now. */
+  arrived: boolean;
+  /** Missing for people who cannot add blocks. */
+  add: (() => void) | undefined;
   search: () => void;
   recent: Navigation["recent"];
   list: WorkspaceBlocks;
@@ -27,7 +37,7 @@ export function HomePage({
         <div className="mx-auto my-auto flex w-full max-w-[36rem] flex-col gap-10 pt-10 pb-[max(12vh,2.5rem)]">
           <div className="flex flex-col items-center gap-8">
             <h2 className="max-w-full text-center text-[calc(var(--fs-display)*0.82)] leading-[1.1] font-(--fw-display) tracking-(--track-display) text-balance wrap-anywhere @xl:text-[length:var(--fs-display)]">
-              Welcome back, {username}
+              {arrived ? `Welcome to ${name}, ${username}` : `Welcome back, ${username}`}
             </h2>
             <button
               type="button"
@@ -44,7 +54,7 @@ export function HomePage({
               </kbd>
             </button>
           </div>
-          <Recent {...{ recent, list, pick }} />
+          <Recent {...{ recent, list, pick, add }} />
         </div>
       </div>
     </div>
@@ -55,7 +65,8 @@ function Recent({
   recent,
   list,
   pick,
-}: Pick<Parameters<typeof HomePage>[0], "recent" | "list" | "pick">) {
+  add,
+}: Pick<Parameters<typeof HomePage>[0], "recent" | "list" | "pick" | "add">) {
   const cards = recent.flatMap((place) => {
     const id = blockIn(place);
     if (id === undefined) return [{ place, note: "Help" }];
@@ -65,7 +76,19 @@ function Recent({
       { place, note: block && (block.progress ? progressNames[block.progress] : hostOf(block)) },
     ];
   });
-  if (!cards.length) return <p className="text-center text-text-3">No recent places yet.</p>;
+  if (!cards.length)
+    return list.blocks?.length !== 0 ? (
+      <p className="text-center text-text-3">No recent places yet.</p>
+    ) : (
+      <div className="flex flex-col items-center gap-3 text-center text-text-2">
+        <p>No apps yet.{!add && " The Owner and Admins add them."}</p>
+        {add && (
+          <Button variant="outline" className="max-sm:h-11" onClick={add}>
+            Add an app
+          </Button>
+        )}
+      </div>
+    );
   // A block that is not in the list yet is still on its way, or could not be read.
   const missing = cards.some((card) => card.note === undefined);
   const known = list.failed ? cards.filter((card) => card.note !== undefined) : cards;
@@ -121,7 +144,21 @@ function Recent({
     </section>
   );
 }
-export function HelpPage({ shortcuts }: { shortcuts: boolean }) {
+/** What each role is there for, in the words of the settings. */
+const abilities: Record<Role, string> = {
+  owner:
+    "You and the Admins add blocks and invite people. Only you can appoint Admins, hand the workspace over or delete it.",
+  admin: "You can add blocks for everyone and invite Editors and Viewers.",
+  editor: "You can open every block and arrange your own rail. The Owner and Admins add blocks.",
+  viewer: "You can open every block and arrange your own rail. The Owner and Admins add blocks.",
+};
+export function HelpPage({
+  shortcuts,
+  workspace: { name, role },
+}: {
+  shortcuts: boolean;
+  workspace: components["schemas"]["Workspace"];
+}) {
   return (
     <article className="page-scroll mx-auto w-full max-w-2xl overflow-y-auto px-5 py-8 sm:px-10">
       <h2 className="type-title mb-5 text-xl">
@@ -148,6 +185,10 @@ export function HelpPage({ shortcuts }: { shortcuts: boolean }) {
         </dl>
       ) : (
         <div className="flex flex-col gap-5 text-base text-text-2">
+          <p className="text-foreground wrap-anywhere">
+            You are {role === "owner" ? "the Owner of" : `${withArticle(role)} in`} {name}.{" "}
+            {abilities[role]}
+          </p>
           <p>
             Choose the workspace name to switch workspaces. Each workspace remembers your tabs and
             theme on this device.
@@ -175,14 +216,22 @@ export function HelpPage({ shortcuts }: { shortcuts: boolean }) {
     </article>
   );
 }
-export function PageList({ nav, pick }: { nav: Navigation; pick: Navigation["go"] }) {
+export function PageList({
+  nav,
+  pick,
+  pages,
+}: {
+  nav: Navigation;
+  pick: Navigation["go"];
+  pages: ReturnType<typeof helpPages>;
+}) {
   return (
     <nav aria-label="Help pages" className="min-w-0 flex-1 overflow-y-auto bg-panel">
       <h2 className="flex h-12 items-center border-b border-hair px-4 text-base font-semibold">
         Help
       </h2>
       <div className="flex flex-col gap-0.5 p-2">
-        {(["help", "shortcuts"] as const).map((place) => {
+        {pages.map((place) => {
           const { title, icon: Icon } = places[place];
           return (
             <button

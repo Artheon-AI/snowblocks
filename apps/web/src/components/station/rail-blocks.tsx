@@ -39,6 +39,9 @@ import { tileIn, useRailDrag } from "./rail-drag";
 
 export const tile =
   "press grid size-10 shrink-0 place-items-center rounded-panel text-icon hover:bg-(--wash-on) hover:text-foreground max-sm:size-11 [&_svg]:size-[1.125rem]";
+/** A page of its own among the tiles, when it is the one open now. */
+export const currentTile =
+  "relative aria-[current=page]:bg-(--wash-press) aria-[current=page]:text-foreground aria-[current=page]:before:absolute aria-[current=page]:before:-left-[13px] aria-[current=page]:before:h-5 aria-[current=page]:before:w-[3px] aria-[current=page]:before:rounded-full aria-[current=page]:before:bg-foreground";
 /** A tile with the whole width of the rail to press, and a pill for the place open now. */
 const row =
   "press group relative grid w-full shrink-0 place-items-center outline-none select-none before:absolute before:left-[3px] before:w-[3px] before:rounded-full before:bg-foreground aria-[current]:before:h-5";

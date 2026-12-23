@@ -255,6 +255,286 @@
         }
       }
     },
+    "/api/invitations/accept": {
+      "post": {
+        "tags": [
+          "invitations"
+        ],
+        "operationId": "acceptInvitation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptInvitation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The membership this account has in the workspace, also when it is repeated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Joined"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such invitation on this instance.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "The invitation was used, revoked, replaced or has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/invitations/join": {
+      "post": {
+        "tags": [
+          "invitations"
+        ],
+        "operationId": "joinWithInvitation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JoinWithInvitation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Account made, joined and signed in, also when the same person repeats it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Joined"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not available to a native client.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such invitation on this instance.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The username is taken, or this browser is already signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "The invitation was used, revoked, replaced or has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Check the username and the password.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/invitations/preview": {
+      "post": {
+        "tags": [
+          "invitations"
+        ],
+        "operationId": "previewInvitation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewInvitation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Where the invitation leads. Asking changes nothing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`actor` is not signed in here.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such invitation on this instance.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "The invitation was used, revoked, replaced or has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/readiness": {
       "get": {
         "tags": [
@@ -1074,6 +1354,498 @@
         }
       }
     },
+    "/api/workspaces/{workspace_id}/delete": {
+      "post": {
+        "tags": [
+          "workspaces"
+        ],
+        "operationId": "deleteWorkspace",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EndWorkspace"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The workspace and everything in it is gone, for everyone."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "That operation was another request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces/{workspace_id}/invitations": {
+      "post": {
+        "tags": [
+          "invitations"
+        ],
+        "operationId": "listInvitations",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspaceContext"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Open and lately ended invitations, for the Owner and Admins.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Invitations"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces/{workspace_id}/invitations/create": {
+      "post": {
+        "tags": [
+          "invitations"
+        ],
+        "operationId": "createInvitation",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateInvitation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The invitation this operation made, also when it is repeated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Invitation"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The operation ID or the secret already stands for something else, or too many invitations are open. Also if email was asked for and is off, or the workspace asked for too many today.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces/{workspace_id}/invitations/replace": {
+      "post": {
+        "tags": [
+          "invitations"
+        ],
+        "operationId": "replaceInvitation",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceInvitation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The new invitation, also when the operation is repeated. The earlier link stopped working.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Invitation"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The invitation already ended, the operation ID or the secret stands for something else, too many invitations are open, email was asked for and is off, or the workspace asked for too many today. Read the list again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces/{workspace_id}/invitations/resend": {
+      "post": {
+        "tags": [
+          "invitations"
+        ],
+        "operationId": "resendInvitation",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResendInvitation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The invitation, whose email is waiting to be sent again. Repeating the operation sends nothing more.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Invitation"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The email did not fail or is not the last one, the invitation ended, email is off, or the workspace asked for too many today. Read the list again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces/{workspace_id}/invitations/revoke": {
+      "post": {
+        "tags": [
+          "invitations"
+        ],
+        "operationId": "revokeInvitation",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevokeInvitation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The link does not work any more."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The invitation was used or replaced. Read the list again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workspaces/{workspace_id}/layout": {
       "post": {
         "tags": [
@@ -1160,6 +1932,85 @@
           },
           "503": {
             "description": "The outcome is unknown. Repeat the same operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces/{workspace_id}/leave": {
+      "post": {
+        "tags": [
+          "workspaces"
+        ],
+        "operationId": "leaveWorkspace",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EndWorkspace"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The person asking is no longer a member."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The Owner has to transfer ownership first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
             "content": {
               "application/json": {
                 "schema": {
@@ -1482,10 +2333,105 @@
           }
         }
       }
+    },
+    "/api/workspaces/{workspace_id}/transfer": {
+      "post": {
+        "tags": [
+          "workspaces"
+        ],
+        "operationId": "transferOwnership",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransferOwnership"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "That member is the Owner now, and the person asking an Admin."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "That member left or has another role by now. Read the list again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AcceptInvitation": {
+        "type": "object",
+        "required": [
+          "actor",
+          "secret"
+        ],
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/AccountContext"
+          },
+          "secret": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "AccountContext": {
         "type": "object",
         "required": [
@@ -1715,6 +2661,7 @@
           "position",
           "mark",
           "role",
+          "people",
           "changes"
         ],
         "properties": {
@@ -1732,6 +2679,10 @@
           "mark": {
             "type": "string",
             "description": "Names `position` in this history, for `seen`."
+          },
+          "people": {
+            "type": "string",
+            "description": "Another value than before means that the list of this reader's workspaces changed,\nor who is in the team or invited, if they may see that. They then read them\nagain. It says nothing else, and nothing at all to someone who may not see a team."
           },
           "position": {
             "type": "integer",
@@ -1778,7 +2729,8 @@
           "mark",
           "restored",
           "blocks",
-          "layout"
+          "layout",
+          "people"
         ],
         "properties": {
           "blocks": {
@@ -1793,6 +2745,10 @@
           "mark": {
             "type": "string",
             "description": "Names this position in this history, for `seen`."
+          },
+          "people": {
+            "type": "string",
+            "description": "What `BlockChanges` calls `people`, at the same moment."
           },
           "position": {
             "type": "integer",
@@ -2005,6 +2961,39 @@
           }
         }
       },
+      "CreateInvitation": {
+        "type": "object",
+        "required": [
+          "workspace",
+          "operation_id",
+          "secret",
+          "role"
+        ],
+        "properties": {
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the instance sends a link of its own, if it can send mail. It says nothing\nabout who may use the invitation, and is never compared with accounts."
+          },
+          "operation_id": {
+            "type": "string",
+            "description": "Chosen by the client for this one invitation and repeated on every retry."
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "secret": {
+            "type": "string",
+            "description": "128 random bits in lowercase hexadecimal, drawn by the client for this link and\nrepeated on every retry. Only a digest is kept, and no answer contains it."
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceContext"
+          }
+        },
+        "additionalProperties": false
+      },
       "CreateWorkspace": {
         "type": "object",
         "required": [
@@ -2046,6 +3035,13 @@
             }
           }
         }
+      },
+      "EarlierEmail": {
+        "type": "string",
+        "enum": [
+          "accepted",
+          "unknown"
+        ]
       },
       "EditBlock": {
         "type": "object",
@@ -2131,6 +3127,55 @@
           }
         ],
         "description": "The block as the change left it, the ID of the one it removed, or the reader's\nown layout. Of that they always get the newest, which may be from a later change. In\nan answer with several, only the last one has it and the others are null."
+      },
+      "EmailProblem": {
+        "type": "string",
+        "description": "Why an email was not sent, for managers.",
+        "enum": [
+          "unreachable",
+          "busy",
+          "address",
+          "refused",
+          "settings"
+        ]
+      },
+      "EmailSetup": {
+        "type": "string",
+        "description": "Whether invitations can be sent by email.",
+        "enum": [
+          "on",
+          "off",
+          "wrong"
+        ]
+      },
+      "EmailState": {
+        "type": "string",
+        "enum": [
+          "queued",
+          "sending",
+          "accepted",
+          "failed",
+          "unknown",
+          "dropped"
+        ]
+      },
+      "EndWorkspace": {
+        "type": "object",
+        "description": "Leave a workspace, or delete it for everyone.",
+        "required": [
+          "workspace",
+          "operation_id"
+        ],
+        "properties": {
+          "operation_id": {
+            "type": "string",
+            "description": "Repeat it to ask again after a lost answer, also without access by then."
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceContext"
+          }
+        },
+        "additionalProperties": false
       },
       "ExchangeClientCode": {
         "type": "object",
@@ -2267,6 +3312,20 @@
               "error": {
                 "type": "string",
                 "enum": [
+                  "owner_must_transfer"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
                   "operation_reused"
                 ]
               }
@@ -2351,6 +3410,174 @@
               "error": {
                 "type": "string",
                 "enum": [
+                  "invalid_username"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "invalid_password"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "username_taken"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "invitation_unknown"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "invitation_used"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "invitation_revoked"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "invitation_replaced"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "invitation_expired"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "invitation_limit"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "invalid_email"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "email_off"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "email_limit"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
                   "rate_limited"
                 ]
               }
@@ -2420,6 +3647,13 @@
             "type": "integer",
             "format": "int64",
             "description": "The position of what the client has. It is one of `seen`, or before one."
+          },
+          "people": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The last `people` the client was told, which works in the same way."
           },
           "role": {
             "oneOf": [
@@ -2491,6 +3725,259 @@
         "enum": [
           "ok"
         ]
+      },
+      "Invitation": {
+        "type": "object",
+        "description": "An invitation as managers see it. Its link was only ever shown to whoever made it.",
+        "required": [
+          "invitation_id",
+          "role",
+          "invited_by",
+          "created_at",
+          "expires_at",
+          "state",
+          "manageable"
+        ],
+        "properties": {
+          "accepted_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "email": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/InvitationEmail",
+                "description": "The last email with it, if it was sent by email."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "expires_at": {
+            "type": "string"
+          },
+          "invitation_id": {
+            "type": "string"
+          },
+          "invited_by": {
+            "type": "string"
+          },
+          "manageable": {
+            "type": "boolean",
+            "description": "Whether the person asking may revoke or replace it now."
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "state": {
+            "$ref": "#/components/schemas/InvitationState"
+          }
+        }
+      },
+      "InvitationEmail": {
+        "type": "object",
+        "required": [
+          "email_id",
+          "state"
+        ],
+        "properties": {
+          "earlier": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EarlierEmail",
+                "description": "What is known of the emails before this one that may have arrived. Their links work\nfor as long as the invitation does."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "email_id": {
+            "type": "string"
+          },
+          "next_attempt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When it is tried again, if it failed before."
+          },
+          "problem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EmailProblem",
+                "description": "Why it failed, or why it is still waiting."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recipient": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Gone once the invitation ended."
+          },
+          "state": {
+            "$ref": "#/components/schemas/EmailState"
+          }
+        }
+      },
+      "InvitationPreview": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "workspace_name",
+              "role",
+              "invited_by",
+              "expires_at",
+              "status"
+            ],
+            "properties": {
+              "expires_at": {
+                "type": "string"
+              },
+              "invited_by": {
+                "type": "string"
+              },
+              "role": {
+                "$ref": "#/components/schemas/Role"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "open"
+                ]
+              },
+              "workspace_name": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The person asking belongs to the workspace, with or without this invitation.",
+            "required": [
+              "workspace",
+              "status"
+            ],
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "member"
+                ]
+              },
+              "workspace": {
+                "$ref": "#/components/schemas/Workspace"
+              }
+            }
+          }
+        ]
+      },
+      "InvitationState": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "accepted",
+          "revoked",
+          "expired",
+          "suspended"
+        ]
+      },
+      "Invitations": {
+        "type": "object",
+        "required": [
+          "join_address",
+          "email",
+          "roles",
+          "invitations",
+          "replaced"
+        ],
+        "properties": {
+          "email": {
+            "$ref": "#/components/schemas/EmailSetup"
+          },
+          "invitations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Invitation"
+            },
+            "description": "The open ones and those that ended in the last week, newest first. One that was\nreplaced is left out, because its successor is here."
+          },
+          "join_address": {
+            "type": "string",
+            "description": "Where people open a link. The client adds the instance and the secret after `#`."
+          },
+          "replaced": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The IDs of those that were replaced in the last week, for a page that still shows one."
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Role"
+            },
+            "description": "The roles the person asking may invite."
+          }
+        }
+      },
+      "JoinWithInvitation": {
+        "type": "object",
+        "required": [
+          "instance_id",
+          "secret",
+          "form",
+          "username",
+          "password"
+        ],
+        "properties": {
+          "form": {
+            "type": "string",
+            "description": "128 random bits in lowercase hexadecimal, drawn by the client for this one form and\nrepeated when it is sent again. Only with them does a used link answer that form."
+          },
+          "instance_id": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          },
+          "secret": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Joined": {
+        "type": "object",
+        "required": [
+          "workspace",
+          "joined"
+        ],
+        "properties": {
+          "joined": {
+            "type": "boolean",
+            "description": "False for someone who was a member already. They keep their role, and the\ninvitation still works for someone else."
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/Workspace"
+          }
+        }
       },
       "Layout": {
         "type": "object",
@@ -2611,6 +4098,33 @@
           "position": {
             "type": "integer",
             "format": "int64"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PreviewInvitation": {
+        "type": "object",
+        "required": [
+          "instance_id",
+          "secret"
+        ],
+        "properties": {
+          "actor": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AccountContext",
+                "description": "Whoever is signed in, to hear whether they are a member already."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "instance_id": {
+            "type": "string"
+          },
+          "secret": {
+            "type": "string"
           }
         },
         "additionalProperties": false
@@ -2827,6 +4341,64 @@
         },
         "additionalProperties": false
       },
+      "ReplaceInvitation": {
+        "type": "object",
+        "required": [
+          "workspace",
+          "operation_id",
+          "secret",
+          "invitation_id"
+        ],
+        "properties": {
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where to send the new one, as in `CreateInvitation`."
+          },
+          "invitation_id": {
+            "type": "string",
+            "description": "Its links stop working. The new one has the same role and a new expiry."
+          },
+          "operation_id": {
+            "type": "string"
+          },
+          "secret": {
+            "type": "string",
+            "description": "The secret of the new link, as in `CreateInvitation`."
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceContext"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ResendInvitation": {
+        "type": "object",
+        "required": [
+          "workspace",
+          "operation_id",
+          "invitation_id",
+          "email_id"
+        ],
+        "properties": {
+          "email_id": {
+            "type": "string",
+            "description": "The email that failed or whose outcome is unknown. If there is another one by now,\nnothing is sent."
+          },
+          "invitation_id": {
+            "type": "string"
+          },
+          "operation_id": {
+            "type": "string"
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceContext"
+          }
+        },
+        "additionalProperties": false
+      },
       "Revoke": {
         "type": "object",
         "required": [
@@ -2839,6 +4411,22 @@
           },
           "session_id": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RevokeInvitation": {
+        "type": "object",
+        "required": [
+          "workspace",
+          "invitation_id"
+        ],
+        "properties": {
+          "invitation_id": {
+            "type": "string"
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceContext"
           }
         },
         "additionalProperties": false
@@ -2893,6 +4481,33 @@
           },
           "username": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TransferOwnership": {
+        "type": "object",
+        "required": [
+          "workspace",
+          "operation_id",
+          "membership_id",
+          "from"
+        ],
+        "properties": {
+          "from": {
+            "$ref": "#/components/schemas/Role",
+            "description": "The role shown when the person chose them."
+          },
+          "membership_id": {
+            "type": "string",
+            "description": "The member who becomes the Owner. The person asking becomes an Admin."
+          },
+          "operation_id": {
+            "type": "string",
+            "description": "Repeat it to ask again after a lost answer."
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceContext"
           }
         },
         "additionalProperties": false

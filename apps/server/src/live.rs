@@ -58,9 +58,19 @@ impl Live {
         self.stopping.send_replace(true);
     }
 
+    pub(crate) fn is_stopping(&self) -> bool {
+        *self.stopping.borrow()
+    }
+
+    /// Resolves when the server stops.
+    pub(crate) async fn stopped(&self) {
+        let mut stopping = self.stopping.subscribe();
+        // The sender lives as long as this does.
+        let _ = stopping.wait_for(|stopping| *stopping).await;
+    }
+
     /// Pass on what PostgreSQL announces, until the server stops.
     pub(crate) async fn listen(&self, socket: PathBuf) {
-        let mut stopping = self.stopping.subscribe();
         let listening = async {
             loop {
                 if self.follow(&socket).await.is_err() {
@@ -73,7 +83,7 @@ impl Live {
         };
         tokio::select! {
             () = listening => {}
-            _ = stopping.wait_for(|stopping| *stopping) => {}
+            () = self.stopped() => {}
         }
     }
 

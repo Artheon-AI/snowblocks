@@ -31,6 +31,7 @@ import {
   stop,
   workspacePassword,
 } from "./support.mts";
+import { signIn as signInAs } from "./team.mts";
 import { startHttpsProxy } from "../../../scripts/https-proxy.ts";
 import { Postgres } from "../../../scripts/postgres.ts";
 
@@ -209,6 +210,13 @@ async function claimOnPhone(page: Page, host: Hosted, workspace: string) {
   await checkPhone(page);
   await page.getByRole("button", { name: "Create workspace" }).tap();
   await heading(page, workspace).waitFor();
+  // Nothing on this page may call an address local that others can open.
+  await heading(page, "Get started").waitFor();
+  assert.equal(await page.getByText(/works only on this computer/).count(), 0);
+  await checkPhone(page);
+  await capture(page, "start-" + workspace);
+  await page.getByRole("button", { name: "Skip", exact: true }).tap();
+  await heading(page, "Welcome to " + workspace + ", alex").waitFor();
   return page.url();
 }
 
@@ -243,6 +251,57 @@ async function manageTeam(page: Page, host: Hosted) {
   );
   await page.getByRole("button", { name: "Close settings" }).tap();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
+}
+
+/**
+ * The link has the address that others can reach, and someone who has no account joins
+ * with it from a phone of their own. Returns the secret.
+ */
+async function inviteNewcomer(page: Page, host: Hosted) {
+  await openSettings(page, "Workspace");
+  await page.getByText("Whoever has a link can use it, once and within 7 days.").waitFor();
+  assert.equal(await page.getByText(/Only this computer can open links/).count(), 0);
+  await page.getByRole("button", { name: "Create link" }).tap();
+  const link = await page.getByRole("textbox", { name: /^New link for/ }).inputValue();
+  assert(link.startsWith(host.origin + "/join#"));
+  const secret = link.split(".").at(-1)!;
+  // A manager on the host itself gives out the same address.
+  const { url } = host.running;
+  const { instance_id } = (await (await fetch(url + "/api/readiness")).json()) as {
+    instance_id: string;
+  };
+  const north = await (await signInAs(url, instance_id, "alex")).enter("North");
+  const list = (await (await north.send("invitations", north.context)).json()) as {
+    join_address: string;
+  };
+  assert.equal(list.join_address, host.origin + "/join");
+
+  const phone = await openPhone(320, "newcomer");
+  try {
+    const newcomer = await phone.newPage();
+    const asked: string[] = [];
+    newcomer.on("request", (r) => asked.push(r.url(), r.headers().referer ?? ""));
+    await newcomer.goto(link);
+    await heading(newcomer, "Join North").waitFor();
+    assert.equal(newcomer.url(), host.origin + "/join");
+    await checkPhone(newcomer);
+    await capture(newcomer, "join-320");
+    await newcomer.getByLabel("Username").fill("erin");
+    await newcomer.getByLabel("Password", { exact: true }).fill(workspacePassword);
+    await newcomer.getByRole("button", { name: "Create account and join" }).tap();
+    await heading(newcomer, "Welcome to North, erin").waitFor();
+    await newcomer.reload();
+    await heading(newcomer, "Welcome back, erin").waitFor();
+    assert(!asked.join().includes(secret), "The secret was sent in an address");
+  } finally {
+    await phone.close();
+  }
+  // The Owner hears of it through the proxy, without a reload.
+  await page.getByText("Your new link: Accepted by erin").waitFor();
+  await page.getByRole("combobox", { name: "Role of erin" }).waitFor();
+  await page.getByRole("button", { name: "Close settings" }).tap();
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  return secret;
 }
 
 /** Save a block, then find it again from Home, search and a reload. Returns its address. */
@@ -440,8 +499,8 @@ async function clean() {
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"])
   process.on(signal, () => void cleanup().finally(() => process.exit(1)));
 
-async function openPhone(width: number) {
-  const opened = await engine.launchPersistentContext(path.join(profiles, "phone"), {
+async function openPhone(width: number, profile = "phone") {
+  const opened = await engine.launchPersistentContext(path.join(profiles, profile), {
     hasTouch: true,
     isMobile: true,
     // Accepts the throwaway certificate here without trusting it anywhere else.
@@ -557,6 +616,7 @@ try {
   await capture(page, "home-430");
 
   await manageTeam(page, north);
+  const secret = await inviteNewcomer(page, north);
   const link = await findBlock(page, home);
 
   // The proxy in between may pass answers on at once, or hold them back until they end.
@@ -654,7 +714,7 @@ try {
   // The host itself still reaches the instance, and says how far that goes.
   const host = await context.newPage();
   await host.goto(north.running.url);
-  await host.getByText("Instance already claimed").waitFor();
+  await host.getByText("Use your account on this instance.").waitFor();
   assert.equal((await context.cookies(north.running.url)).length, 0);
 
   const token = cookie.value;
@@ -662,6 +722,7 @@ try {
   const logs = north.logs + south.logs;
   for (const value of [
     token,
+    secret,
     workspacePassword,
     "snowblocks.test",
     "crm.example",
@@ -672,5 +733,5 @@ try {
   await cleanup();
 }
 console.log(
-  `Remote checks passed (${engine.name()}). Claim, reopen, resume, separate instances, wrong address, team roles and removal, finding a block again, live renames through a streaming and a buffering proxy, and disconnection through HTTPS verified.`,
+  `Remote checks passed (${engine.name()}). Claim, reopen, resume, separate instances, wrong address, team roles and removal, joining with an invitation, finding a block again, live renames through a streaming and a buffering proxy, and disconnection through HTTPS verified.`,
 );

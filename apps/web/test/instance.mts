@@ -12,11 +12,38 @@ import { webkit, chromium, type Browser, type BrowserContext, type Page } from "
 import { browserBlockEdits, browserBlockRecovery, checkBlockEdits } from "./block-edits.mts";
 import { browserBlocks, checkBlocks } from "./blocks.mts";
 import { browserFind } from "./find.mts";
+import {
+  browserInvitations,
+  browserJoining,
+  checkInterruptedInvitations,
+  checkInvitations,
+  checkLivePeople,
+} from "./invitations.mts";
 import { browserArrange } from "./arrange.mts";
 import { checkLayout } from "./layout.mts";
 import { browserLive, checkLive } from "./live.mts";
 import { browserPending } from "./pending.mts";
 import { browserReconnect, browserRestarts, browserRestore, checkHistories } from "./recovery.mts";
+import {
+  browserMail,
+  browserMailTrouble,
+  checkMail,
+  checkMailCrashes,
+  checkMailDeletion,
+  checkMailHandovers,
+  checkMailRaces,
+  checkMailRefusals,
+  checkMailRestore,
+  checkMailSetup,
+  checkMailStalls,
+} from "./mail.mts";
+import {
+  browserDeparture,
+  browserTransfer,
+  checkInterruptedOwnership,
+  checkLiveEndings,
+  checkOwnership,
+} from "./ownership.mts";
 import { checkRename } from "./rename.mts";
 import {
   browserKilled,
@@ -26,6 +53,7 @@ import {
   browserReopenRestored,
   browserStores,
 } from "./reopen.mts";
+import { browserFirstEmail, browserFounder, browserTeammate } from "./start.mts";
 import { desktopStation, phoneStation } from "./station.mts";
 import { browserTeam, checkTeam, upgradeTeam } from "./team.mts";
 import {
@@ -35,6 +63,7 @@ import {
   freePort,
   issueCode,
   launch,
+  launchChromium,
   native,
   post,
   servers,
@@ -1119,7 +1148,7 @@ async function claimThroughBrowser(database: Postgres, chromiumBrowser: Browser)
       assert((await page.innerText("main")).includes(winner.body.username));
       await page.getByText(/first workspace/i).waitFor();
     } else {
-      await page.getByText(/already claimed/i).waitFor();
+      await page.getByText("Use your account on this instance.").waitFor();
       assert(!(await page.innerText("main")).includes(winner.body.username));
     }
     assert.equal(
@@ -1273,7 +1302,7 @@ async function browserSessions(database: Postgres, browser: Browser) {
   await sibling.goto(origin);
   await waiting;
   await a.page.getByRole("button", { name: "Sign out this device" }).tap();
-  await sibling.getByText(/already claimed/i).waitFor();
+  await sibling.getByText("Use your account on this instance.").waitFor();
   await signIn(a.page, "lake", credentials.password);
   await sibling.getByText("lake", { exact: true }).waitFor();
   release();
@@ -1387,15 +1416,18 @@ async function browserWorkspaces(database: Postgres, browser: Browser, width: nu
   await submit.tap();
   const current = (name: string) => page.getByRole("heading", { name, exact: true });
   await current("North").waitFor();
+  // Whoever created it can get started, or go on Home.
+  await current("Get started").waitFor();
+  const north = page.url().replace("?page=start", "");
+  await page.goto(north);
   await page.getByRole("heading", { name: "Welcome back, alex" }).waitFor();
-  const north = page.url();
   await phoneStation(page, width);
   assert(north.startsWith(origin + "/instances/" + instance_id + "/workspaces/"));
   // With storage blocked, nothing outlives the reload.
   const recent = page
     .getByRole("region", { name: "Recently visited" })
     .getByRole("button", { name: "Keyboard shortcuts" });
-  await (width === 430 ? page.getByText("No recent places yet.") : recent).waitFor();
+  await (width === 430 ? page.getByText("No apps yet.") : recent).waitFor();
   await page.getByRole("button", { name: "Open navigation" }).tap();
   const drawer = page.getByRole("dialog", { name: "Navigation" });
   await drawer.getByRole("button", { name: "Help" }).tap();
@@ -1446,8 +1478,9 @@ async function browserWorkspaces(database: Postgres, browser: Browser, width: nu
   await field.fill("South");
   await submit.tap();
   await current("South").waitFor();
-  assert.equal(page.url(), origin + "/instances/" + instance_id + "/workspaces/" + committed);
-  const south = page.url();
+  const south = page.url().replace("?page=start", "");
+  assert.equal(south, origin + "/instances/" + instance_id + "/workspaces/" + committed);
+  assert.equal(page.url(), south + "?page=start");
   assert.notEqual(south, north);
   database.sql(readFileSync("apps/server/tests/fixtures/team.sql", "utf8"));
   if (width === 320) {
@@ -1486,11 +1519,11 @@ async function browserWorkspaces(database: Postgres, browser: Browser, width: nu
     await desktop.getByRole("button", { name: "Snowblocks instance" }).click();
     assert.equal(await desktop.getByRole("button", { name: "New workspace" }).count(), 0);
     await desktop.close();
-    assert.equal(page.url(), south);
+    assert.equal(page.url(), south + "?page=start");
   }
   await switcher.tap();
   await page.getByRole("menuitem", { name: /North/ }).waitFor();
-  assert.equal(await page.getByRole("menuitem").count(), 3);
+  assert.equal(await page.getByRole("menuitem").count(), 4);
   await checkPhone(page);
   await page.getByRole("menuitem", { name: /North/ }).tap();
   await current("North").waitFor();
@@ -1530,7 +1563,7 @@ async function browserWorkspaces(database: Postgres, browser: Browser, width: nu
       await member.getByRole("heading", { name: "Welcome back, bea" }).waitFor();
       await member.getByRole("button", { name: "Switch workspace" }).tap();
       await member.getByRole("menuitem", { name: /South.*Viewer/i }).waitFor();
-      assert.equal(await member.getByRole("menuitem").count(), 1);
+      assert.equal(await member.getByRole("menuitem").count(), 2);
       await member.getByRole("menuitem", { name: /South/ }).tap();
       await member.getByRole("heading", { name: "South" }).waitFor();
       assert.equal(member.url(), south);
@@ -1793,6 +1826,15 @@ const browserJourneys: Record<string, Journey> = {
   "arrange-browser": async (a, _, open) => browserArrange(a, await open()),
   "find-browser": async (a, _, open) => browserFind(a, await open()),
   "team-browser": async (a, _, open) => browserTeam(a, await open()),
+  "invitations-browser": async (a, _, open) => browserInvitations(a, await open()),
+  "joining-browser": async (a, _, open) => browserJoining(a, await open()),
+  "transfer-browser": async (a, _, open) => browserTransfer(a, await open()),
+  "departure-browser": async (a, _, open) => browserDeparture(a, await open()),
+  "mail-browser": async (a, _, open) => browserMail(a, await open()),
+  "mail-trouble-browser": async (a, _, open) => browserMailTrouble(a, await open()),
+  "founder-browser": async (a, _, open) => browserFounder(a, await open()),
+  "teammate-browser": async (a, _, open) => browserTeammate(a, await open()),
+  "first-email-browser": async (a, _, open) => browserFirstEmail(a, await open()),
   "reopen-killed": (a) => browserKilled(a),
   "reopen-combined": (a) => browserKilledAndRestored(a),
   "block-recovery-browser": async (a, _, open) => browserBlockRecovery(a, await open()),
@@ -1812,6 +1854,8 @@ const browserJourneys: Record<string, Journey> = {
   "block-edits-browser": async (a, _, open) => browserBlockEdits(a, await open()),
 };
 const journeys: Record<string, Journey> = {
+  // Waits for as long as the server does.
+  "mail-stalls": (a, b) => checkMailStalls(a, b),
   ...(mode === "browser" ? browserJourneys : {}),
   "sign-in": async (a, b) => {
     b.start();
@@ -1841,6 +1885,23 @@ const journeys: Record<string, Journey> = {
     await checkTeam(a);
     a.reset();
     await upgradeTeam(a);
+  },
+  invitations: (a) => checkInvitations(a),
+  "invitations-interrupted": (a) => checkInterruptedInvitations(a),
+  "live-people": (a) => checkLivePeople(a),
+  ownership: (a) => checkOwnership(a),
+  "ownership-interrupted": (a) => checkInterruptedOwnership(a),
+  "live-endings": (a) => checkLiveEndings(a),
+  mail: (a) => checkMail(a),
+  "mail-refusals": (a) => checkMailRefusals(a),
+  "mail-crashes": (a) => checkMailCrashes(a),
+  "mail-handovers": (a) => checkMailHandovers(a),
+  "mail-deletion": (a) => checkMailDeletion(a),
+  "mail-races": (a) => checkMailRaces(a),
+  "mail-setup": async (a) => {
+    await checkMailSetup(a);
+    a.reset();
+    await checkMailRestore(a);
   },
   blocks: (a) => checkBlocks(a),
   "block-edits": (a) => checkBlockEdits(a),
@@ -1883,7 +1944,7 @@ async function runJourney(name: string) {
     assert.throws(() => local.reset(), /persistent/);
     a.start();
     await journey(a, b, async () => {
-      return (browser ??= await (mode === "webkit" ? webkit : chromium).launch());
+      return (browser ??= await (mode === "webkit" ? webkit.launch() : launchChromium()));
     });
   } finally {
     await Promise.all([...servers].map(stop));
@@ -1928,7 +1989,8 @@ async function runAll() {
     }
   }
   // macOS allows 32 PostgreSQL servers at once by default. A journey uses one or two.
-  const lanes = Math.min(6, Math.max(2, Math.floor(availableParallelism() / 2.5)));
+  // The first one, which mostly waits, has a lane of its own.
+  const lanes = 1 + Math.min(6, Math.max(2, Math.floor(availableParallelism() / 2.5)));
   await Promise.all(Array.from({ length: lanes }, next));
   assert(!failed.length, `Failed: ${failed.join(", ")}. Repeat one with --only=NAME.`);
 }
@@ -1937,6 +1999,6 @@ if (only) await runJourney(only);
 else {
   await runAll();
   console.log(
-    `Instance checks passed (${{ api: "API", browser: "API and Chromium, with finding blocks again", webkit: "API and WebKit" }[mode]}). Isolation, migration recovery, private setup, concurrent claims, sign-in, isolated revocation, administrator recovery, expiry, attempt limits, workspace retries, membership isolation, team roles and removal, retry-safe blocks in commit order, conflicting edits and removals, live changes, pending edits, restored histories, reopening from what a device kept, and cleanup verified.`,
+    `Instance checks passed (${{ api: "API", browser: "API and Chromium, with finding blocks again", webkit: "API and WebKit" }[mode]}). Isolation, migration recovery, private setup, concurrent claims, sign-in, isolated revocation, administrator recovery, expiry, attempt limits, workspace retries, membership isolation, team roles and removal, transferred ownership, departures and deletions, one-use invitations, their emails through refusals, crashes and races, retry-safe blocks in commit order, conflicting edits and removals, live changes, pending edits, restored histories, reopening from what a device kept, and cleanup verified.`,
   );
 }

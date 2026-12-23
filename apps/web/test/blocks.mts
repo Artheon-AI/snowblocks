@@ -5,7 +5,7 @@ import { createServer } from "node:http";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-import type { Browser, Page, Route } from "playwright";
+import type { Browser, Page, Request, Route } from "playwright";
 
 import { capture } from "./station.mts";
 import { launch, post, setVisible, webOrigin, workspacePassword } from "./support.mts";
@@ -478,12 +478,38 @@ export async function visit(
   const heading = (name: string | RegExp) =>
     page.getByRole("heading", { name, exact: true }).waitFor();
   const says = (text: string | RegExp) => page.getByText(text).waitFor();
-  /** The person looks at another window and at this one again. */
-  const recheck = () =>
-    page.evaluate(() => {
+  const checking = new Set<Request>();
+  page.on("request", (request) => {
+    if (/\/api\/workspaces(\/[^/]+\/open)?$/.test(request.url())) checking.add(request);
+  });
+  for (const end of ["requestfinished", "requestfailed"] as const)
+    page.on(end as "requestfinished", (request) => checking.delete(request));
+  /**
+   * The person looks at another window and at this one again. A check already on its way
+   * would answer for this one too, so that one ends first, unless a test holds it back. It
+   * asks for the workspaces and then for this one, with a moment between them.
+   */
+  const recheck = async () => {
+    for (let waited = 0, idle = 0; idle < 3 && waited < 3000; waited += 10) {
+      await page.waitForTimeout(10);
+      idle = checking.size ? 0 : idle + 1;
+    }
+    await page.evaluate(() => {
       for (const event of ["visibilitychange", "focus"]) window.dispatchEvent(new Event(event));
     });
-  return { page, context, phone, button, menu, tile, heading, says, recheck };
+  };
+  /**
+   * The same, until the instance has answered. A page that was reading its list just then
+   * goes on to wait for news, and the instance answers that within 8 seconds.
+   */
+  const recheckAnswered = async () => {
+    const answered = page.waitForResponse((r) => r.url().endsWith("/blocks/changes"), {
+      timeout: 12000,
+    });
+    await recheck();
+    await answered;
+  };
+  return { page, context, phone, button, menu, tile, heading, says, recheck, recheckAnswered };
 }
 export type Visitor = Awaited<ReturnType<typeof visit>>;
 
@@ -814,9 +840,7 @@ export async function browserBlocks(database: Postgres, browser: Browser) {
   const settled = page.waitForEvent("requestfinished", (r) => r.url().endsWith("/blocks/add"));
   answer();
   await settled;
-  const asked = page.waitForResponse((r) => r.url().endsWith("/blocks/changes"));
-  await alex.recheck();
-  await asked;
+  await alex.recheckAnswered();
   await addButton.waitFor();
   assert.equal(await page.getByRole("button", { name: /outside Snowblocks$/ }).count(), 0);
   assert(!page.url().includes("page=block-"));

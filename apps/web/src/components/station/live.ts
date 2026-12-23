@@ -3,10 +3,10 @@ import { replaceEqualDeep, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 
 /** Everything at one position. Its mark tells this history from any other, see `Point`. */
-export type Snapshot = components["schemas"]["Blocks"];
+export type Snapshot = Omit<components["schemas"]["Blocks"], "people">;
 /** A position in one history, see `016_histories.sql`. Another history has another mark there. */
 export type Point = components["schemas"]["Point"];
-type Batch = components["schemas"]["BlockChanges"];
+type Batch = Omit<components["schemas"]["BlockChanges"], "people">;
 /** Changes, and what to do once they are in the snapshot. No one can see it before that. */
 type Heard = Batch & { applied: () => void };
 

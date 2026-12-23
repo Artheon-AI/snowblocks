@@ -471,6 +471,13 @@ html {
   html ::selection {
     background: var(--acc-soft);
   }
+  /* A phone zooms into a field whose text is smaller than this, and stays there. It counts
+   * for every field, whatever size it has on a wider screen. */
+  @media (width < 40rem) {
+    html :is(input, textarea) {
+      font-size: 1rem !important;
+    }
+  }
   /* Every control gets the same ring from the keyboard unless it draws its own. */
   html :where(button, a, summary, [role="button"], [role="tab"], [tabindex]):focus-visible {
     outline: 2px solid var(--ring);

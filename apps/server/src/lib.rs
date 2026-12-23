@@ -3,11 +3,16 @@ mod api;
 mod blocks;
 mod clients;
 mod config;
+mod deliveries;
 mod instance;
+mod invitations;
 mod layouts;
 mod live;
+mod mail;
 mod members;
+mod message;
 mod origin;
+mod ownership;
 mod sessions;
 mod web;
 mod workspaces;
@@ -68,6 +73,7 @@ pub struct BoundServer {
     local_addr: SocketAddr,
     router: Router,
     live: Arc<live::Live>,
+    deliveries: tokio::task::JoinHandle<()>,
 }
 
 impl BoundServer {
@@ -97,7 +103,10 @@ impl BoundServer {
         };
         axum::serve(self.listener, self.router)
             .with_graceful_shutdown(shutdown)
-            .await
+            .await?;
+        // Ends soon by itself. An email that is on its way is then saved for what it is.
+        let _ = self.deliveries.await;
+        Ok(())
     }
 }
 
@@ -130,6 +139,55 @@ async fn trace_request(request: Request, next: Next) -> Response {
         tracing::debug!(parent: &span, %status, "Request completed");
     }
     response
+}
+
+/// Who belongs to a workspace, who is invited and who answers for it.
+fn team() -> Router<instance::Database> {
+    Router::new()
+        .route(
+            "/api/workspaces/{workspace_id}/members",
+            post(api::list_members),
+        )
+        .route(
+            "/api/workspaces/{workspace_id}/members/role",
+            post(api::change_member_role),
+        )
+        .route(
+            "/api/workspaces/{workspace_id}/members/remove",
+            post(api::remove_member),
+        )
+        .route(
+            "/api/workspaces/{workspace_id}/transfer",
+            post(api::transfer_ownership),
+        )
+        .route(
+            "/api/workspaces/{workspace_id}/leave",
+            post(api::leave_workspace),
+        )
+        .route(
+            "/api/workspaces/{workspace_id}/delete",
+            post(api::delete_workspace),
+        )
+        .route(
+            "/api/workspaces/{workspace_id}/invitations",
+            post(api::list_invitations),
+        )
+        .route(
+            "/api/workspaces/{workspace_id}/invitations/create",
+            post(api::create_invitation),
+        )
+        .route(
+            "/api/workspaces/{workspace_id}/invitations/replace",
+            post(api::replace_invitation),
+        )
+        .route(
+            "/api/workspaces/{workspace_id}/invitations/revoke",
+            post(api::revoke_invitation),
+        )
+        .route(
+            "/api/workspaces/{workspace_id}/invitations/resend",
+            post(api::resend_invitation),
+        )
 }
 
 /// Builds the Axum router with structured request tracing and explicit origin policy.
@@ -165,10 +223,13 @@ fn router(config: &ServerConfig, instance: instance::Database) -> Router {
             "/api/client-authorization/exchange",
             post(api::exchange_client_code),
         )
+        .route("/api/invitations/join", post(api::join_with_invitation))
         // Applies to the routes above, which issue a session or a code for one.
         .route_layer(middleware::from_fn(|request, next| {
             origin::no_native_credential(sessions::Failure::Forbidden, request, next)
         }))
+        .route("/api/invitations/preview", post(api::preview_invitation))
+        .route("/api/invitations/accept", post(api::accept_invitation))
         .route("/api/sessions", post(api::list_sessions))
         .route("/api/sessions/revoke", post(api::revoke_session))
         .route("/api/workspaces", post(api::list_workspaces))
@@ -202,18 +263,7 @@ fn router(config: &ServerConfig, instance: instance::Database) -> Router {
             // The largest layout that `layouts.rs` accepts, with every ID and name in it.
             post(api::arrange_blocks).layer(axum::extract::DefaultBodyLimit::max(256 * 1024)),
         )
-        .route(
-            "/api/workspaces/{workspace_id}/members",
-            post(api::list_members),
-        )
-        .route(
-            "/api/workspaces/{workspace_id}/members/role",
-            post(api::change_member_role),
-        )
-        .route(
-            "/api/workspaces/{workspace_id}/members/remove",
-            post(api::remove_member),
-        )
+        .merge(team())
         .route_layer(middleware::from_fn(|request, next| {
             origin::same_origin(sessions::Failure::InvalidRequest, request, next)
         }));
@@ -269,11 +319,21 @@ pub async fn bind(config: &ServerConfig) -> Result<BoundServer, BindError> {
         source,
     })?;
 
-    let database = instance::Database::start(config.database_socket.clone());
+    let site = match (&config.public_origin, &config.web_dir) {
+        (Some(public), _) => public.as_str().to_owned(),
+        (None, Some(_)) => format!("http://{local_addr}"),
+        (None, None) => config.web_origin.clone(),
+    };
+    let outbox = deliveries::Outbox {
+        setting: config.mail.clone(),
+        site,
+    };
+    let database = instance::Database::start(config.database_socket.clone(), outbox);
     Ok(BoundServer {
         listener,
         local_addr,
         live: database.live.clone(),
+        deliveries: tokio::spawn(deliveries::run(database.clone())),
         router: router(config, database),
     })
 }

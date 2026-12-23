@@ -1,5 +1,5 @@
 import { Menu } from "@base-ui/react/menu";
-import { useRef, useSyncExternalStore } from "react";
+import { useRef, useSyncExternalStore, type ReactNode } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -20,7 +20,7 @@ import { cn } from "@/lib/utils";
 import type { Arrange } from "./arrange";
 import { placeLook, type WorkspaceBlocks } from "./blocks";
 import type { Navigation } from "./navigation";
-import { RailBlocks, tile } from "./rail-blocks";
+import { currentTile, RailBlocks, tile } from "./rail-blocks";
 import { menuItem, menuSurface } from "./title-bar";
 
 const darkSystem = matchMedia("(prefers-color-scheme: dark)");
@@ -38,6 +38,7 @@ export function Rail({
   add,
   panel,
   close,
+  start,
 }: {
   nav: Navigation;
   username: string;
@@ -50,6 +51,8 @@ export function Rail({
   add: (() => void) | undefined;
   panel?: (panel: "help" | "tabs") => void;
   close: () => void;
+  /** Get started, while it is offered. */
+  start: ReactNode;
 }) {
   const instanceHost = useInstanceHost();
   const systemIsDark = useSyncExternalStore(onSystemTheme, () => darkSystem.matches);
@@ -61,16 +64,14 @@ export function Rail({
       aria-label="Workspace navigation"
       className="flex w-18 shrink-0 flex-col items-center gap-2 pt-[5px] pb-2"
     >
+      {start}
       <button
         type="button"
         aria-label="Home"
         title="Home"
         aria-current={nav.tab.place === "home" ? "page" : undefined}
         onClick={(event) => pick("home", event.metaKey || event.ctrlKey)}
-        className={cn(
-          tile,
-          "relative aria-[current=page]:bg-(--wash-press) aria-[current=page]:text-foreground aria-[current=page]:before:absolute aria-[current=page]:before:-left-[13px] aria-[current=page]:before:h-5 aria-[current=page]:before:w-[3px] aria-[current=page]:before:rounded-full aria-[current=page]:before:bg-foreground",
-        )}
+        className={cn(tile, currentTile)}
       >
         <Home />
       </button>

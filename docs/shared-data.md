@@ -53,6 +53,7 @@ let recorded = turn.record(&operation, Change::Block(&block)).await?;
 ```
 
 - A change that is not in the history, such as one to the team, uses `Turn::take` and ends with `commit`. [members.rs](../apps/server/src/workspaces/members.rs) is the example to copy, and [external.rs](../apps/server/src/blocks/external.rs) the one for a change that is.
+- Whoever joins has no membership to take a turn with. `Write::holding` locks the workspace for them and checks nobody. Read what decides in a new statement after it. [invitations.rs](../apps/server/src/workspaces/invitations.rs) does that.
 - Take the turn with the `Database`, and hold no other connection then. While it is open, hash no password and call no other service. Everyone who changes this workspace waits.
 - Returning early takes everything back. A refusal that has to save something commits first and then refuses.
 - `?` on a database error answers that the outcome is unknown, and the client repeats the operation. Ask for a conflict you expect with `ON CONFLICT DO NOTHING RETURNING`, and refuse when no row comes back.
@@ -96,7 +97,7 @@ How a page of such records hears of changes is not built. Decide it with the fir
 just test-database
 ```
 
-It races turns against a real PostgreSQL: many writers repeat operations and get cut off while people lose their role or their session. Nothing may be saved twice or after access ended, nothing may replace what its writer did not see, and the list has to be what its history makes. Add the writes of a new block to [race.rs](../apps/server/src/database_tests/race.rs), and what it refuses beside [turn.rs](../apps/server/src/database_tests/turn.rs).
+It races turns against a real PostgreSQL: many writers repeat operations and get cut off while people lose their role or their session. Nothing may be saved twice or after access ended, nothing may replace what its writer did not see, and the list has to be what its history makes. Add the writes of a new block to [race.rs](../apps/server/src/database_tests/race.rs), and what it refuses beside [turn.rs](../apps/server/src/database_tests/turn.rs). [overlap.rs](../apps/server/src/database_tests/overlap.rs) changes teams in two workspaces from many devices at once. A write that takes its locks in another order fails there, so add one that locks more than its workspace.
 
 ```sh
 just test-shared-data

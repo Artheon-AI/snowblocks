@@ -8,6 +8,7 @@ mod ownership;
 pub(crate) use self::http::{credential_routes, routes};
 #[cfg(test)]
 pub(crate) use self::{
-    members::change_role,
+    invitations::{accept, create as invite, join, replace, revoke},
+    members::{change_role, remove},
     ownership::{delete, leave, transfer},
 };

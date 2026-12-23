@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE invitations SET ended = 'replaced', ended_at = now() WHERE workspace_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b92daa46b2c839ebc77ad3b5b0e688f27b6e5b0c34fa21b5924a0808c1f17ca2"
+}

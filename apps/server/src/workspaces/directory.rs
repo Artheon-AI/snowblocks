@@ -3,29 +3,17 @@ use utoipa::ToSchema;
 
 use crate::accounts::{self, AccountTurn};
 use crate::platform::{
-    AccountContext, Database, Failure, Instance, Role, WorkspaceContext, digest, valid_name,
-    valid_operation,
+    AccountContext, Database, Failure, Role, WorkspaceContext, digest, valid_name, valid_operation,
 };
 
 #[derive(Serialize, ToSchema)]
 pub(crate) struct Workspace {
     #[serde(rename = "workspace_id")]
-    id: String,
+    pub(crate) id: String,
     /// The account's current stay in this workspace. Rejoining issues another.
-    membership_id: String,
-    name: String,
-    role: Role,
-}
-
-impl Workspace {
-    pub(crate) fn read(row: &tokio_postgres::Row) -> Result<Self, Failure> {
-        Ok(Self {
-            id: row.get("workspace_id"),
-            membership_id: row.get("membership_id"),
-            name: row.get("name"),
-            role: Role::read(row.get("role"))?,
-        })
-    }
+    pub(crate) membership_id: String,
+    pub(crate) name: String,
+    pub(crate) role: Role,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -35,32 +23,39 @@ pub(crate) struct Directory {
 }
 
 pub(crate) async fn list(
-    instance: &Instance,
+    db: &Database,
     actor: AccountContext,
     token: &str,
 ) -> Result<Directory, Failure> {
-    let rows = instance
-        .db()
-        .query(
-            "SELECT a.instance_admin, w.id::text AS workspace_id, m.id::text AS membership_id,
-                    w.name, m.role
-             FROM active_session($1,$2,$3) actor
-             JOIN accounts a ON a.id = actor.account_id
-             LEFT JOIN memberships m ON m.account_id = a.id
-             LEFT JOIN workspaces w ON w.id = m.workspace_id
-             ORDER BY w.created_at, w.id",
-            &[&digest(token), &actor.instance_id, &actor.account_id],
-        )
-        .await
-        .map_err(|_| Failure::Unavailable)?;
+    let rows = sqlx::query!(
+        r#"SELECT a.instance_admin AS "instance_admin!", w.id::text AS "id?",
+            m.id::text AS "membership?", w.name AS "name?", m.role AS "role?: Role"
+        FROM active_session($1,$2,$3) actor
+        JOIN accounts a ON a.id = actor.account_id
+        LEFT JOIN memberships m ON m.account_id = a.id
+        LEFT JOIN workspaces w ON w.id = m.workspace_id
+        ORDER BY w.created_at, w.id"#,
+        digest(token),
+        actor.instance_id,
+        actor.account_id,
+    )
+    .fetch_all(db.pool()?)
+    .await?;
     let first = rows.first().ok_or(Failure::Unauthorized)?;
     Ok(Directory {
-        can_create: first.get("instance_admin"),
+        can_create: first.instance_admin,
         workspaces: rows
-            .iter()
-            .filter(|row| row.get::<_, Option<&str>>("workspace_id").is_some())
-            .map(Workspace::read)
-            .collect::<Result<_, _>>()?,
+            .into_iter()
+            // Whoever belongs nowhere has one row that names no workspace.
+            .filter_map(|row| {
+                Some(Workspace {
+                    id: row.id?,
+                    membership_id: row.membership?,
+                    name: row.name?,
+                    role: row.role?,
+                })
+            })
+            .collect(),
     })
 }
 
@@ -149,30 +144,33 @@ pub(crate) async fn create(
 }
 
 pub(crate) async fn open(
-    instance: &Instance,
+    db: &Database,
     input: WorkspaceContext,
     token: &str,
 ) -> Result<Workspace, Failure> {
-    let row = instance
-        .db()
-        .query_opt(
-            "SELECT w.id::text AS workspace_id, actor.membership_id::text AS membership_id,
-                    w.name, actor.role
-             FROM active_membership($1,$2,$3,$4,$5) actor
-             LEFT JOIN workspaces w ON w.id = actor.workspace_id",
-            &[
-                &digest(token),
-                &input.actor.instance_id,
-                &input.actor.account_id,
-                &input.workspace_id,
-                &input.membership_id,
-            ],
-        )
-        .await
-        .map_err(|_| Failure::Unavailable)?
-        .ok_or(Failure::Unauthorized)?;
-    if row.get::<_, Option<&str>>("workspace_id").is_none() {
+    let row = sqlx::query!(
+        r#"SELECT w.id::text AS "id?", actor.membership_id::text AS "membership?",
+            w.name AS "name?", actor.role AS "role?: Role"
+        FROM active_membership($1,$2,$3,$4,$5) actor
+        LEFT JOIN workspaces w ON w.id = actor.workspace_id"#,
+        digest(token),
+        input.actor.instance_id,
+        input.actor.account_id,
+        input.workspace_id,
+        input.membership_id,
+    )
+    .fetch_optional(db.pool()?)
+    .await?
+    .ok_or(Failure::Unauthorized)?;
+    let (Some(id), Some(membership_id), Some(name), Some(role)) =
+        (row.id, row.membership, row.name, row.role)
+    else {
         return Err(Failure::Forbidden);
-    }
-    Workspace::read(&row)
+    };
+    Ok(Workspace {
+        id,
+        membership_id,
+        name,
+        role,
+    })
 }

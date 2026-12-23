@@ -46,6 +46,20 @@ impl Write {
         })
     }
 
+    /// Hold a workspace for someone who has no membership to take a turn with, such as whoever
+    /// joins. Nothing if it is gone. This checks nobody. What was read before may be over by
+    /// now, so read it again in a new statement.
+    pub(crate) async fn holding(db: &Database, workspace: Uuid) -> Result<Option<Self>, Failure> {
+        let mut write = Self::in_line(db, &workspace.to_string()).await?;
+        let held = sqlx::query_scalar!(
+            "SELECT id FROM workspaces WHERE id = $1 FOR NO KEY UPDATE",
+            workspace,
+        )
+        .fetch_optional(write.db())
+        .await?;
+        Ok(held.map(|_| write))
+    }
+
     pub(crate) fn db(&mut self) -> &mut PgConnection {
         &mut self.transaction
     }

@@ -98,7 +98,7 @@ The link is shown when it is made and never again. **New link** replaces one tha
 
 A link uses the instance's own address. If that is a loopback address, only this computer can open it, and Settings says so. See [Open an instance from a phone](#open-an-instance-from-a-phone). In the desktop app, choose **Join a workspace** on the first screen, in the workspace menu or in search, and paste the link. If it is for another instance, the page names the address and nothing is sent there or anywhere else until you choose to go there. The app then compares the installation ID before it sends the secret. Someone without an account opens it in a browser instead.
 
-The secret is in the part of the link that a browser does not send, so it reaches no proxy, log or link preview by being opened. The instance stores only a digest of it. [018_invitations.sql](apps/server/migrations/018_invitations.sql) records what happens when several things happen to one invitation at once.
+The secret is in the part of the link that a browser does not send, so it reaches no proxy, log or link preview by being opened. The instance stores only a digest of it. [invitations.rs](apps/server/src/workspaces/invitations.rs) records what happens when several things happen to one invitation at once.
 
 ### Add a block
 

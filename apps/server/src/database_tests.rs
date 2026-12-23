@@ -3,6 +3,8 @@
 //!
 //! Each test makes a business of its own, so they can run side by side in one database.
 mod accounts;
+mod invitations;
+mod overlap;
 mod ownership;
 mod race;
 mod turn;
@@ -59,6 +61,39 @@ impl Person {
     }
 }
 
+/// Someone who is signed in and belongs nowhere.
+struct Guest {
+    username: String,
+    account: Uuid,
+    token: String,
+}
+
+impl Guest {
+    async fn arrive(db: &Database) -> Self {
+        let token = secret().unwrap();
+        let username = format!("guest-{}", &token[..16]);
+        let account = account(db, &username).await;
+        sign_in(db, account, &token).await;
+        Self {
+            username,
+            account,
+            token,
+        }
+    }
+}
+
+/// An account that no password opens.
+async fn account(db: &Database, username: &str) -> Uuid {
+    sqlx::query_scalar!(
+        "INSERT INTO accounts (username, email, password_hash)
+        VALUES ($1, $1 || '@example.test', 'none') RETURNING id",
+        username,
+    )
+    .fetch_one(db.pool().unwrap())
+    .await
+    .unwrap()
+}
+
 /// A new business with an Owner and an Admin.
 struct Business {
     workspace: Uuid,
@@ -72,14 +107,7 @@ impl Business {
         let name = secret().unwrap();
         let mut accounts = Vec::new();
         for role in ["owner", "admin"] {
-            let account = sqlx::query_scalar!(
-                "INSERT INTO accounts (username, email, password_hash)
-                VALUES ($1, $1 || '@example.test', 'none') RETURNING id",
-                format!("{role}-{}", &name[..16]),
-            )
-            .fetch_one(pool)
-            .await
-            .unwrap();
+            let account = account(db, &format!("{role}-{}", &name[..16])).await;
             sign_in(db, account, &format!("{role} {name}")).await;
             accounts.push(account);
         }

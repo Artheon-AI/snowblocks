@@ -1,0 +1,50 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT i.id::text AS \"id!\", a.id AS account, a.password_hash\n        FROM invitations i JOIN accounts a ON a.id = i.accepted_by\n        JOIN memberships m ON m.id = i.membership_id\n        WHERE i.secret_hash = $1 AND i.form_hash = $2\n            AND lower(a.username) = lower($3) AND lower(a.email) = lower($4)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "account",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "password_hash",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "password_hash"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Bytea",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      false,
+      false
+    ]
+  },
+  "hash": "77dcaff9039295ad227d07f822225f6f960fd66b4dee823511258069fe16c190"
+}

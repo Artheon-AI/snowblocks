@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO accounts (username, email, password_hash)\n                VALUES ($1, $1 || '@example.test', 'none') RETURNING id",
+  "query": "INSERT INTO accounts (username, email, password_hash)\n        VALUES ($1, $1 || '@example.test', 'none') RETURNING id",
   "describe": {
     "columns": [
       {
@@ -24,5 +24,5 @@
       false
     ]
   },
-  "hash": "92be6674e74a3f188fea6185ab2ad5cdc036135b690f790c80f45f56a66674e0"
+  "hash": "15add00f1af3317a50cb9afb2c59764574777ea94596fd9fd6c561e650841544"
 }

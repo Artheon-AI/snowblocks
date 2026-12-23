@@ -63,9 +63,9 @@ async fn list_workspaces(
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
     let result = async {
-        let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance.id, &headers).ok_or(Failure::Unauthorized)?;
-        directory::list(&instance, input, token).await.map(Json)
+        let (instance, input) = request(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
+        directory::list(&database, input, token).await.map(Json)
     }
     .await;
     ([(header::CACHE_CONTROL, "no-store")], result)
@@ -93,10 +93,10 @@ async fn open_workspace(
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
     let result = async {
-        let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance.id, &headers).ok_or(Failure::Unauthorized)?;
+        let (instance, input) = request(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
         let input = WorkspaceContext::at(input, &workspace_id)?;
-        directory::open(&instance, input, token).await.map(Json)
+        directory::open(&database, input, token).await.map(Json)
     }
     .await;
     ([(header::CACHE_CONTROL, "no-store")], result)
@@ -124,10 +124,10 @@ async fn list_members(
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
     let result = async {
-        let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance.id, &headers).ok_or(Failure::Unauthorized)?;
+        let (instance, input) = request(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
         let input = WorkspaceContext::at(input, &workspace_id)?;
-        members::list(&instance, input, token).await.map(Json)
+        members::list(&database, input, token).await.map(Json)
     }
     .await;
     ([(header::CACHE_CONTROL, "no-store")], result)
@@ -316,11 +316,11 @@ async fn list_invitations(
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
     let result = async {
-        let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance.id, &headers).ok_or(Failure::Unauthorized)?;
+        let (instance, input) = request(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
         let input = WorkspaceContext::at(input, &workspace_id)?;
         let address = format!("{}/join", site.shared);
-        invitations::list(&instance, input, token, address)
+        invitations::list(&database, input, token, address)
             .await
             .map(Json)
     }
@@ -351,9 +351,9 @@ async fn create_invitation(
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
     let result = async {
-        let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance.id, &headers).ok_or(Failure::Unauthorized)?;
-        invitations::create(&instance, input, token, &workspace_id)
+        let (instance, input) = request(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
+        invitations::create(&database, input, token, &workspace_id)
             .await
             .map(Json)
     }
@@ -384,9 +384,9 @@ async fn replace_invitation(
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
     let result = async {
-        let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance.id, &headers).ok_or(Failure::Unauthorized)?;
-        invitations::replace(&instance, input, token, &workspace_id)
+        let (instance, input) = request(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
+        invitations::replace(&database, input, token, &workspace_id)
             .await
             .map(Json)
     }
@@ -417,9 +417,9 @@ async fn revoke_invitation(
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
     let result = async {
-        let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance.id, &headers).ok_or(Failure::Unauthorized)?;
-        invitations::revoke(&instance, input, token, &workspace_id).await?;
+        let (instance, input) = request(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
+        invitations::revoke(&database, input, token, &workspace_id).await?;
         Ok::<_, Failure>(StatusCode::NO_CONTENT)
     }
     .await;
@@ -448,9 +448,9 @@ async fn preview_invitation(
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
     let result = async {
-        let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance.id, &headers);
-        invitations::preview(&instance, input, token)
+        let (instance, input) = request(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers);
+        invitations::preview(&database, input, token)
             .await
             .map(Json)
     }
@@ -480,9 +480,9 @@ async fn accept_invitation(
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
     let result = async {
-        let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = session_token(&instance.id, &headers).ok_or(Failure::Unauthorized)?;
-        invitations::accept(&instance, &input, token)
+        let (instance, input) = request(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
+        invitations::accept(&database, &input, token)
             .await
             .map(Json)
     }
@@ -514,14 +514,14 @@ async fn join_with_invitation(
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
     let result = async {
-        let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let current = session_token(&instance.id, &headers).map(str::to_owned);
+        let (instance, input) = request(database.id(), &headers, &body)?;
+        let current = session_token(instance, &headers);
         let device = device(&headers);
         let Welcome {
             instance,
             token,
             joined,
-        } = invitations::join(&database, instance, input, current, &device).await?;
+        } = invitations::join(&database, input, current, &device).await?;
         let mut response = issued(&instance, &token);
         *response.status_mut() = StatusCode::OK;
         let (head, _) = response.into_parts();

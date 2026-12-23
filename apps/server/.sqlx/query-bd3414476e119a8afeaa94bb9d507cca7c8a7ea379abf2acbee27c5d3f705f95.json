@@ -1,0 +1,84 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT m.id::text AS \"id?\", a.username AS \"username?\", m.role AS \"role?: Role\",\n            m.id = actor.membership_id AS \"current?\",\n            assignable_roles(actor.role, m.role) AS \"assignable?: Vec<Role>\",\n            maker.username AS \"by?\",\n            to_char(v.at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS \"at?\"\n        FROM active_membership($1,$2,$3,$4,$5) actor\n        LEFT JOIN memberships m ON m.workspace_id = actor.workspace_id\n            AND actor.role IN ('owner', 'admin')\n        LEFT JOIN accounts a ON a.id = m.account_id\n        LEFT JOIN LATERAL (SELECT o.by, o.at FROM account_events o\n            WHERE o.account_id = a.id AND o.at > now() - interval '30 days'\n                AND (o.what = 'password_recovered'\n                    OR (o.what = 'password_reset' AND o.by IS NOT NULL))\n            ORDER BY o.id DESC LIMIT 1) v ON true\n        LEFT JOIN accounts maker ON maker.id = v.by\n        ORDER BY array_position(ARRAY['owner','admin','editor','viewer'], m.role),\n            lower(a.username)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "username?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "username"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "role?: Role",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "memberships",
+            "name": "role"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "current?",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "assignable?: Vec<Role>",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "by?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "username"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "at?",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      false,
+      false,
+      null,
+      null,
+      false,
+      null
+    ]
+  },
+  "hash": "bd3414476e119a8afeaa94bb9d507cca7c8a7ea379abf2acbee27c5d3f705f95"
+}

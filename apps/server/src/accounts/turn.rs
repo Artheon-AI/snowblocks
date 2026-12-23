@@ -99,10 +99,6 @@ impl AccountTurn {
 }
 
 /// Make an account. Its names are checked before, and nobody else may have either of them.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "joining still uses the database function")
-)]
 pub(crate) async fn create_account(
     db: &mut PgConnection,
     username: &str,

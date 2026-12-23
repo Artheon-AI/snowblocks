@@ -2,7 +2,7 @@
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::platform::{Database, Failure, Instance, Role, Turn, WorkspaceContext, digest, id};
+use crate::platform::{Database, Failure, Role, Turn, WorkspaceContext, digest, id};
 
 /// Someone else had a hand in the password of a member. Those who answer for the workspace
 /// see that for a month, because it could have let another person in.
@@ -28,60 +28,53 @@ pub(crate) struct Member {
 }
 
 pub(crate) async fn list(
-    instance: &Instance,
+    db: &Database,
     input: WorkspaceContext,
     token: &str,
 ) -> Result<Vec<Member>, Failure> {
-    let rows = instance
-        .db()
-        .query(
-            "SELECT m.id::text, a.username, m.role, m.id = actor.membership_id,
-                    assignable_roles(actor.role, m.role), maker.username,
-                    to_char(v.at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')
-             FROM active_membership($1,$2,$3,$4,$5) actor
-             LEFT JOIN memberships m ON m.workspace_id = actor.workspace_id
-                AND actor.role IN ('owner', 'admin')
-             LEFT JOIN accounts a ON a.id = m.account_id
-             LEFT JOIN LATERAL (SELECT o.by, o.at FROM account_events o
-                WHERE o.account_id = a.id AND o.at > now() - interval '30 days'
-                    AND (o.what = 'password_recovered'
-                        OR (o.what = 'password_reset' AND o.by IS NOT NULL))
-                ORDER BY o.id DESC LIMIT 1) v ON true
-             LEFT JOIN accounts maker ON maker.id = v.by
-             ORDER BY array_position(ARRAY['owner','admin','editor','viewer'], m.role),
-                lower(a.username)",
-            &[
-                &digest(token),
-                &input.actor.instance_id,
-                &input.actor.account_id,
-                &input.workspace_id,
-                &input.membership_id,
-            ],
-        )
-        .await
-        .map_err(|_| Failure::Unavailable)?;
-    let first = rows.first().ok_or(Failure::Unauthorized)?;
-    if first.get::<_, Option<&str>>(0).is_none() {
-        return Err(Failure::Forbidden);
+    let rows = sqlx::query!(
+        r#"SELECT m.id::text AS "id?", a.username AS "username?", m.role AS "role?: Role",
+            m.id = actor.membership_id AS "current?",
+            assignable_roles(actor.role, m.role) AS "assignable?: Vec<Role>",
+            maker.username AS "by?",
+            to_char(v.at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "at?"
+        FROM active_membership($1,$2,$3,$4,$5) actor
+        LEFT JOIN memberships m ON m.workspace_id = actor.workspace_id
+            AND actor.role IN ('owner', 'admin')
+        LEFT JOIN accounts a ON a.id = m.account_id
+        LEFT JOIN LATERAL (SELECT o.by, o.at FROM account_events o
+            WHERE o.account_id = a.id AND o.at > now() - interval '30 days'
+                AND (o.what = 'password_recovered'
+                    OR (o.what = 'password_reset' AND o.by IS NOT NULL))
+            ORDER BY o.id DESC LIMIT 1) v ON true
+        LEFT JOIN accounts maker ON maker.id = v.by
+        ORDER BY array_position(ARRAY['owner','admin','editor','viewer'], m.role),
+            lower(a.username)"#,
+        digest(token),
+        input.actor.instance_id,
+        input.actor.account_id,
+        input.workspace_id,
+        input.membership_id,
+    )
+    .fetch_all(db.pool()?)
+    .await?;
+    if rows.is_empty() {
+        return Err(Failure::Unauthorized);
     }
-    rows.iter()
+    rows.into_iter()
         .map(|row| {
-            Ok(Member {
-                membership_id: row.get(0),
-                username: row.get(1),
-                role: Role::read(row.get(2))?,
-                current: row.get(3),
-                assignable_roles: row
-                    .get::<_, Vec<&str>>(4)
-                    .into_iter()
-                    .map(Role::read)
-                    .collect::<Result<_, _>>()?,
-                password_reset: row
-                    .get::<_, Option<String>>(6)
-                    .map(|at| MemberReset { by: row.get(5), at }),
+            Some(Member {
+                membership_id: row.id?,
+                username: row.username?,
+                role: row.role?,
+                current: row.current?,
+                assignable_roles: row.assignable?,
+                password_reset: row.at.map(|at| MemberReset { by: row.by, at }),
             })
         })
-        .collect()
+        // Whoever may not see the team has one row that names nobody.
+        .collect::<Option<_>>()
+        .ok_or(Failure::Forbidden)
 }
 
 #[derive(Deserialize, ToSchema)]

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO invitations (workspace_id, role, secret_hash, invited_by, inviter,\n            operation_id) VALUES ($1, 'viewer', $2, $3, $4, 'same')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1b9e8f49f814bf82fab3584f47d996aef85c708cf152f7546edb0eb29bb1d8f4"
+}

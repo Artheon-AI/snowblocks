@@ -64,7 +64,7 @@ export function Join({
     invitation,
     actor: person?.actor,
     // While the outcome is open the form stays, because sending it again settles that.
-    refetchOnWindowFocus: !unconfirmed,
+    follow: !unconfirmed && !busy,
     signedOut: () => whileShown(refresh),
   });
 

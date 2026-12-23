@@ -52,22 +52,26 @@ export function usePreview({
   instanceId,
   invitation,
   actor,
-  refetchOnWindowFocus,
+  follow,
   signedOut,
 }: {
   client: SnowblocksApiClient;
   instanceId: string;
   invitation: Invitation;
   actor: Actor | undefined;
-  refetchOnWindowFocus: boolean;
+  /** Whether to look again now and then, and when they return, because things change meanwhile. */
+  follow: boolean;
   signedOut: () => void;
 }) {
-  return useQuery({
+  return useQuery<Known>({
     queryKey: previewKey(invitation, actor),
     gcTime: 0,
     networkMode: "always",
-    refetchOnWindowFocus,
-    queryFn: async ({ signal }): Promise<Known> => {
+    refetchOnWindowFocus: follow,
+    // Nobody here belongs to the workspace yet, so nothing tells this page of a new name.
+    // A link that was refused stays so, or is checked again when they ask.
+    refetchInterval: ({ state }) => follow && state.data?.status !== "refused" && 10000,
+    queryFn: async ({ signal }) => {
       const { data, error, response } = await client.POST("/api/invitations/preview", {
         ...privateRequest,
         signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),

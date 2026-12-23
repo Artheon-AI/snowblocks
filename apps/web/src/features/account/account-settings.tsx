@@ -86,7 +86,7 @@ export function AccountSettings({
           <Row
             title="Email address"
             text={data ? data.email : details.isError ? "Could not load it." : "Loading…"}
-            actions={!desktop && change("email", "Change email address")}
+            actions={data && !desktop && change("email", "Change email address")}
           />
           {desktop ? (
             <InBrowser connection={desktop.connection?.id} />
@@ -163,7 +163,13 @@ export function AccountSettings({
             {asking === "password" ? (
               <ChangePassword {...question} />
             ) : (
-              <ChangeEmail {...question} />
+              data && (
+                <ChangeEmail
+                  {...question}
+                  email={data.email}
+                  look={async () => (await details.refetch()).data?.email}
+                />
+              )
             )}
           </AlertDialogContent>
         )}

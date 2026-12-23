@@ -829,6 +829,8 @@ export interface components {
         ChangeEmail: {
             actor: components["schemas"]["AccountContext"];
             email: string;
+            /** @description The address that this replaces, as the person saw it. */
+            from: string;
             /** @description The current password. */
             password: string;
         };
@@ -1487,7 +1489,7 @@ export interface operations {
                     "application/json": components["schemas"]["Failure"];
                 };
             };
-            /** @description Another account has this address. */
+            /** @description Another account has this address, or the one to replace is not in place any more. */
             409: {
                 headers: {
                     [name: string]: unknown;

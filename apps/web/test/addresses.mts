@@ -68,14 +68,15 @@ export async function checkAddresses(database: Postgres) {
 
   // Only the password changes an address, and a session stays.
   const cam = await ask.enter("cam");
+  const [old, next] = ["cam@example.test", "cam@new.test"];
   const change = ask.changeEmail;
-  await expect(await change(cam, "cam@new.test", "a guess"), 422, refused("wrong_password"));
-  await expect(await change(cam, "cam@new"), 422, refused("invalid_email"));
-  await expect(await change(cam, "BEA@example.test"), 409, refused("email_taken"));
-  await expect(await change({ ...cam, cookie: "" }, "cam@new.test"), 401);
-  await expect(await change({ ...cam, actor: erin.actor }, "cam@new.test"), 401);
+  await expect(await change(cam, old, next, "a guess"), 422, refused("wrong_password"));
+  await expect(await change(cam, old, "cam@new"), 422, refused("invalid_email"));
+  await expect(await change(cam, old, "BEA@example.test"), 409, refused("email_taken"));
+  await expect(await change({ ...cam, cookie: "" }, old, next), 401);
+  await expect(await change({ ...cam, actor: erin.actor }, old, next), 401);
   await expect(await ask.login("cam@example.test"), 204);
-  for (let i = 0; i < 2; i++) await expect(await change(cam, "cam@new.test"), 204);
+  for (let i = 0; i < 2; i++) await expect(await change(cam, old, next), 204);
   assert(await ask.works(cam));
   const details = await ask.details(cam);
   assert.equal(details.email, "cam@new.test");
@@ -84,15 +85,19 @@ export async function checkAddresses(database: Postgres) {
   await expect(await ask.login("cam@example.test"), 401);
   assert.deepEqual((await ask.enter("CAM@new.test")).actor, cam.actor);
   // One address for two people who want it at the same moment.
-  const both = await Promise.all([cam, erin].map((person) => change(person, "one@new.test")));
+  const both = await Promise.all([
+    change(cam, next, "one@new.test"),
+    change(erin, "erin@example.test", "one@new.test"),
+  ]);
   assert.deepEqual(
     both.map((r) => r.status).sort((a, b) => a - b),
     [204, 409],
   );
   // Nobody who is signed in can go through addresses either.
   forgive(database);
-  for (let i = 0; i < 6; i++) await expect(await change(cam, "bea@example.test"), 409);
-  await expect(await change(cam, "bea@example.test"), 429, refused("rate_limited"));
+  const now = (await ask.details(cam)).email;
+  for (let i = 0; i < 6; i++) await expect(await change(cam, now, "bea@example.test"), 409);
+  await expect(await change(cam, now, "bea@example.test"), 429, refused("rate_limited"));
   await running.stop();
   assert(!running.logs().includes("@"), "An address was logged");
 }

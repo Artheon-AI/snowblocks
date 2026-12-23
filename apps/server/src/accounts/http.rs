@@ -438,7 +438,7 @@ async fn change_password(
         (status = 204, description = "The new address signs in, and the one before does not."),
         (status = 400, body = Failure),
         (status = 401, body = Failure),
-        (status = 409, description = "Another account has this address.", body = Failure),
+        (status = 409, description = "Another account has this address, or the one to replace is not in place any more.", body = Failure),
         (status = 422, description = "The password is wrong, or this is no address.", body = Failure),
         (status = 429, body = Failure),
         (status = 503, body = Failure)

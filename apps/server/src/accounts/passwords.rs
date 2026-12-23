@@ -89,6 +89,8 @@ pub(crate) struct ChangeEmail {
     actor: AccountContext,
     /// The current password.
     password: String,
+    /// The address that this replaces, as the person saw it.
+    from: String,
     email: String,
 }
 
@@ -103,9 +105,9 @@ pub(crate) async fn change_email(
     if !valid_email(&input.email) {
         return Err(Failure::InvalidEmail);
     }
-    confirm(db, &seen, input.password).await?;
+    confirm(db, &seen, input.password.clone()).await?;
     let attempt = limits::reserve(db, ADDRESSES_OF_A_PERSON, &seen.id.to_string()).await?;
-    let changed = set_email(db, &input.actor, token, &seen, &input.email).await;
+    let changed = set_email(db, &input, token, &seen).await;
     // Only asking for a taken address counts. An unknown outcome may have been one.
     if !matches!(changed, Err(Failure::EmailTaken | Failure::Unavailable)) {
         attempt.forget(db).await?;
@@ -116,19 +118,23 @@ pub(crate) async fn change_email(
 /// No session ends, because the password stays.
 async fn set_email(
     db: &Database,
-    actor: &AccountContext,
+    input: &ChangeEmail,
     token: &str,
     seen: &Person,
-    email: &str,
 ) -> Result<(), Failure> {
-    let (mut turn, now) = AccountTurn::take(db, actor, token).await?;
+    let email = &input.email;
+    let (mut turn, now) = AccountTurn::take(db, &input.actor, token).await?;
     if now.password_hash != seen.password_hash {
         // What they entered is not the current one any more.
         return Err(Failure::WrongPassword);
     }
-    if now.email == email {
+    if now.email == *email {
         // They have that address. It is a retry after a lost reply.
         return Ok(());
+    }
+    if now.email != input.from {
+        // A late retry would take back what they chose after it.
+        return Err(Failure::AccessChanged);
     }
     let changed = sqlx::query!(
         "UPDATE accounts SET email = $2 WHERE id = $1",

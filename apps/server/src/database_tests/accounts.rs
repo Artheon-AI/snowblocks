@@ -549,17 +549,24 @@ async fn nobody_holds_a_connection_while_a_password_is_checked() {
 async fn an_address_belongs_to_one_account() {
     let db = connect().await;
     let (person, other) = (Person::start(&db).await, Person::start(&db).await);
-    let change = async |email: &str| {
-        let request = read(json!({ "actor": person.actor, "password": OLD, "email": email }));
-        change_email(&db, request, &person.token).await
+    let change = async |from: &str, email: &str| {
+        let request = json!({
+            "actor": person.actor, "password": OLD, "from": from, "email": email
+        });
+        change_email(&db, read(request), &person.token).await
     };
+    let first = format!("{}@example.test", person.username);
     let taken = format!("{}@EXAMPLE.test", other.username.to_uppercase());
-    assert_eq!(change(&taken).await, Err(Failure::EmailTaken));
-    let free = format!("new.{}@example.test", person.username);
+    assert_eq!(change(&first, &taken).await, Err(Failure::EmailTaken));
+    let (free, newer) = (format!("new.{first}"), format!("newer.{first}"));
     // Again after a lost reply.
     for _ in 0..2 {
-        assert_eq!(change(&free).await, Ok(()));
+        assert_eq!(change(&first, &free).await, Ok(()));
     }
+    assert_eq!(change(&free, &newer).await, Ok(()));
+    // The first one once more, from a page that never heard the answer.
+    let late = change(&first, &free).await;
+    assert_eq!(late, Err(Failure::AccessChanged));
     let left = sqlx::query!(
         r#"SELECT email, (SELECT count(*) FROM account_events WHERE account_id = $1) AS "events!",
             (SELECT count(*) FROM attempts WHERE subject = $2) AS "counted!"
@@ -571,7 +578,7 @@ async fn an_address_belongs_to_one_account() {
     .await
     .unwrap();
     // Only asking for the taken one still counts.
-    assert_eq!((left.email, left.events, left.counted), (free, 1, 1));
+    assert_eq!((left.email, left.events, left.counted), (newer, 2, 1));
 }
 
 /// It is the only way back for an administrator, who may have forgotten the username as well.

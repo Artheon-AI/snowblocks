@@ -65,8 +65,8 @@ export function asking(url: string, instance_id: string) {
     /** `form` is what one page repeats when it sends the same form again. */
     change: (person: Person, current: string, password: string, form = draw()) =>
       own("account/password", person, { current, password, form }),
-    changeEmail: (person: Person, email: string, password = workspacePassword) =>
-      own("account/email", person, { email, password }),
+    changeEmail: (person: Person, from: string, email: string, password = workspacePassword) =>
+      own("account/email", person, { from, email, password }),
     accounts: ({ cookie, actor }: Person) => post(url, "accounts", actor, cookie),
     makeLink: (person: Person, account_id: string, secret: string, password = workspacePassword) =>
       own("accounts/reset", person, { account_id, secret, password }),

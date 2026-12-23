@@ -31,7 +31,10 @@ const crm = {
 };
 
 let signedIn: boolean;
+/** Whether the instance never had a workspace, as far as it said. */
+let fresh: boolean;
 let role: string;
+let email: string;
 let blocks: object[];
 let members: object[];
 /** What the instance says to someone who logs out, if it answers. */
@@ -50,6 +53,10 @@ let slow: Promise<void> | undefined;
 let ended: string[];
 /** Whether the instance cannot say now which workspaces someone has. */
 let down: boolean;
+/** Whether they have no workspace any more. */
+let gone: boolean;
+/** The answers to these get lost, after the instance did what they ask. */
+let lost: string[];
 /** Answers to those who wait for changes. Without one they go on waiting. */
 let news: (Promise<Response> | Response)[];
 
@@ -58,19 +65,28 @@ function reply(body: unknown, status = 200) {
   return new Response(text, { status, headers: { "content-type": "application/json" } });
 }
 const instance: typeof fetch = async (input) => {
-  const { pathname: path } = new URL(new Request(input).url);
+  const request = new Request(input);
+  const { pathname: path } = new URL(request.url);
   asked.push(path);
   // Changes that nobody made are not worth waiting for.
   if (!path.endsWith("/blocks/changes")) await slow;
+  if (lost.some((end) => path.endsWith(end))) throw new TypeError("Failed to fetch");
   if (path === "/api/health") return reply({ status: "ok" });
   if (path === "/api/readiness")
     return reply({
-      status: signedIn ? "signed_in" : "claimed",
+      status: signedIn ? (fresh ? "resume_setup" : "signed_in") : "claimed",
       instance_id,
       ...(signedIn && alex),
     });
   if (path === "/api/sessions")
     return reply([{ id: "here", device: "Chrome", current: true, created_at: null }]);
+  if (path === "/api/account") return reply({ email, events: [] });
+  if (path === "/api/account/email") {
+    const body = (await request.json()) as { from: string; email: string };
+    if (body.from !== email) return reply({ error: "access_changed" }, 409);
+    email = body.email;
+    return reply(null, 204);
+  }
   if (path === "/api/sign-in") {
     signedIn = true;
     return reply(null, 204);
@@ -84,7 +100,8 @@ const instance: typeof fetch = async (input) => {
   if (path.endsWith("/blocks/changes")) return news.shift() ?? new Promise(() => {});
   const mine = { ...north, role, name: directoryName };
   if (path === "/api/workspaces" && down) return reply({ error: "unavailable" }, 503);
-  if (path === "/api/workspaces") return reply({ can_create: false, workspaces: [mine, south] });
+  if (path === "/api/workspaces")
+    return reply({ can_create: fresh, workspaces: gone ? [] : [mine, south] });
   for (const workspace of [mine, south]) {
     const at = `/api/workspaces/${workspace.workspace_id}`;
     if (path === `${at}/open` && !ended.includes(workspace.name)) return reply(workspace);
@@ -120,7 +137,9 @@ const instance: typeof fetch = async (input) => {
 
 beforeEach(() => {
   signedIn = true;
+  fresh = false;
   role = "owner";
+  email = "alex@example.test";
   blocks = [];
   members = [{ membership_id: north.membership_id, username: "alex", role: "owner" }];
   revoke = undefined;
@@ -133,6 +152,8 @@ beforeEach(() => {
   slow = undefined;
   ended = [];
   down = false;
+  gone = false;
+  lost = [];
   news = [];
   Object.defineProperty(navigator, "locks", {
     configurable: true,
@@ -693,4 +714,21 @@ it("takes back that it may be out of date once a question from before the outage
   expect(screen.queryByText(/What you see may be out of date/)).toBeTruthy();
   answer(reply(nothing));
   await waitFor(() => expect(screen.queryByText(/What you see may be out of date/)).toBeNull());
+});
+
+it("replaces the email address someone saw, and not one that came after it", async () => {
+  const user = open();
+  await user.click(await button("Settings"));
+  await user.click(await button("Change email address"));
+  // The page behind the form hears of the newer one, and the form still replaces the other.
+  email = "newer@example.test";
+  window.dispatchEvent(new Event("visibilitychange"));
+  await screen.findByText(email);
+  await user.type(await screen.findByLabelText("New email address"), "alex@new.test");
+  await user.type(screen.getByLabelText("Current password"), "a long synthetic password{Enter}");
+  await screen.findByText(/Your email address was changed meanwhile/);
+  expect(email).toBe("newer@example.test");
+  await user.keyboard("{Enter}");
+  await screen.findByText("Your email address is changed.");
+  expect(email).toBe("alex@new.test");
 });

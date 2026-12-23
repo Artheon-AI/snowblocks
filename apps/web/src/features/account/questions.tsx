@@ -60,7 +60,9 @@ function Question({
           {heldUp[problem] ??
             (problem === "too_many_today"
               ? "You tried too many addresses today. Try again tomorrow."
-              : "Could not confirm the change. Try the same again. It isn’t made twice.")}
+              : problem === "access_changed"
+                ? "Your email address was changed meanwhile. Try again to replace the one you have now."
+                : "Could not confirm the change. Try the same again. It isn’t made twice.")}
         </p>
       )}
       <div className="mt-2 flex justify-end gap-2">
@@ -154,8 +156,17 @@ export function ChangePassword(props: QuestionProps) {
   );
 }
 
-export function ChangeEmail(props: QuestionProps) {
+export function ChangeEmail(
+  props: QuestionProps & {
+    /** The address in place. */
+    email: string;
+    /** Ask again which one that is. */
+    look: () => Promise<string | undefined>;
+  },
+) {
   const { client, actor, signedOut, done, pending, setPending } = props;
+  /** The one this replaces. It stays, so that a retry never takes back a later change. */
+  const [from, setFrom] = useState(props.email);
   const [problem, setProblem] = useState<Problem>();
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -169,11 +180,12 @@ export function ChangeEmail(props: QuestionProps) {
         client.POST("/api/account/email", {
           ...privateRequest,
           signal: AbortSignal.timeout(15000),
-          body: { actor, email: email.value, password: current.value },
+          body: { actor, from, email: email.value, password: current.value },
         }),
       signedOut,
     );
     if (!refused) return done("Your email address is changed.");
+    if (refused === "access_changed") setFrom((await props.look()) ?? from);
     setPending(false);
     setProblem(refused);
     if (refused === "wrong_password") current.select();

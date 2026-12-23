@@ -17,7 +17,7 @@ export function SelectTrigger({
     <BaseSelect.Trigger
       data-slot="select-trigger"
       className={cn(
-        "flex h-7 min-w-28 cursor-pointer items-center justify-between gap-1.5 rounded-lg border border-hair-2 bg-card pr-2 pl-2.5 text-left whitespace-nowrap shadow-(--sh-card) select-none hover:bg-(--card-hover) aria-busy:cursor-wait max-sm:h-11",
+        "flex h-(--ctl-sm) min-w-28 cursor-pointer items-center justify-between gap-1.5 rounded-lg border border-hair-2 bg-card pr-2 pl-2.5 text-left whitespace-nowrap shadow-(--sh-card) select-none hover:bg-(--card-hover) aria-busy:cursor-wait max-sm:h-11",
         className,
       )}
       {...props}

@@ -8,7 +8,7 @@ import { placeLook } from "./place-look";
 import { help, sectionOf } from "./places";
 
 const tool =
-  "press grid size-7 shrink-0 place-items-center rounded-lg text-icon hover:bg-(--wash-on) hover:text-foreground disabled:opacity-40 [&_svg]:size-4";
+  "press grid size-(--bar-item) shrink-0 place-items-center rounded-lg text-icon hover:bg-(--wash-on) hover:text-foreground disabled:opacity-40 [&_svg]:size-4";
 export function TitleBar({
   nav,
   blocks,
@@ -34,7 +34,7 @@ export function TitleBar({
   return (
     <header
       data-tauri-drag-region="deep"
-      className="title-bar hidden h-10 shrink-0 items-center gap-2 pr-(--inset) pl-(--bar-start) sm:flex"
+      className="title-bar hidden h-(--bar-h) shrink-0 items-center gap-2 pt-(--bar-top) pr-(--inset) pl-(--bar-start) sm:flex"
     >
       <div className="flex shrink-0 items-center">
         <button
@@ -65,7 +65,7 @@ export function TitleBar({
         role="tablist"
         aria-label="Open tabs"
         ref={strip}
-        className="flex h-7 min-w-0 gap-0.5 overflow-x-auto [scrollbar-width:none]"
+        className="flex h-(--bar-item) min-w-0 gap-0.5 overflow-x-auto [scrollbar-width:none]"
       >
         {nav.tabs.map((tab, index) => {
           const selected = tab.id === nav.active;

@@ -72,7 +72,7 @@ export function AccountMenu({
         <Menu.Positioner align="end" side="right" sideOffset={8} collisionPadding={8}>
           <Menu.Popup className={menuSurface}>
             <Menu.Group>
-              <Menu.GroupLabel className="flex flex-col px-2 py-1.5">
+              <Menu.GroupLabel className="flex flex-col px-2 py-(--space-1-5)">
                 <strong className="truncate">{username}</strong>
                 <span className="truncate text-xs text-text-2">{instanceHost}</span>
               </Menu.GroupLabel>
@@ -101,12 +101,12 @@ export function AccountMenu({
             </Menu.Group>
             <MenuRule />
             {logOut.failed && !logOut.asked && (
-              <p role="alert" className="px-2 py-1.5 text-pretty text-destructive">
+              <p role="alert" className="px-2 py-(--space-1-5) text-pretty text-destructive">
                 Could not confirm that you are logged out. Try again.
               </p>
             )}
             {losing && (
-              <p id="lost-by-logging-out" className="px-2 py-1.5 text-pretty">
+              <p id="lost-by-logging-out" className="px-2 py-(--space-1-5) text-pretty">
                 {losing}
               </p>
             )}

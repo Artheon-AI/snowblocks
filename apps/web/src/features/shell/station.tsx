@@ -343,7 +343,7 @@ export default function Station({
         >
           {section && (
             <div className="hidden sm:flex">
-              <div className="flex border-r border-hair" style={{ width: nav.width }}>
+              <div className="flex w-(--list-w) border-r border-hair" style={{ width: nav.width }}>
                 {pageList}
               </div>
               <ResizeHandle nav={nav} />

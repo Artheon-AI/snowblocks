@@ -16,7 +16,8 @@ export type Device = {
   recent: Place[];
   /** The folders that are open in the rail, by ID. What is in them follows the account. */
   folders: string[];
-  width: number;
+  /** How wide they made the page list. Until then the look says so. */
+  width: number | undefined;
   theme: Theme;
   /**
    * Whether this device offers Get started in the rail, or no longer. What is done there

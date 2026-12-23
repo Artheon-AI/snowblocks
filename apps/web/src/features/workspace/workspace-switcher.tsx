@@ -60,7 +60,7 @@ export default function WorkspaceSwitcher(switcher: Switcher) {
     >
       <Menu.Trigger
         aria-label={current.name + (place ? ` at ${place}` : "") + ", Switch workspace"}
-        className="press flex h-11 min-w-0 max-w-full items-center gap-2 rounded-lg px-2 text-base font-semibold tracking-tight hover:bg-(--wash-on) aria-expanded:bg-(--wash-on) sm:h-8"
+        className="press flex h-11 min-w-0 max-w-full items-center gap-2 rounded-lg px-(--space-2) text-base font-semibold tracking-tight hover:bg-(--wash-on) aria-expanded:bg-(--wash-on) sm:h-(--ctl)"
       >
         <span
           aria-hidden

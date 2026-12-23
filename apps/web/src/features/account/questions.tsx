@@ -54,7 +54,7 @@ function Question({
       <AlertDialogTitle>{title}</AlertDialogTitle>
       <AlertDialogDescription>{text}</AlertDialogDescription>
       <Whose username={username} />
-      <div className="my-1 flex flex-col gap-3">{children}</div>
+      <div className="my-1 flex flex-col gap-(--space-3)">{children}</div>
       {problem && !shown.includes(problem) && (
         <p role="alert" className="text-pretty text-destructive">
           {heldUp[problem] ??

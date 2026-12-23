@@ -94,7 +94,7 @@ export function Transfer({
       <AlertDialogDescription>
         You become an Admin, and only the new Owner can give ownership back.
       </AlertDialogDescription>
-      <div className="mt-1 flex flex-col gap-1.5">
+      <div className="mt-1 flex flex-col gap-(--space-1-5)">
         <span id="new-owner" className="font-medium">
           New Owner
         </span>
@@ -113,7 +113,7 @@ export function Transfer({
             aria-labelledby="new-owner new-owner-value"
             aria-invalid={wrong || undefined}
             aria-describedby={wrong ? "new-owner-problem" : undefined}
-            className="w-full sm:h-9"
+            className="w-full sm:h-(--ctl-lg)"
           >
             <span id="new-owner-value" className="min-w-0 truncate">
               <SelectValue>{() => target?.username ?? "Choose a member"}</SelectValue>

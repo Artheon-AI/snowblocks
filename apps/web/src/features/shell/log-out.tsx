@@ -49,7 +49,7 @@ export function LogOutNotice({ logOut, inMenu }: { logOut: LoggingOut; inMenu: b
     // An open window hides everything from a screen reader except what has this attribute.
     <div aria-live="assertive">
       {failed && !inMenu && (
-        <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 border-b border-hair bg-(--wash) py-1.5 pr-2 pl-4">
+        <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 border-b border-hair bg-(--wash) py-(--space-1-5) pr-(--space-2) pl-(--space-4)">
           <p className="min-w-0 flex-1 basis-56 text-pretty text-destructive">
             Could not confirm that you are logged out.
           </p>

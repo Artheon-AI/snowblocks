@@ -55,7 +55,7 @@ export function WorkspaceDetails({
   const heading = useRef<HTMLHeadingElement>(null);
   const section = useRef<HTMLElement>(null);
   return (
-    <section ref={section} aria-labelledby="details" className="flex flex-col gap-3">
+    <section ref={section} aria-labelledby="details" className="flex flex-col gap-(--space-3)">
       <h2
         ref={heading}
         id="details"
@@ -64,8 +64,8 @@ export function WorkspaceDetails({
       >
         Workspace details
       </h2>
-      <dl className="surface-card divide-y divide-hair rounded-xl px-4">
-        <div className="flex min-h-13 items-center justify-between gap-4 py-2.5">
+      <dl className="surface-card divide-y divide-hair rounded-xl px-(--space-4)">
+        <div className="flex min-h-[calc(var(--item-h)+4px)] items-center justify-between gap-4 py-(--space-2-5)">
           <dt>Name</dt>
           <dd className="flex min-w-0 items-center gap-3">
             <span className="flex min-w-0 flex-col text-right">
@@ -85,7 +85,7 @@ export function WorkspaceDetails({
             )}
           </dd>
         </div>
-        <div className="flex min-h-13 items-center justify-between gap-4 py-2.5">
+        <div className="flex min-h-[calc(var(--item-h)+4px)] items-center justify-between gap-4 py-(--space-2-5)">
           <dt>Your role</dt>
           <dd className="font-medium capitalize">{workspace.role}</dd>
         </div>
@@ -145,7 +145,7 @@ function RenameWorkspace({
         ref={form.form}
         method="post"
         noValidate
-        className="flex flex-col gap-4"
+        className="flex flex-col gap-(--space-4)"
         onSubmit={form.submit}
       >
         <Field

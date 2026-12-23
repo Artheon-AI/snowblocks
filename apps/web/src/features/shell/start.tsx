@@ -180,7 +180,7 @@ export function StartPage({
   const { done, checking, refresh } = progress;
   return (
     <article className="page-scroll min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-xl flex-col gap-6 px-5 py-8 sm:px-8 sm:py-14">
+      <div className="mx-auto flex w-full max-w-xl flex-col gap-(--space-6) px-5 py-8 sm:px-8 sm:py-14">
         <div className="flex flex-col gap-1">
           {/* At the top of a phone it is the title already. */}
           {!narrow && <h2 className="type-title text-xl">Get started</h2>}
@@ -190,7 +190,7 @@ export function StartPage({
               : `Two steps, and ${name} is ready for your team.`}
           </p>
         </div>
-        <ul className="surface-card divide-y divide-hair rounded-xl px-4">
+        <ul className="surface-card divide-y divide-hair rounded-xl px-(--space-4)">
           <StepRow
             title={steps.app}
             lead={progress.app.done === false}
@@ -240,7 +240,7 @@ function StepRow({
 }) {
   const Icon = done ? CircleCheck : Circle;
   return (
-    <li className="flex flex-wrap items-center gap-x-4 gap-y-3 py-4">
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-3 py-(--space-4)">
       <div className="flex min-w-0 flex-1 basis-56 gap-3">
         <Icon
           aria-hidden

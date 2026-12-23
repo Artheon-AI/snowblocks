@@ -58,7 +58,7 @@ export function BlockPage({
           </p>
           <span aria-hidden className="skeleton size-14 rounded-2xl" />
           <span aria-hidden className="skeleton h-4 w-32 rounded-xs" />
-          <span aria-hidden className="skeleton h-9 w-36 rounded-lg" />
+          <span aria-hidden className="skeleton h-(--ctl-lg) w-36 rounded-lg" />
         </Centred>
       );
     return (

@@ -15,7 +15,7 @@ export function Field({
   const id = useId();
   const help = error || hint;
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-(--space-1-5)">
       <label htmlFor={id} className="font-medium">
         {label}
       </label>
@@ -26,7 +26,7 @@ export function Field({
         id={id}
         aria-invalid={!!error || undefined}
         aria-describedby={help ? id + "-help" : undefined}
-        className="surface-field h-11 min-w-0 rounded-lg px-2.5 outline-offset-1 focus-visible:outline-2 aria-invalid:border-destructive sm:h-9"
+        className="surface-field h-11 min-w-0 rounded-lg px-2.5 outline-offset-1 focus-visible:outline-2 aria-invalid:border-destructive sm:h-(--ctl-lg)"
       />
       {help && (
         <p

@@ -3,7 +3,7 @@ import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 
 export const menuItem =
-  "flex min-h-9 items-center gap-2 rounded-lg px-2 py-1 outline-none data-highlighted:bg-(--wash-on) max-sm:min-h-11 [&_svg]:size-4";
+  "flex min-h-(--menu-h) items-center gap-2 rounded-lg px-2 py-1 outline-none data-highlighted:bg-(--wash-on) max-sm:min-h-11 [&_svg]:size-4";
 export const menuSurface =
   "max-h-(--available-height) w-56 overflow-y-auto rounded-xl border border-hair bg-popover p-1 shadow-(--sh-pop)";
 

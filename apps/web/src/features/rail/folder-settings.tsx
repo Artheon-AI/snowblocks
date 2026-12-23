@@ -32,7 +32,7 @@ export function FolderSettings({
       finalFocus={finalFocus}
     >
       <form
-        className="flex flex-col gap-4"
+        className="flex flex-col gap-(--space-4)"
         onSubmit={(event) => {
           event.preventDefault();
           if (invalid) {
@@ -48,7 +48,7 @@ export function FolderSettings({
           close();
         }}
       >
-        <label className="flex flex-col gap-1.5 font-medium">
+        <label className="flex flex-col gap-(--space-1-5) font-medium">
           Folder name
           <Input
             name="name"
@@ -61,7 +61,7 @@ export function FolderSettings({
           />
         </label>
         {refused && invalid && (
-          <p id="folder-name-error" role="alert" className="-mt-2 text-destructive">
+          <p id="folder-name-error" role="alert" className="-mt-(--space-2) text-destructive">
             Use 1 to 100 characters.
           </p>
         )}

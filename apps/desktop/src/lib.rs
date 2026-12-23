@@ -124,7 +124,8 @@ pub fn run(config: &DesktopConfig) -> anyhow::Result<()> {
 
             #[cfg(target_os = "macos")]
             {
-                // Centre the system's buttons in Station's 40px title bar.
+                // Centre the system's buttons in Station's 40px title bar. Tauri cannot move them
+                // later, so the lower bar of the compact look lines up with them in `globals.css`.
                 builder = builder
                     .title_bar_style(tauri::TitleBarStyle::Overlay)
                     .hidden_title(true)

@@ -155,8 +155,12 @@ export function useNavigation(
     },
     close,
     activate: (active: string) => commit({ ...layout, active }),
-    resize: (width: number) =>
-      save(key, { width: Math.max(192, Math.min(360, Math.round(width))) }),
+    /** Without a width the look decides again. */
+    resize: (to?: number) => {
+      const width = to && Math.max(192, Math.min(360, Math.round(to)));
+      // 240 stands for a width nobody chose, see `readDevice`.
+      save(key, { width: width === 240 ? 241 : width });
+    },
     showFolders: (ids: string[], open: boolean) => {
       const others = savedDevice(key).folders.filter((id) => !ids.includes(id));
       save(key, { folders: open ? [...others, ...ids] : others });

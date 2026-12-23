@@ -264,7 +264,7 @@ export function Conflict({
       role="alert"
       data-conflict={field}
       // Scrolling here keeps the person's own value in sight above it.
-      className="-mt-2 flex scroll-mt-24 flex-col gap-2 rounded-lg border border-hair-2 bg-(--wash) p-2.5"
+      className="-mt-(--space-2) flex scroll-mt-24 flex-col gap-(--space-2) rounded-lg border border-hair-2 bg-(--wash) p-(--space-2-5)"
     >
       <p className="text-pretty text-text-2">
         Another {labels[field]} was saved while you were editing:

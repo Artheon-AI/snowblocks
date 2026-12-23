@@ -60,7 +60,7 @@ export function Depart({
         )
       ) : (
         <>
-          <label className="mt-1 flex flex-col gap-1.5 font-medium">
+          <label className="mt-1 flex flex-col gap-(--space-1-5) font-medium">
             <span className="wrap-anywhere">Type “{name}” to confirm</span>
             <Input
               ref={field}
@@ -75,7 +75,7 @@ export function Depart({
               spellCheck={false}
               aria-invalid={problem === "name" || undefined}
               aria-describedby={problem === "name" ? "name-problem" : undefined}
-              className="surface-field h-11 min-w-0 rounded-lg px-2.5 font-normal outline-offset-1 focus-visible:outline-2 sm:h-9"
+              className="surface-field h-11 min-w-0 rounded-lg px-2.5 font-normal outline-offset-1 focus-visible:outline-2 sm:h-(--ctl-lg)"
             />
           </label>
           {problem === "name" && (

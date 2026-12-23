@@ -58,8 +58,8 @@ export function Invitations(people: TeamProps) {
     failed &&
     (failed.problem !== "unknown" || !failed.about || offers(latest(failed.about, data)).revoke);
   return (
-    <section aria-labelledby="invitations" className="flex flex-col gap-3">
-      <div className="flex min-h-8 items-center justify-between gap-3">
+    <section aria-labelledby="invitations" className="flex flex-col gap-(--space-3)">
+      <div className="flex min-h-(--ctl) items-center justify-between gap-3">
         <h2
           ref={heading}
           id="invitations"
@@ -74,9 +74,9 @@ export function Invitations(people: TeamProps) {
           </Button>
         )}
       </div>
-      <div className="surface-card rounded-xl px-4">
+      <div className="surface-card rounded-xl px-(--space-4)">
         {list.isPending && (
-          <div className="flex min-h-14 items-center">
+          <div className="flex min-h-[calc(var(--item-h)+8px)] items-center">
             <p role="status" className="sr-only">
               Loading invitations…
             </p>
@@ -102,15 +102,15 @@ export function Invitations(people: TeamProps) {
               ))}
             </ul>
           ) : (
-            <p className="py-4 text-text-2">Nobody is invited yet.</p>
+            <p className="py-(--space-4) text-text-2">Nobody is invited yet.</p>
           ))}
         {!list.isPending && !data && !list.isError && (
-          <p role="status" className="py-4 text-text-2">
+          <p role="status" className="py-(--space-4) text-text-2">
             Checking your access…
           </p>
         )}
         {list.isError && (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-hair py-3 not-first:border-t">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-hair py-(--space-3) not-first:border-t">
             <p role="alert">
               {data
                 ? "Could not check the invitations. This list may be out of date."
@@ -133,7 +133,7 @@ export function Invitations(people: TeamProps) {
         )}
         <div role="alert">
           {stands && !revoking && (
-            <p className="border-t border-hair py-3 text-pretty text-destructive">
+            <p className="border-t border-hair py-(--space-3) text-pretty text-destructive">
               {refusal(failed)}
             </p>
           )}

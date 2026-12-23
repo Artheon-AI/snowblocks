@@ -72,7 +72,7 @@ export function TopBar({
       // There the bar with the tabs is gone, and this one moves the window.
       data-tauri-drag-region={narrow && desktop ? "deep" : undefined}
       className={cn(
-        "flex h-12 shrink-0 items-center border-b border-hair px-2 max-sm:px-1",
+        "flex h-(--head-h) shrink-0 items-center border-b border-hair px-(--space-2) max-sm:px-1",
         narrow && desktop && "title-bar",
       )}
     >
@@ -98,7 +98,7 @@ export function TopBar({
         aria-label={title === undefined ? switcher.current.name : undefined}
         className={cn(
           "min-w-0 outline-none",
-          title !== undefined && "truncate px-2 text-base font-semibold",
+          title !== undefined && "truncate px-(--space-2) text-base font-semibold",
         )}
       >
         {title ?? <WorkspaceSwitcher {...switcher} />}

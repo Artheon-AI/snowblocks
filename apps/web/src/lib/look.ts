@@ -7,7 +7,7 @@ export const looks = ["default", "compact"] as const;
 export type Look = (typeof looks)[number];
 
 /**
- * How large the rail is for this account on this device, in every workspace. The styles
+ * How much this account fits on the screen of this device, in every workspace. The styles
  * read it from the page, and it lasts while the caller is on screen.
  */
 export function useLook({ instance_id, account_id }: components["schemas"]["AccountContext"]) {

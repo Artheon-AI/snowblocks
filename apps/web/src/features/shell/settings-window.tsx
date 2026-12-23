@@ -53,7 +53,7 @@ export function SettingsWindow({
         " top-1/2 h-dvh -translate-y-1/2 sm:h-[min(88dvh,52rem)] sm:max-w-[min(72rem,calc(100vw-5rem))]"
       }
     >
-      <header className="flex h-12 shrink-0 items-center justify-between px-4">
+      <header className="flex h-(--head-h) shrink-0 items-center justify-between px-(--space-4)">
         <Dialog.Title className="flex items-center gap-2 font-semibold">
           <Settings className="size-4 text-icon" />
           Settings
@@ -62,14 +62,14 @@ export function SettingsWindow({
       </header>
       <nav
         aria-label="Settings scope"
-        className="flex shrink-0 items-center overflow-x-auto border-b border-hair px-2"
+        className="flex shrink-0 items-center overflow-x-auto border-b border-hair px-[calc(var(--space-4)-8px)]"
       >
         {Object.entries(scopes).map(([name, Icon]) => (
           <button
             type="button"
             key={name}
             aria-current={scope === name}
-            className="relative flex h-11 shrink-0 items-center gap-1.5 px-2.5 text-text-2 hover:text-foreground aria-current:font-medium aria-current:text-foreground aria-current:after:absolute aria-current:after:inset-x-2.5 aria-current:after:bottom-0 aria-current:after:h-0.5 aria-current:after:bg-foreground max-sm:px-1.5 max-sm:aria-current:after:inset-x-1.5 sm:h-9"
+            className="relative flex h-11 shrink-0 items-center gap-1.5 px-2.5 text-text-2 hover:text-foreground aria-current:font-medium aria-current:text-foreground aria-current:after:absolute aria-current:after:inset-x-2.5 aria-current:after:bottom-0 aria-current:after:h-0.5 aria-current:after:bg-foreground max-sm:px-1.5 max-sm:aria-current:after:inset-x-1.5 sm:h-(--strip-h)"
             onClick={() => setScope(name as Scope)}
           >
             {name === "Snowblocks instance" ? (
@@ -90,13 +90,16 @@ export function SettingsWindow({
           </button>
         ))}
       </nav>
-      <div key={scope} className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6 sm:py-7">
-        <div className="mx-auto flex max-w-[39rem] flex-col gap-7">
+      <div
+        key={scope}
+        className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-(--space-6) sm:py-(--space-7)"
+      >
+        <div className="mx-auto flex max-w-[39rem] flex-col gap-(--space-7)">
           {scope === "You" ? (
             <>
-              <section className="flex flex-col gap-2">
+              <section className="flex flex-col gap-(--space-2)">
                 <h2 className="type-title text-lg">Appearance</h2>
-                <div className="surface-card divide-y divide-hair rounded-xl px-4">
+                <div className="surface-card divide-y divide-hair rounded-xl px-(--space-4)">
                   <Choice
                     name="Theme"
                     options={["system", "light", "dark"]}
@@ -105,14 +108,14 @@ export function SettingsWindow({
                   />
                   <Choice
                     name="Look"
-                    hint="Compact fits more blocks in the rail. A narrow window stays the same."
+                    hint="Compact fits more on the screen. A narrow window stays the same."
                     options={looks}
                     value={look.now}
                     choose={look.set}
                   />
                 </div>
               </section>
-              <div className="flex flex-col gap-2">
+              <div className="flex flex-col gap-(--space-2)">
                 <p className="wrap-anywhere text-text-2">
                   Signed in as <strong>{username}</strong>
                 </p>
@@ -126,9 +129,9 @@ export function SettingsWindow({
             </>
           ) : (
             <>
-              <section className="flex flex-col gap-3">
+              <section className="flex flex-col gap-(--space-3)">
                 <h2 className="type-title text-lg">Snowblocks instance</h2>
-                <div className="surface-card flex flex-wrap items-center justify-between gap-3 rounded-xl p-4">
+                <div className="surface-card flex flex-wrap items-center justify-between gap-3 rounded-xl p-(--space-4)">
                   <div>
                     <p className="font-medium wrap-anywhere">{instanceHost}</p>
                     <p className="text-text-2">
@@ -143,7 +146,7 @@ export function SettingsWindow({
                   )}
                 </div>
                 {desktop && (
-                  <div className="surface-card flex flex-wrap items-center justify-between gap-3 rounded-xl p-4">
+                  <div className="surface-card flex flex-wrap items-center justify-between gap-3 rounded-xl p-(--space-4)">
                     <p className="font-medium">Connections</p>
                     <Button variant="outline" className="max-sm:h-11" onClick={desktop.manage}>
                       Manage connections
@@ -178,7 +181,7 @@ function Choice<Value extends string>({
   return (
     <fieldset
       aria-describedby={hint && hintId}
-      className="flex flex-wrap items-center justify-between gap-2 py-4"
+      className="flex flex-wrap items-center justify-between gap-2 py-(--space-4)"
     >
       <legend className="sr-only">{name}</legend>
       <div>
@@ -193,7 +196,7 @@ function Choice<Value extends string>({
         {options.map((option) => (
           <label
             key={option}
-            className="flex h-10 cursor-pointer items-center rounded-md px-3 capitalize has-checked:bg-panel has-checked:font-medium has-checked:shadow-(--sh-card) has-focus-visible:outline-2 sm:h-7"
+            className="flex h-10 cursor-pointer items-center rounded-md px-3 capitalize has-checked:bg-panel has-checked:font-medium has-checked:shadow-(--sh-card) has-focus-visible:outline-2 sm:h-(--ctl-sm)"
           >
             <input
               className="sr-only"

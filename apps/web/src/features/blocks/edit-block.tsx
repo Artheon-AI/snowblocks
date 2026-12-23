@@ -58,7 +58,7 @@ export function EditBlock({
         ref={form.form}
         method="post"
         noValidate
-        className="flex flex-col gap-4"
+        className="flex flex-col gap-(--space-4)"
         onSubmit={form.submit}
       >
         <BlockFields

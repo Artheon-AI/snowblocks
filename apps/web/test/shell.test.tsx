@@ -937,3 +937,26 @@ it("keeps the look someone chose in all their workspaces, and leaves other accou
   await button("bea, account menu");
   expect(look()).toBe("default");
 });
+
+it("leaves the width of the page list to the look until someone chooses one", async () => {
+  const chosen = () => {
+    const pages = screen.getByRole("navigation", { name: "Help pages" });
+    return pages.parentElement!.style.width;
+  };
+  const user = open("help");
+  const edge = await screen.findByRole("separator", { name: "Resize the page list" });
+  expect(chosen()).toBe("");
+  edge.focus();
+  await user.keyboard("{End}");
+  expect(chosen()).toBe("360px");
+  await user.dblClick(edge);
+  expect(chosen()).toBe("");
+  cleanup();
+
+  // Every device has 240 saved from before, which nobody chose.
+  for (const key of Object.keys(localStorage).filter((k) => k.startsWith("snowblocks:layout")))
+    localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage[key]), width: 240 }));
+  open("help");
+  await screen.findByRole("separator", { name: "Resize the page list" });
+  expect(chosen()).toBe("");
+});

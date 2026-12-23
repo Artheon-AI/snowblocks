@@ -6,7 +6,11 @@ import { desktopPlatform } from "@/lib/desktop";
 export function WindowBar() {
   if (!desktopPlatform()) return null;
   return (
-    <div aria-hidden="true" data-tauri-drag-region="deep" className="-mt-(--inset) h-10 shrink-0" />
+    <div
+      aria-hidden="true"
+      data-tauri-drag-region="deep"
+      className="-mt-(--inset) h-(--bar-h) shrink-0"
+    />
   );
 }
 

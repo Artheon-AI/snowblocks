@@ -1423,6 +1423,9 @@ async function browserWorkspaces(database: Postgres, browser: Browser) {
   await search.press("Escape");
   await desktop.getByRole("dialog").waitFor({ state: "hidden" });
   await desktop.keyboard.press("Control+,");
+  // The look decides how wide the page list is until someone drags it.
+  await desktop.getByText("Compact", { exact: true }).click();
+  await desktop.locator('[aria-label="Resize the page list"][aria-valuenow="216"]').waitFor();
   await desktop.getByRole("button", { name: "Workspace", exact: true }).click();
   await desktop.getByText("editor", { exact: true }).waitFor();
   await desktop.getByRole("button", { name: "Snowblocks instance" }).click();

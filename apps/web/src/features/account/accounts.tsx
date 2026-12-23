@@ -21,7 +21,7 @@ export function Accounts(props: AccountsProps) {
   const desktop = useDesktop();
   const heading = useRef<HTMLHeadingElement>(null);
   return (
-    <section aria-labelledby="accounts" className="flex flex-col gap-3">
+    <section aria-labelledby="accounts" className="flex flex-col gap-(--space-3)">
       <div className="flex flex-col gap-1">
         <h2
           ref={heading}
@@ -54,7 +54,7 @@ function InBrowser({
 }) {
   const { failure, launch } = useLaunch();
   return (
-    <div className="surface-card flex flex-wrap items-center justify-between gap-3 rounded-xl p-4">
+    <div className="surface-card flex flex-wrap items-center justify-between gap-3 rounded-xl p-(--space-4)">
       <div className="min-w-0 flex-1 basis-52 text-pretty text-text-2">
         {landing
           ? "Do this in your browser, under Account."
@@ -121,10 +121,10 @@ function List({
   const now = made && latest(made.account)?.link_id;
   const replaced = made && now && now !== made.id;
   return (
-    <div className="surface-card rounded-xl px-4">
+    <div className="surface-card rounded-xl px-(--space-4)">
       {/* Gone once this link is: used, cancelled, replaced or over. */}
       {made && latest(made.account)?.link_id === made.id && (
-        <div className="border-b border-hair py-3">
+        <div className="border-b border-hair py-(--space-3)">
           <CopyLink
             key={made.link}
             link={made.link}
@@ -139,13 +139,13 @@ function List({
       )}
       <div role="status">
         {replaced && (
-          <p className="border-b border-hair py-3 text-pretty wrap-anywhere">
+          <p className="border-b border-hair py-(--space-3) text-pretty wrap-anywhere">
             Someone made a newer link for {made.account.username}, so yours doesn’t work any more.
           </p>
         )}
       </div>
       {list.isPending && (
-        <div className="flex min-h-14 items-center">
+        <div className="flex min-h-[calc(var(--item-h)+8px)] items-center">
           <p role="status" className="sr-only">
             Loading accounts…
           </p>
@@ -157,7 +157,7 @@ function List({
           {data.accounts.map((account) => (
             <li
               key={account.account_id}
-              className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2 py-2.5"
+              className="flex min-h-(--item-h) flex-wrap items-center gap-x-3 gap-y-2 py-(--space-2-5)"
             >
               <div className="min-w-0 flex-1 basis-52">
                 <p className="font-medium wrap-anywhere">{account.username}</p>
@@ -198,13 +198,13 @@ function List({
       )}
       <div role="alert">
         {failed && latest(failed)?.link_until && (
-          <p className="border-t border-hair py-3 text-pretty wrap-anywhere text-destructive">
+          <p className="border-t border-hair py-(--space-3) text-pretty wrap-anywhere text-destructive">
             Could not confirm that the link for {failed.username} was cancelled. Try again.
           </p>
         )}
       </div>
       {list.isError && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-hair py-3 not-first:border-t">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-hair py-(--space-3) not-first:border-t">
           <p role="alert">
             {data
               ? "Could not check the accounts. This list may be out of date."

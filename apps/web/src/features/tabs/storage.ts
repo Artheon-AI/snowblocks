@@ -56,7 +56,11 @@ export function readDevice(saved: Partial<Device> | null): Device {
   return {
     recent: Array.isArray(recent) ? [...new Set(recent.filter(isPlace))].slice(0, 6) : [],
     folders: Array.isArray(folders) ? folders.filter(isText).slice(-200) : [],
-    width: Number.isInteger(width) && width! >= 192 && width! <= 360 ? width! : 240,
+    // Once 240 was saved for everyone, whether they had chosen it or not.
+    width:
+      Number.isInteger(width) && width !== 240 && width! >= 192 && width! <= 360
+        ? width
+        : undefined,
     theme: theme === "light" || theme === "dark" ? theme : "system",
     start: start === "offered" || start === "over" ? start : undefined,
     role: role && role in roleNames ? role : undefined,

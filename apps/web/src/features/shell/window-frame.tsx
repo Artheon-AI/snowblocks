@@ -7,7 +7,7 @@ export function Close({ label }: { label: string }) {
   return (
     <Dialog.Close
       aria-label={label}
-      className="grid size-11 shrink-0 place-items-center rounded-lg text-icon hover:bg-(--wash-on) hover:text-foreground sm:size-7"
+      className="grid size-11 shrink-0 place-items-center rounded-lg text-icon hover:bg-(--wash-on) hover:text-foreground sm:size-(--ctl-sm)"
     >
       <X className="size-4" />
     </Dialog.Close>

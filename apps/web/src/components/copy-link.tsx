@@ -52,7 +52,7 @@ export function CopyLink({
   }
   const Icon = copied ? Check : Copy;
   return (
-    <div ref={panel} className="flex flex-col gap-1.5">
+    <div ref={panel} className="flex flex-col gap-(--space-1-5)">
       <label className="font-medium wrap-anywhere" htmlFor={id}>
         {label}
       </label>
@@ -64,7 +64,7 @@ export function CopyLink({
           value={link}
           spellCheck={false}
           onFocus={(event) => event.currentTarget.select()}
-          className="surface-field h-11 w-full min-w-0 rounded-lg pr-12 pl-2.5 font-mono text-xs font-normal outline-offset-1 focus-visible:outline-2 sm:h-9 sm:pr-10"
+          className="surface-field h-11 w-full min-w-0 rounded-lg pr-12 pl-2.5 font-mono text-xs font-normal outline-offset-1 focus-visible:outline-2 sm:h-(--ctl-lg) sm:pr-10"
         />
         <button
           ref={start}
@@ -84,7 +84,7 @@ export function CopyLink({
             ? "Your browser didn’t let us copy it. The link is selected, so you can copy it yourself."
             : hint}
       </p>
-      <Button className="mt-2.5 self-end max-sm:h-11 max-sm:w-full" onClick={done}>
+      <Button className="mt-(--space-2-5) self-end max-sm:h-11 max-sm:w-full" onClick={done}>
         Done
       </Button>
     </div>

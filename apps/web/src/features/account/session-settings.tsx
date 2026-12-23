@@ -52,16 +52,16 @@ export function SessionSettings({
   }
 
   return (
-    <section aria-labelledby="sessions" className="surface-card rounded-xl px-4">
-      <h3 id="sessions" className="py-3 font-medium">
+    <section aria-labelledby="sessions" className="surface-card rounded-xl px-(--space-4)">
+      <h3 id="sessions" className="py-(--space-3) font-medium">
         Active sessions
       </h3>
       {sessions.isPending ? (
-        <p role="status" className="pb-3">
+        <p role="status" className="pb-(--space-3)">
           Checking devices…
         </p>
       ) : sessions.isError ? (
-        <p role="alert" className="pb-3">
+        <p role="alert" className="pb-(--space-3)">
           Could not load the sessions.
         </p>
       ) : (
@@ -74,7 +74,7 @@ export function SessionSettings({
             return (
               <li
                 key={session.id}
-                className="flex items-center justify-between gap-2 border-t border-hair py-3"
+                className="flex items-center justify-between gap-2 border-t border-hair py-(--space-3)"
               >
                 <div className="min-w-0">
                   <p className="font-medium">{session.current ? "This device" : session.device}</p>
@@ -102,13 +102,13 @@ export function SessionSettings({
         </ul>
       )}
       {failed && (
-        <p role="alert" className="pb-3 text-destructive">
+        <p role="alert" className="pb-(--space-3) text-destructive">
           Could not confirm that it’s logged out.
         </p>
       )}
       {(sessions.isError || failed) && (
         <Button
-          className="mb-3 max-sm:h-11"
+          className="mb-(--space-3) max-sm:h-11"
           variant="outline"
           disabled={sessions.isFetching}
           onClick={() => {

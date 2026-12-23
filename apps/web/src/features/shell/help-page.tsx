@@ -8,7 +8,7 @@ type Role = components["schemas"]["Role"];
 export function HelpPage({ shortcuts, role }: { shortcuts: boolean; role: Role }) {
   return (
     <article className="page-scroll min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto w-full max-w-2xl px-5 py-6 sm:px-8 sm:py-10">
+      <div className="mx-auto w-full max-w-2xl px-5 py-6 sm:px-8 sm:py-(--space-10)">
         {shortcuts ? <Shortcuts /> : <GettingAround role={role} />}
       </div>
     </article>
@@ -19,7 +19,7 @@ export function HelpPage({ shortcuts, role }: { shortcuts: boolean; role: Role }
 function GettingAround({ role }: { role: Role }) {
   const adds = role === "owner" || role === "admin";
   return (
-    <div className="flex max-w-prose flex-col gap-4 text-base leading-relaxed text-pretty">
+    <div className="flex max-w-prose flex-col gap-(--space-4) text-base leading-relaxed text-pretty">
       <p>
         Blocks are the apps you already use, like a CRM or wiki. They sit on the left, or in the
         menu on a phone. Pick one to see its page here, and Open takes you to the app in your
@@ -72,13 +72,13 @@ const groups: { title: string; rows: [string, ComponentProps<typeof Keys>][] }[]
 ];
 function Shortcuts() {
   return (
-    <div className="flex flex-col gap-7">
+    <div className="flex flex-col gap-(--space-7)">
       {groups.map(({ title, rows }) => (
         <section key={title} aria-label={title} className="flex flex-col gap-1">
           <h2 className="font-semibold">{title}</h2>
           <dl className="divide-y divide-hair">
             {rows.map(([label, keys]) => (
-              <div key={label} className="flex min-h-10 items-center justify-between gap-4">
+              <div key={label} className="flex min-h-(--line-h) items-center justify-between gap-4">
                 <dt className="text-text-2">{label}</dt>
                 <dd>
                   <Keys {...keys} />

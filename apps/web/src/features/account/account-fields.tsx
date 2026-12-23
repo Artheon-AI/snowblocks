@@ -67,7 +67,7 @@ export function AccountFields({
     const invalid = failure === `invalid_${name}`;
     const help = invalid ? error : hint;
     return (
-      <div className="flex flex-col gap-1.5" key={name}>
+      <div className="flex flex-col gap-(--space-1-5)" key={name}>
         <label htmlFor={name} className="font-medium">
           {label}
         </label>
@@ -82,7 +82,7 @@ export function AccountFields({
           readOnly={pending}
           aria-invalid={invalid}
           aria-describedby={help ? name + "-help" : undefined}
-          className="surface-field h-11 min-w-0 rounded-lg px-2.5 outline-offset-1 focus-visible:outline-2 aria-invalid:border-destructive sm:h-9"
+          className="surface-field h-11 min-w-0 rounded-lg px-2.5 outline-offset-1 focus-visible:outline-2 aria-invalid:border-destructive sm:h-(--ctl-lg)"
         />
         {help && (
           <p

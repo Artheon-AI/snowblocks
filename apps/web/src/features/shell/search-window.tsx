@@ -230,7 +230,7 @@ export function SearchWindow({
       }
     >
       <Dialog.Title className="sr-only">Search</Dialog.Title>
-      <div className="flex h-12 shrink-0 items-center gap-3 border-b border-hair pr-2 pl-4">
+      <div className="flex h-(--find-h) shrink-0 items-center gap-3 border-b border-hair pr-(--space-2) pl-(--space-4)">
         <Search aria-hidden className="size-4 shrink-0 text-icon" />
         <Input
           role="combobox"
@@ -251,7 +251,7 @@ export function SearchWindow({
         />
         <button
           type="button"
-          className="hidden size-7 place-items-center rounded-lg text-icon hover:bg-(--wash-on) sm:grid"
+          className="hidden size-(--ctl-sm) place-items-center rounded-lg text-icon hover:bg-(--wash-on) sm:grid"
           aria-label="Show preview"
           aria-pressed={preview}
           onClick={() => setPreview(!preview)}
@@ -263,14 +263,17 @@ export function SearchWindow({
         </div>
       </div>
       <div className="flex h-[min(56dvh,24rem)] min-h-0">
-        <div className="min-w-0 flex-1 overflow-y-auto p-2">
+        <div className="min-w-0 flex-1 overflow-y-auto p-(--space-2)">
           <div role="listbox" aria-label="Places and commands" id="places" ref={options}>
             {groups.map(
               ({ label, items: group }, i) =>
                 group.length > 0 && (
                   <div key={i} role="group" aria-label={label}>
                     {label && (
-                      <p aria-hidden className="px-2 pt-2 pb-1 text-xs font-medium text-text-3">
+                      <p
+                        aria-hidden
+                        className="px-(--space-2) pt-(--space-2) pb-1 text-xs font-medium text-text-3"
+                      >
                         {label}
                       </p>
                     )}
@@ -287,7 +290,7 @@ export function SearchWindow({
                         }}
                         onMouseDown={(event) => event.preventDefault()}
                         onClick={(event) => run(event.metaKey || event.ctrlKey)}
-                        className="flex h-11 w-full items-center gap-2.5 rounded-lg px-2 text-left aria-selected:bg-(--wash-on) sm:h-9 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-icon"
+                        className="flex h-11 w-full items-center gap-2.5 rounded-lg px-(--space-2) text-left aria-selected:bg-(--wash-on) sm:h-(--result-h) [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-icon"
                       >
                         {icon}
                         <span className="min-w-0 truncate">{title}</span>
@@ -304,7 +307,10 @@ export function SearchWindow({
             )}
           </div>
           {failed ? (
-            <div role="alert" className="flex flex-wrap items-center gap-3 p-2 text-text-2">
+            <div
+              role="alert"
+              className="flex flex-wrap items-center gap-3 p-(--space-2) text-text-2"
+            >
               <p>
                 {list.blocks
                   ? "Could not check this workspace’s blocks. Some may be missing or out of date."
@@ -325,7 +331,7 @@ export function SearchWindow({
               </Button>
             </div>
           ) : !list.blocks ? (
-            <p role="status" className="p-2 text-text-2">
+            <p role="status" className="p-(--space-2) text-text-2">
               Loading blocks…
             </p>
           ) : (
@@ -339,15 +345,15 @@ export function SearchWindow({
         {preview && selected && (
           <aside
             aria-label="Preview"
-            className="hidden w-80 max-w-[42%] flex-col gap-3 overflow-y-auto border-l border-hair bg-(--wash) p-4 sm:flex [&>span]:size-8 [&>span]:rounded-lg [&>span]:text-base [&>span>svg]:size-4 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-icon"
+            className="hidden w-80 max-w-[42%] flex-col gap-(--space-3) overflow-y-auto border-l border-hair bg-(--wash) p-(--space-4) sm:flex [&>span]:size-8 [&>span]:rounded-lg [&>span]:text-base [&>span>svg]:size-4 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-icon"
           >
             {selected.icon}
             <h2 className="type-title text-base wrap-anywhere">{selected.title}</h2>
-            <div className="flex flex-col gap-3 text-text-2">{selected.description}</div>
+            <div className="flex flex-col gap-(--space-3) text-text-2">{selected.description}</div>
           </aside>
         )}
       </div>
-      <div className="hidden h-9 shrink-0 items-center gap-4 border-t border-hair px-3 text-xs text-text-2 sm:flex">
+      <div className="hidden h-(--strip-h) shrink-0 items-center gap-4 border-t border-hair px-(--space-3) text-xs text-text-2 sm:flex">
         <span className="flex items-center gap-1.5">
           <Keys keys={["↑", "↓"]} /> Select
         </span>

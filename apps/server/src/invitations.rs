@@ -16,8 +16,10 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::{
-    accounts::{HASH_SLOTS, digest, hash_password, secret as draw, valid_password, valid_username},
+    accounts::{digest, secret as draw, valid_password, valid_username},
+    hashing::KNOWN,
     instance::{Database, Instance},
+    limits::{self, NAMES_FOR_AN_INVITATION},
     mail::{EmailProblem, MailSetting, valid_address},
     sessions::{self, AccountContext, Failure},
     workspaces::{Role, Workspace, WorkspaceContext, valid_operation},
@@ -32,13 +34,6 @@ const MOST_ENDED: i64 = 20;
 /// once, and too few to make the operator's mail server look like a source of spam. The
 /// database counts them, so that a restart does not start over.
 const MOST_EMAILS: i64 = 50;
-/// Secrets a minute that belong to no invitation. Guessing one is hopeless anyway. This
-/// ends a flood of them early, and a real link is always looked up first, so that a flood
-/// keeps nobody out.
-const MOST_GUESSES: usize = 30;
-/// Sign-ups a minute with one invitation. A taken username has to be said, so this
-/// is how fast the holder of a working link can ask for names.
-const MOST_NAMES: usize = 6;
 
 #[derive(Clone, Copy, Serialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
@@ -84,6 +79,20 @@ pub(crate) enum EmailState {
     Dropped,
 }
 
+impl EmailState {
+    pub(crate) fn read(state: &str) -> Result<Self, Failure> {
+        Ok(match state {
+            "queued" => Self::Queued,
+            "sending" => Self::Sending,
+            "accepted" => Self::Accepted,
+            "failed" => Self::Failed,
+            "unknown" => Self::Unknown,
+            "dropped" => Self::Dropped,
+            _ => return Err(Failure::Unavailable),
+        })
+    }
+}
+
 #[derive(Serialize, ToSchema)]
 pub(crate) struct InvitationEmail {
     email_id: String,
@@ -116,6 +125,16 @@ pub(crate) enum EmailSetup {
     Off,
     /// The operator set something that cannot work. The log of the instance says what.
     Wrong,
+}
+
+impl EmailSetup {
+    pub(crate) fn of(instance: &Instance) -> Self {
+        match instance.outbox.setting {
+            MailSetting::On(_) => Self::On,
+            MailSetting::Off => Self::Off,
+            MailSetting::Wrong(_) => Self::Wrong,
+        }
+    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -175,15 +194,7 @@ fn invitation(row: &tokio_postgres::Row) -> Result<Invitation, Failure> {
                 Ok(InvitationEmail {
                     email_id,
                     recipient: row.get("recipient"),
-                    state: match row.get("email_state") {
-                        "queued" => EmailState::Queued,
-                        "sending" => EmailState::Sending,
-                        "accepted" => EmailState::Accepted,
-                        "failed" => EmailState::Failed,
-                        "unknown" => EmailState::Unknown,
-                        "dropped" => EmailState::Dropped,
-                        _ => return Err(Failure::Unavailable),
-                    },
+                    state: EmailState::read(row.get("email_state"))?,
                     problem: row
                         .get::<_, Option<&str>>("problem")
                         .and_then(EmailProblem::read),
@@ -247,11 +258,7 @@ pub(crate) async fn list(
     let first = rows.first().ok_or(Failure::Forbidden)?;
     Ok(Invitations {
         join_address,
-        email: match instance.outbox.setting {
-            MailSetting::On(_) => EmailSetup::On,
-            MailSetting::Off => EmailSetup::Off,
-            MailSetting::Wrong(_) => EmailSetup::Wrong,
-        },
+        email: EmailSetup::of(instance),
         roles: first
             .get::<_, Vec<&str>>("assignable")
             .into_iter()
@@ -267,7 +274,7 @@ pub(crate) async fn list(
 }
 
 /// Thirty-two hexadecimal digits, as `accounts::secret` writes them.
-fn is_secret(value: &str) -> bool {
+pub(crate) fn is_secret(value: &str) -> bool {
     value.len() == 32
         && value
             .bytes()
@@ -377,7 +384,7 @@ async fn manage(
                 &MOST_OPEN,
                 &email,
                 &again.map(|(_, failed)| failed),
-                &matches!(instance.outbox.setting, MailSetting::On(_)),
+                &instance.outbox.can_send(),
                 &MOST_EMAILS,
             ],
         )
@@ -515,11 +522,8 @@ fn refusal(state: &str) -> Failure {
 }
 
 /// Count a secret that belongs to nothing, and say how that ends.
-fn unknown(instance: &Instance) -> Failure {
-    match instance.guests.reserve("", MOST_GUESSES) {
-        Ok(_) => Failure::InvitationUnknown,
-        Err(limited) => limited,
-    }
+async fn unknown(instance: &Instance) -> Failure {
+    limits::guessed(instance, Failure::InvitationUnknown).await
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -551,10 +555,10 @@ pub(crate) async fn preview(
     token: Option<&str>,
 ) -> Result<InvitationPreview, Failure> {
     if input.instance_id != instance.id || !is_secret(&input.secret) {
-        return Err(unknown(instance));
+        return Err(unknown(instance).await);
     }
     let actor = input.actor.as_ref();
-    let row = instance
+    let found = instance
         .db()
         .query_opt(
             "SELECT invitation_state(i), i.role AS invited, maker.username,
@@ -575,8 +579,10 @@ pub(crate) async fn preview(
             ],
         )
         .await
-        .map_err(|_| Failure::Unavailable)?
-        .ok_or_else(|| unknown(instance))?;
+        .map_err(|_| Failure::Unavailable)?;
+    let Some(row) = found else {
+        return Err(unknown(instance).await);
+    };
     if actor.is_some() && !row.get::<_, bool>(4) {
         return Err(Failure::Unauthorized);
     }
@@ -634,7 +640,7 @@ pub(crate) async fn accept(
             workspace: Workspace::read(&row)?,
             joined: row.get("joined"),
         }),
-        "unknown" => Err(unknown(instance)),
+        "unknown" => Err(unknown(instance).await),
         state => Err(refusal(state)),
     }
 }
@@ -669,12 +675,12 @@ pub(crate) async fn join(
     let secret = digest(&input.secret);
     // Avoid password work until there is an invitation, as in `accounts::claim`.
     if input.instance_id != instance.id || !is_secret(&input.secret) {
-        return Err(unknown(&instance));
+        return Err(unknown(&instance).await);
     }
     if !is_secret(&input.form) {
         return Err(Failure::InvalidRequest);
     }
-    let row = instance
+    let found = instance
         .db()
         .query_opt(
             "SELECT i.id::text, invitation_state(i) FROM invitations i
@@ -682,25 +688,38 @@ pub(crate) async fn join(
             &[&secret],
         )
         .await
-        .map_err(|_| Failure::Unavailable)?
-        .ok_or_else(|| unknown(&instance))?;
+        .map_err(|_| Failure::Unavailable)?;
+    let Some(row) = found else {
+        return Err(unknown(&instance).await);
+    };
     match row.get(1) {
         "pending" => {}
-        "accepted" => return repeated(instance, input, current.as_deref(), device).await,
+        "accepted" => {
+            return repeated(database, instance, input, current.as_deref(), device).await;
+        }
         state => return Err(refusal(state)),
     }
     if !valid_username(&input.username) {
         return Err(Failure::InvalidUsername);
     }
-    if !valid_password(&input.password) {
+    if !valid_password(&input.password, &input.username) {
         return Err(Failure::InvalidPassword);
     }
-    let (attempt, _) = instance.guests.reserve(row.get(0), MOST_NAMES)?;
+    let place = KNOWN.enter()?;
+    let attempt = limits::reserve(&instance, NAMES_FOR_AN_INVITATION, row.get(0)).await?;
     // Someone else can use the connection while this one works on the password.
     drop(instance);
-    let password_hash = hash_password(input.password.clone())
-        .await
-        .map_err(|_| Failure::Unavailable)?;
+    let password_hash = match place.hash(input.password.clone()).await {
+        Ok(hash) => hash,
+        // Nobody looked at the name.
+        Err(failure) => {
+            attempt
+                .settle(database, Ok(true), Failure::Unavailable)
+                .await?;
+            return Err(failure);
+        }
+    };
+    drop(place);
     let token = draw().map_err(|_| Failure::Unavailable)?;
     let instance = database.acquire().await.ok_or(Failure::Unavailable)?;
     let row = instance
@@ -721,11 +740,11 @@ pub(crate) async fn join(
         .map_err(|_| Failure::Unavailable)?;
     match row.get(0) {
         "ok" => {
-            instance.guests.verified(&attempt)?;
+            attempt.forget(&instance).await?;
             welcome(instance, &input.username, input.secret, token).await
         }
         // The same form was sent twice, and the other one was faster.
-        "accepted" => repeated(instance, input, current.as_deref(), device).await,
+        "accepted" => repeated(database, instance, input, current.as_deref(), device).await,
         state => Err(refusal(state)),
     }
 }
@@ -735,6 +754,7 @@ pub(crate) async fn join(
 /// link was used, before anyone looks at the name or the password. It is no sign-in, so it
 /// is counted for the invitation and leaves the attempts of that account alone.
 async fn repeated(
+    database: &Database,
     instance: Instance,
     input: JoinWithInvitation,
     current: Option<&str>,
@@ -757,13 +777,15 @@ async fn repeated(
         .map_err(|_| Failure::Unavailable)?
         .filter(|row| row.get(3))
         .ok_or(Failure::InvitationUsed)?;
-    let (attempt, _) = instance.guests.reserve(account.get(0), MOST_NAMES)?;
-    let slot = HASH_SLOTS.try_acquire().map_err(|_| Failure::RateLimited)?;
+    let place = KNOWN.enter()?;
+    let attempt = limits::reserve(&instance, NAMES_FOR_AN_INVITATION, account.get(0)).await?;
+    drop(instance);
     let hash: String = account.get(2);
-    if !sessions::check_password(slot, Some(hash.clone()), input.password).await? {
-        return Err(Failure::InvitationUsed);
-    }
-    instance.guests.verified(&attempt)?;
+    let checked = place.matches(Some(hash.clone()), input.password).await;
+    drop(place);
+    let instance = attempt
+        .settle(database, checked, Failure::InvitationUsed)
+        .await?;
     let token = sessions::begin(&instance, account.get(1), &hash, current, device).await?;
     welcome(instance, &input.username, input.secret, token).await
 }

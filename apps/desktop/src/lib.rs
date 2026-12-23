@@ -37,6 +37,23 @@ pub fn system_vault() -> anyhow::Result<Arc<CredentialStore>> {
     Ok(store)
 }
 
+/// The configuration and the web files that are part of this program.
+#[must_use]
+#[allow(
+    clippy::default_trait_access,
+    clippy::expect_used,
+    clippy::manual_string_new,
+    clippy::print_stderr,
+    clippy::single_match_else,
+    clippy::unwrap_used,
+    reason = "Tauri writes this code, and another platform may get other lines"
+)]
+pub fn context() -> tauri::Context {
+    // Made once by `build.rs`. The macro `generate_context!` would make it here, and at the same
+    // moment again for the unit tests, in the same place.
+    tauri::tauri_build_context!()
+}
+
 /// Launches the thin Snowblocks Tauri desktop host.
 ///
 /// The desktop host bundles the shared web build (`apps/web/dist`) and keeps the webview on
@@ -47,7 +64,7 @@ pub fn system_vault() -> anyhow::Result<Arc<CredentialStore>> {
 ///
 /// Returns an error if protected storage is missing or if the Tauri application fails to start.
 pub fn run(config: &DesktopConfig) -> anyhow::Result<()> {
-    let mut context = tauri::generate_context!();
+    let mut context = context();
     let identifier = config.identifier(&context.config().identifier);
     context.config_mut().identifier.clone_from(&identifier);
     let preset = config.preset();

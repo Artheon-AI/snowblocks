@@ -32,7 +32,7 @@ reqwest = { version = "0.13.5", default-features = false, features = ["native-tl
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 tauri = { version = "2.13.0", features = ["custom-protocol"] }
-tauri-build = "2.8.0"
+tauri-build = { version = "2.8.0", features = ["codegen"] }
 tauri-plugin-window-state = "2.5.1"
 thiserror = "2.0.21"
 tokio = { version = "1.54.2", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
@@ -43,6 +43,12 @@ tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["env-filter", "fmt"] }
 url = "2.5.9"
 utoipa = { version = "6.0.0", default-features = false, features = ["macros", "axum_extras"] }
+
+# The recipes run this profile. Without optimization one password takes ten times as long to
+# check, and an attacker, who optimizes theirs, gains nothing from that.
+[profile.dev.package]
+argon2 = { opt-level = 3 }
+blake2 = { opt-level = 3 }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

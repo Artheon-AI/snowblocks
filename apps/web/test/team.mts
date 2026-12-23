@@ -58,10 +58,13 @@ export async function seedTeam(
   return { running, instance_id };
 }
 
-export async function signIn(url: string, instance_id: string, username: string) {
-  const cookie = sessionCookie(
-    await post(url, "sign-in", { instance_id, username, password: workspacePassword }),
-  );
+export async function signIn(
+  url: string,
+  instance_id: string,
+  username: string,
+  password = workspacePassword,
+) {
+  const cookie = sessionCookie(await post(url, "sign-in", { instance_id, username, password }));
   const actor = await currentActor(url, cookie);
   const directory = async () =>
     (await (await post(url, "workspaces", actor, cookie)).json()) as {
@@ -125,6 +128,7 @@ async function members(place: Awaited<ReturnType<Person["enter"]>>) {
       "assignable_roles",
       "current",
       "membership_id",
+      "password_reset",
       "role",
       "username",
     ]);

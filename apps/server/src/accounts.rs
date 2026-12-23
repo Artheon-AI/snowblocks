@@ -3,13 +3,17 @@ use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::Path;
 
 use anyhow::{Context, Result, ensure};
-use argon2::{Argon2, password_hash::PasswordHasher};
 use email_address::{EmailAddress, Options};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
 
-use crate::{ServerConfig, instance::Instance};
+use crate::{
+    ServerConfig,
+    hashing::KNOWN,
+    instance::{Database, Instance},
+    sessions::Failure,
+};
 
 pub(super) fn secret() -> Result<String> {
     let mut bytes = [0; 16];
@@ -80,7 +84,18 @@ pub(crate) enum ClaimError {
     InvalidPassword,
     InvalidEmail,
     Claimed,
+    /// Too much password work waits already.
+    Busy,
     Unavailable,
+}
+
+impl From<Failure> for ClaimError {
+    fn from(failure: Failure) -> Self {
+        match failure {
+            Failure::Busy => Self::Busy,
+            _ => Self::Unavailable,
+        }
+    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -157,7 +172,7 @@ impl Claim {
         if !valid_username(&self.username) {
             return Err(ClaimError::InvalidUsername);
         }
-        if !valid_password(&self.password) {
+        if !valid_password(&self.password, &self.username) {
             return Err(ClaimError::InvalidPassword);
         }
         if let Some(email) = &self.email
@@ -176,15 +191,16 @@ impl Claim {
 }
 
 pub(crate) async fn claim(
-    instance: &Instance,
+    database: &Database,
+    instance: Instance,
     mut input: Claim,
     device: &str,
-) -> Result<String, ClaimError> {
+) -> Result<(Instance, String), ClaimError> {
     use ClaimError::{Claimed, InvalidCode, Unavailable};
-    let db = instance.db();
     let code = digest(input.code.trim());
     // Avoid expensive password work until a live operator code matches.
-    let row = db
+    let row = instance
+        .db()
         .query_opt(
             "SELECT claimed, setup_code_hash = $1 AND setup_expires_at > now()
              FROM installation WHERE id::text = $2",
@@ -203,13 +219,16 @@ pub(crate) async fn claim(
     }
     input.email = input.email.filter(|v| !v.is_empty());
     input.validate()?;
-    let password_hash = hash_password(input.password)
-        .await
-        .map_err(|_| Unavailable)?;
+    let place = KNOWN.enter()?;
+    // Someone else can use the connection while this one works on the password.
+    drop(instance);
+    let password_hash = place.hash(input.password).await?;
+    let instance = database.acquire().await.ok_or(Unavailable)?;
     let token = secret().map_err(|_| Unavailable)?;
     // The conditional update locks the singleton and rechecks the proof after
     // concurrent issuance or claim. Both inserts depend on its returned row.
-    let inserted = db
+    let inserted = instance
+        .db()
         .execute(
             include_str!("claim.sql"),
             &[
@@ -225,33 +244,61 @@ pub(crate) async fn claim(
         .await
         .map_err(|_| Unavailable)?;
     if inserted == 1 {
-        return Ok(token);
+        return Ok((instance, token));
     }
-    match readiness(instance, None).await {
+    match readiness(&instance, None).await {
         Ok(Readiness::Claimed { .. }) => Err(Claimed),
         Ok(_) => Err(InvalidCode),
         Err(_) => Err(Unavailable),
     }
 }
 
-// Cap memory use even when requests are cancelled during Argon2 work.
-pub(super) static HASH_SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
+/// What people reach for when they have to make a password longer. Longest first.
+const OBVIOUS: [&str; 22] = [
+    "abcdefghijklmnopqrstuvwxyz",
+    "administrator",
+    "qwertyuiop",
+    "1234567890",
+    "snowblocks",
+    "123456789",
+    "asdfghjkl",
+    "12345678",
+    "iloveyou",
+    "password",
+    "passwort",
+    "changeme",
+    "letmein",
+    "welcome",
+    "zxcvbnm",
+    "secret",
+    "qwerty",
+    "admin",
+    "login",
+    "1234",
+    "asdf",
+    "abc",
+];
 
-pub(super) fn valid_password(password: &str) -> bool {
-    (15..=256).contains(&password.chars().count()) && !password.trim().is_empty()
-}
-
-pub(super) async fn hash_password(password: String) -> Result<String> {
-    let slot = HASH_SLOTS.try_acquire()?;
-    tokio::task::spawn_blocking(move || {
-        let _slot = slot;
-        Argon2::default()
-            .hash_password(password.as_bytes())
-            .map(|hash| hash.to_string())
-    })
-    .await?
-    .ok()
-    .context("Password hashing failed")
+/// Long enough, and not made of what everyone tries first. NIST SP 800-63B-4 asks for 15
+/// characters where a password is all there is, for a list of obvious ones to refuse, and
+/// against rules such as one digit and one capital. What is left without the obvious parts
+/// has to be six characters, and there have to be six different ones.
+pub(super) fn valid_password(password: &str, username: &str) -> bool {
+    if !(15..=256).contains(&password.chars().count()) {
+        return false;
+    }
+    let lower = password.to_lowercase();
+    let mut rest = lower.clone();
+    let username = username.to_lowercase();
+    if username.len() >= 3 {
+        rest = rest.replace(&username, "");
+    }
+    for obvious in OBVIOUS {
+        rest = rest.replace(obvious, "");
+    }
+    let counts = |c: &char| c.is_alphanumeric() || !c.is_ascii();
+    let different: std::collections::HashSet<char> = lower.chars().filter(counts).collect();
+    rest.chars().filter(counts).count() >= 6 && different.len() >= 6
 }
 
 /// Reset one existing administrator via the operator's private database socket.
@@ -261,27 +308,60 @@ pub(super) async fn hash_password(password: String) -> Result<String> {
 /// or the database cannot commit both changes together.
 pub async fn recover_admin(config: &ServerConfig, username: &str, password: String) -> Result<()> {
     ensure!(
-        valid_password(&password),
-        "Use 15–256 characters with at least one non-space character"
+        valid_password(&password, username),
+        "Use 15–256 characters that are not a common password, the username or a repeated pattern"
     );
-    let mut db = crate::instance::operator(config.database_socket.as_deref())
+    let db = crate::instance::operator(config.database_socket.as_deref())
         .await
         .context("Check the local database socket and migration history")?;
-    let hash = hash_password(password).await?;
-    let txn = db.transaction().await?;
-    let admin = txn.query_opt(
-        "UPDATE accounts SET password_hash=$2 WHERE lower(username)=lower($1) AND instance_admin RETURNING id::text",
-        &[&username,&hash],
-    ).await.ok().flatten().context("Could not reset this administrator")?;
-    // A separate statement gets a fresh snapshot after waiting for any
-    // concurrent login holding the account lock.
-    txn.execute(
-        "DELETE FROM sessions WHERE account_id::text=$1",
-        &[&admin.get::<_, &str>(0)],
-    )
-    .await
-    .ok()
-    .context("Could not invalidate administrator sessions")?;
-    txn.commit().await?;
+    let hash = async { KNOWN.enter()?.hash(password).await }
+        .await
+        .ok()
+        .context("Password hashing failed")?;
+    // The server that is running sends the email, if there is one to send.
+    let can_send = matches!(config.mail, crate::mail::MailSetting::On(_));
+    let recovered: bool = db
+        .query_one(
+            "SELECT recover_administrator($1,$2,$3)",
+            &[&username, &hash, &can_send],
+        )
+        .await
+        .ok()
+        .context("Could not reset this administrator")?
+        .get(0);
+    ensure!(recovered, "Could not reset this administrator");
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::valid_password;
+
+    #[test]
+    fn a_password_is_long_and_not_obvious() {
+        for good in [
+            "correct horse battery",
+            "a long synthetic password",
+            "Příliš žluťoučký kůň",
+            "840275196304718",
+            "パスワードはとても長くて安全です",
+        ] {
+            assert!(valid_password(good, "erin"), "{good}");
+        }
+        for bad in [
+            "too short",
+            "               ",
+            "aaaaaaaaaaaaaaaaaaaa",
+            "password12345678",
+            "Password1234!!!!!!!",
+            "qwertyuiopasdfghjkl",
+            "abcababcababcababc",
+            "erin.petersen erin.petersen",
+            "snowblocks snowblocks",
+            "................................",
+            &"long and different ".repeat(20),
+        ] {
+            assert!(!valid_password(bad, "erin.petersen"), "{bad}");
+        }
+    }
 }

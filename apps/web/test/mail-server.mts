@@ -236,6 +236,7 @@ export function readMessage(data: string) {
   return {
     ...{ head, headers, text, html },
     subject: Buffer.from(words(headers["subject"]), "latin1").toString("utf8"),
-    link: /https?:\/\/\S+\/join#\S+/.exec(text)?.[0] ?? "",
+    link: /https?:\/\/\S+\/(?:join|reset)#\S+/.exec(text)?.[0] ?? "",
+    code: /^Your code: (\d{8})\r?$/m.exec(text)?.[1] ?? "",
   };
 }

@@ -1,14 +1,7 @@
 import { Input } from "@base-ui/react/input";
 import type { components } from "@snowblocks/api-client";
 import { useQuery } from "@tanstack/react-query";
-import {
-  useEffect,
-  useRef,
-  useState,
-  type ComponentProps,
-  type RefObject,
-  type SubmitEvent,
-} from "react";
+import { useRef, useState, type ComponentProps, type RefObject, type SubmitEvent } from "react";
 
 import { privateRequest } from "@/components/account";
 import type { TeamProps } from "@/components/team-settings";
@@ -19,6 +12,7 @@ import {
   AlertDialogDescription,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { CopyLink } from "@/components/copy-link";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -29,6 +23,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { onlyThisComputer } from "@/lib/address";
+import { day, time } from "@/lib/dates";
 import { continueHere, useHandOn } from "@/lib/focus";
 import { drawSecret, linkTo } from "@/lib/invitation";
 import { roleNames, withArticle } from "@/lib/roles";
@@ -50,7 +45,9 @@ type Attempt = {
   replaces?: string;
 };
 /** An invitation as this page knows it now. The list leaves out those that were replaced. */
-type Latest = Omit<Invitation, "state"> & { state: Invitation["state"] | "replaced" };
+type Latest = Omit<Invitation, "state"> & {
+  state: Invitation["state"] | "replaced";
+};
 /** What someone can do with one. `mail` replaces it like `replace`, and sends the new one. */
 type Act = "again" | "mail" | "replace" | "revoke";
 /** What someone asked for that did not happen, as far as anyone knows. */
@@ -62,10 +59,6 @@ type Failed = {
   problem: Problem;
 };
 type Asking = { act: Exclude<Act, "again">; invitation: Invitation };
-
-const day = (at: string) =>
-  new Date(at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
-const time = (at: string) => new Date(at).toLocaleTimeString([], { timeStyle: "short" });
 
 /** What can be done with an invitation now. Every control and message goes by this. */
 function offers({ state, manageable, email }: Latest, canSend: boolean): Record<Act, boolean> {
@@ -166,7 +159,12 @@ export function Invitations({ client, actor, workspace, operates, signedOut, rec
     if (answer?.response.ok) return { data: answer.data };
     // Only the instance gives a reason. Something in front of it may have answered.
     const known = answer && answer.response.status < 500 ? answer.error?.error : undefined;
-    setFailed({ act, about, email: doing === "email", problem: known ?? "unknown" });
+    setFailed({
+      act,
+      about,
+      email: doing === "email",
+      problem: known ?? "unknown",
+    });
     return { problem: known ?? ("unknown" as const) };
   }
   async function invite(wanted: Role, address?: string, earlier?: Invitation) {
@@ -177,13 +175,22 @@ export function Invitations({ client, actor, workspace, operates, signedOut, rec
     // A repeated question has the same answer. Another question is a new one.
     if (last?.role !== wanted || last.replaces !== replaces || last.email !== address)
       unanswered.current = {
-        ...{ operation_id: crypto.randomUUID(), secret: drawSecret(), role: wanted },
+        ...{
+          operation_id: crypto.randomUUID(),
+          secret: drawSecret(),
+          role: wanted,
+        },
         ...(replaces && { replaces }),
         ...(address !== undefined && { email: address }),
       };
     const attempt = unanswered.current!;
     const { operation_id, secret } = attempt;
-    const body = { workspace: context, operation_id, secret, email: address ?? null };
+    const body = {
+      workspace: context,
+      operation_id,
+      secret,
+      email: address ?? null,
+    };
     const options = {
       ...privateRequest,
       signal: AbortSignal.timeout(15000),
@@ -204,7 +211,10 @@ export function Invitations({ client, actor, workspace, operates, signedOut, rec
     );
     if (problem !== "unknown") unanswered.current = undefined;
     if (data) {
-      setMade({ invitation: data, link: linkTo(join_address, actor.instance_id, secret) });
+      setMade({
+        invitation: data,
+        link: linkTo(join_address, actor.instance_id, secret),
+      });
       if (address !== undefined) setEmail("");
     }
     return problem;
@@ -496,15 +506,27 @@ export function Invitations({ client, actor, workspace, operates, signedOut, rec
 
 const questions = {
   replace: {
-    ...{ title: "Make a new link?", confirm: "Make new link", doing: "Creating…" },
+    ...{
+      title: "Make a new link?",
+      confirm: "Make new link",
+      doing: "Creating…",
+    },
     over: "You can’t make a new link from this one",
   },
   mail: {
-    ...{ title: "Send a new invitation?", confirm: "Send email", doing: "Sending…" },
+    ...{
+      title: "Send a new invitation?",
+      confirm: "Send email",
+      doing: "Sending…",
+    },
     over: "You can’t send this one anew",
   },
   revoke: {
-    ...{ title: "Revoke this invitation?", confirm: "Revoke", doing: "Revoking…" },
+    ...{
+      title: "Revoke this invitation?",
+      confirm: "Revoke",
+      doing: "Revoking…",
+    },
     over: "There is nothing left to revoke",
   },
 };
@@ -692,8 +714,11 @@ function describe({ state, accepted_by, invited_by, expires_at }: Latest) {
 }
 
 type Delivery = { text: string; trouble?: boolean };
-const waits = { busy: "The mail server is busy.", unreachable: "Couldn’t reach the mail server." };
-const failures = {
+export const waits = {
+  busy: "The mail server is busy.",
+  unreachable: "Couldn’t reach the mail server.",
+};
+export const failures = {
   address: "The mail server refused this address.",
   refused: "The mail server refused the message.",
   settings:
@@ -720,14 +745,22 @@ function describeLast({ state, email }: Latest, canSend: boolean): Delivery | un
   switch (email.state) {
     case "queued":
       if (!canSend)
-        return { text: "Not sent yet. This instance doesn’t send email now.", trouble: true };
+        return {
+          text: "Not sent yet. This instance doesn’t send email now.",
+          trouble: true,
+        };
       if (next_attempt && (problem === "busy" || problem === "unreachable"))
-        return { text: `${waits[problem]} Trying again at ${time(next_attempt)}.`, trouble: true };
+        return {
+          text: `${waits[problem]} Trying again at ${time(next_attempt)}.`,
+          trouble: true,
+        };
       return { text: "Waiting to be sent." };
     case "sending":
       return { text: "Sending…" };
     case "accepted":
-      return { text: "Accepted by the mail server. That doesn’t mean it arrived." };
+      return {
+        text: "Accepted by the mail server. That doesn’t mean it arrived.",
+      };
     case "unknown":
       return {
         text:
@@ -745,7 +778,7 @@ function describeLast({ state, email }: Latest, canSend: boolean): Delivery | un
   }
 }
 
-function DeliveryText({ text, trouble }: Delivery) {
+export function DeliveryText({ text, trouble }: Delivery) {
   return (
     <>
       {trouble && (
@@ -759,14 +792,11 @@ function DeliveryText({ text, trouble }: Delivery) {
   );
 }
 
-/** The only moment in which anyone sees the link. */
 function NewLink({
-  invitation,
-  link,
+  invitation: { role, email },
   delivery,
   copyButton,
-  leave,
-  done,
+  ...props
 }: {
   invitation: Invitation;
   link: string;
@@ -776,54 +806,19 @@ function NewLink({
   leave: () => void;
   done: () => void;
 }) {
-  const field = useRef<HTMLInputElement>(null);
-  const panel = useRef<HTMLDivElement>(null);
-  useHandOn(panel, leave);
-  const [copied, setCopied] = useState<boolean>();
-  // It replaces the control that asked for it.
-  useEffect(() => copyButton.current?.focus(), [copyButton]);
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(link);
-      setCopied(true);
-    } catch {
-      // Without HTTPS or the permission a browser may still copy what is selected.
-      field.current?.select();
-      let done = false;
-      try {
-        done = document.execCommand("copy");
-      } catch {
-        // The person copies it themselves.
-      }
-      setCopied(done);
-    }
-  }
-  const { role, email } = invitation;
-  const copyFirst = !email;
-  const copies = (
-    <Button
-      ref={copyFirst ? copyButton : undefined}
-      size="sm"
-      variant={copyFirst ? "default" : "outline"}
-      className="max-sm:h-11 max-sm:flex-1"
-      onClick={() => void copy()}
-    >
-      Copy link
-    </Button>
-  );
-  const closes = (
-    <Button
-      ref={copyFirst ? undefined : copyButton}
-      size="sm"
-      variant={copyFirst ? "ghost" : "default"}
-      className="max-sm:h-11 max-sm:flex-1"
-      onClick={done}
-    >
-      Done
-    </Button>
-  );
   return (
-    <div ref={panel} className="flex flex-col gap-2 py-3">
+    <CopyLink
+      {...props}
+      first={copyButton}
+      copyFirst={!email}
+      label={email ? "Link to send yourself" : `New link for ${withArticle(role)}`}
+      hint={
+        email
+          ? "You don’t need it if the email arrives. It isn’t shown again after you close this."
+          : "Copy it now. It isn’t shown again after you close this."
+      }
+      copied="Copied. Send it to the person you’re inviting."
+    >
       {email && (
         <div>
           <p className="font-medium wrap-anywhere">
@@ -833,31 +828,7 @@ function NewLink({
           <p className="text-pretty text-text-2">{delivery && <DeliveryText {...delivery} />}</p>
         </div>
       )}
-      <label className="flex flex-col gap-1.5 font-medium">
-        {email ? "Link to send yourself" : `New link for ${withArticle(role)}`}
-        <Input
-          ref={field}
-          readOnly
-          value={link}
-          spellCheck={false}
-          onFocus={(event) => event.currentTarget.select()}
-          className="surface-field h-11 min-w-0 rounded-lg px-2.5 font-mono text-xs font-normal outline-offset-1 focus-visible:outline-2 sm:h-9"
-        />
-      </label>
-      <p role="status" className="text-pretty text-text-2">
-        {copied
-          ? "Copied. Send it to the person you’re inviting."
-          : copied === false
-            ? "Your browser didn’t allow copying. The link is selected, so copy it from the field."
-            : email
-              ? "You don’t need it if the email arrives. It isn’t shown again after you close this."
-              : "Copy it now. It isn’t shown again after you close this."}
-      </p>
-      <div className="flex gap-2">
-        {copyFirst ? copies : closes}
-        {copyFirst ? closes : copies}
-      </div>
-    </div>
+    </CopyLink>
   );
 }
 

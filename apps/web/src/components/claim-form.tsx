@@ -3,6 +3,7 @@ import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
 import { useState, type ReactNode, type SubmitEvent } from "react";
 
 import { acceptsSecureCookies, cookieHelp } from "@/lib/session-cookie";
+import { heldUp } from "@/components/field";
 import { Button } from "@/components/ui/button";
 
 type Failure = components["schemas"]["ClaimError"]["error"];
@@ -23,7 +24,7 @@ export const accountFields = [
     type: "password",
     autoComplete: "new-password",
     hint: "Use 15 to 256 characters.",
-    error: "Use 15 to 256 characters, including at least one non-space character.",
+    error: "Use 15 to 256 characters. Avoid common passwords, your username and repeated patterns.",
   },
 ] as const;
 
@@ -111,7 +112,7 @@ export function ClaimForm({
   instanceId: string;
   refresh: (issued: boolean) => void;
 }) {
-  const [failure, setFailure] = useState<Failure | "cookies">();
+  const [failure, setFailure] = useState<Failure | "cookies" | "rate_limited">();
   const [pending, setPending] = useState(false);
 
   async function submit(event: SubmitEvent<HTMLFormElement>) {
@@ -154,7 +155,9 @@ export function ClaimForm({
         const input = form.elements.namedItem(invalid.name);
         if (input instanceof HTMLInputElement) input.select();
       } else {
-        setFailure("unavailable");
+        // A proxy in front of the instance may be the one that limits attempts.
+        const why: string | undefined = error?.error;
+        setFailure(why === "busy" || why === "rate_limited" ? why : "unavailable");
       }
     } catch {
       setFailure("unavailable");
@@ -178,6 +181,11 @@ export function ClaimForm({
       {failure === "cookies" && (
         <p role="alert" className="text-destructive">
           Your setup code wasn’t sent. {cookieHelp}
+        </p>
+      )}
+      {(failure === "busy" || failure === "rate_limited") && (
+        <p role="alert" className="text-destructive">
+          {heldUp[failure]}
         </p>
       )}
       {failure === "unavailable" && (

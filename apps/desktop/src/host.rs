@@ -167,7 +167,8 @@ fn is_allowed(method: &Method, path: &str) -> bool {
         return matches!(segments[..], ["health" | "readiness"]);
     }
     match segments[..] {
-        ["sessions" | "workspaces"]
+        // Whatever needs a password happens in a browser, so an account can only be read here.
+        ["sessions" | "workspaces" | "account"]
         | ["sessions", "revoke"]
         | ["workspaces", "create"]
         // Joining with a new account gives out a session, so that needs a browser.

@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Invitations } from "@/components/invitations";
+import { day } from "@/lib/dates";
 import { roleNames, withArticle } from "@/lib/roles";
 import { useWhileShown } from "@/lib/while-shown";
 import {
@@ -38,7 +39,12 @@ export type TeamProps = {
 };
 
 /** A finished request. What it says on screen depends on the latest list. */
-type Outcome = { member: Member; to: Role | "removed"; status: number; at: number };
+type Outcome = {
+  member: Member;
+  to: Role | "removed";
+  status: number;
+  at: number;
+};
 
 export function managesTeam(role: Role) {
   return role === "owner" || role === "admin";
@@ -155,7 +161,12 @@ function Members({
         ...privateRequest,
         signal: AbortSignal.timeout(15000),
         params: { path },
-        body: { workspace: context, membership_id: member.membership_id, from: member.role, to },
+        body: {
+          workspace: context,
+          membership_id: member.membership_id,
+          from: member.role,
+          to,
+        },
       }),
     );
     setOutcome({ member, to, status, at });
@@ -353,7 +364,7 @@ function MemberRow({
   changeRole: (role: Role) => void;
   remove: () => void;
 }) {
-  const { username, role, current, assignable_roles } = member;
+  const { username, role, current, assignable_roles, password_reset: reset } = member;
   return (
     <li className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2 py-2.5">
       <span
@@ -362,12 +373,21 @@ function MemberRow({
       >
         {Array.from(username)[0]}
       </span>
-      <p className="flex min-w-0 flex-1 items-baseline gap-2">
-        <span className="truncate font-medium" title={username}>
-          {username}
-        </span>
-        {current && <span className="shrink-0 text-text-2">You</span>}
-      </p>
+      <div className="min-w-0 flex-1">
+        <p className="flex items-baseline gap-2">
+          <span className="truncate font-medium" title={username}>
+            {username}
+          </span>
+          {current && <span className="shrink-0 text-text-2">You</span>}
+        </p>
+        {reset && (
+          <p className="text-xs text-pretty wrap-anywhere text-text-2">
+            {reset.by
+              ? `Set a new password on ${day(reset.at)} with a link from ${reset.by}`
+              : `Password replaced on ${day(reset.at)} on the computer that runs Snowblocks`}
+          </p>
+        )}
+      </div>
       {assignable_roles.length ? (
         // Controls move under the name on a phone and keep their full size.
         <div className="flex items-center gap-2 max-sm:w-full max-sm:pl-10">

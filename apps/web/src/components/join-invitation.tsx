@@ -6,6 +6,7 @@ import { useRef, useState, type ReactNode, type SubmitEvent } from "react";
 
 import { changeSession, privateRequest, SignIn, signOutHere } from "@/components/account";
 import { AccountFields, accountFields } from "@/components/claim-form";
+import { heldUp } from "@/components/field";
 import { Losing } from "@/components/losing";
 import { StatusPanel } from "@/components/status-panel";
 import { Button } from "@/components/ui/button";
@@ -50,6 +51,8 @@ const refusals: Partial<Record<Problem, { title: string; text: string; signedIn?
     text: "Wait a minute, then select Retry.",
   },
 };
+const noMoreToday =
+  "This link was tried too often today. Ask whoever invited you for a new link, which works at once, or try again tomorrow.";
 /** What the instance said about the link. A refusal is an answer too. */
 type Known = Preview | { status: "refused"; error: Problem };
 
@@ -175,7 +178,7 @@ function Elsewhere({ invitation, choices }: { invitation: Invitation; choices: R
   );
 }
 
-function Page({
+export function Page({
   title,
   text,
   alert = false,
@@ -329,7 +332,7 @@ function PasteLink() {
     </form>
   );
 }
-function focusField(field: HTMLInputElement | null) {
+export function focusField(field: HTMLInputElement | null) {
   field?.focus();
 }
 
@@ -365,7 +368,11 @@ function Join({
       const { data, error, response } = await client.POST("/api/invitations/preview", {
         ...privateRequest,
         signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
-        body: { instance_id: instanceId, secret: invitation.secret, actor: person?.actor ?? null },
+        body: {
+          instance_id: instanceId,
+          secret: invitation.secret,
+          actor: person?.actor ?? null,
+        },
       });
       if (response.status === 401 && !signal.aborted) whileShown(refresh);
       if (data) return data;
@@ -393,7 +400,8 @@ function Join({
   }
   /** What someone hears when a request ended without joining them. */
   async function settle(error: Problem | undefined) {
-    if (error === "rate_limited") setFailure("Too many attempts. Wait a minute and try again.");
+    if (error && heldUp[error]) setFailure(heldUp[error]);
+    else if (error === "too_many_today") setFailure(noMoreToday);
     else if (error && refusals[error]) await know({ status: "refused", error });
     else {
       setUnconfirmed(true);
@@ -437,7 +445,11 @@ function Join({
           ...privateRequest,
           signal: AbortSignal.timeout(15000),
           body: {
-            ...{ instance_id: instanceId, secret: invitation.secret, form: form.current! },
+            ...{
+              instance_id: instanceId,
+              secret: invitation.secret,
+              form: form.current!,
+            },
             ...{ username: username.value, password: password.value },
           },
         }),
@@ -465,6 +477,7 @@ function Join({
   const signIn = (
     <SignIn
       start
+      beside
       client={client}
       instanceId={instanceId}
       changed={(issued) =>

@@ -46,6 +46,7 @@ A page needs no code of its own for any of these. It has to use the two files ab
 | The answer to an edit was lost | Shows it as unconfirmed and repeats the same operation. It is done once |
 | The database went back to a copy | Drops what is gone, says so, and leaves every change that the copy lacks to the person, also one that was saved just before. It repeats none by itself |
 | Access ended | Forgets the workspace, on the device too, with its tabs, recent places, open folders and theme. Whoever comes back is a new member and starts at Home |
+| The password changed on another device, or was reset | The session is over. The page goes back to signing in and forgets the account's workspaces, with changes that were not saved. Whoever changes it is told before |
 | Another installation answers at the address | Sends nothing private and asks the person, but only once no form is open. What the device keeps stays until they decide |
 | Someone signs out here, forgets a connection or gives it another address | Says first how many changes may not be saved, because the device forgets them |
 

@@ -9,6 +9,16 @@ use crate::{
     workspaces::{Role, WorkspaceContext},
 };
 
+/// Someone else had a hand in the password of a member. Those who answer for the workspace
+/// see that for a month, because it could have let another person in.
+#[derive(Serialize, ToSchema)]
+pub(crate) struct MemberReset {
+    /// The instance administrator who made the link, or nobody if the operator of the host
+    /// did it there.
+    by: Option<String>,
+    at: String,
+}
+
 #[derive(Serialize, ToSchema)]
 pub(crate) struct Member {
     membership_id: String,
@@ -19,6 +29,7 @@ pub(crate) struct Member {
     /// Roles the person asking may give this member. Empty means they can
     /// neither change this member's role nor remove them.
     assignable_roles: Vec<Role>,
+    password_reset: Option<MemberReset>,
 }
 
 pub(crate) async fn list(
@@ -30,11 +41,18 @@ pub(crate) async fn list(
         .db()
         .query(
             "SELECT m.id::text, a.username, m.role, m.id = actor.membership_id,
-                    assignable_roles(actor.role, m.role)
+                    assignable_roles(actor.role, m.role), maker.username,
+                    to_char(v.at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')
              FROM active_membership($1,$2,$3,$4,$5) actor
              LEFT JOIN memberships m ON m.workspace_id = actor.workspace_id
                 AND actor.role IN ('owner', 'admin')
              LEFT JOIN accounts a ON a.id = m.account_id
+             LEFT JOIN LATERAL (SELECT o.by, o.at FROM account_events o
+                WHERE o.account_id = a.id AND o.at > now() - interval '30 days'
+                    AND (o.what = 'password_recovered'
+                        OR (o.what = 'password_reset' AND o.by IS NOT NULL))
+                ORDER BY o.id DESC LIMIT 1) v ON true
+             LEFT JOIN accounts maker ON maker.id = v.by
              ORDER BY array_position(ARRAY['owner','admin','editor','viewer'], m.role),
                 lower(a.username)",
             &[
@@ -63,6 +81,9 @@ pub(crate) async fn list(
                     .into_iter()
                     .map(Role::read)
                     .collect::<Result<_, _>>()?,
+                password_reset: row
+                    .get::<_, Option<String>>(6)
+                    .map(|at| MemberReset { by: row.get(5), at }),
             })
         })
         .collect()

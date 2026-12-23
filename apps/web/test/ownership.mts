@@ -458,7 +458,7 @@ export async function checkInterruptedOwnership(database: Postgres) {
   await server.stop();
   database.restore();
   const guide = readFileSync("docs/restore.md", "utf8");
-  const [clean, look, transfer] = Array.from(
+  const [clean, , look, transfer] = Array.from(
     guide.matchAll(/```sql\n([^`]+)```/g),
     (match) => match[1]!,
   );
@@ -726,6 +726,11 @@ export async function browserTransfer(database: Postgres, browser: Browser) {
   const now = await members();
   await expect(await holder(api.dev).transfer(now.alex!), 204);
   await dev.asks("You are no longer the Owner");
+  // The lists behind the question follow, each with fewer controls to measure.
+  for (const name of [/^Remove alex$/, /^Revoke Admin invitation/])
+    await dev.page
+      .getByRole("button", { name, includeHidden: true })
+      .waitFor({ state: "detached" });
   await dev.look("ownership-over-430-dark");
   await dev.answer("Close").press("Enter");
   await dev.question.waitFor({ state: "hidden" });
@@ -928,7 +933,7 @@ export async function browserDeparture(database: Postgres, browser: Browser) {
   arrive();
   await delay(500);
   assert.equal(await dev.page.getByRole("dialog").count(), 0);
-  assert.doesNotMatch(await dev.page.innerText("body"), /North|CRM|Sent|Typed|confirm|saved/);
+  assert.doesNotMatch(await dev.page.innerText("body"), /North|CRM|Sent|Typed|not confirm|saved/);
   await dev.says(/Ask the Owner or an Admin/);
   await dev.look("access-ended-without-any-430");
   assert.equal((await devDevice.found()).length, 0, "The device still has North");

@@ -14,9 +14,14 @@ use crate::invitations::{
 };
 use crate::layouts::{self, ArrangeBlocks, Arrangement, Folder, Layout, LayoutEntry};
 use crate::mail::EmailProblem;
-use crate::members::{self, ChangeRole, Member, RemoveMember};
+use crate::members::{self, ChangeRole, Member, MemberReset, RemoveMember};
 use crate::origin::Site;
 use crate::ownership::{self, EndWorkspace, TransferOwnership};
+use crate::passwords::{
+    self, Account, AccountDetails, AccountEvent, Accounts, CancelReset, ChangePassword,
+    ConfirmEmail, ForgotPassword, Happened, MadeReset, MakeReset, OpenReset, ResetPassword,
+    ResetPreview, SetEmail, WaitingAddress,
+};
 use crate::sessions::{self, AccountContext, Failure, Revoke, Session, SignIn};
 use crate::workspaces::{self, CreateWorkspace, Directory, Role, Workspace, WorkspaceContext};
 use axum::Json;
@@ -132,6 +137,7 @@ impl IntoResponse for ClaimError {
             Self::InvalidRequest => StatusCode::BAD_REQUEST,
             Self::InvalidCode => StatusCode::FORBIDDEN,
             Self::Claimed => StatusCode::CONFLICT,
+            Self::Busy => StatusCode::TOO_MANY_REQUESTS,
             Self::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
             _ => StatusCode::UNPROCESSABLE_ENTITY,
         };
@@ -147,16 +153,16 @@ fn json_request(headers: &HeaderMap) -> bool {
 }
 
 async fn submit(
-    instance: Option<Instance>,
+    database: &crate::instance::Database,
     headers: &HeaderMap,
     body: &[u8],
 ) -> Result<Response, ClaimError> {
     if !json_request(headers) {
         return Err(ClaimError::InvalidRequest);
     }
-    let instance = instance.ok_or(ClaimError::Unavailable)?;
+    let instance = database.acquire().await.ok_or(ClaimError::Unavailable)?;
     let input = serde_json::from_slice(body).map_err(|_| ClaimError::InvalidRequest)?;
-    let token = accounts::claim(&instance, input, &device(headers)).await?;
+    let (instance, token) = accounts::claim(database, instance, input, &device(headers)).await?;
     Ok(issued(&instance, &token))
 }
 
@@ -181,6 +187,7 @@ fn issued(instance: &Instance, token: &str) -> Response {
         (status = 403, description = "Invalid or expired setup code.", body = ClaimError),
         (status = 409, description = "Instance already claimed.", body = ClaimError),
         (status = 422, description = "Check the account fields.", body = ClaimError),
+        (status = 429, description = "Others are waiting. Try again.", body = ClaimError),
         (status = 503, description = "Setup unavailable.", body = ClaimError)
     )
 )]
@@ -191,7 +198,7 @@ pub async fn claim_instance(
 ) -> impl IntoResponse {
     (
         [(header::CACHE_CONTROL, "no-store")],
-        submit(database.acquire().await, &headers, &body).await,
+        submit(&database, &headers, &body).await,
     )
 }
 
@@ -237,9 +244,11 @@ impl IntoResponse for Failure {
             | Self::InvalidDestination
             | Self::InvalidUsername
             | Self::InvalidPassword
-            | Self::InvalidEmail => StatusCode::UNPROCESSABLE_ENTITY,
+            | Self::InvalidEmail
+            | Self::WrongPassword
+            | Self::InvalidCode => StatusCode::UNPROCESSABLE_ENTITY,
             Self::Forbidden => StatusCode::FORBIDDEN,
-            Self::RateLimited => StatusCode::TOO_MANY_REQUESTS,
+            Self::RateLimited | Self::TooManyToday | Self::Busy => StatusCode::TOO_MANY_REQUESTS,
             Self::AccessChanged
             | Self::OwnerMustTransfer
             | Self::OperationReused
@@ -251,11 +260,17 @@ impl IntoResponse for Failure {
             | Self::InvitationLimit
             | Self::EmailOff
             | Self::EmailLimit => StatusCode::CONFLICT,
-            Self::BlockUnavailable | Self::InvitationUnknown => StatusCode::NOT_FOUND,
+            Self::BlockUnavailable | Self::InvitationUnknown | Self::ResetUnknown => {
+                StatusCode::NOT_FOUND
+            }
             Self::InvitationUsed
             | Self::InvitationRevoked
             | Self::InvitationReplaced
-            | Self::InvitationExpired => StatusCode::GONE,
+            | Self::InvitationExpired
+            | Self::ResetUsed
+            | Self::ResetReplaced
+            | Self::ResetExpired
+            | Self::CodeExpired => StatusCode::GONE,
             Self::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
         };
         (status, Json(self)).into_response()
@@ -299,13 +314,10 @@ pub async fn sign_in(
 ) -> impl IntoResponse {
     let result = async {
         let (instance, input) = request(database.acquire().await, &headers, &body)?;
-        let token = sessions::sign_in(
-            &instance,
-            input,
-            session_token(&instance, &headers),
-            &device(&headers),
-        )
-        .await?;
+        let current = session_token(&instance, &headers);
+        let device = device(&headers);
+        let (instance, token) =
+            sessions::sign_in(&database, instance, input, current, &device).await?;
         Ok::<_, Failure>(issued(&instance, &token))
     }
     .await;
@@ -1235,6 +1247,311 @@ pub async fn exchange_client_code(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
+#[utoipa::path(
+    post,
+    path = "/api/account",
+    operation_id = "getAccount",
+    tag = "accounts",
+    request_body = AccountContext,
+    responses(
+        (status = 200, body = AccountDetails),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+pub async fn get_account(
+    State(database): State<crate::instance::Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(database.acquire().await, &headers, &body)?;
+        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        let input: AccountContext = input;
+        passwords::details(&instance, &input, token).await.map(Json)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/account/password",
+    operation_id = "changePassword",
+    tag = "accounts",
+    request_body = ChangePassword,
+    responses(
+        (status = 204, description = "Changed. Every other session of the account ended."),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 409, body = Failure),
+        (status = 422, description = "The current password is wrong, or the new one is not allowed.", body = Failure),
+        (status = 429, body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+pub async fn change_password(
+    State(database): State<crate::instance::Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(database.acquire().await, &headers, &body)?;
+        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        passwords::change(&database, instance, input, token).await?;
+        Ok::<_, Failure>(StatusCode::NO_CONTENT)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/account/email",
+    operation_id = "setEmail",
+    tag = "accounts",
+    request_body = SetEmail,
+    responses(
+        (status = 204, description = "A code is on its way, or the address was removed."),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 409, description = "This instance sends no email, or was asked to too often.", body = Failure),
+        (status = 422, body = Failure),
+        (status = 429, body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+pub async fn set_email(
+    State(database): State<crate::instance::Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(database.acquire().await, &headers, &body)?;
+        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        passwords::set_email(&database, instance, input, token).await?;
+        Ok::<_, Failure>(StatusCode::NO_CONTENT)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/account/email/confirm",
+    operation_id = "confirmEmail",
+    tag = "accounts",
+    request_body = ConfirmEmail,
+    responses(
+        (status = 204, description = "The address belongs to the account."),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 410, description = "There is no code to type any more.", body = Failure),
+        (status = 422, body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+pub async fn confirm_email(
+    State(database): State<crate::instance::Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(database.acquire().await, &headers, &body)?;
+        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        passwords::confirm_email(&instance, input, token).await?;
+        Ok::<_, Failure>(StatusCode::NO_CONTENT)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/accounts",
+    operation_id = "listAccounts",
+    tag = "accounts",
+    request_body = AccountContext,
+    responses(
+        (status = 200, body = Accounts),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 403, description = "Only for an instance administrator, and not about another one.", body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+pub async fn list_accounts(
+    State(database): State<crate::instance::Database>,
+    axum::Extension(site): axum::Extension<Site>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(database.acquire().await, &headers, &body)?;
+        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        let input: AccountContext = input;
+        let address = format!("{}/reset", site.shared);
+        passwords::list(&instance, &input, token, address)
+            .await
+            .map(Json)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/accounts/reset",
+    operation_id = "makeResetLink",
+    tag = "accounts",
+    request_body = MakeReset,
+    responses(
+        (status = 200, description = "The link works, and earlier ones do not.", body = MadeReset),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 403, description = "Only for an instance administrator, and not about another one.", body = Failure),
+        (status = 409, body = Failure),
+        (status = 422, body = Failure),
+        (status = 429, body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+pub async fn make_reset_link(
+    State(database): State<crate::instance::Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(database.acquire().await, &headers, &body)?;
+        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        passwords::make_link(&database, instance, input, token)
+            .await
+            .map(Json)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/accounts/reset/cancel",
+    operation_id = "cancelResetLink",
+    tag = "accounts",
+    request_body = CancelReset,
+    responses(
+        (status = 204, description = "No link that an administrator made works."),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 403, description = "Only for an instance administrator, and not about another one.", body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+pub async fn cancel_reset_link(
+    State(database): State<crate::instance::Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(database.acquire().await, &headers, &body)?;
+        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        passwords::cancel_link(&instance, input, token).await?;
+        Ok::<_, Failure>(StatusCode::NO_CONTENT)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/password/forgot",
+    operation_id = "forgotPassword",
+    tag = "accounts",
+    request_body = ForgotPassword,
+    responses(
+        (status = 204, description = "Heard. Says nothing about whether there is such an account."),
+        (status = 400, body = Failure),
+        (status = 403, description = "Not available to a native client.", body = Failure),
+        (status = 409, description = "This instance sends no email.", body = Failure),
+        (status = 422, description = "No username looks like this.", body = Failure),
+        (status = 429, body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+pub async fn forgot_password(
+    State(database): State<crate::instance::Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(database.acquire().await, &headers, &body)?;
+        passwords::forgot(&instance, input).await?;
+        Ok::<_, Failure>(StatusCode::NO_CONTENT)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/password/link",
+    operation_id = "previewReset",
+    tag = "accounts",
+    request_body = OpenReset,
+    responses(
+        (status = 200, body = ResetPreview),
+        (status = 400, body = Failure),
+        (status = 403, description = "Not available to a native client.", body = Failure),
+        (status = 404, body = Failure),
+        (status = 410, body = Failure),
+        (status = 429, body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+pub async fn preview_reset(
+    State(database): State<crate::instance::Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(database.acquire().await, &headers, &body)?;
+        passwords::preview(&instance, input).await.map(Json)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/password/reset",
+    operation_id = "resetPassword",
+    tag = "accounts",
+    request_body = ResetPassword,
+    responses(
+        (status = 204, description = "Set. Every session of the account ended, and none began."),
+        (status = 400, body = Failure),
+        (status = 403, description = "Not available to a native client.", body = Failure),
+        (status = 404, body = Failure),
+        (status = 410, body = Failure),
+        (status = 422, body = Failure),
+        (status = 429, body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+pub async fn reset_password(
+    State(database): State<crate::instance::Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(database.acquire().await, &headers, &body)?;
+        passwords::reset(&database, instance, input).await?;
+        Ok::<_, Failure>(StatusCode::NO_CONTENT)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
 #[derive(OpenApi)]
 #[openapi(
     info(
@@ -1274,7 +1591,17 @@ pub async fn exchange_client_code(
         join_with_invitation,
         get_client_authorization,
         approve_client,
-        exchange_client_code
+        exchange_client_code,
+        get_account,
+        change_password,
+        set_email,
+        confirm_email,
+        list_accounts,
+        make_reset_link,
+        cancel_reset_link,
+        forgot_password,
+        preview_reset,
+        reset_password
     ),
     components(schemas(
         HealthResponse,
@@ -1336,7 +1663,24 @@ pub async fn exchange_client_code(
         ApproveClient,
         ClientCode,
         ExchangeClientCode,
-        ClientSession
+        ClientSession,
+        AccountDetails,
+        AccountEvent,
+        Happened,
+        WaitingAddress,
+        ChangePassword,
+        SetEmail,
+        ConfirmEmail,
+        Accounts,
+        Account,
+        MakeReset,
+        MadeReset,
+        CancelReset,
+        ForgotPassword,
+        OpenReset,
+        ResetPreview,
+        ResetPassword,
+        MemberReset
     ))
 )]
 struct ApiDoc;

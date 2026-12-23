@@ -29,7 +29,11 @@ import { helpPages, places } from "./places";
 
 type Switcher = Parameters<typeof WorkspaceSwitcher>[0];
 export type Scope = "You" | "Workspace" | "Snowblocks instance";
-const scopes = { You: UserRound, Workspace: Building2, "Snowblocks instance": Server };
+const scopes = {
+  You: UserRound,
+  Workspace: Building2,
+  "Snowblocks instance": Server,
+};
 const frame =
   "fixed left-1/2 flex max-h-dvh w-full -translate-x-1/2 flex-col overflow-hidden bg-popover shadow-(--sh-pop) outline-none sm:rounded-2xl sm:border sm:border-hair";
 function Close({ label }: { label: string }) {
@@ -48,6 +52,7 @@ export function SettingsWindow({
   username,
   sessions,
   team,
+  accounts,
   nav,
   switcher,
   finalFocus,
@@ -57,6 +62,8 @@ export function SettingsWindow({
   username: string;
   sessions: ReactNode;
   team: ReactNode;
+  /** Everyone's accounts, for whoever looks after the instance. */
+  accounts: ReactNode;
   nav: Navigation;
   switcher: Switcher;
   finalFocus: () => HTMLElement | false | null;
@@ -162,40 +169,43 @@ export function SettingsWindow({
               {team}
             </>
           ) : (
-            <section className="flex flex-col gap-3">
-              <h2 className="type-title text-lg">Snowblocks instance</h2>
-              <div className="surface-card flex flex-wrap items-center justify-between gap-3 rounded-xl p-4">
-                <div>
-                  <p className="font-medium wrap-anywhere">{instanceHost}</p>
-                  <p className="text-text-2">
-                    {canCreate ? "Instance administrator" : "User account"}
-                  </p>
-                  {onlyThisComputer("https://" + instanceHost) && (
-                    <p className="mt-2 text-text-2">
-                      Only this computer can open this address. Phones and teammates need the
-                      instance at an HTTPS address they can reach.
-                    </p>
-                  )}
-                </div>
-                {canCreate && (
-                  <Button variant="outline" className="max-sm:h-11" onClick={create}>
-                    <Plus data-icon="inline-start" />
-                    New workspace
-                  </Button>
-                )}
-              </div>
-              {desktop && (
+            <>
+              <section className="flex flex-col gap-3">
+                <h2 className="type-title text-lg">Snowblocks instance</h2>
                 <div className="surface-card flex flex-wrap items-center justify-between gap-3 rounded-xl p-4">
                   <div>
-                    <p className="font-medium">Connections</p>
-                    <p className="text-text-2">Use several Snowblocks instances in this app.</p>
+                    <p className="font-medium wrap-anywhere">{instanceHost}</p>
+                    <p className="text-text-2">
+                      {canCreate ? "Instance administrator" : "User account"}
+                    </p>
+                    {onlyThisComputer("https://" + instanceHost) && (
+                      <p className="mt-2 text-text-2">
+                        Only this computer can open this address. Phones and teammates need the
+                        instance at an HTTPS address they can reach.
+                      </p>
+                    )}
                   </div>
-                  <Button variant="outline" className="max-sm:h-11" onClick={desktop.manage}>
-                    Manage connections
-                  </Button>
+                  {canCreate && (
+                    <Button variant="outline" className="max-sm:h-11" onClick={create}>
+                      <Plus data-icon="inline-start" />
+                      New workspace
+                    </Button>
+                  )}
                 </div>
-              )}
-            </section>
+                {desktop && (
+                  <div className="surface-card flex flex-wrap items-center justify-between gap-3 rounded-xl p-4">
+                    <div>
+                      <p className="font-medium">Connections</p>
+                      <p className="text-text-2">Use several Snowblocks instances in this app.</p>
+                    </div>
+                    <Button variant="outline" className="max-sm:h-11" onClick={desktop.manage}>
+                      Manage connections
+                    </Button>
+                  </div>
+                )}
+              </section>
+              {accounts}
+            </>
           )}
         </div>
       </div>
@@ -339,10 +349,12 @@ export function SearchWindow({
       command(
         scope === "You" ? "Personal settings" : scope + " settings",
         scope === "You"
-          ? "Theme and active sessions"
+          ? "Theme, password, email and active sessions"
           : scope === "Workspace"
             ? "Workspace name and your role"
-            : "Instance address and account",
+            : switcher.canCreate
+              ? "Instance address and accounts"
+              : "Instance address and account",
         scopes[scope],
         () => settings(scope),
       ),

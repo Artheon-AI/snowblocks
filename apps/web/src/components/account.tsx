@@ -1,9 +1,11 @@
 import { Input } from "@base-ui/react/input";
 import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { useState, type SubmitEvent } from "react";
 
 import { acceptsSecureCookies, cookieHelp } from "@/lib/session-cookie";
+import { heldUp } from "@/components/field";
 import { Button } from "@/components/ui/button";
 import { useLosing } from "@/lib/unsaved";
 import { useWhileShown } from "@/lib/while-shown";
@@ -38,7 +40,10 @@ export function signOutHere(
 ) {
   return changeSession(actor.instance_id, async () => {
     const options = { ...privateRequest, signal: AbortSignal.timeout(15000) };
-    const { data, response } = await client.POST("/api/sessions", { ...options, body: actor });
+    const { data, response } = await client.POST("/api/sessions", {
+      ...options,
+      body: actor,
+    });
     if (response.status === 401) return;
     const session = data?.find((s) => s.current);
     if (!session) throw new Error("Sessions unavailable");
@@ -55,9 +60,12 @@ export function SignIn({
   instanceId,
   changed,
   start = false,
+  beside = false,
 }: {
   /** Whether the person has already chosen to sign in. */
   start?: boolean;
+  /** Whether this page has to stay while someone sets a new password. */
+  beside?: boolean;
   client: SnowblocksApiClient;
   instanceId: string;
   changed: (issued: boolean) => void;
@@ -87,7 +95,7 @@ export function SignIn({
     setPending(true);
     setFailure("");
     try {
-      const { response } = await changeSession(instanceId, () =>
+      const { response, error } = await changeSession(instanceId, () =>
         client.POST("/api/sign-in", {
           ...privateRequest,
           signal: AbortSignal.timeout(15000),
@@ -101,8 +109,8 @@ export function SignIn({
         setFailure("Check your username and password.");
         const input = form.elements.namedItem("password");
         if (input instanceof HTMLInputElement) input.select();
-      } else if (response.status === 429) {
-        setFailure("Too many attempts. Wait a minute and try again.");
+      } else if (error && heldUp[error.error]) {
+        setFailure(heldUp[error.error]!);
       } else throw new Error();
     } catch {
       setFailure("Could not confirm that you signed in. Try again.");
@@ -141,6 +149,13 @@ export function SignIn({
       <Button className="max-sm:h-11" type="submit" disabled={pending} focusableWhenDisabled>
         {pending ? "Signing in…" : "Sign in"}
       </Button>
+      <Link
+        to="/reset"
+        {...(beside && { target: "_blank", rel: "noopener" })}
+        className="inline-flex min-h-11 items-center self-center text-text-2 underline sm:min-h-0"
+      >
+        Forgot your password?
+      </Link>
     </form>
   );
 }
@@ -154,7 +169,10 @@ export function SessionSettings({
   actor,
   changed,
   refresh,
-}: AccountProps & { actor: components["schemas"]["AccountContext"]; refresh: () => void }) {
+}: AccountProps & {
+  actor: components["schemas"]["AccountContext"];
+  refresh: () => void;
+}) {
   const whileShown = useWhileShown();
   const lost = useLosing(useQueryClient());
   const [pending, setPending] = useState("");
@@ -201,80 +219,73 @@ export function SessionSettings({
   }
 
   return (
-    <section aria-labelledby="you" className="flex flex-col gap-2">
-      <h2 className="type-title text-lg" id="you">
-        You
-      </h2>
-      <div className="surface-card rounded-xl px-4">
-        <h3 className="py-3 font-medium">Active sessions</h3>
-        {sessions.isPending ? (
-          <p role="status" className="pb-3">
-            Checking devices…
-          </p>
-        ) : sessions.isError ? (
-          <p role="alert" className="pb-3">
-            Could not check sessions.
-          </p>
-        ) : (
-          <ul>
-            {sessions.data.map((session) => {
-              const date = session.created_at
-                ? new Date(session.created_at).toLocaleString()
-                : null;
-              const label = session.current
-                ? "Sign out this device"
-                : `Sign out ${session.device}, ${date ?? "earlier session"}`;
-              return (
-                <li
-                  key={session.id}
-                  className="flex items-center justify-between gap-2 border-t border-hair py-3"
-                >
-                  <div className="min-w-0">
-                    <p className="font-medium">
-                      {session.current ? "This device" : session.device}
+    <section aria-labelledby="sessions" className="surface-card rounded-xl px-4">
+      <h3 id="sessions" className="py-3 font-medium">
+        Active sessions
+      </h3>
+      {sessions.isPending ? (
+        <p role="status" className="pb-3">
+          Checking devices…
+        </p>
+      ) : sessions.isError ? (
+        <p role="alert" className="pb-3">
+          Could not check sessions.
+        </p>
+      ) : (
+        <ul>
+          {sessions.data.map((session) => {
+            const date = session.created_at ? new Date(session.created_at).toLocaleString() : null;
+            const label = session.current
+              ? "Sign out this device"
+              : `Sign out ${session.device}, ${date ?? "earlier session"}`;
+            return (
+              <li
+                key={session.id}
+                className="flex items-center justify-between gap-2 border-t border-hair py-3"
+              >
+                <div className="min-w-0">
+                  <p className="font-medium">{session.current ? "This device" : session.device}</p>
+                  <p className="text-xs text-text-2">{date ?? "Earlier session"}</p>
+                  {session.current && lost && (
+                    <p id="lost-here" className="mt-1 text-pretty">
+                      {lost}
                     </p>
-                    <p className="text-xs text-text-2">{date ?? "Earlier session"}</p>
-                    {session.current && lost && (
-                      <p id="lost-here" className="mt-1 text-pretty">
-                        {lost}
-                      </p>
-                    )}
-                  </div>
-                  <Button
-                    className="max-sm:h-11"
-                    variant="outline"
-                    aria-label={label}
-                    aria-describedby={session.current && lost ? "lost-here" : undefined}
-                    disabled={!!pending}
-                    focusableWhenDisabled
-                    onClick={() => void revoke(session)}
-                  >
-                    {pending === session.id ? "Signing out…" : "Sign out"}
-                  </Button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-        {failed && (
-          <p role="alert" className="pb-3 text-destructive">
-            Could not confirm sign-out.
-          </p>
-        )}
-        {(sessions.isError || failed) && (
-          <Button
-            className="mb-3 max-sm:h-11"
-            variant="outline"
-            disabled={sessions.isFetching}
-            onClick={() => {
-              setFailed(false);
-              void sessions.refetch();
-            }}
-          >
-            Retry
-          </Button>
-        )}
-      </div>
+                  )}
+                </div>
+                <Button
+                  className="max-sm:h-11"
+                  variant="outline"
+                  aria-label={label}
+                  aria-describedby={session.current && lost ? "lost-here" : undefined}
+                  disabled={!!pending}
+                  focusableWhenDisabled
+                  onClick={() => void revoke(session)}
+                >
+                  {pending === session.id ? "Signing out…" : "Sign out"}
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {failed && (
+        <p role="alert" className="pb-3 text-destructive">
+          Could not confirm sign-out.
+        </p>
+      )}
+      {(sessions.isError || failed) && (
+        <Button
+          className="mb-3 max-sm:h-11"
+          variant="outline"
+          disabled={sessions.isFetching}
+          onClick={() => {
+            setFailed(false);
+            void sessions.refetch();
+          }}
+        >
+          Retry
+        </Button>
+      )}
     </section>
   );
 }

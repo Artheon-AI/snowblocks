@@ -87,6 +87,8 @@ export async function desktopStation(page: Page, north: string, south: string) {
   await page.getByText(/Could not check sessions/).waitFor();
   await button("Retry").click();
   await page.getByText("This device", { exact: true }).waitFor();
+  // Retry held the keyboard and is gone, so the window takes it back one frame later.
+  await page.evaluate(() => new Promise(requestAnimationFrame));
   await page.keyboard.press("Escape");
   await button("Help").press("Enter");
   await page.getByRole("menuitem", { name: "Getting around" }).press("Enter");

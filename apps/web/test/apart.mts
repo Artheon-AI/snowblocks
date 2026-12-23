@@ -31,6 +31,7 @@ const steps = [
   "rejoin",
   "another account",
   "one instance away",
+  "new password",
 ] as const;
 export type Step = (typeof steps)[number];
 type Report = {
@@ -410,6 +411,32 @@ export async function apart(
     away.never.push("Back again", "Ledger", "After Cam");
     await verify();
     for (const [i, c] of everyone.entries()) await capture(c.page, `apart-${String(i)}`);
+
+    // Cam changes their password from another device. Both of their browsers here are signed out
+    // and keep nothing. Nobody else notices, and at the other instance the old one still works.
+    await enter("new password");
+    const password = "synthetic workspace passphrase";
+    const { actor, cookie } = cam.account;
+    const next = "a passphrase only for here";
+    const body = { actor, current: password, password: next, form: "0123456789abcdef".repeat(2) };
+    await expect(await post(url, "account/password", body, cookie), 204);
+    for (const c of [cam, bea]) {
+      await c.heading("Your session ended. Sign in again.");
+      ended.add(c);
+      const left = await c.page.content();
+      for (const gone of ["Ledger", "Back again", hostOf("here", "South"), hostOf("here", "North")])
+        assert(!left.includes(gone), `${c.who} still has ${gone}`);
+      assert.deepEqual(await c.device.found(), [], `The copy of ${c.who} stayed`);
+    }
+    await rename("here", "South", "After the change");
+    for (const c of [cam, bea, phone, away]) c.never.push("After the change");
+    await verify();
+    const status = async (at: Side) => {
+      const { running, instance_id } = sides[at];
+      return (await post(running.url, "sign-in", { instance_id, username: "cam", password }))
+        .status;
+    };
+    assert.deepEqual(await Promise.all([status("here"), status("there")]), [401, 204]);
     return { check: "apart", outcome: "passed", step, ms: Math.round(performance.now() - started) };
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);

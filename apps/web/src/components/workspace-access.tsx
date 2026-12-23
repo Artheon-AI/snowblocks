@@ -22,6 +22,7 @@ import { forgetWork } from "@/components/station/pending";
 import { askAhead, resume as resumeList, type Reopened } from "@/components/station/reopen";
 import { privateRequest } from "@/components/account";
 import { Ownership, type Departed, type Departing } from "@/components/ownership";
+import { Accounts } from "@/components/accounts";
 import { TeamSettings } from "@/components/team-settings";
 import { readId, saveId } from "@/lib/browser-id";
 import { forget, lookUp } from "@/lib/kept";
@@ -244,9 +245,15 @@ export function WorkspaceAccess({
         access.catch(() => {});
         const context = { actor, workspace_id: workspaceId!, membership_id };
         const { signal } = options;
-        return { access, list: resumeList({ client, cache, signal }, context, kept) };
+        return {
+          access,
+          list: resumeList({ client, cache, signal }, context, kept),
+        };
       });
-      const { data, response } = await client.POST("/api/workspaces", { ...options, body: actor });
+      const { data, response } = await client.POST("/api/workspaces", {
+        ...options,
+        body: actor,
+      });
       if (response.status === 401 && !signal.aborted) refresh();
       if (!data) throw new Error("Cannot verify memberships");
       const { can_create, workspaces } = data;
@@ -339,7 +346,12 @@ export function WorkspaceAccess({
    */
   async function depart(act: Departing, { name, membership_id }: Workspace) {
     if (departing.current?.act !== act)
-      departing.current = { act, name, membership_id, operation_id: crypto.randomUUID() };
+      departing.current = {
+        act,
+        name,
+        membership_id,
+        operation_id: crypto.randomUUID(),
+      };
     const request = departing.current;
     setDeparture({ act, name, state: "asking" });
     let answer = await ask(request);
@@ -361,7 +373,10 @@ export function WorkspaceAccess({
       ...privateRequest,
       signal: AbortSignal.timeout(15000),
       params: { path: { workspace_id: workspaceId! } },
-      body: { workspace: { actor, workspace_id: workspaceId!, membership_id }, operation_id },
+      body: {
+        workspace: { actor, workspace_id: workspaceId!, membership_id },
+        operation_id,
+      },
     };
     try {
       const { response, error } = await (act === "leave"
@@ -408,7 +423,10 @@ export function WorkspaceAccess({
   function enter(workspace: Workspace) {
     void navigate({
       to: "/instances/$instanceId/workspaces/$workspaceId",
-      params: { instanceId: actor.instance_id, workspaceId: workspace.workspace_id },
+      params: {
+        instanceId: actor.instance_id,
+        workspaceId: workspace.workspace_id,
+      },
       ...resume(actor, workspace),
     });
   }
@@ -416,14 +434,20 @@ export function WorkspaceAccess({
   function begin(workspace: Workspace) {
     void navigate({
       to: "/instances/$instanceId/workspaces/$workspaceId",
-      params: { instanceId: actor.instance_id, workspaceId: workspace.workspace_id },
+      params: {
+        instanceId: actor.instance_id,
+        workspaceId: workspace.workspace_id,
+      },
       search: { page: "start" },
       state: { arrived: true },
       // Going back must not return to a form that is done.
       replace: asked,
     });
   }
+  /** The accounts here, for whoever helps people who are locked out. */
+  const helping = { client, actor, username, signedOut: refresh };
   function landing(content: ReactNode) {
+    const helps = access.data?.can_create && !access.data.workspaces.length;
     return (
       <StatusPanel header={header}>
         <p className="wrap-anywhere text-text-2">
@@ -432,6 +456,7 @@ export function WorkspaceAccess({
         </p>
         {content}
         {sessions}
+        {helps && <Accounts {...helping} landing recheck={() => void access.refetch()} />}
       </StatusPanel>
     );
   }
@@ -501,7 +526,13 @@ export function WorkspaceAccess({
   const lastKey = `snowblocks:last:${actor.instance_id}:${actor.account_id}`;
   if (current && !creating) {
     const people = {
-      ...{ client, actor, workspace: current, operates: can_create, signedOut: refresh },
+      ...{
+        client,
+        actor,
+        workspace: current,
+        operates: can_create,
+        signedOut: refresh,
+      },
       recheck: () => void access.refetch(),
     };
     return (
@@ -515,7 +546,16 @@ export function WorkspaceAccess({
         }
       >
         <Station
-          {...{ client, actor, username, current, workspaces, sessions, enter, lastKey }}
+          {...{
+            client,
+            actor,
+            username,
+            current,
+            workspaces,
+            sessions,
+            enter,
+            lastKey,
+          }}
           device={device}
           signedOut={refresh}
           denied={lose}
@@ -532,6 +572,7 @@ export function WorkspaceAccess({
             setCreating(true);
           }}
           refresh={() => void access.refetch()}
+          accounts={can_create && <Accounts {...helping} recheck={people.recheck} />}
           team={
             <>
               <TeamSettings {...people} />
@@ -580,7 +621,10 @@ export function WorkspaceAccess({
         replace
         {...resume(actor, target)}
         to="/instances/$instanceId/workspaces/$workspaceId"
-        params={{ instanceId: actor.instance_id, workspaceId: target.workspace_id }}
+        params={{
+          instanceId: actor.instance_id,
+          workspaceId: target.workspace_id,
+        }}
       />
     );
   return landing(
@@ -638,7 +682,12 @@ function CreateWorkspace({
       const result = await client.POST("/api/workspaces/create", {
         ...privateRequest,
         signal: AbortSignal.timeout(15000),
-        body: { actor, name: field.value, creation_id: creationId, first_setup: firstSetup },
+        body: {
+          actor,
+          name: field.value,
+          creation_id: creationId,
+          first_setup: firstSetup,
+        },
       });
       if (!form.isConnected) return;
       if (result.data) {

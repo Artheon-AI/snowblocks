@@ -4,15 +4,18 @@ mod blocks;
 mod clients;
 mod config;
 mod deliveries;
+mod hashing;
 mod instance;
 mod invitations;
 mod layouts;
+mod limits;
 mod live;
 mod mail;
 mod members;
 mod message;
 mod origin;
 mod ownership;
+mod passwords;
 mod sessions;
 mod web;
 mod workspaces;
@@ -190,6 +193,18 @@ fn team() -> Router<instance::Database> {
         )
 }
 
+/// What someone does with their own account, and an instance administrator with others.
+fn account() -> Router<instance::Database> {
+    Router::new()
+        .route("/api/account", post(api::get_account))
+        .route("/api/account/password", post(api::change_password))
+        .route("/api/account/email", post(api::set_email))
+        .route("/api/account/email/confirm", post(api::confirm_email))
+        .route("/api/accounts", post(api::list_accounts))
+        .route("/api/accounts/reset", post(api::make_reset_link))
+        .route("/api/accounts/reset/cancel", post(api::cancel_reset_link))
+}
+
 /// Builds the Axum router with structured request tracing and explicit origin policy.
 fn router(config: &ServerConfig, instance: instance::Database) -> Router {
     let cors = CorsLayer::new()
@@ -224,7 +239,11 @@ fn router(config: &ServerConfig, instance: instance::Database) -> Router {
             post(api::exchange_client_code),
         )
         .route("/api/invitations/join", post(api::join_with_invitation))
-        // Applies to the routes above, which issue a session or a code for one.
+        .route("/api/password/forgot", post(api::forgot_password))
+        .route("/api/password/link", post(api::preview_reset))
+        .route("/api/password/reset", post(api::reset_password))
+        // Applies to the routes above, which issue a session or a code for one, or let someone
+        // in who has none.
         .route_layer(middleware::from_fn(|request, next| {
             origin::no_native_credential(sessions::Failure::Forbidden, request, next)
         }))
@@ -264,6 +283,7 @@ fn router(config: &ServerConfig, instance: instance::Database) -> Router {
             post(api::arrange_blocks).layer(axum::extract::DefaultBodyLimit::max(256 * 1024)),
         )
         .merge(team())
+        .merge(account())
         .route_layer(middleware::from_fn(|request, next| {
             origin::same_origin(sessions::Failure::InvalidRequest, request, next)
         }));

@@ -33,47 +33,20 @@ function reconcile(entries: RailEntry[], blocks: Block[]): RailEntry[] {
   return out;
 }
 
-/** The folders of the "Many blocks" workspace: one open and one closed, to see both. */
-const MANY_FOLDERS: Extract<RailEntry, { kind: "folder" }>[] = [
-  {
-    kind: "folder",
-    id: "f:marketing",
-    name: "Marketing",
-    open: true,
-    hue: 345,
-    blocks: ["content", "advertising", "website", "events"],
-  },
-  {
-    kind: "folder",
-    id: "f:finance",
-    name: "Finance",
-    open: false,
-    blocks: ["invoices", "stripe", "xero", "forecast"],
-  },
-];
-
-/**
- * The rail before anyone has arranged it: one list. Folders are the person's own doing, except in
- * the "Many blocks" workspace, which stands for one that has been arranged already.
- */
-function startingRail(blocks: Block[], scenario: string, ws: string): RailEntry[] {
-  const folders = scenario === "many" && ws === "labs" ? MANY_FOLDERS : [];
-  return blocks.flatMap((block): RailEntry[] => {
-    const folder = folders.find((entry) => entry.blocks.includes(block.id));
-    if (!folder) return [{ kind: "block", id: block.id }];
-    return folder.blocks[0] === block.id ? [folder] : [];
-  });
-}
-
 export function useRail(): { key: string; entries: RailEntry[] } {
   const blocks = useBlocks();
   const ws = useProto((s) => s.ws);
   const scenario = useTweak("scenario");
   const key = `${ws}|${scenario}`;
   const stored = useProto((s) => s.railOrder[key]);
+  // One list to start with. Folders are the person's own doing.
   const entries = useMemo(
-    () => reconcile(stored ?? startingRail(blocks, scenario, ws), blocks),
-    [stored, blocks, scenario, ws],
+    () =>
+      reconcile(
+        stored ?? blocks.map((block): RailEntry => ({ kind: "block", id: block.id })),
+        blocks,
+      ),
+    [stored, blocks],
   );
   return { key, entries };
 }

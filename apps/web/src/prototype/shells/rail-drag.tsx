@@ -27,11 +27,8 @@ import type { Drop } from "./rail-model";
 const SLOP = 5;
 /** How close to the rail's top or foot the pointer starts to scroll it. */
 const EDGE = 44;
-/** A measure of the rail's size, in px. They are tokens in theme.css, section 6b. */
-const measure = (name: "gap" | "tray" | "line-in") =>
-  Number.parseFloat(
-    getComputedStyle(document.documentElement).getPropertyValue(`--rail-${name}`),
-  ) || 0;
+/** The space between two tiles. The line sits in the middle of it. */
+const GAP = 8;
 const SETTLE = { duration: 180, easing: "cubic-bezier(0.23, 1, 0.32, 1)" };
 const SLIDE = "rail-slide";
 
@@ -94,9 +91,6 @@ type Session = {
   over: Drop | null;
   /** How far down the window the line is drawn now, if it is. */
   line: number | null;
-  /** Half the space between two tiles, where the line sits, and how far a tray stands out. */
-  half: number;
-  trayPad: number;
   frame: number;
 };
 /** What a release would do, and how it is shown: a line at a height, or a lit folder tray. */
@@ -210,8 +204,8 @@ export function useRailDrag({
       const id = best.tile.dataset.drag ?? "";
       const rect = best.box;
       const at = (s.y - rect.top) / rect.height;
-      const above = (edge: number) => edge - s.half;
-      const below = (edge: number) => edge + s.half;
+      const above = (edge: number) => edge - GAP / 2;
+      const below = (edge: number) => edge + GAP / 2;
 
       const open = best.tile.closest<HTMLElement>("[data-folder]");
       if (open) {
@@ -240,7 +234,7 @@ export function useRailDrag({
         const last = [...open.querySelectorAll("[data-drag]")].at(-1) === best.tile;
         return {
           drop: { target: id, zone: "after" },
-          line: last ? rect.bottom + s.trayPad / 2 : below(rect.bottom),
+          line: last ? rect.bottom + 2 : below(rect.bottom),
           tray: home,
         };
       }
@@ -315,11 +309,10 @@ export function useRailDrag({
       mark.className = "rail-line";
       mark.setAttribute("aria-hidden", "true");
       const view = scroller.current?.getBoundingClientRect();
-      const inset = measure("line-in");
       if (view)
         Object.assign(mark.style, {
-          left: `${String(view.left + inset)}px`,
-          width: `${String(view.width - inset * 2)}px`,
+          left: `${String(view.left + GAP)}px`,
+          width: `${String(view.width - GAP * 2)}px`,
         });
       document.body.append(mark, ghost);
       s.ghost = ghost;
@@ -487,8 +480,6 @@ export function useRailDrag({
         mark: null,
         over: null,
         line: null,
-        half: measure("gap") / 2,
-        trayPad: measure("tray"),
         frame: 0,
       };
       window.addEventListener("pointermove", move);

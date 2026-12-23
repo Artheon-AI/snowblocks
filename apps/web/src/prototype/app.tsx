@@ -4,14 +4,7 @@
 // The page has two layers. The outer page (Stage) is prototype chrome: the bar at the bottom
 // and the tweaks panel. The app itself (Surface) is drawn in an iframe so it has a real viewport
 // of its own, which makes the phone and tablet sizes honest. Both share one store.
-import {
-  lazy,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  type ComponentType,
-  type LazyExoticComponent,
-} from "react";
+import { lazy, useEffect, useRef, type ComponentType, type LazyExoticComponent } from "react";
 import { toast } from "sonner";
 
 import { EXTERNAL_APPS, WORKSPACES } from "./data";
@@ -177,14 +170,6 @@ function Surface({ fill = false }: { fill?: boolean }) {
   useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");
   }, [theme]);
-
-  // The rail's size is a block of tokens in theme.css. The phone's drawer keeps today's, whose
-  // tiles are made for a finger.
-  const size = useTweak("rail");
-  const phone = useDevice() === "phone";
-  useLayoutEffect(() => {
-    document.documentElement.dataset.railSize = phone ? "today" : size;
-  }, [size, phone]);
 
   const surface = useRef<HTMLDivElement>(null);
   useEffect(() => (surface.current ? observeSurface(surface.current) : undefined), []);

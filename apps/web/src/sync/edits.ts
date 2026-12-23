@@ -110,7 +110,7 @@ export function confirm(work: Work, change: Change, position: number): Work {
   };
 }
 
-/** As many points as the instance looks up for one request, see `MOST_POINTS` in `blocks.rs`. */
+/** As many points as the instance looks up for one request, see `MOST_POINTS` in `blocks/records.rs`. */
 export const MOST_POINTS = 50;
 /**
  * The points to name in a request. There is rarely more than one. Only replies that

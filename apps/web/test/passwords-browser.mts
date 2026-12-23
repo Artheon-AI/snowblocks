@@ -103,10 +103,36 @@ export async function browserPasswords(database: Postgres, browser: Browser) {
   await cam.page.setViewportSize({ width: 1200, height: 900 });
   assert(await ask.works(bea), "Someone else was signed out");
 
+  // The address needs the password too. What is wrong is said at its field, and nothing that
+  // was typed is lost.
+  await cam.button("Change email address").press("Enter");
+  const address = cam.page.getByRole("alertdialog", { name: "Change your email address" });
+  await focused(cam.page, "textbox", "New email address");
+  await captureAll(cam.page, "email-change");
+  await cam.page.setViewportSize({ width: 1200, height: 900 });
+  await type(cam.page, "New email address", "cam@new");
+  await (await type(cam.page, "Current password", fresh)).press("Enter");
+  await address.getByRole("alert").getByText("Enter a whole address").waitFor();
+  await focused(cam.page, "textbox", "New email address");
+  await (await type(cam.page, "New email address", "BEA@example.test")).press("Enter");
+  await address.getByRole("alert").getByText("Someone here has this email address.").waitFor();
+  await capture(cam.page, "email-taken");
+  await loseReply(cam.page, "account/email");
+  await (await type(cam.page, "New email address", "cam@new.test")).press("Enter");
+  await address.getByText("Could not confirm the change. Try again").waitFor();
+  await cam.button("Change email address").last().press("Enter");
+  await cam.says("Your email address is changed.");
+  await focused(cam.page, "button", "Change email address");
+  await cam.page.getByText("cam@new.test", { exact: true }).waitFor();
+  assert.equal(await cam.page.getByText("You changed your email address").count(), 1);
+  assert.equal(await cam.page.getByText(/confirmed|verified/i).count(), 0);
+  await captureAll(cam.page, "email-changed");
+  await cam.page.setViewportSize({ width: 1200, height: 900 });
+
   // The old password is worth nothing. Whoever forgot the new one asks for help.
   await phone.button("Sign in").tap();
   await enter(phone, "cam", workspacePassword);
-  await phone.says("Check your username and password.");
+  await phone.says("Check your username or email and your password.");
   await phone.page.getByRole("link", { name: "Forgot your password?" }).tap();
   await phone.titled("Forgot your password?");
   // It says the same to everyone, because nobody can enter a name.
@@ -352,6 +378,7 @@ export async function browserHeldUp(database: Postgres, browser: Browser) {
   await phone.page.goto(place.link(secret));
   await phone.button("Create account and join").waitFor();
   await phone.page.getByLabel("Username").fill("erin");
+  await phone.page.getByLabel("Email address").fill("erin@example.test");
   await phone.page.getByLabel("Password", { exact: true }).fill(workspacePassword);
   await phone
     .button(/^Create account/)

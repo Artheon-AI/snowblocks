@@ -19,6 +19,7 @@ import {
   checkInvitations,
   checkLivePeople,
 } from "./invitations.mts";
+import { checkAddresses } from "./addresses.mts";
 import { browserArrange } from "./arrange.mts";
 import { browserConverge } from "./converge.mts";
 import { checkPace } from "./pace.mts";
@@ -118,6 +119,16 @@ async function migrateAccount(database: Postgres) {
   await failed.stop();
   database.start();
   database.sql("DROP TRIGGER pause_after_ddl ON schema_migrations");
+  // Nobody but the person knows their address, so this version leaves such a database alone.
+  database.sql("UPDATE accounts SET email = NULL");
+  const refused = await launch(database);
+  assert.deepEqual(await (await fetch(refused.url + "/api/readiness")).json(), {
+    status: "needs_attention",
+  });
+  assert.match(refused.logs(), /no email address.*Reset the database.*just reset-db/);
+  assert.equal(database.sql("SELECT max(version) FROM schema_migrations"), "3");
+  await refused.stop();
+  database.sql("UPDATE accounts SET email = 'summit@example.test'");
   const recovered = await launch(database);
   const endpoint = recovered.url + "/api/readiness";
   const instance_id = "4a55d667-2648-4295-a0c9-c87edd1b7680";
@@ -214,7 +225,12 @@ async function claimThroughApi(database: Postgres, other: string) {
     assert(!response.headers.has("set-cookie"));
     assert.deepEqual(await response.json(), { error: "invalid_code" });
   }
-  for (const changes of [{ username: " " }, { password: "short" }, { email: "broken@" }]) {
+  for (const changes of [
+    { username: " " },
+    { password: "short" },
+    { email: "" },
+    { email: "broken@" },
+  ]) {
     const response = await submit(changes);
     assert.equal(response.status, 422);
     assert.deepEqual(await response.json(), { error: "invalid_" + Object.keys(changes)[0] });
@@ -432,7 +448,9 @@ async function checkBrowserApproval(database: Postgres, browser: Browser) {
     const page = await context.newPage();
     page.setDefaultTimeout(5000);
     await page.goto(link());
-    await signInForApproval(page, login);
+    // Either name connects the app.
+    const username = width === 320 ? "Aspen@example.test" : login.username;
+    await signInForApproval(page, { ...login, username });
     await page.getByText("2A8A BFA8", { exact: true }).waitFor();
     await checkPhone(page);
     const allow = page.getByRole("button", { name: "Allow" });
@@ -520,7 +538,7 @@ async function checkGuards(database: Postgres) {
     401,
   );
   database.sql(
-    "INSERT INTO accounts(username,password_hash) SELECT 'cedar',password_hash FROM accounts WHERE instance_admin",
+    "INSERT INTO accounts(username,email,password_hash) SELECT 'cedar','cedar@example.test',password_hash FROM accounts WHERE instance_admin",
   );
   assert.notEqual(recover(database.socket, "cedar", "a different synthetic password"), 0);
   const member = { ...credentials, username: "cedar" };
@@ -1073,6 +1091,8 @@ async function claimThroughBrowser(database: Postgres, chromiumBrowser: Browser)
       await page.keyboard.press("Tab");
       await page.keyboard.type(username);
       await page.keyboard.press("Tab");
+      await page.keyboard.type("not-an-address");
+      await page.keyboard.press("Tab");
       await page.keyboard.type(password);
       await page.keyboard.press("Enter");
       await page.getByText(/invalid or expired/i).waitFor();
@@ -1080,9 +1100,12 @@ async function claimThroughBrowser(database: Postgres, chromiumBrowser: Browser)
       await setup.tap();
       await setup.fill(code);
       const email = page.getByLabel("Email");
-      await email.fill("not-an-address");
       await page.keyboard.press("Enter");
-      await page.getByText(/valid email address/i).waitFor();
+      await page.getByText("Enter a whole address").waitFor();
+      assert.equal(await page.getByLabel("Password").inputValue(), password);
+      await email.fill("");
+      await page.keyboard.press("Enter");
+      await page.getByText("Enter a whole address").waitFor();
       assert(await email.evaluate((el) => document.activeElement === el));
       await email.fill(username + "@example.test");
       const submit = page.getByRole("button", { name: "Create administrator" });
@@ -1179,7 +1202,7 @@ async function signIn(
   if (checkKeyboard) {
     await pass.fill("incorrect");
     await page.keyboard.press("Enter");
-    await page.getByText("Check your username and password.").waitFor();
+    await page.getByText("Check your username or email and your password.").waitFor();
     assert(await pass.evaluate((el) => document.activeElement === el));
   }
   await pass.fill(password);
@@ -1208,7 +1231,7 @@ async function browserSessions(database: Postgres, browser: Browser) {
   );
   // Start without any live sessions. The second account has no administrator rights.
   database.sql(
-    "DELETE FROM sessions; INSERT INTO accounts(username,password_hash) SELECT 'lake',password_hash FROM accounts WHERE instance_admin",
+    "DELETE FROM sessions; INSERT INTO accounts(username,email,password_hash) SELECT 'lake','lake@example.test',password_hash FROM accounts WHERE instance_admin",
   );
   const origin = await webOrigin("127.0.0.1", running.url);
   const profiles = await Promise.all(
@@ -1625,6 +1648,7 @@ async function checkBrowserCookies(database: Postgres, browser: Browser) {
   async function submitClaim() {
     await page.getByLabel("Setup code").fill(code);
     await page.getByLabel("Username").fill(credentials.username);
+    await page.getByLabel("Email address").fill("spruce@example.test");
     await page.getByLabel("Password").fill(credentials.password);
     await page.getByRole("button", { name: "Create administrator" }).tap();
   }
@@ -1948,6 +1972,7 @@ const journeys: Record<string, Journey> = {
   ownership: (a) => checkOwnership(a),
   "ownership-interrupted": (a) => checkInterruptedOwnership(a),
   "live-endings": (a) => checkLiveEndings(a),
+  addresses: (a) => checkAddresses(a),
   passwords: (a) => checkPasswords(a),
   "passwords-interrupted": (a) => checkInterruptedPasswords(a),
   "password-flood": (a) => checkFlood(a),

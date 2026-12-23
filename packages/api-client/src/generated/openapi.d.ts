@@ -20,6 +20,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/account/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["changeEmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/account/password": {
         parameters: {
             query?: never;
@@ -635,6 +651,8 @@ export interface components {
             instance_id: string;
         };
         AccountDetails: {
+            /** @description Another name to sign in with. Nobody confirmed that it is theirs. */
+            email: string;
             /**
              * @description All of the last 30 days and at least the last ten, newest first. What the same person
              *     did several times on one day is one of them, so nobody can push out anything.
@@ -791,6 +809,12 @@ export interface components {
             account_id: string;
             actor: components["schemas"]["AccountContext"];
         };
+        ChangeEmail: {
+            actor: components["schemas"]["AccountContext"];
+            email: string;
+            /** @description The current password. */
+            password: string;
+        };
         ChangePassword: {
             actor: components["schemas"]["AccountContext"];
             current: string;
@@ -811,7 +835,8 @@ export interface components {
         };
         Claim: {
             code: string;
-            email?: string | null;
+            /** @description Together with the username one of two names for the account. Nobody confirms it. */
+            email: string;
             instance_id: string;
             password: string;
             username: string;
@@ -961,10 +986,16 @@ export interface components {
             error: "invalid_username";
         } | {
             /** @enum {string} */
+            error: "invalid_email";
+        } | {
+            /** @enum {string} */
             error: "invalid_password";
         } | {
             /** @enum {string} */
             error: "username_taken";
+        } | {
+            /** @enum {string} */
+            error: "email_taken";
         } | {
             /** @enum {string} */
             error: "invitation_unknown";
@@ -1043,7 +1074,7 @@ export interface components {
          * @description What happened to the ways into an account.
          * @enum {string}
          */
-        Happened: "password_changed" | "password_reset" | "password_recovered" | "link_made" | "link_cancelled";
+        Happened: "password_changed" | "password_reset" | "password_recovered" | "email_changed" | "link_made" | "link_cancelled";
         /** @description JSON payload returned by `GET /api/health`. */
         HealthResponse: {
             status: components["schemas"]["HealthStatus"];
@@ -1095,6 +1126,8 @@ export interface components {
             roles: components["schemas"]["Role"][];
         };
         JoinWithInvitation: {
+            /** @description As in `Claim`. */
+            email: string;
             /**
              * @description 128 random bits in lowercase hexadecimal, drawn by the client for this one form and
              *     repeated when it is sent again. Only with them does a used link answer that form.
@@ -1290,6 +1323,7 @@ export interface components {
         SignIn: {
             instance_id: string;
             password: string;
+            /** @description The username or the email address of the account. */
             username: string;
         };
         TransferOwnership: {
@@ -1356,6 +1390,78 @@ export interface operations {
                 };
             };
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    changeEmail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeEmail"];
+            };
+        };
+        responses: {
+            /** @description The new address signs in, and the one before does not. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Another account has this address. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The password is wrong, or this is no address. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

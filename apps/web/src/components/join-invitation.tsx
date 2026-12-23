@@ -435,7 +435,7 @@ function Join({
     if (!acceptsSecureCookies()) return setFailure(cookieHelp);
     const fields = event.currentTarget;
     const field = (name: string) => fields.elements.namedItem(name) as HTMLInputElement;
-    const [username, password] = [field("username"), field("password")];
+    const [username, email, password] = [field("username"), field("email"), field("password")];
     form.current ??= drawSecret();
     setBusy("join");
     setFailure(undefined);
@@ -450,7 +450,7 @@ function Join({
               secret: invitation.secret,
               form: form.current!,
             },
-            ...{ username: username.value, password: password.value },
+            ...{ username: username.value, email: email.value, password: password.value },
           },
         }),
       );
@@ -464,6 +464,9 @@ function Join({
       else if (problem === "invalid_username" || problem === "username_taken") {
         setFailure(problem);
         username.select();
+      } else if (problem === "invalid_email" || problem === "email_taken") {
+        setFailure(problem);
+        email.select();
       } else if (problem === "invalid_password") {
         setFailure(problem);
         password.select();
@@ -542,13 +545,14 @@ function Join({
       </Page>
     );
   }
-  const problem = failure === "username_taken" ? "invalid_username" : failure;
-  const fieldProblem = problem === "invalid_username" || problem === "invalid_password";
+  const taken = accountFields.find(({ name }) => failure === `${name}_taken`);
+  const problem = taken ? `invalid_${taken.name}` : failure;
+  const fieldProblem = accountFields.some(({ name }) => problem === `invalid_${name}`);
   const fields = accountFields.map((field) =>
-    failure === "username_taken" && field.name === "username"
+    field === taken
       ? {
           ...field,
-          error: "Someone here has this username. Choose another, or sign in if it’s yours.",
+          error: `Someone here has this ${field.label.toLowerCase()}. Use another, or sign in if it’s yours.`,
         }
       : field,
   );

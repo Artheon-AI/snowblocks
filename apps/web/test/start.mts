@@ -69,6 +69,7 @@ export async function browserFounder(database: Postgres, browser: Browser) {
   await capture(alex.page, "start-setup-1200");
   await alex.page.getByLabel("Setup code").fill(issueCode(database, "founder"));
   await alex.page.getByLabel("Username").fill("alex");
+  await alex.page.getByLabel("Email address").fill("alex@example.test");
   await alex.page.getByLabel("Password", { exact: true }).fill(workspacePassword);
   await alex.button("Create administrator").tap();
   await alex.titled("Set up your first workspace");
@@ -250,6 +251,7 @@ export async function browserTeammate(database: Postgres, browser: Browser) {
   await erin.page.getByLabel("Username").tap();
   await erin.page.setViewportSize({ width: 320, height: 330 });
   await erin.page.getByLabel("Username").fill("erin");
+  await erin.page.getByLabel("Email address").fill("erin@example.test");
   await password.tap();
   await password.fill(workspacePassword);
   const inView = (part: typeof join) =>

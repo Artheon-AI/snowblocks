@@ -1,14 +1,14 @@
-//! Change a password and reset a forgotten one. `docs/adr/0004-accounts-and-sign-in.md` says
-//! why, and `migrations/023_links_by_hand.sql` does what has to happen together.
+//! Change a password or an address and reset a forgotten password. `docs/adr/0004-accounts-and-sign-in.md` says
+//! why, and `migrations/023_links_by_hand.sql` and `024_either_name.sql` do what has to happen together.
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::{
-    accounts::{digest, valid_password},
+    accounts::{digest, valid_email, valid_password},
     hashing::KNOWN,
     instance::{Database, Instance},
     invitations::is_secret,
-    limits::{self, PASSWORDS_OF_A_PERSON, PASSWORDS_WITH_A_LINK},
+    limits::{self, ADDRESSES_OF_A_PERSON, PASSWORDS_OF_A_PERSON, PASSWORDS_WITH_A_LINK},
     sessions::{AccountContext, Failure},
 };
 
@@ -67,6 +67,7 @@ fn outcome(state: &str) -> Result<(), Failure> {
         "forbidden" => Failure::Forbidden,
         "changed" => Failure::AccessChanged,
         "reused" => Failure::OperationReused,
+        "taken" => Failure::EmailTaken,
         _ => Failure::Unavailable,
     })
 }
@@ -133,6 +134,55 @@ pub(crate) async fn change(
         .await
         .map_err(|_| Failure::Unavailable)?;
     match row.get(0) {
+        // What they entered is not the current one any more.
+        "changed" => Err(Failure::WrongPassword),
+        state => outcome(state),
+    }
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ChangeEmail {
+    actor: AccountContext,
+    /// The current password.
+    password: String,
+    email: String,
+}
+
+/// The new address signs in from now on, and the one before does not. Repeating it changes
+/// nothing more.
+pub(crate) async fn change_email(
+    database: &Database,
+    instance: Instance,
+    input: ChangeEmail,
+    token: &str,
+) -> Result<(), Failure> {
+    let actor = &input.actor;
+    let person = person(&instance, actor, token).await?;
+    if !valid_email(&input.email) {
+        return Err(Failure::InvalidEmail);
+    }
+    let instance = confirm(database, instance, actor, &person, input.password).await?;
+    let attempt = limits::reserve(&instance, ADDRESSES_OF_A_PERSON, &actor.account_id).await?;
+    let row = instance
+        .db()
+        .query_one(
+            "SELECT change_email($1,$2,$3,$4,$5)",
+            &[
+                &digest(token),
+                &actor.instance_id,
+                &actor.account_id,
+                &person.password_hash,
+                &input.email,
+            ],
+        )
+        .await
+        .map_err(|_| Failure::Unavailable)?;
+    let state: &str = row.get(0);
+    if state != "taken" {
+        attempt.forget(&instance).await?;
+    }
+    match state {
         // What they entered is not the current one any more.
         "changed" => Err(Failure::WrongPassword),
         state => outcome(state),
@@ -276,6 +326,7 @@ pub(crate) enum Happened {
     PasswordReset,
     /// By whoever runs the host.
     PasswordRecovered,
+    EmailChanged,
     LinkMade,
     LinkCancelled,
 }
@@ -286,6 +337,7 @@ impl Happened {
             "password_changed" => Self::PasswordChanged,
             "password_reset" => Self::PasswordReset,
             "password_recovered" => Self::PasswordRecovered,
+            "email_changed" => Self::EmailChanged,
             "link_made" => Self::LinkMade,
             "link_cancelled" => Self::LinkCancelled,
             _ => return Err(Failure::Unavailable),
@@ -306,6 +358,8 @@ pub(crate) struct AccountEvent {
 
 #[derive(Serialize, ToSchema)]
 pub(crate) struct AccountDetails {
+    /// Another name to sign in with. Nobody confirmed that it is theirs.
+    email: String,
     /// All of the last 30 days and at least the last ten, newest first. What the same person
     /// did several times on one day is one of them, so nobody can push out anything.
     events: Vec<AccountEvent>,
@@ -322,7 +376,7 @@ pub(crate) async fn details(
         .query(
             "SELECT v.what, maker.username,
                     to_char(v.at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'),
-                    v.times
+                    v.times, a.email
              FROM active_session($1,$2,$3) actor JOIN accounts a ON a.id = actor.account_id
              LEFT JOIN LATERAL (SELECT o.what, o.by, max(o.at) AS at, max(o.id) AS last,
                     count(*) AS times, row_number() OVER (ORDER BY max(o.id) DESC) AS place
@@ -335,10 +389,9 @@ pub(crate) async fn details(
         )
         .await
         .map_err(|_| Failure::Unavailable)?;
-    if rows.is_empty() {
-        return Err(Failure::Unauthorized);
-    }
+    let first = rows.first().ok_or(Failure::Unauthorized)?;
     Ok(AccountDetails {
+        email: first.get(4),
         events: rows
             .iter()
             .filter_map(|row| {

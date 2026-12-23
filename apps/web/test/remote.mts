@@ -287,6 +287,7 @@ async function inviteNewcomer(page: Page, host: Hosted) {
     await checkPhone(newcomer);
     await capture(newcomer, "join-320");
     await newcomer.getByLabel("Username").fill("erin");
+    await newcomer.getByLabel("Email address").fill("erin@example.test");
     await newcomer.getByLabel("Password", { exact: true }).fill(workspacePassword);
     await newcomer.getByRole("button", { name: "Create account and join" }).tap();
     await heading(newcomer, "Welcome to North, erin").waitFor();

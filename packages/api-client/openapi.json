@@ -66,6 +66,85 @@
         }
       }
     },
+    "/api/account/email": {
+      "post": {
+        "tags": [
+          "accounts"
+        ],
+        "operationId": "changeEmail",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeEmail"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The new address signs in, and the one before does not."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another account has this address.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The password is wrong, or this is no address.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/account/password": {
       "post": {
         "tags": [
@@ -2934,9 +3013,14 @@
       "AccountDetails": {
         "type": "object",
         "required": [
+          "email",
           "events"
         ],
         "properties": {
+          "email": {
+            "type": "string",
+            "description": "Another name to sign in with. Nobody confirmed that it is theirs."
+          },
           "events": {
             "type": "array",
             "items": {
@@ -3323,6 +3407,27 @@
         },
         "additionalProperties": false
       },
+      "ChangeEmail": {
+        "type": "object",
+        "required": [
+          "actor",
+          "password",
+          "email"
+        ],
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/AccountContext"
+          },
+          "email": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string",
+            "description": "The current password."
+          }
+        },
+        "additionalProperties": false
+      },
       "ChangePassword": {
         "type": "object",
         "required": [
@@ -3380,6 +3485,7 @@
           "instance_id",
           "code",
           "username",
+          "email",
           "password"
         ],
         "properties": {
@@ -3387,10 +3493,8 @@
             "type": "string"
           },
           "email": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string",
+            "description": "Together with the username one of two names for the account. Nobody confirms it."
           },
           "instance_id": {
             "type": "string"
@@ -3980,6 +4084,20 @@
               "error": {
                 "type": "string",
                 "enum": [
+                  "invalid_email"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
                   "invalid_password"
                 ]
               }
@@ -3995,6 +4113,20 @@
                 "type": "string",
                 "enum": [
                   "username_taken"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "email_taken"
                 ]
               }
             }
@@ -4326,6 +4458,7 @@
           "password_changed",
           "password_reset",
           "password_recovered",
+          "email_changed",
           "link_made",
           "link_cancelled"
         ]
@@ -4498,9 +4631,14 @@
           "secret",
           "form",
           "username",
+          "email",
           "password"
         ],
         "properties": {
+          "email": {
+            "type": "string",
+            "description": "As in `Claim`."
+          },
           "form": {
             "type": "string",
             "description": "128 random bits in lowercase hexadecimal, drawn by the client for this one form and\nrepeated when it is sent again. Only with them does a used link answer that form."
@@ -5129,7 +5267,8 @@
             "type": "string"
           },
           "username": {
-            "type": "string"
+            "type": "string",
+            "description": "The username or the email address of the account."
           }
         },
         "additionalProperties": false

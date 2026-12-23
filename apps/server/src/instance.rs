@@ -33,6 +33,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/021_handing_over.sql"),
     include_str!("../migrations/022_passwords.sql"),
     include_str!("../migrations/023_links_by_hand.sql"),
+    include_str!("../migrations/024_either_name.sql"),
 ];
 
 /// How many operations use the database at once, each with a connection of its own.
@@ -148,19 +149,25 @@ async fn checked_connect(
         Ok(Err(Problem(reason))) => reason,
         Err(_) => "database check timed out",
     };
-    tracing::error!(
-        reason,
-        "PostgreSQL unavailable. Check the server and migration history."
-    );
+    tracing::error!(reason, "Cannot use the PostgreSQL database.");
     None
 }
 
 // Only fixed operator messages may leave the database boundary.
 struct Problem(&'static str);
 
+/// Raised by `024_either_name.sql`.
+const NO_ADDRESS: &str = "SB001";
+
 impl From<tokio_postgres::Error> for Problem {
     fn from(error: tokio_postgres::Error) -> Self {
-        if error.code() == Some(&tokio_postgres::error::SqlState::QUERY_CANCELED) {
+        if error.code().is_some_and(|code| code.code() == NO_ADDRESS) {
+            Self(
+                "Accounts from an earlier version have no email address of their own. \
+                 They cannot be carried over, and nothing was changed. \
+                 Reset the database: stop Snowblocks, then run just reset-db",
+            )
+        } else if error.code() == Some(&tokio_postgres::error::SqlState::QUERY_CANCELED) {
             Self("database check timed out")
         } else {
             Self("migration or installation check failed")

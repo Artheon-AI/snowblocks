@@ -751,6 +751,7 @@ async fn only_the_chosen_instance_and_its_own_browser_address_are_used() {
         "sign-in",
         "claim",
         "invitations/join",
+        "account/email",
         "account/password",
         "accounts",
         "accounts/reset",
@@ -833,6 +834,7 @@ async fn every_operation_is_either_forwarded_or_kept_from_the_page() {
     assert_eq!(
         kept,
         [
+            "/api/account/email",
             "/api/account/password",
             "/api/accounts",
             "/api/accounts/reset",

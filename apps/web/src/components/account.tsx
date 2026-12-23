@@ -99,14 +99,17 @@ export function SignIn({
         client.POST("/api/sign-in", {
           ...privateRequest,
           signal: AbortSignal.timeout(15000),
-          body: { instance_id: instanceId, username, password },
+          body: { instance_id: instanceId, username: username.trim(), password },
         }),
       );
       if (response.status === 204 || response.status === 409) {
         form.reset();
         changed(response.status === 204);
       } else if (response.status === 401) {
-        setFailure("Check your username and password.");
+        // It cannot say more, because that would tell strangers who has an account.
+        setFailure(
+          "Check your username or email and your password. After several tries, wait a minute.",
+        );
         const input = form.elements.namedItem("password");
         if (input instanceof HTMLInputElement) input.select();
       } else if (error && heldUp[error.error]) {
@@ -127,7 +130,7 @@ export function SignIn({
     >
       {(["username", "password"] as const).map((name) => (
         <label key={name} className="flex flex-col gap-1.5 font-medium">
-          {name === "username" ? "Username" : "Password"}
+          {name === "username" ? "Username or email" : "Password"}
           <Input
             name={name}
             type={name === "username" ? "text" : "password"}

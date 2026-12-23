@@ -124,11 +124,16 @@ export async function stop(child: ReturnType<typeof spawn>) {
   servers.delete(child);
 }
 
-export function claim(url: string, body: unknown, origin = url) {
+/** With an address made from the username, unless the body has one. */
+export function claim(
+  url: string,
+  body: { username?: string; [field: string]: unknown },
+  origin = url,
+) {
   return fetch(url + "/api/claim", {
     method: "POST",
     headers: { "content-type": "application/json", origin },
-    body: JSON.stringify(body),
+    body: JSON.stringify({ email: addressOf(body.username ?? "nobody"), ...body }),
   });
 }
 
@@ -167,6 +172,9 @@ export function native(url: string, operation: string, body: unknown, token = ""
 }
 
 export const workspacePassword = "synthetic workspace passphrase";
+
+/** The address of everyone in the fixtures, and of whoever a test signs up. */
+export const addressOf = (username: string) => `${username}@example.test`;
 
 export async function currentActor(url: string, cookie: string) {
   const { instance_id, account_id } = (await (

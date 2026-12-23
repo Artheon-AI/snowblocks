@@ -187,6 +187,7 @@ fn account() -> Router<instance::Database> {
     Router::new()
         .route("/api/account", post(api::get_account))
         .route("/api/account/password", post(api::change_password))
+        .route("/api/account/email", post(api::change_email))
         .route("/api/accounts", post(api::list_accounts))
         .route("/api/accounts/reset", post(api::make_reset_link))
         .route("/api/accounts/reset/cancel", post(api::cancel_reset_link))

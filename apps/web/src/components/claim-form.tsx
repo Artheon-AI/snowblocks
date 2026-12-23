@@ -3,7 +3,7 @@ import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
 import { useState, type ReactNode, type SubmitEvent } from "react";
 
 import { acceptsSecureCookies, cookieHelp } from "@/lib/session-cookie";
-import { heldUp } from "@/components/field";
+import { emailHelp, heldUp } from "@/components/field";
 import { Button } from "@/components/ui/button";
 
 type Failure = components["schemas"]["ClaimError"]["error"];
@@ -17,6 +17,14 @@ export const accountFields = [
     autoComplete: "username",
     hint: "",
     error: "Use 1–64 letters (A–Z), digits, dots, hyphens or underscores.",
+  },
+  {
+    name: "email",
+    label: "Email address",
+    type: "email",
+    autoComplete: "email",
+    hint: "",
+    error: emailHelp,
   },
   {
     name: "password",
@@ -42,14 +50,6 @@ const fields = [
     error: "This code is invalid or expired. Use the latest code or request a new one.",
   },
   ...accountFields,
-  {
-    name: "email",
-    label: "Email (optional)",
-    type: "email",
-    autoComplete: "email",
-    hint: "",
-    error: "Enter a valid email address or leave it blank.",
-  },
 ] as const;
 
 export function AccountFields({
@@ -81,7 +81,7 @@ export function AccountFields({
           name={name}
           type={type}
           autoComplete={autoComplete}
-          required={name !== "email"}
+          required
           spellCheck={false}
           autoCapitalize="none"
           readOnly={pending}
@@ -140,8 +140,8 @@ export function ClaimForm({
           instance_id: instanceId,
           code: value("code"),
           username: value("username"),
-          password: value("password"),
           email: value("email"),
+          password: value("password"),
         },
       });
       if (response.status === 204 || response.status === 409) {

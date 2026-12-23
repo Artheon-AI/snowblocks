@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::{
-    accounts::{digest, secret as draw, valid_password, valid_username},
+    accounts::{digest, secret as draw, valid_email, valid_password, valid_username},
     hashing::KNOWN,
     instance::{Database, Instance},
     limits::{self, NAMES_FOR_AN_INVITATION},
@@ -332,7 +332,8 @@ fn refusal(state: &str) -> Failure {
         "revoked" | "suspended" => Failure::InvitationRevoked,
         "replaced" => Failure::InvitationReplaced,
         "expired" => Failure::InvitationExpired,
-        "taken" => Failure::UsernameTaken,
+        "username_taken" => Failure::UsernameTaken,
+        "email_taken" => Failure::EmailTaken,
         // This browser has a session already, perhaps from the lost answer to this.
         "signed_in" => Failure::AccessChanged,
         _ => Failure::Unavailable,
@@ -472,6 +473,8 @@ pub(crate) struct JoinWithInvitation {
     /// repeated when it is sent again. Only with them does a used link answer that form.
     form: String,
     username: String,
+    /// As in `Claim`.
+    email: String,
     password: String,
 }
 
@@ -520,6 +523,9 @@ pub(crate) async fn join(
     if !valid_username(&input.username) {
         return Err(Failure::InvalidUsername);
     }
+    if !valid_email(&input.email) {
+        return Err(Failure::InvalidEmail);
+    }
     if !valid_password(&input.password, &input.username) {
         return Err(Failure::InvalidPassword);
     }
@@ -529,7 +535,7 @@ pub(crate) async fn join(
     drop(instance);
     let password_hash = match place.hash(input.password.clone()).await {
         Ok(hash) => hash,
-        // Nobody looked at the name.
+        // Nobody looked at the names.
         Err(failure) => {
             attempt
                 .settle(database, Ok(true), Failure::Unavailable)
@@ -543,11 +549,12 @@ pub(crate) async fn join(
     let row = instance
         .db()
         .query_one(
-            "SELECT join_with_invitation($1,$2,$3,$4,$5,$6,$7)",
+            "SELECT join_with_invitation($1,$2,$3,$4,$5,$6,$7,$8)",
             &[
                 &secret,
                 &digest(&input.form),
                 &input.username,
+                &input.email,
                 &password_hash,
                 &digest(&token),
                 &device,
@@ -582,6 +589,7 @@ async fn repeated(
         .db()
         .query_opt(
             "SELECT i.id::text, a.id::text, a.password_hash, lower(a.username) = lower($3)
+                    AND lower(a.email) = lower($4)
              FROM invitations i JOIN accounts a ON a.id = i.accepted_by
              JOIN memberships m ON m.id = i.membership_id
              WHERE i.secret_hash = $1 AND i.form_hash = $2",
@@ -589,6 +597,7 @@ async fn repeated(
                 &digest(&input.secret),
                 &digest(&input.form),
                 &input.username,
+                &input.email,
             ],
         )
         .await

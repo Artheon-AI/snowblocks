@@ -17,8 +17,8 @@ use crate::members::{self, ChangeRole, Member, MemberReset, RemoveMember};
 use crate::origin::Site;
 use crate::ownership::{self, EndWorkspace, TransferOwnership};
 use crate::passwords::{
-    self, Account, AccountDetails, AccountEvent, Accounts, CancelReset, ChangePassword, Happened,
-    MadeReset, MakeReset, OpenReset, ResetPassword, ResetPreview,
+    self, Account, AccountDetails, AccountEvent, Accounts, CancelReset, ChangeEmail,
+    ChangePassword, Happened, MadeReset, MakeReset, OpenReset, ResetPassword, ResetPreview,
 };
 use crate::sessions::{self, AccountContext, Failure, Revoke, Session, SignIn};
 use crate::workspaces::{self, CreateWorkspace, Directory, Role, Workspace, WorkspaceContext};
@@ -241,6 +241,7 @@ impl IntoResponse for Failure {
             Self::InvalidName
             | Self::InvalidDestination
             | Self::InvalidUsername
+            | Self::InvalidEmail
             | Self::InvalidPassword
             | Self::WrongPassword => StatusCode::UNPROCESSABLE_ENTITY,
             Self::Forbidden => StatusCode::FORBIDDEN,
@@ -253,6 +254,7 @@ impl IntoResponse for Failure {
             | Self::HistoryUnavailable
             | Self::Restored
             | Self::UsernameTaken
+            | Self::EmailTaken
             | Self::InvitationLimit => StatusCode::CONFLICT,
             Self::BlockUnavailable | Self::InvitationUnknown | Self::ResetUnknown => {
                 StatusCode::NOT_FOUND
@@ -1268,6 +1270,37 @@ pub async fn change_password(
 
 #[utoipa::path(
     post,
+    path = "/api/account/email",
+    operation_id = "changeEmail",
+    tag = "accounts",
+    request_body = ChangeEmail,
+    responses(
+        (status = 204, description = "The new address signs in, and the one before does not."),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 409, description = "Another account has this address.", body = Failure),
+        (status = 422, description = "The password is wrong, or this is no address.", body = Failure),
+        (status = 429, body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+pub async fn change_email(
+    State(database): State<crate::instance::Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(database.acquire().await, &headers, &body)?;
+        let token = session_token(&instance, &headers).ok_or(Failure::Unauthorized)?;
+        passwords::change_email(&database, instance, input, token).await?;
+        Ok::<_, Failure>(StatusCode::NO_CONTENT)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+#[utoipa::path(
+    post,
     path = "/api/accounts",
     operation_id = "listAccounts",
     tag = "accounts",
@@ -1462,6 +1495,7 @@ pub async fn reset_password(
         exchange_client_code,
         get_account,
         change_password,
+        change_email,
         list_accounts,
         make_reset_link,
         cancel_reset_link,
@@ -1528,6 +1562,7 @@ pub async fn reset_password(
         AccountEvent,
         Happened,
         ChangePassword,
+        ChangeEmail,
         Accounts,
         Account,
         MakeReset,

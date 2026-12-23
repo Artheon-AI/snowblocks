@@ -4,7 +4,7 @@ import { useRef, useState, type ReactNode, type SubmitEvent } from "react";
 
 import { privateRequest, SessionSettings } from "@/components/account";
 import { LaunchFailure, useLaunch } from "@/components/desktop/outside";
-import { Field, heldUp, passwordHelp, passwordHint, Whose } from "@/components/field";
+import { emailHelp, Field, heldUp, passwordHelp, passwordHint, Whose } from "@/components/field";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -45,6 +45,7 @@ const happened: Record<
 > = {
   password_changed: () => "You changed your password",
   password_reset: (by) => `A new password was set with a link from ${by ?? "an administrator"}`,
+  email_changed: () => "You changed your email address",
   password_recovered: () => "Your password was replaced on the computer that runs Snowblocks",
   link_made: (by) => `${by ?? "An administrator"} made a link to set a new password`,
   link_cancelled: (by) => `${by ?? "An administrator"} cancelled a link to set a new password`,
@@ -69,7 +70,7 @@ export function AccountSettings({
   const desktop = useDesktop();
   const cache = useQueryClient();
   const whileShown = useWhileShown();
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState<"password" | "email">();
   /** A question stays until its answer is known. */
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState("");
@@ -94,13 +95,28 @@ export function AccountSettings({
   });
   const { data } = details;
   const signedOut = () => whileShown(refresh);
-  const done = async () => {
-    setNotice("Your password is changed. You are signed out everywhere else.");
+  const done = async (text: string) => {
+    setNotice(text);
     // The other sessions may be over, so the list of them is not what it was.
     await Promise.all([details.refetch(), cache.refetchQueries({ queryKey: ["sessions", actor] })]);
     setPending(false);
-    setAsking(false);
+    setAsking(undefined);
   };
+  const change = (what: "password" | "email", label: string) => (
+    <Button
+      variant="outline"
+      className="max-sm:h-11 max-sm:flex-1"
+      aria-label={label}
+      onClick={() => {
+        opener.current = document.activeElement;
+        setNotice("");
+        setAsking(what);
+      }}
+    >
+      Change
+    </Button>
+  );
+  const question = { client, actor, username, signedOut, done, pending, setPending };
   return (
     <section aria-labelledby="you" className="flex flex-col gap-3">
       <h2 ref={heading} tabIndex={-1} className="type-title w-fit text-lg outline-none" id="you">
@@ -108,26 +124,18 @@ export function AccountSettings({
       </h2>
       <div className="surface-card rounded-xl px-4">
         <div className="divide-y divide-hair">
+          <Row
+            title="Email address"
+            text={data ? data.email : details.isError ? "Could not load it." : "Loading…"}
+            actions={!desktop && change("email", "Change email address")}
+          />
           {desktop ? (
             <InBrowser connection={desktop.connection?.id} />
           ) : (
             <Row
               title="Password"
               text="Changing it signs you out everywhere else."
-              actions={
-                <Button
-                  variant="outline"
-                  className="max-sm:h-11 max-sm:flex-1"
-                  aria-label="Change password"
-                  onClick={() => {
-                    opener.current = document.activeElement;
-                    setNotice("");
-                    setAsking(true);
-                  }}
-                >
-                  Change
-                </Button>
-              }
+              actions={change("password", "Change password")}
             />
           )}
           {details.isError && (
@@ -185,7 +193,7 @@ export function AccountSettings({
       <AlertDialog
         open={!!asking}
         onOpenChange={(open) => {
-          if (!open && !pending) setAsking(false);
+          if (!open && !pending) setAsking(undefined);
         }}
       >
         {asking && (
@@ -194,17 +202,11 @@ export function AccountSettings({
               opener.current?.isConnected ? (opener.current as HTMLElement) : heading.current
             }
           >
-            <ChangePassword
-              {...{
-                client,
-                actor,
-                username,
-                signedOut,
-                done,
-                pending,
-                setPending,
-              }}
-            />
+            {asking === "password" ? (
+              <ChangePassword {...question} />
+            ) : (
+              <ChangeEmail {...question} />
+            )}
           </AlertDialogContent>
         )}
       </AlertDialog>
@@ -232,8 +234,8 @@ function InBrowser({ connection }: { connection: string | undefined }) {
       title="Password"
       text={
         <>
-          Change it in your browser, under Settings and You. A new password also signs out this app,
-          and changes that aren’t saved yet are lost.
+          Change it or your email address in your browser, under Settings and You. A new password
+          also signs out this app, and changes that aren’t saved yet are lost.
           <LaunchFailure error={failure} />
         </>
       }
@@ -248,34 +250,100 @@ function InBrowser({ connection }: { connection: string | undefined }) {
   );
 }
 
-/** Needs the current password, so an open screen is not enough. */
-function ChangePassword({
-  client,
-  actor,
-  username,
-  signedOut,
-  done,
-  pending,
-  setPending,
-}: {
-  pending: boolean;
-  setPending: (pending: boolean) => void;
+type QuestionProps = {
   client: SnowblocksApiClient;
   actor: Actor;
   username: string;
+  pending: boolean;
+  setPending: (pending: boolean) => void;
   signedOut: () => void;
-  done: () => Promise<void>;
+  done: (text: string) => Promise<void>;
+};
+
+/** Needs the current password, so an open screen is not enough. */
+function Question({
+  title,
+  text,
+  username,
+  pending,
+  doing,
+  problem,
+  shown,
+  children,
+  onChange,
+  onSubmit,
+}: Pick<QuestionProps, "username" | "pending"> & {
+  title: string;
+  text: string;
+  /** What the button says meanwhile. */
+  doing: string;
+  /** What went wrong, unless a field says it. */
+  problem: Problem | undefined;
+  shown: Problem[];
+  children: ReactNode;
+  onChange?: () => void;
+  onSubmit: (event: SubmitEvent<HTMLFormElement>) => void;
 }) {
   useOpenForm(true);
+  return (
+    <form method="post" noValidate className="contents" onChange={onChange} onSubmit={onSubmit}>
+      <AlertDialogTitle>{title}</AlertDialogTitle>
+      <AlertDialogDescription>{text}</AlertDialogDescription>
+      <Whose username={username} />
+      <div className="my-1 flex flex-col gap-3">{children}</div>
+      {problem && !shown.includes(problem) && (
+        <p role="alert" className="text-pretty text-destructive">
+          {heldUp[problem] ??
+            (problem === "too_many_today"
+              ? "You tried too many addresses today. Try again tomorrow."
+              : "Could not confirm the change. Try again with the same entries. It isn’t made twice.")}
+        </p>
+      )}
+      <div className="mt-2 flex justify-end gap-2">
+        <AlertDialogCancel
+          disabled={pending}
+          render={<Button variant="outline" className="max-sm:h-11 max-sm:flex-1" />}
+        >
+          Cancel
+        </AlertDialogCancel>
+        <Button
+          type="submit"
+          className="max-sm:h-11 max-sm:flex-1"
+          disabled={pending}
+          focusableWhenDisabled
+        >
+          {pending ? doing : title.replace("your ", "")}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function CurrentPassword({ problem, pending }: { problem: Problem | undefined; pending: boolean }) {
+  return (
+    <Field
+      label="Current password"
+      name="current"
+      type="password"
+      autoComplete="current-password"
+      readOnly={pending}
+      error={problem === "wrong_password" && "This isn’t your current password."}
+    />
+  );
+}
+
+const inputOf = (event: SubmitEvent<HTMLFormElement>, name: string) =>
+  event.currentTarget.elements.namedItem(name) as HTMLInputElement;
+
+function ChangePassword(props: QuestionProps) {
+  const { client, actor, signedOut, done, pending, setPending } = props;
   const [problem, setProblem] = useState<Problem>();
   /** Drawn once for what is in the form, so that sending the same again is known as that. */
   const form = useRef<string>(undefined);
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
-    const field = (name: string) =>
-      event.currentTarget.elements.namedItem(name) as HTMLInputElement;
-    const [current, next] = [field("current"), field("password")];
+    const [current, next] = [inputOf(event, "current"), inputOf(event, "password")];
     if (!current.value) return current.focus();
     form.current ??= drawSecret();
     setPending(true);
@@ -292,67 +360,82 @@ function ChangePassword({
         }),
       signedOut,
     );
-    if (!refused) return done();
+    if (!refused) return done("Your password is changed. You are signed out everywhere else.");
     setPending(false);
     setProblem(refused);
     if (refused === "wrong_password") current.select();
     if (refused === "invalid_password") next.select();
   }
   return (
-    <form
-      method="post"
-      noValidate
-      className="contents"
+    <Question
+      {...{ ...props, problem }}
+      title="Change your password"
+      text="Every other browser and app signed in as you is signed out at once. Changes that aren’t saved there yet are lost."
+      doing="Changing…"
+      shown={["wrong_password", "invalid_password"]}
       onChange={() => (form.current = undefined)}
       onSubmit={(event) => void submit(event)}
     >
-      <AlertDialogTitle>Change your password</AlertDialogTitle>
-      <AlertDialogDescription>
-        Every other browser and app signed in as you is signed out at once. Changes that aren’t
-        saved there yet are lost.
-      </AlertDialogDescription>
-      <Whose username={username} />
-      <div className="my-1 flex flex-col gap-3">
-        <Field
-          label="Current password"
-          name="current"
-          type="password"
-          autoComplete="current-password"
-          readOnly={pending}
-          error={problem === "wrong_password" && "This isn’t your current password."}
-        />
-        <Field
-          label="New password"
-          name="password"
-          type="password"
-          autoComplete="new-password"
-          readOnly={pending}
-          hint={passwordHint}
-          error={problem === "invalid_password" && passwordHelp}
-        />
-      </div>
-      {problem && problem !== "wrong_password" && problem !== "invalid_password" && (
-        <p role="alert" className="text-pretty text-destructive">
-          {heldUp[problem] ??
-            "Could not confirm the change. Try again with the same passwords. It isn’t made twice."}
-        </p>
-      )}
-      <div className="mt-2 flex justify-end gap-2">
-        <AlertDialogCancel
-          disabled={pending}
-          render={<Button variant="outline" className="max-sm:h-11 max-sm:flex-1" />}
-        >
-          Cancel
-        </AlertDialogCancel>
-        <Button
-          type="submit"
-          className="max-sm:h-11 max-sm:flex-1"
-          disabled={pending}
-          focusableWhenDisabled
-        >
-          {pending ? "Changing…" : "Change password"}
-        </Button>
-      </div>
-    </form>
+      <CurrentPassword {...{ problem, pending }} />
+      <Field
+        label="New password"
+        name="password"
+        type="password"
+        autoComplete="new-password"
+        readOnly={pending}
+        hint={passwordHint}
+        error={problem === "invalid_password" && passwordHelp}
+      />
+    </Question>
+  );
+}
+
+function ChangeEmail(props: QuestionProps) {
+  const { client, actor, signedOut, done, pending, setPending } = props;
+  const [problem, setProblem] = useState<Problem>();
+  async function submit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending) return;
+    const [email, current] = [inputOf(event, "email"), inputOf(event, "current")];
+    for (const field of [email, current]) if (!field.value) return field.focus();
+    setPending(true);
+    setProblem(undefined);
+    const refused = await ask(
+      () =>
+        client.POST("/api/account/email", {
+          ...privateRequest,
+          signal: AbortSignal.timeout(15000),
+          body: { actor, email: email.value, password: current.value },
+        }),
+      signedOut,
+    );
+    if (!refused) return done("Your email address is changed.");
+    setPending(false);
+    setProblem(refused);
+    if (refused === "wrong_password") current.select();
+    if (refused === "invalid_email" || refused === "email_taken") email.select();
+  }
+  return (
+    <Question
+      {...{ ...props, problem }}
+      title="Change your email address"
+      text="You can sign in with the new one, and no longer with the old one."
+      doing="Changing…"
+      shown={["wrong_password", "invalid_email", "email_taken"]}
+      onSubmit={(event) => void submit(event)}
+    >
+      <Field
+        label="New email address"
+        name="email"
+        type="email"
+        autoComplete="email"
+        readOnly={pending}
+        error={
+          (problem === "invalid_email" && emailHelp) ||
+          (problem === "email_taken" && "Someone here has this email address. Use another.")
+        }
+      />
+      <CurrentPassword {...{ problem, pending }} />
+    </Question>
   );
 }

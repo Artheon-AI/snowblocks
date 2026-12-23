@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "WITH actor AS MATERIALIZED (SELECT * FROM active_membership($1,$2,$3,$4,$5)),\n                held AS (SELECT w.id, w.sync_position FROM workspaces w\n                    WHERE w.id = (SELECT workspace_id FROM actor) FOR NO KEY UPDATE)\n            SELECT actor.session_id AS \"session!\", actor.membership_id AS \"membership?\",\n                held.id AS \"workspace?\", held.sync_position AS \"position?\"\n            FROM actor LEFT JOIN held ON true",
+  "query": "WITH actor AS MATERIALIZED (SELECT * FROM active_membership($1,$2,$3,$4,$5)),\n                held AS (SELECT w.id, w.sync_position FROM workspaces w\n                    WHERE w.id = (SELECT workspace_id FROM actor) FOR NO KEY UPDATE)\n            SELECT actor.session_id AS \"session!\", actor.membership_id AS \"membership?\",\n                held.id AS \"workspace?\", held.sync_position AS \"position?\",\n                set_config($6, $7, true) AS longest\n            FROM actor LEFT JOIN held ON true",
   "describe": {
     "columns": [
       {
@@ -36,11 +36,19 @@
             "name": "sync_position"
           }
         }
+      },
+      {
+        "ordinal": 4,
+        "name": "longest",
+        "type_info": "Text",
+        "origin": "Expression"
       }
     ],
     "parameters": {
       "Left": [
         "Bytea",
+        "Text",
+        "Text",
         "Text",
         "Text",
         "Text",
@@ -51,8 +59,9 @@
       null,
       null,
       true,
-      true
+      true,
+      null
     ]
   },
-  "hash": "6867e8715b2b8d4fea392bb8b5d7142c95954df8e41642656625fe932a76403c"
+  "hash": "19a343b7d8e8a09e39a752599bcdfa1d616670d4bef10b230bbd022c69698a9e"
 }

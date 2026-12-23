@@ -1,14 +1,14 @@
 import { Menu } from "@base-ui/react/menu";
 import { useQueryClient } from "@tanstack/react-query";
-import { Keyboard, LogOut, Monitor, Moon, RotateCcw, Sun } from "lucide-react";
+import { Keyboard, LogOut, Moon, Sun } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 
-import { MenuItem, menuItem, MenuRule, menuSurface } from "@/components/menu";
+import { MenuItem, MenuRule, menuSurface } from "@/components/menu";
 import { tile } from "@/features/rail/rail-blocks";
 import type { Navigation } from "@/features/tabs/use-navigation";
 import { WorkspaceSubmenu, type Switcher } from "@/features/workspace/workspace-switcher";
+import type { useTheme } from "@/lib/appearance";
 import { useInstanceHost } from "@/lib/desktop";
-import { cn } from "@/lib/utils";
 import { useLosing } from "@/sync/unsaved";
 import type { LoggingOut } from "./log-out";
 
@@ -22,28 +22,22 @@ function onSystemTheme(changed: () => void) {
 export function AccountMenu({
   username,
   switcher,
-  nav,
+  theme,
   pick,
-  settings,
-  resetRail,
   logOut,
   shown,
 }: {
   username: string;
   switcher: Switcher;
-  nav: Navigation;
+  theme: ReturnType<typeof useTheme>;
   pick: Navigation["go"];
-  /** Both return to the control they are given. */
-  settings: (opener: Element | null) => void;
-  /** Missing while there is nothing to reset. */
-  resetRail: ((opener: Element | null) => void) | undefined;
   logOut: LoggingOut;
   /** Whether the menu is open, and says itself how logging out goes. */
   shown: (open: boolean) => void;
 }) {
   const instanceHost = useInstanceHost();
   const systemIsDark = useSyncExternalStore(onSystemTheme, () => darkSystem.matches);
-  const dark = nav.theme === "dark" || (nav.theme === "system" && systemIsDark);
+  const dark = theme.now === "dark" || (theme.now === "system" && systemIsDark);
   const losing = useLosing(useQueryClient());
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -82,21 +76,9 @@ export function AccountMenu({
                 <Keyboard aria-hidden />
                 Keyboard shortcuts
               </MenuItem>
-              <MenuItem onClick={() => nav.setTheme(dark ? "light" : "dark")}>
+              <MenuItem onClick={() => theme.set(dark ? "light" : "dark")}>
                 {dark ? <Sun aria-hidden /> : <Moon aria-hidden />}
                 {dark ? "Light theme" : "Dark theme"}
-              </MenuItem>
-              <MenuItem onClick={() => settings(trigger.current)}>
-                <Monitor aria-hidden />
-                Manage sessions
-              </MenuItem>
-              <MenuItem
-                className={cn(menuItem, "data-disabled:opacity-45")}
-                disabled={!resetRail}
-                onClick={() => resetRail?.(trigger.current)}
-              >
-                <RotateCcw aria-hidden />
-                Reset your rail…
               </MenuItem>
             </Menu.Group>
             <MenuRule />

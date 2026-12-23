@@ -1,9 +1,8 @@
 import type { components } from "@snowblocks/api-client";
 
-import { keysOf, read, removeKeys, write } from "@/lib/browser-store";
+import { read, removeKeys, write } from "@/lib/browser-store";
 import { isPlace, type Place } from "@/lib/place";
 import { roleNames } from "@/lib/roles";
-import type { Theme } from "@/lib/theme";
 import {
   activeTab,
   arrive,
@@ -52,7 +51,7 @@ function readTabs(saved: Partial<Tabs> | null): Tabs | undefined {
   return whole ? { tabs: known, active: saved.active! } : undefined;
 }
 export function readDevice(saved: Partial<Device> | null): Device {
-  const { recent, folders, width, theme, start, role } = saved ?? {};
+  const { recent, folders, width, start, role } = saved ?? {};
   return {
     recent: Array.isArray(recent) ? [...new Set(recent.filter(isPlace))].slice(0, 6) : [],
     folders: Array.isArray(folders) ? folders.filter(isText).slice(-200) : [],
@@ -61,7 +60,6 @@ export function readDevice(saved: Partial<Device> | null): Device {
       Number.isInteger(width) && width !== 240 && width! >= 192 && width! <= 360
         ? width
         : undefined,
-    theme: theme === "light" || theme === "dark" ? theme : "system",
     start: start === "offered" || start === "over" ? start : undefined,
     role: role && role in roleNames ? role : undefined,
   };
@@ -103,20 +101,6 @@ export const forgetPlaces = (actor: Actor, now: Member[]) =>
 const savedTabs = (key: string) =>
   readTabs(parse(read("sessionStorage", key))) ?? readTabs(parse(read("localStorage", key)));
 export const savedDevice = (key: string) => readDevice(parse(read("localStorage", key)));
-/**
- * The theme of the workspace at this address, before anyone knows who is signed in. With
- * several accounts here it is only known if they agree.
- */
-export function themeAt(path: string): Theme | undefined {
-  const [, instance, workspace] = /^\/instances\/([^/]+)\/workspaces\/([^/]+)/.exec(path) ?? [];
-  if (!instance || !workspace) return undefined;
-  const themes = keysOf("localStorage").flatMap((key) => {
-    const its = partsOf(key);
-    const isHere = its?.membership && its.instance === instance && its.workspace === workspace;
-    return isHere ? [savedDevice(key).theme] : [];
-  });
-  return new Set(themes).size === 1 ? themes[0] : undefined;
-}
 const placesIn = ({ tabs }: Tabs) =>
   tabs.flatMap((tab) => [tab, ...tab.back, ...tab.forward]).map((step) => step.place);
 /** Every place that this device keeps of a workspace. */

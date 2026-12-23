@@ -5,7 +5,6 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
 import { read, subscribe, write } from "@/lib/browser-store";
 import { blockIn, isPlace, type Place } from "@/lib/place";
-import type { Theme } from "@/lib/theme";
 import {
   activeTab,
   arrive,
@@ -165,7 +164,6 @@ export function useNavigation(
       const others = savedDevice(key).folders.filter((id) => !ids.includes(id));
       save(key, { folders: open ? [...others, ...ids] : others });
     },
-    setTheme: (theme: Theme) => save(key, { theme }),
     note: (known: Pick<Device, "start" | "role">) => save(key, known),
   };
 }

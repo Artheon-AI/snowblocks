@@ -1,12 +1,11 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { Building2, Plus, Server, Settings, UserRound } from "lucide-react";
-import { useId, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
-import type { Navigation } from "@/features/tabs/use-navigation";
 import type { Switcher } from "@/features/workspace/workspace-switcher";
+import type { useLook, useTheme } from "@/lib/appearance";
 import { useDesktop, useInstanceHost } from "@/lib/desktop";
-import { looks, type useLook } from "@/lib/look";
 import { Close, frame } from "./window-frame";
 
 export type Scope = "You" | "Workspace" | "Snowblocks instance";
@@ -23,7 +22,7 @@ export function SettingsWindow({
   sessions,
   team,
   accounts,
-  nav,
+  theme,
   look,
   switcher,
   finalFocus,
@@ -37,7 +36,7 @@ export function SettingsWindow({
   team: ReactNode;
   /** Everyone's accounts, for whoever looks after the instance. */
   accounts: ReactNode;
-  nav: Navigation;
+  theme: ReturnType<typeof useTheme>;
   look: ReturnType<typeof useLook>;
   switcher: Switcher;
   finalFocus: () => HTMLElement | false | null;
@@ -100,19 +99,8 @@ export function SettingsWindow({
               <section className="flex flex-col gap-(--space-2)">
                 <h2 className="type-title text-lg">Appearance</h2>
                 <div className="surface-card divide-y divide-hair rounded-xl px-(--space-4)">
-                  <Choice
-                    name="Theme"
-                    options={["system", "light", "dark"]}
-                    value={nav.theme}
-                    choose={nav.setTheme}
-                  />
-                  <Choice
-                    name="Look"
-                    hint="Compact fits more on the screen. A narrow window stays the same."
-                    options={looks}
-                    value={look.now}
-                    choose={look.set}
-                  />
+                  <Choice name="Theme" {...theme} />
+                  <Choice name="Look" {...look} />
                 </div>
               </section>
               <div className="flex flex-col gap-(--space-2)">
@@ -166,32 +154,19 @@ export function SettingsWindow({
 /** One of a few ways this device can show things. */
 function Choice<Value extends string>({
   name,
-  hint,
   options,
-  value,
-  choose,
+  now,
+  set,
 }: {
   name: string;
-  hint?: string;
   options: readonly Value[];
-  value: Value;
-  choose: (value: Value) => void;
+  now: Value;
+  set: (value: Value) => void;
 }) {
-  const hintId = useId();
   return (
-    <fieldset
-      aria-describedby={hint && hintId}
-      className="flex flex-wrap items-center justify-between gap-2 py-(--space-4)"
-    >
+    <fieldset className="flex flex-wrap items-center justify-between gap-2 py-(--space-4)">
       <legend className="sr-only">{name}</legend>
-      <div>
-        <p>{name} on this device</p>
-        {hint && (
-          <p id={hintId} className="text-text-2">
-            {hint}
-          </p>
-        )}
-      </div>
+      <p>{name} on this device</p>
       <div className="flex rounded-lg bg-(--wash) p-0.5">
         {options.map((option) => (
           <label
@@ -202,8 +177,8 @@ function Choice<Value extends string>({
               className="sr-only"
               type="radio"
               name={name.toLowerCase()}
-              checked={value === option}
-              onChange={() => choose(option)}
+              checked={now === option}
+              onChange={() => set(option)}
             />
             {option.charAt(0).toUpperCase() + option.slice(1)}
           </label>

@@ -499,10 +499,7 @@ export async function browserArrange(database: Postgres, browser: Browser) {
       await question.waitFor({ state: "hidden" });
       await bea.shows("B D C A");
       await bea.focused(bea.tile("D"));
-      await bea.button("bea, account menu").press("Enter");
-      await delay(100);
-      await item("Reset your rail…").press("Enter");
-      await delay(100);
+      await bea.choose(bea.tile("D"), "Reset your rail…");
       const saved = page.waitForResponse(/\/layout$/);
       await question.getByRole("button", { name: "Reset" }).press("Enter");
       await bea.shows("A B C D");
@@ -561,7 +558,7 @@ export async function browserArrange(database: Postgres, browser: Browser) {
       await cam.shows("CRM Tasks [A folder with a rather long name: Mail Docs] Chat Wiki");
       await cam.folder("A folder with a rather long name").tap();
       await cam.shows("CRM Tasks [A folder with a rather long name+2] Chat Wiki");
-      await cam.button("cam, account menu").tap();
+      await press(cam.tile("CRM"), 700);
       await item("Reset your rail…").tap();
       await page.getByRole("alertdialog").waitFor();
       await page.getByRole("alertdialog").getByRole("button", { name: "Reset" }).tap();

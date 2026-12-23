@@ -1,7 +1,6 @@
 import type { components } from "@snowblocks/api-client";
 
 import type { Place } from "@/lib/place";
-import type { Theme } from "@/lib/theme";
 
 type Role = components["schemas"]["Role"];
 /** One stop on a tab's way. Its ID tells apart two visits to the same place. */
@@ -18,7 +17,6 @@ export type Device = {
   folders: string[];
   /** How wide they made the page list. Until then the look says so. */
   width: number | undefined;
-  theme: Theme;
   /**
    * Whether this device offers Get started in the rail, or no longer. What is done there
    * is never noted, only looked up.

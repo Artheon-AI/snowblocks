@@ -3,7 +3,7 @@ import { useRef, useState, type ReactNode, type SubmitEvent } from "react";
 
 import { privateRequest } from "@/components/account";
 import { RowButton, useInvitations } from "@/components/invitations";
-import { managesTeam, useTeam, type Member, type TeamProps } from "@/components/team-settings";
+import { useTeam } from "@/components/team-settings";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -21,8 +21,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { continueHere } from "@/lib/focus";
-import { roleNames, withArticle } from "@/lib/roles";
+import { managesTeam, roleNames, withArticle } from "@/lib/roles";
 import { useWhileShown } from "@/lib/while-shown";
+import type { Member, TeamProps } from "@/features/team/types";
 
 export type Departing = "leave" | "delete";
 export type Departed = "done" | "refused" | "signed_out" | "unknown";

@@ -1,15 +1,15 @@
-import { uuid, type components } from "@snowblocks/api-client";
+import type { components } from "@snowblocks/api-client";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { keysOf, read, removeKeys, subscribe, write } from "@/lib/browser-store";
 import { roleNames } from "@/lib/roles";
 import type { Theme } from "@/lib/theme";
+import { blockIn, isPlace, type Place } from "@/lib/place";
 import type { WorkspaceBlocks } from "./blocks";
 
 type Actor = components["schemas"]["AccountContext"];
 type Role = components["schemas"]["Role"];
-export type Place = "home" | "start" | "help" | "shortcuts" | `block-${string}`;
 /** One stop on a tab's way. Its ID tells apart two visits to the same place. */
 type Step = { step: string; place: Place };
 /** Where a tab is, with the steps before and after it, nearest first. */
@@ -50,18 +50,6 @@ declare module "@tanstack/react-router" {
 }
 
 const isText = (value: unknown) => typeof value === "string";
-function isPlace(value: unknown): value is Place {
-  return (
-    value === "home" ||
-    value === "start" ||
-    value === "help" ||
-    value === "shortcuts" ||
-    (typeof value === "string" && value.startsWith("block-") && uuid.test(value.slice(6)))
-  );
-}
-/** A block keeps its place when its name or destination changes. */
-export const blockPlace = (id: string): Place => `block-${id}`;
-export const blockIn = (place: Place) => (place.startsWith("block-") ? place.slice(6) : undefined);
 
 const newStep = (place: Place): Step => ({ step: crypto.randomUUID(), place });
 const newTab = (place: Place): Tab => ({

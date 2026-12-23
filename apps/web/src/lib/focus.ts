@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, type FocusEvent, type RefObject } from "react";
 
 /**
  * What had the keyboard is gone, so it continues from here. A page that nobody
@@ -29,4 +29,17 @@ export function useHandOn(part: RefObject<HTMLElement | null>, leave: () => void
       if (element?.contains(document.activeElement)) latest.current();
     };
   }, [part]);
+}
+
+/** Give the keyboard to `container` when the control that had it goes away. */
+export function useHeldFocus(container: RefObject<HTMLElement | null>) {
+  const last = useRef<Element>(null);
+  useLayoutEffect(() => {
+    if (last.current?.isConnected === false && document.activeElement === document.body)
+      container.current?.focus();
+  });
+  return (event: FocusEvent) => {
+    // Open menus are inside only for React. They return the keyboard themselves.
+    if (event.currentTarget.contains(event.target)) last.current = event.target;
+  };
 }

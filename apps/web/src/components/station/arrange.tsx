@@ -5,7 +5,6 @@ import {
   ArrowDownToLine,
   ArrowUp,
   ArrowUpToLine,
-  ChevronRight,
   Folder as FolderIcon,
   FolderMinus,
   FolderOutput,
@@ -16,7 +15,7 @@ import {
   RotateCcw,
   UnfoldVertical,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 
 import {
   AlertDialogCancel,
@@ -25,7 +24,9 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { BlockWindow, Choices, field, option } from "./block-form";
+import { Choices, field, FormWindow, option } from "@/components/form-window";
+import { MenuItem, menuItem, MenuRule, Submenu } from "@/components/menu";
+import type { Block } from "@/sync/types";
 import { paints, type Paint, type WorkspaceBlocks } from "./blocks";
 import {
   dropped,
@@ -41,8 +42,6 @@ import {
   type Move,
 } from "./layout";
 import type { Navigation } from "./navigation";
-import type { Block } from "./pending";
-import { menuItem, menuSurface } from "./title-bar";
 
 export const countOf = ({ blocks: { length } }: Folder) =>
   `${String(length)} ${length === 1 ? "block" : "blocks"}`;
@@ -109,43 +108,7 @@ export function arrangeWith(
     isFlat,
   };
 }
-
-function Item(props: ContextMenu.Item.Props) {
-  return <ContextMenu.Item className={menuItem} {...props} />;
-}
 const disabledItem = "data-disabled:opacity-45";
-const Rule = () => <ContextMenu.Separator className="mx-2 my-1 h-px bg-hair" />;
-export function MenuSurface({ children, ...props }: ContextMenu.Popup.Props) {
-  return (
-    <ContextMenu.Popup className={menuSurface} {...props}>
-      {children}
-    </ContextMenu.Popup>
-  );
-}
-function Submenu({
-  label,
-  icon,
-  children,
-}: {
-  label: string;
-  icon: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <ContextMenu.SubmenuRoot>
-      <ContextMenu.SubmenuTrigger className={menuItem}>
-        {icon}
-        <span className="min-w-0 flex-1 wrap-anywhere">{label}</span>
-        <ChevronRight aria-hidden />
-      </ContextMenu.SubmenuTrigger>
-      <ContextMenu.Portal>
-        <ContextMenu.Positioner sideOffset={4} collisionPadding={8}>
-          <MenuSurface>{children}</MenuSurface>
-        </ContextMenu.Positioner>
-      </ContextMenu.Portal>
-    </ContextMenu.SubmenuRoot>
-  );
-}
 
 /** Every move that a drag can make, for a keyboard and a finger too. */
 export function MoveItems({ id, arrange }: { id: string; arrange: Arrange }) {
@@ -167,7 +130,7 @@ export function MoveItems({ id, arrange }: { id: string; arrange: Arrange }) {
           {at} of {of} in {home ? home.name : "your rail"}
         </ContextMenu.GroupLabel>
         {steps.map(({ to, label, icon, off, ...step }) => (
-          <Item
+          <MenuItem
             key={to}
             className={menuItem + " " + disabledItem}
             closeOnClick={!("stays" in step)}
@@ -176,33 +139,33 @@ export function MoveItems({ id, arrange }: { id: string; arrange: Arrange }) {
           >
             {icon}
             {label}
-          </Item>
+          </MenuItem>
         ))}
       </ContextMenu.Group>
       {!isFolder && (
         <>
-          <Rule />
+          <MenuRule />
           <ContextMenu.Group aria-label="Folders">
             {home && (
-              <Item onClick={() => move(id, "out")}>
+              <MenuItem onClick={() => move(id, "out")}>
                 <FolderOutput />
                 No folder
-              </Item>
+              </MenuItem>
             )}
             {folders
               .filter((f) => f !== home)
               .map(({ folder_id, name }) => (
-                <Item key={folder_id} onClick={() => move(id, { into: folder_id })}>
+                <MenuItem key={folder_id} onClick={() => move(id, { into: folder_id })}>
                   <FolderIcon className="shrink-0" />
                   {/* All of it, because two can differ at the end only. */}
                   <span className="min-w-0 wrap-anywhere">{name}</span>
-                </Item>
+                </MenuItem>
               ))}
             {!(home && of === 1) && (
-              <Item onClick={() => group(id)}>
+              <MenuItem onClick={() => group(id)}>
                 <FolderPlus />
                 Create a folder
-              </Item>
+              </MenuItem>
             )}
           </ContextMenu.Group>
         </>
@@ -225,19 +188,19 @@ export function FolderItems({ folder, arrange }: { folder: Folder; arrange: Arra
   return (
     <>
       <ContextMenu.Group aria-label={folder.name}>
-        <Item onClick={() => show([id], !open)}>
+        <MenuItem onClick={() => show([id], !open)}>
           {open ? <FoldVertical /> : <UnfoldVertical />}
           {open ? "Close folder" : "Open folder"}
-        </Item>
+        </MenuItem>
         <MoveSubmenu {...{ id, arrange }} />
       </ContextMenu.Group>
-      <Rule />
+      <MenuRule />
       <ContextMenu.Group aria-label="Folder">
-        <Item onClick={() => settings(id)}>
+        <MenuItem onClick={() => settings(id)}>
           <Pencil />
           Folder settings
-        </Item>
-        <Item
+        </MenuItem>
+        <MenuItem
           onClick={() =>
             show(
               foldersIn(rail).map((f) => f.folder_id),
@@ -247,11 +210,11 @@ export function FolderItems({ folder, arrange }: { folder: Folder; arrange: Arra
         >
           <FoldVertical />
           Close all folders
-        </Item>
-        <Item onClick={() => act({ ungroup: id })}>
+        </MenuItem>
+        <MenuItem onClick={() => act({ ungroup: id })}>
           <FolderMinus />
           Remove the folder
-        </Item>
+        </MenuItem>
       </ContextMenu.Group>
     </>
   );
@@ -259,7 +222,7 @@ export function FolderItems({ folder, arrange }: { folder: Folder; arrange: Arra
 export function FolderSubmenu(props: Parameters<typeof FolderItems>[0]) {
   return (
     <>
-      <Rule />
+      <MenuRule />
       <Submenu label={`Folder ${props.folder.name}`} icon={<FolderIcon className="shrink-0" />}>
         <FolderItems {...props} />
       </Submenu>
@@ -268,13 +231,12 @@ export function FolderSubmenu(props: Parameters<typeof FolderItems>[0]) {
 }
 export function ResetItem({ arrange: { reset } }: { arrange: Arrange }) {
   return (
-    <Item className={menuItem + " " + disabledItem} disabled={!reset} onClick={() => reset?.()}>
+    <MenuItem className={menuItem + " " + disabledItem} disabled={!reset} onClick={() => reset?.()}>
       <RotateCcw />
       Reset your rail…
-    </Item>
+    </MenuItem>
   );
 }
-export { Rule as MenuRule, Item as MenuItem };
 
 const characters = (value: string) => Array.from(value.trim()).length;
 /** The name and colour of a folder. */
@@ -296,7 +258,7 @@ export function FolderSettings({
   const [refused, setRefused] = useState(false);
   const invalid = characters(name) < 1 || characters(name) > 100 || /\p{Cc}/u.test(name.trim());
   return (
-    <BlockWindow
+    <FormWindow
       title="Folder settings"
       description="Only you see how your rail is arranged."
       finalFocus={finalFocus}
@@ -374,7 +336,7 @@ export function FolderSettings({
           </Button>
         </div>
       </form>
-    </BlockWindow>
+    </FormWindow>
   );
 }
 

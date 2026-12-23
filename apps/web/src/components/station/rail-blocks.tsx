@@ -20,20 +20,19 @@ import {
 } from "react";
 
 import { cn } from "@/lib/utils";
+import { MenuItem, MenuRule, MenuSurface } from "@/components/menu";
+import { blockIn, blockPlace } from "@/lib/place";
 import {
   countOf,
   FolderItems,
   FolderSubmenu,
-  MenuItem,
-  MenuRule,
-  MenuSurface,
   MoveSubmenu,
   ResetItem,
   type Arrange,
 } from "./arrange";
 import { BlockMark, hostOf, OpensOutside, progressNames, type WorkspaceBlocks } from "./blocks";
 import { dropped, folderOf, foldersIn, idOf, perform, type Folder } from "./layout";
-import { blockIn, blockPlace, type Navigation } from "./navigation";
+import type { Navigation } from "./navigation";
 import type { Shown } from "./pending";
 import { tileIn, useRailDrag } from "./rail-drag";
 

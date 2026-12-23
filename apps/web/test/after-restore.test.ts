@@ -2,14 +2,8 @@ import { expect, test } from "vitest";
 
 import type { Arranging } from "../src/components/station/layout";
 import type { Point, Snapshot } from "../src/components/station/live";
-import {
-  noWork,
-  workQueue,
-  type Block,
-  type Change,
-  type Edit,
-  type Problem,
-} from "../src/components/station/pending";
+import { noWork, workQueue, type Edit } from "../src/components/station/pending";
+import type { Block, Change, Problem } from "../src/sync/types";
 
 type Outcome = Change | Problem;
 type State = { blocks: Block[]; layout: Snapshot["layout"] };

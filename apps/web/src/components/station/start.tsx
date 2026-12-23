@@ -2,11 +2,12 @@ import { Circle, CircleCheck, Flag } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
 
 import { useInvitations } from "@/components/invitations";
-import { useTeam, type TeamProps } from "@/components/team-settings";
+import { useTeam } from "@/components/team-settings";
 import { Button } from "@/components/ui/button";
 import { onlyThisComputer } from "@/lib/address";
 import { useInstanceHost } from "@/lib/desktop";
 import { cn } from "@/lib/utils";
+import type { TeamProps } from "@/features/team/types";
 import type { WorkspaceBlocks } from "./blocks";
 import type { Navigation } from "./navigation";
 import { currentTile, tile } from "./rail-blocks";

@@ -4,8 +4,8 @@ import { useEffect, useEffectEvent, useRef, useState, type RefObject } from "rea
 
 import { privateRequest } from "@/components/account";
 import type { Keeper, Kept, lookUp } from "@/lib/kept";
+import type { Place } from "@/lib/place";
 import { advance, type Snapshot } from "./live";
-import { recentPlaces, type Place } from "./navigation";
 import { MOST_POINTS, noWork, relied, resumed, workKey, type Work } from "./pending";
 
 type Context = components["schemas"]["WorkspaceContext"];
@@ -68,7 +68,6 @@ async function catchUp(
   const known = cache.getQueryData<Work>(workKey(context)) ?? noWork;
   const seen = [...relied(known, MOST_POINTS - 1), { position, mark }];
   const { workspace_id } = context;
-  const recent = recentPlaces(context.actor, context);
   const { data, error } = await client.POST("/api/workspaces/{workspace_id}/blocks/changes", {
     ...privateRequest,
     signal,
@@ -84,7 +83,6 @@ async function catchUp(
   if (!first) return "outdated";
   return {
     first,
-    recent,
     /** Call when it is going to be shown, and not for an answer that came too late. */
     accept: () =>
       cache.setQueryData<Work>(workKey(context), (work = noWork) => resumed(work, seen, data)),

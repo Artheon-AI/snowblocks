@@ -17,7 +17,7 @@ import {
 import { OtherConnections } from "@/components/desktop/connections";
 import { Leave } from "@/components/join-invitation";
 import { StatusPanel, WindowBar } from "@/components/status-panel";
-import { forgetPlaces, resume } from "@/components/station/navigation";
+import { forgetPlaces, recentPlaces, resume } from "@/components/station/navigation";
 import { forgetWork } from "@/components/station/pending";
 import { askAhead, resume as resumeList, type Reopened } from "@/components/station/reopen";
 import { privateRequest } from "@/components/account";
@@ -248,6 +248,8 @@ export function WorkspaceAccess({
         const { signal } = options;
         return {
           access,
+          // Before the instance is asked which of them are left.
+          recent: recentPlaces(actor, context),
           list: resumeList({ client, cache, signal }, context, kept),
         };
       });
@@ -293,7 +295,7 @@ export function WorkspaceAccess({
       else if (list) {
         list.accept();
         device.current.first = list.first;
-        device.current.recent = list.recent;
+        device.current.recent = ahead?.recent;
       }
       device.current.keeper = keeper;
       opened.current = membership_id;

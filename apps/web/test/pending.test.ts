@@ -9,16 +9,11 @@ import {
   relied,
   saved,
   shown,
-  type Block,
-  type Change,
-  type Details,
   type Edit,
-  type Field,
-  type Problem,
-  type Seen,
   type Work,
   workQueue,
 } from "../src/components/station/pending";
+import type { Block, Change, Details, Field, Problem, Seen } from "../src/sync/types";
 
 /** The same numbers for the same seed, so a failure can be repeated. */
 function random(seed: number) {

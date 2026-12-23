@@ -1,7 +1,6 @@
 import type { components } from "@snowblocks/api-client";
 import { useRef, useState } from "react";
 
-import { managesTeam } from "@/components/team-settings";
 import {
   AlertDialogCancel,
   AlertDialogContent,
@@ -9,9 +8,12 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { Alert } from "./block-form";
-import { hostOf, useHeldFocus, useOperation, type WorkspaceBlocks } from "./blocks";
-import { inFront, type Block } from "./pending";
+import { Alert } from "@/components/form-window";
+import { useHeldFocus } from "@/lib/focus";
+import { managesTeam } from "@/lib/roles";
+import type { Block } from "@/sync/types";
+import { hostOf, useOperation, type WorkspaceBlocks } from "./blocks";
+import { inFront } from "./pending";
 
 /** Asks before a block is removed. It is there only while there is something to ask. */
 export function RemoveBlock({

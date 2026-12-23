@@ -6,6 +6,7 @@
     "correctness": "error"
   },
   "rules": {
+    "import/no-cycle": ["error", { "ignoreTypes": false }],
     "react/exhaustive-deps": "error",
     "react/rules-of-hooks": "error",
     "typescript/await-thenable": "error",

@@ -17,11 +17,12 @@ import {
 } from "lucide-react";
 import { useInstanceHost } from "@/lib/desktop";
 import { cn } from "@/lib/utils";
+import { menuItem, menuSurface } from "@/components/menu";
+import { placeLook } from "@/features/shell/place-look";
 import type { Arrange } from "./arrange";
-import { placeLook, type WorkspaceBlocks } from "./blocks";
+import type { WorkspaceBlocks } from "./blocks";
 import type { Navigation } from "./navigation";
 import { currentTile, RailBlocks, tile } from "./rail-blocks";
-import { menuItem, menuSurface } from "./title-bar";
 
 const darkSystem = matchMedia("(prefers-color-scheme: dark)");
 function onSystemTheme(changed: () => void) {

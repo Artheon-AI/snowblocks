@@ -4,8 +4,9 @@ import { afterEach, expect, it, vi } from "vitest";
 
 import type { WorkspaceBlocks } from "../src/components/station/blocks";
 import { EditBlock } from "../src/components/station/edit-block";
-import type { Block, Edit } from "../src/components/station/pending";
+import type { Edit } from "../src/components/station/pending";
 import { UnsavedEdits } from "../src/components/station/unsaved-edits";
+import type { Block } from "../src/sync/types";
 
 afterEach(cleanup);
 

@@ -17,13 +17,16 @@ import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode }
 import { Button } from "@/components/ui/button";
 import type WorkspaceSwitcher from "@/components/workspace-switcher";
 import { Invitations } from "@/components/invitations";
-import { managesTeam, type TeamProps } from "@/components/team-settings";
 import { onlyThisComputer } from "@/lib/address";
 import { useDesktop, useInstanceHost } from "@/lib/desktop";
 import { goElsewhere, useElsewhere } from "@/lib/elsewhere";
 import { modifier } from "@/lib/keys";
-import { BlockMark, hostOf, placeLook, progressNames, type WorkspaceBlocks } from "./blocks";
-import { blockPlace, type Navigation, type Place } from "./navigation";
+import { placeLook } from "@/features/shell/place-look";
+import { blockPlace, type Place } from "@/lib/place";
+import type { TeamProps } from "@/features/team/types";
+import { managesTeam } from "@/lib/roles";
+import { BlockMark, hostOf, progressNames, type WorkspaceBlocks } from "./blocks";
+import type { Navigation } from "./navigation";
 import type { Shown } from "./pending";
 import { helpPages, places } from "./places";
 

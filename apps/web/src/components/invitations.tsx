@@ -3,7 +3,6 @@ import { useQuery } from "@tanstack/react-query";
 import { useRef, useState, type ComponentProps, type RefObject } from "react";
 
 import { privateRequest } from "@/components/account";
-import type { TeamProps } from "@/components/team-settings";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -28,6 +27,7 @@ import { drawSecret, linkTo } from "@/lib/invitation";
 import { knownRefusal } from "@/lib/refusal";
 import { roleNames, withArticle } from "@/lib/roles";
 import { useWhileShown } from "@/lib/while-shown";
+import type { TeamProps } from "@/features/team/types";
 
 type Invitation = components["schemas"]["Invitation"];
 type Role = components["schemas"]["Role"];

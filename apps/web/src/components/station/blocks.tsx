@@ -1,4 +1,3 @@
-import { Menu } from "@base-ui/react/menu";
 import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
 import { notifyManager, skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -17,7 +16,6 @@ import {
   Mail,
   Megaphone,
   MessageCircle,
-  Move,
   Pencil,
   Phone,
   ShoppingCart,
@@ -32,7 +30,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type FocusEvent,
   type ReactNode,
   type RefObject,
 } from "react";
@@ -44,11 +41,11 @@ import { useDesktop } from "@/lib/desktop";
 import { knownRefusal } from "@/lib/refusal";
 import { useWhileShown } from "@/lib/while-shown";
 import { cn } from "@/lib/utils";
-import { FolderSubmenu, MenuSurface, MoveItems, type Arrange } from "./arrange";
-import { folderOf, shownLayout } from "./layout";
+import { Centred } from "@/components/centred";
+import type { Block, Change, Problem } from "@/sync/types";
+import { shownLayout } from "./layout";
 import { newest, Struggling, useLive, type Point, type Snapshot } from "./live";
 import { useKeeping, type Reopened } from "./reopen";
-import { blockIn, type Place } from "./navigation";
 import {
   noWork,
   relied,
@@ -57,13 +54,9 @@ import {
   shown,
   workKey,
   workQueue,
-  type Block,
-  type Change,
-  type Problem,
   type Shown,
   type Work,
 } from "./pending";
-import { places } from "./places";
 
 export type Glyph = components["schemas"]["Glyph"];
 export type Paint = components["schemas"]["Paint"];
@@ -403,19 +396,6 @@ export function useOperation<Body>(
   };
 }
 
-/** Give the keyboard to `container` when the control that had it goes away. */
-export function useHeldFocus(container: RefObject<HTMLElement | null>) {
-  const last = useRef<Element>(null);
-  useLayoutEffect(() => {
-    if (last.current?.isConnected === false && document.activeElement === document.body)
-      container.current?.focus();
-  });
-  return (event: FocusEvent) => {
-    // Open menus are inside only for React. They return the keyboard themselves.
-    if (event.currentTarget.contains(event.target)) last.current = event.target;
-  };
-}
-
 /** Says in words what a dashed tile shows. */
 export const progressNames = { saving: "Saving…", unconfirmed: "Not confirmed" };
 
@@ -451,53 +431,20 @@ export function hostOf({ destination }: Block) {
   return URL.parse(destination)?.host ?? destination;
 }
 
-/** How a place is named in a tab and in the phone's list of tabs. */
-export function placeLook(
-  place: Place,
-  blocks: Shown[] | undefined,
-): { title: string; icon: ReactNode } {
-  const id = blockIn(place);
-  if (!id) {
-    const { title, icon: Icon } = places[place as keyof typeof places];
-    return { title, icon: <Icon aria-hidden /> };
-  }
-  const block = blocks?.find((b) => b.block_id === id);
-  if (block) return { title: block.name, icon: <BlockMark block={block} /> };
-  return {
-    title: blocks ? "Unavailable block" : "Block",
-    icon: <span aria-hidden className="size-4 shrink-0 rounded-xs bg-(--wash-press)" />,
-  };
-}
-
-export function Centred({ children, ...props }: { children: ReactNode; role?: "alert" }) {
-  return (
-    <div className="page-scroll min-h-0 flex-1 overflow-y-auto">
-      <div className="flex min-h-full">
-        <div
-          {...props}
-          className="m-auto flex w-full max-w-sm flex-col items-center gap-5 px-6 pt-10 pb-[14vh] text-center"
-        >
-          {children}
-        </div>
-      </div>
-    </div>
-  );
-}
-
 /** Where a block leads. Only the person choosing Open goes there. */
 export function BlockPage({
   id,
   list,
   home,
-  arrange,
+  move,
   edit,
   remove,
 }: {
   id: string;
   list: WorkspaceBlocks;
   home: () => void;
-  /** Everyone arranges their own rail. */
-  arrange: Arrange;
+  /** The menu that moves it in the rail. Everyone arranges their own. */
+  move: ReactNode;
   /** Missing for people who cannot change blocks. */
   edit: (() => void) | undefined;
   remove: (() => void) | undefined;
@@ -505,13 +452,6 @@ export function BlockPage({
   const desktop = useDesktop();
   const help = useId();
   const block = list.blocks?.find((b) => b.block_id === id);
-  const folder = folderOf(arrange.rail, id);
-  const mover = useRef<HTMLButtonElement>(null);
-  // The menu is gone by the time a window that it opened closes.
-  const here: Arrange = {
-    ...arrange,
-    settings: (folder) => arrange.settings(folder, mover.current),
-  };
   const retry = (
     <Button
       variant="outline"
@@ -590,20 +530,7 @@ export function BlockPage({
         </p>
       </div>
       <div className="flex gap-1">
-        <Menu.Root>
-          <Menu.Trigger ref={mover} render={<Button variant="ghost" className="max-sm:h-11" />}>
-            <Move aria-hidden />
-            Move
-          </Menu.Trigger>
-          <Menu.Portal>
-            <Menu.Positioner sideOffset={4} collisionPadding={8}>
-              <MenuSurface>
-                <MoveItems id={id} arrange={here} />
-                {folder && <FolderSubmenu folder={folder} arrange={here} />}
-              </MenuSurface>
-            </Menu.Positioner>
-          </Menu.Portal>
-        </Menu.Root>
+        {move}
         {edit && remove && (
           <>
             <Button variant="ghost" className="max-sm:h-11" onClick={edit}>

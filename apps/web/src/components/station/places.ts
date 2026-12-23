@@ -1,7 +1,7 @@
 import type { components } from "@snowblocks/api-client";
 import { BookOpen, Flag, Home, Keyboard } from "lucide-react";
 
-import { managesTeam } from "@/components/team-settings";
+import { managesTeam } from "@/lib/roles";
 
 /** Pages every workspace has. Blocks are places too, described by their own records. */
 export const places = {

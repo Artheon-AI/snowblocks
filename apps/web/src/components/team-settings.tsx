@@ -1,4 +1,4 @@
-import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
+import type { components } from "@snowblocks/api-client";
 import { useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 
@@ -13,7 +13,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Invitations } from "@/components/invitations";
 import { day } from "@/lib/dates";
-import { roleNames, withArticle } from "@/lib/roles";
+import { managesTeam, roleNames, withArticle } from "@/lib/roles";
 import { useWhileShown } from "@/lib/while-shown";
 import {
   Select,
@@ -23,18 +23,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import type { Member, TeamProps } from "@/features/team/types";
 
-export type Member = components["schemas"]["Member"];
 type Role = components["schemas"]["Role"];
-export type TeamProps = {
-  client: SnowblocksApiClient;
-  actor: components["schemas"]["AccountContext"];
-  workspace: components["schemas"]["Workspace"];
-  /** The session ended. */
-  signedOut: () => void;
-  /** This person's own access may have changed. */
-  recheck: () => void;
-};
 
 /** A finished request. What it says on screen depends on the latest list. */
 type Outcome = {
@@ -43,10 +34,6 @@ type Outcome = {
   status: number;
   at: number;
 };
-
-export function managesTeam(role: Role) {
-  return role === "owner" || role === "admin";
-}
 
 export function TeamSettings(props: TeamProps) {
   const heading = useRef<HTMLHeadingElement>(null);

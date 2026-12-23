@@ -19,11 +19,9 @@ import {
   saved,
   savedLayout,
   workQueue,
-  type Block,
-  type Change,
-  type Problem,
   type Work,
 } from "../src/components/station/pending";
+import type { Block, Change, Problem } from "../src/sync/types";
 
 const block = (block_id: string): Block => ({
   block_id,

@@ -1,7 +1,7 @@
 import type { components } from "@snowblocks/api-client";
 
-import { managesTeam } from "@/components/team-settings";
 import { Button } from "@/components/ui/button";
+import { managesTeam } from "@/lib/roles";
 import type { WorkspaceBlocks } from "./blocks";
 import type { Edit } from "./pending";
 import type { Queued } from "./queue";

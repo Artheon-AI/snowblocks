@@ -14,19 +14,24 @@ import {
 import { cn } from "@/lib/utils";
 import WorkspaceSwitcher from "@/components/workspace-switcher";
 import { useTheme } from "@/lib/theme";
-import { managesTeam, type TeamProps } from "@/components/team-settings";
 import { Button } from "@/components/ui/button";
 import { AlertDialog } from "@/components/ui/alert-dialog";
 import { saveId } from "@/lib/browser-id";
-import { continueHere, focusClicked } from "@/lib/focus";
+import { continueHere, focusClicked, useHeldFocus } from "@/lib/focus";
 import { useOpenForm } from "@/lib/unsaved";
+import { Centred } from "@/components/centred";
+import { MoveMenu } from "@/features/rail/move-menu";
+import { blockIn, blockPlace } from "@/lib/place";
+import type { TeamProps } from "@/features/team/types";
+import { managesTeam } from "@/lib/roles";
+import type { Block } from "@/sync/types";
 
 import { AddBlock } from "./add-block";
 import { arrangeWith, FolderSettings, ResetRail, whereabouts, type Arrange } from "./arrange";
 import { OwnerNotice } from "./owner-notice";
-import { BlockPage, Centred, useBlocks, useHeldFocus } from "./blocks";
+import { BlockPage, useBlocks } from "./blocks";
 import { foldersIn } from "./layout";
-import { inForm, type Block, type Edit } from "./pending";
+import { inForm, type Edit } from "./pending";
 import type { Reopened } from "./reopen";
 import { EditBlock } from "./edit-block";
 import { RemoveBlock } from "./remove-block";
@@ -34,7 +39,7 @@ import { InviteWindow, SearchWindow, SettingsWindow, type Scope } from "./window
 import { Rail, PhoneTabs } from "./rail";
 import { TitleBar } from "./title-bar";
 import { UnsavedEdits } from "./unsaved-edits";
-import { blockIn, blockPlace, useNavigation } from "./navigation";
+import { useNavigation } from "./navigation";
 import { helpPages } from "./places";
 import { StartPage, StartTile } from "./start";
 import { HomePage, HelpPage, PageList, ResizeHandle } from "./pages";
@@ -364,7 +369,7 @@ export default function Station({
                 id={block}
                 list={list}
                 home={() => pick("home")}
-                arrange={arrange}
+                move={<MoveMenu id={block} arrange={arrange} />}
                 edit={manage("edit")}
                 remove={manage("remove")}
               />

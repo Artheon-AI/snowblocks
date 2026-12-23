@@ -9,19 +9,13 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 
-import { managesTeam } from "@/components/team-settings";
 import { Button } from "@/components/ui/button";
-import { address, Alert, BlockFields, BlockWindow, focusField } from "./block-form";
+import { Alert, FormWindow } from "@/components/form-window";
+import { managesTeam } from "@/lib/roles";
+import type { Block, Details, Field, Seen } from "@/sync/types";
+import { address, BlockFields, focusField } from "./block-form";
 import { BlockMark, glyphs, paints, type WorkspaceBlocks } from "./blocks";
-import {
-  inForm,
-  inFront,
-  isNews,
-  type Block,
-  type Details,
-  type Field,
-  type Seen,
-} from "./pending";
+import { inForm, inFront, isNews } from "./pending";
 
 const labels: Record<Field, string> = {
   name: "name",
@@ -157,7 +151,7 @@ export function EditBlock({
 
   const lost = differs.length > 0 && !unknown;
   return (
-    <BlockWindow
+    <FormWindow
       title="Edit block"
       finalFocus={finalFocus}
       description={
@@ -239,7 +233,7 @@ export function EditBlock({
           )}
         </div>
       </form>
-    </BlockWindow>
+    </FormWindow>
   );
 }
 

@@ -1,11 +1,12 @@
 import type { components } from "@snowblocks/api-client";
 import { useRef, useState, type SubmitEvent } from "react";
 
-import { managesTeam } from "@/components/team-settings";
 import { Button } from "@/components/ui/button";
-import { address, Alert, BlockFields, BlockWindow, focusField } from "./block-form";
+import { Alert, FormWindow } from "@/components/form-window";
+import { managesTeam } from "@/lib/roles";
+import type { Details } from "@/sync/types";
+import { address, BlockFields, focusField } from "./block-form";
 import { paints, useOperation, type Paint, type WorkspaceBlocks } from "./blocks";
-import type { Details } from "./pending";
 
 export function AddBlock({
   workspace,
@@ -56,7 +57,7 @@ export function AddBlock({
   }
 
   return (
-    <BlockWindow
+    <FormWindow
       title="Add a block"
       finalFocus={finalFocus}
       description={
@@ -120,6 +121,6 @@ export function AddBlock({
           )}
         </div>
       </form>
-    </BlockWindow>
+    </FormWindow>
   );
 }

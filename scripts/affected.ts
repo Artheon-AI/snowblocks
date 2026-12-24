@@ -35,12 +35,12 @@ const features: Rule[] = [
   {
     name: "Accounts",
     paths: [`${web}/account/**`, "apps/web/test/passwords-browser.mts"],
-    run: ["sign-in-browser", "cookies", "recovery", "passwords-browser", "reset-browser", "helper-browser", "founder-browser", "teammate-browser", "invitations-browser", "joining-browser", "workspace-name-browser", "workspaces-browser", "test-browser", ...everywhere],
+    run: ["sign-in-browser", "terminals-browser", "cookies", "recovery", "passwords-browser", "reset-browser", "helper-browser", "founder-browser", "teammate-browser", "invitations-browser", "joining-browser", "workspace-name-browser", "workspaces-browser", "test-browser", ...everywhere],
   },
   {
     name: "Setting up an instance",
     paths: [`${web}/instance/**`],
-    run: ["sign-in-browser", "cookies", "recovery", "founder-browser", "reconnect-browser", "reopen-browser", "test-browser", ...everywhere],
+    run: ["sign-in-browser", "terminals-browser", "cookies", "recovery", "founder-browser", "reconnect-browser", "reopen-browser", "test-browser", ...everywhere],
   },
   {
     name: "Connections",
@@ -96,6 +96,7 @@ export const rules: Rule[] = [
   { name: "Opening again", paths: ["apps/web/test/reopen.mts"], run: ["reopen-browser", "stores-browser", "reopen-restored", "test-instance-webkit"] },
   { name: "Separate businesses", paths: ["apps/web/test/apart.mts"], run: ["apart-browser"] },
   { name: "Email addresses", paths: ["apps/web/test/addresses.mts"], run: ["addresses"] },
+  { name: "Sign-in of a terminal", paths: ["apps/web/test/terminals.mts"], run: ["terminals", "terminals-browser"] },
   { name: "Password limits", paths: ["apps/web/test/password-limits.mts"], run: ["password-flood", "password-attempts", "password-tidying"] },
   { name: "Interrupted runs", paths: ["apps/web/test/runner.mts"], run: ["test-runner", "test-runner-desktop"] },
   { name: "Quick checks", paths: ["scripts/{check,ci}-*", "scripts/{lint-rules,refuse-kills,test-ports,test-queue,affected,test-affected}.ts", "scripts/verify.sh", ".github/**", ".ox*rc.json"], run: [] },

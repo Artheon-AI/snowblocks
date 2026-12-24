@@ -47,7 +47,7 @@ import { checkBlockCommands } from "./block-commands.mts";
 import { checkSnowblocks } from "./snowblocks.mts";
 import { desktopStation, phoneStation } from "./station.mts";
 import { browserTeam, checkTeam, fits } from "./team.mts";
-import { checkTerminals } from "./terminals.mts";
+import { browserTerminals, checkTerminals } from "./terminals.mts";
 import {
   binary,
   claim,
@@ -1818,6 +1818,7 @@ const browserJourneys: Record<string, Journey> = {
     a.reset();
     await browserSessions(a, browser);
   },
+  "terminals-browser": async (a, _, open) => browserTerminals(a, await open()),
   "block-edits-browser": async (a, _, open) => browserBlockEdits(a, await open()),
   "workspace-name-browser": async (a, _, open) => browserWorkspaceName(a, await open()),
 };

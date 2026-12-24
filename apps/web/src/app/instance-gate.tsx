@@ -14,6 +14,7 @@ import { SignIn } from "@/features/account/sign-in";
 import { OtherConnections } from "@/features/connections/connections";
 import { Replaced } from "@/features/connections/replaced";
 import { ApproveClient, type ClientRequest } from "@/features/instance/approve-client";
+import { ApproveTerminal } from "@/features/instance/approve-terminal";
 import { ClaimForm } from "@/features/instance/claim-form";
 import { describeFailure } from "@/features/instance/failure-copy";
 import { useInstanceStatus } from "@/features/instance/queries";
@@ -34,6 +35,8 @@ export type InstanceGateProps = {
   destination?: { instanceId: string; workspaceId: string };
   /** A native app waiting for approval of its own session. */
   request?: ClientRequest;
+  /** The last part of the link that a terminal shows, waiting for approval as well. */
+  terminal?: string;
   /** Someone came to join a workspace, with the link in memory. */
   joining?: boolean;
   /** Someone forgot their password, or opened a link to set a new one. */
@@ -78,6 +81,7 @@ export function InstanceGate({
   apiClient,
   destination,
   request,
+  terminal,
   joining = false,
   resetting = false,
   creating = false,
@@ -239,6 +243,18 @@ export function InstanceGate({
           loggedOut={loggedOut}
         />
       );
+    if (terminal)
+      return (
+        <ApproveTerminal
+          actor={actor}
+          key={actor.account_id}
+          request={terminal}
+          client={apiClient}
+          username={state.username}
+          refresh={reset}
+          loggedOut={loggedOut}
+        />
+      );
     const leaving = shown && shown.id !== next.id ? shown : undefined;
     return (
       <>
@@ -391,7 +407,7 @@ export function InstanceGate({
         ) : (
           <SignIn
             key={state.instance_id}
-            beside={!!request}
+            beside={!!request || !!terminal}
             client={apiClient}
             instanceId={state.instance_id}
             changed={(issued) =>
@@ -423,6 +439,7 @@ export function InstanceGate({
       {!joining &&
         !creating &&
         !request &&
+        !terminal &&
         (state?.status === "claimed" ||
           state?.status === "session_ended" ||
           state?.status === "setup_required") && (

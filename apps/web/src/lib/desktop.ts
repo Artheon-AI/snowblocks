@@ -50,14 +50,28 @@ export function desktopPlatform() {
   return globalThis.__SNOWBLOCKS_DESKTOP__;
 }
 
+/** The host compares what both sides know before every request, and names the side to update. */
+export type TooOldSide = "client_too_old" | "server_too_old";
+/** The side that is too old, if that is why the host sent nothing. */
+export function tooOld(error: unknown): TooOldSide | undefined {
+  // The health check wraps what the host said.
+  const why = error instanceof Error ? error.cause : error;
+  return why === "client_too_old" || why === "server_too_old" ? why : undefined;
+}
+
 /** Asks one instance and never another, whatever the page shows by the time it answers. */
 export function createDesktopClient(
   { id, address }: Connection,
   heard: {
     /** The host does not have this connection any more. */
     gone: () => void;
-    /** Another installation answers at its address, and was asked for nothing else. */
-    replaced: () => void;
+    /**
+     * Another installation answers at its address, or one side is too old for the other.
+     * It was asked for nothing else.
+     */
+    stopped: () => void;
+    /** The server is too old for this one request, which was not sent. */
+    lacking: () => void;
   },
 ): SnowblocksApiClient {
   return createClientWith(address, async (request) => {
@@ -75,7 +89,8 @@ export function createDesktopClient(
     });
     asked.catch((error) => {
       if (error === "moved") heard.gone();
-      if (error === "replaced") heard.replaced();
+      if (error === "replaced" || tooOld(error)) heard.stopped();
+      if (error === "needs_newer_server") heard.lacking();
     });
     const reply = await Promise.race([asked, interrupted]);
     const headers = new Headers();
@@ -144,6 +159,10 @@ export function describeConnection(error: unknown, linked = false) {
       return linked
         ? "Another Snowblocks answers there now. Ask for a new link."
         : "Another Snowblocks answers at this address, so nothing was sent. Check it, or connect to it as a new one.";
+    case "client_too_old":
+      return "This app is too old for this instance. Update the Snowblocks app on this machine, then try again.";
+    case "server_too_old":
+      return "This instance is too old for this app. Ask an administrator of it to update it, then try again.";
     case "moved":
       return "This connection was changed or forgotten meanwhile. Go back and try again.";
     case "known":

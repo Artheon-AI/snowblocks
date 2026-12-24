@@ -43,6 +43,10 @@ let reopening: Promise<void> | undefined;
 let launching: (() => Promise<void>) | undefined;
 /** Another installation answers. The host tells the page, and asks it only who it is. */
 let replaced: boolean;
+/** One side is too old. The host asked for the levels and sends nothing else. */
+let misfit: "client_too_old" | "server_too_old" | undefined;
+/** What an older instance does not know, by the end of its path. The host does not ask for it. */
+let lacking: string | undefined;
 
 beforeEach(() => {
   calls = [];
@@ -58,6 +62,8 @@ beforeEach(() => {
   reopening = undefined;
   launching = undefined;
   replaced = false;
+  misfit = undefined;
+  lacking = undefined;
   localStorage.clear();
   sessionStorage.clear();
   hold(undefined);
@@ -111,6 +117,10 @@ beforeEach(() => {
       content_type: "application/json",
       body: JSON.stringify(body),
     });
+    // oxlint-disable-next-line prefer-promise-reject-errors
+    if (misfit) return Promise.reject(misfit);
+    // oxlint-disable-next-line prefer-promise-reject-errors
+    if (lacking && args.path!.endsWith(lacking)) return Promise.reject("needs_newer_server");
     if (args.path === "/api/health") return reply({ status: "ok" });
     if (args.path === "/api/readiness") return reply(readiness);
     // oxlint-disable-next-line prefer-promise-reject-errors
@@ -629,6 +639,108 @@ it("keeps an open form while another installation answers", async () => {
   await screen.findByRole("heading", { name: /^Another Snowblocks answers/ }, { timeout: 15_000 });
   await screen.findByText(loses);
 }, 25_000);
+
+const appTooOld = "This app is too old for this instance";
+const serverTooOld = "This instance is too old for this app";
+
+it.each([
+  ["client_too_old", appTooOld, /Update the Snowblocks app on this machine/],
+  ["server_too_old", serverTooOld, /administrator of the instance to update/],
+] as const)("says who has to update what before anyone signs in: %s", async (side, title, next) => {
+  misfit = side;
+  const user = userEvent.setup();
+  render(<SnowblocksApp />);
+  await screen.findByRole("heading", { name: title });
+  expect(screen.getByText(next)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /Sign in/ })).toBeNull();
+  // It is neither an outage nor a server that works as it should.
+  expect(screen.queryByText(/unavailable|reachable/i)).toBeNull();
+  // Once that is done, they go on from here.
+  misfit = undefined;
+  await user.click(await button("Retry"));
+  expect(await button("Sign in with your browser")).toBeTruthy();
+});
+
+it("says so when a sign-in is about to begin, and when someone enters an address", async () => {
+  const user = userEvent.setup();
+  render(<SnowblocksApp />);
+  await button("Sign in with your browser");
+  misfit = "server_too_old";
+  failure.begin_sign_in = misfit;
+  await user.click(await button("Sign in with your browser"));
+  await screen.findByRole("heading", { name: serverTooOld });
+  await user.click(await button("Connections"));
+  await user.click(await button("Connect another"));
+  await user.click(await button(/^Sign in/));
+  for (const [side, message] of [
+    ["client_too_old", /^This app is too old.* Update the Snowblocks app on this machine/],
+    ["server_too_old", /^This instance is too old.* Ask an administrator/],
+  ] as const) {
+    failure.connect = side;
+    const field = await screen.findByLabelText("Instance address");
+    await user.clear(field);
+    await user.type(field, "https://south.example.test{Enter}");
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(message));
+  }
+});
+
+it("keeps an open form when the instance does not accept this app any more", async () => {
+  listed = true;
+  readiness = { status: "signed_in", instance_id, ...alex };
+  const user = userEvent.setup();
+  render(<SnowblocksApp />);
+  await user.click(await button(/^CRM, opens/));
+  await user.click(await button("Edit"));
+  const field = await screen.findByLabelText<HTMLInputElement>("Name");
+  await user.clear(field);
+  await user.type(field, "Typed for ten minutes");
+  misfit = "client_too_old";
+  await user.keyboard("{Enter}");
+  await screen.findByText(/Could not confirm/);
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  expect(screen.getByLabelText<HTMLInputElement>("Name").value).toBe("Typed for ten minutes");
+  await user.keyboard("{Escape}");
+  await screen.findByRole("heading", { name: appTooOld }, { timeout: 15_000 });
+  // Closing the app to update it takes the change along.
+  await screen.findByText(/^1 change may not be saved/);
+  // The page found out once, and does not go on asking.
+  const asked = made("request").length;
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  expect(made("request")).toHaveLength(asked);
+}, 25_000);
+
+it("says that one thing needs a newer server, and the rest goes on", async () => {
+  listed = true;
+  lacking = "/api/sessions";
+  readiness = { status: "signed_in", instance_id, ...alex };
+  const user = userEvent.setup();
+  render(<SnowblocksApp />);
+  await button(/^CRM, opens/);
+  const notice = () => screen.queryByRole("region", { name: "Needs a newer server" });
+  expect(notice()).toBeNull();
+  await user.click(await button("Settings"));
+  await waitFor(() => expect(notice()).toBeTruthy());
+  expect(notice()!.textContent).toMatch(/administrator of office\.example\.test/);
+  await user.click(within(notice()!).getByRole("button", { name: "Dismiss" }));
+  expect(notice()).toBeNull();
+  // The window they asked in stays, and so does everything behind it.
+  await screen.findByRole("dialog");
+  await user.keyboard("{Escape}");
+  await user.click(await button(/^CRM, opens/));
+  await screen.findByRole("heading", { name: "CRM" });
+});
+
+it.each([
+  ["client_too_old", /^south\.example\.test.*Needs a newer app/],
+  ["server_too_old", /^south\.example\.test.*Its server needs an update/],
+] as const)("says of an instance beside this one which side is too old: %s", async (side, name) => {
+  known = [office, { id: "south", address: "https://south.example.test", instance: theirs }];
+  misfit = side;
+  const user = userEvent.setup();
+  render(<SnowblocksApp />);
+  await user.click(await button("Connections"));
+  expect(await button(name)).toBeTruthy();
+});
 
 const layoutOf = (membership: string, workspace = north.workspace_id) =>
   `snowblocks:layout:${instance_id}:${alex.account_id}:${workspace}:${membership}`;

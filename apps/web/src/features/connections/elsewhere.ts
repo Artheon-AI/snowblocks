@@ -7,7 +7,15 @@ import { latestAccess } from "@/features/workspace/queries";
 import { privateRequest } from "@/lib/api";
 import { forgetNaming } from "@/lib/browser-id";
 import { removeKeys } from "@/lib/browser-store";
-import { hostOf, useDesktop, type Connection, type Desktop, type Session } from "@/lib/desktop";
+import {
+  hostOf,
+  tooOld,
+  useDesktop,
+  type Connection,
+  type Desktop,
+  type Session,
+  type TooOldSide,
+} from "@/lib/desktop";
 import { forget } from "@/sync/kept";
 import { afterForms, useUnfinished } from "@/sync/unsaved";
 import { forgetWork } from "@/sync/work";
@@ -17,7 +25,7 @@ type Workspace = components["schemas"]["Workspace"];
 /** What the app shows of an instance that is not on screen. Nothing else of it is read. */
 type Overview =
   | { state: "signed_in"; actor: Actor; username: string; workspaces: Workspace[] }
-  | { state: "signed_out" | "replaced" | "attention" | "setup" };
+  | { state: "signed_out" | "replaced" | "attention" | "setup" | TooOldSide };
 
 /** Only in memory, so it starts empty and no instance ever hears of it. */
 export const overviews = new QueryClient();
@@ -65,7 +73,12 @@ const overviewOf = (connection: Connection, { client, cache }: Session) => ({
   refetchOnReconnect: "always" as const,
   queryFn: async ({ signal }: { signal: AbortSignal }): Promise<Overview> => {
     const options = { signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]) };
-    const ready = await getReadiness({ client, ...options });
+    const ready = await getReadiness({ client, ...options }).catch((error) => {
+      const state = tooOld(error);
+      if (state) return { state };
+      throw error;
+    });
+    if ("state" in ready) return ready;
     if (ready.status === "starting" || ready.status === "needs_attention")
       return { state: "attention" };
     const { instance_id } = ready;
@@ -189,6 +202,10 @@ export function describeState({ state, known }: Elsewhere) {
       return "Logged out";
     case "replaced":
       return "Another Snowblocks answers there";
+    case "client_too_old":
+      return "Needs a newer app";
+    case "server_too_old":
+      return "Its server needs an update";
     case "attention":
       return "Not ready yet";
     case "setup":

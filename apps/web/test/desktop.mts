@@ -30,6 +30,7 @@ import { checkElsewhere } from "./elsewhere.mts";
 import { inviter } from "./invitations.mts";
 import { readAll } from "./converge.mts";
 import { rename, settle } from "./rename.mts";
+import { checkTooOld } from "./too-old.mts";
 import { rename as renameWorkspace } from "./workspace-name.mts";
 import {
   build,
@@ -802,7 +803,11 @@ async function several() {
     await checkConnections([a, b, c], tools);
     a.reset();
     b.reset();
-    await checkElsewhere([a, b], tools);
+    c.reset();
+    await Promise.all([
+      checkElsewhere([a, b], tools),
+      checkTooOld(c, { ...tools, start: () => new Host("too-old") }),
+    ]);
   } finally {
     await browser.close();
   }
@@ -1036,8 +1041,10 @@ try {
   cleanup();
 }
 if (process.argv.includes("--several"))
-  console.log("Desktop checks passed: several instances at once, and cleanup.");
+  console.log(
+    "Desktop checks passed: several instances at once, a side that is too old, and cleanup.",
+  );
 else
   console.log(
-    "Desktop checks passed: the first start, decline, cancel, late and lost replies, approval, relaunch, opening a block, a failed launch, live renames, joining with a pasted link, moving to the instance of a link, an instance that is not ready, refused addresses, instance isolation, revocation, several instances at once, rename in the app seen in a browser and cleanup.",
+    "Desktop checks passed: the first start, decline, cancel, late and lost replies, approval, relaunch, opening a block, a failed launch, live renames, joining with a pasted link, moving to the instance of a link, an instance that is not ready, refused addresses, instance isolation, revocation, several instances at once, a side that is too old, rename in the app seen in a browser and cleanup.",
   );

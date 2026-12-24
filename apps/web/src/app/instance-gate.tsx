@@ -13,6 +13,7 @@ import { ResetPage } from "@/features/account/reset-password";
 import { SignIn } from "@/features/account/sign-in";
 import { OtherConnections } from "@/features/connections/connections";
 import { Replaced } from "@/features/connections/replaced";
+import { TooOld } from "@/features/connections/too-old";
 import { ApproveClient, type ClientRequest } from "@/features/instance/approve-client";
 import { ApproveTerminal } from "@/features/instance/approve-terminal";
 import { ClaimForm } from "@/features/instance/claim-form";
@@ -110,12 +111,15 @@ export function InstanceGate({
   const invalidDestination =
     destination &&
     ready &&
-    ready.status !== "needs_attention" &&
-    ready.status !== "starting" &&
+    "instance_id" in ready &&
     ready.status !== "replacement" &&
     (destination.instanceId !== ready.instance_id || !uuid.test(destination.workspaceId));
   const state = invalidDestination ? null : ready;
-  const failed = !ready || ready.status === "needs_attention";
+  const old =
+    state?.status === "client_too_old" || state?.status === "server_too_old"
+      ? state.status
+      : undefined;
+  const failed = !ready || ready.status === "needs_attention" || !!old;
   /** Whether it failed the last time. The page then stays while it asks again. */
   const [troubled, setTroubled] = useState(false);
   if (!checking && troubled !== failed) setTroubled(failed);
@@ -304,7 +308,7 @@ export function InstanceGate({
       }
     >
       <div className="flex flex-col gap-2" role="status" aria-busy={checking}>
-        {failed && (
+        {failed && !old && (
           <p className="flex items-center gap-2 font-medium">
             <span
               aria-hidden="true"
@@ -330,6 +334,8 @@ export function InstanceGate({
           <p role="alert" className="text-destructive">
             {describeFailure(query.error, local)}
           </p>
+        ) : old && desktop ? (
+          <TooOld desktop={desktop} side={old} />
         ) : state?.status === "starting" ? (
           <p>Starting instance</p>
         ) : invalidDestination ? (

@@ -26,5 +26,9 @@ strsim.workspace = true
 tokio.workspace = true
 unicode-width.workspace = true
 
+# Only for tests, which stand in for an instance.
+[dev-dependencies]
+axum.workspace = true
+
 [lints]
 workspace = true

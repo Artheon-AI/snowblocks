@@ -1,6 +1,8 @@
 //! What the released program and our own do differently. Everything else is shared.
 use std::pin::Pin;
 
+use snowblocks_local::levels;
+
 use crate::app::App;
 use crate::outcome::Problem;
 use crate::session::{Session, Store, signed_in};
@@ -29,6 +31,11 @@ pub type Pending<'a, T> = Pin<Box<dyn Future<Output = Result<T, Problem>> + 'a>>
 /// One of the two programs: where its instance is, and whose session its commands use.
 pub trait Program {
     fn words(&self) -> &'static Words;
+
+    /// Which servers it fits.
+    fn levels(&self) -> &'static levels::Client {
+        &levels::Client::TODAY
+    }
 
     /// The instance, when the command does not name one.
     ///

@@ -82,7 +82,7 @@ export const rules: Rule[] = [
     run: [...new Set(["converge-browser", "apart-browser", "stores-browser", ...features.flatMap(({ run }) => run)])],
   },
   { name: "Desktop app", paths: ["apps/desktop/**", "scripts/desktop*.sh"], run: ["desktop-check", "test-desktop"] },
-  { name: "snowblocks, the command line", paths: ["apps/cli/**", "apps/cli-dev/**", "apps/web/test/{snowblocks,shell,seed,*-commands}.mts"], run: ["test-snowblocks", "test-launcher"] },
+  { name: "snowblocks, the command line", paths: ["apps/cli/**", "apps/cli-dev/**", "apps/web/test/{snowblocks,shell,seed,levels,*-commands}.mts"], run: ["test-snowblocks", "test-launcher"] },
   { name: "Local instance", paths: ["scripts/{dev,local,test-postgres}.ts"], run: ["test-launcher", "test-snowblocks"] },
 
   // Checks that nothing else uses.

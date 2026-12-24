@@ -11,7 +11,7 @@
 //! - `api` is the group that runs any operation by its name.
 //! - `program` is what the two programs do differently: which instance, whose session and where
 //!   it is kept.
-//! - `App` calls the instance as someone, and `lookup` finds what belongs to a name.
+//! - `App` calls the instance as someone, once it knows that the two fit (`levels`), and `lookup` finds what belongs to a name.
 mod api;
 mod app;
 mod ask;
@@ -19,6 +19,7 @@ mod block;
 mod commands;
 mod instance;
 mod invite;
+mod levels;
 mod login;
 mod lookup;
 mod meaning;

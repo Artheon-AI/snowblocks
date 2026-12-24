@@ -125,6 +125,8 @@ export async function stand(answer: (...request: Parameters<RequestListener>) =>
   assert(address && typeof address !== "string");
   return {
     url: `http://127.0.0.1:${address.port}`,
+    /** Every answer that is on its way breaks off, as when an instance stops. */
+    cut: () => server.closeAllConnections(),
     async close() {
       server.close();
       server.closeAllConnections();

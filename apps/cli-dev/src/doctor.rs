@@ -15,6 +15,8 @@ pub(crate) const NAME: &str = "doctor";
 const PAUSE: Duration = Duration::from_millis(500);
 /// Starts an instance over, whatever is wrong with it.
 pub(crate) const AFRESH: &str = "Run just stop, then just fresh.";
+/// Starts it from the code of now.
+const RESTART: &str = "Run just stop, then just dev to keep the data or just fresh to start over.";
 
 pub(crate) fn command() -> Command {
     Command::new(NAME)
@@ -101,6 +103,10 @@ pub(crate) async fn look(app: &App<'_>, checkout: &Checkout) -> Found {
     };
     let readiness = match ask(app, "getReadiness").await {
         Ok(readiness) => serde_json::from_value(readiness).unwrap_or(Readiness::NeedsAttention),
+        // It answered a moment ago, so it was started from code that does not fit any more.
+        Err(Outcome::NotRun(problem)) if problem.error.ends_with("_too_old") => {
+            return Found::Unusable(wrong("old_code", problem.message, RESTART));
+        }
         Err(_) => Readiness::NeedsAttention,
     };
     let (instance, empty) = match readiness {
@@ -146,7 +152,7 @@ pub(crate) async fn look(app: &App<'_>, checkout: &Checkout) -> Found {
         return Found::Unusable(wrong(
             "old_code",
             "The server was started before the code last changed.",
-            "Run just stop, then just dev to keep the data or just fresh to start over.",
+            RESTART,
         ));
     }
     if checkout.seeded().as_ref() == Some(&instance) {

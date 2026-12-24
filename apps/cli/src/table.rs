@@ -125,7 +125,8 @@ pub(crate) struct Entry {
     pub(crate) about: &'static str,
     /// The end of its help, mostly examples. NAME stands for the program.
     pub(crate) help: &'static str,
-    /// What it does in the API. What it only looks up on the way is not in it.
+    /// What it does in the API. What it only looks up on the way is not in it. The command needs
+    /// the server level of the newest one, which `ADDED` in `crates/local/src/levels.rs` names.
     pub(crate) operations: &'static [&'static str],
     /// Said to whoever is refused.
     pub(crate) who: &'static str,
@@ -202,6 +203,9 @@ pub(crate) async fn run(
     call: &mut Call,
 ) -> Result<Outcome, Problem> {
     call.given = given(entry, typed);
+    if let Err(outcome) = app.needs(entry.operations).await {
+        return Ok(outcome);
+    }
     let Some(caller) = app.caller().await? else {
         let next = app.words().nobody_acts;
         return Err(Problem::new("not_signed_in", "Nobody is signed in.", next));

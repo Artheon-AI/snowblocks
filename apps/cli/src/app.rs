@@ -1,10 +1,15 @@
 //! An instance as someone uses it. Commands that do more than one operation are written with
 //! this: `call` takes whatever serializes to the fields of the operation.
+use std::cell::Cell;
+use std::time::{Duration, Instant};
+
 use clap::ArgMatches;
 use serde_json::Value;
+use snowblocks_local::levels::Server;
 
 use crate::commands::chosen;
 use crate::instance::{Instance, Request};
+use crate::levels::{lacking, misfit};
 use crate::meaning;
 use crate::operations::{Field, Operation, Values, option, plain};
 use crate::outcome::{Outcome, Problem};
@@ -37,7 +42,16 @@ pub struct App<'a> {
     program: &'a dyn Program,
     instance: Instance,
     operations: Vec<Operation>,
+    /// The server, and since when it is known to fit. Forgotten when the connection is lost,
+    /// because it may be a newer one that comes back.
+    server: Cell<Option<(Server, Instant)>>,
 }
+
+/// Says whether a server and this program fit, so it is the one operation that needs no check.
+const HEALTH: &str = "getHealth";
+/// Long enough for one command. Whatever waits longer, such as `login` and `block watch`, asks
+/// again each time, because the server may be updated without a connection being lost.
+const FITS: Duration = Duration::from_secs(2);
 
 impl<'a> App<'a> {
     /// For the instance that the command names, or else the one that the program chooses.
@@ -68,6 +82,7 @@ impl<'a> App<'a> {
             program,
             instance,
             operations,
+            server: Cell::new(None),
         })
     }
 
@@ -161,6 +176,9 @@ impl<'a> App<'a> {
     }
 
     /// Send exactly these values. Answers with the session too, if one began.
+    ///
+    /// Everything that this program sends goes through here. So nothing about a person, such as a
+    /// session or a password, reaches a server before it is known to fit.
     pub async fn send(
         &self,
         operation: &Operation,
@@ -168,7 +186,51 @@ impl<'a> App<'a> {
         session: Option<&Session>,
     ) -> (Outcome, Option<Session>) {
         let request = operation.request(values);
-        self.instance.send(operation, &request, session).await
+        if operation.id != HEALTH {
+            let server = match self.meet().await {
+                Ok(server) => server,
+                Err(outcome) => return (outcome, None),
+            };
+            if let Some(lack) = server.lacks(&operation.path, request.body.as_ref()) {
+                return (lacking(self.origin(), lack).into(), None);
+            }
+        }
+        let answer = self.instance.send(operation, &request, session).await;
+        if matches!(answer.0, Outcome::NotRun(_) | Outcome::Unknown(_)) {
+            self.server.set(None);
+        }
+        answer
+    }
+
+    /// Find out whether the server fits, unless that was just done.
+    async fn meet(&self) -> Result<Server, Outcome> {
+        if let Some((server, since)) = self.server.get()
+            && since.elapsed() < FITS
+        {
+            return Ok(server);
+        }
+        let health = self.operation(HEALTH)?;
+        let answer = self.instance.send(health, &Request::default(), None).await;
+        let health = match answer.0 {
+            Outcome::Done(health) => health,
+            failed @ (Outcome::NotRun(_) | Outcome::Refused { .. }) => return Err(failed),
+            Outcome::Unknown(_) | Outcome::Wrong(_) => Value::Null,
+        };
+        let met = self.program.levels().meet(&health);
+        let server = met.map_err(|why| misfit(self.origin(), why))?;
+        self.server.set(Some((server, Instant::now())));
+        Ok(server)
+    }
+
+    /// Stop here if the server lacks one of these operations, before a command does a part of it.
+    pub(crate) async fn needs(&self, operations: &[&str]) -> Result<(), Outcome> {
+        let server = self.meet().await?;
+        for id in operations {
+            if let Some(lack) = server.lacks(&self.operation(id)?.path, None) {
+                return Err(lacking(self.origin(), lack).into());
+            }
+        }
+        Ok(())
     }
 
     /// Keep a session under the name that signed in.

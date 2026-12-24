@@ -179,6 +179,7 @@ async fn wait(
             {
                 pause = (pause * 2).min(Duration::from_secs(60));
             }
+            Outcome::NotRun(problem) if problem.is_misfit() => return Err(problem),
             // The answer may come the next time. If this one held the session, that ends it, and
             // the instance says so.
             Outcome::NotRun(_) | Outcome::Unknown(_) if Instant::now() < asked.until + GRACE => {}

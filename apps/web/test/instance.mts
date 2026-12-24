@@ -25,6 +25,7 @@ import { browserConverge } from "./converge.mts";
 import { checkPace } from "./pace.mts";
 import { checkApart } from "./apart.mts";
 import { checkLayout } from "./layout.mts";
+import { checkLevels } from "./levels.mts";
 import { checkLogin } from "./login.mts";
 import { browserLive, checkLive } from "./live.mts";
 import { browserPending } from "./pending.mts";
@@ -1837,6 +1838,7 @@ const onDemand: Record<string, Journey> = {
   "block-commands": (a) => checkBlockCommands(a),
   login: (a) => checkLogin(a),
   "team-commands": (a) => checkTeamCommands(a),
+  levels: (a) => checkLevels(a),
   seed: (a, b) => checkSeed(a, b),
   // Measured on a computer that does nothing else.
   "pace-browser": async (a, _, open) => checkPace(a, await open()),
@@ -1989,7 +1991,7 @@ assert(!unknown.length, `There is no journey ${unknown.join(", ")}. See them wit
 const chosen = Object.keys(journeys).filter((name) => !named.length || named.includes(name));
 await takeTurn(
   only
-    ? ["snowblocks", "block-commands", "login", "team-commands", "seed"].includes(only)
+    ? ["snowblocks", "block-commands", "login", "team-commands", "levels", "seed"].includes(only)
       ? "test-snowblocks"
       : "one instance journey"
     : { api: "test-instance", browser: "test-instance-browser", webkit: "test-instance-webkit" }[

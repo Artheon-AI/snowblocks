@@ -9,7 +9,7 @@ Work from the root of your own checkout. Each checkout has its own address, data
 
 ## 1. Start
 
-Run `just fresh` in the background with its output in a file, then `just snowctl doctor --wait 120`. A new worktree needs `just setup` once before.
+Run `just stop`, then `just fresh` in the background with its output in a file, then `just snowctl doctor --wait 120`. Without the stop, an instance that already runs stays and is reported as ready. A new worktree needs `just setup` once before.
 
 `just fresh` deletes this checkout's development database. When someone's data in it matters, use `just dev`, which keeps it.
 
@@ -65,5 +65,6 @@ Run `just stop`, close the browser sessions you opened, and end other processes 
 - `--as` keeps one session for each person. After a new password or a revoked session it answers `unauthorized`, also for seeded people. Sign in again with `signIn`.
 - Six wrong passwords in a minute lock an account for a minute.
 - After a workspace, block or person was renamed, only the new name works.
+- After `just fresh` a browser that knew the old instance says **This address now serves a different instance**. That is right. **Use this instance** goes on, then sign in again.
 
 When a page is wrong or misses something that cost you time, correct the page, unless you were asked to leave the fixing to someone else.

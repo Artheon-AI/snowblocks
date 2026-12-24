@@ -62,7 +62,7 @@ This deletes the development database of this checkout, starts the server and th
 
 Tidewell is a marketing agency with an Owner (`adam`), an Admin (`nora`), an Editor (`felix`) and a Viewer (`mia`). Oatfield Bakery belongs to `oscar`, and Nora is a Viewer there. Everyone has the same password, which is in [people.rs](apps/snowctl/src/seed/people.rs). It is public, so use it nowhere else. The people, workspaces, blocks and folders are the same each time, and only the IDs differ. `just snowctl people` lists who works where after the seed. It does not follow later changes.
 
-In the background, `just snowctl doctor --wait 120` returns as soon as the instance is ready. Without `--wait` it says at once whether one runs, belongs to this checkout, runs the current code and is seeded, and what to run next. It changes nothing.
+To start over in the background, run `just stop` first. `just snowctl doctor --wait 120` then returns as soon as the new instance is ready. Without `--wait` it says at once whether one runs, belongs to this checkout, runs the current code and is seeded, and what to run next. It changes nothing.
 
 The data comes from [apps/snowctl/src/seed.rs](apps/snowctl/src/seed.rs), through the API like everyone else's. A new feature adds a file of its own beside [blocks.rs](apps/snowctl/src/seed/blocks.rs). `just snowctl seed` fills an instance that is still empty. On one that is seeded it changes nothing, and with other data it points to `just fresh`. Both commands refuse what may be a real instance, as `just reset-db` does.
 

@@ -6,7 +6,7 @@ See [README.md](README.md) for the product idea. Keep internal planning in Notio
 
 - `just setup` — check prerequisites, install pinned dependencies and prepare safe local defaults.
 - `just dev` — start the standalone Rust server and browser client.
-- `just fresh` — start over with a new database, the app and two seeded companies, without a question. Run it in the background and wait with `just snowctl doctor --wait 120`.
+- `just fresh` — start over with a new database, the app and two seeded companies, without a question. Run `just stop` first, then this in the background, and wait with `just snowctl doctor --wait 120`.
 - `just stop` — stop what runs in this checkout.
 - `just desktop` — launch the Tauri desktop app against the server.
 - `just snowctl` — run any operation as a person and read the answer as JSON. Start with `--help`.

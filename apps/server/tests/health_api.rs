@@ -112,6 +112,29 @@ fn openapi_document_declares_get_health_with_required_status() {
     );
 }
 
+/// The help of `snowctl` shows this line, and it is all that tells one operation from another.
+#[test]
+fn every_operation_says_in_one_line_what_it_does() {
+    let doc: Value = serde_json::from_str(&openapi_json().expect("render")).expect("parse");
+    let paths = doc["paths"].as_object().expect("paths");
+    let operations = paths
+        .values()
+        .flat_map(|methods| methods.as_object().expect("methods").values());
+    let missing: Vec<_> = operations
+        .filter(|operation| {
+            !operation["summary"]
+                .as_str()
+                .is_some_and(|line| line.ends_with('.') && !line.contains('\n'))
+        })
+        .map(|operation| operation["operationId"].as_str().expect("an ID"))
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "Say above the handler of each of these, in one line with a full stop, \
+         what it does for a person: {missing:?}"
+    );
+}
+
 #[test]
 fn config_validates_loopback_target_and_rejects_invalid_inputs() {
     for (key, value) in [

@@ -15,6 +15,7 @@
         "tags": [
           "accounts"
         ],
+        "summary": "Shows the person's email address and what lately happened to their ways to sign in.",
         "operationId": "getAccount",
         "requestBody": {
           "content": {
@@ -71,6 +72,7 @@
         "tags": [
           "accounts"
         ],
+        "summary": "Changes the email address the person signs in with.",
         "operationId": "changeEmail",
         "requestBody": {
           "content": {
@@ -150,6 +152,7 @@
         "tags": [
           "accounts"
         ],
+        "summary": "Changes the person's password and signs them out everywhere else.",
         "operationId": "changePassword",
         "requestBody": {
           "content": {
@@ -228,6 +231,7 @@
         "tags": [
           "accounts"
         ],
+        "summary": "Lists every account of the instance, for an instance administrator.",
         "operationId": "listAccounts",
         "requestBody": {
           "content": {
@@ -294,6 +298,7 @@
         "tags": [
           "accounts"
         ],
+        "summary": "Makes a link that sets a new password for someone, for an instance administrator.",
         "operationId": "makeResetLink",
         "requestBody": {
           "content": {
@@ -388,6 +393,7 @@
         "tags": [
           "accounts"
         ],
+        "summary": "Stops the link that an instance administrator made for someone's new password.",
         "operationId": "cancelResetLink",
         "requestBody": {
           "content": {
@@ -448,6 +454,7 @@
         "tags": [
           "accounts"
         ],
+        "summary": "Creates the first account, the instance administrator, with a setup code.",
         "operationId": "claimInstance",
         "requestBody": {
           "content": {
@@ -531,6 +538,7 @@
         "tags": [
           "clients"
         ],
+        "summary": "Shows where someone approves the sign-in of a desktop app.",
         "operationId": "getClientAuthorization",
         "responses": {
           "200": {
@@ -559,6 +567,7 @@
         "tags": [
           "clients"
         ],
+        "summary": "Lets a desktop app sign in as the person.",
         "operationId": "approveClient",
         "requestBody": {
           "content": {
@@ -625,6 +634,7 @@
         "tags": [
           "clients"
         ],
+        "summary": "Gives a desktop app its own session for the code of an approval.",
         "operationId": "exchangeClientCode",
         "requestBody": {
           "content": {
@@ -683,6 +693,7 @@
         "tags": [
           "system"
         ],
+        "summary": "Tells whether the server answers.",
         "operationId": "getHealth",
         "responses": {
           "200": {
@@ -703,6 +714,7 @@
         "tags": [
           "invitations"
         ],
+        "summary": "Joins a workspace with the account the person already has.",
         "operationId": "acceptInvitation",
         "requestBody": {
           "content": {
@@ -789,6 +801,7 @@
         "tags": [
           "invitations"
         ],
+        "summary": "Creates an account, joins a workspace with it and signs the person in.",
         "operationId": "joinWithInvitation",
         "requestBody": {
           "content": {
@@ -896,6 +909,7 @@
         "tags": [
           "invitations"
         ],
+        "summary": "Shows where an invitation leads, without using it.",
         "operationId": "previewInvitation",
         "requestBody": {
           "content": {
@@ -983,6 +997,7 @@
         "tags": [
           "accounts"
         ],
+        "summary": "Shows whose password a link sets and until when it works.",
         "operationId": "previewReset",
         "requestBody": {
           "content": {
@@ -1067,6 +1082,7 @@
         "tags": [
           "accounts"
         ],
+        "summary": "Sets a new password with a link and signs that person out everywhere.",
         "operationId": "resetPassword",
         "requestBody": {
           "content": {
@@ -1154,6 +1170,7 @@
         "tags": [
           "system"
         ],
+        "summary": "Shows which instance this is, whether it is set up and who is signed in.",
         "operationId": "getReadiness",
         "responses": {
           "200": {
@@ -1184,6 +1201,7 @@
         "tags": [
           "accounts"
         ],
+        "summary": "Lists where the person is signed in.",
         "operationId": "listSessions",
         "requestBody": {
           "content": {
@@ -1243,6 +1261,7 @@
         "tags": [
           "accounts"
         ],
+        "summary": "Signs the person out in one of those places.",
         "operationId": "revokeSession",
         "requestBody": {
           "content": {
@@ -1293,6 +1312,7 @@
         "tags": [
           "accounts"
         ],
+        "summary": "Signs a person in with their username or email address and their password.",
         "operationId": "signIn",
         "requestBody": {
           "content": {
@@ -1371,6 +1391,7 @@
         "tags": [
           "workspaces"
         ],
+        "summary": "Lists the workspaces the person belongs to, with their role in each.",
         "operationId": "listWorkspaces",
         "requestBody": {
           "content": {
@@ -1427,6 +1448,7 @@
         "tags": [
           "workspaces"
         ],
+        "summary": "Creates a workspace with the person as its Owner.",
         "operationId": "createWorkspace",
         "requestBody": {
           "content": {
@@ -1510,6 +1532,7 @@
         "tags": [
           "blocks"
         ],
+        "summary": "Lists the blocks of a workspace and how the person arranged them.",
         "operationId": "listBlocks",
         "parameters": [
           {
@@ -1586,6 +1609,7 @@
         "tags": [
           "blocks"
         ],
+        "summary": "Adds a block for everyone in a workspace.",
         "operationId": "addBlock",
         "parameters": [
           {
@@ -1683,6 +1707,7 @@
         "tags": [
           "blocks"
         ],
+        "summary": "Tells what changed in a workspace since a position, and can wait for it.",
         "operationId": "followBlocks",
         "parameters": [
           {
@@ -1769,6 +1794,7 @@
         "tags": [
           "blocks"
         ],
+        "summary": "Changes the name, address or look of a block for everyone in a workspace.",
         "operationId": "editBlock",
         "parameters": [
           {
@@ -1876,6 +1902,7 @@
         "tags": [
           "blocks"
         ],
+        "summary": "Removes a block for everyone in a workspace.",
         "operationId": "removeBlock",
         "parameters": [
           {
@@ -1973,6 +2000,7 @@
         "tags": [
           "workspaces"
         ],
+        "summary": "Deletes a workspace and everything in it, for everyone.",
         "operationId": "deleteWorkspace",
         "parameters": [
           {
@@ -2052,6 +2080,7 @@
         "tags": [
           "invitations"
         ],
+        "summary": "Lists the open and lately ended invitations to a workspace, for its Owner and Admins.",
         "operationId": "listInvitations",
         "parameters": [
           {
@@ -2128,6 +2157,7 @@
         "tags": [
           "invitations"
         ],
+        "summary": "Invites someone to a workspace with a role.",
         "operationId": "createInvitation",
         "parameters": [
           {
@@ -2214,6 +2244,7 @@
         "tags": [
           "invitations"
         ],
+        "summary": "Gives an invitation a new link and a new expiry, and stops the link before.",
         "operationId": "replaceInvitation",
         "parameters": [
           {
@@ -2300,6 +2331,7 @@
         "tags": [
           "invitations"
         ],
+        "summary": "Stops the link of an invitation.",
         "operationId": "revokeInvitation",
         "parameters": [
           {
@@ -2379,6 +2411,7 @@
         "tags": [
           "blocks"
         ],
+        "summary": "Saves the person's own order and folders of blocks.",
         "operationId": "arrangeBlocks",
         "parameters": [
           {
@@ -2476,6 +2509,7 @@
         "tags": [
           "workspaces"
         ],
+        "summary": "Ends the person's own membership of a workspace.",
         "operationId": "leaveWorkspace",
         "parameters": [
           {
@@ -2555,6 +2589,7 @@
         "tags": [
           "workspaces"
         ],
+        "summary": "Lists who belongs to a workspace, for its Owner and Admins.",
         "operationId": "listMembers",
         "parameters": [
           {
@@ -2634,6 +2669,7 @@
         "tags": [
           "workspaces"
         ],
+        "summary": "Removes a member from a workspace.",
         "operationId": "removeMember",
         "parameters": [
           {
@@ -2713,6 +2749,7 @@
         "tags": [
           "workspaces"
         ],
+        "summary": "Gives a member of a workspace another role.",
         "operationId": "changeMemberRole",
         "parameters": [
           {
@@ -2792,6 +2829,7 @@
         "tags": [
           "workspaces"
         ],
+        "summary": "Shows the name of one workspace and the person's role in it.",
         "operationId": "openWorkspace",
         "parameters": [
           {
@@ -2867,6 +2905,7 @@
         "tags": [
           "workspaces"
         ],
+        "summary": "Renames a workspace for everyone in it.",
         "operationId": "renameWorkspace",
         "parameters": [
           {
@@ -2964,6 +3003,7 @@
         "tags": [
           "workspaces"
         ],
+        "summary": "Makes another member the Owner of a workspace and the person an Admin.",
         "operationId": "transferOwnership",
         "parameters": [
           {

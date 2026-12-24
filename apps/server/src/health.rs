@@ -27,6 +27,7 @@ pub struct HealthResponse {
     pub status: HealthStatus,
 }
 
+/// Tells whether the server answers.
 #[utoipa::path(
     get,
     path = "/api/health",

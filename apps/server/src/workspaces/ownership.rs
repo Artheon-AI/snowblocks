@@ -8,7 +8,7 @@
 //! before it left. What was done stays in `settled_requests`, for a person who asks again
 //! because the answer got lost. After leaving or deleting they have no membership that could
 //! tell them, so it belongs to the account and outlives the workspace.
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
@@ -16,25 +16,25 @@ use crate::platform::{
     Database, Failure, Role, Turn, WorkspaceContext, digest, id, valid_operation,
 };
 
-#[derive(Deserialize, ToSchema)]
+#[derive(Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct TransferOwnership {
-    workspace: WorkspaceContext,
+pub struct TransferOwnership {
+    pub workspace: WorkspaceContext,
     /// Repeat it to ask again after a lost answer.
-    operation_id: String,
+    pub operation_id: String,
     /// The member who becomes the Owner. The person asking becomes an Admin.
-    membership_id: String,
+    pub membership_id: String,
     /// The role shown when the person chose them.
-    from: Role,
+    pub from: Role,
 }
 
 /// Leave a workspace, or delete it for everyone.
-#[derive(Deserialize, ToSchema)]
+#[derive(Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct EndWorkspace {
-    workspace: WorkspaceContext,
+pub struct EndWorkspace {
+    pub workspace: WorkspaceContext,
     /// Repeat it to ask again after a lost answer, also without access by then.
-    operation_id: String,
+    pub operation_id: String,
 }
 
 pub(crate) async fn transfer(

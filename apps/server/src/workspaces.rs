@@ -7,6 +7,10 @@ mod members;
 mod name;
 mod ownership;
 
+pub use directory::{CreateWorkspace, Workspace};
+pub use invitations::{AcceptInvitation, CreateInvitation, JoinWithInvitation, Joined};
+pub use ownership::{EndWorkspace, TransferOwnership};
+
 pub(crate) use self::http::{credential_routes, routes};
 #[cfg(test)]
 pub(crate) use self::{

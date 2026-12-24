@@ -6,17 +6,17 @@ use super::db::Database;
 use super::failure::Failure;
 use super::input::digest;
 
-#[derive(Deserialize, ToSchema)]
+#[derive(Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct AccountContext {
-    pub(crate) instance_id: String,
-    pub(crate) account_id: String,
+pub struct AccountContext {
+    pub instance_id: String,
+    pub account_id: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "lowercase")]
 #[sqlx(type_name = "text", rename_all = "lowercase")]
-pub(crate) enum Role {
+pub enum Role {
     Owner,
     Admin,
     Editor,
@@ -54,12 +54,12 @@ impl Role {
 
 /// Where an operation applies. Every workspace operation carries it, so a
 /// request prepared during an earlier membership is refused after rejoining.
-#[derive(Deserialize, ToSchema)]
+#[derive(Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct WorkspaceContext {
-    pub(crate) actor: AccountContext,
-    pub(crate) workspace_id: String,
-    pub(crate) membership_id: String,
+pub struct WorkspaceContext {
+    pub actor: AccountContext,
+    pub workspace_id: String,
+    pub membership_id: String,
 }
 
 impl WorkspaceContext {

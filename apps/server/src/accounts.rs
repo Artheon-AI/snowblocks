@@ -9,7 +9,8 @@ mod sessions;
 mod setup;
 mod turn;
 
-pub use setup::{Readiness, issue_setup_code, recover_admin};
+pub use sessions::SignIn;
+pub use setup::{Claim, Readiness, installed, issue_setup_code, recover_admin};
 
 pub(crate) use self::http::{claim_routes, credential_routes, open_routes, routes};
 pub(crate) use limits::tidy;

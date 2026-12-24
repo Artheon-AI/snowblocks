@@ -2,7 +2,7 @@
 //! explains what is kept, and why nobody else hears of it.
 use std::collections::{BTreeMap, HashSet};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::types::Json;
 use utoipa::ToSchema;
@@ -21,31 +21,31 @@ const MOST_BLOCKS: usize = 1000;
 /// One member's arrangement, as they ask for it. It may name blocks that
 /// were removed since, and lack others that were added. Leave out the first and
 /// show the others at the end, in the order they were added.
-#[derive(Deserialize, ToSchema)]
+#[derive(Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct Arrangement {
+pub struct Arrangement {
     /// None means that every block is in the order it was added.
-    entries: Vec<LayoutEntry>,
+    pub entries: Vec<LayoutEntry>,
     /// The operation that last changed the place of a block or of a folder, by its ID,
     /// the look of a folder, by `look:` and its ID, or all of it, by `reset`. It tells a
     /// client whether another one got there first.
-    changed: BTreeMap<String, String>,
+    pub changed: BTreeMap<String, String>,
 }
 
-#[derive(Deserialize, ToSchema)]
+#[derive(Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct ArrangeBlocks {
-    workspace: WorkspaceContext,
+pub struct ArrangeBlocks {
+    pub workspace: WorkspaceContext,
     /// Chosen by the client for this one change and repeated on every retry.
-    operation_id: String,
+    pub operation_id: String,
     /// Every point that the layout and the blocks in it rely on.
     #[serde(deserialize_with = "few")]
     #[schema(max_items = 50)]
-    seen: Vec<Point>,
+    pub seen: Vec<Point>,
     /// The version of the layout this one was made from. If another client of the
     /// same member saved one since, nothing is changed.
-    version: i64,
-    layout: Arrangement,
+    pub version: i64,
+    pub layout: Arrangement,
 }
 
 /// An ID as this instance and `crypto.randomUUID` write it.

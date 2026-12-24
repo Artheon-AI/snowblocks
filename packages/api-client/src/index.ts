@@ -6,7 +6,8 @@ export type { components, operations, paths } from "./generated/openapi";
 export type SnowblocksApiClient = Client<paths>;
 export type SnowblocksClientOptions = ClientOptions;
 export type HealthStatus = components["schemas"]["HealthStatus"];
-export type HealthResponse = components["schemas"]["HealthResponse"];
+/** What a client checks. The server also names its code, which only developers compare. */
+export type HealthResponse = Pick<components["schemas"]["HealthResponse"], "status">;
 
 export const DEFAULT_API_HOST = "127.0.0.1";
 export const DEFAULT_API_PORT = 3001;

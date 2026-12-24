@@ -6,14 +6,14 @@ use crate::platform::{
     AccountContext, Database, Failure, Role, WorkspaceContext, digest, valid_name, valid_operation,
 };
 
-#[derive(Serialize, ToSchema)]
-pub(crate) struct Workspace {
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct Workspace {
     #[serde(rename = "workspace_id")]
-    pub(crate) id: String,
+    pub id: String,
     /// The account's current stay in this workspace. Rejoining issues another.
-    pub(crate) membership_id: String,
-    pub(crate) name: String,
-    pub(crate) role: Role,
+    pub membership_id: String,
+    pub name: String,
+    pub role: Role,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -59,13 +59,13 @@ pub(crate) async fn list(
     })
 }
 
-#[derive(Deserialize, ToSchema)]
+#[derive(Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct CreateWorkspace {
-    actor: AccountContext,
-    creation_id: String,
-    name: String,
-    first_setup: bool,
+pub struct CreateWorkspace {
+    pub actor: AccountContext,
+    pub creation_id: String,
+    pub name: String,
+    pub first_setup: bool,
 }
 
 pub(crate) async fn create(

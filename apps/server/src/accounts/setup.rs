@@ -11,13 +11,22 @@ use super::hashing::KNOWN;
 use super::passwords::Happened;
 use super::turn::AccountTurn;
 use crate::config::ServerConfig;
-use crate::platform::{Database, Failure, Write, digest, operator, secret};
+use crate::platform::{Database, Failure, Write, digest, installation_at, operator, secret};
 
 /// The database for a command on the host.
 async fn database(config: &ServerConfig) -> Result<Database> {
     let socket = config.database_socket.as_deref();
     let socket = socket.context("Set SNOWBLOCKS_DATABASE_SOCKET to the folder of the socket")?;
     Ok(operator(&socket.into()).await?)
+}
+
+/// Which installation the database of an operator holds. Unlike the other commands on the host
+/// this changes nothing, also when another version of Snowblocks uses the database.
+///
+/// # Errors
+/// Fails if the database cannot be reached or holds no installation.
+pub async fn installed(socket: &Path) -> Result<String> {
+    Ok(installation_at(&socket.into()).await?)
 }
 
 /// Issue a ten-minute code from the operator's local database connection.
@@ -68,15 +77,15 @@ async fn store_setup_code(db: &Database, code: &str) -> Result<(Write, u64), Fai
     Ok((write, issued.rows_affected()))
 }
 
-#[derive(Deserialize, ToSchema)]
+#[derive(Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct Claim {
-    instance_id: String,
-    code: String,
-    username: String,
+pub struct Claim {
+    pub instance_id: String,
+    pub code: String,
+    pub username: String,
     /// Together with the username one of two names for the account. Nobody confirms it.
-    email: String,
-    password: String,
+    pub email: String,
+    pub password: String,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -108,7 +117,7 @@ impl From<Failure> for ClaimError {
     }
 }
 
-#[derive(Serialize, ToSchema)]
+#[derive(Serialize, Deserialize, ToSchema)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum Readiness {
     SetupRequired {

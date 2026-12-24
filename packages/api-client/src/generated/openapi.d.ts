@@ -1141,6 +1141,8 @@ export interface components {
         Happened: "password_changed" | "password_reset" | "password_recovered" | "email_changed" | "link_made" | "link_cancelled";
         /** @description JSON payload returned by `GET /api/health`. */
         HealthResponse: {
+            /** @description Names the source code of the server. The same code always has the same name. */
+            code: string;
             status: components["schemas"]["HealthStatus"];
         };
         /**

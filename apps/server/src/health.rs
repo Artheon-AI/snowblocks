@@ -22,9 +22,11 @@ pub enum HealthStatus {
 }
 
 /// JSON payload returned by `GET /api/health`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct HealthResponse {
     pub status: HealthStatus,
+    /// Names the source code of the server. The same code always has the same name.
+    pub code: String,
 }
 
 /// Tells whether the server answers.
@@ -42,6 +44,7 @@ async fn get_health() -> impl IntoResponse {
         [(header::CACHE_CONTROL, "no-store")],
         Json(HealthResponse {
             status: HealthStatus::Ok,
+            code: crate::CODE.to_owned(),
         }),
     )
 }

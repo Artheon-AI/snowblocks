@@ -193,16 +193,16 @@ pub(crate) async fn list(
     })
 }
 
-#[derive(Deserialize, ToSchema)]
+#[derive(Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct CreateInvitation {
-    workspace: WorkspaceContext,
+pub struct CreateInvitation {
+    pub workspace: WorkspaceContext,
     /// Chosen by the client for this one invitation and repeated on every retry.
-    operation_id: String,
+    pub operation_id: String,
     /// 128 random bits in lowercase hexadecimal, drawn by the client for this link and
     /// repeated on every retry. Only a digest is kept, and no answer contains it.
-    secret: String,
-    role: Role,
+    pub secret: String,
+    pub role: Role,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -518,19 +518,19 @@ pub(crate) async fn preview(
     })
 }
 
-#[derive(Deserialize, ToSchema)]
+#[derive(Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct AcceptInvitation {
-    actor: AccountContext,
-    secret: String,
+pub struct AcceptInvitation {
+    pub actor: AccountContext,
+    pub secret: String,
 }
 
-#[derive(Serialize, ToSchema)]
-pub(crate) struct Joined {
-    workspace: Workspace,
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct Joined {
+    pub workspace: Workspace,
     /// False for someone who was a member already. They keep their role, and the
     /// invitation still works for someone else.
-    joined: bool,
+    pub joined: bool,
 }
 
 /// Hold the workspace that a link leads to. Nothing if there is no such link. Look at the
@@ -654,18 +654,18 @@ pub(crate) async fn accept(
     Ok(joined)
 }
 
-#[derive(Deserialize, ToSchema)]
+#[derive(Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct JoinWithInvitation {
-    instance_id: String,
-    secret: String,
+pub struct JoinWithInvitation {
+    pub instance_id: String,
+    pub secret: String,
     /// 128 random bits in lowercase hexadecimal, drawn by the client for this one form and
     /// repeated when it is sent again. Only with them does a used link answer that form.
-    form: String,
-    username: String,
+    pub form: String,
+    pub username: String,
     /// As in `Claim`.
-    email: String,
-    password: String,
+    pub email: String,
+    pub password: String,
 }
 
 /// What a sign-up leaves: the session for the browser and the workspace to open.

@@ -8,7 +8,9 @@ use std::fmt::Write as _;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
 use serde_json::Value;
-use snowblocks_server::{BindError, DEFAULT_HOST, DEFAULT_PORT, ServerConfig, bind, openapi_json};
+use snowblocks_server::{
+    BindError, CODE, DEFAULT_HOST, DEFAULT_PORT, ServerConfig, bind, openapi_json,
+};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::oneshot;
@@ -82,7 +84,7 @@ async fn health_endpoint_returns_ok_status_on_loopback() {
         "health response must disable HTTP caching, got headers:\n{headers}"
     );
     let parsed: Value = serde_json::from_str(body).expect("valid JSON health payload");
-    assert_eq!(parsed, serde_json::json!({ "status": "ok" }));
+    assert_eq!(parsed, serde_json::json!({ "status": "ok", "code": CODE }));
 
     let _ = shutdown_tx.send(());
     server_task
@@ -280,7 +282,8 @@ async fn missing_database_keeps_health_available_but_blocks_setup() {
     );
     assert_eq!(body, r#"{"status":"needs_attention"}"#);
     let health = send_http_get(addr, "/api/health", None).await;
-    assert_eq!(split_http_response(&health).1, r#"{"status":"ok"}"#);
+    let health: Value = serde_json::from_str(split_http_response(&health).1).expect("JSON body");
+    assert_eq!(health, serde_json::json!({ "status": "ok", "code": CODE }));
     server.abort();
 }
 

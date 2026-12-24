@@ -12,20 +12,20 @@ use crate::platform::{
     stored_name, valid_operation,
 };
 
-#[derive(Deserialize, ToSchema)]
+#[derive(Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct AddBlock {
-    workspace: WorkspaceContext,
+pub struct AddBlock {
+    pub workspace: WorkspaceContext,
     /// Chosen by the client for this one addition and repeated on every retry.
-    operation_id: String,
+    pub operation_id: String,
     /// Every point that what the person saw relies on.
     #[serde(deserialize_with = "few")]
     #[schema(max_items = 50)]
-    seen: Vec<Point>,
-    name: String,
-    destination: String,
-    paint: Paint,
-    glyph: Option<Glyph>,
+    pub seen: Vec<Point>,
+    pub name: String,
+    pub destination: String,
+    pub paint: Paint,
+    pub glyph: Option<Glyph>,
 }
 
 /// An ordinary web address, written the way a browser would open it.

@@ -11,13 +11,13 @@ use super::limits::{self, PASSWORDS_FOR_A_NAME, PASSWORDS_FOR_AN_ACCOUNT};
 use crate::platform::{AccountContext, Database, Failure, digest, id, secret};
 use Failure::{InvalidCredentials, Unavailable};
 
-#[derive(Deserialize, ToSchema)]
+#[derive(Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct SignIn {
-    pub(crate) instance_id: String,
+pub struct SignIn {
+    pub instance_id: String,
     /// The username or the email address of the account.
-    pub(crate) username: String,
-    pub(crate) password: String,
+    pub username: String,
+    pub password: String,
 }
 
 /// How long each sign-in waits while many names are tried. Together with the places in

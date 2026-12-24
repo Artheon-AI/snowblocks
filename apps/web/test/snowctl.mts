@@ -114,7 +114,7 @@ export async function checkSnowctl(database: Postgres) {
     done(["signIn", "--username", username, "--password", "-"], url, workspacePassword + "\n");
 
   // Without input, and with simple fields.
-  assert.deepEqual(await done(["getHealth"]), { status: "ok" });
+  assert.equal((await done<{ status: string }>(["getHealth"])).status, "ok");
   for (const username of ["alex", "bea", "cam", "dev", "guest"])
     assert.equal(await signIn(username), null);
   const kept = readdirSync(folder, { recursive: true, encoding: "utf8" })

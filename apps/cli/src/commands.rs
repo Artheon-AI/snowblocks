@@ -126,13 +126,13 @@ async fn act(app: &App<'_>, typed: &ArgMatches, call: &mut Call) -> Result<Outco
 /// Says what is wrong with the line.
 pub fn read(
     name: &str,
-    command: Command,
+    mut command: Command,
     operations: &[Operation],
     call: &mut Call,
 ) -> Result<Option<ArgMatches>, Problem> {
     // Also when the rest of the line is wrong.
     call.json = output::is_for_programs() || std::env::args().any(|word| word == "--json");
-    match command.try_get_matches() {
+    match command.try_get_matches_from_mut(std::env::args_os()) {
         Ok(typed) => {
             call.command = Some(chosen(&typed).0).filter(|name| !name.is_empty());
             Ok(Some(typed))
@@ -164,7 +164,8 @@ pub fn read(
             call.command = of_api
                 .or_else(of_table)
                 .or_else(|| of_its_own().map(ToOwned::to_owned));
-            Err(mistyped(name, call.command.as_deref(), &error))
+            let beside = beside(&command, &words, &error);
+            Err(mistyped(name, call.command.as_deref(), &beside, &error))
         }
     }
 }
@@ -179,13 +180,34 @@ pub fn chosen(typed: &ArgMatches) -> (String, &ArgMatches) {
     (names.join(" "), inner)
 }
 
-/// Someone typed something that is no command. `command` is the part of it that is one.
-pub(crate) fn mistyped(name: &str, command: Option<&str>, error: &clap::Error) -> Problem {
-    let given = |kind| match error.get(kind) {
-        Some(ContextValue::String(one)) => Some(one.as_str()),
+fn given(error: &clap::Error, kind: ContextKind) -> Option<&str> {
+    match error.get(kind) {
+        Some(ContextValue::String(one)) => Some(one),
         Some(ContextValue::Strings(all)) => all.first().map(String::as_str),
         _ => None,
-    };
+    }
+}
+
+/// The commands of the group in which someone typed one that it lacks. None for the group of
+/// operations, which has too many.
+fn beside(command: &Command, words: &[String], error: &clap::Error) -> Vec<String> {
+    let typed = given(error, ContextKind::InvalidSubcommand);
+    let before = words.iter().take_while(|word| Some(word.as_str()) != typed);
+    let groups = before.filter_map(|word| command.find_subcommand(word));
+    let group = groups.last().filter(|group| group.get_name() != api::NAME);
+    let commands = group.into_iter().flat_map(Command::get_subcommands);
+    commands.map(|one| one.get_name().to_owned()).collect()
+}
+
+/// Someone typed something that is no command. `command` is the part of it that is one, and
+/// `beside` is what they can choose from.
+pub(crate) fn mistyped(
+    name: &str,
+    command: Option<&str>,
+    beside: &[String],
+    error: &clap::Error,
+) -> Problem {
+    let given = |kind| given(error, kind);
     let stray = given(ContextKind::InvalidArg).is_some_and(|arg| !arg.starts_with('-'));
     let message = match error.kind() {
         ErrorKind::InvalidSubcommand => {
@@ -218,6 +240,8 @@ pub(crate) fn mistyped(name: &str, command: Option<&str>, error: &clap::Error) -
         Some(ContextValue::Strings(all)) if all.len() < 20 => {
             Some(format!("Choose one of these: {}. ", all.join(", ")))
         }
+        // The one that looks most like it can do something else, such as remove for rename.
+        _ if !beside.is_empty() => Some(format!("Choose one of these: {}. ", beside.join(", "))),
         _ => suggested.map(|one| format!("Did you mean {one}? ")),
     };
     let help = match command {
@@ -226,4 +250,36 @@ pub(crate) fn mistyped(name: &str, command: Option<&str>, error: &clap::Error) -
     };
     let next = meant.unwrap_or_default() + &help;
     Problem::new("usage", message, next)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_group_lists_its_commands_and_guesses_none() {
+        let words = crate::Program::words(&crate::Released);
+        let next = |line: &[&str]| {
+            let mut command = crate::command(words, &[]);
+            let words: Vec<_> = line.iter().map(ToString::to_string).collect();
+            let line = std::iter::once("snowblocks").chain(line.iter().copied());
+            let error = command.try_get_matches_from_mut(line).unwrap_err();
+            mistyped(
+                "snowblocks",
+                None,
+                &beside(&command, &words, &error),
+                &error,
+            )
+            .next
+        };
+        let rename = next(&["block", "rename", "CRM"]);
+        assert!(
+            rename.starts_with("Choose one of these: list, "),
+            "{rename}"
+        );
+        assert!(rename.contains("edit, "), "{rename}");
+        assert!(!rename.contains("Did you mean"), "{rename}");
+        let blok = next(&["blok", "list"]);
+        assert!(blok.starts_with("Did you mean block?"), "{blok}");
+    }
 }

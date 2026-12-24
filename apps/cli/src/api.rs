@@ -250,7 +250,7 @@ mod tests {
         let operations = operations(document);
         let typed = command("snowblocks", &operations)
             .try_get_matches_from(line)
-            .map_err(|error| crate::commands::mistyped("snowblocks", None, &error))?;
+            .map_err(|error| crate::commands::mistyped("snowblocks", None, &[], &error))?;
         let (name, typed) = typed.subcommand().unwrap();
         let operation = operations.iter().find(|o| o.id == name).unwrap();
         Ok(operation.request(&values("snowblocks", operation, typed, input)?))

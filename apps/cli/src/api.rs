@@ -9,6 +9,7 @@ use serde_json::Value;
 use crate::app::{App, Call, quoted};
 use crate::operations::{Field, Kind, Operation, Values};
 use crate::outcome::{Outcome, Problem};
+use crate::output::Here;
 use crate::{ask, meaning, table};
 
 pub(crate) const NAME: &str = "api";
@@ -54,7 +55,11 @@ pub(crate) async fn run(
     {
         let typed = typed.get_one::<String>("confirm");
         if !typed.is_some_and(|typed| ask::same(typed, &lost)) {
-            return Err(not_confirmed(app.words().name, &operation.id, &lost));
+            let here = match &caller {
+                Some(caller) => app.here().by(caller),
+                None => app.here(),
+            };
+            return Err(not_confirmed(&here, &operation.id, &lost));
         }
         app.confirmed(&lost);
     }
@@ -81,14 +86,14 @@ pub(crate) async fn run(
 }
 
 /// `lost` is the name of the workspace or person that it takes away.
-fn not_confirmed(program: &str, operation: &str, lost: &str) -> Problem {
-    let command = table::command_for(operation).unwrap_or_default();
+fn not_confirmed(here: &Here, operation: &str, lost: &str) -> Problem {
+    let command = here.exactly(&table::command_for(operation).unwrap_or_default());
     Problem::new(
         "not_confirmed",
         "Nothing was changed, because this cannot be taken back and nobody confirmed it by name.",
         format!(
-            "To go ahead, confirm it with --confirm {}. {program} {command} does the same and says \
-             what happens.",
+            "To go ahead, confirm it with --confirm {}. {command} does the same and says what \
+             happens.",
             quoted(lost)
         ),
     )

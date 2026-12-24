@@ -201,7 +201,7 @@ pub(crate) fn workspace(
     who: Option<(&str, &str)>,
     mine: &[Value],
 ) -> Result<Choice, Problem> {
-    let name = app.words().name;
+    let choose = app.here().command("workspace use NAME");
     let all: Vec<_> = mine.iter().collect();
     let listed = || choices(&all, "workspace_id", "name");
     let id = |one: &Value| one["workspace_id"].as_str().unwrap_or_default().to_owned();
@@ -227,7 +227,7 @@ pub(crate) fn workspace(
                  more. No other one was used in its place.",
                 chosen.name
             ),
-            format!("Choose another with {name} workspace use NAME, or name one with -w."),
+            format!("Choose another with {choose}, or name one with -w."),
         )
         .with("choices", listed()))
     };
@@ -254,10 +254,7 @@ pub(crate) fn workspace(
         Problem::new(
             "unclear_workspace",
             "It is not clear which workspace you mean, because you have several.",
-            format!(
-                "Name one of them with -w, or choose one for every command with {name} workspace \
-                 use NAME."
-            ),
+            format!("Name one of them with -w, or choose one for every command with {choose}."),
         )
         .with("choices", listed())
     })

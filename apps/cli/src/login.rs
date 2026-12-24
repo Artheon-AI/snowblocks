@@ -26,7 +26,7 @@ use crate::program::Program;
 use crate::session::{self, Ended, Session, same_instance};
 use crate::store::{New, Store, Waiting};
 use crate::text::{Row, Text, counted};
-use crate::{keychain, logout};
+use crate::{keychain, logout, status};
 
 pub(crate) const NAME: &str = "login";
 
@@ -298,13 +298,14 @@ fn handed_over(app: &App<'_>, request: &Waiting) -> Value {
 
 fn nothing(app: &App<'_>) -> Problem {
     let (name, origin) = (app.words().name, app.origin());
+    let status = app.here().command(status::NAME);
     Problem::new(
         "nothing_to_wait_for",
         format!(
             "No login at {origin} waits here. If there was one, another command finished it, or \
              someone signed out."
         ),
-        format!("{name} status shows who is signed in. Start again with {name} {NAME} {origin}."),
+        format!("{status} shows who is signed in. Start again with {name} {NAME} {origin}."),
     )
 }
 

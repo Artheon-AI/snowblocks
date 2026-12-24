@@ -121,14 +121,17 @@ pub(crate) async fn lost(
     let mut lookup = Lookup::new(app, caller);
     let id = |field: &str| values.get(field).map_or_default(plain);
     let workspace = id("workspace_id");
+    let found = lookup.own(&workspace).await?;
+    if let Some(found) = &found {
+        app.settle(found, &Because::Option);
+    }
     if operation.id == "removeMember" {
         let member = lookup.member(&workspace, &id("membership_id")).await?;
         return Ok(Some(plain(&member["username"])));
     }
-    let Some(found) = lookup.own(&workspace).await? else {
+    let Some(found) = found else {
         return Ok(None);
     };
-    app.settle(&found, &Because::Option);
     // A member can leave, and only the Owner can do the rest.
     let owns = found["role"]
         .as_str()

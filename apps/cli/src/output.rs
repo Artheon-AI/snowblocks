@@ -34,12 +34,18 @@ impl Here {
     }
 
     pub(crate) fn new(name: &'static str, caller: &Caller, typed: &ArgMatches) -> Self {
+        Self {
+            typed: typed.get_one::<String>("workspace").cloned(),
+            ..Self::named(name).by(caller)
+        }
+    }
+
+    /// The same for this person.
+    pub(crate) fn by(self, caller: &Caller) -> Self {
         let person = caller.option.map(|option| said(option, &caller.name));
         Self {
-            name,
             person: person.unwrap_or_default(),
-            typed: typed.get_one::<String>("workspace").cloned(),
-            place: Value::Null,
+            ..self
         }
     }
 

@@ -138,6 +138,11 @@ impl<'a> App<'a> {
         place
     }
 
+    /// How to run another command there, as long as it does not matter who does it.
+    pub(crate) fn here(&self) -> Here {
+        Here::named(self.words().name).at(self.place())
+    }
+
     pub(crate) fn words(&self) -> &'static Words {
         self.program.words()
     }

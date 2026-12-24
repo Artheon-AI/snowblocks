@@ -344,6 +344,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/terminal-sign-in/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Lets a terminal sign in as the person, or refuses it. */
+        post: operations["answerTerminalSignIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/terminal-sign-in/collect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Gives a terminal its own session for its secret, once someone allowed it. */
+        post: operations["collectTerminalSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/terminal-sign-in/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Shows which terminal asks to sign in as the person. Changes nothing. */
+        post: operations["previewTerminalSignIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/terminal-sign-in/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Asks for a sign-in of a terminal, which shows the link and the code to a person. */
+        post: operations["startTerminalSignIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces": {
         parameters: {
             query?: never;
@@ -743,6 +811,12 @@ export interface components {
             seen: components["schemas"]["Point"][];
             workspace: components["schemas"]["WorkspaceContext"];
         };
+        AnswerTerminal: {
+            actor: components["schemas"]["AccountContext"];
+            allow: boolean;
+            /** @description The last part of the link. */
+            request: string;
+        };
         ApproveClient: {
             actor: components["schemas"]["AccountContext"];
             /** @description SHA-256 of the client's verifier in lowercase hexadecimal. */
@@ -937,6 +1011,26 @@ export interface components {
             instance_id: string;
             token: string;
         };
+        CollectTerminal: {
+            instance_id: string;
+            /** @description What the terminal drew: 128 random bits in lowercase hexadecimal. */
+            secret: string;
+        };
+        CollectedTerminal: {
+            /**
+             * Format: int32
+             * @description Ask again after so many seconds.
+             */
+            ask_again_in: number;
+            /** @enum {string} */
+            status: "waiting";
+        } | {
+            instance_id: string;
+            /** @enum {string} */
+            status: "allowed";
+            token: string;
+            username: string;
+        };
         CreateInvitation: {
             /** @description Chosen by the client for this one invitation and repeated on every retry. */
             operation_id: string;
@@ -1093,6 +1187,18 @@ export interface components {
         } | {
             /** @enum {string} */
             error: "reset_expired";
+        } | {
+            /** @enum {string} */
+            error: "sign_in_unknown";
+        } | {
+            /** @enum {string} */
+            error: "sign_in_used";
+        } | {
+            /** @enum {string} */
+            error: "sign_in_refused";
+        } | {
+            /** @enum {string} */
+            error: "sign_in_expired";
         } | {
             /** @enum {string} */
             error: "rate_limited";
@@ -1278,6 +1384,11 @@ export interface components {
             instance_id: string;
             secret: string;
         };
+        OpenTerminal: {
+            actor: components["schemas"]["AccountContext"];
+            /** @description The last part of the link. */
+            request: string;
+        };
         /**
          * @description The colour of a block's tile.
          * @enum {string}
@@ -1407,6 +1518,35 @@ export interface components {
             password: string;
             /** @description The username or the email address of the account. */
             username: string;
+        };
+        StartTerminal: {
+            /** @description SHA-256 of the terminal's secret in lowercase hexadecimal. */
+            challenge: string;
+            instance_id: string;
+            /** @description What the terminal calls itself, such as the name of its machine. */
+            name: string;
+        };
+        StartedTerminal: {
+            /**
+             * Format: int32
+             * @description Collect after so many seconds.
+             */
+            ask_again_in: number;
+            /** @description The page behind the link shows the same one. */
+            code: string;
+            /**
+             * Format: int32
+             * @description For so many seconds from now.
+             */
+            expires_in: number;
+            /** @description Where a person allows it, on any device. */
+            link: string;
+        };
+        TerminalPreview: {
+            code: string;
+            expires_at: string;
+            /** @description The terminal says so, and nobody checked it. */
+            name: string;
         };
         TransferOwnership: {
             /** @description The role shown when the person chose them. */
@@ -2622,6 +2762,303 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    answerTerminalSignIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerTerminal"];
+            };
+        };
+        responses: {
+            /** @description Allowed or refused, now or by the same answer before. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Only a browser session may allow a terminal. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    collectTerminalSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CollectTerminal"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectedTerminal"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Another instance, or a request with a session. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description It gives no session. Collecting a second time also ends the first one. */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    previewTerminalSignIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpenTerminal"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TerminalPreview"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Not available to a native client. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    startTerminalSignIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartTerminal"];
+            };
+        };
+        responses: {
+            /** @description Nobody is signed in by this. Someone has to allow it in a browser. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StartedTerminal"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Another instance, or a request with a session. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

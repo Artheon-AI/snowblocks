@@ -40,6 +40,22 @@ const WITHOUT: &[(&str, &str)] = &[
         "exchangeClientCode",
         "Only the desktop app signs in this way.",
     ),
+    (
+        "startTerminalSignIn",
+        "A terminal that signs in does it, with a secret of its own.",
+    ),
+    (
+        "previewTerminalSignIn",
+        "Only the page behind the link of a login does it, in a browser.",
+    ),
+    (
+        "answerTerminalSignIn",
+        "Only a browser may allow a terminal to sign in.",
+    ),
+    (
+        "collectTerminalSession",
+        "A terminal that signs in does it, with a secret of its own.",
+    ),
 ];
 
 /// What still needs a command or a reason, with the group that brings it.

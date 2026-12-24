@@ -107,7 +107,7 @@ export const rules: Rule[] = [
 /** Journeys that prove what everything shares, such as the server. They only run with everything. */
 // prettier-ignore
 export const withEverything = [
-  "sign-in", "stops-while-starting", "memberships", "team", "invitations",
+  "sign-in", "terminals", "stops-while-starting", "memberships", "team", "invitations",
   "invitations-interrupted", "live-people", "ownership", "ownership-interrupted", "live-endings",
   "passwords", "passwords-interrupted", "passwords-restored", "blocks", "block-edits", "live",
   "layout", "workspace-name", "histories",

@@ -47,6 +47,7 @@ import { checkBlockCommands } from "./block-commands.mts";
 import { checkSnowblocks } from "./snowblocks.mts";
 import { desktopStation, phoneStation } from "./station.mts";
 import { browserTeam, checkTeam, fits } from "./team.mts";
+import { checkTerminals } from "./terminals.mts";
 import {
   binary,
   claim,
@@ -1861,6 +1862,7 @@ const apiJourneys: Record<string, Journey> = {
     await checkMemberships(a, businesses);
     await businesses.server.stop();
   },
+  terminals: (a) => checkTerminals(a),
   team: (a) => checkTeam(a),
   invitations: (a) => checkInvitations(a),
   "invitations-interrupted": (a) => checkInterruptedInvitations(a),

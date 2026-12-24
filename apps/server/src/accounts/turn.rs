@@ -192,6 +192,11 @@ impl AccountTurn {
         Ok(())
     }
 
+    /// The session that asked. It does not end before this.
+    pub(super) const fn session(&self) -> Option<Uuid> {
+        self.session
+    }
+
     /// The only connection that a change may use.
     pub(crate) fn db(&mut self) -> &mut PgConnection {
         self.write.db()

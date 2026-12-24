@@ -25,3 +25,7 @@ Write commands in full, with `just snowblocks` in front. Use the commands for pe
 | Operation | Why |
 | --- | --- |
 | `getHealth` | `doctor` calls it, and people never see it. |
+| `startTerminalSignIn` | A terminal that signs in calls it and keeps the secret that belongs to it. |
+| `previewTerminalSignIn` | Only the page behind the link of a login calls it, in a browser. |
+| `answerTerminalSignIn` | Only that page calls it, for whoever is signed in there. |
+| `collectTerminalSession` | The terminal calls it until someone answers. |

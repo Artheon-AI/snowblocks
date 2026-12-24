@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE terminal_requests r SET session_id = CASE WHEN $2 THEN $3::uuid END,\n            refused_at = CASE WHEN $2 THEN NULL ELSE clock_timestamp() END\n        WHERE link_hash = $1 AND terminal_request_state(r) = 'open'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Bool",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ae31030303a7c3114f5e4aaa0f5d5e5a6783bd15d732b2f87b95eda1ef92395a"
+}

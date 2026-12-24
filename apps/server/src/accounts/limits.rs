@@ -56,6 +56,13 @@ pub(crate) const ADDRESSES_OF_A_PERSON: Limit = Limit {
     per_minute: 6,
     per_day: Some(20),
 };
+/// Sign-ins that terminals ask for, from all of them together, because nothing tells one
+/// from another. Whoever uses these up keeps terminals out for that minute and nobody else.
+pub(crate) const SIGN_INS_OF_TERMINALS: Limit = Limit {
+    kind: "terminal",
+    per_minute: 30,
+    per_day: None,
+};
 /// Secrets that belong to nothing, from everyone together. Guessing one is hopeless anyway.
 /// This ends a flood of them early, and a real link is always looked up first, so that a
 /// flood keeps nobody out.
@@ -173,7 +180,7 @@ pub(crate) async fn guessed(db: &Database, unknown: Failure) -> Failure {
     }
 }
 
-/// Forget what no limit counts and no link opens any more, until the server stops.
+/// Forget what no limit counts, no link opens and no terminal waits for any more, until the server stops.
 pub(crate) async fn tidy(db: Database) {
     loop {
         // The next round comes to what this one could not do.
@@ -191,6 +198,14 @@ async fn forget_old_attempts(db: &Database) -> Result<(), Failure> {
         "DELETE FROM password_resets WHERE id IN (
             SELECT id FROM password_resets
             WHERE expires_at < clock_timestamp() - interval '30 days' FOR UPDATE SKIP LOCKED)"
+    )
+    .execute(db.pool()?)
+    .await?;
+    // Until then a terminal can still hear how its request ended.
+    sqlx::query!(
+        "DELETE FROM terminal_requests WHERE id IN (
+            SELECT id FROM terminal_requests
+            WHERE expires_at < clock_timestamp() - interval '1 hour' FOR UPDATE SKIP LOCKED)"
     )
     .execute(db.pool()?)
     .await?;

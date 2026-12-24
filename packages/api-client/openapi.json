@@ -1386,6 +1386,351 @@
         }
       }
     },
+    "/api/terminal-sign-in/answer": {
+      "post": {
+        "tags": [
+          "clients"
+        ],
+        "summary": "Lets a terminal sign in as the person, or refuses it.",
+        "operationId": "answerTerminalSignIn",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerTerminal"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Allowed or refused, now or by the same answer before."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only a browser session may allow a terminal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/terminal-sign-in/collect": {
+      "post": {
+        "tags": [
+          "clients"
+        ],
+        "summary": "Gives a terminal its own session for its secret, once someone allowed it.",
+        "operationId": "collectTerminalSession",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectTerminal"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectedTerminal"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Another instance, or a request with a session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "It gives no session. Collecting a second time also ends the first one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/terminal-sign-in/preview": {
+      "post": {
+        "tags": [
+          "clients"
+        ],
+        "summary": "Shows which terminal asks to sign in as the person. Changes nothing.",
+        "operationId": "previewTerminalSignIn",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenTerminal"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TerminalPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not available to a native client.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/terminal-sign-in/start": {
+      "post": {
+        "tags": [
+          "clients"
+        ],
+        "summary": "Asks for a sign-in of a terminal, which shows the link and the code to a person.",
+        "operationId": "startTerminalSignIn",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartTerminal"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Nobody is signed in by this. Someone has to allow it in a browser.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartedTerminal"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Another instance, or a request with a session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workspaces": {
       "post": {
         "tags": [
@@ -3263,6 +3608,27 @@
         },
         "additionalProperties": false
       },
+      "AnswerTerminal": {
+        "type": "object",
+        "required": [
+          "actor",
+          "request",
+          "allow"
+        ],
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/AccountContext"
+          },
+          "allow": {
+            "type": "boolean"
+          },
+          "request": {
+            "type": "string",
+            "description": "The last part of the link."
+          }
+        },
+        "additionalProperties": false
+      },
       "ApproveClient": {
         "type": "object",
         "required": [
@@ -3811,6 +4177,76 @@
             "type": "string"
           }
         }
+      },
+      "CollectTerminal": {
+        "type": "object",
+        "required": [
+          "instance_id",
+          "secret"
+        ],
+        "properties": {
+          "instance_id": {
+            "type": "string"
+          },
+          "secret": {
+            "type": "string",
+            "description": "What the terminal drew: 128 random bits in lowercase hexadecimal."
+          }
+        },
+        "additionalProperties": false
+      },
+      "CollectedTerminal": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Nobody answered yet.",
+            "required": [
+              "ask_again_in",
+              "status"
+            ],
+            "properties": {
+              "ask_again_in": {
+                "type": "integer",
+                "format": "int32",
+                "description": "Ask again after so many seconds.",
+                "minimum": 0
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "waiting"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "This is the only time that the session is told.",
+            "required": [
+              "instance_id",
+              "username",
+              "token",
+              "status"
+            ],
+            "properties": {
+              "instance_id": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "allowed"
+                ]
+              },
+              "token": {
+                "type": "string"
+              },
+              "username": {
+                "type": "string"
+              }
+            }
+          }
+        ]
       },
       "CreateInvitation": {
         "type": "object",
@@ -4465,6 +4901,62 @@
               "error": {
                 "type": "string",
                 "enum": [
+                  "sign_in_unknown"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "sign_in_used"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "sign_in_refused"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "sign_in_expired"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
                   "rate_limited"
                 ]
               }
@@ -5023,6 +5515,23 @@
         },
         "additionalProperties": false
       },
+      "OpenTerminal": {
+        "type": "object",
+        "required": [
+          "actor",
+          "request"
+        ],
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/AccountContext"
+          },
+          "request": {
+            "type": "string",
+            "description": "The last part of the link."
+          }
+        },
+        "additionalProperties": false
+      },
       "Paint": {
         "type": "string",
         "description": "The colour of a block's tile.",
@@ -5481,6 +5990,79 @@
           }
         },
         "additionalProperties": false
+      },
+      "StartTerminal": {
+        "type": "object",
+        "required": [
+          "instance_id",
+          "challenge",
+          "name"
+        ],
+        "properties": {
+          "challenge": {
+            "type": "string",
+            "description": "SHA-256 of the terminal's secret in lowercase hexadecimal."
+          },
+          "instance_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "What the terminal calls itself, such as the name of its machine."
+          }
+        },
+        "additionalProperties": false
+      },
+      "StartedTerminal": {
+        "type": "object",
+        "required": [
+          "link",
+          "code",
+          "expires_in",
+          "ask_again_in"
+        ],
+        "properties": {
+          "ask_again_in": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Collect after so many seconds.",
+            "minimum": 0
+          },
+          "code": {
+            "type": "string",
+            "description": "The page behind the link shows the same one."
+          },
+          "expires_in": {
+            "type": "integer",
+            "format": "int32",
+            "description": "For so many seconds from now.",
+            "minimum": 0
+          },
+          "link": {
+            "type": "string",
+            "description": "Where a person allows it, on any device."
+          }
+        }
+      },
+      "TerminalPreview": {
+        "type": "object",
+        "required": [
+          "code",
+          "name",
+          "expires_at"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "The terminal says so, and nobody checked it."
+          }
+        }
       },
       "TransferOwnership": {
         "type": "object",

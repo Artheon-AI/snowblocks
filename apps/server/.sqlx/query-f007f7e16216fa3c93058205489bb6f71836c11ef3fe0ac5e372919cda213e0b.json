@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE terminal_requests r SET collected_at = clock_timestamp() FROM sessions s\n        WHERE r.challenge = $1 AND terminal_request_state(r) = 'allowed'\n            AND s.id = r.session_id AND s.expires_at > clock_timestamp()\n        RETURNING r.name",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "terminal_requests",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "f007f7e16216fa3c93058205489bb6f71836c11ef3fe0ac5e372919cda213e0b"
+}

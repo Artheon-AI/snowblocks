@@ -847,6 +847,10 @@ async fn every_operation_is_either_forwarded_or_kept_from_the_page() {
             "/api/password/link",
             "/api/password/reset",
             "/api/sign-in",
+            "/api/terminal-sign-in/answer",
+            "/api/terminal-sign-in/collect",
+            "/api/terminal-sign-in/preview",
+            "/api/terminal-sign-in/start",
         ]
     );
 }

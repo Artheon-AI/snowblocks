@@ -1,4 +1,4 @@
-//! The people of an instance: setup, sign-in, sessions, the desktop app and passwords.
+//! The people of an instance: setup, sign-in, sessions, the desktop app, terminals and passwords.
 mod clients;
 mod credentials;
 mod hashing;
@@ -7,6 +7,7 @@ mod limits;
 mod passwords;
 mod sessions;
 mod setup;
+mod terminals;
 mod turn;
 
 pub use sessions::SignIn;
@@ -30,6 +31,7 @@ pub(crate) use {
     passwords::{change, change_email, make_link, reset},
     sessions::{revoke, sign_in},
     setup::recover,
+    terminals::{answer as answer_terminal, collect as collect_terminal, start as start_terminal},
 };
 
 // For whoever does something that only their own account decides.

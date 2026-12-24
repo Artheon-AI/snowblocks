@@ -175,7 +175,8 @@ async fn a_later_migration_that_was_cut_off_loses_nothing() {
         "ALTER TABLE blocks ADD COLUMN note text NOT NULL DEFAULT 'from later';
         CREATE TABLE notes (id bigint PRIMARY KEY)",
     );
-    cut_off(&place, &pool, 5).await;
+    let version = place.migrations.iter().last().unwrap().version;
+    cut_off(&place, &pool, version).await;
     assert_eq!(picture(&pool).await, before.1, "Half of it was saved");
 
     let later = operator(&place).await.unwrap();

@@ -160,6 +160,11 @@ impl Origins {
         });
     }
 
+    /// No name is checked any more. Whoever still tries one asks again.
+    pub(crate) fn end_checks(&self) {
+        self.checks(Vec::clear);
+    }
+
     /// What proves this domain, while it is checked.
     pub(crate) fn proof(&self, domain: &str) -> Option<String> {
         self.checks(|checks| {

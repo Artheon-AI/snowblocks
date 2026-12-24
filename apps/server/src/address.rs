@@ -125,6 +125,7 @@ async fn save(
     turn.commit().await?;
     // Before the answer, because the person goes there next. `follow` hears of it as well.
     let _ = learn(db, origins).await;
+    origins.end_checks();
     Ok(())
 }
 

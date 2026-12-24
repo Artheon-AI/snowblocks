@@ -140,5 +140,7 @@ async fn a_domain_counts_once_it_led_here_and_until_it_is_removed() {
         .unwrap();
     assert_eq!(get(addr, DOMAIN, "/api/readiness").await.0, 421);
     assert_eq!(get(addr, IP, "/api/readiness").await.0, 200);
+    // Nor may a proxy get a certificate for it, although it was checked a moment ago.
+    assert!(!origins.takes(DOMAIN));
     heard(false).await;
 }

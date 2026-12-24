@@ -459,8 +459,9 @@ try {
   const home = await claimOnPhone(page, north, "North");
   const cookie = await checkCookie(context, north, south);
   await openSettings(page, "Snowblocks instance");
-  await page.getByText(new URL(north.origin).host, { exact: true }).waitFor();
-  assert.equal(await page.getByText(/Only this computer/).count(), 0);
+  const addresses = page.getByRole("list", { name: "Address" });
+  await addresses.getByText(new URL(north.origin).host, { exact: true }).waitFor();
+  assert.equal(await addresses.getByText("This machine").count(), 0);
 
   // The desktop app is sent to the origin it connected to, never another one.
   const target = "/api/client-authorization";

@@ -1,6 +1,6 @@
 import { createSnowblocksClient } from "@snowblocks/api-client";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -19,10 +19,14 @@ let addresses: Addresses | undefined;
 let copied: string | undefined;
 
 const client = createSnowblocksClient("http://127.0.0.1:4123", {
-  fetch: async () =>
-    addresses
-      ? new Response(JSON.stringify(addresses), { headers: { "content-type": "application/json" } })
-      : new Response("{}", { status: 503 }),
+  fetch: async (request) =>
+    request.url.endsWith("/api/address/check")
+      ? new Response(null, { status: 204 })
+      : addresses
+        ? new Response(JSON.stringify(addresses), {
+            headers: { "content-type": "application/json" },
+          })
+        : new Response("{}", { status: 503 }),
 });
 const nothing = () => {};
 const manage = vi.fn();
@@ -50,6 +54,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
@@ -103,6 +109,17 @@ it("offers no domain where no IP address could take its record", async () => {
     expect(screen.queryByRole("textbox")).toBeNull();
     cleanup();
   }
+});
+
+it("says after a while that the record is not there yet", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  vi.stubGlobal("fetch", () => Promise.reject(new TypeError("No such name")));
+  const user = settings(true);
+  await user.type(await screen.findByRole("textbox"), "crm.example.com{Enter}");
+  await user.click(await screen.findByRole("button", { name: "Use this domain" }));
+  await screen.findByText("Looking for the record");
+  await act(() => vi.advanceTimersByTimeAsync(20000));
+  screen.getByText("Not found yet. A new record can take a while.");
 });
 
 it("reads a domain in whatever someone pasted", () => {

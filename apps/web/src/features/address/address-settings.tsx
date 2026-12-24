@@ -189,6 +189,7 @@ function AddDomain({
   /** The domain whose record is on screen. */
   const [domain, setDomain] = useState<string>();
   const [looking, setLooking] = useState(false);
+  const [long, setLong] = useState(false);
 
   async function next() {
     const domain = domainIn(typed);
@@ -208,7 +209,10 @@ function AddDomain({
   async function look(domain: string) {
     const { signal } = (stop.current = new AbortController());
     setLooking(true);
+    setLong(false);
+    const late = setTimeout(() => setLong(true), 20000);
     const why = await connectDomain(place, domain, signal);
+    clearTimeout(late);
     if (signal.aborted) return;
     setLooking(false);
     if (why) refused(why);
@@ -232,7 +236,7 @@ function AddDomain({
             {looking && (
               <>
                 <LoaderCircle aria-hidden className="size-4 animate-spin" />
-                Looking for the record
+                {long ? "Not found yet. A new record can take a while." : "Looking for the record"}
               </>
             )}
           </p>

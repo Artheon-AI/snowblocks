@@ -414,8 +414,9 @@ impl Store {
         let text = format!("{:#}\n", json!(kept));
         // Another command may read it at this moment, so it appears in one piece.
         let draft = self.folder.join(format!(".{FILE}"));
+        // One that was left there can be open to others.
+        let _ = fs::remove_file(&draft);
         let written = private(&draft).and_then(|mut file| {
-            file.set_len(0)?;
             file.write_all(text.as_bytes())?;
             fs::rename(&draft, self.file())
         });
@@ -465,4 +466,26 @@ fn private(file: &Path) -> io::Result<File> {
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
     options.open(file)
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::os::unix::fs::PermissionsExt;
+
+    use super::*;
+
+    /// Also when an earlier program left its draft there, for others to read.
+    #[test]
+    fn only_this_user_can_read_what_is_kept() {
+        let folder = std::env::temp_dir().join(format!("snowblocks-store-{}", once().unwrap()));
+        fs::create_dir(&folder).unwrap();
+        let draft = folder.join(format!(".{FILE}"));
+        fs::write(&draft, "synthetic").unwrap();
+        fs::set_permissions(&draft, fs::Permissions::from_mode(0o644)).unwrap();
+        let store = Store::at(folder.clone());
+        store.prepare().unwrap();
+        let mode = fs::metadata(store.file()).unwrap().permissions().mode();
+        fs::remove_dir_all(folder).unwrap();
+        assert_eq!(mode & 0o777, 0o600);
+    }
 }

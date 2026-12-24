@@ -6,7 +6,6 @@ import assert from "node:assert/strict";
 import { ours, released, shell, stand, type Problem } from "./shell.mts";
 import { currentActor, inLanes, post, sessionCookie, workspacePassword } from "./support.mts";
 import { expect, seedTeam } from "./team.mts";
-import { terminals } from "./terminals.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
 /** What it says of its levels. Nothing at all is what a server from before them says. */
@@ -67,7 +66,9 @@ export async function checkLevels(database: Postgres) {
     }),
   );
   const actor = await currentActor(running.url, cookie);
-  const { answer } = terminals(running.url, { cookie, actor });
+  /** What Allow does on the page of the link. */
+  const answer = (request: string) =>
+    post(running.url, "terminal-sign-in/answer", { actor, request, allow: true }, cookie);
   const link = /\/connect\/([0-9a-f]{32})/;
 
   const main = await reporting(running.url, today);
@@ -82,7 +83,7 @@ export async function checkLevels(database: Postgres) {
         if (!request || asked) return;
         asked = true;
         void allowed().then(async (allow) => {
-          if (allow) await expect(await answer(request, true), 204);
+          if (allow) await expect(await answer(request), 204);
         });
       },
     });

@@ -5,7 +5,7 @@
 use clap::Arg;
 use serde_json::{Value, json};
 
-use crate::ask::text;
+use crate::ask::{Wanted, text};
 use crate::lookup::{is_id, one};
 use crate::meaning::once;
 use crate::member::role;
@@ -191,7 +191,12 @@ async fn revoke(work: &mut Work<'_>) -> Result<Value, Outcome> {
 }
 
 async fn accept(work: &mut Work<'_>) -> Result<Value, Outcome> {
-    let given = work.secret("secret", "invitation link", "invite accept -")?;
+    let given = work.secret(&Wanted {
+        option: "secret",
+        what: "invitation link",
+        how: Wanted::HOW,
+        example: "invite accept -".to_owned(),
+    })?;
     let Some(link) = Link::read(&given) else {
         return Err(Problem::new(
             "no_link",
@@ -332,16 +337,20 @@ fn link(done: &str, answer: &Value, here: &Here) -> Text {
     let made = Text::done(done).address(link).line(&format!(
         "It works once, until {until}. Send it only to the person you invite."
     ));
+    for_whom(made, link).next(&here.command("invite list"))
+}
+
+/// Say so if nobody else can open a link.
+pub(crate) fn for_whom(made: Text, link: &str) -> Text {
     let local = link.split_once("://").is_some_and(|(scheme, rest)| {
         let authority = rest.split('/').next().unwrap_or_default();
         snowblocks_local::is_local_authority(scheme, authority)
     });
-    let made = if local {
+    if local {
         made.line("Only this machine can open it, because the instance has no other address.")
     } else {
         made
-    };
-    made.next(&here.command("invite list"))
+    }
 }
 
 fn revoked(answer: &Value, here: &Here) -> Text {

@@ -5,9 +5,13 @@
 //! come. A program gives a secret on standard input and says so with `-`, and confirms with
 //! `--confirm`.
 use std::io::{self, IsTerminal, Read, Write};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use rustix::termios::{LocalModes, OptionalActions, Termios, tcgetattr, tcsetattr};
 use serde_json::Value;
+use signal_hook::consts::{SIGCONT, SIGINT, SIGQUIT, SIGTERM};
+use signal_hook::iterator::Signals;
+use signal_hook::low_level::emulate_default_handler;
 
 use crate::outcome::{Outcome, Problem};
 use crate::output;
@@ -16,6 +20,29 @@ use crate::work::Work;
 
 /// The value of an option that is read from standard input.
 pub(crate) const INPUT: &str = "-";
+
+/// A secret that a command needs. It is never an argument.
+pub(crate) struct Wanted<'a> {
+    /// The option that takes a dash for it.
+    pub(crate) option: &'a str,
+    /// What people call it, such as `invitation link`.
+    pub(crate) what: &'a str,
+    /// What a program does to give it.
+    pub(crate) how: &'a str,
+    /// A command that reads it from standard input.
+    pub(crate) example: String,
+}
+
+impl Wanted<'_> {
+    pub(crate) const HOW: &str = "Write it to standard input and add a dash.";
+}
+
+pub(crate) enum Given {
+    /// All of standard input, which may be empty.
+    Input(String),
+    /// Someone is there and can be asked.
+    Typed(Unseen),
+}
 
 /// Something that nobody can take back.
 pub(crate) struct Risk<'a> {
@@ -70,16 +97,27 @@ impl Work<'_> {
         }
     }
 
-    /// A secret for the option `name`, which is typed unseen or comes from standard input. `what`
-    /// is what people call it, and `example` is a command that reads it from there.
-    pub(crate) fn secret(&self, name: &str, what: &str, example: &str) -> Result<String, Problem> {
+    /// A secret, which is typed unseen or comes from standard input.
+    pub(crate) fn secret(&self, wanted: &Wanted<'_>) -> Result<String, Problem> {
+        match self.given(wanted)? {
+            Given::Input(text) if text.trim().is_empty() => Err(nothing(wanted.what)),
+            Given::Input(text) => Ok(text),
+            Given::Typed(unseen) => unseen.ask(wanted.what, ""),
+        }
+    }
+
+    /// Where a secret comes from, for a command that needs more than one.
+    pub(crate) fn given(&self, wanted: &Wanted<'_>) -> Result<Given, Problem> {
+        let Wanted {
+            option, what, how, ..
+        } = wanted;
         let failed = |error, message: String, next: &str| {
-            let example = self.here().command(example);
+            let example = self.here().command(&wanted.example);
             Err(Problem::new(error, message, next).with("next_command", example.into()))
         };
-        match self.text(name) {
+        match self.text(option) {
             Some(INPUT) if !io::stdin().is_terminal() => {
-                return input().map_err(|message| {
+                return input().map(Given::Input).map_err(|message| {
                     Problem::new("no_input", message, "Write it to standard input as text.")
                 });
             }
@@ -88,7 +126,7 @@ impl Work<'_> {
                 return failed(
                     "usage",
                     format!("The {what} does not belong in the command, which others can read."),
-                    "Leave it out to be asked for it, or write it to standard input and add a dash.",
+                    &format!("Leave it out to be asked for it. Or else: {how}"),
                 );
             }
         }
@@ -96,19 +134,12 @@ impl Work<'_> {
             return failed(
                 "no_input",
                 format!("The {what} is missing, and nobody can be asked for it here."),
-                "Write it to standard input and add a dash.",
+                how,
             );
         }
-        output::ask(&Text::default().waiting(&format!(
-            "Paste or type the {what}, then press Enter. It is not shown."
-        )));
-        let typed = Unseen::start().and_then(|_unseen| answer());
-        let typed = typed
-            .ok()
-            .flatten()
-            .filter(|typed| !typed.trim().is_empty());
-        typed.ok_or_else(|| {
-            Problem::new("no_input", format!("There was no {what}."), "Run it again.")
+        Unseen::start().map(Given::Typed).map_err(|error| {
+            let message = format!("This terminal cannot hide what you type: {error}.");
+            Problem::new("no_input", message, *how)
         })
     }
 
@@ -126,38 +157,110 @@ pub(crate) fn input() -> Result<String, &'static str> {
     Ok(text.trim_end_matches(['\r', '\n']).to_owned())
 }
 
-/// The line that someone types, or none if they end the input.
-fn answer() -> io::Result<Option<String>> {
+fn prompt() -> io::Result<()> {
     let mut out = io::stderr();
     write!(out, "  > ")?;
-    out.flush()?;
+    out.flush()
+}
+
+/// The line that someone types, or none if they end the input.
+fn answer() -> io::Result<Option<String>> {
+    prompt()?;
     let mut line = String::new();
     if io::stdin().read_line(&mut line)? == 0 {
-        writeln!(out)?;
+        writeln!(io::stderr())?;
         return Ok(None);
     }
     Ok(Some(line.trim_end_matches(['\r', '\n']).to_owned()))
 }
 
 /// While this is there, the terminal does not show what someone types.
-struct Unseen(Termios);
+pub(crate) struct Unseen(Arc<Mutex<Hidden>>);
 
-impl Unseen {
-    fn start() -> io::Result<Self> {
-        let before = tcgetattr(io::stdin())?;
-        let mut unseen = before.clone();
+struct Hidden {
+    before: Termios,
+    now: bool,
+}
+
+impl Hidden {
+    fn hide(&self) -> io::Result<()> {
+        let mut unseen = self.before.clone();
         unseen.local_modes.remove(LocalModes::ECHO);
         unseen.local_modes.insert(LocalModes::ECHONL);
         // What was typed before stays, above all the end of the input. Otherwise this waits on.
-        tcsetattr(io::stdin(), OptionalActions::Now, &unseen)?;
-        Ok(Self(before))
+        Ok(tcsetattr(io::stdin(), OptionalActions::Now, &unseen)?)
+    }
+
+    fn show(&self, what_was_typed: OptionalActions) {
+        let _ = tcsetattr(io::stdin(), what_was_typed, &self.before);
+    }
+}
+
+impl Unseen {
+    fn start() -> io::Result<Self> {
+        let hidden = Hidden {
+            before: tcgetattr(io::stdin())?,
+            now: true,
+        };
+        let shared = Arc::new(Mutex::new(hidden));
+        watch(Arc::clone(&shared))?;
+        lock(&shared).hide()?;
+        Ok(Self(shared))
+    }
+
+    /// Ask for one secret. `what` is what people call it, and `more` says which one is meant.
+    #[expect(clippy::unused_self, reason = "only what is hidden may be asked for")]
+    pub(crate) fn ask(&self, what: &str, more: &str) -> Result<String, Problem> {
+        output::ask(&Text::default().waiting(&format!(
+            "Paste or type the {what}{more}, then press Enter. It is not shown."
+        )));
+        let typed = answer().ok().flatten();
+        let typed = typed.filter(|typed| !typed.trim().is_empty());
+        typed.ok_or_else(|| nothing(what))
     }
 }
 
 impl Drop for Unseen {
     fn drop(&mut self) {
-        let _ = tcsetattr(io::stdin(), OptionalActions::Now, &self.0);
+        let mut hidden = lock(&self.0);
+        hidden.now = false;
+        hidden.show(OptionalActions::Now);
     }
+}
+
+fn lock(hidden: &Mutex<Hidden>) -> MutexGuard<'_, Hidden> {
+    hidden.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn nothing(what: &str) -> Problem {
+    Problem::new("no_input", format!("There was no {what}."), "Run it again.")
+}
+
+/// Keep the terminal right when a signal comes while someone types unseen.
+///
+/// Ctrl-C ends this program before `Unseen` is dropped. A shell mostly repairs its terminal then,
+/// but not bash when another program, such as `just`, stands in between. So this shows again what
+/// is typed, forgets the half of a secret that nobody read, and only then lets the signal end it.
+///
+/// Ctrl-Z puts it aside, and every shell shows what is typed when it comes back. So this hides it
+/// again and says so.
+///
+/// It stays until the program ends, because a signal that nobody handles any more would be lost.
+fn watch(hidden: Arc<Mutex<Hidden>>) -> io::Result<()> {
+    let mut signals = Signals::new([SIGINT, SIGQUIT, SIGTERM, SIGCONT])?;
+    std::thread::spawn(move || {
+        for signal in signals.forever() {
+            let hidden = lock(&hidden);
+            if signal != SIGCONT {
+                hidden.show(OptionalActions::Flush);
+                let _ = emulate_default_handler(signal);
+            } else if hidden.now && hidden.hide().is_ok() {
+                output::ask(&Text::default().waiting("Go on typing. It is still not shown."));
+                let _ = prompt();
+            }
+        }
+    });
+    Ok(())
 }
 
 /// Spaces and capitals are no reason to type a name again, as in the app. An empty line never

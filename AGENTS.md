@@ -12,7 +12,8 @@ See [README.md](README.md) for the product idea. Keep internal planning in Notio
 - `just desktop` — launch the Tauri desktop app against the server.
 - `just snowctl` — run any operation as a person and read the answer as JSON. Start with `--help`.
 - `just verify` — run the portable verification suite locally and in CI (requires no T3 credentials or provider subscriptions).
-- `just test-all` — run every local check side by side, or only the suites you name.
+- `just affected` — while building, run the checks that your change affects and say why. Compares with `main`, or with `--base REF` on a branch of a larger change. `--list` runs nothing.
+- `just test-all` — run every local check side by side, or only the suites you name. Always before a handoff.
 - Run focused `cargo` and `bun` commands directly for fast feedback while editing.
 
 ## Delivery and review workflow
@@ -60,6 +61,7 @@ When a correction repeats, add its rule here with a check. Drop a rule once its 
 | Nothing is saved after access ended. | `just test-database` |
 | Suites share one build. | `just test-all` |
 | All checkouts together stay below the PostgreSQL limit of macOS. A suite takes its turn before it starts a database. | `scripts/queue.ts`, `Postgres.disposable()`, `just test-queue` |
+| Every suite and journey belongs to a change that runs it. A path without a rule runs everything. | `scripts/affected.ts`, `just test-affected` |
 | A failure keeps its log, and passing alone does not explain it. | `just test-all` for the log, review for the cause |
 | The desktop app allows exactly the operations it needs. | `apps/desktop/tests/sign_in.rs` |
 | Commits and pull requests carry no generated trailers. | `.claude/settings.json` for one agent program, otherwise review |

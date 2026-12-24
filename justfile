@@ -155,6 +155,14 @@ test-web:
 test-all *suites:
     exec bun run scripts/test-all.ts {{suites}}
 
+# While building, run the checks that your change affects, and say why. Options: --list (run nothing), --base REF (not main).
+affected *options:
+    exec bun run scripts/affected.ts {{options}}
+
+# Prove which checks a change runs, and that no suite or journey is missing from the rules.
+test-affected:
+    bun run scripts/test-affected.ts
+
 # Compile the database tests, so that test-all builds everything before it runs suites.
 build-database-tests:
     cargo test --locked --package snowblocks-server --lib --no-run

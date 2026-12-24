@@ -232,7 +232,7 @@ export async function checkInstanceCommands(a: Postgres, b: Postgres) {
   const remove = ["member", "remove", "bea"];
   const { next_command } = await fails("not_confirmed", remove, { env: set });
   const question = await inTerminal(remove, {
-    ...{ url: "", program: released, cwd: work, env: { SNOWBLOCKS_ON: undefined, ...set } },
+    ...{ url: "", program: released, cwd: work, env: set },
     types: [["  > ", "no"]],
   });
   assert.match(

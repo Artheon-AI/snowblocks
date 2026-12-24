@@ -23,13 +23,17 @@ pub(crate) fn unseen(outcome: Outcome, next: &str) -> Outcome {
     }
 }
 
-/// Say so if nobody else can open it.
-pub(crate) fn for_whom(made: Text, link: &str) -> Text {
-    let local = link.split_once("://").is_some_and(|(scheme, rest)| {
+/// Whether nobody else can open it.
+pub(crate) fn is_local(link: &str) -> bool {
+    link.split_once("://").is_some_and(|(scheme, rest)| {
         let authority = rest.split('/').next().unwrap_or_default();
         snowblocks_local::is_local_authority(scheme, authority)
-    });
-    if local {
+    })
+}
+
+/// Say so if nobody else can open it.
+pub(crate) fn for_whom(made: Text, link: &str) -> Text {
+    if is_local(link) {
         made.line("Only this machine can open it, because the instance has no other address.")
     } else {
         made

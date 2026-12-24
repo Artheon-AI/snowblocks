@@ -203,6 +203,9 @@ fn colour(to: &impl IsTerminal) -> bool {
     to.is_terminal() && !set("NO_COLOR") && !dumb
 }
 
+/// How the advice after a lost answer begins, where a command shows what became of it.
+pub(crate) const LOOK_FIRST: &str = "Look first";
+
 fn failure(output: &Value, by_name: bool) -> Text {
     let said = |field: &str| output[field].as_str();
     let message = said("message").unwrap_or_default();
@@ -213,12 +216,18 @@ fn failure(output: &Value, by_name: bool) -> Text {
         Text::failed(message)
     };
     let look = said("next_command");
-    let next = if unknown && look.is_some() {
-        Some("Look first. If it was not done, run it again.")
-    } else {
-        said("next")
+    let next = said("next").unwrap_or_default();
+    // The command to look with stands right below.
+    let after = next
+        .strip_prefix(LOOK_FIRST)
+        .and_then(|next| next.split_once(". "));
+    let next = match after {
+        // What the command printed in `repeat` does is for programs.
+        Some(_) if said("repeat").is_some() => "Look first. If it was not done, run it again.",
+        Some((_, after)) => &format!("{LOOK_FIRST}. {after}"),
+        None => next,
     };
-    if let Some(next) = next {
+    if !next.is_empty() {
         text = text.line(next);
     }
     if let Some(choices) = output["choices"].as_array() {
@@ -341,6 +350,17 @@ mod tests {
         let text = failure(&lost, false).render(false);
         assert!(
             text.ends_with("  snowblocks api addBlock --operation-id=1\n\n"),
+            "{text}"
+        );
+        // The same again would need a secret that nobody has seen.
+        let link = json!({
+            "outcome": "unknown", "message": "The answer never came.",
+            "next": "Look first with next_command. If there is a new one, renew it.",
+            "next_command": "snowblocks invite list -w North",
+        });
+        let text = failure(&link, true).render(false);
+        assert!(
+            text.contains("  Look first. If there is a new one, renew it.\n"),
             "{text}"
         );
     }

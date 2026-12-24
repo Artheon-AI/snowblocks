@@ -25,6 +25,7 @@ const FILE: &str = ".snowblocks.json";
 
 pub(crate) const UNCLEAR_INSTANCE: &str = "unclear_instance";
 pub(crate) const NO_ADDRESS: &str = "no_address";
+pub(crate) const NO_WORKSPACE: &str = "no_workspace";
 
 /// What chose it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -42,6 +43,7 @@ pub(crate) enum Because {
 impl Because {
     /// As an answer says that it is the default.
     pub(crate) const DEFAULT: &str = "default";
+    pub(crate) const ENVIRONMENT: &str = "environment";
 
     /// Add it to an answer. `variable` is its name in the environment.
     fn describe(&self, variable: &str, chosen: &mut Value) {
@@ -49,7 +51,7 @@ impl Because {
             Self::Option => "option",
             Self::Environment => {
                 chosen["variable"] = variable.into();
-                "environment"
+                Self::ENVIRONMENT
             }
             Self::Checkout => "checkout",
             Self::Folder(file) => {
@@ -162,7 +164,7 @@ pub(crate) fn instance(program: &dyn Program, option: Option<&str>) -> Result<Ch
         if saved.sign_ins.is_empty() {
             return Problem::new(
                 NO_ADDRESS,
-                "It is not clear which instance you mean.",
+                "Nobody is signed in here, and no instance is named.",
                 format!("Sign in with {name} login ADDRESS, or name one with --on or {ON}."),
             );
         }
@@ -244,7 +246,7 @@ pub(crate) fn workspace(
     steps.choose()?.ok_or_else(|| {
         if mine.is_empty() {
             return Problem::new(
-                "no_workspace",
+                NO_WORKSPACE,
                 "You belong to no workspace yet.",
                 "Ask someone to invite you, or create one if you administer the instance.",
             );

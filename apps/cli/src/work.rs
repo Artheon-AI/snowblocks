@@ -5,15 +5,15 @@ use serde_json::{Value, json};
 
 use crate::app::{App, Call};
 use crate::choice::{self, Choice};
-use crate::logout;
 use crate::lookup::{Lookup, one};
 use crate::operations::Values;
 use crate::outcome::{Outcome, Problem};
-use crate::output::{self, Here};
+use crate::output::{self, Here, LOOK_FIRST};
 use crate::program::Caller;
 use crate::store::ChosenWorkspace;
 use crate::table::Entry;
 use crate::text::Text;
+use crate::{block, logout};
 
 pub(crate) struct Work<'a> {
     pub(crate) app: &'a App<'a>,
@@ -163,6 +163,11 @@ impl<'a> Work<'a> {
     fn standing(&self, next: &str) -> String {
         let place = self.lookup.known().filter(|_| self.lookup.is_theirs());
         match place.and_then(|place| Some((place["role"].as_str()?, place["name"].as_str()?))) {
+            // Nobody else may either.
+            Some(("owner", name)) => format!(
+                "You are the Owner in {name}, and only {} makes someone else that.",
+                self.here().command("workspace transfer NAME")
+            ),
             Some((role, name)) => format!("You are {} in {name}. {next}", with_article(role)),
             None => next.to_owned(),
         }
@@ -221,7 +226,12 @@ impl<'a> Work<'a> {
                 status,
                 // Also if it was refused what it reads first.
                 message: entry.who.to_owned(),
-                next: self.standing(&next),
+                next: if entry.who == block::MEMBERS {
+                    let list = self.here().command("workspace list");
+                    format!("{list} shows those that you belong to.")
+                } else {
+                    self.standing(&next)
+                },
                 more,
             },
             Outcome::Unknown(mut problem) => {
@@ -232,7 +242,7 @@ impl<'a> Work<'a> {
                 };
                 let said = &problem.message;
                 problem.message = format!("Nobody knows whether this was done. {said}");
-                problem.next = format!("Look first with next_command. {}", problem.next);
+                problem.next = format!("{LOOK_FIRST} with next_command. {}", problem.next);
                 let look = self.here().exactly(look);
                 Outcome::Unknown(problem.with("next_command", look.into()))
             }

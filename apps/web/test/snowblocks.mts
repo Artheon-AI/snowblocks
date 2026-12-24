@@ -226,6 +226,13 @@ export async function checkSnowblocks(database: Postgres) {
     await other.close();
   }
 
+  // The server says that it was asked by an address that is not its own.
+  const misdirected = await stand((_, response) => response.writeHead(421).end("Not here"));
+  const wrongAddress = { outcome: "not_run", error: "wrong_address" } as const;
+  await fails(2, wrongAddress, ["getHealth"], misdirected.url);
+  await fails(2, wrongAddress, ["listWorkspaces", "--as", "alex"], misdirected.url);
+  await misdirected.close();
+
   // A desktop app gets a session of its own, which is never shown.
   const { account_id } = await done<{ account_id: string }>(["getReadiness", "--as", "alex"]);
   const actor = { instance_id, account_id };

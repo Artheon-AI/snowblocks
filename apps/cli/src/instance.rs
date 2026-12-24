@@ -171,12 +171,23 @@ fn insecure(error: &reqwest::Error) -> Option<String> {
     let mut cause = std::error::Error::source(error);
     while let Some(error) = cause {
         if let Some(refused) = error.downcast_ref::<native_tls::Error>() {
-            let why = refused.to_string();
-            return Some(format!("{}.", why.trim_end_matches('.')));
+            return Some(plainly(&refused.to_string()));
         }
         cause = error.source();
     }
     None
+}
+
+/// Linux tells where in its code it noticed. What it noticed is in the last brackets.
+fn plainly(why: &str) -> String {
+    let noticed = why
+        .starts_with("error:")
+        .then(|| why.strip_suffix(')')?.rsplit_once('('));
+    let why = match noticed.flatten() {
+        Some((_, noticed)) => &format!("The certificate does not count: {noticed}"),
+        None => why,
+    };
+    format!("{}.", why.trim_end_matches('.'))
 }
 
 /// Certificates that are trusted beside those of the system, in the file that other programs
@@ -201,6 +212,13 @@ fn more_certificates() -> Result<Vec<Certificate>, Problem> {
 /// Only a reason from the instance is a refusal. A server error or an answer that this operation
 /// never gives says nothing about what was done.
 fn read(words: &Words, operation: &Operation, status: u16, body: &str, signed_in: bool) -> Outcome {
+    if status == 421 {
+        return Outcome::NotRun(Problem::new(
+            "wrong_address",
+            "The server says that this is not its address, so nothing was done.",
+            "Ask the person who runs the instance for the right one.",
+        ));
+    }
     let json = serde_json::from_str::<Value>(body).ok();
     if (200..300).contains(&status) {
         let expected = operation.answers.get(&status);
@@ -270,4 +288,21 @@ fn new_session(header: &str) -> Option<String> {
     let cookie = header.split(';').next()?.trim();
     let (_, value) = cookie.split_once('=')?;
     (!value.is_empty()).then(|| cookie.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_certificate_is_refused_in_plain_words() {
+        let linux = "error:0A000086:SSL routines:tls_post_process_server_certificate:certificate \
+                     verify failed:../ssl/statem/statem_clnt.c:1889: (self-signed certificate)";
+        assert_eq!(
+            plainly(linux),
+            "The certificate does not count: self-signed certificate."
+        );
+        let mac = "The certificate was not trusted.";
+        assert_eq!(plainly(mac), mac);
+    }
 }

@@ -137,6 +137,12 @@ export async function checkTeamCommands(database: Postgres) {
     ["cam", ["member", "role", "guest", "editor"], /Owner[^]*You are an Editor/],
     ["cam", ["member", "remove", "guest", "--confirm", "guest"], /Owner[^]*You are an Editor/],
     ["dev", ["member", "remove", "operator", "--confirm", "operator"], /Owner[^]*an Admin/],
+    [
+      "operator",
+      ["member", "role", "operator", "admin"],
+      /You are the Owner[^]*workspace transfer/,
+    ],
+    ["operator", ["member", "remove", "operator", "--confirm", "operator"], /Owner[^]*transfer/],
     ["cam", ["workspace", "rename", "Mine"], /Only the Owner and Admins[^]*an Editor/],
     ["dev", ["workspace", "delete", "--confirm", "Annex"], /Only the Owner[^]*an Admin/],
     ["cam", ["workspace", "transfer", "guest", "--confirm", "Annex"], /Only the Owner/],
@@ -194,7 +200,8 @@ export async function checkTeamCommands(database: Postgres) {
   assert.equal(gone.code, 0, gone.output);
   assert.equal("Annex" in (await places("cam")), false);
   // Others are asked for IDs, but what they may read is no answer for someone who may not.
-  await fails(1, "forbidden", as("cam", "block", "list", "-w", "Annex"));
+  const left = await fails(1, "forbidden", as("cam", "block", "list", "-w", "Annex"));
+  assert.match(left.next, /workspace list/);
 
   const transfer = ["workspace", "transfer", "guest"];
   const about = /guest becomes the Owner of Annex, and you become an Admin/;

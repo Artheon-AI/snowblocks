@@ -14,7 +14,7 @@ use crate::work::{Place, Work, block};
 use crate::{meaning, watch};
 
 const MANAGERS: &str = "Only the Owner and Admins of a workspace can change its blocks.";
-const MEMBERS: &str = "Only members of a workspace can see its blocks.";
+pub(crate) const MEMBERS: &str = "Only members of a workspace can see its blocks.";
 
 pub(crate) const GROUP: Group = Group {
     name: "block",

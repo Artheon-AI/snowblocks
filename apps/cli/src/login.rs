@@ -116,11 +116,16 @@ pub(crate) async fn run(
     if matches!(outcome, Outcome::Refused { .. }) {
         store.stop_waiting(&request)?;
     }
-    let next = choice::instance(program, None);
-    if let Outcome::Done(answer) = &mut outcome
-        && next.is_err_and(|problem| problem.error == UNCLEAR_INSTANCE)
-    {
-        answer["needs_on"] = true.into();
+    if let Outcome::Done(answer) = &mut outcome {
+        // What the next command finds by itself.
+        match choice::instance(program, None) {
+            Err(problem) if problem.error == UNCLEAR_INSTANCE => answer["needs_on"] = true.into(),
+            Ok(next) if next.what == app.origin() => {
+                let instance = Choice::instance(&next.what, &next.because);
+                call.here = call.here.at(json!({ "instance": instance }));
+            }
+            _ => call.here = call.here.at(app.place()),
+        }
     }
     Ok(outcome)
 }
@@ -227,14 +232,22 @@ pub(crate) fn given_address(options: &ArgMatches) -> Option<String> {
 
 /// What an agent needs to hand the link to its person and go on after they answered.
 fn handed_over(app: &App<'_>, request: &Waiting) -> Value {
+    let only_here = if app.is_local() {
+        " The link works only on this machine. For a person at another one, start again with the \
+         address that others use for this instance."
+    } else {
+        ""
+    };
     json!({
         "status": "waiting",
         "address": request.address,
         "link": request.link,
         "code": request.code,
         "expires_in": request.until.saturating_sub(now()),
-        "next": "Give the link and the code to your person. They compare the code and allow it in \
-                 a browser. Then run next_command, which waits for their answer.",
+        "next": format!(
+            "Give the link and the code to your person. They compare the code and allow it in a \
+             browser. Then run next_command, which waits for their answer.{only_here}"
+        ),
         "next_command": goes_on(app.words().name, request),
     })
 }
@@ -489,16 +502,20 @@ fn question(asked: &Waiting, local: bool, browser: bool) -> Text {
     } else {
         "on any device"
     };
+    let start = "On another one, start again with the address that others use for this instance.";
     let enter = if browser {
         "Press Enter to open it here. "
     } else {
         ""
     };
-    Text::default()
+    let mut text = Text::default()
         .line(&format!("Open this link {device}:"))
-        .address(&asked.link)
-        // As an address, because it is compared letter by letter.
-        .rows(&[Row::address("Code", &asked.code)])
+        .address(&asked.link);
+    if local && !browser {
+        text = text.line(start);
+    }
+    // As an address, because it is compared letter by letter.
+    text.rows(&[Row::address("Code", &asked.code)])
         .waiting(&format!("{enter}Waiting…"))
 }
 
@@ -514,9 +531,9 @@ pub(crate) fn signed_in(answer: &Value, here: &Here) -> Text {
         let several = "You are signed in at several instances, and none is your default. Name one \
                        in each command with --on, or choose one for all of them.";
         let choose = format!("instance use {}", said("address"));
-        text = text.line(several).next(&here.command(&choose));
+        return text.line(several).next(&here.command(&choose));
     }
-    text
+    text.next(&here.command("workspace list"))
 }
 
 // This machine.
@@ -587,8 +604,16 @@ mod tests {
         let elsewhere = question(&asked, true, false).render(false);
         assert!(elsewhere.contains("\n  Open this link on this machine:\n"));
         assert!(elsewhere.ends_with("\n\n  Waiting…\n\n"), "{elsewhere}");
+        assert!(
+            elsewhere.contains("the address that others use"),
+            "{elsewhere}"
+        );
+        let here = question(&asked, true, true).render(false);
+        assert!(!here.contains("others"), "{here}");
 
         let done = signed_in(&json!({ "username": "nora\u{1b}[2J" }), &Here::default());
-        assert_eq!(done.render(false), "\n  ✓ Signed in as nora[2J\n\n");
+        let done = done.render(false);
+        assert!(done.starts_with("\n  ✓ Signed in as nora[2J\n"), "{done}");
+        assert!(done.contains(" workspace list\n"), "{done}");
     }
 }

@@ -109,15 +109,24 @@ pub(crate) async fn home(
         }
         failed => return failed,
     };
-    let near: &[&str] = if answer[PLACE].is_null() {
-        &["instance use ADDRESS"]
-    } else if answer["workspace"].is_null() {
-        &["workspace list", "workspace use NAME"]
-    } else {
-        &["block list", "member list", "workspace list"]
-    };
-    answer["near"] = near.iter().map(|near| call.here.command(near)).collect();
+    answer["near"] = nearby(&answer)
+        .iter()
+        .map(|near| call.here.command(near))
+        .collect();
     Ok(Outcome::Done(answer))
+}
+
+/// Only what this person can do from here.
+fn nearby(answer: &Value) -> &'static [&'static str] {
+    if answer[PLACE].is_null() {
+        return &["instance use ADDRESS"];
+    }
+    match answer["workspace"]["role"].as_str() {
+        Some("owner" | "admin") => &["block list", "member list", "workspace list"],
+        Some(_) => &["block list", "workspace list"],
+        None if answer["no_workspace"]["error"] == choice::NO_WORKSPACE => &["account show"],
+        None => &["workspace list", "workspace use NAME"],
+    }
 }
 
 async fn look(
@@ -290,6 +299,19 @@ mod tests {
             text.contains(&format!("Kept in   {}\n\n", keychain::NAME)),
             "{text}"
         );
+    }
+
+    #[test]
+    fn it_suggests_only_what_this_person_can_do() {
+        let near = |workspace: Value, error: &str| {
+            nearby(&json!({
+                "where": {}, "workspace": workspace, "no_workspace": { "error": error },
+            }))
+        };
+        assert!(near(json!({ "role": "admin" }), "").contains(&"member list"));
+        assert!(!near(json!({ "role": "editor" }), "").contains(&"member list"));
+        assert!(near(Value::Null, "unclear_workspace").contains(&"workspace use NAME"));
+        assert_eq!(near(Value::Null, "no_workspace"), ["account show"]);
     }
 
     #[test]

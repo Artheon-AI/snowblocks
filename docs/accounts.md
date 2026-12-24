@@ -24,7 +24,7 @@ Nobody confirms an address and nothing is sent to it, so it proves nothing about
 
 `snowblocks login ADDRESS` shows a link and a code. Open the link on any device, sign in there, compare the code and select **Allow**. Only do it if you started it yourself, because the terminal can then do everything you can. Its name is what it says about itself. Nobody has checked it.
 
-The link and the code open nothing, so it does no harm if someone sees them. Only the terminal that asked can collect the session, once and within 10 minutes. If it is collected a second time, someone may have copied its secret, so the session ends.
+The link and the code open no account. But someone else at the same instance who sees the link in time can allow it as themselves, and the terminal is then signed in as them. So look at the name that `login` answers with. Only the terminal that asked can collect the session, once and within 10 minutes. If it is collected a second time, someone may have copied its secret, so the session ends.
 
 `snowblocks status` says where you are signed in, as whom, and where the session is kept. It lasts 30 days. `snowblocks logout` ends it at the instance and removes it from the machine. If the instance cannot be reached, it is removed all the same, and the command says that the session may still be open. End it then in the app, where **You → Active sessions** lists it as **CLI on** and the name of the machine. Signing in again to the same address ends the session before it. `snowblocks account sessions` lists every place where you are signed in to that instance, and `snowblocks account end SESSION` ends one.
 

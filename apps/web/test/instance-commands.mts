@@ -246,7 +246,14 @@ export async function checkInstanceCommands(a: Postgres, b: Postgres) {
   });
   const team = async (url: string) =>
     (
-      await done<{ members: { username: string }[] }>(["member", "list", "--on", url, "-w", "South"])
+      await done<{ members: { username: string }[] }>([
+        "member",
+        "list",
+        "--on",
+        url,
+        "-w",
+        "South",
+      ])
     ).members.map(({ username }) => username);
   assert.deepEqual(
     [(await team(own.url)).includes("bea"), (await team(client.url)).includes("bea")],

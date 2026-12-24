@@ -88,8 +88,34 @@ pub(crate) fn chosen(answer: &Value, here: &Here) -> Text {
 pub(crate) fn instead(text: Text, place: &Value, now: &Value) -> Text {
     match said(place) {
         Some(place) if now["because"] != Because::DEFAULT => {
-            text.line(&format!("In this folder commands still use {place}."))
+            let whose = if now["because"] == Because::ENVIRONMENT {
+                "terminal"
+            } else {
+                "folder"
+            };
+            text.line(&format!("In this {whose} commands still use {place}."))
         }
         _ => text,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_names_what_really_comes_before_the_default() {
+        let text = |now: Value| {
+            let place = json!({ "instance": now });
+            instead(Text::default(), &place, &now).render(false)
+        };
+        let address = "https://blocks.example.com";
+        let folder = json!({ "address": address, "because": "folder", "file": "/work/a.json" });
+        assert!(text(folder).contains("In this folder commands still use"));
+        let set = text(json!({
+            "address": address, "because": "environment", "variable": "SNOWBLOCKS_ON",
+        }));
+        assert!(!set.contains("folder"), "{set}");
+        assert!(set.contains("In this terminal commands still use"), "{set}");
     }
 }

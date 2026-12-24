@@ -255,7 +255,9 @@ Under `api`, simple fields are options, and nested values are given as JSON. A v
 
 What nobody can take back asks for a name first: `workspace transfer`, `workspace leave` and `workspace delete` for that of the workspace, and `member remove` for that of the member. They say what happens and for whom. Without a terminal, or with `--json`, they change nothing until `--confirm` has the name, and the answer holds the command that does it. Under `api` the same operations need the workspace named, also when there is only one.
 
-`invite create` and `invite renew` print a link, which nobody can see again. `invite accept` asks for a link without showing it, or reads it from standard input with `-`. No command takes one as an argument, because that would stay in the history of the shell. All of this is in `apps/cli/src/ask.rs`.
+`invite create` and `invite renew` print a link, which nobody can see again. `invite accept` asks for a link without showing it, or reads it from standard input with `-`. No command takes one as an argument, because that would stay in the history of the shell.
+
+`account` shows and changes your own account, and `admin` makes a link for someone who forgot their password. Both ask for a password without showing it, or read it from standard input with `-`. `account password -` reads the current one from the first line and the new one from the second. All of this is in `apps/cli/src/ask.rs`.
 
 Workspaces, blocks and people can be given by name or ID. A name that fits nothing or more than one thing stops the command and says what there is. What a client knows by itself is filled in, such as the IDs of the person, a new operation ID, the last position and the current version. Each of these is an option too, to repeat a request or send an old version. This goes by the name of a field, in `apps/cli/src/meaning.rs`, so a new operation with the same fields needs nothing.
 

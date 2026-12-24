@@ -13,6 +13,7 @@ Whoever installs Snowblocks creates the first account and looks after the accoun
 - First account: open the web address of an empty instance.
 - Accounts: as `adam`, **Settings**, then **Snowblocks instance**. An administrator without a workspace has **Account** on the first page.
 - Someone who forgot their password: **Forgot your password?** below the sign-in form. It only says whom to ask.
+- In a terminal, as `adam`: `just snowblocks admin --help`.
 - Using a link: open it. The page is `/reset`.
 
 ## Driving it
@@ -20,28 +21,26 @@ Whoever installs Snowblocks creates the first account and looks after the accoun
 ### Links and accounts
 
 ```sh
-SECRET=$(openssl rand -hex 16)
-just snowblocks api listAccounts --as adam
-just snowblocks api listAccounts --as nora
-password | just snowblocks api makeResetLink --as adam --person mia --secret $SECRET --password -
-just snowblocks api previewReset --secret $SECRET
-just snowblocks api cancelResetLink --as adam --person mia
-just snowblocks api previewReset --secret $SECRET
+just snowblocks admin list --as adam
+just snowblocks admin list --as nora
+LINK=$(password | just snowblocks admin link mia - --as adam | jq -r .link)
+just snowblocks api previewReset --secret "${LINK##*.}"
+just snowblocks admin unlink mia --as adam
+just snowblocks api previewReset --secret "${LINK##*.}"
 ```
 
-Adam sees five accounts. Nora is refused with `forbidden`, although she is an Admin of a workspace. The preview names Mia. After the cancellation it is refused with `reset_replaced`.
+Adam sees five accounts. Nora is refused with `forbidden`, although she is an Admin of a workspace. The preview names Mia. After `unlink` it is refused with `reset_replaced`.
 
 ```sh
-SECRET=$(openssl rand -hex 16)
-password | just snowblocks api makeResetLink --as adam --person mia --secret $SECRET --password -
-echo "quiet harbour lantern 9" | just snowblocks api resetPassword --secret $SECRET --password -
-just snowblocks api getAccount --as mia
+LINK=$(password | just snowblocks admin link mia - --as adam | jq -r .link)
+echo "quiet harbour lantern 9" | just snowblocks api resetPassword --secret "${LINK##*.}" --password -
+just snowblocks account show --as mia
 echo "quiet harbour lantern 9" | just snowblocks api signIn --username mia --password -
-just snowblocks api getAccount --as mia
+just snowblocks account show --as mia
 just snowblocks member list -w Tidewell --as adam
 ```
 
-The first `getAccount` is refused with `unauthorized`, because the new password ended Mia's sessions. The second lists `password_reset` by adam among her events. The list of members has `password_reset` beside her too. Mia keeps the new password until the next `just fresh`.
+The first `account show` is refused with `unauthorized`, because the new password ended Mia's sessions. The second lists `password_reset` by adam among her events. The list of members has `password_reset` beside her too. Mia keeps the new password until the next `just fresh`.
 
 In a browser, sign in as `adam` and as `felix` in separate sessions. As Adam choose **Make link for felix**, enter Adam's password under **Your own password** and choose **Make link**. Open the address in **Link for felix** in a third session, fill **New password** and choose **Set password**. It says **Your new password is set**, and Felix's open page changes to **Your session ended. Sign in again.** without a reload.
 
@@ -74,5 +73,5 @@ In a browser, the page **Set up Snowblocks** asks for **Setup code**, **Username
 
 - `doctor` says `not_seeded` on an empty instance and on one you set up by hand. That is right here.
 - A password needs 15 characters, also in tests.
-- The address of a link is `listAccounts`' `reset_address`, then `#INSTANCE_ID.SECRET`. The page takes the secret out of the address at once, so a reload shows the page without a link.
+- The page takes the secret out of the address of a link at once, so a reload shows the page without a link.
 - An administrator cannot make a link for an administrator. `just recover-admin` is for that. It asks for a password at the terminal.

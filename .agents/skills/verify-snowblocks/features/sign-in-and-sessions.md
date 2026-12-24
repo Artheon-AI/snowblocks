@@ -17,6 +17,7 @@ A person signs in with a username or email address, or signs a terminal in throu
 - Sign in a terminal: `just snowblocks login`, then the link it shows. With the program for users, `snowblocks login ADDRESS`.
 - Sessions, address, password, recent changes: **Settings**, then **You**. Without a workspace, **Account** on the first page.
 - Log out: **NAME, account menu** at the bottom of the rail, then **Log out**. Or **Log out this device** among the sessions.
+- In a terminal: `just snowblocks account --help`.
 - In the desktop app, the address and password are changed in the browser.
 
 ## Driving it
@@ -24,32 +25,39 @@ A person signs in with a username or email address, or signs a terminal in throu
 ```sh
 password | just snowblocks api signIn --username FELIX@tidewell.example --password -
 echo wrong | just snowblocks api signIn --username felix --password -
-just snowblocks api listSessions --as felix
-SESSION=$(just snowblocks api listSessions --as felix | jq -r '[.[] | select(.current | not)][0].id')
-just snowblocks api revokeSession --as felix --session-id $SESSION
-just snowblocks api listSessions --as felix
+password | just snowblocks api signIn --username felix --password -
+just snowblocks account sessions --as felix
+SESSION=$(just snowblocks account sessions --as felix | jq -r '[.sessions[] | select(.current | not)][0].id')
+just snowblocks account end Browser --as felix
+just snowblocks account end $SESSION --as felix
+just snowblocks account sessions --as felix
 ```
 
-The wrong password is refused with `invalid_credentials`. The first list has two sessions, the second one. The current one stays.
+The wrong password is refused with `invalid_credentials`. The list says `current` for the session that asks. `end Browser` stops with `ambiguous_name` and names each session with the start of its ID. The ID ends that one, and the last list is one shorter.
 
 ```sh
-password | just snowblocks api changeEmail --as felix --email felix.new@tidewell.example --password -
+password | just snowblocks account email felix.new@tidewell.example - --as felix
 password | just snowblocks api signIn --username felix@tidewell.example --password -
 password | just snowblocks api signIn --username felix.new@tidewell.example --password -
-password | just snowblocks api changeEmail --as felix --email felix@tidewell.example --password -
-just snowblocks api getAccount --as felix
+password | just snowblocks account email mia@tidewell.example - --as felix
+password | just snowblocks account email felix@tidewell.example - --as felix
+just snowblocks account show --as felix
 ```
 
-The old address is refused, the new one works, and `getAccount` lists `email_changed` twice in one line.
+The old address is refused, the new one works, and Mia's is refused with `email_taken`. `show` lists `email_changed` twice in one line.
 
 Sign in as `felix` in a browser and leave the page open. Then:
 
 ```sh
-password | just snowblocks api changePassword --as felix --password "quiet harbour lantern 9" --current -
-just snowblocks api listSessions --as felix
+NEW="quiet harbour lantern 9"
+{ echo wrong; echo "$NEW"; } | just snowblocks account password - --as felix
+{ password; echo "$NEW"; } | just snowblocks account password - --as felix
+just snowblocks account sessions --as felix
 ```
 
-The open page says **Your session ended. Sign in again.** without a reload. The list holds only the session that made the change. Felix keeps the new password until the next `just fresh`.
+The first is refused with `wrong_password`. After the second the open page says **Your session ended. Sign in again.** without a reload. The list holds only the session that made the change. Felix keeps the new password until the next `just fresh`.
+
+Without the dash, `account password` in a terminal asks for the current password and twice for the new one, and shows none of them. Stop it with Ctrl-C and type something: the terminal shows it. After Ctrl-Z and `fg` it goes on without showing what you type.
 
 In the browser, sign in as `oscar`. The fields are **Username or email** and **Password**. Home says **Welcome back, oscar**. After **Log out** the sign-in form is back, and it stays after a reload.
 
@@ -69,7 +77,7 @@ just snowblocks logout
 just snowblocks workspace list
 ```
 
-`status` calls the session **CLI on** and the name of the machine. After `logout` the last command answers `not_signed_in`. Sign in once more and end that session in the browser, under **You → Active sessions**. `status` then answers `unauthorized`.
+`status` calls the session **CLI on** and the name of the machine. After `logout` the last command answers `not_signed_in`. Sign in once more and end that session in the browser, under **You → Active sessions**. `status` then answers `unauthorized`. `account end` with the name of that session does the same as `logout`.
 
 Start another login, select **Don’t allow** and run `just snowblocks login --wait`. It ends with `sign_in_refused` and exit code 1. Allow another one, change Felix's password in that browser before you run `--wait`, and it ends without a session. Then open the link of a login that ended. The page says why it asks for nothing any more.
 

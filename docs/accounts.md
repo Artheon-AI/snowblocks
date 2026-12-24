@@ -18,7 +18,7 @@ A database from before the first release cannot be carried over. Snowblocks chan
 
 Everyone has a username and an email address, and signs in with either. Upper and lower case make no difference. No two accounts of an instance have the same one.
 
-Nobody confirms an address and nothing is sent to it, so it proves nothing about a person. Do not give someone access because of the address they entered. They change it under **Settings → You** with their password. The new one signs in at once, and the old one no longer does.
+Nobody confirms an address and nothing is sent to it, so it proves nothing about a person. Do not give someone access because of the address they entered. They change it under **Settings → You** with their password, or with `snowblocks account email ADDRESS`. The new one signs in at once, and the old one no longer does.
 
 ## Sign in from a terminal
 
@@ -26,7 +26,7 @@ Nobody confirms an address and nothing is sent to it, so it proves nothing about
 
 The link and the code open nothing, so it does no harm if someone sees them. Only the terminal that asked can collect the session, once and within 10 minutes. If it is collected a second time, someone may have copied its secret, so the session ends.
 
-`snowblocks status` says where you are signed in, as whom, and where the session is kept. It lasts 30 days. `snowblocks logout` ends it at the instance and removes it from the machine. If the instance cannot be reached, it is removed all the same, and the command says that the session may still be open. End it then in the app, where **You → Active sessions** lists it as **CLI on** and the name of the machine. Signing in again to the same address ends the session before it.
+`snowblocks status` says where you are signed in, as whom, and where the session is kept. It lasts 30 days. `snowblocks logout` ends it at the instance and removes it from the machine. If the instance cannot be reached, it is removed all the same, and the command says that the session may still be open. End it then in the app, where **You → Active sessions** lists it as **CLI on** and the name of the machine. Signing in again to the same address ends the session before it. `snowblocks account sessions` lists every place where you are signed in to that instance, and `snowblocks account end SESSION` ends one.
 
 Another machine is only reached over HTTPS, and its certificate is always checked. If your company makes its own certificates, name the file with them in `SSL_CERT_FILE`.
 
@@ -87,10 +87,10 @@ macOS gives an entry without a question only to the program that made it. A prog
 
 | Who | What to do |
 | --- | --- |
-| Anyone but an instance administrator | An instance administrator selects **Make link** beside their name under **Settings → Snowblocks instance**, in a browser, and gives them the link. It works once, for 24 hours. An administrator without a workspace finds the same under **Account** at the bottom of the page |
+| Anyone but an instance administrator | An instance administrator selects **Make link** beside their name under **Settings → Snowblocks instance**, in a browser, or runs `snowblocks admin link PERSON`, and gives them the link. It works once, for 24 hours. An administrator without a workspace finds the same under **Account** at the bottom of the page |
 | An instance administrator | [Recover it](../README.md#recover-administrator-access) on the computer that runs Snowblocks |
 
-Send a link only to the person it is for, in a way you already use with them. Call them if you are not sure that they asked: whoever has the link can set the password. A newer link that you make ends the one before, and **Cancel link** ends it at once.
+Send a link only to the person it is for, in a way you already use with them. Call them if you are not sure that they asked: whoever has the link can set the password. A newer link that you make ends the one before, and **Cancel link** or `snowblocks admin unlink PERSON` ends it at once.
 
 **Forgot your password?** on the sign-in page says whom to ask. It says the same to everyone and asks for no username, so nobody learns from it who has an account.
 
@@ -98,7 +98,7 @@ Send a link only to the person it is for, in a way you already use with them. Ca
 
 | What happened | What ends |
 | --- | --- |
-| Someone changes their password | Every other session of theirs, in browsers, desktop apps and terminals, and every link to set a new one. A terminal that was allowed and did not collect its session yet gets none. The device they used stays signed in |
+| Someone changes their password | Every other session of theirs, in browsers, desktop apps and terminals, and every link to set a new one. A terminal that was allowed and did not collect its session yet gets none. The browser, app or terminal they used stays signed in |
 | A new password is set with a link | Every session of theirs |
 | `just recover-admin` | Every session of that administrator |
 | Someone logs out a browser | That session, and a terminal's request that it allowed, if the terminal did not collect its session yet |
@@ -118,7 +118,7 @@ The Owner and Admins of a workspace cannot do anything to an account. They can r
 
 ## You suspect that someone got in
 
-**One account.** Its owner changes the password under **Settings → You**. If they cannot sign in, make them a link. Either signs out whoever else is there. Then they look at **Recent changes**. Check in each workspace whether invitations are open that nobody knows, and revoke them.
+**One account.** Its owner changes the password under **Settings → You**, or with `snowblocks account password`. If they cannot sign in, make them a link. Either signs out whoever else is there. Then they look at **Recent changes**. Check in each workspace whether invitations are open that nobody knows, and revoke them.
 
 **An administrator's account.** Do the same, with `just recover-admin` if necessary. Then cancel every link under **Accounts** that you did not make, and look at what was done with the account:
 

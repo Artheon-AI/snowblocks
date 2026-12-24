@@ -56,7 +56,8 @@ When a correction repeats, add its rule here with a check. Drop a rule once its 
 | Every write takes a turn, every query is checked, and only the turn writes the history. | Clippy with `clippy.toml`, `just check-sql` |
 | The saved queries fit the migrations. | `just check-queries`, also in CI |
 | Nothing is saved after access ended. | `just test-database` |
-| Suites share one build and stay below the PostgreSQL limit of macOS. | `just test-all` |
+| Suites share one build. | `just test-all` |
+| All checkouts together stay below the PostgreSQL limit of macOS. A suite takes its turn before it starts a database. | `scripts/queue.ts`, `Postgres.disposable()`, `just test-queue` |
 | A failure keeps its log, and passing alone does not explain it. | `just test-all` for the log, review for the cause |
 | The desktop app allows exactly the operations it needs. | `apps/desktop/tests/sign_in.rs` |
 | Commits and pull requests carry no generated trailers. | `.claude/settings.json` for one agent program, otherwise review |

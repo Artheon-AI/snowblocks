@@ -386,6 +386,7 @@ just fmt               # format Rust and frontend files
 just typecheck         # strict TypeScript across api-client, web, and scripts
 just test              # focused portable Rust (nextest + doctests), typecheck, and Vitest
 just test-all          # every suite before a hand-off, side by side, or only those you name
+just test-queue        # checkouts take turns with PostgreSQL, with stand-ins for the suites
 just test-instance     # live API, PostgreSQL and migration recovery
 just test-instance-browser  # same journey in the browser, requires Chromium
 just test-snowctl      # operations by name from the command line, refusals, lost answers and the record

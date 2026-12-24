@@ -7,6 +7,7 @@ import { createServer, type RequestListener } from "node:http";
 import path from "node:path";
 
 import { checkout } from "./seed.mts";
+import { names, namesItsPlace } from "./suggestions.mts";
 import { debugDir, workspacePassword } from "./support.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
@@ -24,12 +25,13 @@ export type Problem = {
   /** What a name could have meant. */
   choices?: { id: string; name: string; about: string }[];
 };
+type Env = Record<string, string | undefined>;
 type How = {
   /** The instance that the settings around the program name, or "" for none. */
   url?: string;
   cwd?: string;
   /** What else is set, or not set, around it. */
-  env?: Record<string, string | undefined>;
+  env?: Env;
   /** All of its input, or null for none at all. Without it the input stays open and nothing comes. */
   input?: string | null;
   program?: string;
@@ -101,6 +103,7 @@ export function shell(database: Postgres, address: string) {
     if (!child.stdout!.readableEnded) await once(child.stdout!, "end");
     if (!child.stderr!.readableEnded) await once(child.stderr!, "end");
     for (const secret of secrets) assert(!(output + notes).includes(secret), "It shows a secret");
+    namesItsPlace(output);
     return { code, output, notes };
   }
 
@@ -148,6 +151,17 @@ export function shell(database: Postgres, address: string) {
     const [shown = "", said] = output.split(ended);
     // Some systems show the end of the input as ^D and take it back.
     const text = shown.replaceAll("\r\n", "\n").replace(/^\^D[\b]+/, "");
+    // The same for what a person reads, with what was typed or set.
+    const chosen = (option: string, variable: string) =>
+      args.includes(option) ? args[args.indexOf(option) + 1] : (at.env as Env)[variable];
+    const instance = chosen("--on", "SNOWBLOCKS_ON");
+    const commands = text.replaceAll(/ \\\n +/g, " ").match(/^ +(Next: )?(just )?snowblocks .*/gm);
+    names(commands?.join("\n") ?? "", instance, chosen("-w", "SNOWBLOCKS_WORKSPACE") && " -w ");
+    // The same name can be at another instance too.
+    const [question] = /[^]*(?= to go ahead\.)/.exec(text.replaceAll(/\s+/g, " ")) ?? [];
+    const host = (instance || (how.url ?? address)).replace("http://", "");
+    assert(!question || /\b(In|At) /.test(question), `It does not say where: ${text}`);
+    assert(!question || question.includes(host), `It does not say where: ${text}`);
     return { code: said ? Number.parseInt(said, 10) : code, text };
   }
 

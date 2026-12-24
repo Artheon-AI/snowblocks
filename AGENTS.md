@@ -57,6 +57,7 @@ When a correction repeats, add its rule here with a check. Drop a rule once its 
 | Every write takes a turn, every query is checked, and only the turn writes the history. | Clippy with `clippy.toml`, `just check-sql` |
 | The saved queries fit the migrations. | `just check-queries`, also in CI |
 | The feature map shows every command and operation, and the CLI takes what it shows. | A test in `apps/cli-dev/src/map.rs`, in `just verify` |
+| Whatever the command line suggests or asks names the instance and workspace it is about. | `apps/web/test/suggestions.mts`, in `just test-snowblocks` |
 | The program that people install holds nothing for development. | `apps/cli/tests/released.rs`, in `just verify` |
 | Nothing is saved after access ended. | `just test-database` |
 | Suites share one build. | `just test-all` |

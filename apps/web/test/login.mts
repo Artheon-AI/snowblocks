@@ -16,6 +16,7 @@ import { createServer as createHttpServer, type RequestListener } from "node:htt
 import { createServer as createHttpsServer } from "node:https";
 import path from "node:path";
 
+import { namesItsPlace } from "./suggestions.mts";
 import {
   currentActor,
   debugDir,
@@ -85,6 +86,7 @@ function user(folder: string, settings: Env = {}) {
       // it used up or replaced.
       remember();
       for (const secret of secrets) assert(!(output + notes).includes(secret), "It shows a secret");
+      namesItsPlace(output);
       return { code: code as number | null, output, notes };
     });
     return {

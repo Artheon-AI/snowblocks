@@ -235,8 +235,16 @@ export async function checkTeamCommands(database: Postgres) {
   assert.equal((await paste(command)).code, 2);
   await lossy.close();
 
-  // By its operation it needs the name of the workspace too, also from who has only one.
-  await fails(2, "unclear_workspace", as("dev", "api", "leaveWorkspace"));
+  // By its operation it needs the same name, also from who has only one workspace, and when what
+  // was given says nothing about which one.
+  const leaving = as("dev", "api", "leaveWorkspace");
+  for (const more of [[], ["-w", "North"], ["-w", "{}"], ["-w", "North", "--confirm", "South"]]) {
+    const { next } = await fails(2, "not_confirmed", [...leaving, ...more]);
+    assert.match(next, /--confirm North\b.*workspace leave/);
+  }
+  const removing = as("alex", "api", "removeMember", "-w", "North", "--member", "dev");
+  const whom = await fails(2, "not_confirmed", [...removing, "--confirm", "North"]);
+  assert.match(whom.next, /--confirm dev\b/);
   assert.deepEqual(await places("dev"), { North: "admin" });
 
   // The same commands answer a person with text.
@@ -260,6 +268,9 @@ export async function checkTeamCommands(database: Postgres) {
   const link = await inTerminal(north("alex", "invite", "create", "editor"));
   assert.match(link.text, /✓ Invited an Editor to North[^]*\n {2}http\S+\/join#\S+\n/);
   secrets.push(/\.([0-9a-f]{32})\n/.exec(link.text)![1]!);
+
+  await done(as("cam", "api", "leaveWorkspace", "-w", "South", "--confirm", "South"));
+  assert.equal("South" in (await places("cam")), false);
 
   // The program that people install has the same commands. Nobody signed in with it here.
   const unsigned = await run(["workspace", "list"], { program: released });

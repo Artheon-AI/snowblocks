@@ -27,7 +27,7 @@ const GROUPS: &[&Group] = &[
     &admin::GROUP,
 ];
 
-/// Whoever does this by its name has to say in which workspace. The commands ask for a name.
+/// Whoever does this has to confirm the name of what is lost, in its command and by its operation.
 const CANNOT_BE_UNDONE: [&str; 4] = [
     "deleteWorkspace",
     "leaveWorkspace",

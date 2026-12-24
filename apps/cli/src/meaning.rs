@@ -106,6 +106,26 @@ pub(crate) async fn fill(
     Ok(())
 }
 
+/// The name of the member or else the workspace that an operation takes away, once `values` are
+/// filled in.
+pub(crate) async fn lost(
+    app: &App<'_>,
+    operation: &Operation,
+    caller: Option<&Caller>,
+    values: &mut Values,
+) -> Result<String, Problem> {
+    fill(app, operation, caller, values).await?;
+    let mut lookup = Lookup::new(app, caller);
+    let id = |field: &str| values.get(field).map(plain).unwrap_or_default();
+    let workspace = id("workspace_id");
+    if operation.id == "removeMember" {
+        let member = lookup.member(&workspace, &id("membership_id")).await?;
+        return Ok(plain(&member["username"]));
+    }
+    let found = lookup.workspace(Some(&workspace)).await?;
+    Ok(plain(&found["name"]))
+}
+
 /// Say who acts in which workspace. Answers with its ID.
 async fn context(
     operation: &Operation,

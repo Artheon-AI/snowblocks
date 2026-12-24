@@ -5,7 +5,7 @@ use clap::builder::PossibleValuesParser;
 use clap::{Arg, ArgMatches, Command};
 use serde_json::Value;
 
-use crate::app::{App, Call};
+use crate::app::{App, Call, quoted};
 use crate::operations::{Field, Kind, Operation, Values};
 use crate::outcome::{Outcome, Problem};
 use crate::{ask, meaning, table};
@@ -43,16 +43,14 @@ pub(crate) async fn run(
     let operation = app.operation(name)?;
     call.given = values(app.words().name, operation, typed)?;
     call.sent.clone_from(&call.given);
-    let named = |field| call.given.contains_key(field);
-    if table::cannot_be_undone(&operation.id) && !named("workspace") && !named("workspace_id") {
-        let next = "Name it with -w, also if you have only one.";
-        return Err(Problem::new(
-            "unclear_workspace",
-            "It is not clear which workspace you mean.",
-            next,
-        ));
-    }
     let caller = app.caller().await?;
+    if table::cannot_be_undone(&operation.id) {
+        let lost = meaning::lost(app, operation, caller.as_ref(), &mut call.sent).await?;
+        let typed = typed.get_one::<String>("confirm");
+        if !typed.is_some_and(|typed| ask::same(typed, &lost)) {
+            return Err(not_confirmed(app.words().name, &operation.id, &lost));
+        }
+    }
     let outcome = app.call(operation, caller.as_ref(), &mut call.sent).await?;
     Ok(match outcome {
         Outcome::Refused {
@@ -73,6 +71,20 @@ pub(crate) async fn run(
         },
         other => other,
     })
+}
+
+/// `lost` is the name of the workspace or person that it takes away.
+fn not_confirmed(program: &str, operation: &str, lost: &str) -> Problem {
+    let command = table::command_for(operation).unwrap_or_default();
+    Problem::new(
+        "not_confirmed",
+        "Nothing was changed, because this cannot be taken back and nobody confirmed it by name.",
+        format!(
+            "To go ahead, add --confirm {}. {program} {command} does the same and says what \
+             happens.",
+            quoted(lost)
+        ),
+    )
 }
 
 fn option(operation: &Operation, field: &Field) -> Arg {

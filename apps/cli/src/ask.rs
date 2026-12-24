@@ -268,7 +268,7 @@ fn watch(hidden: Arc<Mutex<Hidden>>) -> io::Result<()> {
 
 /// Spaces and capitals are no reason to type a name again, as in the app. An empty line never
 /// confirms anything, also when a name shows nothing.
-fn same(typed: &str, name: &str) -> bool {
+pub(crate) fn same(typed: &str, name: &str) -> bool {
     let plain = |text: &str| {
         let text = clean(text).to_lowercase();
         text.split_whitespace().collect::<Vec<_>>().join(" ")

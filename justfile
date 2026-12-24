@@ -183,7 +183,7 @@ test-snowctl: build-rust
     node apps/web/test/instance.mts --only=seed
 
 # Check server discovery, operator commands and interrupted local startup.
-test-launcher:
+test-launcher: build-rust
     bun scripts/test-postgres.ts
 
 # Prove that checkouts share the PostgreSQL servers of this computer, with stand-ins for the suites.

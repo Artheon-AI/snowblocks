@@ -110,6 +110,13 @@ function whereChangesAre() {
   assert.match(output, /no-such-branch/);
 }
 
+/** The start and the stop of a local instance go through snowctl too. */
+function snowctl() {
+  startOver();
+  change("apps/snowctl/src/checkout.rs");
+  assert.match(affected("--list").output, /test-launcher/);
+}
+
 /** Everything runs when a path is shared, unknown or new. */
 function unsure() {
   startOver();
@@ -211,6 +218,7 @@ try {
   nothingForgotten();
   oneFeature();
   whereChangesAre();
+  snowctl();
   unsure();
   failure();
   console.log(

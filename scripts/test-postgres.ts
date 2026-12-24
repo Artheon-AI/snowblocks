@@ -136,11 +136,15 @@ try {
   // One command starts over, here with the web client and snowctl of this checkout.
   mkdirSync(".git");
   symlinkSync(path.join(root, "apps"), "apps");
+  // Vite runs once for each folder, and the instance of this checkout may have it there already.
+  const node = execFileSync("which", ["node"], { encoding: "utf8" }).trim();
+  writeFileSync("node", '#!/bin/sh\nexec "$NODE_BINARY" "$@" --bypass-lock\n', { mode: 0o700 });
   const [port, webPort] = [await freePort(), await freePort()].map(String);
   const local = {
     ...env,
     PROJECT: root,
     CARGO_PATH: cargo,
+    NODE_BINARY: node,
     PATH: temp + ":" + env.PATH,
     SNOWBLOCKS_HOST: "127.0.0.1",
     SNOWBLOCKS_PORT: port,

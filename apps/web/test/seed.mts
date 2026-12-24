@@ -90,11 +90,17 @@ export async function checkSeed(a: Postgres, b: Postgres) {
 
   // Started without just, it does not see the settings of the checkout. It says so before it
   // reaches the instance at the default address, which is the one of the main checkout.
-  const unset = { SNOWBLOCKS_API_URL: undefined, SNOWBLOCKS_PORT: undefined };
+  const unset = {
+    SNOWBLOCKS_API_URL: undefined,
+    SNOWBLOCKS_HOST: undefined,
+    SNOWBLOCKS_PORT: undefined,
+  };
   const settings = path.join(own, ".env");
-  writeFileSync(settings, `SNOWBLOCKS_PORT=${port}\n`);
-  for (const args of [["doctor"], ["seed"], ["getHealth"]])
-    await says(2, { error: "no_settings" }, args, unset);
+  for (const setting of ["SNOWBLOCKS_HOST=::1", `SNOWBLOCKS_PORT=${port}`]) {
+    writeFileSync(settings, `${setting}\n`);
+    for (const args of [["doctor"], ["seed"], ["getHealth"]])
+      await says(2, { error: "no_settings" }, args, unset);
+  }
   await says(1, { state: "not_seeded" }, ["doctor", "--url", url], unset);
   await says(1, { state: "not_seeded" }, ["doctor"], { ...unset, SNOWBLOCKS_PORT: String(port) });
   rmSync(settings);
@@ -209,11 +215,13 @@ export async function checkSeed(a: Postgres, b: Postgres) {
   await says(1, { error: "unauthorized" }, felix);
 
   // A server that runs older code says so. This one stands in front of the real one.
+  const second = checkout(b);
+  let told: string | undefined = "0123456789abcdef";
   const old = createServer((request, response) => {
     void (async () => {
       const answer = await fetch(url + request.url!);
       const body = (await answer.json()) as Record<string, unknown>;
-      if ("code" in body) body.code = "0123456789abcdef";
+      if ("code" in body) body.code = told;
       response.writeHead(answer.status, { "content-type": "application/json" });
       response.end(JSON.stringify(body));
     })();
@@ -223,6 +231,9 @@ export async function checkSeed(a: Postgres, b: Postgres) {
   assert(address && typeof address !== "string");
   const before = { SNOWBLOCKS_API_URL: `http://127.0.0.1:${address.port}` };
   await says(1, { state: "old_code" }, ["doctor"], before);
+  // One with a public address does not say it, wherever its database is.
+  told = undefined;
+  await says(1, { state: "real_instance" }, ["doctor"], before, second);
   old.close();
   old.closeAllConnections();
 
@@ -231,7 +242,7 @@ export async function checkSeed(a: Postgres, b: Postgres) {
   const alex = { instance_id: foreign, username: "alex", password: "synthetic workspace phrase" };
   sessionCookie(await claim(other.url, { ...alex, code: issueCode(b, "code") }));
   const filled = b.dump();
-  const full = await says(2, { error: "other_data" }, ["seed"], elsewhere, checkout(b));
+  const full = await says(2, { error: "other_data" }, ["seed"], elsewhere, second);
   assert.match(full.next!, /just fresh/);
   assert.equal(b.dump(), filled);
   await other.stop();

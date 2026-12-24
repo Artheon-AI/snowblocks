@@ -7,6 +7,9 @@ use crate::outcome::Problem;
 /// Settings of an instance that people work with. Reset has the same list, in `scripts/local.ts`.
 const REAL: [&str; 2] = ["SNOWBLOCKS_DATABASE_SOCKET", "SNOWBLOCKS_PUBLIC_ORIGIN"];
 
+/// Settings that say where the instance is.
+const ADDRESS: [&str; 3] = ["SNOWBLOCKS_API_URL", "SNOWBLOCKS_HOST", "SNOWBLOCKS_PORT"];
+
 pub(crate) struct Checkout {
     root: Option<PathBuf>,
     /// Where snowctl keeps its files.
@@ -37,15 +40,17 @@ impl Checkout {
         self.root.as_deref().unwrap_or(&self.folder)
     }
 
-    /// Whether `.env` says where the instance is. `just` reads it, and snowctl alone does not.
-    pub(crate) fn names_an_address(&self) -> bool {
+    /// Whether `.env` says where the instance is and nobody read it. `just` does, and snowctl
+    /// alone does not.
+    pub(crate) fn has_an_unread_address(&self) -> bool {
         let settings = fs::read_to_string(self.root().join(".env")).unwrap_or_default();
-        let names = |line: &str| {
-            let line = line.trim_start();
-            !line.starts_with('#')
-                && (line.contains("SNOWBLOCKS_PORT") || line.contains("SNOWBLOCKS_API_URL"))
-        };
-        settings.lines().any(names)
+        let mut lines = settings
+            .lines()
+            .filter(|line| !line.trim_start().starts_with('#'));
+        lines.any(|line| {
+            let unread = |name| line.contains(name) && std::env::var_os(name).is_none();
+            ADDRESS.into_iter().any(unread)
+        })
     }
 
     /// Where the database of this checkout listens, if it runs.

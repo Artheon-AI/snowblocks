@@ -107,7 +107,7 @@ fn address(checkout: &Checkout, typed: &ArgMatches) -> Result<String, Problem> {
         return Ok(url);
     }
     // Not the default then, which is the address of the main checkout with someone's data.
-    if snowblocks_local::env("SNOWBLOCKS_PORT").is_none() && checkout.names_an_address() {
+    if checkout.has_an_unread_address() {
         return Err(Problem::new(
             "no_settings",
             "The settings in .env were not read, so it is not clear which instance you mean.",

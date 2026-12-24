@@ -7,7 +7,7 @@ use crate::app::{App, Call};
 use crate::lookup::{Lookup, one};
 use crate::operations::Values;
 use crate::outcome::{Outcome, Problem};
-use crate::output;
+use crate::output::{self, Here};
 use crate::program::Caller;
 use crate::table::Entry;
 use crate::text::Text;
@@ -49,6 +49,21 @@ impl<'a> Work<'a> {
         self.typed.get_one::<String>(name).map(String::as_str)
     }
 
+    /// How to run another command in the same place.
+    pub(crate) const fn here(&self) -> &Here {
+        &self.call.here
+    }
+
+    /// Whether a program reads the answer.
+    pub(crate) const fn is_for_programs(&self) -> bool {
+        self.call.json
+    }
+
+    /// Who acts, as the API takes it.
+    pub(crate) async fn actor(&mut self) -> Result<Value, Outcome> {
+        Ok(self.lookup.actor(None).await?)
+    }
+
     /// The workspace that `-w` names, or else the only one the person has.
     pub(crate) async fn workspace(&mut self) -> Result<Place, Outcome> {
         if self.lookup.session_ended().await? {
@@ -57,6 +72,8 @@ impl<'a> Work<'a> {
         }
         let found = self.lookup.workspace(self.text("workspace")).await?;
         let shown = |field| found[field].clone();
+        // Someone else's place says nothing about what this person may do.
+        let theirs = self.lookup.is_theirs();
         Ok(Place {
             context: json!({
                 "actor": self.lookup.actor(None).await?,
@@ -66,9 +83,50 @@ impl<'a> Work<'a> {
             shown: json!({
                 "workspace_id": shown("workspace_id"),
                 "name": shown("name"),
-                "role": shown("role"),
+                "role": if theirs { shown("role") } else { Value::Null },
             }),
         })
+    }
+
+    /// Read what a command needs before it changes something. Unlike a lookup, a refusal of it is
+    /// the refusal of the command.
+    pub(crate) async fn find(&mut self, id: &str, place: &Place) -> Result<Value, Outcome> {
+        match self.call(id, place.context.clone()).await {
+            Err(Outcome::Unknown(problem)) => Err(Problem::new(
+                "lookup_failed",
+                format!(
+                    "Nothing was changed, because {id} failed. {}",
+                    problem.message
+                ),
+                "Run it again.",
+            )
+            .into()),
+            answer => answer,
+        }
+    }
+
+    /// Stop someone who may not do it, instead of asking them to confirm what the instance will
+    /// refuse. `who` says who may.
+    pub(crate) fn only(&self, roles: &[&str], place: &Place, who: &str) -> Result<(), Outcome> {
+        let role = place.shown["role"].as_str().unwrap_or_default();
+        if roles.contains(&role) {
+            return Ok(());
+        }
+        Err(Problem::new(
+            "forbidden",
+            who,
+            self.standing(self.app.words().someone_else),
+        )
+        .into())
+    }
+
+    /// Who the person is in this workspace, before what they can do about it.
+    fn standing(&self, next: &str) -> String {
+        let place = self.lookup.known().filter(|_| self.lookup.is_theirs());
+        match place.and_then(|place| Some((place["role"].as_str()?, place["name"].as_str()?))) {
+            Some((role, name)) => format!("You are {} in {name}. {next}", with_article(role)),
+            None => next.to_owned(),
+        }
     }
 
     /// The answer to `listBlocks` in the workspace of this command.
@@ -116,27 +174,17 @@ impl<'a> Work<'a> {
             Outcome::Refused {
                 reason,
                 status,
-                message,
                 next,
                 more,
-            } if reason == "forbidden" => {
-                let place = self.lookup.known().filter(|_| self.lookup.is_theirs());
-                let role = place.and_then(|place| Some((place["role"].as_str()?, &place["name"])));
-                let next = match role {
-                    Some((role, name)) => {
-                        let name = name.as_str().unwrap_or_default();
-                        format!("You are {} in {name}. {next}", title(role))
-                    }
-                    None => next,
-                };
-                Outcome::Refused {
-                    reason,
-                    status,
-                    message,
-                    next,
-                    more,
-                }
-            }
+                ..
+            } if reason == "forbidden" => Outcome::Refused {
+                reason,
+                status,
+                // Also if it was refused what it reads first.
+                message: entry.who.to_owned(),
+                next: self.standing(&next),
+                more,
+            },
             Outcome::Unknown(mut problem) => {
                 let Some(look) = entry.look else {
                     return Outcome::Unknown(problem);
@@ -153,7 +201,7 @@ impl<'a> Work<'a> {
 }
 
 /// A role as the app writes it in a sentence.
-fn title(role: &str) -> &str {
+pub(crate) fn with_article(role: &str) -> &str {
     match role {
         "owner" => "the Owner",
         "admin" => "an Admin",
@@ -161,6 +209,13 @@ fn title(role: &str) -> &str {
         "viewer" => "a Viewer",
         other => other,
     }
+}
+
+/// A role as the app writes it in a list.
+pub(crate) fn role_name(role: &str) -> &str {
+    with_article(role)
+        .split_once(' ')
+        .map_or(role, |(_, name)| name)
 }
 
 /// The one block with this name or ID.

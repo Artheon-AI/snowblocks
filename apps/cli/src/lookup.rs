@@ -337,7 +337,7 @@ fn only(mut mine: Vec<Place>) -> Result<Place, Problem> {
         Problem::new(
             "no_workspace",
             "You belong to no workspace yet.",
-            "Create one in the app, or ask someone to invite you.",
+            "Ask someone to invite you, or create one if you administer the instance.",
         )
     })
 }

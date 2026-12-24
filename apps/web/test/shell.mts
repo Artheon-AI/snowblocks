@@ -32,6 +32,8 @@ type How = {
   /** Hears everything so far, before the program ends. */
   onOutput?: (output: string) => void;
   onNote?: (notes: string) => void;
+  /** What someone types, each once the text before it was shown. */
+  types?: [after: string, line: string][];
 };
 
 /** The program with what development adds, and the one that people install. */
@@ -52,7 +54,8 @@ export function shell(database: Postgres, address: string) {
 
   /** Its exit code, what it answered and what it told people. */
   async function run(args: string[], how: How = {}) {
-    const { url = address, input, program = ours, onOutput, onNote } = how;
+    const { url = address, input, program = ours, onOutput, onNote, types = [] } = how;
+    const lines = [...types];
     const child = spawn(program, args, {
       cwd: program === released ? elsewhere : own,
       // Never the settings of whoever runs this.
@@ -69,6 +72,7 @@ export function shell(database: Postgres, address: string) {
     child.stdout!.setEncoding("utf8").on("data", (text: string) => {
       output += text;
       onOutput?.(output);
+      if (lines[0] && output.includes(lines[0][0])) child.stdin!.write(lines.shift()![1] + "\n");
     });
     child.stderr!.setEncoding("utf8").on("data", (text: string) => {
       notes += text;
@@ -90,7 +94,7 @@ export function shell(database: Postgres, address: string) {
   /** The same in a terminal of 80 columns, where answers and notes arrive together. */
   async function inTerminal(
     args: string[],
-    { colour = false, url }: How & { colour?: boolean } = {},
+    { colour = false, url, types }: How & { colour?: boolean } = {},
   ) {
     const look = colour ? "NO_COLOR= " : "NO_COLOR=1 ";
     const line = `stty cols 80 rows 50; TERM=xterm-256color ${look}${quoted([ours, ...args])}`;
@@ -98,11 +102,11 @@ export function shell(database: Postgres, address: string) {
       process.platform === "darwin"
         ? ["-q", "/dev/null", "sh", "-c", line]
         : ["-qec", line, "/dev/null"];
-    const { code, output } = await run(typescript, {
-      input: null,
-      program: "script",
-      ...(url && { url }),
-    });
+    const at = url ? { url } : {};
+    // Our end is a socket, which the script of macOS does not read, so cat turns it into a pipe.
+    const { code, output } = await (types
+      ? run(["-c", `exec script ${quoted(typescript)} < <(cat)`], { types, program: "bash", ...at })
+      : run(typescript, { input: null, program: "script", ...at }));
     // Some systems show the end of the input as ^D and take it back.
     return { code, text: output.replaceAll("\r\n", "\n").replace(/^\^D[\b]+/, "") };
   }

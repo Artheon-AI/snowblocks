@@ -9,8 +9,8 @@ use crate::outcome::Problem;
 use crate::program::Caller;
 
 /// Never written down. The names are those of requests and of answers.
-const SECRETS: [&str; 7] = [
-    "password", "current", "secret", "form", "code", "verifier", "token",
+const SECRETS: [&str; 8] = [
+    "password", "current", "secret", "form", "code", "verifier", "token", "link",
 ];
 /// Names one change, so that sending it again never does it twice.
 pub(crate) const ONCE: [&str; 3] = ["operation_id", "creation_id", "form"];

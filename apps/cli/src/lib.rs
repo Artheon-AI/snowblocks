@@ -5,6 +5,7 @@
 //!
 //! - `table` is the one table of commands for people. Each group has a file, like `block`.
 //! - `work` is what such a command works with: the person, what they typed and the workspace.
+//! - `ask` asks a person for a secret or a confirmation, and reads standard input.
 //! - `output` decides between text and JSON, and `text` is the style of the text.
 //! - `login` signs a terminal in, and `session` keeps that for later commands.
 //! - `api` is the group that runs any operation by its name.
@@ -13,12 +14,15 @@
 //! - `App` calls the instance as someone, and `lookup` finds what belongs to a name.
 mod api;
 mod app;
+mod ask;
 mod block;
 mod commands;
 mod instance;
+mod invite;
 mod login;
 mod lookup;
 mod meaning;
+mod member;
 mod operations;
 mod outcome;
 mod output;
@@ -30,6 +34,7 @@ mod table;
 mod text;
 mod watch;
 mod work;
+mod workspace;
 
 use std::io::Write;
 

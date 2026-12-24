@@ -15,10 +15,27 @@ use crate::output::Here;
 use crate::program::Words;
 use crate::text::Text;
 use crate::work::Work;
-use crate::{block, watch};
+use crate::{block, invite, member, watch, workspace};
 
 /// In the order of help.
-const GROUPS: &[&Group] = &[&block::GROUP];
+const GROUPS: &[&Group] = &[
+    &workspace::GROUP,
+    &block::GROUP,
+    &member::GROUP,
+    &invite::GROUP,
+];
+
+/// Whoever does this by its name has to say in which workspace. The commands ask for a name.
+const CANNOT_BE_UNDONE: [&str; 4] = [
+    "deleteWorkspace",
+    "leaveWorkspace",
+    "transferOwnership",
+    "removeMember",
+];
+
+pub(crate) fn cannot_be_undone(operation: &str) -> bool {
+    CANNOT_BE_UNDONE.contains(&operation)
+}
 
 /// What stays without a command, and why.
 #[cfg(test)]
@@ -57,28 +74,24 @@ const WITHOUT: &[(&str, &str)] = &[
         "collectTerminalSession",
         "A terminal that signs in does it, with a secret of its own.",
     ),
+    (
+        "openWorkspace",
+        "It says of one workspace what `workspace list` says of all.",
+    ),
+    (
+        "previewInvitation",
+        "It shows where a link leads before someone decides. `invite accept` says it afterwards.",
+    ),
+    (
+        "joinWithInvitation",
+        "Joining as a new person stays in the browser and the app, where they choose a password. \
+         The instance refuses it to a client with a session of its own.",
+    ),
 ];
 
 /// What still needs a command or a reason, with the group that brings it.
 #[cfg(test)]
 const PENDING: &[(&str, &str)] = &[
-    ("listWorkspaces", "workspace"),
-    ("openWorkspace", "workspace"),
-    ("createWorkspace", "workspace"),
-    ("renameWorkspace", "workspace"),
-    ("transferOwnership", "workspace"),
-    ("leaveWorkspace", "workspace"),
-    ("deleteWorkspace", "workspace"),
-    ("listMembers", "member"),
-    ("changeMemberRole", "member"),
-    ("removeMember", "member"),
-    ("createInvitation", "invite"),
-    ("listInvitations", "invite"),
-    ("replaceInvitation", "invite"),
-    ("revokeInvitation", "invite"),
-    ("previewInvitation", "invite"),
-    ("acceptInvitation", "invite"),
-    ("joinWithInvitation", "invite"),
     ("claimInstance", "account"),
     ("getAccount", "account"),
     ("changeEmail", "account"),
@@ -207,7 +220,7 @@ pub(crate) async fn run(
 fn given(entry: &Entry, typed: &ArgMatches) -> crate::Values {
     let options = (entry.options)();
     let names = options.iter().map(|option| option.get_id().as_str());
-    let given = names.chain(["workspace"]).filter_map(|name| {
+    let given = names.chain(["workspace", "confirm"]).filter_map(|name| {
         let source = typed.value_source(name)?;
         if source != clap::parser::ValueSource::CommandLine {
             return None;

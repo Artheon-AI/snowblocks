@@ -186,6 +186,7 @@ test-snowblocks: build-rust
     node apps/web/test/instance.mts --only=snowblocks
     node apps/web/test/instance.mts --only=block-commands
     node apps/web/test/instance.mts --only=login
+    node apps/web/test/instance.mts --only=team-commands
     node apps/web/test/instance.mts --only=seed
 
 # Check server discovery, operator commands and interrupted local startup.

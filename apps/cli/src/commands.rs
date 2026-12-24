@@ -43,6 +43,11 @@ pub fn command(words: &Words, operations: &[Operation]) -> Command {
                 .action(ArgAction::SetTrue)
                 .global(true)
                 .help("Answer in JSON, also in a terminal"),
+            Arg::new("confirm")
+                .long("confirm")
+                .value_name("NAME")
+                .global(true)
+                .help("The name of what a command deletes, removes, leaves or hands over"),
         ])
         .subcommand(login::command())
         .subcommands(table::commands(words))

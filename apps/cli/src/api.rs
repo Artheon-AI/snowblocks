@@ -1,14 +1,14 @@
 //! The group `api`: every operation as a command with its name, and what someone typed as a request.
-use std::io::{IsTerminal, Read};
+use std::io::IsTerminal;
 
 use clap::builder::PossibleValuesParser;
 use clap::{Arg, ArgMatches, Command};
 use serde_json::Value;
 
 use crate::app::{App, Call};
-use crate::meaning;
 use crate::operations::{Field, Kind, Operation, Values};
 use crate::outcome::{Outcome, Problem};
+use crate::{ask, meaning, table};
 
 pub(crate) const NAME: &str = "api";
 
@@ -43,6 +43,15 @@ pub(crate) async fn run(
     let operation = app.operation(name)?;
     call.given = values(app.words().name, operation, typed)?;
     call.sent.clone_from(&call.given);
+    let named = |field| call.given.contains_key(field);
+    if table::cannot_be_undone(&operation.id) && !named("workspace") && !named("workspace_id") {
+        let next = "Name it with -w, also if you have only one.";
+        return Err(Problem::new(
+            "unclear_workspace",
+            "It is not clear which workspace you mean.",
+            next,
+        ));
+    }
     let caller = app.caller().await?;
     let outcome = app.call(operation, caller.as_ref(), &mut call.sent).await?;
     Ok(match outcome {
@@ -122,7 +131,7 @@ pub fn values(program: &str, operation: &Operation, typed: &ArgMatches) -> Resul
         let Some(raw) = typed.get_one::<String>(&field.name) else {
             continue;
         };
-        let raw = if raw == "-" {
+        let raw = if raw == ask::INPUT {
             if std::mem::replace(&mut input_is_read, true) {
                 let message = "Only one value can come from standard input.";
                 return Err(usage(message.to_owned()));
@@ -166,15 +175,10 @@ fn value(field: &Field, raw: String) -> Result<Value, String> {
 }
 
 fn from_input() -> Result<String, &'static str> {
-    let mut input = std::io::stdin();
-    if input.is_terminal() {
+    if std::io::stdin().is_terminal() {
         return Err("Nothing is connected to standard input, and an operation never asks.");
     }
-    let mut text = String::new();
-    input
-        .read_to_string(&mut text)
-        .map_err(|_| "Standard input is not text.")?;
-    Ok(text.trim_end_matches(['\r', '\n']).to_owned())
+    ask::input()
 }
 
 #[cfg(test)]

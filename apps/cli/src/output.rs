@@ -15,7 +15,9 @@ use crate::text::{Row, Text, escaped};
 #[derive(Default)]
 pub(crate) struct Here {
     name: &'static str,
-    /// The options that chose the instance, the person and the workspace.
+    /// The option that chose the workspace.
+    workspace: String,
+    /// Those that chose the person and the instance.
     options: String,
 }
 
@@ -28,18 +30,39 @@ impl Here {
             }
         };
         let typed = |name| typed.get_one::<String>(name).map(String::as_str);
-        add("-w", typed("workspace"));
         if let Some(option) = caller.option {
             add(&format!("--{option}"), Some(&caller.name));
         }
         add("--url", typed("url"));
-        Self { name, options }
+        Self {
+            name,
+            workspace: typed("workspace").map_or_default(inside),
+            options,
+        }
     }
 
     /// Such as `block list`, with everything that has to be typed around it.
     pub(crate) fn command(&self, command: &str) -> String {
-        format!("{} {command}{}", self.name, self.options)
+        // It is about all of them, and the one that was typed can be gone.
+        let listed = command == "workspace list";
+        let workspace = if listed { "" } else { &self.workspace };
+        format!("{} {command}{workspace}{}", self.name, self.options)
     }
+
+    /// The same in the workspace with this name, such as a new one.
+    pub(crate) fn command_in(&self, workspace: &str, command: &str) -> String {
+        let workspace = inside(workspace);
+        format!("{} {command}{workspace}{}", self.name, self.options)
+    }
+
+    /// The same for someone who confirms it with this name.
+    pub(crate) fn confirmed(&self, command: &str, name: &str) -> String {
+        format!("{} --confirm {}", self.command(command), quoted(name))
+    }
+}
+
+fn inside(workspace: &str) -> String {
+    format!(" -w {}", quoted(workspace))
 }
 
 /// Whether to answer in JSON, if nobody asked for it.

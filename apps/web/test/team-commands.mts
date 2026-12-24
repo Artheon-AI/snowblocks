@@ -1,0 +1,270 @@
+// The short commands about workspaces, members and invitations against a real instance, through the
+// whole life of a team. Each step is seen by someone else than the person who took it.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
+import { between, released, shell, type Problem } from "./shell.mts";
+import { workspacePassword } from "./support.mts";
+import { seedTeam } from "./team.mts";
+import type { Postgres } from "../../../scripts/postgres.ts";
+
+type Workspace = { workspace_id: string; name: string; role: string };
+type Workspaces = { can_create: boolean; workspaces: Workspace[] };
+type Members = { members: { username: string; role: string }[] };
+type Invitation = { invitation_id: string; role: string; state: string; accepted_by?: string };
+type Invited = { workspace: Workspace; invitation: Invitation; link: string };
+type Joined = { workspace: Workspace; joined: boolean };
+
+export async function checkTeamCommands(database: Postgres) {
+  const { running, instance_id } = await seedTeam(database, "team-commands-code");
+  const { run, paste, inTerminal, own } = shell(database, running.url);
+
+  async function done<Answer>(args: string[], input?: string) {
+    const { code, output, notes } = await run(args, input === undefined ? {} : { input });
+    assert.deepEqual([code, notes], [0, ""], output);
+    return JSON.parse(output) as Answer;
+  }
+  async function fails(code: 1 | 2, error: string, args: string[], input?: string) {
+    const result = await run(args, input === undefined ? {} : { input });
+    const problem = JSON.parse(result.output) as Problem;
+    assert.deepEqual([result.code, problem.error], [code, error], result.output);
+    assert(problem.next.length > 10, "It does not say what to do next");
+    return problem;
+  }
+  const as = (username: string, ...args: string[]) => [...args, "--as", username];
+  const signIn = (username: string, url = running.url) =>
+    run(["api", "signIn", "--username", username, "--password", "-"], {
+      input: workspacePassword + "\n",
+      url,
+    });
+  /** The workspaces of someone, as they see them. */
+  async function places(username: string) {
+    const { workspaces } = await done<Workspaces>(as(username, "workspace", "list"));
+    return Object.fromEntries(workspaces.map(({ name, role }) => [name, role]));
+  }
+  async function team(username: string, workspace = "Annex") {
+    const { members } = await done<Members>(as(username, "member", "list", "-w", workspace));
+    return Object.fromEntries(members.map((member) => [member.username, member.role]));
+  }
+  /** Everything in the links that were made. The record may keep none of it. */
+  const secrets: string[] = [];
+  async function invite(username: string, role: string, workspace = "Annex") {
+    const made = await done<Invited>(as(username, "invite", "create", role, "-w", workspace));
+    const [, instance, secret] =
+      /\/join#([0-9a-f-]{36})\.([0-9a-f]{32})$/.exec(made.link) ?? assert.fail(made.link);
+    assert.equal(instance, instance_id);
+    secrets.push(secret!);
+    return made;
+  }
+  for (const username of ["alex", "bea", "cam", "dev", "guest", "operator"])
+    assert.equal((await signIn(username)).code, 0);
+
+  // Only an administrator of the instance creates a workspace, and everyone in it hears its name.
+  const create = await fails(1, "forbidden", as("cam", "workspace", "create", "Mine"));
+  assert.match(create.message, /Only an instance administrator/);
+  const made = await done<{ workspace: Workspace }>(as("operator", "workspace", "create", "Shed"));
+  assert.partialDeepStrictEqual(made.workspace, { name: "Shed", role: "owner" });
+  await done(as("operator", "workspace", "rename", "Annex", "-w", "Shed"));
+  assert.deepEqual(await places("operator"), { Annex: "owner" });
+  await fails(1, "invalid_name", as("operator", "workspace", "rename", " "));
+
+  // Someone with an account joins with a link, once. It can be inside a message.
+  const editor = await invite("operator", "editor");
+  const accept = (username: string) => as(username, "invite", "accept", "-");
+  const joined = await done<Joined>(accept("cam"), `Hi Cam,\nplease join: ${editor.link}.\nBye\n`);
+  assert.partialDeepStrictEqual(joined, { joined: true, workspace: { role: "editor" } });
+  assert.deepEqual(await team("operator"), { operator: "owner", cam: "editor" });
+  await fails(1, "invitation_used", accept("guest"), editor.link);
+  assert.equal((await places("cam")).Annex, "editor");
+  const { invitations } = await done<{ invitations: Invitation[] }>(
+    as("operator", "invite", "list", "-w", "Annex"),
+  );
+  assert.partialDeepStrictEqual(invitations, [{ state: "accepted", accepted_by: "cam" }]);
+
+  // A renewed or revoked link does not work any more. The start of its ID is enough to name it.
+  const first = await invite("operator", "admin");
+  const short = first.invitation.invitation_id.slice(0, 8);
+  const second = await done<Invited>(as("operator", "invite", "renew", short));
+  secrets.push(second.link.slice(-32));
+  assert.notEqual(second.link, first.link);
+  await fails(1, "invitation_replaced", accept("dev"), first.link);
+  await done<Joined>(accept("dev"), second.link);
+  assert.equal((await team("dev")).dev, "admin");
+  const again = await invite("dev", "viewer");
+  const member = await done<Joined>(accept("cam"), again.link);
+  assert.partialDeepStrictEqual(member, { joined: false, workspace: { role: "editor" } });
+  await done(as("dev", "invite", "revoke", again.invitation.invitation_id, "-w", "Annex"));
+  await fails(1, "invitation_revoked", accept("guest"), again.link);
+  assert.deepEqual(await places("guest"), {});
+  await fails(
+    1,
+    "invitation_unknown",
+    accept("guest"),
+    again.link.replace(/.{32}$/, "0".repeat(32)),
+  );
+
+  // The link stays out of arguments, and nothing waits for it without a terminal.
+  const typed = await run(as("guest", "invite", "accept", again.link));
+  assert.equal(typed.code, 2);
+  assert(!typed.output.includes(again.link.slice(-32)), "It repeats the link");
+  const alone = await fails(2, "no_input", as("guest", "invite", "accept"));
+  assert.match(alone.next_command!, /invite accept -/);
+  await fails(2, "no_link", accept("guest"), "https://example.com/join\n");
+  const elsewhere = again.link.replace(instance_id, crypto.randomUUID());
+  await fails(2, "other_instance", accept("guest"), elsewhere);
+
+  // In a terminal it is asked for, and typing it shows nothing.
+  const last = await invite("dev", "viewer");
+  const asked = await inTerminal(as("guest", "invite", "accept"), {
+    types: [["  > ", last.link]],
+  });
+  assert.equal(asked.code, 0, asked.text);
+  assert.match(asked.text, /✓ Joined Annex as a Viewer/);
+  assert(!asked.text.includes(last.link.slice(-32)), "It shows the link");
+
+  const nothing = await inTerminal(as("guest", "invite", "accept"));
+  assert.equal(nothing.code, 2, nothing.text);
+  assert.match(nothing.text, /✗ There was no invitation link/);
+
+  // Everyone is refused what they may not do, and reads who may.
+  const refusals: [string, string[], RegExp][] = [
+    ["cam", ["member", "list"], /Only the Owner and Admins[^]*You are an Editor in Annex/],
+    ["guest", ["invite", "create", "viewer"], /Admins[^]*You are a Viewer in Annex/],
+    ["guest", ["invite", "list"], /Only the Owner and Admins[^]*You are a Viewer/],
+    ["dev", ["invite", "create", "admin"], /only the Owner[^]*You are an Admin/i],
+    ["dev", ["member", "role", "operator", "viewer"], /Owner[^]*You are an Admin/],
+    ["cam", ["member", "role", "guest", "editor"], /Owner[^]*You are an Editor/],
+    ["cam", ["member", "remove", "guest", "--confirm", "guest"], /Owner[^]*You are an Editor/],
+    ["dev", ["member", "remove", "operator", "--confirm", "operator"], /Owner[^]*an Admin/],
+    ["cam", ["workspace", "rename", "Mine"], /Only the Owner and Admins[^]*an Editor/],
+    ["dev", ["workspace", "delete", "--confirm", "Annex"], /Only the Owner[^]*an Admin/],
+    ["cam", ["workspace", "transfer", "guest", "--confirm", "Annex"], /Only the Owner/],
+    ["dev", ["workspace", "transfer", "cam", "--confirm", "Annex"], /Only the Owner/],
+  ];
+  const before = await team("operator");
+  assert.deepEqual(before, { operator: "owner", dev: "admin", cam: "editor", guest: "viewer" });
+  for (const [username, args, text] of refusals) {
+    const { message, next } = await fails(1, "forbidden", as(username, ...args, "-w", "Annex"));
+    assert.match(`${message}\n${next}`, text);
+  }
+  // Nobody is asked for a name first, only to be refused after it.
+  const vain = as("dev", "workspace", "delete", "-w", "Annex");
+  assert.match((await fails(2, "forbidden", vain)).next, /You are an Admin in Annex/);
+  await fails(
+    1,
+    "owner_must_transfer",
+    as("operator", "workspace", "leave", "--confirm", "Annex", "-w", "Annex"),
+  );
+  await fails(2, "owner_must_transfer", as("operator", "workspace", "leave", "-w", "Annex"));
+
+  await done(as("operator", "member", "role", "GUEST", "editor", "-w", "Annex"));
+  assert.equal((await places("guest")).Annex, "editor");
+
+  /**
+   * One of the four commands that cannot be taken back. It does nothing without the right name, and
+   * the command in the answer then does it.
+   */
+  async function risky(username: string, args: string[], name: string, about: RegExp) {
+    const command = as(username, ...args, "-w", "Annex");
+    const people = await team("dev");
+    const missing = await fails(2, "not_confirmed", command);
+    assert.equal(missing.outcome, "not_run");
+    assert.match(missing.next, about);
+    const wrong = await fails(2, "not_confirmed", [...command, "--confirm", "North"]);
+    assert.equal(wrong.next_command, missing.next_command);
+    await fails(2, "not_confirmed", [...command, "--confirm", ""]);
+    const none = await inTerminal(command);
+    const other = await inTerminal(command, { types: [["  > ", "North"]] });
+    const empty = await inTerminal(command, { types: [["  > ", ""]] });
+    for (const { code, text } of [none, other, empty]) {
+      assert.equal(code, 2, text);
+      assert.match(text.replace(/\s+/g, " "), about);
+      assert.match(text, /✗ Nothing was changed/);
+      for (const line of text.split("\n")) assert(line.length <= 80, line);
+    }
+    // An agent in a terminal is not asked either.
+    const json = await inTerminal([...command, "--json"], { types: [["  > ", name]] });
+    assert.equal((JSON.parse(json.text) as Problem).error, "not_confirmed");
+    assert.deepEqual(await team("dev"), people);
+    return missing.next_command!;
+  }
+  const remove = ["member", "remove", "cam"];
+  const gone = await paste(await risky("operator", remove, "cam", /cam loses access to Annex/));
+  assert.equal(gone.code, 0, gone.output);
+  assert.equal("Annex" in (await places("cam")), false);
+
+  const transfer = ["workspace", "transfer", "guest"];
+  const about = /guest becomes the Owner of Annex, and you become an Admin/;
+  await risky("operator", transfer, "Annex", about);
+  // Spaces and capitals are no reason to type a name again.
+  const handed = await inTerminal(as("operator", ...transfer, "-w", "Annex"), {
+    types: [["  > ", " annex "]],
+  });
+  assert.equal(handed.code, 0, handed.text);
+  assert.match(handed.text, /✓ guest is the Owner of Annex now, and you are an Admin/);
+  assert.deepEqual(await team("guest"), { guest: "owner", dev: "admin", operator: "admin" });
+
+  const leave = await risky(
+    "operator",
+    ["workspace", "leave"],
+    "Annex",
+    /You lose access to Annex/,
+  );
+  assert.equal((await paste(leave)).code, 0);
+  assert.deepEqual(await places("operator"), {});
+  assert.deepEqual(await team("guest"), { guest: "owner", dev: "admin" });
+
+  // A delete whose answer is lost says that nobody knows, and how to look.
+  const deleting = ["workspace", "delete"];
+  const command = await risky("guest", deleting, "Annex", /deletes Annex[^]*You and dev lose it/);
+  const lossy = await between(running.url, (url, text) =>
+    url.endsWith("/delete") ? undefined : text,
+  );
+  await signIn("guest", lossy.url);
+  const lost = await run([...as("guest", ...deleting), "--confirm", "Annex"], { url: lossy.url });
+  const unknown = JSON.parse(lost.output) as Problem;
+  assert.deepEqual([lost.code, unknown.outcome], [2, "unknown"], lost.output);
+  assert.match(unknown.message, /Nobody knows/);
+  const look = await paste(unknown.next_command!.replace(lossy.url, running.url));
+  assert.deepEqual((JSON.parse(look.output) as Workspaces).workspaces, []);
+  assert.deepEqual(await places("dev"), { North: "admin" });
+  // Whoever runs the command from before is told that the workspace is not there.
+  assert.equal((await paste(command)).code, 2);
+  await lossy.close();
+
+  // By its operation it needs the name of the workspace too, also from who has only one.
+  await fails(2, "unclear_workspace", as("dev", "api", "leaveWorkspace"));
+  assert.deepEqual(await places("dev"), { North: "admin" });
+
+  // The same commands answer a person with text.
+  const north = (username: string, ...args: string[]) => as(username, ...args, "-w", "North");
+  const screens: [0 | 1 | 2, string[], RegExp][] = [
+    [0, as("cam", "workspace", "list"), /North +Editor\n +South +Editor\n/],
+    [0, north("alex", "member", "list"), /alex +Owner, you\n +dev +Admin\n +cam +Editor\n/],
+    [0, north("alex", "member", "role", "cam", "viewer"), /✓ cam is a Viewer in North now/],
+    [0, north("alex", "invite", "list"), /North {2}no invitations/],
+    [0, north("alex", "workspace", "rename", "North"), /✓ Renamed North/],
+    [1, north("cam", "invite", "list"), /✗ Only the Owner and Admins[^]*You are a Viewer in North/],
+    [2, north("alex", "member", "remove", "cma"), /✗ There is no member cma[^]*cam/],
+    [2, north("alex", "member", "role", "cam", "boss"), /✗[^]*admin, editor, viewer/],
+  ];
+  for (const [code, args, text] of screens) {
+    const shown = await inTerminal(args);
+    assert.equal(shown.code, code, shown.text);
+    assert.match(shown.text, text);
+    for (const line of shown.text.split("\n")) assert(line.length <= 80, line);
+  }
+  const link = await inTerminal(north("alex", "invite", "create", "editor"));
+  assert.match(link.text, /✓ Invited an Editor to North[^]*\n {2}http\S+\/join#\S+\n/);
+  secrets.push(/\.([0-9a-f]{32})\n/.exec(link.text)![1]!);
+
+  // The program that people install has the same commands. Nobody signed in with it here.
+  const unsigned = await run(["workspace", "list"], { program: released });
+  assert.equal((JSON.parse(unsigned.output) as Problem).error, "not_signed_in");
+
+  const record = readFileSync(path.join(own, ".data/snowblocks/record.jsonl"), "utf8");
+  assert(record.includes('"command":"invite create"'));
+  for (const secret of secrets) assert(!record.includes(secret), "The record keeps a link");
+  await running.stop();
+}

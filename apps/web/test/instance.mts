@@ -46,6 +46,7 @@ import { browserFounder, browserTeammate } from "./start.mts";
 import { checkSeed } from "./seed.mts";
 import { checkBlockCommands } from "./block-commands.mts";
 import { checkSnowblocks } from "./snowblocks.mts";
+import { checkTeamCommands } from "./team-commands.mts";
 import { desktopStation, phoneStation } from "./station.mts";
 import { browserTeam, checkTeam, fits } from "./team.mts";
 import { browserTerminals, checkTerminals } from "./terminals.mts";
@@ -1835,6 +1836,7 @@ const onDemand: Record<string, Journey> = {
   snowblocks: (a) => checkSnowblocks(a),
   "block-commands": (a) => checkBlockCommands(a),
   login: (a) => checkLogin(a),
+  "team-commands": (a) => checkTeamCommands(a),
   seed: (a, b) => checkSeed(a, b),
   // Measured on a computer that does nothing else.
   "pace-browser": async (a, _, open) => checkPace(a, await open()),
@@ -1987,7 +1989,7 @@ assert(!unknown.length, `There is no journey ${unknown.join(", ")}. See them wit
 const chosen = Object.keys(journeys).filter((name) => !named.length || named.includes(name));
 await takeTurn(
   only
-    ? ["snowblocks", "block-commands", "login", "seed"].includes(only)
+    ? ["snowblocks", "block-commands", "login", "team-commands", "seed"].includes(only)
       ? "test-snowblocks"
       : "one instance journey"
     : { api: "test-instance", browser: "test-instance-browser", webkit: "test-instance-webkit" }[

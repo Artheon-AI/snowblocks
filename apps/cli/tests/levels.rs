@@ -8,7 +8,7 @@ use axum::extract::{Request, State};
 use axum::{Json, Router};
 use serde_json::{Value, json};
 use snowblocks_cli::{
-    App, Call, Caller, Outcome, Pending, Problem, Program, Released, Session, Store, Words,
+    App, Call, Caller, KeptIn, Outcome, Pending, Problem, Program, Released, Session, Store, Words,
     command, document, operations, run,
 };
 use snowblocks_local::levels::{Added, Client};
@@ -50,6 +50,7 @@ impl Program for Tomorrow {
                 name,
                 session,
                 option: None,
+                kept_in: KeptIn::Keychain,
             }))
         })
     }

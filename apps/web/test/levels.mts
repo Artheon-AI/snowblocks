@@ -2,6 +2,7 @@
 // or newer. A command that the server lacks is in apps/cli/tests/levels.rs, because none of today
 // needs a newer server.
 import assert from "node:assert/strict";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { ours, released, shell, stand, type Problem } from "./shell.mts";
 import { currentActor, inLanes, post, sessionCookie, workspacePassword } from "./support.mts";
@@ -73,20 +74,14 @@ export async function checkLevels(database: Postgres) {
 
   const main = await reporting(running.url, today);
   const { url } = main;
-  /** Signs in with the program that people install, and allows it. */
-  const login = (at: string, allowed: () => Promise<unknown>) => {
-    let asked = false;
-    return run(["login", at], {
-      program: released,
-      onNote(notes) {
-        const request = link.exec(notes)?.[1];
-        if (!request || asked) return;
-        asked = true;
-        void allowed().then(async (allow) => {
-          if (allow) await expect(await answer(request), 204);
-        });
-      },
-    });
+  /** Signs in with the program that people install, and allows it while that waits. */
+  const login = async (at: string, allowed: () => Promise<unknown>) => {
+    const asked = await run(["login", at], { program: released });
+    const request = link.exec(asked.output)?.[1] ?? assert.fail(asked.output);
+    const waited = run(["login", "--wait", at], { program: released });
+    await delay(1000);
+    if (await allowed()) await expect(await answer(request), 204);
+    return waited;
   };
   const nobodyAsks = () => assert.deepEqual(main.seen, [{ path: "/api/health", proof: false }]);
 
@@ -138,6 +133,14 @@ export async function checkLevels(database: Postgres) {
       assert.match(problem.next, who);
       nobodyAsks();
     }
+
+  // Whoever signs out is told that the instance never heard of it.
+  main.update({});
+  const out = await run(["logout", url], { program: released });
+  const open = JSON.parse(out.output) as Problem;
+  assert.deepEqual([out.code, open.error], [2, "session_may_be_open"], out.output);
+  assert.match(open.message, /too old/);
+  nobodyAsks();
 
   // A person reads the same in words.
   main.update({ api_level: 9, oldest_client_level: 2 });

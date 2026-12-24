@@ -1,9 +1,17 @@
 // Signs in with the program that people install, against a real instance. The person who allows it
 // has a browser session of their own, and the page they see is checked in terminals.mts.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { chmodSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer as createHttpServer, type RequestListener } from "node:http";
 import { createServer as createHttpsServer } from "node:https";
 import path from "node:path";
@@ -23,8 +31,18 @@ import { terminals } from "./terminals.mts";
 import { certificate, startHttpsProxy } from "../../../scripts/https-proxy.ts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
-type Problem = { error: string; message: string; next: string };
+type Problem = {
+  error: string;
+  message: string;
+  next: string;
+  /** Who is signed in there, when nobody answers. */
+  signed_in?: { username: string };
+};
 type Env = Record<string, string | undefined>;
+type Kept = {
+  sign_ins: { address: string; username: string; token?: string }[];
+  waiting: { address: string; secret: string }[];
+};
 type Ran = { code: number | null; output: string; notes: string };
 
 const program = path.join(debugDir, "snowblocks");
@@ -35,10 +53,18 @@ function user(folder: string, settings: Env = {}) {
   const config = path.join(folder, "settings");
   const env = {
     ...process.env,
-    ...{ SNOWBLOCKS_CONFIG_DIR: config, SNOWBLOCKS_API_URL: undefined, SSL_CERT_FILE: undefined },
+    // Never the keychain of whoever runs this. One case has a name of its own there.
+    ...{ SNOWBLOCKS_CONFIG_DIR: config, SNOWBLOCKS_KEYCHAIN: "off" },
+    ...{ SNOWBLOCKS_API_URL: undefined, SSL_CERT_FILE: undefined },
     ...{ TERM: "xterm-256color", NO_COLOR: undefined, BROWSER: undefined },
     ...settings,
   };
+  const secrets = new Set<string>();
+  function remember() {
+    const { sign_ins, waiting } = kept();
+    for (const one of sign_ins) if (one.token) secrets.add(one.token);
+    for (const one of waiting) secrets.add(one.secret);
+  }
   function start(command: string, args: string[], extra: Env) {
     const child = spawn(command, args, {
       cwd: folder,
@@ -55,13 +81,15 @@ function user(folder: string, settings: Env = {}) {
     hear(child.stdout, (text) => (output += text));
     hear(child.stderr, (text) => (notes += text));
     const ended = once(child, "close").then(([code]): Ran => {
-      // Whatever else it says, it never shows the session.
-      if (readdirSync(folder).includes("settings"))
-        assert(!(output + notes).includes(kept()?.token ?? "\0"), "It shows the session");
+      // Whatever else it says, it never shows a session or what collects one, also not one that
+      // it used up or replaced.
+      remember();
+      for (const secret of secrets) assert(!(output + notes).includes(secret), "It shows a secret");
       return { code: code as number | null, output, notes };
     });
     return {
       ended,
+      stop: () => child.kill("SIGKILL"),
       input: child.stdin,
       /** Wait until it has said this, and give what fits. */
       says: (what: RegExp) =>
@@ -76,18 +104,28 @@ function user(folder: string, settings: Env = {}) {
         }),
     };
   }
-  const file = path.join(config, "session.json");
+  const file = path.join(config, "sign-ins.json");
   const kept = () =>
-    readdirSync(config).includes("session.json")
-      ? (JSON.parse(readFileSync(file, "utf8")) as { token: string; address: string })
-      : undefined;
+    existsSync(file)
+      ? (JSON.parse(readFileSync(file, "utf8")) as Kept)
+      : { sign_ins: [], waiting: [] };
+  /** With pipes, as another program would. The input stays open, and nobody ever writes to it. */
+  const run = (args: string[], extra: Env = {}) => start(program, args, extra);
   return {
-    ...{ file, kept, folder },
-    /** With pipes, as another program would. */
-    run: (args: string[], extra: Env = {}) => {
-      const child = start(program, args, extra);
-      child.input.end();
-      return child;
+    ...{ file, kept, folder, config, run },
+    /** Ask for a link, as an agent does. It ends at once and signs nobody in. */
+    ask: async (address: string, extra: Env = {}) => {
+      const { code, output, notes } = await run(["login", address], extra).ended;
+      assert.equal(code, 0, output);
+      assert.equal(notes, "");
+      const asked = JSON.parse(output) as { link: string; code: string; next_command: string };
+      const command = asked.next_command.split(" ");
+      assert.deepEqual(command, ["snowblocks", "login", "--wait", address]);
+      return {
+        ...asked,
+        request: asked.link.split("/").pop()!,
+        wait: (more: Env = {}) => run(command.slice(1), { ...extra, ...more }),
+      };
     },
     /** In a terminal, as a person would. `script` makes one, and on macOS it wants no socket. */
     type: (args: string[], extra: Env = {}) => {
@@ -142,6 +180,11 @@ export async function checkLogin(database: Postgres) {
     SNOWBLOCKS_PUBLIC_ORIGIN: publicOrigin,
   });
   const { url } = running;
+  // Everyone who signs in from a terminal here, each in one case.
+  database.sql(`INSERT INTO accounts (username, email, password_hash)
+    SELECT person, person || '@example.com', a.password_hash
+    FROM accounts a CROSS JOIN unnest(ARRAY['erin','finn','gwen']) person
+    WHERE a.username = 'alex'`);
   const users = path.join(database.socket, "users");
   mkdirSync(users);
   const someone = (name: string, settings?: Env) => user(path.join(users, name), settings);
@@ -166,6 +209,11 @@ export async function checkLogin(database: Postgres) {
         (
           JSON.parse(await expect(await post(url, "sessions", actor, cookie), 200)) as Session[]
         ).filter(({ device }) => device.startsWith("CLI on ")),
+      changePassword: async () => {
+        const values = { current: workspacePassword, password: "one more unusual sentence" };
+        const form = crypto.randomUUID().replaceAll("-", "");
+        await expect(await post(url, "account/password", { actor, form, ...values }, cookie), 204);
+      },
       end: async (session_id: string) => {
         await expect(await post(url, "sessions/revoke", { actor, session_id }, cookie), 204);
       },
@@ -173,14 +221,17 @@ export async function checkLogin(database: Postgres) {
   }
 
   /** Passes everything on to the instance, unless `change` answers itself. */
-  const between = (change: (request: Parameters<RequestListener>[0]) => object | "lost" | void) =>
+  const between = (
+    change: (request: Parameters<RequestListener>[0]) => object | "lost" | void,
+    status = 200,
+  ) =>
     stand((request, response) => {
       void (async () => {
         const body = Buffer.concat(await request.toArray());
         const changed = change(request);
         if (changed && changed !== "lost")
           return void response
-            .writeHead(200, { "content-type": "application/json" })
+            .writeHead(status, { "content-type": "application/json" })
             .end(JSON.stringify(changed));
         const { authorization } = request.headers;
         const answer = await fetch(url + request.url!, {
@@ -193,6 +244,20 @@ export async function checkLogin(database: Postgres) {
         response.end(await answer.text());
       })();
     });
+
+  /** Sign in as this person from there. */
+  async function enter(
+    at: ReturnType<typeof user>,
+    who: Awaited<ReturnType<typeof person>>,
+    address: string,
+    extra: Env = {},
+  ) {
+    const asked = await at.ask(address, extra);
+    await who.allow(asked.request);
+    const { code, output } = await asked.wait().ended;
+    assert.equal(code, 0, output);
+    return JSON.parse(output) as Record<string, string>;
+  }
 
   await inLanes(
     {
@@ -215,7 +280,7 @@ export async function checkLogin(database: Postgres) {
           await new Promise((resolve) => setTimeout(resolve, 50));
         }
         assert.equal(readFileSync(browser + ".opened", "utf8"), address + "\n");
-        assert.equal(at.kept(), undefined);
+        assert.deepEqual(at.kept().sign_ins, []);
         await alex.allow(request!);
         await login.says(/^ {2}\S*✓\S* Signed in as alex\r?$/m);
         login.input.end();
@@ -224,9 +289,10 @@ export async function checkLogin(database: Postgres) {
         assert(!output.includes("{"), "A person reads JSON");
         for (const line of output.split(/\r?\n/))
           assert(line === "" || line.includes("  ") || line.startsWith("^D"), line);
-        assert.equal(statSync(at.file).mode & 0o777, 0o600);
-        assert.equal(statSync(path.dirname(at.file)).mode & 0o777, 0o700);
-        assert.deepEqual(readdirSync(path.dirname(at.file)), ["session.json"]);
+        assert.equal(statSync(at.config).mode & 0o777, 0o700);
+        assert(readdirSync(at.config).includes("sign-ins.json"));
+        for (const file of readdirSync(at.config))
+          assert.equal(statSync(path.join(at.config, file)).mode & 0o777, 0o600, file);
 
         // What it does from now on, it does as Alex, and without an address.
         const { output: list, code: done } = await at.run(["api", "listWorkspaces"]).ended;
@@ -239,30 +305,93 @@ export async function checkLogin(database: Postgres) {
         assert.equal(workspace.role, "owner");
         const [session, ...more] = await alex.terminals();
         assert(session && !more.length);
+        const status = at.type(["status"], { NO_COLOR: "1" });
+        await status.says(/^ {2}Signed in as alex\r?$/m);
+        await status.says(new RegExp(`^ {2}Instance {2,}${url}\r?$`, "m"));
+        await status.says(new RegExp(`^ {2}Session {2,}${session.device}\r?$`, "m"));
+        await status.says(/^ {2}Kept in {2,}a file that only you can read\r?$/m);
+        status.input.end();
+        assert.equal((await status.ended).code, 0);
         await alex.end(session.id);
         const ended = await failed(at.run(["api", "listWorkspaces"]).ended, 1, "unauthorized");
         assert.match(ended.next, /snowblocks login/);
+        await failed(at.run(["status"]).ended, 1, "unauthorized");
+        // It is over there already, so all that is left is to forget it here.
+        const out = await at.run(["logout"]).ended;
+        assert.equal(out.code, 0, out.output);
+        assert.equal((JSON.parse(out.output) as { session: string }).session, "had_ended");
+        assert.deepEqual(at.kept().sign_ins, []);
+      },
+
+      async "an agent and its person"() {
+        const cam = await person("cam");
+        const at = someone("cam");
+        const asked = await at.ask(url);
+        assert.match(asked.link, /\/connect\/[0-9a-f]{32}$/);
+        const seen = await expect(await cam.look(asked.request), 200);
+        assert.equal((JSON.parse(seen) as { code: string }).code, asked.code);
+        assert.equal(statSync(at.file).mode & 0o777, 0o600);
+        assert.deepEqual(at.kept().sign_ins, []);
+        // The shell of an agent gives up before its person answers. That loses nothing.
+        const cut = asked.wait();
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        cut.stop();
+        assert.deepEqual(await cut.ended, { code: null, output: "", notes: "" });
+        await cam.allow(asked.request);
+        const signedIn = await asked.wait().ended;
+        assert.equal(signedIn.code, 0, signedIn.output);
+        assert.deepEqual(JSON.parse(signedIn.output), {
+          ...{ address: url, instance_id, username: "cam", kept_in: "file", file: at.file },
+        });
+        assert.deepEqual(at.kept().waiting, []);
+        const again = await failed(asked.wait().ended, 2, "nothing_to_wait_for");
+        assert.match(again.next, /snowblocks status/);
+
+        const [session, ...more] = await cam.terminals();
+        assert(session && !more.length);
+        const { code, output } = await at.run(["status"]).ended;
+        assert.equal(code, 0, output);
+        assert.deepEqual(JSON.parse(output), {
+          ...{ address: url, instance_id, username: "cam", session: session.device },
+          ...{ kept_in: "file", file: at.file },
+        });
+
+        // Signing in again ends the session before, and nothing else.
+        const other = await cam.terminals();
+        await enter(at, cam, url);
+        const [now, ...rest] = await cam.terminals();
+        assert(now && !rest.length && now.id !== other[0]!.id);
+        assert.equal((await at.run(["api", "listSessions"]).ended).code, 0);
+
+        const out = await at.run(["logout"]).ended;
+        assert.equal(out.code, 0, out.output);
+        assert.deepEqual(JSON.parse(out.output), {
+          ...{ address: url, username: "cam", session: "ended" },
+        });
+        assert.deepEqual(await cam.terminals(), []);
+        assert.deepEqual(at.kept(), { sign_ins: [], waiting: [] });
+        await failed(at.run(["status", "--url", url]).ended, 2, "not_signed_in");
+        await failed(at.run(["logout", url]).ended, 2, "not_signed_in");
       },
 
       async "nobody allows it"() {
         const bea = await person("bea");
         const at = someone("bea");
-        const refused = at.run(["login", url]);
-        await bea.refuse((await refused.says(link))[2]!);
-        const problem = await failed(refused.ended, 1, "sign_in_refused");
+        const refused = await at.ask(url);
+        await bea.refuse(refused.request);
+        const problem = await failed(refused.wait().ended, 1, "sign_in_refused");
         assert.match(problem.message, /chose not to allow it/);
         assert(problem.next.includes(`snowblocks login ${url}`), problem.next);
-        const { notes } = await refused.ended;
-        assert(!notes.includes("Enter") && !notes.includes("\u001b"), notes);
+        await failed(refused.wait().ended, 2, "nothing_to_wait_for");
 
-        const late = at.run(["login", url]);
-        const [, , request] = await late.says(link);
+        const late = await at.ask(url);
+        const waiting = late.wait();
         database.sql(
           `UPDATE terminal_requests SET expires_at = now()
-           WHERE link_hash = sha256(convert_to('${request!}', 'UTF8'))`,
+           WHERE link_hash = sha256(convert_to('${late.request}', 'UTF8'))`,
         );
-        await failed(late.ended, 1, "sign_in_expired");
-        assert.equal(at.kept(), undefined);
+        await failed(waiting.ended, 1, "sign_in_expired");
+        assert.deepEqual(at.kept(), { sign_ins: [], waiting: [] });
         assert.deepEqual(await bea.terminals(), []);
         // Without a sign-in it says how to get one.
         assert.match(
@@ -278,24 +407,59 @@ export async function checkLogin(database: Postgres) {
         const { code, output } = await typed.ended;
         assert.equal(code, 1);
         assert(!output.includes("\u001b") && !output.includes("{"), output);
+
+        // Allowed, and then the password changed in the same browser.
+        const stale = await at.ask(url);
+        await bea.allow(stale.request);
+        await bea.changePassword();
+        const gone = await failed(stale.wait().ended, 1, "sign_in_unknown");
+        assert.match(gone.message, /password/);
+        assert.deepEqual(await bea.terminals(), []);
+      },
+
+      async "the instance is busy"() {
+        const at = someone("busy");
+        const crowded = await between(
+          (request) => (request.url!.endsWith("/start") ? { error: "rate_limited" } : undefined),
+          429,
+        );
+        const problem = await failed(at.run(["login", crowded.url]).ended, 1, "rate_limited");
+        assert.match(problem.message, /Too many terminals/);
+        assert.match(problem.next, /Wait a minute/);
+        await crowded.close();
+
+        // It asks as often as it is told to.
+        const [asked, pauses] = [[] as number[], [2, 4]];
+        const slow = await between((request) => {
+          if (!request.url!.endsWith("/collect")) return;
+          asked.push(performance.now());
+          const pause = pauses[asked.length - 1];
+          return pause ? { status: "waiting", ask_again_in: pause } : undefined;
+        });
+        const alex = await person("alex");
+        const login = await at.ask(slow.url);
+        await alex.refuse(login.request);
+        await failed(login.wait().ended, 1, "sign_in_refused");
+        const gaps = asked.slice(1).map((time, i) => time - asked[i]!);
+        assert(gaps.length === 2 && gaps[0]! > 1900 && gaps[1]! > 3900, gaps.join(" "));
+        await slow.close();
       },
 
       async "the answer with the session is lost"() {
-        const cam = await person("cam");
-        const at = someone("cam");
-        let allowed = false;
+        const erin = await person("erin");
+        const at = someone("erin");
+        let lose = true;
         const lossy = await between((request) => {
-          if (allowed && request.url!.endsWith("/collect")) {
-            allowed = false;
+          if (lose && request.url!.endsWith("/collect")) {
+            lose = false;
             return "lost";
           }
         });
-        const login = at.run(["login", lossy.url]);
-        await cam.allow((await login.says(link))[2]!);
-        allowed = true;
-        await failed(login.ended, 1, "sign_in_used");
-        assert.deepEqual(await cam.terminals(), []);
-        assert.equal(at.kept(), undefined);
+        const login = await at.ask(lossy.url);
+        await erin.allow(login.request);
+        await failed(login.wait().ended, 1, "sign_in_used");
+        assert.deepEqual(await erin.terminals(), []);
+        assert.deepEqual(at.kept(), { sign_ins: [], waiting: [] });
         await lossy.close();
       },
 
@@ -311,23 +475,81 @@ export async function checkLogin(database: Postgres) {
           if (request.url === "/api/health") return;
           return { status: "claimed", instance_id: crypto.randomUUID() };
         });
-        const login = at.run(["login", place.url]);
-        await dev.allow((await login.says(link))[2]!);
-        const { code, output } = await login.ended;
-        assert.equal(code, 0, output);
-        assert.deepEqual(JSON.parse(output), {
-          ...{ address: place.url, instance_id, username: "dev" },
-        });
-        assert.equal((await at.run(["api", "listSessions"]).ended).code, 0);
+        await enter(at, dev, place.url);
+        // Two addresses have a session each. Without an address it is the newer one.
+        await enter(at, dev, url);
+        assert.equal((await dev.terminals()).length, 2);
+        const where = async (...more: string[]) =>
+          (JSON.parse((await at.run(["status", ...more]).ended).output) as { address: string })
+            .address;
+        assert.equal(await where(), url);
+        assert.equal(await where("--url", place.url), place.url);
+        const waiting = await at.ask(place.url);
         other = true;
-        await failed(at.run(["api", "listSessions"]).ended, 2, "other_instance");
-        assert.deepEqual(shown, [
-          ["/api/health", "nobody"],
-          ["/api/readiness", "nobody"],
+        const here = ["--url", place.url];
+        await failed(at.run(["api", "listSessions", ...here]).ended, 2, "other_instance");
+        await failed(waiting.wait().ended, 2, "other_instance");
+        const out = await failed(at.run(["logout", place.url]).ended, 2, "session_may_be_open");
+        assert.match(out.message, /[Aa]nother instance/);
+        assert(shown.length > 2 && shown.every(([, one]) => one === "nobody"), shown.join());
+        assert.deepEqual([...new Set(shown.map(([path]) => path))].sort(), [
+          "/api/health",
+          "/api/readiness",
         ]);
+        assert.deepEqual(
+          at.kept().sign_ins.map(({ address }) => address),
+          [url],
+        );
+        assert.equal((await at.run(["api", "listSessions"]).ended).code, 0);
         await place.close();
-        // Its own session is not for another address either.
-        await failed(at.run(["api", "listSessions", "--url", url]).ended, 2, "usage");
+      },
+
+      async "signing out while nobody answers"() {
+        const finn = await person("finn");
+        const at = someone("finn");
+        const place = await between(() => undefined);
+        await enter(at, finn, place.url);
+        await place.close();
+        const status = await failed(at.run(["status"]).ended, 2, "no_instance");
+        assert.equal(status.signed_in?.username, "finn");
+        const out = await failed(at.run(["logout"]).ended, 2, "session_may_be_open");
+        assert.match(out.next, /Settings/);
+        assert.deepEqual(at.kept().sign_ins, []);
+        assert.equal((await finn.terminals()).length, 1);
+      },
+
+      async "in the keychain"() {
+        const gwen = await person("gwen");
+        const at = someone("gwen");
+        const service = `snowblocks-test-${String(process.pid)}`;
+        const entries = (command: string) =>
+          spawnSync("security", [command, "-s", service], { stdio: "ignore" }).status === 0;
+        // Without a session bus there is no keychain on Linux, as on a server.
+        const own = {
+          SNOWBLOCKS_KEYCHAIN: service,
+          ...{ DBUS_SESSION_BUS_ADDRESS: undefined, DISPLAY: undefined },
+        };
+        try {
+          const first = await enter(at, gwen, url, own);
+          const status = JSON.parse((await at.run(["status"], own).ended).output) as typeof first;
+          if (process.platform !== "darwin") {
+            assert.equal(status.kept_in, "file");
+            assert(at.kept().sign_ins[0]!.token);
+            return;
+          }
+          assert.equal(status.kept_in, "keychain");
+          assert(!("file" in status));
+          assert.equal(at.kept().sign_ins[0]!.token, undefined);
+          assert(entries("find-generic-password"));
+          // The next one replaces it, also there.
+          await enter(at, gwen, url, own);
+          assert.equal((await gwen.terminals()).length, 1);
+          assert.equal((await at.run(["logout"], own).ended).code, 0);
+          assert(!entries("find-generic-password"), "A session stays in the keychain");
+          assert.deepEqual(await gwen.terminals(), []);
+        } finally {
+          while (process.platform === "darwin" && entries("delete-generic-password"));
+        }
       },
 
       async "through an HTTPS proxy"() {
@@ -336,14 +558,15 @@ export async function checkLogin(database: Postgres) {
         const trusted = path.join(users, "proxy.pem");
         writeFileSync(trusted, proxy.certificate);
         const at = someone("guest", { SSL_CERT_FILE: trusted });
-        const login = at.run(["login", publicOrigin]);
+        const login = at.type(["login", publicOrigin]);
         const [, address, request] = await login.says(link);
         assert(address!.startsWith(publicOrigin + "/connect/"), address);
         await login.says(/Open this link on any device:/);
         await guest.allow(request!);
-        const { code, output } = await login.ended;
-        assert.equal(code, 0, output);
-        assert.equal(at.kept()?.address, publicOrigin);
+        await login.says(/Signed in as guest/);
+        login.input.end();
+        assert.equal((await login.ended).code, 0);
+        assert.equal(at.kept().sign_ins[0]?.address, publicOrigin);
         assert.equal((await at.run(["api", "listSessions"]).ended).code, 0);
         // The session is there, and still nothing goes to whoever cannot prove the name.
         const doubted = at.run(["api", "listSessions"], { SSL_CERT_FILE: undefined });
@@ -391,7 +614,7 @@ export async function checkLogin(database: Postgres) {
         await failed(misled.ended, 2, "no_link");
         assert(!(await misled.ended).notes.includes("north.example.com"));
         await misleading.close();
-        assert.equal(at.kept(), undefined);
+        assert.deepEqual(at.kept(), { sign_ins: [], waiting: [] });
       },
     },
     (check) => check(),

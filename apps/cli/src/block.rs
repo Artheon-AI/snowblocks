@@ -564,6 +564,7 @@ mod tests {
             name: "nora".to_owned(),
             session: crate::session::Session::Token(String::new()),
             option: None,
+            kept_in: crate::KeptIn::Keychain,
         };
         let typed = crate::chosen(&typed).1;
         text(answer, &Here::new("snowblocks", &caller, typed)).render(false)

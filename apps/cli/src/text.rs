@@ -97,7 +97,9 @@ impl Text {
             let lines = wrapped(text, WIDTH - INDENT).into_iter();
             lines.map(move |line| vec![(Look::Plain, " ".repeat(INDENT)), (look, line)])
         };
-        let lines = if INDENT + name.width() + GAP + more.width() <= WIDTH {
+        let lines = if more.is_empty() {
+            all(&name, Look::Strong).collect()
+        } else if INDENT + name.width() + GAP + more.width() <= WIDTH {
             vec![vec![
                 space(),
                 (Look::Strong, name),

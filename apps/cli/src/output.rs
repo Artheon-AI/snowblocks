@@ -7,9 +7,9 @@ use clap::ArgMatches;
 use serde_json::Value;
 
 use crate::app::{Call, quoted};
-use crate::login;
 use crate::program::Caller;
 use crate::text::{Row, Text, escaped};
+use crate::{login, logout, status};
 
 /// How to run another command in the same place as this one.
 #[derive(Default)]
@@ -76,6 +76,8 @@ pub fn print(output: &Value, code: u8, call: &Call) -> ExitCode {
     let entry = call.command.as_deref().and_then(crate::table::find);
     let text: Option<fn(&Value, &Here) -> Text> = match call.command.as_deref() {
         Some(login::NAME) => Some(login::signed_in),
+        Some(logout::NAME) => Some(logout::signed_out),
+        Some(status::NAME) => Some(status::shown),
         _ => entry.map(|entry| entry.text),
     };
     let written = if call.json || (done && text.is_none()) {

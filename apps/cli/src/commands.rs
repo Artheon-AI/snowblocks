@@ -9,7 +9,7 @@ use crate::app::{App, Call};
 use crate::operations::Operation;
 use crate::outcome::{Outcome, Problem};
 use crate::program::{Program, Words};
-use crate::{api, login, note, output, table};
+use crate::{api, login, logout, note, output, status, table};
 
 /// The part of help with the options that every command takes.
 pub const EVERYWHERE: &str = "Options for every command";
@@ -49,7 +49,7 @@ pub fn command(words: &Words, operations: &[Operation]) -> Command {
                 .global(true)
                 .help("The name of what a command deletes, removes, leaves or hands over"),
         ])
-        .subcommand(login::command())
+        .subcommands([login::command(), logout::command(), status::command()])
         .subcommands(table::commands(words))
         .subcommand(api::command(words.name, operations))
 }
@@ -68,9 +68,15 @@ pub async fn run(
     if typed.subcommand_name() == Some(login::NAME) {
         return login::run(program, operations, typed, call).await;
     }
+    if typed.subcommand_name() == Some(logout::NAME) {
+        return logout::run(program, operations, typed, call).await;
+    }
     let app = App::connect(program, operations, typed, call)?;
     if let Some((api::NAME, typed)) = typed.subcommand() {
         return api::run(&app, typed, call).await;
+    }
+    if typed.subcommand_name() == Some(status::NAME) {
+        return status::run(&app).await;
     }
     let (name, typed) = chosen(typed);
     if let Some(entry) = table::find(&name) {
@@ -113,10 +119,14 @@ pub fn read(
                 .find(|word| operations.iter().any(|operation| operation.id == **word))
                 .map(|id| format!("{} {id}", api::NAME));
             let of_table = || table::named(words.iter().map(String::as_str));
-            let login = || words.iter().any(|word| word == login::NAME);
+            let own = [login::NAME, logout::NAME, status::NAME];
+            let of_its_own = || {
+                own.into_iter()
+                    .find(|name| words.iter().any(|word| word == name))
+            };
             call.command = of_api
                 .or_else(of_table)
-                .or_else(|| login().then(|| login::NAME.to_owned()));
+                .or_else(|| of_its_own().map(ToOwned::to_owned));
             Err(mistyped(name, call.command.as_deref(), &error))
         }
     }

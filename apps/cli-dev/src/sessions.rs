@@ -56,7 +56,7 @@ impl Sessions {
         fs::rename(draft, self.file(person))
     }
 
-    fn file(&self, person: &str) -> PathBuf {
+    pub(crate) fn file(&self, person: &str) -> PathBuf {
         self.folder.join(file_name(person))
     }
 }

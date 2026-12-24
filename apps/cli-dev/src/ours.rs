@@ -2,7 +2,8 @@
 //! by themselves.
 use serde_json::Value;
 use snowblocks_cli::{
-    App, Caller, Outcome, Pending, Problem, Program, Session, Store, Values, Words, note, signed_in,
+    App, Caller, KeptIn, Outcome, Pending, Problem, Program, Session, Store, Values, Words, note,
+    signed_in,
 };
 use snowblocks_server::api::SignIn;
 
@@ -81,9 +82,10 @@ impl Program for Ours {
     }
 
     fn others(&self, app: &App<'_>, except: Option<&str>) -> Vec<Caller> {
-        let all = self.sessions(app).all_but(except).unwrap_or_default();
+        let sessions = self.sessions(app);
+        let all = sessions.all_but(except).unwrap_or_default();
         all.into_iter()
-            .map(|(name, cookie)| caller(&name, cookie))
+            .map(|(name, cookie)| caller(&sessions, &name, cookie))
             .collect()
     }
 }
@@ -131,13 +133,14 @@ impl Ours {
             );
             Problem::new("not_signed_in", message, next)
         };
-        match self.sessions(app).find(person) {
-            Ok(Some(cookie)) => Ok(caller(person, cookie)),
+        let sessions = self.sessions(app);
+        match sessions.find(person) {
+            Ok(Some(cookie)) => Ok(caller(&sessions, person, cookie)),
             Ok(None) => {
                 if let Some(seeded) = people::find(person)
                     && let Some(cookie) = self.sign_in(app, seeded).await?
                 {
-                    return Ok(caller(person, cookie));
+                    return Ok(caller(&sessions, person, cookie));
                 }
                 Err(not_signed_in(format!(
                     "{person} is not signed in from this checkout."
@@ -178,10 +181,11 @@ impl Ours {
     }
 }
 
-fn caller(name: &str, cookie: String) -> Caller {
+fn caller(sessions: &Sessions, name: &str, cookie: String) -> Caller {
     Caller {
         name: name.to_owned(),
         session: Session::Cookie(cookie),
         option: Some("as"),
+        kept_in: KeptIn::File(sessions.file(name)),
     }
 }

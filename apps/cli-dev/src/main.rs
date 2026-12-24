@@ -54,6 +54,13 @@ async fn start(call: &mut Call, person: &mut Option<String>) -> Result<Option<Ou
             .await
             .map(Some);
     }
+    if let (Some(name @ ("login" | "logout")), Some(person)) = (typed.subcommand_name(), &*person) {
+        return Err(Problem::new(
+            "usage",
+            format!("{name} is about whoever signs in with a link, and not about {person}."),
+            "Leave out --as.",
+        ));
+    }
     let ours = Ours {
         checkout: Checkout::here()?,
         person: person.clone(),

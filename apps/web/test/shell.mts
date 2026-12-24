@@ -63,6 +63,7 @@ export function shell(database: Postgres, address: string) {
         ...process.env,
         SNOWBLOCKS_API_URL: url,
         SNOWBLOCKS_CONFIG_DIR: path.join(elsewhere, "settings"),
+        SNOWBLOCKS_KEYCHAIN: "off",
       },
       stdio: [input === null ? "ignore" : "pipe", "pipe", "pipe"],
       timeout: 40_000,

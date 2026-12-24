@@ -5,7 +5,8 @@ use snowblocks_local::levels;
 
 use crate::app::App;
 use crate::outcome::Problem;
-use crate::session::{Session, Store, signed_in};
+use crate::session::{Session, signed_in};
+use crate::store::{KeptIn, Store};
 
 /// Someone whom the instance knows by their session.
 #[derive(Clone)]
@@ -14,6 +15,8 @@ pub struct Caller {
     pub session: Session,
     /// The name of the option that chooses them in a command. None for whoever is signed in.
     pub option: Option<&'static str>,
+    /// Where the session is.
+    pub kept_in: KeptIn,
 }
 
 /// What each program advises. An answer that says what to do next takes it from here.
@@ -86,7 +89,7 @@ impl Program for Released {
             return Ok(url);
         }
         // Without a folder nobody is signed in.
-        let kept = self.store().map_or(Ok(None), |store| store.read())?;
+        let kept = self.store().map_or(Ok(None), |store| store.sign_in(None))?;
         kept.map(|sign_in| sign_in.address).ok_or_else(|| {
             Problem::new(
                 "no_address",

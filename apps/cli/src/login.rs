@@ -1,12 +1,14 @@
 //! `login`: signs a terminal in with a link and a code that someone allows in a browser.
 //!
 //! It draws a secret and sends only its digest. The link and the code may be seen by anyone,
-//! because only the secret collects the session, and that never leaves this program until then.
+//! because only the secret collects the session. Without a terminal, one command asks and the
+//! next one waits, and in between the secret is in the file of `store`, which only this user can
+//! read.
 use std::io::{IsTerminal, stdin};
 use std::process::{Command as Process, Stdio};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
-use clap::{Arg, ArgMatches, Command};
+use clap::{Arg, ArgAction, ArgMatches, Command};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use snowblocks_local::InstanceAddress;
@@ -20,33 +22,36 @@ use crate::operations::{Operation, Values};
 use crate::outcome::{Outcome, Problem};
 use crate::output::{self, Here};
 use crate::program::Program;
-use crate::session::{Session, SignIn};
+use crate::session::{self, Ended, Session, same_instance};
+use crate::store::{Store, Waiting};
 use crate::text::{Row, Text};
 
 pub(crate) const NAME: &str = "login";
 
-/// How long it goes on asking an instance that does not answer, after the time ran out.
-const GRACE: Duration = Duration::from_secs(30);
+/// For how many seconds it goes on asking an instance that does not answer, once the time is over.
+const GRACE: u64 = 30;
+/// Why the instance does not even look at a request. It says nothing about this one.
+const CROWDED: [&str; 2] = ["rate_limited", "busy"];
 
 pub(crate) fn command() -> Command {
     Command::new(NAME)
         .about("Signs this terminal in. Someone allows it in a browser, on any device.")
-        .arg(
+        .after_help(
+            "In a terminal it waits for the answer. Elsewhere, or with --json, it gives a link, a \
+             code and next_command, and ends. Hand the link and the code to your person, then run \
+             next_command. It waits until they answered, for at most 10 minutes, and can be run \
+             again if it was cut off.",
+        )
+        .args([
             Arg::new("address")
                 .value_name("ADDRESS")
                 .conflicts_with("url")
                 .help("The address of the instance, such as https://blocks.example.com"),
-        )
-}
-
-/// A request that someone can allow now.
-struct Asked {
-    /// Only this collects the session.
-    secret: String,
-    link: String,
-    code: String,
-    until: Instant,
-    pause: Duration,
+            Arg::new("wait")
+                .long("wait")
+                .action(ArgAction::SetTrue)
+                .help("Wait for the answer to the link of the login before"),
+        ])
 }
 
 pub(crate) async fn run(
@@ -56,41 +61,104 @@ pub(crate) async fn run(
     call: &mut Call,
 ) -> Result<Outcome, Problem> {
     let (_, options) = chosen(typed);
-    let given = ["address", "url"].map(|name| options.get_one::<String>(name).cloned());
-    let given = given.into_iter().flatten().next();
+    let store = program.store()?;
+    let waits = options.get_flag("wait");
+    let last = if waits { store.waiting(None)? } else { None };
+    let given = given_address(options).or(last.map(|request| request.address));
     let address = given.map_or_else(|| program.address(), Ok)?;
     let app = App::at(program, operations, &address, call)?;
-    let store = program.store()?;
-    store.prepare()?;
-    let instance_id = app.identity().await?;
-    let asked = match ask(&app, &instance_id).await? {
-        Ok(asked) => asked,
-        Err(refused) => return Ok(refused),
+    let request = if waits {
+        let Some(request) = store.waiting(Some(app.origin()))? else {
+            return Err(nothing(&app));
+        };
+        same_instance(&app, &request.instance_id).await?;
+        request
+    } else {
+        store.prepare()?;
+        let request = match ask(&app).await? {
+            Ok(request) => request,
+            Err(refused) => return Ok(refused),
+        };
+        store.wait_for(&request)?;
+        if call.json {
+            return Ok(Outcome::Done(handed_over(&app, &request)));
+        }
+        request
     };
-    let browser = stdin().is_terminal() && has_browser();
-    output::ask(&question(&asked, app.is_local(), browser));
-    let (outcome, session) = wait(&app, &instance_id, &asked, browser).await?;
-    let (Outcome::Done(answer), Some(Session::Token(token))) = (&outcome, session) else {
-        return Ok(outcome);
-    };
-    let sign_in = SignIn {
-        address: app.origin().to_owned(),
-        instance_id,
-        username: answer["username"].as_str().unwrap_or_default().to_owned(),
-        token,
-    };
-    if let Err(problem) = store.keep(&sign_in) {
-        return Ok(Outcome::Unknown(problem));
+    let browser = !call.json && stdin().is_terminal() && has_browser();
+    if !call.json {
+        output::ask(&question(&request, app.is_local(), browser));
     }
-    Ok(Outcome::Done(json!({
+    let (outcome, session) = wait(&app, &request, waits, browser).await?;
+    if let (Outcome::Done(answer), Some(Session::Token(token))) = (&outcome, session) {
+        let username = answer["username"].as_str().unwrap_or_default();
+        return Ok(keep(&app, &store, &request, username, token).await);
+    }
+    if matches!(outcome, Outcome::Refused { .. }) {
+        store.stop_waiting(&request)?;
+    }
+    Ok(outcome)
+}
+
+/// Keep the session, and end the one that it replaces.
+async fn keep(
+    app: &App<'_>,
+    store: &Store,
+    request: &Waiting,
+    username: &str,
+    token: String,
+) -> Outcome {
+    let (sign_in, earlier) = match store.keep(request, username, token) {
+        Ok(kept) => kept,
+        Err(problem) => return Outcome::Unknown(problem),
+    };
+    let mut answer = json!({
         "address": sign_in.address,
         "instance_id": sign_in.instance_id,
         "username": sign_in.username,
-    })))
+    });
+    store.kept_in(&sign_in).describe(&mut answer);
+    if let Some(earlier) = earlier {
+        if let Ended::Unknown(_) = session::end(app, store, &earlier).await {
+            answer["earlier_session"] = "may_be_open".into();
+        }
+        store.forget(&earlier);
+    }
+    Outcome::Done(answer)
+}
+
+/// The address that someone typed, in either way.
+pub(crate) fn given_address(options: &ArgMatches) -> Option<String> {
+    let given = ["address", "url"].map(|name| options.get_one::<String>(name).cloned());
+    given.into_iter().flatten().next()
+}
+
+/// What an agent needs to hand the link to its person and go on after they answered.
+fn handed_over(app: &App<'_>, request: &Waiting) -> Value {
+    json!({
+        "status": "waiting",
+        "address": request.address,
+        "link": request.link,
+        "code": request.code,
+        "expires_in": request.until.saturating_sub(now()),
+        "next": "Give the link and the code to your person. They compare the code and allow it in \
+                 a browser. Then run next_command, which waits for their answer.",
+        "next_command": format!("{} {NAME} --wait {}", app.words().name, request.address),
+    })
+}
+
+fn nothing(app: &App<'_>) -> Problem {
+    let (name, origin) = (app.words().name, app.origin());
+    Problem::new(
+        "nothing_to_wait_for",
+        format!("No login at {origin} waits for an answer."),
+        format!("{name} status shows who is signed in. Start with {name} {NAME} {origin}."),
+    )
 }
 
 /// Ask for a link and a code, or say why the instance gives none.
-async fn ask(app: &App<'_>, instance_id: &str) -> Result<Result<Asked, Outcome>, Problem> {
+async fn ask(app: &App<'_>) -> Result<Result<Waiting, Outcome>, Problem> {
+    let instance_id = app.identity().await?;
     let secret = once()?;
     let challenge = Sha256::digest(secret.as_bytes())
         .iter()
@@ -98,11 +166,27 @@ async fn ask(app: &App<'_>, instance_id: &str) -> Result<Result<Asked, Outcome>,
     let request = values(json!({
         "instance_id": instance_id, "challenge": challenge, "name": machine(),
     }));
-    let asked_at = Instant::now();
+    let asked_at = now();
     let start = app.operation("startTerminalSignIn")?;
     let answer = match app.send(start, &request, None).await.0 {
         Outcome::Done(answer) => answer,
         Outcome::NotRun(problem) => return Err(problem),
+        Outcome::Refused {
+            reason,
+            status,
+            more,
+            ..
+        } if CROWDED.contains(&&*reason) => {
+            let origin = app.origin();
+            return Ok(Err(Outcome::Refused {
+                reason,
+                status,
+                message: format!("Too many terminals ask {origin} for a sign-in at the moment."),
+                next: "Wait a minute and run it again. Whoever is signed in can go on working."
+                    .to_owned(),
+                more,
+            }));
+        }
         refused @ Outcome::Refused { .. } => return Ok(Err(refused)),
         // Nobody is signed in by this, whatever became of it.
         Outcome::Wrong(problem) | Outcome::Unknown(problem) => {
@@ -110,17 +194,18 @@ async fn ask(app: &App<'_>, instance_id: &str) -> Result<Result<Asked, Outcome>,
         }
     };
     let text = |name: &str| answer[name].as_str().unwrap_or_default().to_owned();
-    let seconds = |name: &str| Duration::from_secs(answer[name].as_u64().unwrap_or_default());
     let (link, code) = (text("link"), text("code"));
     let plain = |code: &str| code.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
     if !leads_there(app, &link) || code.is_empty() || !plain(&code) {
         return Err(no_link(app, "Something else than this app answered."));
     }
-    Ok(Ok(Asked {
+    Ok(Ok(Waiting {
+        address: app.origin().to_owned(),
+        instance_id,
         secret,
         link,
         code,
-        until: asked_at + seconds("expires_in"),
+        until: asked_at + answer["expires_in"].as_u64().unwrap_or_default().min(3600),
         pause: pause(&answer),
     }))
 }
@@ -147,18 +232,19 @@ fn leads_there(app: &App<'_>, link: &str) -> bool {
         })
 }
 
-/// Collect the session once someone allowed it. Pressing Enter opens the link meanwhile.
+/// Collect the session once someone allowed it. Pressing Enter opens the link meanwhile. `at_once`
+/// is for someone who had time to answer already.
 async fn wait(
     app: &App<'_>,
-    instance_id: &str,
-    asked: &Asked,
+    asked: &Waiting,
+    at_once: bool,
     browser: bool,
 ) -> Result<(Outcome, Option<Session>), Problem> {
     let collect = app.operation("collectTerminalSession")?;
-    let request = values(json!({ "instance_id": instance_id, "secret": asked.secret }));
+    let request = values(json!({ "instance_id": asked.instance_id, "secret": asked.secret }));
     let mut presses = browser.then(enter);
     let mut pause = asked.pause;
-    let mut next = Instant::now() + pause;
+    let mut next = Instant::now() + Duration::from_secs(if at_once { 0 } else { pause });
     loop {
         tokio::select! {
             () = sleep_until(next) => {}
@@ -174,15 +260,14 @@ async fn wait(
         match outcome {
             Outcome::Done(answer) if answer["status"] == "waiting" => pause = self::pause(&answer),
             Outcome::Refused { reason, .. }
-                if ["rate_limited", "busy"].contains(&reason.as_str())
-                    && Instant::now() < asked.until =>
+                if CROWDED.contains(&&*reason) && now() < asked.until =>
             {
-                pause = (pause * 2).min(Duration::from_secs(60));
+                pause = (pause * 2).min(60);
             }
             Outcome::NotRun(problem) if problem.is_misfit() => return Err(problem),
             // The answer may come the next time. If this one held the session, that ends it, and
             // the instance says so.
-            Outcome::NotRun(_) | Outcome::Unknown(_) if Instant::now() < asked.until + GRACE => {}
+            Outcome::NotRun(_) | Outcome::Unknown(_) if now() < asked.until + GRACE => {}
             Outcome::NotRun(_) | Outcome::Unknown(_) => {
                 let problem = Problem::new(
                     "no_answer",
@@ -196,13 +281,19 @@ async fn wait(
             }
             ended => return Ok((ended, session)),
         }
-        next = Instant::now() + pause;
+        next = Instant::now() + Duration::from_secs(pause);
     }
 }
 
-/// How long the instance wants to be left alone.
-fn pause(answer: &Value) -> Duration {
-    Duration::from_secs(answer["ask_again_in"].as_u64().unwrap_or(5).clamp(1, 60))
+/// In seconds since 1970, because another command can go on with it.
+fn now() -> u64 {
+    let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
+    now.unwrap_or_default().as_secs()
+}
+
+/// How many seconds the instance wants to be left alone.
+fn pause(answer: &Value) -> u64 {
+    answer["ask_again_in"].as_u64().unwrap_or(5).clamp(1, 60)
 }
 
 fn refusal(app: &App<'_>, reason: String, status: u16) -> Outcome {
@@ -215,7 +306,7 @@ fn refusal(app: &App<'_>, reason: String, status: u16) -> Outcome {
         }
         "sign_in_unknown" => {
             "The instance does not know this sign-in any more. Whoever allowed it may have signed \
-             out."
+             out or changed their password."
         }
         _ => "The instance refused it, so nobody is signed in.",
     };
@@ -247,7 +338,7 @@ fn values(fields: Value) -> Values {
 
 // What a person reads.
 
-fn question(asked: &Asked, local: bool, browser: bool) -> Text {
+fn question(asked: &Waiting, local: bool, browser: bool) -> Text {
     let device = if local {
         "on this machine"
     } else {
@@ -268,7 +359,13 @@ fn question(asked: &Asked, local: bool, browser: bool) -> Text {
 
 pub(crate) fn signed_in(answer: &Value, _: &Here) -> Text {
     let name = answer["username"].as_str().unwrap_or_default();
-    Text::done(&format!("Signed in as {name}"))
+    let text = Text::done(&format!("Signed in as {name}"));
+    if answer["earlier_session"] == "may_be_open" {
+        let earlier = "The session that this terminal had before may still be open. You can end it \
+                       in the app, under Settings, You.";
+        return text.line(earlier);
+    }
+    text
 }
 
 // This machine.
@@ -337,12 +434,14 @@ mod tests {
 
     #[test]
     fn the_question_and_the_answer_look_like_this() {
-        let asked = Asked {
+        let asked = Waiting {
+            address: String::new(),
+            instance_id: String::new(),
             secret: String::new(),
             link: "https://blocks.example.com/connect/00112233445566778899aabbccddeeff".to_owned(),
             code: "BXKR-PMTW".to_owned(),
-            until: Instant::now(),
-            pause: Duration::from_secs(3),
+            until: 0,
+            pause: 3,
         };
         assert_eq!(
             question(&asked, false, true).render(false),

@@ -55,7 +55,12 @@ export function shell(database: Postgres, address: string) {
     const { url = address, input, program = ours, onOutput, onNote } = how;
     const child = spawn(program, args, {
       cwd: program === released ? elsewhere : own,
-      env: { ...process.env, SNOWBLOCKS_API_URL: url },
+      // Never the settings of whoever runs this.
+      env: {
+        ...process.env,
+        SNOWBLOCKS_API_URL: url,
+        SNOWBLOCKS_CONFIG_DIR: path.join(elsewhere, "settings"),
+      },
       stdio: [input === null ? "ignore" : "pipe", "pipe", "pipe"],
       timeout: 40_000,
     });

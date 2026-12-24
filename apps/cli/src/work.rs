@@ -98,8 +98,8 @@ impl<'a> Work<'a> {
     pub(crate) async fn read(&mut self, id: &str, values: &Values) -> Result<Outcome, Outcome> {
         self.call.sent.clone_from(values);
         let operation = self.app.operation(id)?;
-        let cookie = Some(self.caller.cookie.as_str());
-        Ok(self.app.send(operation, values, cookie).await.0)
+        let session = Some(&self.caller.session);
+        Ok(self.app.send(operation, values, session).await.0)
     }
 
     /// Print one of several things right away, as a line of JSON or as text.

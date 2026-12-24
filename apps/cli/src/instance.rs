@@ -2,12 +2,14 @@
 use std::time::Duration;
 
 use reqwest::header::{CONTENT_TYPE, COOKIE, SET_COOKIE};
-use reqwest::{Client, Method, Url, redirect};
+use reqwest::{Certificate, Client, Method, Url, redirect};
 use serde_json::{Map, Value};
+use snowblocks_local::{AddressError, InstanceAddress};
 
 use crate::operations::{Operation, option};
 use crate::outcome::{Outcome, Problem};
 use crate::program::Words;
+use crate::session::Session;
 use crate::{meaning, refusal};
 
 /// The instance answers within twelve seconds, also when it only says that it cannot.
@@ -22,53 +24,76 @@ pub(crate) struct Request {
 }
 
 pub(crate) struct Instance {
+    pub(crate) address: InstanceAddress,
     url: Url,
     client: Client,
     words: &'static Words,
 }
 
 impl Instance {
-    /// Only on this machine, because a password would cross a network in the clear.
+    /// Another machine needs HTTPS, because a session would cross a network in the clear. There is
+    /// no way around the check of its certificate.
     pub(crate) fn at(address: &str, words: &'static Words) -> Result<Self, Problem> {
-        let next = "Use an address such as http://127.0.0.1:3001, with --url or \
-                    SNOWBLOCKS_API_URL.";
-        let refuse = |message| Problem::new("invalid_address", message, next);
-        let authority = address
-            .strip_prefix("http://")
-            .map(|rest| rest.trim_end_matches('/'))
-            .filter(|authority| snowblocks_local::is_local_authority("http", authority))
-            .ok_or_else(|| refuse("An instance can only be reached over HTTP on this machine."))?;
-        let url = Url::parse(&format!("http://{authority}"))
-            .map_err(|_| refuse("This address cannot be read."))?;
-        let client = Client::builder()
-            .no_proxy()
+        let address = InstanceAddress::parse(address).map_err(|error| match error {
+            AddressError::Insecure => Problem::new(
+                "insecure_address",
+                "Another machine can only be reached over HTTPS, so nothing was sent.",
+                "Use its address with https://.",
+            ),
+            AddressError::Invalid => Problem::new(
+                "invalid_address",
+                "This is no address of an instance.",
+                "Use one such as https://blocks.example.com or http://127.0.0.1:3001, without \
+                 anything behind it.",
+            ),
+        })?;
+        let no_client =
+            |error: reqwest::Error| Problem::new("no_client", error.to_string(), "Try again.");
+        let url = Url::parse(&address.origin).map_err(|_| {
+            let message = "This address cannot be read.";
+            Problem::new("invalid_address", message, "Check it for a mistake.")
+        })?;
+        let mut client = Client::builder()
             .redirect(redirect::Policy::none())
             .connect_timeout(Duration::from_secs(5))
             .timeout(PATIENCE)
-            .user_agent("snowblocks")
-            .build()
-            .map_err(|error| Problem::new("no_client", error.to_string(), "Try again."))?;
-        Ok(Self { url, client, words })
+            .user_agent("snowblocks");
+        if address.local {
+            client = client.no_proxy();
+        }
+        if url.scheme() == "https" {
+            for certificate in more_certificates()? {
+                client = client.add_root_certificate(certificate);
+            }
+        }
+        Ok(Self {
+            client: client.build().map_err(no_client)?,
+            address,
+            url,
+            words,
+        })
     }
 
     pub(crate) fn authority(&self) -> &str {
         self.url.authority()
     }
 
-    /// What became of it, and the session if one began.
+    /// What became of it, and the session if one began. That is never in the outcome.
     pub(crate) async fn send(
         &self,
         operation: &Operation,
         request: &Request,
-        cookie: Option<&str>,
-    ) -> (Outcome, Option<String>) {
+        session: Option<&Session>,
+    ) -> (Outcome, Option<Session>) {
         let method = Method::from_bytes(operation.method.as_bytes()).unwrap_or(Method::POST);
         let mut call = self
             .client
             .request(method, self.address(operation, request));
-        if let Some(cookie) = cookie {
-            call = call.header(COOKIE, cookie);
-        }
+        call = match session {
+            Some(Session::Cookie(cookie)) => call.header(COOKIE, cookie),
+            Some(Session::Token(token)) => call.bearer_auth(token),
+            None => call,
+        };
         if let Some(body) = &request.body {
             call = call
                 .header(CONTENT_TYPE, "application/json")
@@ -77,22 +102,27 @@ impl Instance {
         let response = match call.send().await {
             Ok(response) => response,
             Err(error) if error.is_connect() || error.is_builder() => {
-                return (Outcome::NotRun(self.nobody()), None);
+                return (Outcome::NotRun(self.nobody(&error)), None);
             }
             Err(_) => return (unknown(operation, "The answer never came."), None),
         };
         // It counts even if the rest of the answer is lost.
-        let session = response
+        let cookie = response
             .headers()
             .get(SET_COOKIE)
             .and_then(|value| value.to_str().ok())
-            .and_then(new_session);
+            .and_then(new_session)
+            .map(Session::Cookie);
         let status = response.status().as_u16();
-        let outcome = match response.text().await {
-            Ok(body) => read(self.words, operation, status, &body, cookie.is_some()),
+        let mut outcome = match response.text().await {
+            Ok(body) => read(self.words, operation, status, &body, session.is_some()),
             Err(_) => unknown(operation, "The answer broke off."),
         };
-        (outcome, session)
+        let token = match &mut outcome {
+            Outcome::Done(answer) => hide_token(answer).map(Session::Token),
+            _ => None,
+        };
+        (outcome, cookie.or(token))
     }
 
     fn address(&self, operation: &Operation, request: &Request) -> Url {
@@ -113,13 +143,54 @@ impl Instance {
         url
     }
 
-    fn nobody(&self) -> Problem {
+    fn nobody(&self, error: &reqwest::Error) -> Problem {
+        let origin = &self.address.origin;
+        if let Some(why) = insecure(error) {
+            return Problem::new(
+                "no_secure_connection",
+                format!("There is no secure connection to {origin}, so nothing was sent. {why}"),
+                "Check the address and the certificate of the instance. A certificate that this \
+                 machine does not know can be named with SSL_CERT_FILE.",
+            );
+        }
         Problem::new(
             "no_instance",
-            format!("Nobody answers at {}, so nothing was sent.", self.url),
+            format!("Nobody answers at {origin}, so nothing was sent."),
             self.words.nothing_answers,
         )
     }
+}
+
+/// What the system says about the certificate, if that is why there is no connection.
+fn insecure(error: &reqwest::Error) -> Option<String> {
+    let mut cause = std::error::Error::source(error);
+    while let Some(error) = cause {
+        if let Some(refused) = error.downcast_ref::<native_tls::Error>() {
+            let why = refused.to_string();
+            return Some(format!("{}.", why.trim_end_matches('.')));
+        }
+        cause = error.source();
+    }
+    None
+}
+
+/// Certificates that are trusted beside those of the system, in the file that other programs
+/// read as well. For an instance whose certificate is the company's own.
+fn more_certificates() -> Result<Vec<Certificate>, Problem> {
+    let Some(file) = std::env::var_os("SSL_CERT_FILE").filter(|file| !file.is_empty()) else {
+        return Ok(Vec::new());
+    };
+    let text = std::fs::read(&file).map_err(|error| error.to_string());
+    let read = text.and_then(|text| {
+        Certificate::from_pem_bundle(&text).map_err(|_| "It holds something else.".to_owned())
+    });
+    read.map_err(|why| {
+        Problem::new(
+            "no_certificates",
+            format!("The certificates in SSL_CERT_FILE cannot be read. {why}"),
+            "Correct the setting or remove it.",
+        )
+    })
 }
 
 /// Only a reason from the instance is a refusal. A server error or an answer that this operation
@@ -129,7 +200,7 @@ fn read(words: &Words, operation: &Operation, status: u16, body: &str, signed_in
     if (200..300).contains(&status) {
         let expected = operation.answers.get(&status);
         return match (expected.map(|answer| answer.has_body), json) {
-            (Some(true), Some(answer)) => Outcome::Done(without_session(answer)),
+            (Some(true), Some(answer)) => Outcome::Done(answer),
             (Some(false), _) if body.is_empty() => Outcome::Done(Value::Null),
             _ => unknown(operation, "Something else than this app answered."),
         };
@@ -154,12 +225,13 @@ fn read(words: &Words, operation: &Operation, status: u16, body: &str, signed_in
     }
 }
 
-/// The session of a desktop app opens the account, so it is never shown.
-fn without_session(mut answer: Value) -> Value {
-    if let Some(token) = answer.get_mut("token") {
-        *token = "(hidden)".into();
+/// The session of a client opens the account, so it is never shown.
+fn hide_token(answer: &mut Value) -> Option<String> {
+    let token = answer.get_mut("token")?;
+    match std::mem::replace(token, "(hidden)".into()) {
+        Value::String(token) => Some(token),
+        _ => None,
     }
-    answer
 }
 
 fn unknown(operation: &Operation, message: &str) -> Outcome {

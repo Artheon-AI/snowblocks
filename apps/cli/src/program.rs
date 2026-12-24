@@ -3,12 +3,13 @@ use std::pin::Pin;
 
 use crate::app::App;
 use crate::outcome::Problem;
+use crate::session::{Session, Store, signed_in};
 
-/// Someone whom the instance knows by the cookie of their session.
+/// Someone whom the instance knows by their session.
 #[derive(Clone)]
 pub struct Caller {
     pub name: String,
-    pub cookie: String,
+    pub session: Session,
     /// The name of the option that chooses them in a command. None for whoever is signed in.
     pub option: Option<&'static str>,
 }
@@ -39,7 +40,13 @@ pub trait Program {
     /// allow.
     fn caller<'a>(&'a self, app: &'a App<'_>) -> Pending<'a, Option<Caller>>;
 
-    /// Keep a session that just began.
+    /// Where `login` keeps the session of whoever signs in.
+    ///
+    /// # Errors
+    /// Says that there is no such place.
+    fn store(&self) -> Result<Store, Problem>;
+
+    /// Keep the cookie of a session that just began with a password or an invitation.
     ///
     /// # Errors
     /// Says that it could not be saved.
@@ -59,34 +66,48 @@ impl Program for Released {
         &Words {
             name: "snowblocks",
             nothing_answers: "Check the address, and that Snowblocks runs there.",
-            nobody_acts: "This program cannot sign in yet. It runs what needs no account.",
-            session_ended: "The session ended or the account is another one. Sign in again.",
+            nobody_acts: "Sign in first, with snowblocks login ADDRESS.",
+            session_ended: "The session ended or the account is another one. Sign in again with \
+                            snowblocks login.",
             someone_else: "Ask someone who may.",
         }
     }
 
     fn address(&self) -> Result<String, Problem> {
-        snowblocks_local::env("SNOWBLOCKS_API_URL")
-            .filter(|url| !url.is_empty())
-            .ok_or_else(|| {
-                Problem::new(
-                    "no_address",
-                    "It is not clear which instance you mean.",
-                    "Name it with --url or SNOWBLOCKS_API_URL.",
-                )
-            })
+        let named = snowblocks_local::env("SNOWBLOCKS_API_URL").filter(|url| !url.is_empty());
+        if let Some(url) = named {
+            return Ok(url);
+        }
+        // Without a folder nobody is signed in.
+        let kept = self.store().map_or(Ok(None), |store| store.read())?;
+        kept.map(|sign_in| sign_in.address).ok_or_else(|| {
+            Problem::new(
+                "no_address",
+                "It is not clear which instance you mean.",
+                "Sign in with snowblocks login ADDRESS, or name one with --url or \
+                 SNOWBLOCKS_API_URL.",
+            )
+        })
     }
 
-    /// Nobody, until this program can sign in and keep a session.
-    fn caller<'a>(&'a self, _app: &'a App<'_>) -> Pending<'a, Option<Caller>> {
-        Box::pin(async { Ok(None) })
+    fn caller<'a>(&'a self, app: &'a App<'_>) -> Pending<'a, Option<Caller>> {
+        Box::pin(async move {
+            match self.store() {
+                Ok(store) => signed_in(app, &store).await,
+                Err(_) => Ok(None),
+            }
+        })
+    }
+
+    fn store(&self) -> Result<Store, Problem> {
+        Store::of_this_user()
     }
 
     fn keep(&self, _app: &App<'_>, _name: &str, _cookie: &str) -> Result<(), Problem> {
         Err(Problem::new(
             "session_not_saved",
-            "The app did it and began a session, which this program cannot keep yet.",
-            "End the session in the app, under Settings.",
+            "The app did it and began a session, which this program does not keep.",
+            "End the session in the app, under Settings, and sign in with snowblocks login.",
         ))
     }
 }

@@ -6,6 +6,7 @@
 //! - `table` is the one table of commands for people. Each group has a file, like `block`.
 //! - `work` is what such a command works with: the person, what they typed and the workspace.
 //! - `output` decides between text and JSON, and `text` is the style of the text.
+//! - `login` signs a terminal in, and `session` keeps that for later commands.
 //! - `api` is the group that runs any operation by its name.
 //! - `program` is what the two programs do differently: which instance, whose session and where
 //!   it is kept.
@@ -15,6 +16,7 @@ mod app;
 mod block;
 mod commands;
 mod instance;
+mod login;
 mod lookup;
 mod meaning;
 mod operations;
@@ -23,6 +25,7 @@ mod output;
 mod program;
 mod rail;
 mod refusal;
+mod session;
 mod table;
 mod text;
 mod watch;
@@ -40,6 +43,7 @@ pub use crate::operations::{Field, Operation, Values, operations};
 pub use crate::outcome::{Outcome, Problem};
 pub use crate::output::print;
 pub use crate::program::{Caller, Pending, Program, Released, Words};
+pub use crate::session::{Session, Store, signed_in};
 pub use crate::table::{command_for, covers};
 
 /// The description of the API that is committed. `just check-api` compares it with the server.

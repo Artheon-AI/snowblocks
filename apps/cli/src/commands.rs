@@ -9,7 +9,7 @@ use crate::app::{App, Call};
 use crate::operations::Operation;
 use crate::outcome::{Outcome, Problem};
 use crate::program::{Program, Words};
-use crate::{api, note, output, table};
+use crate::{api, login, note, output, table};
 
 /// The part of help with the options that every command takes.
 pub const EVERYWHERE: &str = "Options for every command";
@@ -44,6 +44,7 @@ pub fn command(words: &Words, operations: &[Operation]) -> Command {
                 .global(true)
                 .help("Answer in JSON, also in a terminal"),
         ])
+        .subcommand(login::command())
         .subcommands(table::commands(words))
         .subcommand(api::command(words.name, operations))
 }
@@ -59,6 +60,9 @@ pub async fn run(
     call: &mut Call,
 ) -> Result<Outcome, Problem> {
     // A command that needs no instance yet, or that chooses one, belongs before this.
+    if typed.subcommand_name() == Some(login::NAME) {
+        return login::run(program, operations, typed, call).await;
+    }
     let app = App::connect(program, operations, typed, call)?;
     if let Some((api::NAME, typed)) = typed.subcommand() {
         return api::run(&app, typed, call).await;
@@ -103,7 +107,11 @@ pub fn read(
                 .iter()
                 .find(|word| operations.iter().any(|operation| operation.id == **word))
                 .map(|id| format!("{} {id}", api::NAME));
-            call.command = of_api.or_else(|| table::named(words.iter().map(String::as_str)));
+            let of_table = || table::named(words.iter().map(String::as_str));
+            let login = || words.iter().any(|word| word == login::NAME);
+            call.command = of_api
+                .or_else(of_table)
+                .or_else(|| login().then(|| login::NAME.to_owned()));
             Err(mistyped(name, call.command.as_deref(), &error))
         }
     }

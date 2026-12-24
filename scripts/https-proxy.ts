@@ -39,7 +39,8 @@ export async function startHttpsProxy(
   routes: Record<string, string>,
   { port = 0, buffers = false } = {},
 ) {
-  const server = createServer(certificate(Object.keys(routes)), (incoming, outgoing) => {
+  const identity = certificate(Object.keys(routes));
+  const server = createServer(identity, (incoming, outgoing) => {
     const target = routes[incoming.headers.host?.replace(/:\d+$/, "") ?? ""];
     if (!target) {
       outgoing.writeHead(404, { "content-type": "text/plain" }).end("Unknown host name.\n");
@@ -86,6 +87,8 @@ export async function startHttpsProxy(
   if (!address || typeof address === "string") throw new Error("The HTTPS proxy has no port.");
   return {
     port: address.port,
+    /** For a program that is told to trust it. */
+    certificate: identity.cert,
     async close() {
       const closed = once(server, "close");
       server.close();

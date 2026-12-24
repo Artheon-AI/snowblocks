@@ -96,7 +96,7 @@ export const rules: Rule[] = [
   { name: "Opening again", paths: ["apps/web/test/reopen.mts"], run: ["reopen-browser", "stores-browser", "reopen-restored", "test-instance-webkit"] },
   { name: "Separate businesses", paths: ["apps/web/test/apart.mts"], run: ["apart-browser"] },
   { name: "Email addresses", paths: ["apps/web/test/addresses.mts"], run: ["addresses"] },
-  { name: "Sign-in of a terminal", paths: ["apps/web/test/terminals.mts"], run: ["terminals", "terminals-browser"] },
+  { name: "Sign-in of a terminal", paths: ["apps/web/test/{terminals,login}.mts"], run: ["terminals", "terminals-browser", "test-snowblocks"] },
   { name: "Password limits", paths: ["apps/web/test/password-limits.mts"], run: ["password-flood", "password-attempts", "password-tidying"] },
   { name: "Interrupted runs", paths: ["apps/web/test/runner.mts"], run: ["test-runner", "test-runner-desktop"] },
   { name: "Quick checks", paths: ["scripts/{check,ci}-*", "scripts/{lint-rules,refuse-kills,test-ports,test-queue,affected,test-affected}.ts", "scripts/verify.sh", ".github/**", ".ox*rc.json"], run: [] },

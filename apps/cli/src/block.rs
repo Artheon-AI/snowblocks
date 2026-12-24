@@ -556,7 +556,7 @@ mod tests {
             .unwrap();
         let caller = Caller {
             name: "nora".to_owned(),
-            cookie: String::new(),
+            session: crate::session::Session::Token(String::new()),
             option: None,
         };
         let typed = crate::chosen(&typed).1;

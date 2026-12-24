@@ -280,8 +280,8 @@ impl<'a> Lookup<'a> {
             _ => Map::new(),
         };
         let operation = self.app.operation(id)?;
-        let cookie = seat.map(|seat| seat.caller.cookie.as_str());
-        match self.app.send(operation, &values, cookie).await.0 {
+        let session = seat.map(|seat| &seat.caller.session);
+        match self.app.send(operation, &values, session).await.0 {
             Outcome::Done(answer) => Ok(answer),
             Outcome::NotRun(problem) | Outcome::Wrong(problem) => Err(problem),
             Outcome::Unknown(problem) => Err(Problem::new(

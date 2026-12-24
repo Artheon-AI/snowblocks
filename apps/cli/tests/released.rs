@@ -13,6 +13,8 @@ fn snowblocks(args: &[&str]) -> (Option<i32>, String) {
     let output = Command::new(PROGRAM)
         .args(args)
         .env("SNOWBLOCKS_API_URL", "http://127.0.0.1:1")
+        // Never the settings of whoever runs this.
+        .env("SNOWBLOCKS_CONFIG_DIR", env!("CARGO_TARGET_TMPDIR"))
         .output()
         .unwrap();
     let said = [output.stdout, output.stderr].concat();
@@ -27,7 +29,7 @@ fn it_offers_nothing_for_development() {
         help.lines()
             .any(|line| line.split_whitespace().next() == Some(name))
     };
-    assert!(offers("api") && offers("help"), "{help}");
+    assert!(offers("login") && offers("api") && offers("help"), "{help}");
     assert!(!offers("dev") && !help.contains("--as"), "{help}");
 
     // Hidden from help is not enough.

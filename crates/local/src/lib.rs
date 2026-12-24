@@ -1,8 +1,12 @@
+mod address;
+
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::num::NonZeroU16;
 
 use thiserror::Error;
 use tracing_subscriber::EnvFilter;
+
+pub use address::{AddressError, InstanceAddress};
 
 pub const DEFAULT_HOST: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
 pub const DEFAULT_PORT: u16 = 3001;

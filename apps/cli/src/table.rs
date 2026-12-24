@@ -40,6 +40,7 @@ const WITHOUT: &[(&str, &str)] = &[
         "exchangeClientCode",
         "Only the desktop app signs in this way.",
     ),
+    ("signIn", "It takes a password, and login needs none."),
     (
         "startTerminalSignIn",
         "A terminal that signs in does it, with a secret of its own.",
@@ -61,7 +62,6 @@ const WITHOUT: &[(&str, &str)] = &[
 /// What still needs a command or a reason, with the group that brings it.
 #[cfg(test)]
 const PENDING: &[(&str, &str)] = &[
-    ("signIn", "login"),
     ("listWorkspaces", "workspace"),
     ("openWorkspace", "workspace"),
     ("createWorkspace", "workspace"),

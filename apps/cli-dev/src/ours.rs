@@ -1,7 +1,9 @@
 //! `--as`: the people of this checkout. Each has a session here, and those of the seed get one
 //! by themselves.
 use serde_json::Value;
-use snowblocks_cli::{App, Caller, Outcome, Pending, Problem, Program, Values, Words, note};
+use snowblocks_cli::{
+    App, Caller, Outcome, Pending, Problem, Program, Session, Store, Values, Words, note, signed_in,
+};
 use snowblocks_server::api::SignIn;
 
 use crate::checkout::Checkout;
@@ -19,7 +21,7 @@ pub(crate) const WORDS: Words = Words {
     name: "just snowblocks",
     nothing_answers: "Start the instance of this checkout with just dev, or name another one with \
                       --url.",
-    nobody_acts: "Say who does it with --as, after just snowblocks api signIn.",
+    nobody_acts: "Say who does it with --as, or sign in with just snowblocks login.",
     session_ended: "The session ended or the account is another one. Sign in again with just \
                     snowblocks api signIn, and check the instance and account IDs.",
     someone_else: "Use --as with someone who may.",
@@ -51,11 +53,16 @@ impl Program for Ours {
     fn caller<'a>(&'a self, app: &'a App<'_>) -> Pending<'a, Option<Caller>> {
         Box::pin(async move {
             let Some(person) = &self.person else {
-                return Ok(None);
+                return signed_in(app, &self.store()?).await;
             };
             self.only_here(app).await?;
             self.seat(app, person).await.map(Some)
         })
+    }
+
+    /// In the checkout, so that nothing here touches what this user's own program keeps.
+    fn store(&self) -> Result<Store, Problem> {
+        Ok(Store::at(self.checkout.folder.clone()))
     }
 
     fn keep(&self, app: &App<'_>, name: &str, cookie: &str) -> Result<(), Problem> {
@@ -161,7 +168,7 @@ impl Ours {
             return Ok(None);
         };
         let (_, session) = app.send(app.operation("signIn")?, &values, None).await;
-        let Some(cookie) = session else {
+        let Some(Session::Cookie(cookie)) = session else {
             return Ok(None);
         };
         // Without the file they only sign in again next time.
@@ -173,7 +180,7 @@ impl Ours {
 fn caller(name: &str, cookie: String) -> Caller {
     Caller {
         name: name.to_owned(),
-        cookie,
+        session: Session::Cookie(cookie),
         option: Some("as"),
     }
 }

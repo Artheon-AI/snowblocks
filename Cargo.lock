@@ -3423,8 +3423,12 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "getrandom 0.4.4",
+ "native-tls",
+ "open",
  "reqwest",
+ "rustix",
  "serde_json",
+ "sha2 0.11.3",
  "snowblocks-local",
  "strsim",
  "tokio",
@@ -3476,6 +3480,7 @@ version = "0.1.0"
 dependencies = [
  "thiserror 2.0.21",
  "tracing-subscriber",
+ "url",
 ]
 
 [[package]]

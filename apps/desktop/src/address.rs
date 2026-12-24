@@ -1,7 +1,7 @@
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
-use snowblocks_local::is_local_authority;
+use snowblocks_local::{AddressError, InstanceAddress, is_local_authority};
 use tauri::Url;
 
 use crate::host::HostError;
@@ -24,41 +24,17 @@ impl Address {
     /// # Errors
     /// Rejects credentials, paths, queries and unprotected remote addresses.
     pub fn parse(raw: &str) -> Result<Self, HostError> {
-        let raw = raw.trim();
-        let full = if raw.contains("://") {
-            raw.to_owned()
-        } else if is_local_authority("http", raw) {
-            format!("http://{raw}")
-        } else {
-            format!("https://{raw}")
-        };
-        let invalid = HostError::InvalidAddress;
-        let (scheme, authority) = authority_of(&full).ok_or(invalid)?;
-        let url = Url::parse(&full).map_err(|_| invalid)?;
-        // Compare with the literal input. URL parsing alone accepts shortened
-        // IP addresses, hidden credentials and lookalike separators.
-        let port = authority.rsplit_once(':').map(|(_, port)| port);
-        if !matches!(scheme, "http" | "https")
-            || authority.is_empty()
-            || full.contains(['@', '?', '#', '\\', '%', '['])
-            || full.contains(|c: char| c.is_whitespace() || c.is_control())
-            || url.path() != "/"
-            || port.is_some_and(|p| snowblocks_local::port("port", p).is_err())
-        {
-            return Err(invalid);
+        // The window of the app cannot load from an IPv6 literal.
+        if raw.contains('[') {
+            return Err(HostError::InvalidAddress);
         }
-        let host = port.map_or(authority, |port| {
-            &authority[..authority.len() - port.len() - 1]
-        });
-        if !host.eq_ignore_ascii_case(url.host_str().unwrap_or_default()) {
-            return Err(invalid);
-        }
-        let local = is_local_authority(scheme, authority);
-        if !local && scheme != "https" {
-            return Err(HostError::InsecureAddress);
-        }
+        let InstanceAddress { origin, local } =
+            InstanceAddress::parse(raw).map_err(|error| match error {
+                AddressError::Invalid => HostError::InvalidAddress,
+                AddressError::Insecure => HostError::InsecureAddress,
+            })?;
         Ok(Self {
-            base: url.origin().ascii_serialization(),
+            base: origin,
             local,
         })
     }

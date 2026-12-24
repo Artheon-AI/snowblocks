@@ -21,6 +21,7 @@ enum Look {
     Quiet,
     Good,
     Bad,
+    Waiting,
 }
 
 type Line = Vec<(Look, String)>;
@@ -116,6 +117,13 @@ impl Text {
     pub(crate) fn line(self, sentence: &str) -> Self {
         let lines = wrapped(&clean(sentence), WIDTH - INDENT);
         self.paragraph(lines.into_iter().map(|line| plain(INDENT, line)))
+    }
+
+    /// The program goes on once someone did something.
+    pub(crate) fn waiting(self, sentence: &str) -> Self {
+        let lines = wrapped(&clean(sentence), WIDTH - INDENT).into_iter();
+        let space = || (Look::Plain, " ".repeat(INDENT));
+        self.paragraph(lines.map(|line| vec![space(), (Look::Waiting, line)]))
     }
 
     /// Labels in one column and values in another.
@@ -232,6 +240,7 @@ fn lines(paragraph: &[Line], colour: bool) -> String {
                 Look::Quiet => "2",
                 Look::Good => "32",
                 Look::Bad => "31",
+                Look::Waiting => "38;5;208",
             };
             if code.is_empty() || part.trim().is_empty() {
                 text.push_str(part);

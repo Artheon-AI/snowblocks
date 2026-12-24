@@ -7,6 +7,7 @@ use clap::ArgMatches;
 use serde_json::Value;
 
 use crate::app::{Call, quoted};
+use crate::login;
 use crate::program::Caller;
 use crate::text::{Row, Text, escaped};
 
@@ -50,15 +51,19 @@ pub(crate) fn is_for_programs() -> bool {
 pub fn print(output: &Value, code: u8, call: &Call) -> ExitCode {
     let done = code == 0;
     let entry = call.command.as_deref().and_then(crate::table::find);
-    let written = if call.json || (done && entry.is_none()) {
+    let text: Option<fn(&Value, &Here) -> Text> = match call.command.as_deref() {
+        Some(login::NAME) => Some(login::signed_in),
+        _ => entry.map(|entry| entry.text),
+    };
+    let written = if call.json || (done && text.is_none()) {
         let json = if call.lines {
             output.to_string()
         } else {
             format!("{output:#}")
         };
         writeln!(io::stdout(), "{}", escaped(&json))
-    } else if let Some(entry) = entry.filter(|_| done) {
-        let text = (entry.text)(output, &call.here);
+    } else if let Some(text) = text.filter(|_| done) {
+        let text = text(output, &call.here);
         write!(io::stdout(), "{}", text.render(colour(&io::stdout())))
     } else {
         let text = failure(output, entry.is_some());
@@ -79,6 +84,12 @@ pub(crate) fn event(value: &Value, text: fn(&Value) -> Text, call: &Call) -> io:
     } else {
         write!(out, "{}", text(value).render_event(colour(&out)))
     }
+}
+
+/// Ask a person for something, also when a program reads the answer.
+pub(crate) fn ask(text: &Text) {
+    let mut out = io::stderr();
+    let _ = write!(out, "{}", text.render(colour(&out)));
 }
 
 pub(crate) fn note_text(text: &Text) {

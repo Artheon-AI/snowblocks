@@ -1,6 +1,7 @@
 //! An instance as someone uses it. Commands that do more than one operation are written with
 //! this: `call` takes whatever serializes to the fields of the operation.
 use clap::ArgMatches;
+use serde_json::Value;
 
 use crate::commands::chosen;
 use crate::instance::{Instance, Request};
@@ -9,6 +10,7 @@ use crate::operations::{Field, Operation, Values, option, plain};
 use crate::outcome::{Outcome, Problem};
 use crate::output::Here;
 use crate::program::{Caller, Program, Words};
+use crate::session::Session;
 
 /// One command, as far as it is known. The record of our program keeps it, and `print` shows the
 /// answer to it.
@@ -50,7 +52,17 @@ impl<'a> App<'a> {
     ) -> Result<Self, Problem> {
         let given = chosen(typed).1.get_one::<String>("url").cloned();
         let address = given.map_or_else(|| program.address(), Ok)?;
-        let instance = Instance::at(&address, program.words())?;
+        Self::at(program, operations, &address, call)
+    }
+
+    /// For the instance at this address.
+    pub(crate) fn at(
+        program: &'a dyn Program,
+        operations: Vec<Operation>,
+        address: &str,
+        call: &mut Call,
+    ) -> Result<Self, Problem> {
+        let instance = Instance::at(address, program.words())?;
         call.instance = Some(instance.authority().to_owned());
         Ok(Self {
             program,
@@ -66,6 +78,37 @@ impl<'a> App<'a> {
     /// The host and port of the instance.
     pub fn authority(&self) -> &str {
         self.instance.authority()
+    }
+
+    /// The whole address of the instance, such as `https://blocks.example.com`.
+    pub(crate) fn origin(&self) -> &str {
+        &self.instance.address.origin
+    }
+
+    /// Whether the instance is reached on this machine.
+    pub(crate) const fn is_local(&self) -> bool {
+        self.instance.address.local
+    }
+
+    /// Which installation answers there. Asks without any session.
+    pub(crate) async fn identity(&self) -> Result<String, Problem> {
+        let readiness = self.operation("getReadiness")?;
+        let answer = match self.send(readiness, &Values::new(), None).await.0 {
+            Outcome::Done(answer) => answer,
+            Outcome::NotRun(problem) => return Err(problem),
+            _ => Value::Null,
+        };
+        let instance = answer["instance_id"].as_str().map(ToOwned::to_owned);
+        instance.ok_or_else(|| {
+            Problem::new(
+                "not_ready",
+                format!(
+                    "{} does not say which instance it is, so nothing more was sent.",
+                    self.origin()
+                ),
+                "Check that Snowblocks runs there, and try again in a moment.",
+            )
+        })
     }
 
     /// # Errors
@@ -101,9 +144,9 @@ impl<'a> App<'a> {
         values: &mut Values,
     ) -> Result<Outcome, Problem> {
         meaning::fill(self, operation, caller, values).await?;
-        let cookie = caller.map(|caller| caller.cookie.as_str());
-        let (outcome, session) = self.send(operation, values, cookie).await;
-        if let Some(session) = session
+        let session = caller.map(|caller| &caller.session);
+        let (outcome, began) = self.send(operation, values, session).await;
+        if let Some(Session::Cookie(session)) = began
             && let Err(problem) = self.keep(&session, &operation.request(values), caller)
         {
             return Ok(Outcome::Unknown(problem));
@@ -122,10 +165,10 @@ impl<'a> App<'a> {
         &self,
         operation: &Operation,
         values: &Values,
-        cookie: Option<&str>,
-    ) -> (Outcome, Option<String>) {
+        session: Option<&Session>,
+    ) -> (Outcome, Option<Session>) {
         let request = operation.request(values);
-        self.instance.send(operation, &request, cookie).await
+        self.instance.send(operation, &request, session).await
     }
 
     /// Keep a session under the name that signed in.
@@ -154,7 +197,7 @@ impl<'a> App<'a> {
         let mut add = |name: &str, value: &str| {
             words.push(format!("{}={}", option(name), quoted(value)));
         };
-        add("url", &format!("http://{}", self.instance.authority()));
+        add("url", self.origin());
         if let Some(caller) = caller
             && let Some(option) = caller.option
         {

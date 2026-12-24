@@ -26,7 +26,7 @@ const digest = (secret: string) => createHash("sha256").update(secret).digest("h
 const refused = (error: string) => ({ error });
 
 /** What a terminal does to sign in, and what the person does about it in a browser. */
-function terminals(
+export function terminals(
   url: string,
   person: { cookie: string; actor: { instance_id: string; account_id: string } },
 ) {

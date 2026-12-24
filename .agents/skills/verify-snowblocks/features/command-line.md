@@ -32,7 +32,7 @@ just snowblocks logout
 just snowblocks workspace list
 ```
 
-In a terminal `login` waits for the answer itself. Elsewhere it ends, and `status` shows what still waits. Two logins wait side by side. `--wait` alone then answers `unclear_login`, and `--code` with a code names one.
+In a terminal `login` waits for the answer itself. Elsewhere it ends, and `status` shows what still waits, with `--on` only at that instance. Two logins wait side by side. `--wait` alone then answers `unclear_login`, and `--code` with a code names one.
 
 `status` calls the session **CLI on** and the name of the machine. After `logout` the last command answers `not_signed_in`. Sign in once more and end that session in the browser, under **You → Active sessions**. `status` then answers `unauthorized`.
 

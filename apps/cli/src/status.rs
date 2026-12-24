@@ -29,24 +29,42 @@ pub(crate) async fn run(
     call: &mut Call,
 ) -> Result<Outcome, Problem> {
     let outcome = find_out(program, operations, typed, call).await;
-    let waiting = login::waiting(program)?;
-    let Some(last) = waiting.last().cloned() else {
+    let waiting = waiting(program, call)?;
+    if waiting.is_empty() {
         return outcome;
-    };
+    }
     match outcome {
         Ok(Outcome::Done(mut answer)) => {
             answer["waiting"] = waiting.into();
             Ok(Outcome::Done(answer))
         }
         Err(mut problem) if [NO_ADDRESS, NOT_SIGNED_IN].contains(&problem.error) => {
-            let code = last["code"].as_str().unwrap_or_default();
-            problem.next = format!("{} Go on with it.", login::still_waits(code));
-            Err(problem
-                .with("next_command", last["next_command"].clone())
-                .with("waiting", waiting.into()))
+            if let Some(last) = last_at(&waiting, call) {
+                let code = last["code"].as_str().unwrap_or_default();
+                problem.next = format!("{} Go on with it.", login::still_waits(code));
+                problem = problem.with("next_command", last["next_command"].clone());
+            }
+            Err(problem.with("waiting", waiting.into()))
         }
         failed => failed,
     }
+}
+
+/// The logins that wait. Whoever names an instance asks only about that one.
+fn waiting(program: &dyn Program, call: &Call) -> Result<Vec<Value>, Problem> {
+    let instance = call.here.instance();
+    let mut waiting = login::waiting(program)?;
+    if instance["because"] == "option" {
+        waiting.retain(|one| one["address"] == instance["address"]);
+    }
+    Ok(waiting)
+}
+
+/// The last of them at the instance of the command, or of all if it has none.
+fn last_at<'a>(waiting: &'a [Value], call: &Call) -> Option<&'a Value> {
+    let instance = call.here.instance();
+    let mut all = waiting.iter();
+    all.rfind(|one| instance.is_null() || one["address"] == instance["address"])
 }
 
 async fn find_out(
@@ -98,9 +116,11 @@ pub(crate) async fn home(
                 command.push_str(" ADDRESS");
             }
             let mut answer = json!({ "signed_in": false, "next_command": command });
-            let waiting = login::waiting(program)?;
-            if let Some(last) = waiting.last() {
+            let waiting = waiting(program, call)?;
+            if let Some(last) = last_at(&waiting, call) {
                 answer["next_command"] = last["next_command"].clone();
+            }
+            if !waiting.is_empty() {
                 answer["waiting"] = waiting.into();
             }
             return Ok(Outcome::Done(answer));

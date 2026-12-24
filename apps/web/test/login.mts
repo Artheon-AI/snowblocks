@@ -525,6 +525,21 @@ export async function checkLogin(database: Postgres) {
         assert.equal((JSON.parse(nobody.output) as Waits).next_command, forgotten.next_command);
         const start = await at.run([]).ended;
         assert.equal((JSON.parse(start.output) as Waits).next_command, forgotten.next_command);
+        // Whoever asks about one instance is not sent to another one, where the last login waits.
+        const place = await between(() => undefined);
+        const other = await at.ask(place.url);
+        const about = async (address: string, ...args: string[]) => {
+          const { output } = await at.run([...args, "--on", address]).ended;
+          const { waiting = [], next_command } = JSON.parse(output) as Partial<Waits>;
+          return [waiting.map(({ code }) => code), next_command];
+        };
+        for (const args of [["status"], []])
+          assert.deepEqual(await about(url, ...args), [[forgotten.code], forgotten.next_command]);
+        await ivan.allow(forgotten.request);
+        assert.equal((await forgotten.wait().ended).code, 0);
+        assert.deepEqual(await about(url, "status"), [[], undefined]);
+        assert.deepEqual(await about(place.url, "status"), [[other.code], other.next_command]);
+        await place.close();
       },
 
       async "something else answers"() {

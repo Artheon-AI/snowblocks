@@ -68,6 +68,11 @@ impl Here {
         self.whole(command, Some(workspace), false)
     }
 
+    /// The instance as an answer shows it, or null as long as none is chosen.
+    pub(crate) fn instance(&self) -> &Value {
+        &self.place["instance"]
+    }
+
     /// Where the command acts, as a sentence.
     pub(crate) fn sentence(&self) -> Option<String> {
         sentence(&self.place)

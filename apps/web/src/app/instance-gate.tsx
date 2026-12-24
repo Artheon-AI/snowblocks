@@ -13,7 +13,9 @@ import { ResetPage } from "@/features/account/reset-password";
 import { SignIn } from "@/features/account/sign-in";
 import { OtherConnections } from "@/features/connections/connections";
 import { Replaced } from "@/features/connections/replaced";
+import { TooOld } from "@/features/connections/too-old";
 import { ApproveClient, type ClientRequest } from "@/features/instance/approve-client";
+import { ApproveTerminal } from "@/features/instance/approve-terminal";
 import { ClaimForm } from "@/features/instance/claim-form";
 import { describeFailure } from "@/features/instance/failure-copy";
 import { useInstanceStatus } from "@/features/instance/queries";
@@ -34,6 +36,8 @@ export type InstanceGateProps = {
   destination?: { instanceId: string; workspaceId: string };
   /** A native app waiting for approval of its own session. */
   request?: ClientRequest;
+  /** The last part of the link that a terminal shows, waiting for approval as well. */
+  terminal?: string;
   /** Someone came to join a workspace, with the link in memory. */
   joining?: boolean;
   /** Someone forgot their password, or opened a link to set a new one. */
@@ -78,6 +82,7 @@ export function InstanceGate({
   apiClient,
   destination,
   request,
+  terminal,
   joining = false,
   resetting = false,
   creating = false,
@@ -106,12 +111,15 @@ export function InstanceGate({
   const invalidDestination =
     destination &&
     ready &&
-    ready.status !== "needs_attention" &&
-    ready.status !== "starting" &&
+    "instance_id" in ready &&
     ready.status !== "replacement" &&
     (destination.instanceId !== ready.instance_id || !uuid.test(destination.workspaceId));
   const state = invalidDestination ? null : ready;
-  const failed = !ready || ready.status === "needs_attention";
+  const old =
+    state?.status === "client_too_old" || state?.status === "server_too_old"
+      ? state.status
+      : undefined;
+  const failed = !ready || ready.status === "needs_attention" || !!old;
   /** Whether it failed the last time. The page then stays while it asks again. */
   const [troubled, setTroubled] = useState(false);
   if (!checking && troubled !== failed) setTroubled(failed);
@@ -239,6 +247,18 @@ export function InstanceGate({
           loggedOut={loggedOut}
         />
       );
+    if (terminal)
+      return (
+        <ApproveTerminal
+          actor={actor}
+          key={actor.account_id}
+          request={terminal}
+          client={apiClient}
+          username={state.username}
+          refresh={reset}
+          loggedOut={loggedOut}
+        />
+      );
     const leaving = shown && shown.id !== next.id ? shown : undefined;
     return (
       <>
@@ -288,7 +308,7 @@ export function InstanceGate({
       }
     >
       <div className="flex flex-col gap-2" role="status" aria-busy={checking}>
-        {failed && (
+        {failed && !old && (
           <p className="flex items-center gap-2 font-medium">
             <span
               aria-hidden="true"
@@ -314,6 +334,8 @@ export function InstanceGate({
           <p role="alert" className="text-destructive">
             {describeFailure(query.error, local)}
           </p>
+        ) : old && desktop ? (
+          <TooOld desktop={desktop} side={old} />
         ) : state?.status === "starting" ? (
           <p>Starting instance</p>
         ) : invalidDestination ? (
@@ -391,7 +413,7 @@ export function InstanceGate({
         ) : (
           <SignIn
             key={state.instance_id}
-            beside={!!request}
+            beside={!!request || !!terminal}
             client={apiClient}
             instanceId={state.instance_id}
             changed={(issued) =>
@@ -423,6 +445,7 @@ export function InstanceGate({
       {!joining &&
         !creating &&
         !request &&
+        !terminal &&
         (state?.status === "claimed" ||
           state?.status === "session_ended" ||
           state?.status === "setup_required") && (

@@ -23,7 +23,7 @@ import { Postgres } from "./postgres";
 import { waitForInstance } from "./queue";
 
 const serverOnly = process.argv.includes("--server-only");
-/** Start with a new database and fill it, see apps/snowctl/src/seed.rs. */
+/** Start with a new database and fill it, see apps/cli-dev/src/seed.rs. */
 const fresh = process.argv.includes("--fresh");
 const cancellation = new AbortController();
 const { signal } = cancellation;
@@ -120,7 +120,7 @@ async function dev() {
   await checkPort(host, port, "SNOWBLOCKS_PORT");
   if (!serverOnly) await checkPort("127.0.0.1", webPort, "SNOWBLOCKS_WEB_PORT");
 
-  const programs = ["snowblocks-server", ...(fresh ? ["snowctl"] : [])];
+  const programs = ["snowblocks-server", ...(fresh ? ["snowblocks-dev"] : [])];
   const build = launch("cargo", ["build", "--locked", ...programs.flatMap((b) => ["--bin", b])]);
   if (await build.exited) throw new Error("Rust build failed.");
   signal.throwIfAborted();
@@ -179,8 +179,8 @@ async function dev() {
 
   if (fresh) {
     // It answers with who there is, or with what went wrong.
-    const snowctl = path.join(metadata.target_directory, "debug", "snowctl");
-    const seed = launch(snowctl, ["seed"], ".", process.env, "ignore");
+    const snowblocks = path.join(metadata.target_directory, "debug", "snowblocks-dev");
+    const seed = launch(snowblocks, ["dev", "seed"], ".", process.env, "ignore");
     if (await seed.exited) throw new Error("The seed failed.");
     signal.throwIfAborted();
   }

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE installation SET domain = NULL WHERE domain = $1 OR domain IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "90b24c80fb37fea607aefcf067a4714b4959ca4de109266c02faafa9ec1a504f"
+}

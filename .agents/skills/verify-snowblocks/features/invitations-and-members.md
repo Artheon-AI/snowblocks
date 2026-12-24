@@ -18,57 +18,55 @@ The Owner and Admins invite people with a link, give them roles and remove them.
 ## Driving it
 
 ```sh
-SECRET=$(openssl rand -hex 16)
-just snowctl createInvitation --as felix --workspace Tidewell --role viewer --secret $SECRET
-just snowctl createInvitation --as nora --workspace Tidewell --role admin --secret $SECRET
-just snowctl createInvitation --as nora --workspace Tidewell --role editor --secret $SECRET
-just snowctl previewInvitation --secret $SECRET
-just snowctl acceptInvitation --as oscar --secret $SECRET
-just snowctl listBlocks --as oscar --workspace Tidewell
+just snowblocks invite create viewer -w Tidewell --as felix
+just snowblocks invite create admin -w Tidewell --as nora
+LINK=$(just snowblocks invite create editor -w Tidewell --as nora | jq -r .link)
+echo "${LINK##*.}" | just snowblocks api previewInvitation --secret -
+echo "$LINK" | just snowblocks invite accept - --as oscar
+just snowblocks block list -w Tidewell --as oscar
 ```
 
 Felix may not invite, and Nora may not invite an Admin. The preview names Tidewell, nora and the role without using the link up. Oscar has `joined` and reads the blocks.
 
 ```sh
-just snowctl listMembers --as nora --workspace Tidewell
-just snowctl changeMemberRole --as nora --workspace Tidewell --member oscar --to viewer
-just snowctl changeMemberRole --as nora --workspace Tidewell --member adam --to editor
-just snowctl removeMember --as nora --workspace Tidewell --member oscar
-just snowctl listBlocks --as oscar --workspace Tidewell
+just snowblocks member list -w Tidewell --as nora
+just snowblocks member role oscar viewer -w Tidewell --as nora
+just snowblocks member role adam editor -w Tidewell --as nora
+just snowblocks member remove oscar -w Tidewell --as nora
+just snowblocks member remove oscar -w Tidewell --confirm oscar --as nora
+just snowblocks block list -w Tidewell --as oscar
 ```
 
-Nobody can change the Owner. Oscar is refused after the removal.
+Nobody can change the Owner. Without `--confirm` the removal changes nothing. Oscar is refused after it.
 
 ```sh
-FIRST=$(openssl rand -hex 16)
-SECOND=$(openssl rand -hex 16)
-ID=$(just snowctl createInvitation --as nora --workspace Tidewell --role viewer --secret $FIRST | jq -r .invitation_id)
-ID=$(just snowctl replaceInvitation --as nora --workspace Tidewell --invitation-id $ID --secret $SECOND | jq -r .invitation_id)
-just snowctl previewInvitation --secret $FIRST
-just snowctl previewInvitation --secret $SECOND
-just snowctl revokeInvitation --as nora --workspace Tidewell --invitation-id $ID
-just snowctl previewInvitation --secret $SECOND
-just snowctl listInvitations --as nora --workspace Tidewell
+FIRST=$(just snowblocks invite create viewer -w Tidewell --as nora)
+ID=$(echo "$FIRST" | jq -r .invitation.invitation_id)
+SECOND=$(just snowblocks invite renew "$ID" -w Tidewell --as nora)
+ID=$(echo "$SECOND" | jq -r .invitation.invitation_id)
+echo "$FIRST" | jq -r .link | just snowblocks invite accept - --as oscar
+just snowblocks invite revoke "$ID" -w Tidewell --as nora
+echo "$SECOND" | jq -r .link | just snowblocks invite accept - --as oscar
+just snowblocks invite list -w Tidewell --as nora
 ```
 
-The first secret is refused with `invitation_replaced`. The second still invites a Viewer, and is refused with `invitation_revoked` after the end.
+The first link is refused with `invitation_replaced`, and the second with `invitation_revoked`.
 
 ```sh
-SECRET=$(openssl rand -hex 16)
-just snowctl createInvitation --as nora --workspace Tidewell --role viewer --secret $SECRET
-echo "quiet harbour lantern 9" | just snowctl joinWithInvitation --secret $SECRET --username lena --email lena@tidewell.example --password -
-just snowctl listWorkspaces --as lena
+LINK=$(just snowblocks invite create viewer -w Tidewell --as nora | jq -r .link)
+printf '%s\n' "${LINK##*.}" "quiet harbour lantern 9" | just snowblocks api joinWithInvitation --secret - --username lena --email lena@tidewell.example --password -
+just snowblocks workspace list --as lena
 ```
 
-Lena has an account, is signed in and is a Viewer. She stays until the next `just fresh`.
+Lena has an account, is signed in and is a Viewer. She stays until the next `just fresh`. The commands for people leave joining as a new person to the browser and the app, so this uses `api`.
 
 In a browser as `adam`, **Invite a teammate** has **Role for the invitation** and **Create link**. Open the address in **Link for an Editor** in a session where nobody is signed in. **Join Tidewell** names Adam and the role. Fill **Username**, **Email address** and **Password** and choose **Create account and join**. The new member lands in Tidewell, and Adam's open settings show them under **Team** and **Accepted by** under **Invitations** without a reload. Change **Role of** that member to Admin, and **Add a block** appears in their rail. After **Remove**, their page says **Your access to this workspace ended**.
 
 ## Gotchas
 
-- `snowctl` never gets a link. You choose the secret, and the link is the web address with `/join#INSTANCE_ID.SECRET`.
-- A secret belongs to one invitation for good. Using it again is refused with `operation_reused`. Draw a new one each time.
+- The link is only in the answer that made it. `invite renew` gives another one, and the record hides both.
+- `api` takes the secret, which is the part of the link after the last dot.
 - A member who accepts another link keeps their role, answers `"joined": false`, and the link stays good.
-- `listInvitations` starts with the accepted ones of the seed.
+- `invite list` has the accepted ones of the seed too.
 - Nobody but the Owner can invite an Admin or change one.
 - **Your access to this workspace ended** is only on a page that was open. After a reload it says **Workspace unavailable**.

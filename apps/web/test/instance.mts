@@ -9,6 +9,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import { webkit, chromium, type Browser, type BrowserContext, type Page } from "playwright";
 
+import { checkAccountCommands } from "./account-commands.mts";
 import { browserBlockEdits, browserBlockRecovery, checkBlockEdits } from "./block-edits.mts";
 import { browserBlocks, checkBlocks } from "./blocks.mts";
 import { browserFind } from "./find.mts";
@@ -25,6 +26,9 @@ import { browserConverge } from "./converge.mts";
 import { checkPace } from "./pace.mts";
 import { checkApart } from "./apart.mts";
 import { checkLayout } from "./layout.mts";
+import { checkLevels } from "./levels.mts";
+import { checkAddressCommands } from "./address-commands.mts";
+import { checkLogin } from "./login.mts";
 import { browserLive, checkLive } from "./live.mts";
 import { browserPending } from "./pending.mts";
 import { browserReconnect, browserRestarts, browserRestore, checkHistories } from "./recovery.mts";
@@ -43,9 +47,14 @@ import { browserReopen, browserReopenRestored, browserStores } from "./reopen.mt
 import { browserWorkspaceName, checkWorkspaceName } from "./workspace-name.mts";
 import { browserFounder, browserTeammate } from "./start.mts";
 import { checkSeed } from "./seed.mts";
-import { checkSnowctl } from "./snowctl.mts";
+import { checkBlockCommands } from "./block-commands.mts";
+import { browserDomain } from "./domain.mts";
+import { checkInstanceCommands } from "./instance-commands.mts";
+import { checkSnowblocks } from "./snowblocks.mts";
+import { checkTeamCommands } from "./team-commands.mts";
 import { desktopStation, phoneStation } from "./station.mts";
 import { browserTeam, checkTeam, fits } from "./team.mts";
+import { browserTerminals, checkTerminals } from "./terminals.mts";
 import {
   binary,
   claim,
@@ -1802,6 +1811,7 @@ const browserJourneys: Record<string, Journey> = {
   "reset-browser": async (a, _, open) => browserReset(a, await open()),
   "helper-browser": async (a, _, open) => browserHelper(a, await open()),
   "founder-browser": async (a, _, open) => browserFounder(a, await open()),
+  "domain-browser": async (a, _, open) => browserDomain(a, await open()),
   "teammate-browser": async (a, _, open) => browserTeammate(a, await open()),
   "block-recovery-browser": async (a, _, open) => browserBlockRecovery(a, await open()),
   "blocks-browser": async (a, _, open) => browserBlocks(a, await open()),
@@ -1816,6 +1826,7 @@ const browserJourneys: Record<string, Journey> = {
     a.reset();
     await browserSessions(a, browser);
   },
+  "terminals-browser": async (a, _, open) => browserTerminals(a, await open()),
   "block-edits-browser": async (a, _, open) => browserBlockEdits(a, await open()),
   "workspace-name-browser": async (a, _, open) => browserWorkspaceName(a, await open()),
 };
@@ -1827,8 +1838,15 @@ const webkitJourneys: Record<string, Journey> = {
 };
 /** Only when someone asks for it by name. */
 const onDemand: Record<string, Journey> = {
-  // A suite of its own, see `just test-snowctl`.
-  snowctl: (a) => checkSnowctl(a),
+  // A suite of its own, see `just test-snowblocks`.
+  snowblocks: (a) => checkSnowblocks(a),
+  "block-commands": (a) => checkBlockCommands(a),
+  login: (a) => checkLogin(a),
+  "team-commands": (a) => checkTeamCommands(a),
+  "instance-commands": (a, b) => checkInstanceCommands(a, b),
+  "address-commands": (a) => checkAddressCommands(a),
+  "account-commands": (a) => checkAccountCommands(a),
+  levels: (a) => checkLevels(a),
   seed: (a, b) => checkSeed(a, b),
   // Measured on a computer that does nothing else.
   "pace-browser": async (a, _, open) => checkPace(a, await open()),
@@ -1859,6 +1877,7 @@ const apiJourneys: Record<string, Journey> = {
     await checkMemberships(a, businesses);
     await businesses.server.stop();
   },
+  terminals: (a) => checkTerminals(a),
   team: (a) => checkTeam(a),
   invitations: (a) => checkInvitations(a),
   "invitations-interrupted": (a) => checkInterruptedInvitations(a),
@@ -1980,8 +1999,11 @@ assert(!unknown.length, `There is no journey ${unknown.join(", ")}. See them wit
 const chosen = Object.keys(journeys).filter((name) => !named.length || named.includes(name));
 await takeTurn(
   only
-    ? ["snowctl", "seed"].includes(only)
-      ? "test-snowctl"
+    ? [
+        ...["snowblocks", "block-commands", "login", "team-commands", "instance-commands"],
+        ...["account-commands", "address-commands", "levels", "seed"],
+      ].includes(only)
+      ? "test-snowblocks"
       : "one instance journey"
     : { api: "test-instance", browser: "test-instance-browser", webkit: "test-instance-webkit" }[
         mode

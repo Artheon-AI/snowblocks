@@ -13,7 +13,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Shows the person's email address and what lately happened to their ways to sign in. */
+        /** Shows the person's email address and the recent changes to their account. */
         post: operations["getAccount"];
         delete?: never;
         options?: never;
@@ -100,6 +100,108 @@ export interface paths {
         put?: never;
         /** Stops the link that an instance administrator made for someone's new password. */
         post: operations["cancelResetLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/address": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Shows where people can open this instance. */
+        post: operations["getAddress"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/address/certificate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Tells the proxy on this machine whether it may get a certificate for a name. */
+        get: operations["allowCertificate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/address/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Lets an instance administrator check a domain, where this instance says a proof for 10 minutes. */
+        post: operations["checkDomain"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/address/domain": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Uses a proven domain beside the address of the server, in place of an earlier domain. */
+        post: operations["setDomain"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/address/domain/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stops using the domain, for an instance administrator. The address of the server still works. */
+        post: operations["removeDomain"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/address/proof": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Proves that a domain under check leads to this very instance. It answers only there. */
+        get: operations["proveDomain"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -319,7 +421,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Signs the person out in one of those places. */
+        /** Ends one of the person's sessions. */
         post: operations["revokeSession"];
         delete?: never;
         options?: never;
@@ -338,6 +440,74 @@ export interface paths {
         put?: never;
         /** Signs a person in with their username or email address and their password. */
         post: operations["signIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/terminal-sign-in/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Lets a terminal sign in as the person, or refuses it. */
+        post: operations["answerTerminalSignIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/terminal-sign-in/collect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Gives a terminal its own session for its secret, once someone allowed it. */
+        post: operations["collectTerminalSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/terminal-sign-in/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Shows which terminal asks to sign in as the person. Changes nothing. */
+        post: operations["previewTerminalSignIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/terminal-sign-in/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Asks for a sign-in of a terminal, which shows the link and the code to a person. */
+        post: operations["startTerminalSignIn"];
         delete?: never;
         options?: never;
         head?: never;
@@ -489,7 +659,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Lists the open and lately ended invitations to a workspace, for its Owner and Admins. */
+        /** Lists the open and recently ended invitations to a workspace, for its Owner and Admins. */
         post: operations["listInvitations"];
         delete?: never;
         options?: never;
@@ -523,7 +693,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Gives an invitation a new link and a new expiry, and stops the link before. */
+        /** Gives an invitation a new link and a new expiry, and stops the earlier link. */
         post: operations["replaceInvitation"];
         delete?: never;
         options?: never;
@@ -743,6 +913,24 @@ export interface components {
             seen: components["schemas"]["Point"][];
             workspace: components["schemas"]["WorkspaceContext"];
         };
+        Addresses: {
+            /**
+             * @description What the operator set, such as `https://203.0.113.24`. None if only the machine that runs
+             *     the instance can open it.
+             */
+            address?: string | null;
+            /**
+             * @description The domain that an instance administrator set, such as `crm.example.com`. New links lead
+             *     there. Only an instance at an IP address has one.
+             */
+            domain?: string | null;
+        };
+        AnswerTerminal: {
+            actor: components["schemas"]["AccountContext"];
+            allow: boolean;
+            /** @description The last part of the link. */
+            request: string;
+        };
         ApproveClient: {
             actor: components["schemas"]["AccountContext"];
             /** @description SHA-256 of the client's verifier in lowercase hexadecimal. */
@@ -892,6 +1080,11 @@ export interface components {
             to: components["schemas"]["Role"];
             workspace: components["schemas"]["WorkspaceContext"];
         };
+        CheckDomain: {
+            actor: components["schemas"]["AccountContext"];
+            /** @description In lower case and with nothing before or behind it. */
+            domain: string;
+        };
         Claim: {
             code: string;
             /** @description Together with the username one of two names for the account. Nobody confirms it. */
@@ -937,6 +1130,26 @@ export interface components {
             instance_id: string;
             token: string;
         };
+        CollectTerminal: {
+            instance_id: string;
+            /** @description What the terminal drew: 128 random bits in lowercase hexadecimal. */
+            secret: string;
+        };
+        CollectedTerminal: {
+            /**
+             * Format: int32
+             * @description Ask again after so many seconds.
+             */
+            ask_again_in: number;
+            /** @enum {string} */
+            status: "waiting";
+        } | {
+            instance_id: string;
+            /** @enum {string} */
+            status: "allowed";
+            token: string;
+            username: string;
+        };
         CreateInvitation: {
             /** @description Chosen by the client for this one invitation and repeated on every retry. */
             operation_id: string;
@@ -957,6 +1170,9 @@ export interface components {
         Directory: {
             can_create: boolean;
             workspaces: components["schemas"]["Workspace"][];
+        };
+        DomainProof: {
+            proof: string;
         };
         EditBlock: {
             block_id: string;
@@ -1095,6 +1311,30 @@ export interface components {
             error: "reset_expired";
         } | {
             /** @enum {string} */
+            error: "sign_in_unknown";
+        } | {
+            /** @enum {string} */
+            error: "sign_in_used";
+        } | {
+            /** @enum {string} */
+            error: "sign_in_refused";
+        } | {
+            /** @enum {string} */
+            error: "sign_in_expired";
+        } | {
+            /** @enum {string} */
+            error: "invalid_domain";
+        } | {
+            /** @enum {string} */
+            error: "domain_unproven";
+        } | {
+            /** @enum {string} */
+            error: "domain_needs_ip";
+        } | {
+            /** @enum {string} */
+            error: "domain_changed";
+        } | {
+            /** @enum {string} */
             error: "rate_limited";
         } | {
             /** @enum {string} */
@@ -1142,10 +1382,20 @@ export interface components {
         /** @description JSON payload returned by `GET /api/health`. */
         HealthResponse: {
             /**
+             * Format: int32
+             * @description What this server can do, as a whole number. It names no version of the product.
+             */
+            api_level: number;
+            /**
              * @description Names the source code of the server, for developers. It is missing on an instance with a
              *     public address, where it would tell strangers which version runs.
              */
             code?: string;
+            /**
+             * Format: int32
+             * @description Clients below this level have to be updated before they can go on here.
+             */
+            oldest_client_level: number;
             status: components["schemas"]["HealthStatus"];
         };
         /**
@@ -1278,6 +1528,11 @@ export interface components {
             instance_id: string;
             secret: string;
         };
+        OpenTerminal: {
+            actor: components["schemas"]["AccountContext"];
+            /** @description The last part of the link. */
+            request: string;
+        };
         /**
          * @description The colour of a block's tile.
          * @enum {string}
@@ -1346,6 +1601,11 @@ export interface components {
             version: number;
             workspace: components["schemas"]["WorkspaceContext"];
         };
+        RemoveDomain: {
+            actor: components["schemas"]["AccountContext"];
+            /** @description The one that the administrator saw. Another one stays. */
+            domain: string;
+        };
         RemoveMember: {
             /** @description The member to remove, not the person asking. */
             membership_id: string;
@@ -1402,11 +1662,46 @@ export interface components {
             device: string;
             id: string;
         };
+        SetDomain: {
+            actor: components["schemas"]["AccountContext"];
+            domain: string;
+            /** @description What `proveDomain` said at that domain. */
+            proof: string;
+        };
         SignIn: {
             instance_id: string;
             password: string;
             /** @description The username or the email address of the account. */
             username: string;
+        };
+        StartTerminal: {
+            /** @description SHA-256 of the terminal's secret in lowercase hexadecimal. */
+            challenge: string;
+            instance_id: string;
+            /** @description What the terminal calls itself, such as the name of its machine. */
+            name: string;
+        };
+        StartedTerminal: {
+            /**
+             * Format: int32
+             * @description Collect after so many seconds.
+             */
+            ask_again_in: number;
+            /** @description The page behind the link shows the same one. */
+            code: string;
+            /**
+             * Format: int32
+             * @description For so many seconds from now.
+             */
+            expires_in: number;
+            /** @description Where a person allows it, on any device. */
+            link: string;
+        };
+        TerminalPreview: {
+            code: string;
+            expires_at: string;
+            /** @description The terminal says so, and nobody checked it. */
+            name: string;
         };
         TransferOwnership: {
             /** @description The role shown when the person chose them. */
@@ -1830,6 +2125,308 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Failure"];
                 };
+            };
+        };
+    };
+    getAddress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountContext"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Addresses"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    allowCertificate: {
+        parameters: {
+            query: {
+                /** @description The name or the IP address. */
+                domain: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It is an address of this instance, or being checked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description It is not, or this was not asked on the machine itself. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    checkDomain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckDomain"];
+            };
+        };
+        responses: {
+            /** @description Fetch `proveDomain` at the domain now. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Only for an instance administrator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The operator set no IP address, so there can be no domain beside it. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description This is no domain. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    setDomain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetDomain"];
+            };
+        };
+        responses: {
+            /** @description The instance answers at the domain, and new links lead there. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Only for an instance administrator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The proof is not the one that this instance says there. Check the domain again. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    removeDomain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoveDomain"];
+            };
+        };
+        responses: {
+            /** @description There is no domain. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Only for an instance administrator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The instance has another domain by now, which stays. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    proveDomain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DomainProof"];
+                };
+            };
+            /** @description Nobody checks the domain that this was sent to. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -2647,6 +3244,303 @@ export interface operations {
             };
         };
     };
+    answerTerminalSignIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerTerminal"];
+            };
+        };
+        responses: {
+            /** @description Allowed or refused, now or by the same answer before. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Only a browser session may allow a terminal. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    collectTerminalSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CollectTerminal"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectedTerminal"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Another instance, or a request with a session. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description It gives no session. Collecting a second time also ends the first one. */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    previewTerminalSignIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpenTerminal"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TerminalPreview"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Not available to a native client. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    startTerminalSignIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartTerminal"];
+            };
+        };
+        responses: {
+            /** @description Nobody is signed in by this. Someone has to allow it in a browser. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StartedTerminal"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Another instance, or a request with a session. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
     listWorkspaces: {
         parameters: {
             query?: never;
@@ -3210,7 +4104,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Open and lately ended invitations, for the Owner and Admins. */
+            /** @description Open and recently ended invitations, for the Owner and Admins. */
             200: {
                 headers: {
                     [name: string]: unknown;

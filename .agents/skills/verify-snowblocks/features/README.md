@@ -2,12 +2,13 @@
 
 | Feature | Covers |
 | --- | --- |
-| [Setup and accounts](setup-and-accounts.md) | The first account, everyone's accounts, links for a new password |
-| [Sign-in and sessions](sign-in-and-sessions.md) | Signing in and out, sessions, a person's own email address and password |
+| [Setup and accounts](setup-and-accounts.md) | The first account, everyone's accounts, links for a new password, the address and the domain |
+| [Sign-in and sessions](sign-in-and-sessions.md) | Signing in and out in a browser, sessions, a person's own email address and password |
 | [Workspaces](workspaces.md) | Create, switch, rename, hand over, leave and delete |
 | [Invitations and members](invitations-and-members.md) | Inviting, joining, roles, removing someone |
 | [Blocks and personal layouts](blocks-and-layouts.md) | Adding, opening, editing and removing blocks, folders and order, live changes |
 | [Connecting the desktop app](desktop-connection.md) | Approving the app, its session, several instances |
+| [The command line](command-line.md) | Signing a terminal in, several instances, text and JSON, versions |
 
 ## Write a page
 
@@ -18,11 +19,16 @@ Start with one sentence on what a person can do. Then use these four sections:
 3. **Driving it**, commands and browser steps with the result that proves each one. Put back what you change, or say what stays changed.
 4. **Gotchas**, only what misled someone.
 
-Write commands in full, with `just snowctl` in front. A test in `just verify` parses each one and looks for operations without a page. Run it alone with `cargo nextest run -p snowctl map`.
+Write commands in full, with `just snowblocks` in front. Use the commands for people, such as `block add`, and `api` only where there is none or a check needs a value that they do not take. A test in `just verify` parses each one and looks for commands and operations without a page. Run it alone with `cargo nextest run -p snowblocks-cli-dev map`.
 
 ## Operations without a page
 
 | Operation | Why |
 | --- | --- |
 | `getHealth` | `doctor` calls it, and people never see it. |
-| `followBlocks` | `follow` calls it for as long as you say and collects the answers. |
+| `startTerminalSignIn` | `just snowblocks login` calls it and keeps the secret that belongs to it. |
+| `previewTerminalSignIn` | Only the page behind the link of `just snowblocks login` calls it, in a browser. |
+| `answerTerminalSignIn` | Only that page calls it, for whoever is signed in there. |
+| `collectTerminalSession` | `just snowblocks login` calls it until someone answers. |
+| `proveDomain` | `address use` and the settings fetch it at the domain that is checked. It answers nowhere else. |
+| `allowCertificate` | Only a proxy on the machine of the instance asks it. |

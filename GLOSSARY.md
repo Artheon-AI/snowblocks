@@ -4,8 +4,15 @@ Snowblocks is a company workspace for a solo founder or small team running a sta
 
 ## Language
 
+**Server**:
+The program that keeps the data, decides who may do what and answers the **clients**.
+_Avoid_: Server for the machine that it runs on
+
 **Instance**:
-One installation of Snowblocks on a computer or server. It hosts **user accounts** and **workspaces**. Moving it to a new address preserves its identity.
+One installation of the **server** on a machine. It hosts **user accounts** and **workspaces**. Moving it to a new address preserves its identity.
+
+**Address**:
+Where people open an **instance**. Its operator sets one, often the IP address of the machine. An **instance administrator** can add a domain, and both work.
 
 **User account**:
 A person's identity on one **instance**, shared across the **clients** they use to sign in there. The account can belong to several **workspaces** on that instance.
@@ -29,7 +36,10 @@ The member responsible for a **workspace**. The person who creates it holds the 
 An offer to join one **workspace** with a specific **workspace role**. Accepting it gives a new or existing **user account** on that **instance** a **membership**.
 
 **Client**:
-The app a person uses to open their **workspaces**. The desktop client can connect to several **instances**. The web client opens the **instance** at the address the person visits.
+What a person, or an agent for them, uses to reach their **workspaces**: the web client, the desktop client or the **CLI**. The desktop client and the CLI can connect to several **instances**. The web client opens the **instance** at the address the person visits.
+
+**CLI**:
+The **client** for a terminal, `snowblocks`. Texts for people call it the command line.
 
 **Instance connection**:
 A **client**'s remembered link to an **instance**. It can remain on the client after the person signs out. Removing it leaves the **instance** and its **user accounts** intact.

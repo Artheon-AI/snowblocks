@@ -6,7 +6,7 @@ Every Snowblocks instance has its own accounts. Someone with an account at two i
 
 There is nothing to set up. Snowblocks sends no messages, so people hand over links in a way they already use with each other. Set `SNOWBLOCKS_PUBLIC_ORIGIN` if others should open them, because [links lead there](../README.md#open-an-instance-from-a-phone).
 
-If you are the only administrator, make sure you can reach the computer that runs Snowblocks. Only that gets you back in when you forget your own password.
+If you are the only administrator, make sure you can reach the machine that runs Snowblocks. Only that gets you back in when you forget your own password.
 
 ## After an update from an earlier version
 
@@ -18,16 +18,89 @@ A database from before the first release cannot be carried over. Snowblocks chan
 
 Everyone has a username and an email address, and signs in with either. Upper and lower case make no difference. No two accounts of an instance have the same one.
 
-Nobody confirms an address and nothing is sent to it, so it proves nothing about a person. Do not give someone access because of the address they entered. They change it under **Settings → You** with their password. The new one signs in at once, and the old one no longer does.
+Nobody confirms an address and nothing is sent to it, so it proves nothing about a person. Do not give someone access because of the address they entered. They change it under **Settings → You** with their password, or with `snowblocks account email ADDRESS`. The new one signs in at once, and the old one no longer does.
+
+## Sign in from a terminal
+
+`snowblocks login ADDRESS` shows a link and a code. Open the link on any device, sign in there, compare the code and select **Allow**. Only do it if you started it yourself, because the terminal can then do everything you can. Its name is what it says about itself. Nobody has checked it.
+
+The link and the code open no account. But someone else at the same instance who sees the link in time can allow it as themselves, and the terminal is then signed in as them. So look at the name that `login` answers with. Only the terminal that asked can collect the session, once and within 10 minutes. If it is collected a second time, someone may have copied its secret, so the session ends.
+
+`snowblocks status` says where you are signed in, as whom, and where the session is kept. It lasts 30 days. `snowblocks logout` ends it at the instance and removes it from the machine. If the instance cannot be reached, it is removed all the same, and the command says that the session may still be open. End it then in the app, where **You → Active sessions** lists it as **CLI on** and the name of the machine. Signing in again to the same address ends the session before it. `snowblocks account sessions` lists every place where you are signed in to that instance, and `snowblocks account end SESSION` ends one.
+
+Another machine is only reached over HTTPS, and its certificate is always checked. If your company makes its own certificates, name the file with them in `SSL_CERT_FILE`.
+
+### Without a terminal
+
+For a program, such as an agent, `login` prints the link, the code and the next command as JSON and ends at once. It does the same in a terminal with `--json`. That next command waits for the answer. It can be stopped and run again while the link works, and `snowblocks status` shows it until then.
+
+Several agents of one user can ask at the same time. Each goes on with its own `next_command`, which names its code. They share one sign-in for each instance, though, and whoever signs in last takes the place of the one before. To let them work as different people, give each a folder of its own with `SNOWBLOCKS_CONFIG_DIR`.
+
+| What happened | Exit code | `error` |
+| --- | --- | --- |
+| Signed in | 0 | |
+| Someone chose **Don’t allow** | 1 | `sign_in_refused` |
+| Nobody answered in time | 1 | `sign_in_expired` |
+| The browser that allowed it was logged out, or its password changed, before the terminal collected the session | 1 | `sign_in_unknown` |
+| The session was collected a second time, so it ended | 1 | `sign_in_used` |
+| Several logins wait, and none was named | 2 | `unclear_login` |
+| Another command finished this login, or someone signed out | 2 | `nothing_to_wait_for` |
+| The instance stopped answering | 2 | `no_answer` |
+
+### Work at several instances
+
+Sign in at each instance once. Then a command looks for its instance here, and takes the first that says something:
+
+1. `--on ADDRESS` in the command
+2. `SNOWBLOCKS_ON` in the environment
+3. the file `.snowblocks.json` in the folder where you are, or in the nearest one around it
+4. your default, from `snowblocks instance use ADDRESS`
+5. the only one you are signed in to
+
+For the workspace it is the same order, with `-w NAME`, `SNOWBLOCKS_WORKSPACE`, the same file, `snowblocks workspace use NAME` and the only one you have. Each instance has a default workspace of its own.
+
+If all of that leaves several, the command sends nothing and lists them. Every answer says where it acted and why, and `snowblocks status` says it before you do anything. `snowblocks open` opens that instance in the browser.
+
+You write the file of a folder yourself. The workspace can be left out:
+
+```json
+{ "instance": "https://snowblocks.example.com", "workspace": "North" }
+```
+
+It holds no session, so it can be shared with the folder. It only chooses between instances where you are signed in. With any other address every command stops, so a folder from someone else cannot send you to a place you do not know.
+
+A session belongs to one address and the instance that was there when you signed in. If another one answers at that address, it gets nothing, and you have to sign in again. Your defaults for the one before are then gone.
+
+An instance can have [a domain beside its IP address](../README.md#use-your-own-domain), and you sign in at each address once. When you sign in at the second one, the program asks the instance at the first one whether both are its own. If so, your commands use the new address from then on, with the workspace you chose. Nothing changes if only the new address says so. `snowblocks address show` shows both. If you change or remove the domain while your commands go there, they go to the address that is left from then on, and the answer says whether you have to sign in there.
+
+If your default workspace is deleted or you leave it, commands stop until you choose again. They never take another one instead. After `logout` your default instance stays the same, so commands do not turn to another one.
+
+| What happened | `error` |
+| --- | --- |
+| Several instances fit | `unclear_instance` |
+| Several workspaces fit | `unclear_workspace` |
+| The folder names an instance where you are not signed in | `unknown_instance` |
+| Another instance answers at the address | `other_instance` |
+| The workspace you chose is gone | `chosen_workspace_gone` |
+
+The exit code is 2 for all of them, and `choices` lists what there is, where there is a choice.
+
+### Where the session is kept
+
+The session is in the keychain of a Mac, or in the keyring of a Linux desktop. Without one, such as on a server, it is in `~/.config/snowblocks/sign-ins.json`, which only you can read. Whoever has this file is then signed in as you. `SNOWBLOCKS_CONFIG_DIR` names another folder, and `SNOWBLOCKS_KEYCHAIN=off` always uses the file.
+
+macOS gives an entry without a question only to the program that made it. A program without a signature counts as another one after every build, so macOS asks once you replace it. Sign in again if you do not want to allow it. Over SSH, where nobody sees the question, use the file.
+
+When the keychain does not let go of an old entry, `login` and `logout` say so, and `left_in_keychain` names it. Delete it there yourself.
 
 ## Someone forgot their password
 
 | Who | What to do |
 | --- | --- |
-| Anyone but an instance administrator | An instance administrator selects **Make link** beside their name under **Settings → Snowblocks instance**, in a browser, and gives them the link. It works once, for 24 hours. An administrator without a workspace finds the same under **Account** at the bottom of the page |
-| An instance administrator | [Recover it](../README.md#recover-administrator-access) on the computer that runs Snowblocks |
+| Anyone but an instance administrator | An instance administrator selects **Make link** beside their name under **Settings → Snowblocks instance**, in a browser, or runs `snowblocks admin link PERSON`, and gives them the link. It works once, for 24 hours. An administrator without a workspace finds the same under **Account** at the bottom of the page |
+| An instance administrator | [Recover it](../README.md#recover-administrator-access) on the machine that runs Snowblocks |
 
-Send a link only to the person it is for, in a way you already use with them. Call them if you are not sure that they asked: whoever has the link can set the password. A newer link that you make ends the one before, and **Cancel link** ends it at once.
+Send a link only to the person it is for, in a way you already use with them. Call them if you are not sure that they asked: whoever has the link can set the password. A newer link that you make ends the one before, and **Cancel link** or `snowblocks admin unlink PERSON` ends it at once.
 
 **Forgot your password?** on the sign-in page says whom to ask. It says the same to everyone and asks for no username, so nobody learns from it who has an account.
 
@@ -35,9 +108,11 @@ Send a link only to the person it is for, in a way you already use with them. Ca
 
 | What happened | What ends |
 | --- | --- |
-| Someone changes their password | Every other session of theirs, in browsers and desktop apps, and every link to set a new one. The device they used stays signed in |
+| Someone changes their password | Every other session of theirs, in browsers, desktop apps and terminals, and every link to set a new one. A terminal that was allowed and did not collect its session yet gets none. The browser, app or terminal they used stays signed in |
 | A new password is set with a link | Every session of theirs |
 | `just recover-admin` | Every session of that administrator |
+| Someone logs out a browser | That session, and a terminal's request that it allowed, if the terminal did not collect its session yet |
+| A terminal's session is collected a second time | That session |
 | Someone changes their email address | Nothing |
 | An administrator makes or cancels a link | Nothing |
 
@@ -47,13 +122,13 @@ A page that is open hears of it at once, and says that the session ended. A chan
 
 An instance administrator can make and cancel a link for anyone who is not an administrator. They need their own password for making one. They cannot see or choose a password, see an address, or do any of this to another administrator.
 
-They could use a link they made. Nothing can prevent that, so it is never hidden. The person finds it for 30 days under **Recent changes** in their settings. What happened several times in a day is one line with a count, so nothing can push it out of the list. The Owner and Admins of their workspaces see beside their name for 30 days that a new password was set with a link, and from whom, or that it was replaced on the computer that runs Snowblocks.
+They could use a link they made. Nothing can prevent that, so it is never hidden. The person finds it for 30 days under **Recent changes** in their settings. What happened several times in a day is one line with a count, so nothing can push it out of the list. The Owner and Admins of their workspaces see beside their name for 30 days that a new password was set with a link, and from whom, or that it was replaced on the machine that runs Snowblocks.
 
 The Owner and Admins of a workspace cannot do anything to an account. They can remove someone from the workspace.
 
 ## You suspect that someone got in
 
-**One account.** Its owner changes the password under **Settings → You**. If they cannot sign in, make them a link. Either signs out whoever else is there. Then they look at **Recent changes**. Check in each workspace whether invitations are open that nobody knows, and revoke them.
+**One account.** Its owner changes the password under **Settings → You**, or with `snowblocks account password`. If they cannot sign in, make them a link. Either signs out whoever else is there. Then they look at **Recent changes**. Check in each workspace whether invitations are open that nobody knows, and revoke them.
 
 **An administrator's account.** Do the same, with `just recover-admin` if necessary. Then cancel every link under **Accounts** that you did not make, and look at what was done with the account:
 
@@ -84,9 +159,12 @@ These are counted in the database, so a restart forgets none of them.
 | Asking for email addresses that others have, when signed in | 6 in a minute, 20 in a day for that person |
 | Setting a password with one link that works | 6 at the same moment |
 | Signing up with one invitation | 6 failed attempts in a minute, 20 in a day. A new invitation works at once |
-| Links that are not real | 30 in a minute for the whole instance |
+| Links that are not real, and secrets of terminals that never asked | 30 in a minute for the whole instance |
+| Terminals that ask for a sign-in | 300 in a minute for the whole instance |
 
 A stranger can therefore keep someone from signing in for as long as they keep trying the name. Someone who changes to the other name after six failed attempts reads that the entries are wrong, also when they are right. Saying more would tell strangers which names belong together. It is over after a minute. Sessions that are open go on working, and an administrator can still make a link. Put a [limit by network address](#limit-strangers-in-the-proxy) into your HTTPS proxy if that happens.
+
+A stranger who asks for 300 links in a minute keeps other terminals from starting a sign-in for as long as they go on. Nobody else notices: these requests wait in a line of their own, open sessions go on working, people sign in with their password, and a terminal that already has its link still gets its answer. The same limit in the proxy stops a single stranger long before that. Requests are deleted within two hours after they expire.
 
 Checking a password takes memory and processor time on purpose, so only four are checked at once: two for sign-ins, and two for people who have shown a session, a link, an invitation or a setup code that works. In each group up to 64 wait, for at most four seconds. Whoever does not get their turn reads that the instance is busy, nothing happened, and the attempt does not count. Many sign-ins cannot keep someone from changing a password or using a link.
 
@@ -102,7 +180,7 @@ With nginx, the first line goes beside the `server` block and the rest into it:
 limit_req_zone $binary_remote_addr zone=snowblocks:10m rate=20r/m;
 
 proxy_set_header Host $http_host;
-location ~ ^/api/(claim|sign-in|password/|invitations/) {
+location ~ ^/api/(claim|sign-in|password/|invitations/|terminal-sign-in/start) {
     limit_req zone=snowblocks burst=20 nodelay;
     limit_req_status 429;
     error_page 429 = @limited;
@@ -117,7 +195,7 @@ location @limited {
 Caddy needs a build with the [caddy-ratelimit](https://github.com/mholt/caddy-ratelimit) module. Add this to the block of the site. It allows 20 attempts in any minute:
 
 ```caddyfile
-@strangers path /api/claim /api/sign-in /api/password/* /api/invitations/*
+@strangers path /api/claim /api/sign-in /api/password/* /api/invitations/* /api/terminal-sign-in/start
 rate_limit @strangers {
     zone snowblocks {
         key {remote_host}

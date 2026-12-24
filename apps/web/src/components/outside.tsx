@@ -1,6 +1,6 @@
 import { useRef, useState, type ComponentProps, type MouseEvent } from "react";
 
-import { desktopPlatform, host } from "@/lib/desktop";
+import { describeConnection, desktopPlatform, host } from "@/lib/desktop";
 
 /** Opens the system browser and remembers why the latest attempt failed. */
 export function useLaunch() {
@@ -25,6 +25,9 @@ export function describeLaunch(error: unknown) {
       return "Could not open your browser. Check your default browser, then try again.";
     case "blocked":
       return "Snowblocks can’t open this address.";
+    case "client_too_old":
+    case "server_too_old":
+      return describeConnection(error);
     case "moved":
       return "This sign-in ended. Start a new one.";
     default:

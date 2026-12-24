@@ -17,7 +17,12 @@ function RootLayout() {
   const { apiBaseUrl, apiClient } = Route.useRouteContext();
   const page = useMatches({ select: (matches) => matches.at(-1)! });
   // An approval has a page of its own, and so does an address that leads nowhere.
-  if (page.routeId === "/authorize" || page.routeId === "__root__") return <Outlet />;
+  if (
+    page.routeId === "/authorize" ||
+    page.routeId === "/connect/$request" ||
+    page.routeId === "__root__"
+  )
+    return <Outlet />;
   return (
     <>
       <InstanceGate

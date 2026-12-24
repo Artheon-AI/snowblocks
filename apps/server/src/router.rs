@@ -16,7 +16,7 @@ use crate::accounts::{self, ClaimError};
 use crate::config::ServerConfig;
 use crate::origin::{self, Origins};
 use crate::platform::{Database, Failure};
-use crate::{blocks, health, web, workspaces};
+use crate::{address, blocks, health, web, workspaces};
 
 async fn trace_request(request: Request, next: Next) -> Response {
     static NEXT_ID: AtomicU64 = AtomicU64::new(1);
@@ -69,6 +69,7 @@ fn api() -> OpenApiRouter<Database> {
             origin::no_native_credential(Failure::Forbidden, request, next)
         }))
         .merge(accounts::routes())
+        .merge(address::routes())
         .merge(workspaces::routes())
         .merge(blocks::routes())
         .route_layer(middleware::from_fn(|request, next| {
@@ -77,25 +78,21 @@ fn api() -> OpenApiRouter<Database> {
     OpenApiRouter::with_openapi(ApiDoc::openapi())
         .merge(health::routes())
         .merge(accounts::open_routes())
+        .merge(address::open_routes())
         .merge(claim)
         .merge(private)
 }
 
 /// Builds the Axum router with structured request tracing and explicit origin policy.
-pub(crate) fn router(config: &ServerConfig, instance: Database) -> Router {
+pub(crate) fn router(config: &ServerConfig, origins: Origins, instance: Database) -> Router {
     let cors = CorsLayer::new()
         .allow_origin(AllowOrigin::list(config.allowed_origins.clone()))
         .allow_methods([Method::GET, Method::OPTIONS])
         .allow_headers([header::ACCEPT, header::CONTENT_TYPE]);
 
-    // A server that includes the web client is where people open it.
-    let web = config.web_dir.is_none().then(|| config.web_origin.clone());
     let middleware = ServiceBuilder::new()
         .layer(middleware::from_fn(trace_request))
-        .layer(middleware::from_fn_with_state(
-            Origins::new(config.public_origin.clone(), web),
-            origin::known_host,
-        ))
+        .layer(middleware::from_fn_with_state(origins, origin::known_host))
         .layer(cors);
 
     let (router, _) = api().split_for_parts();

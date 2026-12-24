@@ -16,11 +16,14 @@ use axum::{Json, Router, body::to_bytes};
 use keyring_core::api::{Credential, CredentialApi, CredentialStoreApi};
 use keyring_core::{CredentialStore, Entry, mock};
 use serde_json::{Value, json};
-use snowblocks_desktop::{Address, Chosen, Connection, Host, HostError, Outcome};
+use snowblocks_desktop::{Address, Chosen, Connection, Forgotten, Host, HostError, Outcome};
+use snowblocks_local::levels::{API_LEVEL, Added, Client};
 
 const ID: &str = "0f1c3a52-6f5e-4c38-9f43-0c6f0b7a1d11";
 const OTHER: &str = "7c9ad3c0-1b7e-4a59-8a5e-6e1b0f3c2d22";
 const TOKEN: &str = "synthetic-native-session";
+/// A server that accepts only clients from this level on is too new for the app of today.
+const BEYOND: u32 = API_LEVEL + 1;
 
 #[derive(Default)]
 struct Instance {
@@ -34,6 +37,8 @@ struct Instance {
     redeemed: Mutex<HashMap<String, String>>,
     /// How many exchanges get lost on their way there or back.
     lost: Mutex<(usize, usize)>,
+    /// What it says of its levels, if that is not 1 and 1.
+    levels: Mutex<Option<Value>>,
     /// Its database does not answer, so it cannot say who it is.
     stalled: Mutex<bool>,
     /// The next request for this path waits after the instance has acted on it.
@@ -43,6 +48,10 @@ struct Instance {
 }
 
 impl Instance {
+    fn health(&self) -> Value {
+        let levels = self.levels.lock().expect("levels").clone();
+        levels.unwrap_or(json!({"status":"ok","api_level":1,"oldest_client_level":1}))
+    }
     fn credentials_sent(&self) -> usize {
         let seen = self.seen.lock().expect("requests");
         seen.iter().filter(|(_, proof, _)| proof.is_some()).count()
@@ -71,6 +80,12 @@ impl Instance {
         let gate = Arc::new(Gate::default());
         *self.slow.lock().expect("slow") = Some((path, gate.clone()));
         gate
+    }
+    /// Someone updated it, or put an older one back.
+    fn update(&self, api_level: u32, oldest_client_level: u32) {
+        let levels = json!({"status":"ok","api_level":api_level,
+            "oldest_client_level":oldest_client_level});
+        *self.levels.lock().expect("levels") = Some(levels);
     }
     fn paths(&self) -> Vec<String> {
         let seen = self.seen.lock().expect("requests");
@@ -241,6 +256,7 @@ async fn answer(State(instance): State<Arc<Instance>>, request: Request) -> Resp
         }
     }
     let reply = match path.as_str() {
+        "/api/health" => Json(instance.health()),
         "/api/readiness" if *instance.stalled.lock().expect("stalled") => {
             return (
                 axum::http::StatusCode::SERVICE_UNAVAILABLE,
@@ -387,7 +403,7 @@ impl Desk {
             assert_eq!(reply.err(), Some(why), "{path}");
         }
         let seen = self.instance.paths().split_off(before);
-        assert!(seen.iter().all(|path| path == "/api/readiness"), "{seen:?}");
+        assert!(seen.iter().all(|path| is_public(path)), "{seen:?}");
     }
     async fn refuses(&self, path: &str) {
         for method in ["GET", "POST"] {
@@ -839,6 +855,11 @@ async fn every_operation_is_either_forwarded_or_kept_from_the_page() {
             "/api/accounts",
             "/api/accounts/reset",
             "/api/accounts/reset/cancel",
+            "/api/address/certificate",
+            "/api/address/check",
+            "/api/address/domain",
+            "/api/address/domain/remove",
+            "/api/address/proof",
             "/api/claim",
             "/api/client-authorization",
             "/api/client-authorization/approve",
@@ -847,6 +868,10 @@ async fn every_operation_is_either_forwarded_or_kept_from_the_page() {
             "/api/password/link",
             "/api/password/reset",
             "/api/sign-in",
+            "/api/terminal-sign-in/answer",
+            "/api/terminal-sign-in/collect",
+            "/api/terminal-sign-in/preview",
+            "/api/terminal-sign-in/start",
         ]
     );
 }
@@ -981,6 +1006,139 @@ async fn an_unused_session_is_not_shown_to_a_replacement_at_its_address() {
     reply.open.notify_one();
     approved.await.expect("answer page");
     assert_eq!(desk.instance.credentials_sent(), before);
+}
+
+/// An app of tomorrow, one level above the server of today.
+const TOMORROW: Client = Client {
+    level: 2,
+    oldest_server: 1,
+    added: &[
+        Added {
+            path: "/api/workspaces/{workspace_id}/leave",
+            field: None,
+            level: 2,
+        },
+        Added {
+            path: "/api/workspaces/{workspace_id}/blocks/edit",
+            field: Some("glyph"),
+            level: 2,
+        },
+    ],
+};
+
+#[tokio::test]
+async fn a_newer_and_an_older_server_inside_the_range_work_as_before() {
+    let desk = desk().await;
+    desk.signed_in().await;
+    desk.instance.update(9, 1);
+    assert_eq!(desk.statuses().await, ["signed_in", "signed_in"]);
+    let tomorrow = desk.host().for_client(&TOMORROW);
+    desk.instance.update(1, 1);
+    assert_eq!(status_of(&tomorrow, &desk.connection).await, "signed_in");
+}
+
+#[tokio::test]
+async fn an_app_and_a_server_that_do_not_fit_stop_before_a_sign_in() {
+    for (api_level, oldest_client, why) in [
+        (9, BEYOND, HostError::ClientTooOld),
+        (0, 0, HostError::ServerTooOld),
+    ] {
+        let desk = desk().await;
+        desk.instance.update(api_level, oldest_client);
+        let (other, address) = serve(OTHER).await;
+        other.update(api_level, oldest_client);
+        assert_eq!(desk.host.connect(&address, None).await, Err(why));
+        assert_eq!(desk.host.connections().connections.len(), 1);
+        let begun = desk.host.begin_sign_in(&desk.connection).await;
+        assert_eq!(begun.err(), Some(why));
+        let shown = desk.host.open_instance(&desk.connection).await;
+        assert_eq!(shown.err(), Some(why));
+        assert_eq!(*desk.opened.lock().expect("opened"), Vec::<String>::new());
+        assert_eq!(private(&desk.instance), Vec::<String>::new());
+        assert_eq!(private(&other), Vec::<String>::new());
+    }
+    // One from before the levels says nothing about them.
+    let desk = desk().await;
+    *desk.instance.levels.lock().expect("levels") = Some(json!({"status":"ok"}));
+    let begun = desk.host.begin_sign_in(&desk.connection).await;
+    assert_eq!(begun.err(), Some(HostError::ServerTooOld));
+}
+
+#[tokio::test]
+async fn a_server_that_is_updated_while_the_app_is_connected_gets_nothing_more() {
+    let desk = desk().await;
+    desk.signed_in().await;
+    assert_eq!(desk.status(&desk.host).await, "signed_in");
+    for (api_level, oldest_client, why) in [
+        (9, BEYOND, HostError::ClientTooOld),
+        (0, 0, HostError::ServerTooOld),
+    ] {
+        desk.instance.update(api_level, oldest_client);
+        let before = desk.instance.credentials_sent();
+        desk.sends_nothing_private(why).await;
+        // The page asks for these first, and learns it from the same answer.
+        for path in ["/api/health", "/api/readiness"] {
+            let reply = desk.host.request(&desk.connection, "GET", path, None).await;
+            assert_eq!(reply.err(), Some(why), "{path}");
+        }
+        assert_eq!(desk.instance.credentials_sent(), before);
+    }
+    // Nobody signed out, so whoever updates goes on where they were.
+    desk.instance.update(2, 1);
+    assert_eq!(desk.statuses().await, ["signed_in", "signed_in"]);
+}
+
+#[tokio::test]
+async fn an_update_in_the_middle_of_a_sign_in_or_a_farewell_sends_no_secret() {
+    let desk = desk().await;
+    let started = desk.host.begin_sign_in(&desk.connection).await;
+    let started = started.expect("start");
+    desk.instance.update(9, BEYOND);
+    assert_eq!(desk.back(&[]).await.0, 303);
+    let outcome = desk.host.finish_sign_in(&started.id).await;
+    assert_eq!(outcome, Outcome::Failed);
+    let asked = desk.instance.paths();
+    assert!(!asked.iter().any(|path| path.ends_with("/exchange")));
+
+    desk.instance.update(1, 1);
+    desk.signed_in().await;
+    desk.instance.update(9, BEYOND);
+    let before = desk.instance.credentials_sent();
+    let forgotten = desk.host.forget(&desk.connection).await;
+    assert_eq!(forgotten, Ok(Forgotten { ended: false }));
+    assert_eq!(desk.instance.credentials_sent(), before);
+}
+
+#[tokio::test]
+async fn on_an_older_server_only_what_it_lacks_stops() {
+    let desk = desk().await;
+    desk.signed_in().await;
+    let tomorrow = desk.host().for_client(&TOMORROW);
+    let ask = async |path: &str, body: &str| {
+        let path = format!("/api/workspaces/{OTHER}/{path}");
+        let sent = tomorrow.request(&desk.connection, "POST", &path, Some(body.to_owned()));
+        sent.await.map(|reply| reply.status)
+    };
+    let lacks = Err(HostError::NeedsNewerServer);
+    assert_eq!(ask("leave", "{}").await, lacks);
+    assert_eq!(
+        ask("blocks/edit", r#"{"set":{"glyph":"book"}}"#).await,
+        lacks
+    );
+    let asked = desk.instance.paths();
+    assert!(!asked.iter().any(|path| path.contains(OTHER)), "{asked:?}");
+    assert_eq!(
+        ask("blocks/edit", r#"{"set":{"name":"Wiki"}}"#).await,
+        Ok(200)
+    );
+    assert_eq!(ask("blocks", "{}").await, Ok(200));
+
+    desk.instance.update(2, 1);
+    assert_eq!(ask("leave", "{}").await, Ok(200));
+    assert_eq!(
+        ask("blocks/edit", r#"{"set":{"glyph":"book"}}"#).await,
+        Ok(200)
+    );
 }
 
 #[tokio::test]
@@ -1218,11 +1376,16 @@ async fn opening_a_page_checks_the_destination_again_and_reports_a_failed_launch
     assert_eq!(broken.open_page(page).await, Err(HostError::Browser));
 }
 
+/// What anyone may ask, and what says nothing about whoever does.
+fn is_public(path: &str) -> bool {
+    ["/api/health", "/api/readiness"].contains(&path)
+}
+
 /// What an instance was sent, apart from questions that anyone may ask.
 fn private(instance: &Instance) -> Vec<String> {
     let seen = instance.seen.lock().expect("requests").clone();
     seen.into_iter()
-        .filter(|(path, proof, _)| proof.is_some() || path != "/api/readiness")
+        .filter(|(path, proof, _)| proof.is_some() || !is_public(path))
         .map(|(path, ..)| path)
         .collect()
 }

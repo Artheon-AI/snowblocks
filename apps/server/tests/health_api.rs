@@ -84,7 +84,11 @@ async fn health_endpoint_returns_ok_status_on_loopback() {
         "health response must disable HTTP caching, got headers:\n{headers}"
     );
     let parsed: Value = serde_json::from_str(body).expect("valid JSON health payload");
-    assert_eq!(parsed, serde_json::json!({ "status": "ok", "code": CODE }));
+    // Both levels start at 1. Whoever raises one changes it here too, and the clients follow.
+    let expected = serde_json::json!({
+        "status": "ok", "api_level": 1, "oldest_client_level": 1, "code": CODE,
+    });
+    assert_eq!(parsed, expected);
 
     let _ = shutdown_tx.send(());
     server_task
@@ -108,13 +112,15 @@ fn openapi_document_declares_get_health_with_required_status() {
     let required = schema["required"]
         .as_array()
         .expect("HealthResponse.required should be an array");
-    assert!(
-        required.iter().any(|field| field == "status"),
-        "HealthResponse must require `status`: {schema}"
-    );
+    for field in ["status", "api_level", "oldest_client_level"] {
+        assert!(
+            required.iter().any(|known| known == field),
+            "HealthResponse must require `{field}`: {schema}"
+        );
+    }
 }
 
-/// The help of `snowctl` shows this line, and it is all that tells one operation from another.
+/// The help of `snowblocks api` shows this line, and it is all that tells one operation from another.
 #[test]
 fn every_operation_says_in_one_line_what_it_does() {
     let doc: Value = serde_json::from_str(&openapi_json().expect("render")).expect("parse");
@@ -283,7 +289,8 @@ async fn missing_database_keeps_health_available_but_blocks_setup() {
     assert_eq!(body, r#"{"status":"needs_attention"}"#);
     let health = send_http_get(addr, "/api/health", None).await;
     let health: Value = serde_json::from_str(split_http_response(&health).1).expect("JSON body");
-    assert_eq!(health, serde_json::json!({ "status": "ok", "code": CODE }));
+    assert_eq!(health["status"], "ok");
+    assert_eq!(health["api_level"], 1, "Also without a database");
     server.abort();
 }
 
@@ -307,6 +314,7 @@ fn public_origin_accepts_only_what_a_browser_sends() {
         "https://snowblocks.example.com",
         "https://north.localhost:8443",
         "https://xn--bcher-kva.example",
+        "https://203.0.113.24",
     ] {
         assert!(
             config_from(&[("SNOWBLOCKS_PUBLIC_ORIGIN", valid)]).is_ok(),
@@ -331,7 +339,14 @@ fn public_origin_accepts_only_what_a_browser_sends() {
         "https://private.example.",
         "https://-private.example",
         "https://a.private.example,https://b.private.example",
-        "https://192.168.1.20",
+        "https://127.0.0.1",
+        "https://0.0.0.0",
+        // No certificate authority gives one without port 80 or 443.
+        "https://203.0.113.24:8443",
+        "https://203.0.113",
+        "https://203.0.113.024",
+        "https://3405803800",
+        "https://[2001:db8::1]",
         "https://private.example\r\n",
     ] {
         let message = config_from(&[("SNOWBLOCKS_PUBLIC_ORIGIN", invalid)])
@@ -375,10 +390,37 @@ async fn answers_only_at_loopback_and_the_configured_host() {
             assert!(known || !raw.contains("north.example.com"), "{raw}");
             // Strangers do not learn which version runs, and so which faults it has.
             assert_eq!(raw.contains(CODE), known && !public, "{host}: {raw}");
+            // Their clients still have to know whether they fit.
+            assert_eq!(raw.contains(r#""api_level":1"#), known, "{host}: {raw}");
         }
         let doubled = [("Host", own.as_str()), ("Host", "south.example.com")];
         let raw = send(addr, "GET", "/api/health", &doubled).await;
         assert!(!raw.starts_with("HTTP/1.1 200"), "{raw}");
+    }
+}
+
+/// Caddy asks for each name before it gets a certificate, also for the address itself.
+#[tokio::test]
+async fn a_proxy_gets_certificates_only_for_the_addresses_of_the_instance() {
+    let settings = [("SNOWBLOCKS_PUBLIC_ORIGIN", "https://203.0.113.24")];
+    let addr = serve(config_from(&settings).expect("config")).await;
+    let own = addr.to_string();
+    let stranger = ("X-Forwarded-For", "198.51.100.7");
+    for (query, headers, status) in [
+        ("?domain=203.0.113.24", vec![("Host", &*own)], 204),
+        ("?domain=crm.example.com", vec![("Host", &*own)], 404),
+        ("?domain=", vec![("Host", &*own)], 404),
+        ("", vec![("Host", &*own)], 404),
+        // Whoever comes through the proxy learns nothing, whatever host they name.
+        ("?domain=203.0.113.24", vec![("Host", "203.0.113.24")], 404),
+        ("?domain=203.0.113.24", vec![("Host", &*own), stranger], 404),
+    ] {
+        let path = format!("/api/address/certificate{query}");
+        let raw = send(addr, "GET", &path, &headers).await;
+        assert!(
+            raw.starts_with(&format!("HTTP/1.1 {status}")),
+            "{query} {headers:?}: {raw}"
+        );
     }
 }
 

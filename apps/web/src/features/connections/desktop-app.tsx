@@ -20,6 +20,7 @@ import { Address } from "./address";
 import { Connect } from "./connect-form";
 import { Connections } from "./connections";
 import { askAgain, drop, enter, forgetInstance, leave, overviews } from "./elsewhere";
+import { NeedsNewerServer } from "./too-old";
 
 type Start = (address: string, client: SnowblocksApiClient, history: RouterHistory) => AnyRouter;
 type Known = { connections: Connection[]; current: string | null };
@@ -46,6 +47,8 @@ export function DesktopApp({
   const [page, setPage] = useState<Page>();
   const [moving, setMoving] = useState<Connection>();
   const [notice, setNotice] = useState("");
+  /** The connection whose server is too old for what someone just asked for. */
+  const [lacking, setLacking] = useState<string>();
   const [app] = useState(() => {
     const sessions = new Map<string, Session>();
     /** Newer than any render, for whoever comes back from the host. */
@@ -62,7 +65,8 @@ export function DesktopApp({
         const client = createDesktopClient(connection, {
           gone: () => void refresh(),
           // Only the page of this very connection has a status in this cache.
-          replaced: () => askAgain(cache),
+          stopped: () => askAgain(cache),
+          lacking: () => setLacking(connection.id),
         });
         session = { client, cache };
         sessions.set(connection.id, session);
@@ -86,6 +90,7 @@ export function DesktopApp({
       });
       setPage(undefined);
       setNotice("");
+      setLacking(undefined);
       host.select(connection.id).catch((error) => {
         if (error === "moved") void refresh();
       });
@@ -219,7 +224,12 @@ export function DesktopApp({
   return (
     <DesktopContext value={context}>
       {shown && visit ? (
-        <Fragment key={visit.key}>{show(visit.router, app.sessionOf(shown).cache)}</Fragment>
+        <Fragment key={visit.key}>
+          {show(visit.router, app.sessionOf(shown).cache)}
+          {lacking === shown.id && (
+            <NeedsNewerServer host={hostOf(shown)} dismiss={() => setLacking(undefined)} />
+          )}
+        </Fragment>
       ) : (
         <Connections
           {...{ notice, current: connection }}

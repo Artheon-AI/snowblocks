@@ -44,6 +44,21 @@ pub(crate) enum Failure {
     /// A newer link was made, this one was cancelled, or the password changed since.
     ResetReplaced,
     ResetExpired,
+    /// No terminal asked for this sign-in, or whoever allowed it signed out since.
+    SignInUnknown,
+    /// Someone answered it, or the terminal has its session already.
+    SignInUsed,
+    SignInRefused,
+    /// Nobody allowed it in time.
+    SignInExpired,
+    /// Not the name of a host on the internet.
+    InvalidDomain,
+    /// Nobody has shown that the domain leads to this instance.
+    DomainUnproven,
+    /// The operator of the instance did not open it at an IP address.
+    DomainNeedsIp,
+    /// Someone set another domain meanwhile.
+    DomainChanged,
     /// Too many attempts at this in the last minute.
     RateLimited,
     /// Too many attempts at this in the last day.
@@ -72,6 +87,7 @@ impl IntoResponse for Failure {
             | Self::InvalidUsername
             | Self::InvalidEmail
             | Self::InvalidPassword
+            | Self::InvalidDomain
             | Self::WrongPassword => StatusCode::UNPROCESSABLE_ENTITY,
             Self::Forbidden => StatusCode::FORBIDDEN,
             Self::RateLimited | Self::TooManyToday | Self::Busy => StatusCode::TOO_MANY_REQUESTS,
@@ -85,17 +101,24 @@ impl IntoResponse for Failure {
             | Self::Restored
             | Self::UsernameTaken
             | Self::EmailTaken
+            | Self::DomainUnproven
+            | Self::DomainNeedsIp
+            | Self::DomainChanged
             | Self::InvitationLimit => StatusCode::CONFLICT,
-            Self::BlockUnavailable | Self::InvitationUnknown | Self::ResetUnknown => {
-                StatusCode::NOT_FOUND
-            }
+            Self::BlockUnavailable
+            | Self::InvitationUnknown
+            | Self::ResetUnknown
+            | Self::SignInUnknown => StatusCode::NOT_FOUND,
             Self::InvitationUsed
             | Self::InvitationRevoked
             | Self::InvitationReplaced
             | Self::InvitationExpired
             | Self::ResetUsed
             | Self::ResetReplaced
-            | Self::ResetExpired => StatusCode::GONE,
+            | Self::ResetExpired
+            | Self::SignInUsed
+            | Self::SignInRefused
+            | Self::SignInExpired => StatusCode::GONE,
             Self::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
         };
         (status, Json(self)).into_response()

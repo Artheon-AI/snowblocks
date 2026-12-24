@@ -21,7 +21,7 @@ export function SettingsWindow({
   details,
   sessions,
   team,
-  accounts,
+  instance,
   theme,
   look,
   switcher,
@@ -34,8 +34,8 @@ export function SettingsWindow({
   details: ReactNode;
   sessions: ReactNode;
   team: ReactNode;
-  /** Everyone's accounts, for whoever looks after the instance. */
-  accounts: ReactNode;
+  /** About the instance itself, such as its address. */
+  instance: ReactNode;
   theme: ReturnType<typeof useTheme>;
   look: ReturnType<typeof useLook>;
   switcher: Switcher;
@@ -142,7 +142,7 @@ export function SettingsWindow({
                   </div>
                 )}
               </section>
-              {accounts}
+              {instance}
             </>
           )}
         </div>

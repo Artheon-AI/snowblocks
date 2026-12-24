@@ -32,9 +32,9 @@ export function useChange(
     }
     if (answer?.response.status === 401) whileShown(signedOut);
     if (answer?.response.status === 403) whileShown(recheck);
-    await list.refetch();
+    const now = (await list.refetch()).data;
     setPending(false);
-    if (answer?.response.ok) return { data: answer.data };
+    if (answer?.response.ok) return { data: answer.data, now };
     const known = answer && knownRefusal(answer);
     setFailed({ act, about, problem: known ?? "unknown" });
     return { problem: known ?? ("unknown" as const) };

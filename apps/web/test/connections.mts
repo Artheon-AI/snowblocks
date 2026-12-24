@@ -53,6 +53,7 @@ export async function gate(target: string) {
   const heard: { url: string; text: string }[] = [];
   const said: { url: string; text: string }[] = [];
   let redirect: string | undefined;
+  let levels: object | undefined;
   type Held = {
     path: string;
     part: Part;
@@ -86,10 +87,14 @@ export async function gate(target: string) {
           reply.on("data", (part: Buffer) => parts.push(part));
           reply.on("error", () => outgoing.destroy());
           reply.on("end", () => {
-            const whole = Buffer.concat(parts);
+            const told = levels && url === "/api/health";
+            const whole = told
+              ? Buffer.from(JSON.stringify({ status: "ok", ...levels }))
+              : Buffer.concat(parts);
+            const headers = { ...reply.headers, "content-length": whole.length };
             void pass(url, "answer").then(() => {
               said.push({ url, text: whole.toString() });
-              outgoing.writeHead(reply.statusCode!, reply.headers).end(whole);
+              outgoing.writeHead(reply.statusCode!, headers).end(whole);
             });
           });
         });
@@ -124,6 +129,18 @@ export async function gate(target: string) {
       if (cut) for (const socket of sockets) socket.destroy();
     },
     redirect: (to: string) => (redirect = to),
+    /**
+     * Wait until the app has nothing on its way here. It asks who answers before each request, so
+     * one that heard the earlier answer can still arrive after a change of the instance.
+     */
+    async quiet() {
+      for (let since = -1; since !== heard.length;) {
+        since = heard.length;
+        await delay(500);
+      }
+    },
+    /** The instance says this of its levels from now on. Without any, it speaks for itself. */
+    tell: (next: object | undefined) => (levels = next),
     /**
      * Keep the next request to this path from the instance until it is released. Or let the
      * instance act on it now, and keep its answer from the app. `every` also keeps those

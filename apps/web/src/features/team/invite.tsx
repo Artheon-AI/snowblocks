@@ -80,24 +80,29 @@ export function Invite({
       params: { path: { workspace_id } },
     };
     setPending(true);
-    const { data: invitation, problem } = await send<Invitation>(
-      earlier ? "replace" : "create",
-      earlier,
-      () =>
-        replaces
-          ? client.POST("/api/workspaces/{workspace_id}/invitations/replace", {
-              ...options,
-              body: { ...body, invitation_id: replaces },
-            })
-          : client.POST("/api/workspaces/{workspace_id}/invitations/create", {
-              ...options,
-              body: { ...body, role: wanted },
-            }),
+    const {
+      data: invitation,
+      now,
+      problem,
+    } = await send<Invitation>(earlier ? "replace" : "create", earlier, () =>
+      replaces
+        ? client.POST("/api/workspaces/{workspace_id}/invitations/replace", {
+            ...options,
+            body: { ...body, invitation_id: replaces },
+          })
+        : client.POST("/api/workspaces/{workspace_id}/invitations/create", {
+            ...options,
+            body: { ...body, role: wanted },
+          }),
     );
     setPending(false);
     if (problem !== "unknown") unanswered.current = undefined;
     if (invitation)
-      setMade({ invitation, link: linkTo(data.join_address, actor.instance_id, secret) });
+      setMade({
+        invitation,
+        // The instance may have got another address since this opened.
+        link: linkTo((now ?? data).join_address, actor.instance_id, secret),
+      });
   }
 
   const shown = made && latest(made.invitation, data);

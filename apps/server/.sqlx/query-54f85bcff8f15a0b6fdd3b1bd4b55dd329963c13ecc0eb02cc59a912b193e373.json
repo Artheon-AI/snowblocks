@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "LOCK TABLE terminal_requests IN SHARE MODE",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "54f85bcff8f15a0b6fdd3b1bd4b55dd329963c13ecc0eb02cc59a912b193e373"
+}

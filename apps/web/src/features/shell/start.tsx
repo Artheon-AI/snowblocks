@@ -8,6 +8,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import type { useAddresses } from "@/features/address/queries";
 import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
 import { currentTile, tile } from "@/features/rail/rail-blocks";
 import type { Navigation } from "@/features/tabs/use-navigation";
@@ -22,7 +23,7 @@ type Step = {
   text: ReactNode;
   failed?: boolean;
 };
-const steps = { app: "Add an app", invite: "Invite a teammate" };
+const steps = { app: "Add an app", domain: "Use your own domain", invite: "Invite a teammate" };
 
 /**
  * How far the first two steps are. Always from what the workspace has now, so nothing is
@@ -164,12 +165,17 @@ export function EndSetup({
 export function StartPage({
   people,
   list,
+  addresses: { ip, domain },
+  manageAddress,
   add,
   invite,
   end,
 }: {
   people: TeamProps;
   list: WorkspaceBlocks;
+  addresses: ReturnType<typeof useAddresses>;
+  /** Only for whoever may change the address. */
+  manageAddress: (() => void) | undefined;
   add: () => void;
   invite: () => void;
   end: (how: "skip" | "finish") => void;
@@ -199,6 +205,22 @@ export function StartPage({
             {...{ checking, refresh }}
             act={add}
           />
+          {/* Not everyone wants one, so it never holds up the others. */}
+          {manageAddress && ip && (
+            <StepRow
+              title={steps.domain}
+              lead={false}
+              step={{
+                done: !!domain,
+                text: domain
+                  ? `${domain} leads here.`
+                  : "Optional. Open Snowblocks at your own domain instead of your server’s IP address.",
+              }}
+              action="Open settings"
+              {...{ checking, refresh }}
+              act={() => manageAddress()}
+            />
+          )}
           <StepRow
             title={steps.invite}
             lead={progress.invite.done === false && progress.app.done === true}

@@ -1,4 +1,5 @@
 mod accounts;
+mod address;
 mod blocks;
 mod config;
 #[cfg(test)]
@@ -19,6 +20,7 @@ use axum::Router;
 use thiserror::Error;
 use tokio::net::TcpListener;
 
+use crate::origin::Origins;
 use crate::platform::{Database, Live};
 
 /// Requests and answers of the API, for a client in this repository. Whoever builds a request from
@@ -142,11 +144,27 @@ pub async fn bind(config: &ServerConfig) -> Result<BoundServer, BindError> {
         source,
     })?;
 
-    let database = Database::start(config.database_socket.clone(), accounts::tidy);
+    // A server that includes the web client is where people open it.
+    let web = config.web_dir.is_none().then(|| config.web_origin.clone());
+    let origins = Origins::new(config.public_origin.clone(), web);
+    let (known, followed) = (origins.clone(), origins.clone());
+    let database = Database::start(
+        config.database_socket.clone(),
+        |pool| async move {
+            // `follow` tries again.
+            let _ = address::learn(&pool, &known).await;
+        },
+        |database| async move {
+            tokio::join!(
+                accounts::tidy(database.clone()),
+                address::follow(database, followed)
+            );
+        },
+    );
     Ok(BoundServer {
         listener,
         local_addr,
         live: database.live.clone(),
-        router: router::router(config, database),
+        router: router::router(config, origins, database),
     })
 }

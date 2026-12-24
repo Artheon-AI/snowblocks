@@ -3,6 +3,7 @@ import { once } from "node:events";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { request } from "node:http";
 import { createServer } from "node:https";
+import { isIP } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pipeline } from "node:stream";
@@ -17,7 +18,10 @@ export function certificate(names: string[]) {
       [
         ...["req", "-x509", "-nodes", "-days", "1", "-subj", "/CN=Snowblocks rehearsal"],
         ...["-newkey", "rsa:2048", "-keyout", key, "-out", cert],
-        ...["-addext", "subjectAltName=" + names.map((name) => "DNS:" + name).join(",")],
+        ...[
+          "-addext",
+          "subjectAltName=" + names.map((name) => (isIP(name) ? "IP:" : "DNS:") + name).join(","),
+        ],
         // macOS accepts no certificate for a server without it, even one it is told to trust.
         ...["-addext", "extendedKeyUsage=serverAuth"],
       ],
@@ -39,7 +43,8 @@ export async function startHttpsProxy(
   routes: Record<string, string>,
   { port = 0, buffers = false } = {},
 ) {
-  const server = createServer(certificate(Object.keys(routes)), (incoming, outgoing) => {
+  const identity = certificate(Object.keys(routes));
+  const server = createServer(identity, (incoming, outgoing) => {
     const target = routes[incoming.headers.host?.replace(/:\d+$/, "") ?? ""];
     if (!target) {
       outgoing.writeHead(404, { "content-type": "text/plain" }).end("Unknown host name.\n");
@@ -86,6 +91,8 @@ export async function startHttpsProxy(
   if (!address || typeof address === "string") throw new Error("The HTTPS proxy has no port.");
   return {
     port: address.port,
+    /** For a program that is told to trust it. */
+    certificate: identity.cert,
     async close() {
       const closed = once(server, "close");
       server.close();

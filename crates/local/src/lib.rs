@@ -1,8 +1,13 @@
+mod address;
+pub mod levels;
+
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::num::NonZeroU16;
 
 use thiserror::Error;
 use tracing_subscriber::EnvFilter;
+
+pub use address::{AddressError, InstanceAddress};
 
 pub const DEFAULT_HOST: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
 pub const DEFAULT_PORT: u16 = 3001;
@@ -26,7 +31,7 @@ pub enum ConfigError {
     )]
     InvalidOrigin,
     #[error(
-        "SNOWBLOCKS_PUBLIC_ORIGIN must be one HTTPS origin with a lowercase host name, such as https://snowblocks.example.com, without a path, credentials or the default port"
+        "SNOWBLOCKS_PUBLIC_ORIGIN must be one HTTPS origin with a public IPv4 address or a lowercase host name, such as https://203.0.113.24 or https://snowblocks.example.com, without a path, credentials or the default port"
     )]
     InvalidPublicOrigin,
     #[error("SNOWBLOCKS_DESKTOP_PROFILE must be 1 to 32 lowercase letters or digits")]

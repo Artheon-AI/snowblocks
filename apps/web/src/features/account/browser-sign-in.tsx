@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { describeLaunch, LaunchFailure, useLaunch } from "@/components/outside";
 import { Button } from "@/components/ui/button";
-import { host, useDesktop } from "@/lib/desktop";
+import { host, tooOld, useDesktop } from "@/lib/desktop";
 import { continueHere } from "@/lib/focus";
 
 type Started = { id: string; check: string };
@@ -51,7 +51,7 @@ export function BrowserSignIn({ changed, refresh }: { changed: () => void; refre
       if (outcome !== "connected") setFailure(messages[outcome]);
     } catch (error) {
       if (late()) return;
-      if (error === "replaced") return refresh();
+      if (error === "replaced" || tooOld(error)) return refresh();
       setFailure(describeLaunch(error));
     } finally {
       if (!late()) setPending(false);

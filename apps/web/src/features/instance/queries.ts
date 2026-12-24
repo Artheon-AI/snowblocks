@@ -8,7 +8,7 @@ import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-quer
 import { useCallback, useEffect, useRef } from "react";
 
 import { readId, saveId } from "@/lib/browser-id";
-import { useDesktop } from "@/lib/desktop";
+import { tooOld, useDesktop, type TooOldSide } from "@/lib/desktop";
 import { latestIn } from "@/lib/query-cache";
 import { forget } from "@/sync/kept";
 import { forgetWork } from "@/sync/work";
@@ -16,17 +16,30 @@ import { forgetWork } from "@/sync/work";
 /** Who answers at an address, and who is signed in there. */
 export type Status =
   | (Readiness & { notice?: string })
-  | { status: "replacement"; instance_id: string };
+  | { status: "replacement"; instance_id: string }
+  /** In the desktop app, which asks before it says anything about a person. */
+  | { status: TooOldSide };
 
 const statuses = ["instance-status"];
 const statusKey = (apiBaseUrl: string) => [...statuses, apiBaseUrl];
 export const latestStatus = (cache: QueryClient) => latestIn<Status>(cache, statuses);
-/** Find out again, unless the page is doing so or knows of another installation already. */
+const stopped: Status["status"][] = ["replacement", "client_too_old", "server_too_old"];
+/** Find out again, unless the page is doing so or knows already why nothing more is sent. */
 export const askStatusAgain = (cache: QueryClient) =>
   cache.resetQueries({
     queryKey: statuses,
-    predicate: ({ state }) => !!state.data && (state.data as Status).status !== "replacement",
+    predicate: ({ state }) => !!state.data && !stopped.includes((state.data as Status).status),
   });
+
+/** Read everything else again. While the status is asked for, the whole page makes room for it. */
+export const askRestAgain = (cache: QueryClient) =>
+  cache.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] !== statuses[0] });
+
+function sideOrThrow(error: unknown) {
+  const side = tooOld(error);
+  if (side) return side;
+  throw error;
+}
 
 /** The instance at this address, and the way to say that it or the account changed. */
 export function useInstanceStatus(apiBaseUrl: string, apiClient: SnowblocksApiClient) {
@@ -72,7 +85,8 @@ export function useInstanceStatus(apiBaseUrl: string, apiClient: SnowblocksApiCl
     queryKey: statusKey(apiBaseUrl),
     queryFn: async ({ signal }) => {
       const options = { client: apiClient, signal };
-      await getHealth(options);
+      const side = await getHealth(options).then(() => undefined, sideOrThrow);
+      if (side) return { status: side };
       let result = await getReadiness(options).catch(() => null);
       if (!signal.aborted && result && "instance_id" in result) {
         if (desktop?.connection && !confirmed.current) {

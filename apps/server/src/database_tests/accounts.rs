@@ -1,7 +1,8 @@
 //! What protects an account when several things happen to it at once, and what a refusal
 //! leaves behind.
 //!
-//! After a change to `accounts/turn.rs`, `limits.rs` or `clients.rs`, take each protection away
+//! After a change to `accounts/turn.rs`, `limits.rs`, `clients.rs` or
+//! `terminals.rs`, take each protection away
 //! once and watch its test fail.
 use std::pin::Pin;
 use std::time::{Duration, Instant};
@@ -11,13 +12,14 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tokio::sync::Notify;
 use tokio::task::JoinSet;
-use tokio::time::sleep;
+use tokio::time::{sleep, timeout};
 use uuid::Uuid;
 
 use super::connect;
 use crate::accounts::{
-    AccountTurn, KNOWN, PASSWORDS_OF_A_PERSON, approve, begin, change, change_email,
-    create_account, exchange, make_link, recover, reserve, reset, revoke, sign_in,
+    AccountTurn, KNOWN, PASSWORDS_OF_A_PERSON, answer_terminal, approve, begin, change,
+    change_email, collect_terminal, create_account, exchange, make_link, recover, reserve, reset,
+    revoke, sign_in, start_terminal,
 };
 use crate::platform::{AccountContext, Database, Failure, Write, digest, secret};
 
@@ -115,6 +117,12 @@ impl Person {
         )
     }
 
+    /// Answer the request of a terminal.
+    async fn answer(&self, db: &Database, link: &str, allow: bool) -> Result<(), Failure> {
+        let request = read(json!({ "actor": self.actor, "request": link, "allow": allow }));
+        answer_terminal(db, request, &self.token).await
+    }
+
     /// The digests of all their sessions.
     async fn sessions(&self, db: &Database) -> Vec<Vec<u8>> {
         sqlx::query_scalar!(
@@ -158,6 +166,27 @@ async fn connect_app(
     }));
     let session = exchange(db, request, DEVICE).await?;
     Ok(field(session, "token"))
+}
+
+fn draw() -> String {
+    secret().unwrap()
+}
+
+/// The last part of the link of a terminal with this secret.
+async fn ask(db: &Database, secret: &str) -> String {
+    let challenge = digest(secret)
+        .iter()
+        .fold(String::new(), |text, byte| format!("{text}{byte:02x}"));
+    let request =
+        read(json!({ "instance_id": db.id(), "challenge": challenge, "name": "aspen-vps" }));
+    let link = field(start_terminal(db, request, "").await.ok().unwrap(), "link");
+    link.trim_start_matches("/connect/").to_owned()
+}
+
+/// The token for a terminal's secret, or what the instance says instead.
+async fn collect(db: &Database, secret: &str) -> Result<String, Failure> {
+    let request = read(json!({ "instance_id": db.id(), "secret": secret }));
+    Ok(field(collect_terminal(db, request).await?, "token"))
 }
 
 /// Wait until so many statements wait for this turn, one behind the other. Asking also keeps
@@ -256,6 +285,135 @@ async fn a_code_that_is_used_twice_ends_its_session() {
     assert!(first.is_ok());
     assert_eq!(second, Err(Failure::Forbidden));
     assert_eq!(person.sessions(&db).await, [digest(&person.token)]);
+}
+
+/// Two have the secret of the terminal then, so neither keeps the session.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_request_that_is_collected_twice_ends_its_session() {
+    let db = connect().await;
+    let person = Person::start(&db).await;
+    let secret = draw();
+    let link = ask(&db, &secret).await;
+    person.answer(&db, &link, true).await.unwrap();
+    let (first, second) =
+        in_order(&db, &person, collect(&db, &secret), collect(&db, &secret)).await;
+    assert!(first.is_ok());
+    assert_eq!(second, Err(Failure::SignInUsed));
+    assert_eq!(person.sessions(&db).await, [digest(&person.token)]);
+}
+
+/// Anyone can ask as often as they like. Whoever only makes up secrets, or asks again too soon, must
+/// not take a turn with those who are signed in.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn whoever_collects_nothing_writes_nothing() {
+    let db = connect().await;
+    let soon = Duration::from_secs(1);
+    let made_up = draw();
+    let mut held = Write::begin(&db).await.unwrap();
+    // Nobody writes to the table before this ends, and everyone can read it.
+    sqlx::query!("LOCK TABLE sessions IN SHARE MODE")
+        .execute(held.db())
+        .await
+        .unwrap();
+    let answer = timeout(soon, collect(&db, &made_up)).await;
+    drop(held);
+    // All tests share the count of guesses.
+    let unknown = [Err(Failure::SignInUnknown), Err(Failure::RateLimited)];
+    assert!(answer.is_ok_and(|answer| unknown.contains(&answer)));
+
+    let secret = draw();
+    ask(&db, &secret).await;
+    let collect = async || {
+        let request = read(json!({ "instance_id": db.id(), "secret": secret }));
+        field(collect_terminal(&db, request).await.ok().unwrap(), "status")
+    };
+    assert_eq!(collect().await, "waiting");
+    let mut held = Write::begin(&db).await.unwrap();
+    sqlx::query!("LOCK TABLE terminal_requests IN SHARE MODE")
+        .execute(held.db())
+        .await
+        .unwrap();
+    let answer = timeout(soon, collect()).await;
+    drop(held);
+    assert_eq!(answer.as_deref(), Ok("waiting"));
+}
+
+/// In two tabs, or by someone else with the same link. The first answer is the one that counts.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn of_two_answers_to_a_terminal_one_counts() {
+    let db = connect().await;
+    let (person, other) = (Person::start(&db).await, Person::start(&db).await);
+    let secret = draw();
+    let link = ask(&db, &secret).await;
+    let (first, second) = in_order(
+        &db,
+        &person,
+        person.answer(&db, &link, false),
+        person.answer(&db, &link, true),
+    )
+    .await;
+    assert_eq!((first, second), (Ok(()), Err(Failure::SignInRefused)));
+    assert_eq!(collect(&db, &secret).await, Err(Failure::SignInRefused));
+
+    let secret = draw();
+    let link = ask(&db, &secret).await;
+    person.answer(&db, &link, true).await.unwrap();
+    let late = other.answer(&db, &link, true).await;
+    assert_eq!(late, Err(Failure::SignInUsed));
+    collect(&db, &secret).await.unwrap();
+    assert_eq!(person.sessions(&db).await.len(), 2);
+    assert_eq!(other.sessions(&db).await, [digest(&other.token)]);
+}
+
+/// The session that allowed it ended while the terminal came for its own.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_new_password_elsewhere_ends_what_a_browser_allowed() {
+    let db = connect().await;
+    let person = Person::start(&db).await;
+    let secret = draw();
+    let link = ask(&db, &secret).await;
+    person.answer(&db, &link, true).await.unwrap();
+    let elsewhere = person.sign_in(&db, OLD).await.unwrap();
+    let (changed, collected) = in_order(
+        &db,
+        &person,
+        person.change(&db, &elsewhere, NEW),
+        collect(&db, &secret),
+    )
+    .await;
+    assert_eq!(changed, Ok(()));
+    assert_eq!(collected, Err(Failure::SignInUnknown));
+    assert_eq!(person.sessions(&db).await, [digest(&elsewhere)]);
+}
+
+/// The browser that changes it stays signed in, and still nobody collects what it allowed before.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_new_password_ends_what_the_same_browser_allowed() {
+    let db = connect().await;
+    for collected_first in [false, true] {
+        let person = Person::start(&db).await;
+        let secret = draw();
+        let link = ask(&db, &secret).await;
+        person.answer(&db, &link, true).await.unwrap();
+        let changing = person.change(&db, &person.token, NEW);
+        if collected_first {
+            let (collected, changed) =
+                in_order(&db, &person, collect(&db, &secret), changing).await;
+            assert!(collected.is_ok());
+            assert_eq!(changed, Ok(()));
+        } else {
+            let (changed, collected) =
+                in_order(&db, &person, changing, collect(&db, &secret)).await;
+            assert_eq!(changed, Ok(()));
+            assert_eq!(collected, Err(Failure::SignInUnknown));
+        }
+        assert_eq!(person.sessions(&db).await, [digest(&person.token)]);
+    }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

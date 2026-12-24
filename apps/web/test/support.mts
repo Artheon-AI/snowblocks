@@ -3,7 +3,8 @@ import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { readFileSync, statSync } from "node:fs";
-import { createServer } from "node:net";
+import { createServer as createHttpServer, type RequestListener } from "node:http";
+import { connect, createServer } from "node:net";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -33,6 +34,27 @@ export function build(programs: Record<string, string> = {}) {
     ...Object.fromEntries(
       Object.entries(programs).map(([label, name]) => [label, digest(path.join(debugDir, name))]),
     ),
+  };
+}
+
+/** Stands where an instance is expected and does with each request what the check needs. */
+export async function stand(answer: (...request: Parameters<RequestListener>) => unknown) {
+  const server = createHttpServer((request, response) => void answer(request, response)).listen(
+    0,
+    "127.0.0.1",
+  );
+  await once(server, "listening");
+  const address = server.address();
+  assert(address && typeof address !== "string");
+  return {
+    url: `http://127.0.0.1:${address.port}`,
+    /** Every answer that is on its way breaks off, as when an instance stops. */
+    cut: () => server.closeAllConnections(),
+    async close() {
+      server.close();
+      server.closeAllConnections();
+      await once(server, "close");
+    },
   };
 }
 
@@ -181,6 +203,24 @@ export async function currentActor(url: string, cookie: string) {
     await fetch(url + "/api/readiness", { headers: { cookie } })
   ).json()) as { instance_id: string; account_id: string };
   return { instance_id, account_id };
+}
+
+/** Resolves synthetic host names as DNS would, for a browser or a program that uses this proxy. */
+export async function startNames(port: () => number) {
+  const server = createHttpServer();
+  server.on("connect", (_request, socket) => {
+    const target = connect(port(), "127.0.0.1", () => {
+      socket.write("HTTP/1.1 200 OK\r\n\r\n");
+      target.pipe(socket).pipe(target);
+    });
+    target.on("error", () => socket.destroy());
+    socket.on("error", () => target.destroy());
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  assert(address && typeof address !== "string");
+  return { server: `http://127.0.0.1:${String(address.port)}`, close: () => server.close() };
 }
 
 const previews: PreviewServer[] = [];

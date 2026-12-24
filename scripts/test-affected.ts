@@ -110,11 +110,15 @@ function whereChangesAre() {
   assert.match(output, /no-such-branch/);
 }
 
-/** The start and the stop of a local instance go through snowctl too. */
-function snowctl() {
-  startOver();
-  change("apps/snowctl/src/checkout.rs");
-  assert.match(affected("--list").output, /test-launcher/);
+/** The start and the stop of a local instance go through the command line too. */
+function commandLine() {
+  for (const file of ["apps/cli/src/app.rs", "apps/cli-dev/src/checkout.rs"]) {
+    startOver();
+    change(file);
+    const { output } = affected("--list");
+    assert.match(output, /test-snowblocks[^]*test-launcher/, file);
+    assert.doesNotMatch(output, /everything/i, file);
+  }
 }
 
 /** Everything runs when a path is shared, unknown or new. */
@@ -128,7 +132,7 @@ function unsure() {
     "apps/web/src/sync/queue.ts",
     "apps/web/src/lib/api.ts",
     "apps/web/src/features/leads/leads.tsx",
-    "apps/cli/main.rs",
+    "apps/phone/main.rs",
     "unknown.txt",
   ]) {
     startOver();
@@ -218,7 +222,7 @@ try {
   nothingForgotten();
   oneFeature();
   whereChangesAre();
-  snowctl();
+  commandLine();
   unsure();
   failure();
   console.log(

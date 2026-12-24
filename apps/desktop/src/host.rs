@@ -1,6 +1,9 @@
 //! The native side of an instance connection. It keeps this device's session
 //! out of the webview, attaches it to requests for the chosen instance and
 //! signs in through the system browser.
+//!
+//! The app and the server can be updated without each other. `Host::meet` finds out whether the
+//! two fit, and only what it gives can send anything but the two questions that everyone may ask.
 
 use std::io;
 use std::path::Path;
@@ -11,6 +14,7 @@ use keyring_core::CredentialStore;
 use reqwest::{Client, Method, Response, header, redirect};
 use serde::{Serialize, Serializer};
 use serde_json::{Value, json};
+use snowblocks_local::levels::{self, Misfit, Server};
 use thiserror::Error;
 use tracing::warn;
 
@@ -42,6 +46,15 @@ pub enum HostError {
     /// The address serves another installation than the connection is for.
     #[error("replaced")]
     Replaced,
+    /// The server does not accept this version of the app any more.
+    #[error("client_too_old")]
+    ClientTooOld,
+    /// The app cannot work with a server from so long ago.
+    #[error("server_too_old")]
+    ServerTooOld,
+    /// Only this request is unknown to an older server. Nothing was sent.
+    #[error("needs_newer_server")]
+    NeedsNewerServer,
     /// This installation has a connection already, at another address.
     #[error("known")]
     Known,
@@ -107,7 +120,14 @@ type Opener = dyn Fn(&str) -> io::Result<()> + Send + Sync;
 
 /// Shared by every window and command. Cloning keeps the same connections.
 #[derive(Clone)]
-pub struct Host(Arc<Inner>);
+pub struct Host(Arc<Inner>, &'static levels::Client);
+
+/// A server that fits this app, as it just said. Sends whatever is about a person.
+struct Met<'a> {
+    host: &'a Host,
+    address: &'a Address,
+    server: Server,
+}
 
 struct Inner {
     local: Client,
@@ -168,7 +188,8 @@ fn is_allowed(method: &Method, path: &str) -> bool {
     }
     match segments[..] {
         // Whatever needs a password happens in a browser, so an account can only be read here.
-        ["sessions" | "workspaces" | "account"]
+        // The address can only be read too, because a browser finds out what others reach at it.
+        ["sessions" | "workspaces" | "account" | "address"]
         | ["sessions", "revoke"]
         | ["workspaces", "create"]
         // Joining with a new account gives out a session, so that needs a browser.
@@ -244,14 +265,21 @@ impl Host {
         preset: Option<Address>,
         open: impl Fn(&str) -> io::Result<()> + Send + Sync + 'static,
     ) -> anyhow::Result<Self> {
-        Ok(Self(Arc::new(Inner {
+        let inner = Inner {
             local: client(true)?,
             remote: client(false)?,
             credentials: Credentials::new(vault, service),
             connections: Connections::open(dir, preset)?,
             open: Arc::new(open),
             state: Mutex::default(),
-        })))
+        };
+        Ok(Self(Arc::new(inner), &levels::Client::TODAY))
+    }
+
+    /// The same app at another level, as a later version is.
+    #[must_use]
+    pub fn for_client(self, client: &'static levels::Client) -> Self {
+        Self(self.0, client)
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -274,9 +302,44 @@ impl Host {
 
     /// Ask an address who answers there. Sends nothing about this device.
     async fn identify(&self, address: &Address) -> Result<String, HostError> {
-        let path = "/api/readiness";
-        let reply = self.send(address, Method::GET, path, None, None).await?;
-        installation(&reply)
+        let (_, readiness) = self.greet(address).await?;
+        installation(&readiness)
+    }
+
+    /// One of the two questions that every server answers to everyone.
+    async fn ask(&self, address: &Address, path: &str) -> Result<Reply, HostError> {
+        let response = self.deliver(address, Method::GET, path, None, None);
+        read(response.await?).await
+    }
+
+    /// Whether this is the health of a server that fits.
+    fn judge<'a>(&'a self, address: &'a Address, health: &Reply) -> Result<Met<'a>, HostError> {
+        let said = serde_json::from_str(&health.body).ok();
+        let said = said.filter(|_| health.status == 200).unwrap_or_default();
+        let server = self.1.meet(&said).map_err(|why| match why {
+            Misfit::Stranger => HostError::NotSnowblocks,
+            Misfit::ClientTooOld => HostError::ClientTooOld,
+            Misfit::ServerTooOld => HostError::ServerTooOld,
+        })?;
+        Ok(Met {
+            host: self,
+            address,
+            server,
+        })
+    }
+
+    /// Asked every time, because the app may stay open while its server is updated.
+    async fn meet<'a>(&'a self, address: &'a Address) -> Result<Met<'a>, HostError> {
+        let health = self.ask(address, "/api/health").await?;
+        self.judge(address, &health)
+    }
+
+    /// The same, and who answers there. Both at once, so that it takes no longer.
+    async fn greet<'a>(&'a self, address: &'a Address) -> Result<(Met<'a>, Reply), HostError> {
+        let health = self.meet(address);
+        let readiness = self.ask(address, "/api/readiness");
+        let (met, readiness) = tokio::join!(health, readiness);
+        Ok((met?, readiness?))
     }
 
     /// Choose an instance by its address. The person typed it or agreed to it,
@@ -421,19 +484,8 @@ impl Host {
         Ok(late.or(token))
     }
 
-    async fn send(
-        &self,
-        address: &Address,
-        method: Method,
-        path: &str,
-        body: Option<String>,
-        token: Option<&str>,
-    ) -> Result<Reply, HostError> {
-        let response = self.send_raw(address, method, path, body, token).await?;
-        read(response).await
-    }
-
-    async fn send_raw(
+    /// Only for `ask` and `Met`.
+    async fn deliver(
         &self,
         address: &Address,
         method: Method,
@@ -470,7 +522,9 @@ impl Host {
     /// # Errors
     /// Refuses other destinations and operations that issue credentials.
     /// `Unavailable` means that nothing was sent, so trying again is safe.
-    /// `Replaced` means the same, and that another installation answers there.
+    /// `Replaced` means the same, and that another installation answers there. So do
+    /// `ClientTooOld` and `ServerTooOld`, until someone updates that side, and
+    /// `NeedsNewerServer` about this one operation.
     pub async fn request(
         &self,
         connection: &str,
@@ -490,11 +544,18 @@ impl Host {
             address, instance, ..
         } = self.0.connections.get(connection)?;
         if path == "/api/health" {
-            return self.send(&address, method, path, body, None).await;
+            let health = self.ask(&address, path).await?;
+            return match self.judge(&address, &health) {
+                // The page explains what else can be at an address.
+                Ok(_) | Err(HostError::NotSnowblocks) => Ok(health),
+                Err(why) => Err(why),
+            };
         }
-        let readiness = self
-            .send(&address, Method::GET, "/api/readiness", None, None)
-            .await?;
+        let (met, readiness) = self.greet(&address).await.map_err(|why| match why {
+            // Such as a proxy, while the server behind it starts.
+            HostError::NotSnowblocks => HostError::Unavailable,
+            why => why,
+        })?;
         let name = field(&readiness, "instance_id")
             .filter(|id| instance.as_ref() == Some(id))
             .map(|id| entry_name(&address, &id));
@@ -518,9 +579,7 @@ impl Host {
         };
         // The vault can take its time, and the person may have forgotten it since.
         self.0.connections.get(connection)?;
-        let response = self
-            .send_raw(&address, method, path, body, Some(&token))
-            .await?;
+        let response = met.send_raw(method, path, body, Some(&token)).await?;
         // The instance clears the cookie only for the session making the request.
         let signed_out = path == "/api/sessions/revoke"
             && response.status() == 204
@@ -573,14 +632,9 @@ impl Host {
         address: &Address,
         expected: Option<&str>,
     ) -> Result<tauri::Url, HostError> {
-        let reply = self
-            .send(
-                address,
-                Method::GET,
-                "/api/client-authorization",
-                None,
-                None,
-            )
+        let met = self.meet(address).await?;
+        let reply = met
+            .send(Method::GET, "/api/client-authorization", None, None)
             .await?;
         if reply.status != 200 {
             return Err(HostError::Unavailable);
@@ -731,7 +785,13 @@ impl Host {
     async fn redeem(&self, address: &Address, instance: &str, request: &Value) -> Redeemed {
         let path = "/api/client-authorization/exchange";
         let body = Some(request.to_string());
-        match self.send(address, Method::POST, path, body, None).await {
+        let met = match self.meet(address).await {
+            Ok(met) => met,
+            // It was updated since the sign-in began. Nothing was sent, so there is no session.
+            Err(HostError::ClientTooOld | HostError::ServerTooOld) => return Redeemed::Refused,
+            Err(_) => return Redeemed::Unanswered,
+        };
+        match met.send(Method::POST, path, body, None).await {
             Ok(reply) if (400..500).contains(&reply.status) => Redeemed::Refused,
             Ok(reply)
                 if reply.status == 200
@@ -747,29 +807,16 @@ impl Host {
     /// serve another installation by now, which must not receive it. Returns
     /// whether it is known to be over.
     async fn end_session(&self, address: &Address, instance: &str, token: &str) -> bool {
-        let post = |path: &'static str, body: Value| {
-            self.send(
-                address,
-                if body.is_null() {
-                    Method::GET
-                } else {
-                    Method::POST
-                },
-                path,
-                (!body.is_null()).then(|| body.to_string()),
-                Some(token),
-            )
-        };
         let ended = async {
-            let path = "/api/readiness";
-            let serving = self
-                .send(address, Method::GET, path, None, None)
-                .await
-                .ok()?;
+            let (met, serving) = self.greet(address).await.ok()?;
             if field(&serving, "instance_id").as_deref() != Some(instance) {
                 return None;
             }
-            let readiness = post("/api/readiness", Value::Null).await.ok()?;
+            let post = |path: &'static str, body: Value| {
+                met.send(Method::POST, path, Some(body.to_string()), Some(token))
+            };
+            let readiness = met.send(Method::GET, "/api/readiness", None, Some(token));
+            let readiness = readiness.await.ok()?;
             if field(&readiness, "status").as_deref() == Some("session_ended") {
                 return Some(());
             }
@@ -793,5 +840,34 @@ impl Host {
         if self.is_waiting(id) && outcome != Outcome::Connected {
             warn!(?outcome, "Sign-in ended");
         }
+    }
+}
+
+impl Met<'_> {
+    async fn send(
+        &self,
+        method: Method,
+        path: &str,
+        body: Option<String>,
+        token: Option<&str>,
+    ) -> Result<Reply, HostError> {
+        read(self.send_raw(method, path, body, token).await?).await
+    }
+
+    async fn send_raw(
+        &self,
+        method: Method,
+        path: &str,
+        body: Option<String>,
+        token: Option<&str>,
+    ) -> Result<Response, HostError> {
+        let said = body
+            .as_ref()
+            .and_then(|body| serde_json::from_str(body).ok());
+        if self.server.lacks(path, said.as_ref()).is_some() {
+            return Err(HostError::NeedsNewerServer);
+        }
+        let Self { host, address, .. } = self;
+        host.deliver(address, method, path, body, token).await
     }
 }

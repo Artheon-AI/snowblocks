@@ -130,8 +130,8 @@ export function Address({
               You already use this Snowblocks
             </h1>
             <p className="text-pretty wrap-anywhere text-text-2">
-              {now} says it’s the one you know at {before}. If it moved, use the new address and
-              sign in again. If you didn’t expect this, keep the one you have.
+              {now} says it’s the one you know at {before}. Both addresses can work. To use the new
+              one, sign in again there. If you didn’t expect this, keep the one you have.
             </p>
           </header>
         }

@@ -5,7 +5,8 @@
 //! header that says otherwise can say anything.
 use std::time::Duration;
 
-use tokio::time::sleep;
+use tokio::sync::Semaphore;
+use tokio::time::{sleep, timeout};
 use uuid::Uuid;
 
 use crate::platform::{Database, Failure, Write, digest};
@@ -14,7 +15,15 @@ pub(crate) struct Limit {
     kind: &'static str,
     per_minute: i64,
     per_day: Option<i64>,
+    /// Where strangers wait who all share one count. PostgreSQL lets them count one after the
+    /// other, so without this a crowd of them would hold every connection while it waits.
+    line: Option<&'static Semaphore>,
 }
+
+/// How long a stranger waits in such a line.
+const LINE_PATIENCE: Duration = Duration::from_secs(4);
+static TERMINALS: Semaphore = Semaphore::const_new(1);
+static GUESSERS: Semaphore = Semaphore::const_new(1);
 
 /// For what someone typed as a name, whether or not it exists. A stranger can use these up and
 /// so keep its owner from signing in for that minute, but never for longer than they go on.
@@ -22,6 +31,7 @@ pub(crate) const PASSWORDS_FOR_A_NAME: Limit = Limit {
     kind: "sign_in",
     per_minute: 6,
     per_day: None,
+    line: None,
 };
 /// For an account, whichever of its two names someone types. `sessions::sign_in` never says
 /// that these ran out, because that would tell that two names belong together.
@@ -29,6 +39,7 @@ pub(crate) const PASSWORDS_FOR_AN_ACCOUNT: Limit = Limit {
     kind: "sign_in_account",
     per_minute: 6,
     per_day: None,
+    line: None,
 };
 /// For someone who is signed in and confirms something. Apart from the one above, so that a
 /// stranger cannot keep them from changing a password.
@@ -36,12 +47,14 @@ pub(crate) const PASSWORDS_OF_A_PERSON: Limit = Limit {
     kind: "confirm",
     per_minute: 6,
     per_day: None,
+    line: None,
 };
 /// For a link that sets a password, so that whoever has one cannot keep the others waiting.
 pub(crate) const PASSWORDS_WITH_A_LINK: Limit = Limit {
     kind: "reset",
     per_minute: 6,
     per_day: None,
+    line: None,
 };
 /// Sign-ups with one invitation. A taken username or address has to be said, so this is how
 /// fast the holder of a working link can ask for them.
@@ -49,12 +62,25 @@ pub(crate) const NAMES_FOR_AN_INVITATION: Limit = Limit {
     kind: "join",
     per_minute: 6,
     per_day: Some(20),
+    line: None,
 };
 /// Taken addresses that someone who is signed in asks for, for the same reason.
 pub(crate) const ADDRESSES_OF_A_PERSON: Limit = Limit {
     kind: "address",
     per_minute: 6,
     per_day: Some(20),
+    line: None,
+};
+/// Sign-ins that terminals ask for, from all of them together, because nothing tells one
+/// from another. Whoever uses these up keeps new terminals out for that minute and nobody else.
+///
+/// It is far more than people need, so that the few addresses which a proxy lets through do not
+/// fill it. It still keeps the table small: `tidy` leaves at most some forty thousand short rows.
+pub(crate) const SIGN_INS_OF_TERMINALS: Limit = Limit {
+    kind: "terminal",
+    per_minute: 300,
+    per_day: None,
+    line: Some(&TERMINALS),
 };
 /// Secrets that belong to nothing, from everyone together. Guessing one is hopeless anyway.
 /// This ends a flood of them early, and a real link is always looked up first, so that a
@@ -63,6 +89,7 @@ const GUESSES: Limit = Limit {
     kind: "guess",
     per_minute: 30,
     per_day: None,
+    line: Some(&GUESSERS),
 };
 
 /// How often attempts and links that nobody needs any more are looked for.
@@ -86,6 +113,14 @@ pub(crate) async fn reserve(
     subject: &str,
 ) -> Result<Attempt, Failure> {
     let subject = digest(subject);
+    // Before the connection. The place is kept until the count is saved.
+    let _place = match limit.line {
+        Some(line) => match timeout(LINE_PATIENCE, line.acquire()).await {
+            Ok(place) => Some(place.map_err(|_| Failure::Unavailable)?),
+            Err(_) => return Err(Failure::Busy),
+        },
+        None => None,
+    };
     let mut write = Write::begin(db).await?;
     // A statement of its own, because only a new one sees what others counted during the
     // wait. Together with the count, thirteen of forty got past a limit of six.
@@ -173,7 +208,7 @@ pub(crate) async fn guessed(db: &Database, unknown: Failure) -> Failure {
     }
 }
 
-/// Forget what no limit counts and no link opens any more, until the server stops.
+/// Forget what no limit counts, no link opens and no terminal waits for any more, until the server stops.
 pub(crate) async fn tidy(db: Database) {
     loop {
         // The next round comes to what this one could not do.
@@ -191,6 +226,14 @@ async fn forget_old_attempts(db: &Database) -> Result<(), Failure> {
         "DELETE FROM password_resets WHERE id IN (
             SELECT id FROM password_resets
             WHERE expires_at < clock_timestamp() - interval '30 days' FOR UPDATE SKIP LOCKED)"
+    )
+    .execute(db.pool()?)
+    .await?;
+    // Until then a terminal can still hear how its request ended.
+    sqlx::query!(
+        "DELETE FROM terminal_requests WHERE id IN (
+            SELECT id FROM terminal_requests
+            WHERE expires_at < clock_timestamp() - interval '1 hour' FOR UPDATE SKIP LOCKED)"
     )
     .execute(db.pool()?)
     .await?;

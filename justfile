@@ -175,15 +175,22 @@ build-database-tests:
 test-database *names:
     exec bun run scripts/database.ts test {{names}}
 
-# Do in the running instance of this checkout what a person can do. Prints JSON, see just snowctl --help.
+# Do in the running instance of this checkout what a person can do, seed it and look at it. See just snowblocks --help.
 [no-exit-message]
 [positional-arguments]
-@snowctl *args:
-    cargo run --locked --quiet --package snowctl -- "$@"
+@snowblocks *args:
+    cargo run --locked --quiet --package snowblocks-cli-dev -- "$@"
 
-# Run snowctl against a real instance: operations by name, refusals, lost answers, the record and the seed.
-test-snowctl: build-rust
-    node apps/web/test/instance.mts --only=snowctl
+# Run both snowblocks programs against a real instance: operations by name, short commands, refusals, lost answers, signing in, several instances, other versions, the record and the seed.
+test-snowblocks: build-rust
+    node apps/web/test/instance.mts --only=snowblocks
+    node apps/web/test/instance.mts --only=block-commands
+    node apps/web/test/instance.mts --only=login
+    node apps/web/test/instance.mts --only=team-commands
+    node apps/web/test/instance.mts --only=instance-commands
+    node apps/web/test/instance.mts --only=account-commands
+    node apps/web/test/instance.mts --only=address-commands
+    node apps/web/test/instance.mts --only=levels
     node apps/web/test/instance.mts --only=seed
 
 # Check server discovery, operator commands and interrupted local startup.

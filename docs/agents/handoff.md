@@ -16,13 +16,14 @@ Run [`snowblocks-review`](../../.agents/skills/snowblocks-review/SKILL.md) to it
    - How the checks start, stop and clean up, with `just test-runner` and `just test-runner-desktop`, when `runner.mts`, `scripts/postgres.ts` or the start of a suite changed.
    - How fast changes arrive, with `just test-pace`, when the way they are told changed.
 3. Push the verified integration branch to the draft PR.
-4. Mark the real PR ready for review as the final local step.
+4. Now that everything is built, tested, verified and reviewed, write the text of the pull request with the `visual-pr` skill. It waits to be asked for by name, and this asks for it. The repository is public, so save the draft in `.scratch/` and leave out links to tickets and plans.
+5. Mark the real PR ready for review as the final local step.
 
 ## 3. Wait for actual green CI on the latest revision
 
 - Wait for GitHub Actions ([`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)) to finish with actual `success` on the latest ready head SHA.
 - A skipped draft run never counts as passing verification.
-- Confirm that `verify-linux` (clean `just verify` without desktop SDK + `just check-queries`, `just test-database`, `just test-snowctl`, `just test-instance-browser`, `just test-remote` and `just test-browser`) passed, and that `desktop-macos` (`just desktop-check`) passed whenever desktop-relevant files changed.
+- Confirm that `verify-linux` (clean `just verify` without desktop SDK + `just check-queries`, `just test-database`, `just test-snowblocks`, `just test-instance-browser`, `just test-remote` and `just test-browser`) passed, and that `desktop-macos` (`just desktop-check`) passed whenever desktop-relevant files changed.
 - No desktop journey runs in CI. It would need a macOS runner with PostgreSQL, a browser and an unlocked Keychain for each pull request, to repeat what `just test-desktop` proves in under a minute as part of `just test-all` before the hand-off. The part that people would lose most by, which operations the host allows and to whom it gives a session, is tested in `apps/desktop/tests` and runs in CI with `just desktop-check`. Reconsider this when someone without a Mac changes the desktop app.
 - If any hosted check fails, reproduce it locally with the printed command, fix and re-verify locally, push the update, and wait for actual green CI on the new head SHA.
 

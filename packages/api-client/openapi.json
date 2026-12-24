@@ -15,7 +15,7 @@
         "tags": [
           "accounts"
         ],
-        "summary": "Shows the person's email address and what lately happened to their ways to sign in.",
+        "summary": "Shows the person's email address and the recent changes to their account.",
         "operationId": "getAccount",
         "requestBody": {
           "content": {
@@ -445,6 +445,337 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/address": {
+      "post": {
+        "tags": [
+          "address"
+        ],
+        "summary": "Shows where people can open this instance.",
+        "operationId": "getAddress",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountContext"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Addresses"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/address/certificate": {
+      "get": {
+        "tags": [
+          "address"
+        ],
+        "summary": "Tells the proxy on this machine whether it may get a certificate for a name.",
+        "operationId": "allowCertificate",
+        "parameters": [
+          {
+            "name": "domain",
+            "in": "query",
+            "description": "The name or the IP address.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "It is an address of this instance, or being checked."
+          },
+          "404": {
+            "description": "It is not, or this was not asked on the machine itself."
+          }
+        }
+      }
+    },
+    "/api/address/check": {
+      "post": {
+        "tags": [
+          "address"
+        ],
+        "summary": "Lets an instance administrator check a domain, where this instance says a proof for 10 minutes.",
+        "operationId": "checkDomain",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckDomain"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Fetch `proveDomain` at the domain now."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only for an instance administrator.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The operator set no IP address, so there can be no domain beside it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "This is no domain.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/address/domain": {
+      "post": {
+        "tags": [
+          "address"
+        ],
+        "summary": "Uses a proven domain beside the address of the server, in place of an earlier domain.",
+        "operationId": "setDomain",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetDomain"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The instance answers at the domain, and new links lead there."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only for an instance administrator.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The proof is not the one that this instance says there. Check the domain again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/address/domain/remove": {
+      "post": {
+        "tags": [
+          "address"
+        ],
+        "summary": "Stops using the domain, for an instance administrator. The address of the server still works.",
+        "operationId": "removeDomain",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoveDomain"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "There is no domain."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only for an instance administrator.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The instance has another domain by now, which stays.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/address/proof": {
+      "get": {
+        "tags": [
+          "address"
+        ],
+        "summary": "Proves that a domain under check leads to this very instance. It answers only there.",
+        "operationId": "proveDomain",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainProof"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nobody checks the domain that this was sent to."
           }
         }
       }
@@ -1261,7 +1592,7 @@
         "tags": [
           "accounts"
         ],
-        "summary": "Signs the person out in one of those places.",
+        "summary": "Ends one of the person's sessions.",
         "operationId": "revokeSession",
         "requestBody": {
           "content": {
@@ -1357,6 +1688,351 @@
             }
           },
           "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/terminal-sign-in/answer": {
+      "post": {
+        "tags": [
+          "clients"
+        ],
+        "summary": "Lets a terminal sign in as the person, or refuses it.",
+        "operationId": "answerTerminalSignIn",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerTerminal"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Allowed or refused, now or by the same answer before."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only a browser session may allow a terminal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/terminal-sign-in/collect": {
+      "post": {
+        "tags": [
+          "clients"
+        ],
+        "summary": "Gives a terminal its own session for its secret, once someone allowed it.",
+        "operationId": "collectTerminalSession",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectTerminal"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectedTerminal"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Another instance, or a request with a session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "It gives no session. Collecting a second time also ends the first one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/terminal-sign-in/preview": {
+      "post": {
+        "tags": [
+          "clients"
+        ],
+        "summary": "Shows which terminal asks to sign in as the person. Changes nothing.",
+        "operationId": "previewTerminalSignIn",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenTerminal"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TerminalPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not available to a native client.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/terminal-sign-in/start": {
+      "post": {
+        "tags": [
+          "clients"
+        ],
+        "summary": "Asks for a sign-in of a terminal, which shows the link and the code to a person.",
+        "operationId": "startTerminalSignIn",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartTerminal"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Nobody is signed in by this. Someone has to allow it in a browser.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartedTerminal"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Another instance, or a request with a session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "422": {
             "content": {
               "application/json": {
                 "schema": {
@@ -2080,7 +2756,7 @@
         "tags": [
           "invitations"
         ],
-        "summary": "Lists the open and lately ended invitations to a workspace, for its Owner and Admins.",
+        "summary": "Lists the open and recently ended invitations to a workspace, for its Owner and Admins.",
         "operationId": "listInvitations",
         "parameters": [
           {
@@ -2104,7 +2780,7 @@
         },
         "responses": {
           "200": {
-            "description": "Open and lately ended invitations, for the Owner and Admins.",
+            "description": "Open and recently ended invitations, for the Owner and Admins.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2244,7 +2920,7 @@
         "tags": [
           "invitations"
         ],
-        "summary": "Gives an invitation a new link and a new expiry, and stops the link before.",
+        "summary": "Gives an invitation a new link and a new expiry, and stops the earlier link.",
         "operationId": "replaceInvitation",
         "parameters": [
           {
@@ -3263,6 +3939,46 @@
         },
         "additionalProperties": false
       },
+      "Addresses": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the operator set, such as `https://203.0.113.24`. None if only the machine that runs\nthe instance can open it."
+          },
+          "domain": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The domain that an instance administrator set, such as `crm.example.com`. New links lead\nthere. Only an instance at an IP address has one."
+          }
+        }
+      },
+      "AnswerTerminal": {
+        "type": "object",
+        "required": [
+          "actor",
+          "request",
+          "allow"
+        ],
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/AccountContext"
+          },
+          "allow": {
+            "type": "boolean"
+          },
+          "request": {
+            "type": "string",
+            "description": "The last part of the link."
+          }
+        },
+        "additionalProperties": false
+      },
       "ApproveClient": {
         "type": "object",
         "required": [
@@ -3625,6 +4341,23 @@
         },
         "additionalProperties": false
       },
+      "CheckDomain": {
+        "type": "object",
+        "required": [
+          "actor",
+          "domain"
+        ],
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/AccountContext"
+          },
+          "domain": {
+            "type": "string",
+            "description": "In lower case and with nothing before or behind it."
+          }
+        },
+        "additionalProperties": false
+      },
       "Claim": {
         "type": "object",
         "required": [
@@ -3812,6 +4545,76 @@
           }
         }
       },
+      "CollectTerminal": {
+        "type": "object",
+        "required": [
+          "instance_id",
+          "secret"
+        ],
+        "properties": {
+          "instance_id": {
+            "type": "string"
+          },
+          "secret": {
+            "type": "string",
+            "description": "What the terminal drew: 128 random bits in lowercase hexadecimal."
+          }
+        },
+        "additionalProperties": false
+      },
+      "CollectedTerminal": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Nobody answered yet.",
+            "required": [
+              "ask_again_in",
+              "status"
+            ],
+            "properties": {
+              "ask_again_in": {
+                "type": "integer",
+                "format": "int32",
+                "description": "Ask again after so many seconds.",
+                "minimum": 0
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "waiting"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "This is the only time that the session is told.",
+            "required": [
+              "instance_id",
+              "username",
+              "token",
+              "status"
+            ],
+            "properties": {
+              "instance_id": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "allowed"
+                ]
+              },
+              "token": {
+                "type": "string"
+              },
+              "username": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
       "CreateInvitation": {
         "type": "object",
         "required": [
@@ -3877,6 +4680,17 @@
             "items": {
               "$ref": "#/components/schemas/Workspace"
             }
+          }
+        }
+      },
+      "DomainProof": {
+        "type": "object",
+        "required": [
+          "proof"
+        ],
+        "properties": {
+          "proof": {
+            "type": "string"
           }
         }
       },
@@ -4465,6 +5279,118 @@
               "error": {
                 "type": "string",
                 "enum": [
+                  "sign_in_unknown"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "sign_in_used"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "sign_in_refused"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "sign_in_expired"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "invalid_domain"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "domain_unproven"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "domain_needs_ip"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "domain_changed"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
                   "rate_limited"
                 ]
               }
@@ -4638,12 +5564,26 @@
         "type": "object",
         "description": "JSON payload returned by `GET /api/health`.",
         "required": [
-          "status"
+          "status",
+          "api_level",
+          "oldest_client_level"
         ],
         "properties": {
+          "api_level": {
+            "type": "integer",
+            "format": "int32",
+            "description": "What this server can do, as a whole number. It names no version of the product.",
+            "minimum": 0
+          },
           "code": {
             "type": "string",
             "description": "Names the source code of the server, for developers. It is missing on an instance with a\npublic address, where it would tell strangers which version runs."
+          },
+          "oldest_client_level": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Clients below this level have to be updated before they can go on here.",
+            "minimum": 0
           },
           "status": {
             "$ref": "#/components/schemas/HealthStatus"
@@ -5023,6 +5963,23 @@
         },
         "additionalProperties": false
       },
+      "OpenTerminal": {
+        "type": "object",
+        "required": [
+          "actor",
+          "request"
+        ],
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/AccountContext"
+          },
+          "request": {
+            "type": "string",
+            "description": "The last part of the link."
+          }
+        },
+        "additionalProperties": false
+      },
       "Paint": {
         "type": "string",
         "description": "The colour of a block's tile.",
@@ -5278,6 +6235,23 @@
         },
         "additionalProperties": false
       },
+      "RemoveDomain": {
+        "type": "object",
+        "required": [
+          "actor",
+          "domain"
+        ],
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/AccountContext"
+          },
+          "domain": {
+            "type": "string",
+            "description": "The one that the administrator saw. Another one stays."
+          }
+        },
+        "additionalProperties": false
+      },
       "RemoveMember": {
         "type": "object",
         "required": [
@@ -5461,6 +6435,27 @@
           }
         }
       },
+      "SetDomain": {
+        "type": "object",
+        "required": [
+          "actor",
+          "domain",
+          "proof"
+        ],
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/AccountContext"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "proof": {
+            "type": "string",
+            "description": "What `proveDomain` said at that domain."
+          }
+        },
+        "additionalProperties": false
+      },
       "SignIn": {
         "type": "object",
         "required": [
@@ -5481,6 +6476,79 @@
           }
         },
         "additionalProperties": false
+      },
+      "StartTerminal": {
+        "type": "object",
+        "required": [
+          "instance_id",
+          "challenge",
+          "name"
+        ],
+        "properties": {
+          "challenge": {
+            "type": "string",
+            "description": "SHA-256 of the terminal's secret in lowercase hexadecimal."
+          },
+          "instance_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "What the terminal calls itself, such as the name of its machine."
+          }
+        },
+        "additionalProperties": false
+      },
+      "StartedTerminal": {
+        "type": "object",
+        "required": [
+          "link",
+          "code",
+          "expires_in",
+          "ask_again_in"
+        ],
+        "properties": {
+          "ask_again_in": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Collect after so many seconds.",
+            "minimum": 0
+          },
+          "code": {
+            "type": "string",
+            "description": "The page behind the link shows the same one."
+          },
+          "expires_in": {
+            "type": "integer",
+            "format": "int32",
+            "description": "For so many seconds from now.",
+            "minimum": 0
+          },
+          "link": {
+            "type": "string",
+            "description": "Where a person allows it, on any device."
+          }
+        }
+      },
+      "TerminalPreview": {
+        "type": "object",
+        "required": [
+          "code",
+          "name",
+          "expires_at"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "The terminal says so, and nobody checked it."
+          }
+        }
       },
       "TransferOwnership": {
         "type": "object",

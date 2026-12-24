@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { AccountWindow } from "@/features/account/account-window";
 import { Accounts } from "@/features/account/accounts";
 import { SignedInAs } from "@/features/account/signed-in-as";
+import { AddressSettings } from "@/features/address/address-settings";
 import { OtherConnections } from "@/features/connections/connections";
 import { resume } from "@/features/tabs/storage";
 import { Ownership } from "@/features/team/ownership";
@@ -356,7 +357,12 @@ export function WorkspaceGate({
             setCreating(true);
           }}
           refresh={() => void access.refetch()}
-          accounts={can_create && <Accounts {...helping} recheck={people.recheck} />}
+          instance={
+            <>
+              <AddressSettings {...helping} admin={can_create} recheck={people.recheck} />
+              {can_create && <Accounts {...helping} recheck={people.recheck} />}
+            </>
+          }
           team={(workspace) => (
             <>
               <TeamSettings {...people} workspace={workspace} />

@@ -1,0 +1,39 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT (SELECT terminal_request_state(r) FROM terminal_requests r\n                WHERE challenge = $1) AS state,\n            EXISTS (SELECT FROM terminal_requests WHERE challenge = $1\n                AND asked_at > clock_timestamp() - make_interval(secs => $3)) AS \"hasty!\",\n            EXISTS (SELECT FROM sessions WHERE client_proof = $2) AS \"collected!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "state",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "hasty!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "collected!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Bytea",
+        "Float8"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "189eb1a3182667f4e3db0a67b0852ad4e631f0c8f4f13313f4068bbaa1ffdbbe"
+}

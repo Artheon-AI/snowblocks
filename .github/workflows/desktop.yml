@@ -1,0 +1,68 @@
+name: Desktop
+
+# After a merge, because a macOS runner is slow to get. Before it, `just test-all` runs the same check.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - apps/desktop/**
+      - crates/local/**
+      - packages/api-client/openapi.json
+      - Cargo.toml
+      - Cargo.lock
+      - rust-toolchain.toml
+      - clippy.toml
+      - .cargo/config.toml
+      - mise.toml
+      - scripts/desktop-*
+      - .github/workflows/desktop.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  desktop-macos:
+    name: Native desktop check (macOS)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Activate pinned Rust toolchain
+        run: |
+          rustup show active-toolchain
+          rustc --version
+          cargo --version
+          cargo fmt --version
+          cargo clippy --version
+
+      - name: Set up pinned Mise tools (read-only cache)
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          cache: true
+          cache_save: false
+          minimum_release_age: 3d
+          persist_github_token: false
+
+      - name: Restore trusted Rust dependency cache (registry only)
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: snowblocks-cargo-deps
+          cache-targets: "false"
+          cache-bin: "false"
+          save-if: "false"
+
+      - name: Install locked workspace dependencies
+        run: just check-locked
+
+      - name: Run native Tauri desktop check
+        run: just desktop-check

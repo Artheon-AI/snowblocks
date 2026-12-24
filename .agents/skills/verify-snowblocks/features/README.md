@@ -3,7 +3,7 @@
 | Feature | Covers |
 | --- | --- |
 | [Setup and accounts](setup-and-accounts.md) | The first account, everyone's accounts, links for a new password |
-| [Sign-in and sessions](sign-in-and-sessions.md) | Signing in and out, sessions, a person's own email address and password |
+| [Sign-in and sessions](sign-in-and-sessions.md) | Signing in and out, also in a terminal, sessions, a person's own email address and password |
 | [Workspaces](workspaces.md) | Create, switch, rename, hand over, leave and delete |
 | [Invitations and members](invitations-and-members.md) | Inviting, joining, roles, removing someone |
 | [Blocks and personal layouts](blocks-and-layouts.md) | Adding, opening, editing and removing blocks, folders and order, live changes |
@@ -25,7 +25,7 @@ Write commands in full, with `just snowblocks` in front. Use the commands for pe
 | Operation | Why |
 | --- | --- |
 | `getHealth` | `doctor` calls it, and people never see it. |
-| `startTerminalSignIn` | A terminal that signs in calls it and keeps the secret that belongs to it. |
-| `previewTerminalSignIn` | Only the page behind the link of a login calls it, in a browser. |
+| `startTerminalSignIn` | `just snowblocks login` calls it and keeps the secret that belongs to it. |
+| `previewTerminalSignIn` | Only the page behind the link of `just snowblocks login` calls it, in a browser. |
 | `answerTerminalSignIn` | Only that page calls it, for whoever is signed in there. |
-| `collectTerminalSession` | The terminal calls it until someone answers. |
+| `collectTerminalSession` | `just snowblocks login` calls it until someone answers. |

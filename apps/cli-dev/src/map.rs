@@ -24,8 +24,11 @@ fn problems(operations: &[Operation], pages: &[Page]) -> Vec<String> {
     let mut shown = BTreeSet::new();
     for page in pages {
         let feature = page.file.contains("/features/") && page.file != INDEX;
+        // After a login, a command without --as acts as whoever signed in.
+        let mut signed_in = false;
         for (line, words) in commands(&page.text) {
-            match used(operations, &words) {
+            signed_in |= words[0] == "login";
+            match used(operations, &words, signed_in) {
                 Ok(ids) if feature => shown.extend(ids),
                 Ok(_) => {}
                 Err(problem) => problems.push(format!(
@@ -65,7 +68,11 @@ fn problems(operations: &[Operation], pages: &[Page]) -> Vec<String> {
 
 /// The operations that these words show, or none for help and for what only development has. A
 /// page may run an operation by its name, but it shows the command for people if there is one.
-fn used(operations: &[Operation], words: &[String]) -> Result<Vec<String>, String> {
+fn used(
+    operations: &[Operation],
+    words: &[String],
+    signed_in: bool,
+) -> Result<Vec<String>, String> {
     let line = std::iter::once("snowblocks").chain(words.iter().map(String::as_str));
     let typed = match command(operations).try_get_matches_from(line) {
         Ok(typed) => typed,
@@ -82,7 +89,7 @@ fn used(operations: &[Operation], words: &[String]) -> Result<Vec<String>, Strin
     if !for_people.is_empty() {
         return if !typed.contains_id("workspace") {
             Err("--workspace is missing".to_owned())
-        } else if !typed.contains_id("as") {
+        } else if !signed_in && !typed.contains_id("as") {
             Err("--as is missing".to_owned())
         } else {
             Ok(for_people.iter().map(ToString::to_string).collect())
@@ -100,7 +107,7 @@ fn used(operations: &[Operation], words: &[String]) -> Result<Vec<String>, Strin
     {
         return Err("--workspace is missing".to_owned());
     }
-    if by_someone(operation) && !typed.contains_id("as") {
+    if by_someone(operation) && !signed_in && !typed.contains_id("as") {
         return Err("--as is missing".to_owned());
     }
     Ok(match command_for(id) {
@@ -282,6 +289,8 @@ just snowblocks api moveShelf --workspace Tidewell
 just snowblocks block add Notion notion.so -w Tidewell --as adam
 just snowblocks block list --as adam
 just snowblocks api editBlock --label new
+just snowblocks login
+just snowblocks api moveShelf --workspace Tidewell
 ```"#;
         let index = format!(
             "{EXCLUDED}\n\n| Operation | Why |\n| --- | --- |\n| `getHealth` | |\n\

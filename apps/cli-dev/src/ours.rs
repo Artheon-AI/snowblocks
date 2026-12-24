@@ -23,7 +23,8 @@ pub(crate) const WORDS: Words = Words {
                       --url.",
     nobody_acts: "Say who does it with --as, or sign in with just snowblocks login.",
     session_ended: "The session ended or the account is another one. Sign in again with just \
-                    snowblocks api signIn, and check the instance and account IDs.",
+                    snowblocks login, or with just snowblocks api signIn for --as, and check the \
+                    instance and account IDs.",
     someone_else: "Use --as with someone who may.",
 };
 

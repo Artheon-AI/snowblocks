@@ -235,7 +235,7 @@ While the server is running, this prints `{"baseUrl":"http://127.0.0.1:3001","st
 
 `just snowblocks` does in the running instance of this checkout what a person can do there. The commands for people are a noun and a verb, such as `block add`, and take names. They are written by hand in [one table](apps/cli/src/table.rs), and a test in `just verify` fails when an operation of the API has neither a command nor a reason there. Under `api`, every operation is a command with its own name, built from its description.
 
-The same commands are in two programs. `snowblocks` is the one for users. It cannot sign in yet, so it only does what needs no account, at the address in `--url` or `SNOWBLOCKS_API_URL`. `just snowblocks` runs ours, in the file `snowblocks-dev`, which adds `dev`, `--as` and a record of every call. A test in `just verify` looks into the first one and at its dependencies, and fails when it finds anything of ours.
+The same commands are in two programs. `snowblocks` is the one for users. `snowblocks login ADDRESS` signs it in [with a link and a code](docs/accounts.md#sign-in-from-a-terminal), and its commands then act as that person at that address. `just snowblocks` runs ours, in the file `snowblocks-dev`, which adds `dev`, `--as` and a record of every call. A test in `just verify` looks into the first one and at its dependencies, and fails when it finds anything of ours.
 
 ```sh
 just snowblocks --help
@@ -248,7 +248,7 @@ just snowblocks api editBlock --as adam --block "Sales CRM" --set '{"name":"HubS
 just snowblocks api signIn --username alex --password - < password-file
 ```
 
-The people of a [seeded instance](#start-with-example-companies) can be named with `--as` right away. Anyone else signs in once with `signIn`. `--as` works only in the instance that uses the database of this checkout.
+Without `--as` a command acts as whoever signed in with `just snowblocks login`. The people of a [seeded instance](#start-with-example-companies) can be named with `--as` right away. Anyone else signs in once with `signIn`. `--as` works only in the instance that uses the database of this checkout.
 
 Under `api`, simple fields are options, and nested values are given as JSON. A value of `-` is read from standard input, which keeps a password out of the list of processes. The session of each person stays in `.data/snowblocks`, readable only by you. Neither passwords nor sessions are ever printed.
 
@@ -258,7 +258,7 @@ Someone who is not a member cannot look up the IDs of a workspace. They then com
 
 `block watch` prints each change that a person is told about as it happens, until you stop it or `--seconds` or `--changes` ends it. Start it before the change, or give `--after` a position from before it.
 
-In a terminal the commands for people answer with text of at most 80 columns. Anywhere else, or with `--json`, they answer in JSON on standard output, as `api` and `dev` always do when it worked. Help and notes go to standard error, and so does the text of a failure. Colour never says anything alone, and `NO_COLOR` turns it off. The exit code is `0` if the app did it, `1` if it refused, with its reason in `error`, or if `doctor` found something wrong, and `2` if nothing was run or nobody knows what became of it. `next` then says what to do, and `repeat` is the command that sends exactly the same again, without the secrets, which you add. The command uses the same settings as the server, or the address given with `--url`, over HTTP on this machine. `just test-snowblocks` runs both programs against a disposable instance.
+In a terminal the commands for people answer with text of at most 80 columns. Anywhere else, or with `--json`, they answer in JSON on standard output, as `api` and `dev` always do when it worked. Help and notes go to standard error, and so does the text of a failure. Colour never says anything alone, and `NO_COLOR` turns it off. The exit code is `0` if the app did it, `1` if it refused, with its reason in `error`, or if `doctor` found something wrong, and `2` if nothing was run or nobody knows what became of it. `next` then says what to do, and `repeat` is the command that sends exactly the same again, without the secrets, which you add. The command uses the same settings as the server, or the address given with `--url`. `just test-snowblocks` runs both programs against a disposable instance.
 
 Every call is added as one line to `.data/snowblocks/record.jsonl`: the time, the person, the command, what was given, what was filled in, the answer and the exit code. Passwords, sessions, codes and the secrets of links are left out. `just reset-db` keeps the record.
 

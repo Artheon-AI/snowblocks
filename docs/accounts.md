@@ -20,6 +20,16 @@ Everyone has a username and an email address, and signs in with either. Upper an
 
 Nobody confirms an address and nothing is sent to it, so it proves nothing about a person. Do not give someone access because of the address they entered. They change it under **Settings → You** with their password. The new one signs in at once, and the old one no longer does.
 
+## Sign in from a terminal
+
+`snowblocks login ADDRESS` shows a link and a code. Open the link on any device, sign in there, compare the code and select **Allow**. Only do it if you started it yourself, because the terminal can then do everything you can. Its name is what it says about itself. Nobody has checked it.
+
+The link and the code open nothing, so it does no harm if someone sees them. Only the terminal that asked can collect the session, once and within 10 minutes. If it is collected a second time, someone may have copied its secret, so the session ends.
+
+The terminal keeps its session in `~/.config/snowblocks/session.json`, which only you can read. `SNOWBLOCKS_CONFIG_DIR` names another folder. Whoever has this file is signed in as you. The session lasts 30 days and is in the list under **You → Active sessions** as **CLI on** and the name of the machine. End it there.
+
+Another machine is only reached over HTTPS, and its certificate is always checked. If your company makes its own certificates, name the file with them in `SSL_CERT_FILE`.
+
 ## Someone forgot their password
 
 | Who | What to do |
@@ -35,9 +45,11 @@ Send a link only to the person it is for, in a way you already use with them. Ca
 
 | What happened | What ends |
 | --- | --- |
-| Someone changes their password | Every other session of theirs, in browsers and desktop apps, and every link to set a new one. The device they used stays signed in |
+| Someone changes their password | Every other session of theirs, in browsers, desktop apps and terminals, and every link to set a new one. The device they used stays signed in |
 | A new password is set with a link | Every session of theirs |
 | `just recover-admin` | Every session of that administrator |
+| Someone logs out a browser | That session, and a terminal's request that it allowed, if the terminal did not collect its session yet |
+| A terminal's session is collected a second time | That session |
 | Someone changes their email address | Nothing |
 | An administrator makes or cancels a link | Nothing |
 
@@ -84,9 +96,10 @@ These are counted in the database, so a restart forgets none of them.
 | Asking for email addresses that others have, when signed in | 6 in a minute, 20 in a day for that person |
 | Setting a password with one link that works | 6 at the same moment |
 | Signing up with one invitation | 6 failed attempts in a minute, 20 in a day. A new invitation works at once |
-| Links that are not real | 30 in a minute for the whole instance |
+| Links that are not real, and secrets of terminals that never asked | 30 in a minute for the whole instance |
+| Terminals that ask for a sign-in | 30 in a minute for the whole instance |
 
-A stranger can therefore keep someone from signing in for as long as they keep trying the name. Someone who changes to the other name after six failed attempts reads that the entries are wrong, also when they are right. Saying more would tell strangers which names belong together. It is over after a minute. Sessions that are open go on working, and an administrator can still make a link. Put a [limit by network address](#limit-strangers-in-the-proxy) into your HTTPS proxy if that happens.
+A stranger can therefore keep someone from signing in for as long as they keep trying the name. Someone who changes to the other name after six failed attempts reads that the entries are wrong, also when they are right. Saying more would tell strangers which names belong together. It is over after a minute. Sessions that are open go on working, and an administrator can still make a link. Put a [limit by network address](#limit-strangers-in-the-proxy) into your HTTPS proxy if that happens. The same limit helps when a stranger asks for so many links that no terminal can sign in.
 
 Checking a password takes memory and processor time on purpose, so only four are checked at once: two for sign-ins, and two for people who have shown a session, a link, an invitation or a setup code that works. In each group up to 64 wait, for at most four seconds. Whoever does not get their turn reads that the instance is busy, nothing happened, and the attempt does not count. Many sign-ins cannot keep someone from changing a password or using a link.
 
@@ -102,7 +115,7 @@ With nginx, the first line goes beside the `server` block and the rest into it:
 limit_req_zone $binary_remote_addr zone=snowblocks:10m rate=20r/m;
 
 proxy_set_header Host $http_host;
-location ~ ^/api/(claim|sign-in|password/|invitations/) {
+location ~ ^/api/(claim|sign-in|password/|invitations/|terminal-sign-in/start) {
     limit_req zone=snowblocks burst=20 nodelay;
     limit_req_status 429;
     error_page 429 = @limited;
@@ -117,7 +130,7 @@ location @limited {
 Caddy needs a build with the [caddy-ratelimit](https://github.com/mholt/caddy-ratelimit) module. Add this to the block of the site. It allows 20 attempts in any minute:
 
 ```caddyfile
-@strangers path /api/claim /api/sign-in /api/password/* /api/invitations/*
+@strangers path /api/claim /api/sign-in /api/password/* /api/invitations/* /api/terminal-sign-in/start
 rate_limit @strangers {
     zone snowblocks {
         key {remote_host}

@@ -250,3 +250,61 @@ pub(crate) fn once() -> Result<String, Problem> {
         .map_err(|error| Problem::new("no_random_numbers", error.to_string(), "Try again."))?;
     Ok(format!("{:032x}", u128::from_be_bytes(bytes)))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The name of every text in the API, in requests and answers.
+    fn texts(value: &Value, found: &mut Vec<String>) {
+        if let Some(fields) = value["properties"].as_object() {
+            let text = |schema: &Value| {
+                let kind = &schema["type"];
+                kind == "string"
+                    || kind
+                        .as_array()
+                        .is_some_and(|all| all.contains(&"string".into()))
+            };
+            found.extend(
+                fields
+                    .iter()
+                    .filter(|(_, schema)| text(schema))
+                    .map(|(name, _)| name.clone()),
+            );
+        }
+        match value {
+            Value::Object(inner) => inner.values().for_each(|value| texts(value, found)),
+            Value::Array(inner) => inner.iter().for_each(|value| texts(value, found)),
+            _ => {}
+        }
+    }
+
+    #[test]
+    fn a_field_that_sounds_secret_is_never_written_down() {
+        let mut found = Vec::new();
+        let document = serde_json::to_value(snowblocks_server::openapi_document()).unwrap();
+        texts(&document, &mut found);
+        assert!(found.iter().any(|name| name == "password"), "{found:?}");
+        for name in found {
+            let sounds = name.split('_').any(|word| {
+                [
+                    "password",
+                    "passphrase",
+                    "secret",
+                    "token",
+                    "code",
+                    "key",
+                    "pin",
+                    "cookie",
+                    "credential",
+                    "credentials",
+                ]
+                .contains(&word)
+            });
+            assert!(
+                !sounds || is_secret(&name),
+                "{name} sounds like a secret. Add it to SECRETS, or allow it here if it is none."
+            );
+        }
+    }
+}

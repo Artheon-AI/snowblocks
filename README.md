@@ -235,7 +235,7 @@ While the server is running, this prints `{"baseUrl":"http://127.0.0.1:3001","st
 
 `just snowblocks` does in the running instance of this checkout what a person can do there. The commands for people are a noun and a verb, such as `block add`, and take names. They are written by hand in [one table](apps/cli/src/table.rs), and a test in `just verify` fails when an operation of the API has neither a command nor a reason there. Under `api`, every operation is a command with its own name, built from its description.
 
-The same commands are in two programs. `snowblocks` is the one for users. `snowblocks login ADDRESS` signs it in [with a link and a code](docs/accounts.md#sign-in-from-a-terminal), and its commands then act as that person at that address. `just snowblocks` runs ours, in the file `snowblocks-dev`, which adds `dev`, `--as` and a record of every call. A test in `just verify` looks into the first one and at its dependencies, and fails when it finds anything of ours.
+The same commands are in two programs. `snowblocks` is the one for users. `snowblocks login ADDRESS` signs it in [with a link and a code](docs/accounts.md#sign-in-from-a-terminal), and its commands then act as that person at that address. `status` shows who that is, and `logout` ends it. `just snowblocks` runs ours, in the file `snowblocks-dev`, which adds `dev`, `--as` and a record of every call. A test in `just verify` looks into the first one and at its dependencies, and fails when it finds anything of ours.
 
 ```sh
 just snowblocks --help

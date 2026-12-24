@@ -5,7 +5,7 @@ A person signs in with a username or email address, or signs a terminal in throu
 ## Sub-features
 
 - **Sign in and out**, with either name in any letter case.
-- **Sign in a terminal** with a link and a code that someone allows in a browser.
+- **Sign in a terminal** with a link and a code that someone allows in a browser, see where it is signed in, and sign it out.
 - **Active sessions**, listed by device, each can be ended.
 - **Email address and password**, both changed with the current password.
 - **Recent changes**, what happened to the ways to sign in, for 30 days.
@@ -55,32 +55,32 @@ In the browser, sign in as `oscar`. The fields are **Username or email** and **P
 ### A terminal
 
 ```sh
-just snowblocks login > .data/login.json 2> .data/login.txt &
-echo "Login: $!"
-sleep 5; cat .data/login.txt
+just snowblocks login
 ```
 
-Open the link in a browser and sign in as `felix`. You come back to **Sign in to the command line?**, which names this machine, the instance and Felix, and shows the code from the terminal. So far nothing happened. Select **Allow**. The page says **You’re signed in there**, and within a few seconds `.data/login.json` names Felix. Without `--as`, commands now act as him:
+It prints a link and a code and ends. Open the link in a browser and sign in as `felix`. You come back to **Sign in to the command line?**, which names this machine, the instance and Felix, and shows the code from the terminal. So far nothing happened. Select **Allow**. The page says **You’re signed in there**. Without `--as`, commands now act as him:
 
 ```sh
-just snowblocks api listWorkspaces
-just snowblocks api listSessions
-SESSION=$(just snowblocks api listSessions | jq -r '.[] | select(.current).id')
-just snowblocks api revokeSession --as felix --session-id $SESSION
-just snowblocks api listWorkspaces
+just snowblocks login --wait
+just snowblocks status
+just snowblocks workspace list
+just snowblocks logout
+just snowblocks workspace list
 ```
 
-One session is called **CLI on** and the name of the machine. After it ended, the last command answers `unauthorized`.
+`status` calls the session **CLI on** and the name of the machine. After `logout` the last command answers `not_signed_in`. Sign in once more and end that session in the browser, under **You → Active sessions**. `status` then answers `unauthorized`.
 
-Start another login and select **Don’t allow**. It ends with `sign_in_refused` and exit code 1. In a terminal the same command speaks to a person instead of printing JSON, and Enter opens the link.
+Start another login, select **Don’t allow** and run `just snowblocks login --wait`. It ends with `sign_in_refused` and exit code 1. Allow another one, change Felix's password in that browser before you run `--wait`, and it ends without a session. Then open the link of a login that ended. The page says why it asks for nothing any more.
 
-Take the link of a login that ended, and open it again. The page says why it asks for nothing any more. Delete `.data/login.json` and `.data/login.txt`.
+In a terminal `login` speaks to a person, opens the link on Enter and waits by itself.
 
 ## Gotchas
 
 - `signIn` keeps the session under the name you typed. Signing in with an email address adds a second person for `--as`, not a new session for the first.
 - Sessions from `signIn` are called Browser. Those of a real browser have its name, such as Chrome on Mac.
 - A wrong password and an unknown name get the same answer, on purpose.
-- `login` keeps one sign-in, in `.data/snowblocks/session.json`. The next one replaces it, and the session before it stays open until someone ends it.
+- `just snowblocks login` keeps its session in `.data/snowblocks/sign-ins.json`, so a new build never makes macOS ask. Only the program for users takes the keychain. To try that one, set `SNOWBLOCKS_CONFIG_DIR` to a folder of your own and `SNOWBLOCKS_KEYCHAIN` to a name of your own, or to `off`. Otherwise it changes the real sign-in of whoever runs it. End with `logout`, which removes the entry.
+- There is one sign-in for each address. The next one ends the session before it.
+- A login that waits asks every few seconds, and every 10 seconds if it asked too often.
 - A link works for 10 minutes. Logging out in the browser that allowed it, before the terminal has its answer, ends the request too.
 - The seed signs everyone in once, so there is a session before you start.

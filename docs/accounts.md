@@ -26,9 +26,26 @@ Nobody confirms an address and nothing is sent to it, so it proves nothing about
 
 The link and the code open nothing, so it does no harm if someone sees them. Only the terminal that asked can collect the session, once and within 10 minutes. If it is collected a second time, someone may have copied its secret, so the session ends.
 
-The terminal keeps its session in `~/.config/snowblocks/session.json`, which only you can read. `SNOWBLOCKS_CONFIG_DIR` names another folder. Whoever has this file is signed in as you. The session lasts 30 days and is in the list under **You → Active sessions** as **CLI on** and the name of the machine. End it there.
+`snowblocks status` says where you are signed in, as whom, and where the session is kept. It lasts 30 days. `snowblocks logout` ends it at the instance and removes it from the machine. If the instance cannot be reached, it is removed all the same, and the command says that the session may still be open. End it then in the app, where **You → Active sessions** lists it as **CLI on** and the name of the machine. Signing in again to the same address ends the session before it.
 
 Another machine is only reached over HTTPS, and its certificate is always checked. If your company makes its own certificates, name the file with them in `SSL_CERT_FILE`.
+
+### Without a terminal
+
+For a program, such as an agent, `login` prints the link, the code and the next command as JSON and ends at once. It does the same in a terminal with `--json`. `snowblocks login --wait` then waits for the answer. It can be stopped and run again while the link works.
+
+| What happened | Exit code | `error` |
+| --- | --- | --- |
+| Signed in | 0 | |
+| Someone chose **Don’t allow** | 1 | `sign_in_refused` |
+| Nobody answered in time | 1 | `sign_in_expired` |
+| The browser that allowed it was logged out, or its password changed, before the terminal collected the session | 1 | `sign_in_unknown` |
+
+### Where the session is kept
+
+The session is in the keychain of a Mac, or in the keyring of a Linux desktop. Without one, such as on a server, it is in `~/.config/snowblocks/sign-ins.json`, which only you can read. Whoever has this file is then signed in as you. `SNOWBLOCKS_CONFIG_DIR` names another folder, and `SNOWBLOCKS_KEYCHAIN=off` always uses the file.
+
+macOS gives an entry without a question only to the program that made it. A program without a signature counts as another one after every build, so macOS asks once you replace it. Sign in again if you do not want to allow it. Over SSH, where nobody sees the question, use the file.
 
 ## Someone forgot their password
 
@@ -45,7 +62,7 @@ Send a link only to the person it is for, in a way you already use with them. Ca
 
 | What happened | What ends |
 | --- | --- |
-| Someone changes their password | Every other session of theirs, in browsers, desktop apps and terminals, and every link to set a new one. The device they used stays signed in |
+| Someone changes their password | Every other session of theirs, in browsers, desktop apps and terminals, and every link to set a new one. A terminal that was allowed and did not collect its session yet gets none. The device they used stays signed in |
 | A new password is set with a link | Every session of theirs |
 | `just recover-admin` | Every session of that administrator |
 | Someone logs out a browser | That session, and a terminal's request that it allowed, if the terminal did not collect its session yet |
@@ -97,9 +114,11 @@ These are counted in the database, so a restart forgets none of them.
 | Setting a password with one link that works | 6 at the same moment |
 | Signing up with one invitation | 6 failed attempts in a minute, 20 in a day. A new invitation works at once |
 | Links that are not real, and secrets of terminals that never asked | 30 in a minute for the whole instance |
-| Terminals that ask for a sign-in | 30 in a minute for the whole instance |
+| Terminals that ask for a sign-in | 300 in a minute for the whole instance |
 
-A stranger can therefore keep someone from signing in for as long as they keep trying the name. Someone who changes to the other name after six failed attempts reads that the entries are wrong, also when they are right. Saying more would tell strangers which names belong together. It is over after a minute. Sessions that are open go on working, and an administrator can still make a link. Put a [limit by network address](#limit-strangers-in-the-proxy) into your HTTPS proxy if that happens. The same limit helps when a stranger asks for so many links that no terminal can sign in.
+A stranger can therefore keep someone from signing in for as long as they keep trying the name. Someone who changes to the other name after six failed attempts reads that the entries are wrong, also when they are right. Saying more would tell strangers which names belong together. It is over after a minute. Sessions that are open go on working, and an administrator can still make a link. Put a [limit by network address](#limit-strangers-in-the-proxy) into your HTTPS proxy if that happens.
+
+A stranger who asks for 300 links in a minute keeps other terminals from starting a sign-in for as long as they go on. Nobody else notices: these requests wait in a line of their own, open sessions go on working, people sign in with their password, and a terminal that already has its link still gets its answer. The same limit in the proxy stops a single stranger long before that. Requests are deleted within two hours after they expire.
 
 Checking a password takes memory and processor time on purpose, so only four are checked at once: two for sign-ins, and two for people who have shown a session, a link, an invitation or a setup code that works. In each group up to 64 wait, for at most four seconds. Whoever does not get their turn reads that the instance is busy, nothing happened, and the attempt does not count. Many sign-ins cannot keep someone from changing a password or using a link.
 

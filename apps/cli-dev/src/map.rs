@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use snowblocks_cli::{Field, Operation, chosen, operations, values};
+use snowblocks_cli::{Field, Operation, chosen, command_for, covers, operations, values};
 
 use crate::command;
 
@@ -26,9 +26,7 @@ fn problems(operations: &[Operation], pages: &[Page]) -> Vec<String> {
         let feature = page.file.contains("/features/") && page.file != INDEX;
         for (line, words) in commands(&page.text) {
             match used(operations, &words) {
-                Ok(Some(id)) if feature => {
-                    shown.insert(id);
-                }
+                Ok(ids) if feature => shown.extend(ids),
                 Ok(_) => {}
                 Err(problem) => problems.push(format!(
                     "{}:{line}: `snowblocks {}` does not work: {}. Correct the page.",
@@ -55,21 +53,23 @@ fn problems(operations: &[Operation], pages: &[Page]) -> Vec<String> {
     }
     for Operation { id, summary, .. } in operations {
         if !shown.contains(id) && !excluded.contains(id) {
+            let command = command_for(id).unwrap_or_else(|| format!("api {id}"));
             problems.push(format!(
-                "{SKILL}/features: No page uses {id} ({summary}). Show `just snowblocks api {id}` on the \
-                 page of its feature, or add it with a reason under \"{EXCLUDED}\" in {INDEX}."
+                "{SKILL}/features: No page uses {id} ({summary}). Show `just snowblocks {command}` on \
+                 the page of its feature, or add {id} with a reason under \"{EXCLUDED}\" in {INDEX}."
             ));
         }
     }
     problems
 }
 
-/// The operation that these words run, or none for help and commands written by hand.
-fn used(operations: &[Operation], words: &[String]) -> Result<Option<String>, String> {
+/// The operations that these words show, or none for help and for what only development has. A
+/// page may run an operation by its name, but it shows the command for people if there is one.
+fn used(operations: &[Operation], words: &[String]) -> Result<Vec<String>, String> {
     let line = std::iter::once("snowblocks").chain(words.iter().map(String::as_str));
     let typed = match command(operations).try_get_matches_from(line) {
         Ok(typed) => typed,
-        Err(help) if help.exit_code() == 0 => return Ok(None),
+        Err(help) if help.exit_code() == 0 => return Ok(Vec::new()),
         Err(error) => {
             let message = error.to_string();
             let message = message.split("\n\nUsage:").next().unwrap_or_default();
@@ -78,9 +78,19 @@ fn used(operations: &[Operation], words: &[String]) -> Result<Option<String>, St
         }
     };
     let (name, typed) = chosen(&typed);
+    let for_people = covers(&name);
+    if !for_people.is_empty() {
+        return if !typed.contains_id("workspace") {
+            Err("--workspace is missing".to_owned())
+        } else if !typed.contains_id("as") {
+            Err("--as is missing".to_owned())
+        } else {
+            Ok(for_people.iter().map(ToString::to_string).collect())
+        };
+    }
     let id = name.strip_prefix("api ").unwrap_or_default();
     let Some(operation) = operations.iter().find(|operation| operation.id == id) else {
-        return Ok(None);
+        return Ok(Vec::new());
     };
     let given = values("snowblocks", operation, typed).map_err(|problem| problem.message)?;
     // The command itself looks these up, and clap does not know that it cannot without a name.
@@ -93,7 +103,10 @@ fn used(operations: &[Operation], words: &[String]) -> Result<Option<String>, St
     if by_someone(operation) && !typed.contains_id("as") {
         return Err("--as is missing".to_owned());
     }
-    Ok(Some(id.to_owned()))
+    Ok(match command_for(id) {
+        Some(_) => Vec::new(),
+        None => vec![id.to_owned()],
+    })
 }
 
 fn in_workspace(operation: &Operation) -> bool {
@@ -245,6 +258,7 @@ mod tests {
         let document = json!({ "paths": {
             "/a": operation("labelShelf"), "/b": operation("clearShelf"),
             "/c": operation("sellShelf"), "/d": operation("getHealth"),
+            "/e": operation("addBlock"), "/f": operation("editBlock"),
             "/workspaces/{workspace_id}/shelves": { "post": {
                 "operationId": "moveShelf",
                 "parameters": [{ "name": "workspace_id", "in": "path", "required": true }],
@@ -265,6 +279,9 @@ echo "$(just snowblocks api labelShelf --label a --size wide)"
 just snowblocks api moveShelf --as nora --workspace Tidewell
 just snowblocks api moveShelf --as nora
 just snowblocks api moveShelf --workspace Tidewell
+just snowblocks block add Notion notion.so -w Tidewell --as adam
+just snowblocks block list --as adam
+just snowblocks api editBlock --label new
 ```"#;
         let index = format!(
             "{EXCLUDED}\n\n| Operation | Why |\n| --- | --- |\n| `getHealth` | |\n\
@@ -282,9 +299,12 @@ just snowblocks api moveShelf --workspace Tidewell
             "features/shelves.md:8: `snowblocks api labelShelf --label a --size wide` does not work: --size has to be JSON. Correct",
             "features/shelves.md:10: `snowblocks api moveShelf --as nora` does not work: --workspace is missing. Correct",
             "features/shelves.md:11: `snowblocks api moveShelf --workspace Tidewell` does not work: --as is missing. Correct",
+            "features/shelves.md:13: `snowblocks block list --as adam` does not work: --workspace is missing",
             "features/README.md: Say why getHealth needs no page.",
             "features/README.md: oldShelf is no operation any more",
             "features: No page uses sellShelf",
+            // It has a command for people, which no page shows.
+            "features: No page uses editBlock (). Show `just snowblocks block edit`",
         ];
         assert_eq!(found.len(), expected.len(), "{found:#?}");
         for (found, expected) in found.iter().zip(expected) {

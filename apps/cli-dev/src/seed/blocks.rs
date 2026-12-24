@@ -1,7 +1,7 @@
 //! The apps each company uses, and how some of its people arranged them.
 use std::collections::BTreeMap;
 
-use snowblocks_cli::{Outcome, Problem, once};
+use snowblocks_cli::{Outcome, Problem, new_id, once};
 use snowblocks_server::api::{
     AddBlock, ArrangeBlocks, Arrangement, BlockChange, Effect, Folder, Glyph, LayoutEntry, Paint,
     Point,
@@ -140,7 +140,7 @@ pub(super) async fn fill(seed: &mut Seed<'_>) -> Result<(), Outcome> {
                 Block(name) => LayoutEntry::Block(id(name)?),
                 Group(name, paint, blocks) => {
                     let folder = Folder {
-                        id: folder_id()?,
+                        id: new_id().map_err(Outcome::NotRun)?,
                         name: (*name).to_owned(),
                         paint: Some(*paint),
                         blocks: blocks.iter().map(id).collect::<Result<_, _>>()?,
@@ -171,17 +171,4 @@ pub(super) async fn fill(seed: &mut Seed<'_>) -> Result<(), Outcome> {
         let _: BlockChange = seed.call("arrangeBlocks", Some(person), &arrange).await?;
     }
     Ok(())
-}
-
-/// As a browser draws it for a new folder.
-fn folder_id() -> Result<String, Outcome> {
-    let hex = once().map_err(Outcome::NotRun)?;
-    Ok(format!(
-        "{}-{}-4{}-a{}-{}",
-        &hex[..8],
-        &hex[8..12],
-        &hex[13..16],
-        &hex[17..20],
-        &hex[20..]
-    ))
 }

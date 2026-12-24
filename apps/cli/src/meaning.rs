@@ -4,7 +4,7 @@ use serde_json::{Map, Value, json};
 
 use crate::app::App;
 use crate::lookup::{Lookup, is_id};
-use crate::operations::{Field, Operation, Values};
+use crate::operations::{Field, Operation, Values, plain};
 use crate::outcome::Problem;
 use crate::program::Caller;
 
@@ -106,7 +106,7 @@ pub(crate) async fn fill(
     Ok(())
 }
 
-/// Say who acts in which workspace. Answers with the name or ID to look it up again.
+/// Say who acts in which workspace. Answers with its ID.
 async fn context(
     operation: &Operation,
     lookup: &mut Lookup<'_>,
@@ -130,15 +130,9 @@ async fn context(
     let actor = lookup.actor(context.remove("actor")).await?;
     context.insert("actor".to_owned(), actor);
     let id = context.get("workspace_id").and_then(Value::as_str);
-    let wanted = name.or(id.map(str::to_owned)).ok_or_else(|| {
-        Problem::new(
-            "usage",
-            "It is not clear in which workspace.",
-            "Add --workspace NAME. The operation listWorkspaces lists those of a person.",
-        )
-    })?;
+    let wanted = name.or(id.map(str::to_owned));
     if !(context.contains_key("workspace_id") && context.contains_key("membership_id")) {
-        let found = lookup.workspace(&wanted).await?;
+        let found = lookup.workspace(wanted.as_deref()).await?;
         for part in ["workspace_id", "membership_id"] {
             context.entry(part).or_insert(found[part].clone());
         }
@@ -149,8 +143,9 @@ async fn context(
     } else {
         values.extend(context);
     }
+    let found = plain(&id);
     values.entry("workspace_id").or_insert(id);
-    Ok(wanted)
+    Ok(found)
 }
 
 /// What is known about the people and the blocks in a workspace.
@@ -242,6 +237,23 @@ fn names_of_blocks(layout: &mut Value) -> Vec<&mut Value> {
 fn name_in(values: &Values, field: &str) -> Option<String> {
     let value = values.get(field)?.as_str()?;
     (!is_id(value)).then(|| value.to_owned())
+}
+
+/// The ID of something that a client makes, such as a folder.
+///
+/// # Errors
+/// Fails if the system gives no random numbers.
+pub fn new_id() -> Result<String, Problem> {
+    let hex = once()?;
+    let (low, rest) = hex.split_at(12);
+    Ok(format!(
+        "{}-{}-4{}-a{}-{}",
+        &low[..8],
+        &low[8..],
+        &rest[1..4],
+        &rest[5..8],
+        &rest[8..]
+    ))
 }
 
 /// As a client draws it for one change or one form.

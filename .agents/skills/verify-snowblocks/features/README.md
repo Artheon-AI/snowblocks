@@ -18,11 +18,10 @@ Start with one sentence on what a person can do. Then use these four sections:
 3. **Driving it**, commands and browser steps with the result that proves each one. Put back what you change, or say what stays changed.
 4. **Gotchas**, only what misled someone.
 
-Write commands in full, with `just snowblocks` in front. A test in `just verify` parses each one and looks for operations without a page. Run it alone with `cargo nextest run -p snowblocks-cli-dev map`.
+Write commands in full, with `just snowblocks` in front. Use the commands for people, such as `block add`, and `api` only where there is none or a check needs a value that they do not take. A test in `just verify` parses each one and looks for operations without a page. Run it alone with `cargo nextest run -p snowblocks-cli-dev map`.
 
 ## Operations without a page
 
 | Operation | Why |
 | --- | --- |
 | `getHealth` | `doctor` calls it, and people never see it. |
-| `followBlocks` | `follow` calls it for as long as you say and collects the answers. |

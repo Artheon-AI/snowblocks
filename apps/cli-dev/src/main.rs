@@ -12,7 +12,9 @@ mod sessions;
 use std::process::ExitCode;
 
 use clap::{Arg, ArgMatches, Command};
-use snowblocks_cli::{App, Call, Operation, Outcome, Problem, chosen, note, operations, read, run};
+use snowblocks_cli::{
+    App, Call, EVERYWHERE, Operation, Outcome, Problem, chosen, note, operations, read, run,
+};
 
 use crate::checkout::Checkout;
 use crate::ours::{Ours, WORDS};
@@ -41,11 +43,13 @@ async fn start(call: &mut Call, person: &mut Option<String>) -> Result<Option<Ou
             Problem::new("no_description", error.to_string(), "Run just check-api.")
         })?;
     let operations = operations(&document);
-    let Some(typed) = read(&WORDS, command(&operations), &operations, call)? else {
+    let Some(typed) = read(WORDS.name, command(&operations), &operations, call)? else {
         return Ok(None);
     };
     *person = chosen(&typed).1.get_one::<String>("as").cloned();
     if typed.subcommand_name() == Some(DEV) {
+        // Only for ourselves, so there is no text for them.
+        call.json = true;
         return develop(operations, &typed, call, person.clone())
             .await
             .map(Some);
@@ -75,6 +79,7 @@ fn command(operations: &[Operation]) -> Command {
                 .long("as")
                 .value_name("NAME")
                 .global(true)
+                .help_heading(EVERYWHERE)
                 .help("Run it as this person, only in the instance of this checkout"),
         )
         .subcommand(
@@ -124,7 +129,7 @@ fn finish(outcome: Outcome, call: &Call, person: Option<&str>) -> ExitCode {
     {
         note(&format!("This call is missing in the record: {error}.\n"));
     }
-    snowblocks_cli::print(&output, code)
+    snowblocks_cli::print(&output, code, call)
 }
 
 #[cfg(test)]

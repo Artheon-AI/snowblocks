@@ -12,6 +12,10 @@ use crate::program::Caller;
 
 /// The instance did not want to say it. Only then does someone else get asked.
 const REFUSED: &str = "lookup_refused";
+/// What stands for the account of a session that ended.
+const ENDED: &str = "session-ended";
+/// So many are listed when a name fits none of them.
+const FEW: usize = 30;
 
 /// Someone with a session here, and who they are to the instance.
 #[derive(Clone)]
@@ -66,16 +70,32 @@ impl<'a> Lookup<'a> {
     }
 
     /// The workspace and the membership that the person has there. If they have none, someone
-    /// else's, which the instance has to refuse.
-    pub(crate) async fn workspace(&mut self, wanted: &str) -> Result<Value, Problem> {
+    /// else's, which the instance has to refuse. Without a name, the only one they have.
+    pub(crate) async fn workspace(&mut self, wanted: Option<&str>) -> Result<Value, Problem> {
         Ok(self.place(wanted).await?.workspace)
+    }
+
+    /// The workspace of this command, once it was looked up.
+    pub(crate) fn known(&self) -> Option<&Value> {
+        self.place.as_ref().map(|place| &place.workspace)
+    }
+
+    /// Whether the person belongs to the workspace of this command.
+    pub(crate) fn is_theirs(&self) -> bool {
+        let name = |caller: &Caller| caller.name.clone();
+        let place = self.place.as_ref().map(|place| name(&place.seat.caller));
+        place.is_some() && place == self.caller.map(name)
+    }
+
+    pub(crate) async fn session_ended(&mut self) -> Result<bool, Problem> {
+        Ok(self.me().await?.actor["account_id"] == ENDED)
     }
 
     pub(crate) async fn blocks(&mut self, workspace: &str) -> Result<Value, Problem> {
         if let Some(blocks) = &self.blocks {
             return Ok(blocks.clone());
         }
-        let Place { seat, workspace } = self.place(workspace).await?;
+        let Place { seat, workspace } = self.place(Some(workspace)).await?;
         let input = json!({
             "workspace_id": workspace["workspace_id"],
             "workspace": context(&seat, &workspace),
@@ -89,18 +109,19 @@ impl<'a> Lookup<'a> {
     pub(crate) async fn block(&mut self, workspace: &str, wanted: &str) -> Result<Value, Problem> {
         let mut blocks = self.blocks(workspace).await?;
         let known = list(blocks["blocks"].take());
-        one("block", wanted, known, "block_id", "name")
+        one("block", wanted, &known, "block_id", "name")
     }
 
     pub(crate) async fn member(&mut self, workspace: &str, wanted: &str) -> Result<Value, Problem> {
-        let place = self.place(workspace).await?;
+        let place = self.place(Some(workspace)).await?;
         let id = place.workspace["workspace_id"].clone();
         let mut answer = self.members(&place).await;
         // Editors and Viewers are not told who else is in the team.
         if refused(&answer) {
             for seat in self.others().await {
-                let theirs = self.visible(&seat, id.as_str().unwrap_or_default()).await;
-                let Some(place) = theirs.unwrap_or_default().pop() else {
+                let theirs = self.visible(&seat).await.unwrap_or_default();
+                let mut theirs = theirs.into_iter();
+                let Some(place) = theirs.find(|place| place.workspace["workspace_id"] == id) else {
                     continue;
                 };
                 if let Ok(members) = self.members(&place).await {
@@ -109,7 +130,13 @@ impl<'a> Lookup<'a> {
                 }
             }
         }
-        one("member", wanted, list(answer?), "membership_id", "username")
+        one(
+            "member",
+            wanted,
+            &list(answer?),
+            "membership_id",
+            "username",
+        )
     }
 
     pub(crate) async fn account(&mut self, wanted: &str) -> Result<Value, Problem> {
@@ -125,7 +152,7 @@ impl<'a> Lookup<'a> {
             }
         }
         let known = list(answer?["accounts"].take());
-        one("person", wanted, known, "account_id", "username")
+        one("person", wanted, &known, "account_id", "username")
     }
 
     pub(crate) async fn own_account(&mut self) -> Result<Value, Problem> {
@@ -154,7 +181,7 @@ impl<'a> Lookup<'a> {
         let readiness = self.ask("getReadiness", Some(&seat), json!({})).await?;
         // Once a session ended the instance does not say whose it was. The command is sent all
         // the same, because its refusal can be what someone wants to see.
-        let account = readiness["account_id"].as_str().unwrap_or("session-ended");
+        let account = readiness["account_id"].as_str().unwrap_or(ENDED);
         seat.actor = json!({ "instance_id": readiness["instance_id"], "account_id": account });
         Ok(seat)
     }
@@ -170,23 +197,38 @@ impl<'a> Lookup<'a> {
         seats
     }
 
-    async fn place(&mut self, wanted: &str) -> Result<Place, Problem> {
+    async fn place(&mut self, wanted: Option<&str>) -> Result<Place, Problem> {
         if let Some(place) = &self.place {
             return Ok(place.clone());
         }
-        let mut found = Vec::new();
+        let mut mine = Vec::new();
         if self.caller.is_some() {
             let me = self.me().await?;
-            found = match self.visible(&me, wanted).await {
+            mine = match self.visible(&me).await {
                 // A session that ended is refused here and again by the command.
                 ended if refused(&ended) => Vec::new(),
                 // Anything else says nothing about what this person may see.
                 seen => seen?,
             };
         }
+        let place = match wanted {
+            Some(wanted) => self.called(wanted, mine).await?,
+            None => only(mine)?,
+        };
+        self.place = Some(place.clone());
+        Ok(place)
+    }
+
+    /// The one workspace with this name or ID, of the person or else of someone who can be asked.
+    async fn called(&self, wanted: &str, mine: Vec<Place>) -> Result<Place, Problem> {
+        let fits = |place: &Place| {
+            place.workspace["name"] == wanted || place.workspace["workspace_id"] == wanted
+        };
+        let mut found: Vec<_> = mine.iter().filter(|place| fits(place)).cloned().collect();
         if found.is_empty() {
             for seat in self.others().await {
-                for place in self.visible(&seat, wanted).await.unwrap_or_default() {
+                let theirs = self.visible(&seat).await.unwrap_or_default();
+                for place in theirs.into_iter().filter(fits) {
                     let id = &place.workspace["workspace_id"];
                     if !found
                         .iter()
@@ -204,29 +246,21 @@ impl<'a> Lookup<'a> {
                 ));
             }
         }
-        if found.is_empty() {
-            return Err(Problem::new(
-                "unknown_name",
-                format!("Nobody who signed in here has a workspace {wanted}."),
-                "Check the name with the operation listWorkspaces, or first sign in as a member of it.",
-            ));
-        }
-        let known = found.iter().map(|place| place.workspace.clone()).collect();
-        let only = one("workspace", wanted, known, "workspace_id", "name")?;
-        found.retain(|place| place.workspace == only);
-        let place = found.pop().ok_or_else(nothing)?;
-        self.place = Some(place.clone());
-        Ok(place)
+        // To choose from if nothing fits.
+        let known = if found.is_empty() { &mine } else { &found };
+        let known: Vec<_> = known.iter().map(|place| place.workspace.clone()).collect();
+        let one = one("workspace", wanted, &known, "workspace_id", "name")?;
+        found.retain(|place| place.workspace == one);
+        found.pop().ok_or_else(nothing)
     }
 
-    /// The workspaces with this name or ID that someone is a member of.
-    async fn visible(&self, seat: &Seat, wanted: &str) -> Result<Vec<Place>, Problem> {
+    /// The workspaces that someone is a member of.
+    async fn visible(&self, seat: &Seat) -> Result<Vec<Place>, Problem> {
         let mut answer = self
             .ask("listWorkspaces", Some(seat), seat.actor.clone())
             .await?;
-        Ok(list(answer["workspaces"].take())
-            .into_iter()
-            .filter(|workspace| workspace["name"] == wanted || workspace["workspace_id"] == wanted)
+        let all = list(answer["workspaces"].take()).into_iter();
+        Ok(all
             .map(|workspace| Place {
                 seat: seat.clone(),
                 workspace,
@@ -287,58 +321,92 @@ fn nothing() -> Problem {
     Problem::new("unknown_name", "Nothing has this name.", "Check the name.")
 }
 
+/// The only workspace someone has. Nobody takes the first of several.
+fn only(mut mine: Vec<Place>) -> Result<Place, Problem> {
+    if mine.len() > 1 {
+        let known: Vec<_> = mine.iter().map(|place| &place.workspace).collect();
+        let choices = choices(&known, "workspace_id", "name");
+        return Err(Problem::new(
+            "unclear_workspace",
+            "It is not clear which workspace you mean, because you have several.",
+            "Name one of them with -w.",
+        )
+        .with("choices", choices));
+    }
+    mine.pop().ok_or_else(|| {
+        Problem::new(
+            "no_workspace",
+            "You belong to no workspace yet.",
+            "Create one in the app, or ask someone to invite you.",
+        )
+    })
+}
+
 /// The one thing with this ID or name. Nobody guesses between several.
-fn one(
+pub(crate) fn one(
     what: &str,
     wanted: &str,
-    known: Vec<Value>,
+    known: &[Value],
     id: &str,
     name: &str,
 ) -> Result<Value, Problem> {
     let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
     // The instance ignores the letter case of usernames, and only of those.
-    let same = |entry: &Value| match name {
+    let same = |entry: &&Value| match name {
+        _ if entry[id] == wanted => true,
         "username" => text(&entry[name]).eq_ignore_ascii_case(wanted),
         _ => entry[name] == wanted,
     };
-    let names: Vec<_> = known.iter().map(|entry| text(&entry[name])).collect();
-    let mut found: Vec<_> = known
-        .into_iter()
-        .filter(|entry| entry[id] == wanted || same(entry))
-        .collect();
-    if found.len() > 1 {
-        let fits: Vec<_> = found
-            .iter()
-            .map(|entry| {
-                // Whatever else is known tells them apart.
-                let more = ["destination", "role"].map(|field| text(&entry[field]));
-                let more = more.join(" ");
-                format!("{} ({})", text(&entry[id]), more.trim())
-            })
-            .collect();
+    let found: Vec<_> = known.iter().filter(same).collect();
+    if let [one] = found[..] {
+        return Ok(one.clone());
+    }
+    if !found.is_empty() {
         return Err(Problem::new(
             "ambiguous_name",
-            format!(
-                "More than one {what} is called {wanted}: {}.",
-                fits.join(", ")
-            ),
+            format!("More than one {what} is called {wanted}."),
             "Give the ID of the right one instead of the name.",
-        ));
-    }
-    found.pop().ok_or_else(|| {
-        Problem::new(
-            "unknown_name",
-            format!(
-                "There is no {what} {wanted}. There is: {}.",
-                if names.is_empty() {
-                    "none".to_owned()
-                } else {
-                    names.join(", ")
-                }
-            ),
-            "Check the name. An ID is sent as it is, if everything else is given by hand too.",
         )
+        .with("choices", choices(&found, id, name)));
+    }
+    let mut close: Vec<_> = known
+        .iter()
+        .map(|entry| {
+            let name = text(&entry[name]).to_lowercase();
+            (strsim::jaro_winkler(&name, &wanted.to_lowercase()), entry)
+        })
+        .filter(|(score, _)| *score > 0.8)
+        .collect();
+    close.sort_by(|(a, _), (b, _)| b.total_cmp(a));
+    let close: Vec<_> = close.into_iter().take(3).map(|(_, entry)| entry).collect();
+    let (next, choices) = if !close.is_empty() {
+        ("Did you mean this?", choices(&close, id, name))
+    } else if known.is_empty() || known.len() > FEW {
+        ("Check the name.", Value::Null)
+    } else {
+        let all: Vec<_> = known.iter().collect();
+        ("Check the name. These exist.", choices(&all, id, name))
+    };
+    let problem = Problem::new(
+        "unknown_name",
+        format!("There is no {what} {wanted}."),
+        next,
+    );
+    Err(if choices.is_null() {
+        problem
+    } else {
+        problem.with("choices", choices)
     })
+}
+
+/// What someone can choose from. Whatever else is known tells those with the same name apart.
+fn choices(known: &[&Value], id: &str, name: &str) -> Value {
+    let one = |entry: &&Value| {
+        let about = ["destination", "role", "about"].map(|field| &entry[field]);
+        let about = about.into_iter().find(|about| about.is_string());
+        json!({ "id": entry[id], "name": entry[name], "about": about })
+    };
+    known.iter().map(one).collect()
 }
 
 /// As the instance writes the IDs of workspaces, blocks, people and memberships.
@@ -363,16 +431,27 @@ mod tests {
                 json!({ "block_id": "c3", "name": "Wiki", "destination": "https://wiki.example/" }),
             ]
         };
-        let find = |wanted| one("block", wanted, known(), "block_id", "name");
+        let find = |wanted| one("block", wanted, &known(), "block_id", "name");
         assert_eq!(find("Wiki").unwrap()["block_id"], "c3");
         assert_eq!(find("b2").unwrap()["block_id"], "b2");
-        let both = find("CRM").unwrap_err();
-        assert_eq!(both.error, "ambiguous_name");
-        for part in ["a1", "https://one.example/", "b2", "https://two.example/"] {
-            assert!(both.message.contains(part), "{}", both.message);
-        }
-        let none = find("crm").unwrap_err();
-        assert_eq!(none.error, "unknown_name");
-        assert!(none.message.contains("Wiki"), "{}", none.message);
+        let failure = |wanted| {
+            let problem = Outcome::from(find(wanted).unwrap_err());
+            problem.output(None)
+        };
+        let both = failure("CRM");
+        assert_eq!(both["error"], "ambiguous_name");
+        assert_eq!(
+            both["choices"],
+            json!([
+                { "id": "a1", "name": "CRM", "about": "https://one.example/" },
+                { "id": "b2", "name": "CRM", "about": "https://two.example/" },
+            ])
+        );
+        let mistyped = failure("Wkii");
+        assert_eq!(mistyped["error"], "unknown_name");
+        assert_eq!(mistyped["choices"][0]["name"], "Wiki");
+        assert_eq!(mistyped["choices"].as_array().unwrap().len(), 1);
+        // Nothing is close, so all of them are named.
+        assert_eq!(failure("Invoices")["choices"].as_array().unwrap().len(), 3);
     }
 }

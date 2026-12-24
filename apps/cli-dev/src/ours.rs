@@ -22,7 +22,7 @@ pub(crate) const WORDS: Words = Words {
     nobody_acts: "Say who does it with --as, after just snowblocks api signIn.",
     session_ended: "The session ended or the account is another one. Sign in again with just \
                     snowblocks api signIn, and check the instance and account IDs.",
-    someone_else: "This person may not do it here. Use --as with someone who may.",
+    someone_else: "Use --as with someone who may.",
 };
 
 impl Program for Ours {

@@ -5,10 +5,10 @@ use reqwest::header::{CONTENT_TYPE, COOKIE, SET_COOKIE};
 use reqwest::{Client, Method, Url, redirect};
 use serde_json::{Map, Value};
 
-use crate::meaning;
 use crate::operations::{Operation, option};
 use crate::outcome::{Outcome, Problem};
 use crate::program::Words;
+use crate::{meaning, refusal};
 
 /// The instance answers within twelve seconds, also when it only says that it cannot.
 const PATIENCE: Duration = Duration::from_secs(30);
@@ -136,12 +136,16 @@ fn read(words: &Words, operation: &Operation, status: u16, body: &str, signed_in
     }
     let reason = json.as_ref().and_then(|answer| answer["error"].as_str());
     match reason {
-        Some(reason) if (400..500).contains(&status) => Outcome::Refused {
-            reason: reason.to_owned(),
-            status,
-            next: after_refusal(words, operation, reason, status, signed_in),
-            more: Map::new(),
-        },
+        Some(reason) if (400..500).contains(&status) => {
+            let (message, next) = refusal::explained(words, operation, reason, status, signed_in);
+            Outcome::Refused {
+                reason: reason.to_owned(),
+                status,
+                message,
+                next,
+                more: Map::new(),
+            }
+        }
         _ => {
             let said = reason.map(|reason| format!(", with the reason {reason}"));
             let said = said.unwrap_or_default();
@@ -181,41 +185,6 @@ fn unknown(operation: &Operation, message: &str) -> Outcome {
         "It may have been done. Read the current state before you run it again.".to_owned()
     };
     Outcome::Unknown(Problem::new("no_answer", message, next))
-}
-
-fn after_refusal(
-    words: &Words,
-    operation: &Operation,
-    reason: &str,
-    status: u16,
-    signed_in: bool,
-) -> String {
-    let described = operation
-        .answers
-        .get(&status)
-        .map_or("", |answer| answer.description.as_str());
-    let help = format!(
-        "{} {} {} --help shows what it takes.",
-        words.name,
-        crate::api::NAME,
-        operation.id
-    );
-    let advice = match reason {
-        "unauthorized" if signed_in => words.session_ended,
-        "unauthorized" => words.nobody_acts,
-        "invalid_credentials" => "Check the username, the password and the instance ID.",
-        "forbidden" => words.someone_else,
-        "rate_limited" | "busy" => "Wait a minute and run it again.",
-        "too_many_today" => "Wait until tomorrow.",
-        "invalid_request" => "The values do not fit together or have another form.",
-        _ if status == 409 => "Read the current state and decide again from there.",
-        _ => "Check the values.",
-    };
-    [described, advice, &help]
-        .into_iter()
-        .filter(|part| !part.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ")
 }
 
 /// Keep what a browser would keep: the cookie without its attributes. An empty one means that a

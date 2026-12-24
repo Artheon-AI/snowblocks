@@ -1,0 +1,265 @@
+// The short commands about blocks against a real instance, as several people use them side by side.
+// Each other group of short commands gets a file like this one.
+import assert from "node:assert/strict";
+
+import type { Block, Renamed } from "./blocks.mts";
+import { between, released, shell, type Problem } from "./shell.mts";
+import { launch, workspacePassword } from "./support.mts";
+import { seedTeam } from "./team.mts";
+import type { Postgres } from "../../../scripts/postgres.ts";
+
+type Listed = {
+  workspace: { name: string; role: string };
+  position: number;
+  blocks: (Block & { folder: { name: string } | null })[];
+};
+type Changed = { position: number; block: Block };
+type Told = { change: string; block?: Block; was?: { name: string }; workspace?: { name: string } };
+/** Every character that shows nothing by itself, other than the end of a line. */
+const control = /[^\P{C}\n]/u;
+type Ended = { ended: string; changes: number; position: number };
+
+export async function checkBlockCommands(database: Postgres) {
+  const { running } = await seedTeam(database, "block-commands-code");
+  const { run, paste, inTerminal } = shell(database, running.url);
+
+  /** What one person types, here in North if they do not say otherwise. */
+  const as = (username: string, args: string[], workspace: string | null = "North") => [
+    ...["block", ...args, "--as", username],
+    ...(workspace === null ? [] : ["-w", workspace]),
+  ];
+  async function done<Answer>(args: string[], url = running.url) {
+    const { code, output, notes } = await run(args, { url });
+    assert.deepEqual([code, notes], [0, ""], output);
+    return JSON.parse(output) as Answer;
+  }
+  async function fails(code: 1 | 2, expected: Partial<Problem>, args: string[], url = running.url) {
+    const result = await run(args, { url });
+    assert.equal(result.code, code, result.output);
+    const problem = JSON.parse(result.output) as Problem;
+    for (const [field, value] of Object.entries(expected))
+      assert.deepEqual(problem[field as keyof Problem], value, result.output);
+    assert(problem.next.length > 10, "It does not say what to do next");
+    return problem;
+  }
+  const signIn = (username: string, url?: string) =>
+    run(["api", "signIn", "--username", username, "--password", "-"], {
+      input: workspacePassword + "\n",
+      ...(url && { url }),
+    });
+  /** Names in the order of someone's rail, with the folder in front. */
+  async function rail(username: string, workspace = "North") {
+    const { blocks } = await done<Listed>(as(username, ["list"], workspace));
+    return blocks.map(({ name, folder }) => (folder ? `${folder.name}/${name}` : name));
+  }
+  for (const username of ["alex", "bea", "cam", "guest"])
+    assert.equal((await signIn(username)).code, 0);
+
+  // Whoever has one workspace does not have to name it.
+  assert.deepEqual((await done<Listed>(as("bea", ["list"], null))).workspace.name, "South");
+
+  // Cam watches while Alex adds, changes and removes blocks by name, and hears of each before the
+  // next one is made.
+  let heard = "";
+  let ready = () => {};
+  const watching = run(as("cam", ["watch", "--changes", "4", "--seconds", "35"]), {
+    onNote: () => ready(),
+    onOutput(output) {
+      heard = output;
+      ready();
+    },
+  });
+  /** Waits until `lines` were told. It ends with the watch at the latest. */
+  async function told(lines: number) {
+    const enough = () => heard.split("\n").length > lines;
+    while (!enough()) {
+      const next = new Promise<"told">((resolve) => (ready = () => resolve("told")));
+      const ended = watching.then(({ output }) => Promise.reject(new Error(output)));
+      await Promise.race([next, ended]);
+    }
+    return JSON.parse(heard.split("\n")[lines - 1]!) as Told;
+  }
+  await new Promise<void>((resolve, reject) => {
+    ready = resolve;
+    watching.then(({ output }) => reject(new Error("It ended early: " + output)), reject);
+  });
+  const wiki = await done<Changed>(as("alex", ["add", "Wiki", "wiki.example", "--icon", "book"]));
+  assert.partialDeepStrictEqual(wiki.block, {
+    ...{ name: "Wiki", destination: "https://wiki.example/", paint: "blue", glyph: "book" },
+  });
+  assert.partialDeepStrictEqual(await told(1), { change: "added", block: { name: "Wiki" } });
+  const guide = ["--name", "Guide", "--colour", "red", "--icon", "none"];
+  await done(as("alex", ["edit", "Wiki", ...guide]));
+  assert.partialDeepStrictEqual(await told(2), {
+    change: "edited",
+    was: { name: "Wiki" },
+    block: { name: "Guide", destination: "https://wiki.example/", paint: "red", glyph: null },
+  });
+  await done(as("alex", ["remove", "Guide"]));
+  assert.partialDeepStrictEqual(await told(3), { change: "removed", block: { name: "Guide" } });
+  const crm = await done<Changed>(as("alex", ["add", "CRM", "https://crm.example/"]));
+  const watched = await watching;
+  assert.equal(watched.code, 0, watched.output);
+  const end = JSON.parse(watched.output.trim().split("\n").at(-1)!) as Ended;
+  assert.deepEqual(end, { ended: "changes", changes: 4, position: crm.position });
+
+  // It ends without a change too, and can start before what already happened.
+  const lines = async (args: string[]) => {
+    const { code, output } = await run(as("cam", ["watch", "--seconds", "1", ...args]));
+    assert.equal(code, 0, output);
+    return output
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line) as Told & Ended);
+  };
+  assert.deepEqual(await lines([]), [{ ended: "time", changes: 0, position: crm.position }]);
+  const missed = await lines(["--after", String(crm.position - 2)]);
+  assert.deepEqual(
+    missed.map(({ change, ended }) => change ?? ended),
+    ["removed", "saved", "time"],
+  );
+
+  // Everyone arranges their own rail, and nobody else's.
+  for (const name of ["Mail", "Chat", "Docs"])
+    await done(as("alex", ["add", name, `${name.toLowerCase()}.example`]));
+  await done(as("cam", ["arrange", "Docs", "Mail", "--folder", "Daily"]));
+  await done(as("cam", ["arrange", "Daily", "--first"]));
+  await done(as("cam", ["arrange", "Chat", "--before", "CRM"]));
+  assert.deepEqual(await rail("cam"), ["Daily/Docs", "Daily/Mail", "Chat", "CRM"]);
+  assert.deepEqual(await rail("alex"), ["CRM", "Mail", "Chat", "Docs"]);
+  await done(as("cam", ["arrange", "--reset"]));
+  assert.deepEqual(await rail("cam"), await rail("alex"));
+
+  // A Viewer is refused and reads who may do it. So is everyone else who may not.
+  await done(as("alex", ["add", "Shop", "shop.example"], "South"));
+  const refused = { outcome: "refused", error: "forbidden", status: 403 } as const;
+  for (const args of [
+    ["add", "Mine", "mine.example"],
+    ["edit", "Shop", "--name", "Mine"],
+    ["remove", "Shop"],
+  ]) {
+    const { message, next } = await fails(1, refused, as("bea", args, "South"));
+    assert.match(message, /Only the Owner and Admins/);
+    assert.match(next, /You are a Viewer in South/);
+  }
+  assert.deepEqual(await rail("bea", "South"), ["Shop"]);
+  await fails(1, refused, as("cam", ["remove", "CRM"]));
+  await fails(1, refused, as("guest", ["watch"]));
+
+  // The same command answers a person with text, and says the same with the same exit code.
+  const screens: [0 | 1 | 2, string[], RegExp][] = [
+    [0, as("cam", ["list"]), /North {2}4 blocks\n\n {2}CRM {3}https:\/\/crm\.example\/\n/],
+    [0, as("alex", ["edit", "Docs", "--colour", "pink"]), /✓ Changed Docs for everyone in North/],
+    [0, as("cam", ["arrange", "Docs", "--first"]), /✓ Arranged your own rail in North/],
+    [0, as("cam", ["watch", "--seconds", "1"]), /Watching North[^]*Nothing changed/],
+    [1, as("bea", ["remove", "Shop"], null), /✗ Only the Owner and Admins[^]*You are a Viewer/],
+    [2, as("alex", ["remove", "Nothing"]), /✗ There is no block/],
+    [2, as("cam", ["list"], null), /✗[^]*-w[^]*North +editor\n[^]*South +editor\n/],
+    [2, as("alex", ["add", "Alone"]), /✗[^]*ADDRESS/],
+  ];
+  for (const [code, args, text] of screens) {
+    const [piped, plain] = [await run(args), await inTerminal(args)];
+    assert.deepEqual([piped.code, plain.code], [code, code], piped.output + plain.text);
+    for (const line of piped.output.trim().startsWith("{\n") ? [piped.output] : [])
+      assert.equal("error" in (JSON.parse(line) as object), code !== 0);
+    assert.match(plain.text, text);
+    assert(!plain.text.includes("\x1b"), "It has colour without being asked");
+    for (const line of plain.text.split("\n")) assert(line.length <= 80, line);
+  }
+  const list = as("cam", ["list"]);
+  assert((await inTerminal(list, { colour: true })).text.includes("\x1b["));
+  // An agent in a terminal can ask for JSON.
+  const asked = await inTerminal([...list, "--json"]);
+  assert.deepEqual(JSON.parse(asked.text), await done(list));
+
+  // A name that fits two blocks or two workspaces stops the command, and both are listed.
+  const twin = await done<Changed>(as("alex", ["add", "CRM", "other.example"]));
+  const notRun = { outcome: "not_run", error: "ambiguous_name" } as const;
+  const both = await fails(2, notRun, as("alex", ["remove", "CRM"]));
+  assert.deepEqual(both.choices, [
+    { id: crm.block.block_id, name: "CRM", about: "https://crm.example/" },
+    { id: twin.block.block_id, name: "CRM", about: "https://other.example/" },
+  ]);
+  await done(as("alex", ["remove", twin.block.block_id]));
+  const several = await fails(2, { error: "unclear_workspace" }, as("cam", ["list"], null));
+  assert.deepEqual(several.choices?.map(({ name }) => name).sort(), ["North", "South"]);
+
+  // A change whose answer is lost says how to look, and running it again does it once.
+  let lose = true;
+  const lossy = await between(running.url, (url, text) =>
+    lose && url.endsWith("/blocks/add") ? undefined : text,
+  );
+  await signIn("alex", lossy.url);
+  const lost = await fails(
+    2,
+    { outcome: "unknown", error: "no_answer" },
+    as("alex", ["add", "Once", "once.example"]),
+    lossy.url,
+  );
+  lose = false;
+  const look = await paste(lost.next_command!.replace(lossy.url, running.url));
+  const once = ({ output }: { output: string }) =>
+    (JSON.parse(output) as Listed).blocks.filter(({ name }) => name === "Once").length;
+  assert.equal(once(look), 1, look.output);
+  const again = await paste(lost.repeat!);
+  assert.equal(again.code, 0, again.output);
+  assert.equal(once(await run(as("alex", ["list"]))), 1);
+  await lossy.close();
+  await done(as("alex", ["remove", "Once"]));
+
+  // A name from a careless or hostile instance cannot steer the terminal, wherever it is shown.
+  const evil = "\x1b]0;owned\x07\x1b[2JCRM\u009b31m\r\u202etxt";
+  const hostile = await between(running.url, (_, text) =>
+    text.replaceAll('"name":"CRM"', `"name":${JSON.stringify(evil)}`),
+  );
+  await signIn("alex", hostile.url);
+  for (const args of [as("alex", ["list"]), as("alex", ["remove", "Mai"])]) {
+    const { text } = await inTerminal(args, { url: hostile.url });
+    assert.doesNotMatch(text, control);
+  }
+  const { text } = await inTerminal(as("alex", ["list"]), { url: hostile.url });
+  assert.match(text, /CRM[^\n]*https:\/\/crm\.example\//);
+  const { output } = await run(as("alex", ["list"]), { url: hostile.url });
+  assert.doesNotMatch(output, control);
+  assert((JSON.parse(output) as Listed).blocks.some(({ name }) => name === evil));
+  await hostile.close();
+
+  // The program that people install has the same commands. Nobody signed in with it here.
+  const unsigned = await run(["block", "list"], { program: released });
+  assert.equal(unsigned.code, 2, unsigned.output);
+  assert.equal((JSON.parse(unsigned.output) as Problem).error, "not_signed_in");
+
+  // Whoever watches carries on after a restart.
+  let restarted: Awaited<ReturnType<typeof launch>> | undefined;
+  let start = () => {};
+  const following = new Promise<void>((resolve) => (start = resolve));
+  const patient = run(as("cam", ["watch", "--changes", "1", "--seconds", "35"]), {
+    onNote: () => start(),
+  });
+  await following;
+  await running.stop();
+  restarted = await launch(database, running.port);
+  await done(as("alex", ["edit", "Mail", "--name", "Post"]));
+  const [change] = (await patient).output.split("\n");
+  assert.partialDeepStrictEqual(JSON.parse(change!), { change: "edited", block: { name: "Post" } });
+
+  // Two workspaces with one name are listed by their IDs.
+  const south = await done<Renamed>([
+    ...["api", "renameWorkspace", "--as", "alex", "--workspace", "South", "--name", "North"],
+  ]);
+  assert.equal(south.workspace.name, "North");
+  const { choices } = await fails(2, notRun, as("cam", ["list"]));
+  assert.equal(new Set(choices?.map(({ id }) => id)).size, 2);
+
+  // Once a session ended, the instance says so.
+  const sessions = await done<{ id: string; current: boolean }[]>([
+    "api",
+    "listSessions",
+    "--as",
+    "bea",
+  ]);
+  const { id } = sessions.find(({ current }) => current)!;
+  await done(["api", "revokeSession", "--as", "bea", "--session-id", id]);
+  await fails(1, { outcome: "refused", error: "unauthorized" }, as("bea", ["list"], null));
+  await restarted.stop();
+}

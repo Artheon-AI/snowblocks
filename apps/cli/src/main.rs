@@ -20,7 +20,7 @@ async fn start(call: &mut Call) -> Result<Option<Outcome>, Problem> {
     let operations = operations(&document()?);
     let words = Released.words();
     let command = command(words, &operations);
-    let Some(typed) = read(words, command, &operations, call)? else {
+    let Some(typed) = read(words.name, command, &operations, call)? else {
         return Ok(None);
     };
     run(&Released, operations, &typed, call).await.map(Some)
@@ -28,5 +28,5 @@ async fn start(call: &mut Call) -> Result<Option<Outcome>, Problem> {
 
 fn finish(outcome: Outcome, call: &Call) -> ExitCode {
     let code = outcome.exit_code();
-    snowblocks_cli::print(&outcome.output(call.command.as_deref()), code)
+    snowblocks_cli::print(&outcome.output(call.command.as_deref()), code, call)
 }

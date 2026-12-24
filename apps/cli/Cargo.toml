@@ -18,7 +18,9 @@ getrandom.workspace = true
 reqwest.workspace = true
 serde_json.workspace = true
 snowblocks-local.workspace = true
+strsim.workspace = true
 tokio.workspace = true
+unicode-width.workspace = true
 
 [lints]
 workspace = true

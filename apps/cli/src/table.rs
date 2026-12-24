@@ -1,0 +1,268 @@
+//! The one table of commands for people, and what each does for the API.
+//!
+//! A group is a noun with a file of its own, like `block`, which has a `Group` with an `Entry` for
+//! each verb. To add one, write its file and name it in `GROUPS`. Every operation of the API is
+//! here once: in an entry, in `WITHOUT` with the reason, or in `PENDING`. The test below names
+//! those that are missing.
+use std::pin::Pin;
+
+use clap::{Arg, ArgMatches, Command};
+use serde_json::Value;
+
+use crate::app::{App, Call};
+use crate::outcome::{Outcome, Problem};
+use crate::output::Here;
+use crate::program::Words;
+use crate::text::Text;
+use crate::work::Work;
+use crate::{block, watch};
+
+/// In the order of help.
+const GROUPS: &[&Group] = &[&block::GROUP];
+
+/// What stays without a command, and why.
+#[cfg(test)]
+const WITHOUT: &[(&str, &str)] = &[
+    (
+        "getHealth",
+        "It says that a server answers. Every command notices when none does.",
+    ),
+    (
+        "getReadiness",
+        "It says which instance this is and who is signed in. Every command reads it for itself.",
+    ),
+    (
+        "getClientAuthorization",
+        "Only the desktop app signs in this way.",
+    ),
+    ("approveClient", "Only the desktop app signs in this way."),
+    (
+        "exchangeClientCode",
+        "Only the desktop app signs in this way.",
+    ),
+];
+
+/// What still needs a command or a reason, with the group that brings it.
+#[cfg(test)]
+const PENDING: &[(&str, &str)] = &[
+    ("signIn", "login"),
+    ("listWorkspaces", "workspace"),
+    ("openWorkspace", "workspace"),
+    ("createWorkspace", "workspace"),
+    ("renameWorkspace", "workspace"),
+    ("transferOwnership", "workspace"),
+    ("leaveWorkspace", "workspace"),
+    ("deleteWorkspace", "workspace"),
+    ("listMembers", "member"),
+    ("changeMemberRole", "member"),
+    ("removeMember", "member"),
+    ("createInvitation", "invite"),
+    ("listInvitations", "invite"),
+    ("replaceInvitation", "invite"),
+    ("revokeInvitation", "invite"),
+    ("previewInvitation", "invite"),
+    ("acceptInvitation", "invite"),
+    ("joinWithInvitation", "invite"),
+    ("claimInstance", "account"),
+    ("getAccount", "account"),
+    ("changeEmail", "account"),
+    ("changePassword", "account"),
+    ("listSessions", "account"),
+    ("revokeSession", "account"),
+    ("previewReset", "account"),
+    ("resetPassword", "account"),
+    ("listAccounts", "admin"),
+    ("makeResetLink", "admin"),
+    ("cancelResetLink", "admin"),
+];
+
+pub(crate) struct Group {
+    pub(crate) name: &'static str,
+    pub(crate) about: &'static str,
+    pub(crate) commands: &'static [Entry],
+    pub(crate) refusals: &'static [Refusal],
+}
+
+/// What a reason of the instance means here. `refusal.rs` has those that mean the same everywhere.
+pub(crate) struct Refusal {
+    pub(crate) reason: &'static str,
+    pub(crate) message: &'static str,
+    pub(crate) next: &'static str,
+}
+
+/// One command. It gives JSON, and `text` shows the same JSON to a person.
+pub(crate) struct Entry {
+    pub(crate) name: &'static str,
+    pub(crate) about: &'static str,
+    /// The end of its help, mostly examples. NAME stands for the program.
+    pub(crate) help: &'static str,
+    /// What it does in the API. What it only looks up on the way is not in it.
+    pub(crate) operations: &'static [&'static str],
+    /// Said to whoever is refused.
+    pub(crate) who: &'static str,
+    /// The command that shows whether it was done, after a lost answer. None if it only reads.
+    pub(crate) look: Option<&'static str>,
+    pub(crate) options: fn() -> Vec<Arg>,
+    pub(crate) run: for<'a, 'b> fn(&'a mut Work<'b>) -> Answer<'a>,
+    pub(crate) text: fn(&Value, &Here) -> Text,
+}
+
+pub(crate) type Answer<'a> = Pin<Box<dyn Future<Output = Result<Value, Outcome>> + 'a>>;
+
+pub(crate) fn commands(words: &Words) -> impl Iterator<Item = Command> {
+    let name = words.name;
+    GROUPS.iter().map(move |group| {
+        let commands = group.commands.iter().map(|entry| {
+            Command::new(entry.name)
+                .about(entry.about)
+                .after_help(entry.help.replace("NAME", name))
+                .args((entry.options)())
+        });
+        Command::new(group.name)
+            .about(group.about)
+            .after_help(format!(
+                "{name} {} COMMAND --help shows what one takes.",
+                group.name
+            ))
+            .subcommand_required(true)
+            .disable_help_subcommand(true)
+            .subcommands(commands)
+    })
+}
+
+/// The command with this whole name, such as `block add`.
+pub(crate) fn find(command: &str) -> Option<&'static Entry> {
+    let (group, name) = command.split_once(' ')?;
+    let group = GROUPS.iter().find(|known| known.name == group)?;
+    group.commands.iter().find(|entry| entry.name == name)
+}
+
+/// Whatever is about this operation of the API.
+pub(crate) fn about(operation: &str) -> Option<(&'static Group, &'static Entry)> {
+    let mut all = GROUPS.iter().flat_map(|group| {
+        let entries = group.commands.iter();
+        entries.map(|entry| (*group, entry))
+    });
+    all.find(|(_, entry)| entry.operations.contains(&operation))
+}
+
+/// The operations of the API that a command for people does, or none if it is no such command.
+pub fn covers(command: &str) -> &'static [&'static str] {
+    find(command).map_or(&[], |entry| entry.operations)
+}
+
+/// The command for people that does this operation of the API, such as `block add`.
+pub fn command_for(operation: &str) -> Option<String> {
+    about(operation).map(|(group, entry)| format!("{} {}", group.name, entry.name))
+}
+
+/// The whole name of the command in these words. Nothing else that was typed is in it.
+pub(crate) fn named<'a>(mut words: impl Iterator<Item = &'a str>) -> Option<String> {
+    let group = words.find_map(|word| GROUPS.iter().find(|group| group.name == word))?;
+    let entry = words.find_map(|word| group.commands.iter().find(|entry| entry.name == word));
+    Some(entry.map_or_else(
+        || group.name.to_owned(),
+        |entry| format!("{} {}", group.name, entry.name),
+    ))
+}
+
+pub(crate) async fn run(
+    app: &App<'_>,
+    entry: &'static Entry,
+    typed: &ArgMatches,
+    call: &mut Call,
+) -> Result<Outcome, Problem> {
+    call.given = given(entry, typed);
+    let Some(caller) = app.caller().await? else {
+        let next = app.words().nobody_acts;
+        return Err(Problem::new("not_signed_in", "Nobody is signed in.", next));
+    };
+    call.here = Here::new(app.words().name, &caller, typed);
+    // One that goes on prints each thing as it comes.
+    call.lines = entry.operations == watch::OPERATIONS;
+    let mut work = Work::new(app, &caller, typed, call);
+    Ok(match (entry.run)(&mut work).await {
+        Ok(answer) => Outcome::Done(answer),
+        Err(outcome) => work.explained(entry, outcome),
+    })
+}
+
+/// What was typed, for the record.
+fn given(entry: &Entry, typed: &ArgMatches) -> crate::Values {
+    let options = (entry.options)();
+    let names = options.iter().map(|option| option.get_id().as_str());
+    let given = names.chain(["workspace"]).filter_map(|name| {
+        let source = typed.value_source(name)?;
+        if source != clap::parser::ValueSource::CommandLine {
+            return None;
+        }
+        let raw = typed.get_raw(name)?;
+        let mut all: Vec<Value> = raw.map(|value| value.to_string_lossy().into()).collect();
+        let value = if all.len() == 1 { all.pop() } else { None };
+        Some((name.to_owned(), value.unwrap_or(Value::Array(all))))
+    });
+    given.collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What is wrong with the table for these operations, each with what to do.
+    fn problems(operations: &[&str]) -> Vec<String> {
+        let entries = GROUPS.iter().flat_map(|group| group.commands);
+        let in_commands = entries.flat_map(|entry| entry.operations.iter().copied());
+        let reasons = WITHOUT.iter().chain(PENDING);
+        let known: Vec<_> = in_commands.chain(reasons.map(|(id, _)| *id)).collect();
+        let mut problems = Vec::new();
+        for id in operations {
+            match known.iter().filter(|known| *known == id).count() {
+                1 => {}
+                0 => problems.push(format!(
+                    "{id} has no command. Add one in the file of its group, or a reason in \
+                     WITHOUT in apps/cli/src/table.rs."
+                )),
+                _ => problems.push(format!(
+                    "{id} is in apps/cli/src/table.rs more than once. Keep its command."
+                )),
+            }
+        }
+        let gone = known.iter().filter(|id| !operations.contains(id));
+        problems.extend(gone.map(|id| {
+            format!("{id} is no operation any more. Remove it from apps/cli/src/table.rs.")
+        }));
+        problems
+    }
+
+    #[test]
+    fn every_operation_has_a_command_or_a_reason() {
+        let operations = crate::operations(&crate::document().unwrap());
+        let mut ids: Vec<_> = operations.iter().map(|one| one.id.as_str()).collect();
+        let problems_now = problems(&ids);
+        assert!(problems_now.is_empty(), "\n{}\n", problems_now.join("\n"));
+
+        // One that is new, and one that is gone.
+        ids.retain(|id| *id != "addBlock");
+        ids.push("labelShelf");
+        let [new, gone] = &problems(&ids)[..] else {
+            panic!("{:?}", problems(&ids));
+        };
+        assert!(new.contains("labelShelf has no command"), "{new}");
+        assert!(gone.contains("addBlock is no operation"), "{gone}");
+    }
+
+    #[test]
+    fn help_stays_inside_80_columns() {
+        let words = crate::Program::words(&crate::Released);
+        let mut command = crate::command(words, &[]);
+        command.build();
+        let mut all = vec![command];
+        while let Some(mut command) = all.pop() {
+            let help = command.render_long_help().to_string();
+            for line in help.lines() {
+                assert!(line.chars().count() <= 80, "{line}");
+            }
+            all.extend(command.get_subcommands().cloned());
+        }
+    }
+}

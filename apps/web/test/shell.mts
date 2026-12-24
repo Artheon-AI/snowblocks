@@ -1,0 +1,146 @@
+// Runs the two built programs the way people and agents do: from a shell, with or without a terminal.
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdirSync } from "node:fs";
+import { createServer, type RequestListener } from "node:http";
+import path from "node:path";
+
+import { checkout } from "./seed.mts";
+import { debugDir, workspacePassword } from "./support.mts";
+import type { Postgres } from "../../../scripts/postgres.ts";
+
+export type Problem = {
+  outcome: "refused" | "not_run" | "unknown";
+  error: string;
+  message: string;
+  status?: number;
+  command: string | null;
+  /** Only from our program. */
+  as?: string | null;
+  next: string;
+  next_command?: string;
+  repeat?: string;
+  /** What a name could have meant. */
+  choices?: { id: string; name: string; about: string }[];
+};
+type How = {
+  url?: string;
+  /** All of its input, or null for none at all. Without it the input stays open and nothing comes. */
+  input?: string | null;
+  program?: string;
+  /** Hears everything so far, before the program ends. */
+  onOutput?: (output: string) => void;
+  onNote?: (notes: string) => void;
+};
+
+/** The program with what development adds, and the one that people install. */
+export const ours = path.join(debugDir, "snowblocks-dev");
+export const released = path.join(debugDir, "snowblocks");
+
+/** A command line that a shell takes as these arguments. */
+const quoted = (args: string[]) =>
+  args.map((arg) => `'${arg.replaceAll("'", String.raw`'\''`)}'`).join(" ");
+
+/** Runs programs in a checkout with this database, against the instance at `address`. */
+export function shell(database: Postgres, address: string) {
+  const own = checkout(database);
+  const elsewhere = path.join(database.socket, "elsewhere");
+  mkdirSync(elsewhere);
+  /** No program may ever show one of these. */
+  const secrets = [workspacePassword];
+
+  /** Its exit code, what it answered and what it told people. */
+  async function run(args: string[], how: How = {}) {
+    const { url = address, input, program = ours, onOutput, onNote } = how;
+    const child = spawn(program, args, {
+      cwd: program === released ? elsewhere : own,
+      env: { ...process.env, SNOWBLOCKS_API_URL: url },
+      stdio: [input === null ? "ignore" : "pipe", "pipe", "pipe"],
+      timeout: 40_000,
+    });
+    if (typeof input === "string") child.stdin?.end(input);
+    let [output, notes] = ["", ""];
+    child.stdout!.setEncoding("utf8").on("data", (text: string) => {
+      output += text;
+      onOutput?.(output);
+    });
+    child.stderr!.setEncoding("utf8").on("data", (text: string) => {
+      notes += text;
+      onNote?.(notes);
+    });
+    const [code] = (await once(child, "exit")) as [number | null];
+    // A program that waits for input would only end once nothing can come any more.
+    child.stdin?.destroy();
+    if (!child.stdout!.readableEnded) await once(child.stdout!, "end");
+    if (!child.stderr!.readableEnded) await once(child.stderr!, "end");
+    for (const secret of secrets) assert(!(output + notes).includes(secret), "It shows a secret");
+    return { code, output, notes };
+  }
+
+  /** As someone would paste it into a shell. */
+  const paste = (command: string) =>
+    run(["-c", command.replace("just snowblocks", `'${ours}'`)], { input: "", program: "sh" });
+
+  /** The same in a terminal of 80 columns, where answers and notes arrive together. */
+  async function inTerminal(
+    args: string[],
+    { colour = false, url }: How & { colour?: boolean } = {},
+  ) {
+    const look = colour ? "NO_COLOR= " : "NO_COLOR=1 ";
+    const line = `stty cols 80 rows 50; TERM=xterm-256color ${look}${quoted([ours, ...args])}`;
+    const typescript =
+      process.platform === "darwin"
+        ? ["-q", "/dev/null", "sh", "-c", line]
+        : ["-qec", line, "/dev/null"];
+    const { code, output } = await run(typescript, {
+      input: null,
+      program: "script",
+      ...(url && { url }),
+    });
+    // Some systems show the end of the input as ^D and take it back.
+    return { code, text: output.replaceAll("\r\n", "\n").replace(/^\^D[\b]+/, "") };
+  }
+
+  return { run, paste, inTerminal, secrets, own, elsewhere };
+}
+
+/** Stands where an instance is expected and does with each request what the check needs. */
+export async function stand(answer: (...request: Parameters<RequestListener>) => unknown) {
+  const server = createServer((request, response) => void answer(request, response)).listen(
+    0,
+    "127.0.0.1",
+  );
+  await once(server, "listening");
+  const address = server.address();
+  assert(address && typeof address !== "string");
+  return {
+    url: `http://127.0.0.1:${address.port}`,
+    async close() {
+      server.close();
+      server.closeAllConnections();
+      await once(server, "close");
+    },
+  };
+}
+
+/** Stands between a program and the instance. `answer` may lose or change what comes back. */
+export const between = (
+  instance: string,
+  answer: (path: string, text: string) => string | undefined,
+) =>
+  stand(async (request, response) => {
+    const body = Buffer.concat(await request.toArray());
+    const headers = { "content-type": "application/json", cookie: request.headers.cookie ?? "" };
+    const reads = request.method === "GET";
+    const real = await fetch(instance + request.url, {
+      method: request.method!,
+      headers,
+      ...(!reads && { body }),
+    });
+    const text = answer(request.url!, await real.text());
+    if (text === undefined) return void response.destroy();
+    const { "content-length": _, ...rest } = Object.fromEntries(real.headers);
+    response.writeHead(real.status, rest);
+    response.end(text);
+  });

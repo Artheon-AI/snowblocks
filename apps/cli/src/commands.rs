@@ -1,15 +1,18 @@
 //! Every command, and what someone typed.
 //!
-//! A command for people is written by hand, in a file for its group like `api`. It joins the
-//! others in `command` and in `run`, and calls the instance with an `App`.
+//! The commands for people are in `table`. What needs no instance or no person has a place of its
+//! own in `run`.
 use clap::error::{ContextKind, ContextValue, ErrorKind};
-use clap::{Arg, ArgMatches, Command};
+use clap::{Arg, ArgAction, ArgMatches, Command};
 
 use crate::app::{App, Call};
 use crate::operations::Operation;
 use crate::outcome::{Outcome, Problem};
 use crate::program::{Program, Words};
-use crate::{api, note};
+use crate::{api, note, output, table};
+
+/// The part of help with the options that every command takes.
+pub const EVERYWHERE: &str = "Options for every command";
 
 /// All commands of the released program. Ours adds its own to these.
 pub fn command(words: &Words, operations: &[Operation]) -> Command {
@@ -17,17 +20,31 @@ pub fn command(words: &Words, operations: &[Operation]) -> Command {
         .bin_name(words.name)
         .about("Does in a running Snowblocks what a person can do there.")
         .after_help(
-            "Standard output holds JSON only. The exit code is 0 if the app did it, 1 if it \
-             refused, and 2 if nothing was run or nobody knows.",
+            "Text in a terminal, JSON elsewhere or with --json. The exit code is 0 if it was done, \
+             1 if it was refused, and 2 if nothing was run or nobody knows.",
         )
+        .term_width(80)
         .subcommand_required(true)
-        .arg(
+        .next_help_heading(EVERYWHERE)
+        .args([
+            Arg::new("workspace")
+                .short('w')
+                .long("workspace")
+                .value_name("NAME")
+                .global(true)
+                .help("The workspace, by its name or ID. Not needed if you have only one"),
             Arg::new("url")
                 .long("url")
                 .value_name("ADDRESS")
                 .global(true)
                 .help("The address of the instance"),
-        )
+            Arg::new("json")
+                .long("json")
+                .action(ArgAction::SetTrue)
+                .global(true)
+                .help("Answer in JSON, also in a terminal"),
+        ])
+        .subcommands(table::commands(words))
         .subcommand(api::command(words.name, operations))
 }
 
@@ -43,14 +60,18 @@ pub async fn run(
 ) -> Result<Outcome, Problem> {
     // A command that needs no instance yet, or that chooses one, belongs before this.
     let app = App::connect(program, operations, typed, call)?;
-    match typed.subcommand() {
-        Some((api::NAME, typed)) => api::run(&app, typed, call).await,
-        _ => Err(Problem::new(
-            "usage",
-            "This command does nothing.",
-            format!("{} --help lists the commands.", app.words().name),
-        )),
+    if let Some((api::NAME, typed)) = typed.subcommand() {
+        return api::run(&app, typed, call).await;
     }
+    let (name, typed) = chosen(typed);
+    if let Some(entry) = table::find(&name) {
+        return table::run(&app, entry, typed, call).await;
+    }
+    Err(Problem::new(
+        "usage",
+        "This command does nothing.",
+        format!("{} --help lists the commands.", app.words().name),
+    ))
 }
 
 /// Read the command line. None when someone asked for help, which is then shown.
@@ -58,11 +79,13 @@ pub async fn run(
 /// # Errors
 /// Says what is wrong with the line.
 pub fn read(
-    words: &Words,
+    name: &str,
     command: Command,
     operations: &[Operation],
     call: &mut Call,
 ) -> Result<Option<ArgMatches>, Problem> {
+    // Also when the rest of the line is wrong.
+    call.json = output::is_for_programs() || std::env::args().any(|word| word == "--json");
     match command.try_get_matches() {
         Ok(typed) => {
             call.command = Some(chosen(&typed).0);
@@ -74,12 +97,14 @@ pub fn read(
         }
         Err(error) => {
             call.mistyped = true;
-            // Only a name that is known, because anything else could be a secret.
-            call.command = std::env::args()
-                .skip(1)
-                .find(|word| operations.iter().any(|operation| operation.id == *word))
+            // Only names that are known, because anything else could be a secret.
+            let words: Vec<_> = std::env::args().skip(1).collect();
+            let of_api = words
+                .iter()
+                .find(|word| operations.iter().any(|operation| operation.id == **word))
                 .map(|id| format!("{} {id}", api::NAME));
-            Err(mistyped(words.name, &error))
+            call.command = of_api.or_else(|| table::named(words.iter().map(String::as_str)));
+            Err(mistyped(name, call.command.as_deref(), &error))
         }
     }
 }
@@ -94,25 +119,51 @@ pub fn chosen(typed: &ArgMatches) -> (String, &ArgMatches) {
     (names.join(" "), inner)
 }
 
-/// Someone typed something that is no command.
-pub(crate) fn mistyped(name: &str, error: &clap::Error) -> Problem {
-    let stray = match error.get(ContextKind::InvalidArg) {
-        Some(ContextValue::String(arg)) => !arg.starts_with('-'),
-        _ => false,
+/// Someone typed something that is no command. `command` is the part of it that is one.
+pub(crate) fn mistyped(name: &str, command: Option<&str>, error: &clap::Error) -> Problem {
+    let given = |kind| match error.get(kind) {
+        Some(ContextValue::String(one)) => Some(one.as_str()),
+        Some(ContextValue::Strings(all)) => all.first().map(String::as_str),
+        _ => None,
     };
-    let message = if error.kind() == ErrorKind::UnknownArgument && stray {
+    let stray = given(ContextKind::InvalidArg).is_some_and(|arg| !arg.starts_with('-'));
+    let message = match error.kind() {
+        ErrorKind::InvalidSubcommand => {
+            let typed = given(ContextKind::InvalidSubcommand).unwrap_or_default();
+            format!("There is no command {typed}.")
+        }
+        ErrorKind::MissingSubcommand => "A command is missing.".to_owned(),
         // It could be a password with a space in it, so it is not repeated.
-        "There is a value without an option before it.".to_owned()
-    } else {
-        let text = error.to_string();
-        let text = text.split("\n\nUsage:").next().unwrap_or_default();
-        text.trim_start_matches("error: ").trim().to_owned()
+        ErrorKind::UnknownArgument if stray => {
+            "There is one value too many. One with spaces needs quotes around it.".to_owned()
+        }
+        _ => {
+            let text = error.to_string();
+            let text = text.split("\n\n").next().unwrap_or_default();
+            let text = text.trim_start_matches("error: ");
+            let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+            let mut letters = text.chars();
+            let first = letters.next().map(|first| first.to_uppercase().to_string());
+            format!("{}{}.", first.unwrap_or_default(), letters.as_str())
+        }
     };
-    Problem::new(
-        "usage",
-        message,
-        format!(
-            "{name} --help lists the commands, and --help after a command shows what it takes."
-        ),
-    )
+    let suggested = [
+        ContextKind::SuggestedSubcommand,
+        ContextKind::SuggestedArg,
+        ContextKind::SuggestedValue,
+    ];
+    let suggested = suggested.into_iter().find_map(given);
+    let meant = match error.get(ContextKind::ValidSubcommand) {
+        // There are too many operations of the API to name them here.
+        Some(ContextValue::Strings(all)) if all.len() < 20 => {
+            Some(format!("Choose one of these: {}. ", all.join(", ")))
+        }
+        _ => suggested.map(|one| format!("Did you mean {one}? ")),
+    };
+    let help = match command {
+        Some(command) => format!("{name} {command} --help shows what it takes."),
+        None => format!("{name} --help lists the commands."),
+    };
+    let next = meant.unwrap_or_default() + &help;
+    Problem::new("usage", message, next)
 }

@@ -7,9 +7,11 @@ use crate::instance::{Instance, Request};
 use crate::meaning;
 use crate::operations::{Field, Operation, Values, option, plain};
 use crate::outcome::{Outcome, Problem};
+use crate::output::Here;
 use crate::program::{Caller, Program, Words};
 
-/// One command, as far as it is known. The record of our program keeps it.
+/// One command, as far as it is known. The record of our program keeps it, and `print` shows the
+/// answer to it.
 #[derive(Default)]
 pub struct Call {
     /// Its whole name, such as `api getHealth`.
@@ -22,6 +24,11 @@ pub struct Call {
     pub given: Values,
     /// What was sent, with IDs in place of names.
     pub sent: Values,
+    /// Answer in JSON, also in a terminal.
+    pub json: bool,
+    /// The answer is the last of several lines.
+    pub(crate) lines: bool,
+    pub(crate) here: Here,
 }
 
 pub struct App<'a> {
@@ -167,7 +174,7 @@ impl<'a> App<'a> {
 }
 
 /// For a shell, which would otherwise read more into it.
-fn quoted(value: &str) -> String {
+pub(crate) fn quoted(value: &str) -> String {
     let simple = |c: char| c.is_ascii_alphanumeric() || "-_./:@".contains(c);
     if !value.is_empty() && value.chars().all(simple) {
         value.to_owned()

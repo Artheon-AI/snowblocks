@@ -6,9 +6,9 @@ use clap::{Arg, ArgMatches, Command};
 use serde_json::Value;
 
 use crate::app::{App, Call};
+use crate::meaning;
 use crate::operations::{Field, Kind, Operation, Values};
 use crate::outcome::{Outcome, Problem};
-use crate::{follow, meaning};
 
 pub(crate) const NAME: &str = "api";
 
@@ -22,7 +22,6 @@ pub(crate) fn command(program: &str, operations: &[Operation]) -> Command {
         ))
         .subcommand_required(true)
         .disable_help_subcommand(true)
-        .subcommand(follow::command())
         .subcommands(operations.iter().map(|operation| {
             let options = operation
                 .fields
@@ -32,10 +31,6 @@ pub(crate) fn command(program: &str, operations: &[Operation]) -> Command {
                 .about(&operation.summary)
                 .after_help("Give a value as - to read it from standard input, such as a password.")
                 .args(options)
-                .args(
-                    (operation.has("workspace_id") && !operation.has("workspace"))
-                        .then(workspace_option),
-                )
         }))
 }
 
@@ -45,25 +40,30 @@ pub(crate) async fn run(
     call: &mut Call,
 ) -> Result<Outcome, Problem> {
     let (name, typed) = typed.subcommand().unwrap_or((NAME, typed));
-    if name == follow::NAME {
-        call.given = follow::values(typed);
-        call.sent.clone_from(&call.given);
-        let caller = app.caller().await?;
-        return follow::run(app, caller.as_ref(), &mut call.sent).await;
-    }
     let operation = app.operation(name)?;
     call.given = values(app.words().name, operation, typed)?;
     call.sent.clone_from(&call.given);
     let caller = app.caller().await?;
-    app.call(operation, caller.as_ref(), &mut call.sent).await
-}
-
-/// The same everywhere, also where the API takes the parts of a context one by one.
-pub(crate) fn workspace_option() -> Arg {
-    Arg::new("workspace")
-        .long("workspace")
-        .value_name("NAME")
-        .help("The workspace, by its name or ID")
+    let outcome = app.call(operation, caller.as_ref(), &mut call.sent).await?;
+    Ok(match outcome {
+        Outcome::Refused {
+            reason,
+            status,
+            message,
+            next,
+            more,
+        } => Outcome::Refused {
+            reason,
+            status,
+            message,
+            next: format!(
+                "{next} {} {NAME} {name} --help shows what it takes.",
+                app.words().name
+            ),
+            more,
+        },
+        other => other,
+    })
 }
 
 fn option(operation: &Operation, field: &Field) -> Arg {
@@ -73,6 +73,10 @@ fn option(operation: &Operation, field: &Field) -> Arg {
         .required(field.required && !filled);
     if let Some(short) = meaning::named(operation, field).filter(|short| !operation.has(short)) {
         arg = arg.visible_alias(short);
+    }
+    // In place of the global option, which only takes a name.
+    if field.name == "workspace" {
+        arg = arg.short('w');
     }
     let (arg, sketch) = match &field.kind {
         Kind::Text => (arg.value_name("TEXT"), ""),
@@ -185,7 +189,7 @@ mod tests {
         let operations = operations(document);
         let typed = command("snowblocks", &operations)
             .try_get_matches_from(line)
-            .map_err(|error| crate::commands::mistyped("snowblocks", &error))?;
+            .map_err(|error| crate::commands::mistyped("snowblocks", None, &error))?;
         let (name, typed) = typed.subcommand().unwrap();
         let operation = operations.iter().find(|o| o.id == name).unwrap();
         Ok(operation.request(&values("snowblocks", operation, typed)?))

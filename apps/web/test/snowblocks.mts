@@ -1,34 +1,14 @@
 // Runs the two built programs against a real instance, as an agent would from a shell. Use the one
 // that people install wherever a check does not need --as.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { once } from "node:events";
-import { mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { createServer, type RequestListener } from "node:http";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
 import type { Block, Saved, Snapshot } from "./blocks.mts";
-import { checkout } from "./seed.mts";
-import { debugDir, freePort, launch, workspacePassword } from "./support.mts";
+import { between, ours, released, shell, stand, type Problem } from "./shell.mts";
+import { freePort, launch, workspacePassword } from "./support.mts";
 import { seedTeam } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
-
-type Problem = {
-  outcome: "refused" | "not_run" | "unknown";
-  error: string;
-  message?: string;
-  status?: number;
-  command: string | null;
-  /** Only from our program. */
-  as?: string | null;
-  next: string;
-  repeat?: string;
-};
-type Followed = {
-  ended: "time" | "changes";
-  changes: { block?: Block }[];
-  position: number;
-};
 
 const account = ({ instance_id, account_id }: { instance_id: string; account_id: string }) => [
   ...["--instance-id", instance_id, "--account-id", account_id],
@@ -46,65 +26,13 @@ type Entry = {
   answer: { error?: string; block?: Block } | null;
 };
 
-/** Stands where an instance is expected and does with each request what the check needs. */
-async function stand(answer: (...request: Parameters<RequestListener>) => unknown) {
-  const server = createServer((request, response) => void answer(request, response)).listen(
-    0,
-    "127.0.0.1",
-  );
-  await once(server, "listening");
-  const address = server.address();
-  assert(address && typeof address !== "string");
-  return {
-    url: `http://127.0.0.1:${address.port}`,
-    async close() {
-      server.close();
-      server.closeAllConnections();
-      await once(server, "close");
-    },
-  };
-}
-
 export async function checkSnowblocks(database: Postgres) {
   const { running, instance_id } = await seedTeam(database, "snowblocks-code");
-  const own = checkout(database);
+  const { run, paste, secrets, own, elsewhere } = shell(database, running.url);
   const folder = path.join(own, ".data/snowblocks");
-  const elsewhere = path.join(database.socket, "elsewhere");
-  mkdirSync(elsewhere);
-  const secrets = [workspacePassword];
-  const ours = path.join(debugDir, "snowblocks-dev");
-  const released = path.join(debugDir, "snowblocks");
 
-  /**
-   * Its exit code, what it answered and what it told people. No secret is ever in either.
-   * `onNote` hears that before it ends.
-   */
-  async function snowblocks(
-    args: string[],
-    url = running.url,
-    input?: string,
-    onNote?: (notes: string) => void,
-    program = ours,
-  ) {
-    const child = spawn(program, args, {
-      cwd: program === released ? elsewhere : own,
-      env: { ...process.env, SNOWBLOCKS_API_URL: url },
-      stdio: ["pipe", "pipe", "pipe"],
-      timeout: 40_000,
-    });
-    child.stdin.end(input);
-    let [output, notes] = ["", ""];
-    child.stdout.setEncoding("utf8").on("data", (text: string) => (output += text));
-    child.stderr.setEncoding("utf8").on("data", (text: string) => {
-      notes += text;
-      onNote?.(notes);
-    });
-    const [code] = (await once(child, "close")) as [number | null];
-    for (const secret of secrets) assert(!(output + notes).includes(secret), "It shows a secret");
-    return { code, output, notes };
-  }
-  async function done<Answer>(args: string[], url?: string, input?: string, program = ours) {
-    const { code, output } = await snowblocks(["api", ...args], url, input, undefined, program);
+  async function done<Answer>(args: string[], url = running.url, input = "", program = ours) {
+    const { code, output } = await run(["api", ...args], { url, input, program });
     assert.equal(code, 0, output);
     return JSON.parse(output) as Answer;
   }
@@ -113,11 +41,10 @@ export async function checkSnowblocks(database: Postgres) {
     code: 1 | 2,
     expected: Partial<Problem>,
     args: string[],
-    url?: string,
+    url = running.url,
     program = ours,
   ) {
-    const line = ["api", ...args];
-    const result = await snowblocks(line, url, undefined, undefined, program);
+    const result = await run(["api", ...args], { url, program });
     assert.equal(result.code, code, result.output);
     const problem = JSON.parse(result.output) as Problem;
     for (const [field, value] of Object.entries(expected))
@@ -156,7 +83,7 @@ export async function checkSnowblocks(database: Postgres) {
   const wrongly = ["signIn", "--username", "alex", "--password", "no"];
   const { next } = await fails(1, { error: "invalid_credentials" }, wrongly, undefined, released);
   assert.match(next, /snowblocks api signIn --help/);
-  const unnamed = await snowblocks(["api", "getHealth"], "", undefined, undefined, released);
+  const unnamed = await run(["api", "getHealth"], { url: "", program: released });
   assert.deepEqual([unnamed.code, JSON.parse(unnamed.output).error], [2, "no_address"]);
   assert.deepEqual(readdirSync(elsewhere), []);
 
@@ -229,21 +156,10 @@ export async function checkSnowblocks(database: Postgres) {
 
   // The change is made and its answer is lost. The same command then finds it done, once.
   let lose = false;
-  const lossy = await stand(async (request, response) => {
-    const body = Buffer.concat(await request.toArray());
-    const headers = { "content-type": "application/json", cookie: request.headers.cookie ?? "" };
-    const reads = request.method === "GET";
-    const answer = await fetch(running.url + request.url, {
-      method: request.method!,
-      headers,
-      ...(!reads && { body }),
-    });
+  const lossy = await between(running.url, (url, text) =>
     // What the command looks up first arrives.
-    if (lose && /edit|rename|invitations\/create/.test(request.url!))
-      return void response.destroy();
-    response.writeHead(answer.status, Object.fromEntries(answer.headers));
-    response.end(await answer.text());
-  });
+    lose && /edit|rename|invitations\/create/.test(url) ? undefined : text,
+  );
   await signIn("alex", lossy.url);
   const rename = [
     ...["renameWorkspace", ...north, "--operation-id", "rename-1", "--seen", seen],
@@ -271,15 +187,6 @@ export async function checkSnowblocks(database: Postgres) {
   ]);
   assert.match(lostInvitation.next, /--secret/);
   lose = false;
-  // As someone would paste it into a shell.
-  const paste = (command: string) =>
-    snowblocks(
-      ["-c", command.replace("just snowblocks", `'${ours}'`)],
-      running.url,
-      undefined,
-      undefined,
-      "sh",
-    );
   const found = await paste(repeat);
   assert.equal(found.code, 0, found.output);
   assert.equal((JSON.parse(found.output) as Saved).position, position + 1);
@@ -322,69 +229,35 @@ export async function checkSnowblocks(database: Postgres) {
   });
 
   // Help is for people, and explains each command.
-  const help = await snowblocks(["api", "--help"]);
+  const help = await run(["api", "--help"]);
   assert.deepEqual([help.code, help.output], [0, ""]);
   assert.match(help.notes, /renameWorkspace +Renames a workspace for everyone in it\./);
-  assert.match(
-    (await snowblocks(["api", "renameWorkspace", "--help"])).notes,
-    /--version <NUMBER>/,
-  );
+  assert.match((await run(["api", "renameWorkspace", "--help"])).notes, /--version <NUMBER>/);
 
-  // The owner renames a block by name, and a second member who follows sees it.
+  // Operations take names too.
   const inNorth = (username: string) => ["--as", username, "--workspace", "North Sea"];
-  /** Runs `act` once this person follows, and gives what they were told. */
-  async function follow(username: string, args: string[], act: () => Promise<unknown>) {
-    const follower = ["api", "follow", ...inNorth(username), "--seconds", "30", ...args];
-    let ending: ReturnType<typeof snowblocks> | undefined;
-    await new Promise<void>((resolve, reject) => {
-      const heard = (notes: string) => notes.includes("Following from position") && resolve();
-      ending = snowblocks(follower, running.url, undefined, heard);
-      ending.then(({ output }) => reject(new Error("It ended early: " + output)), reject);
-    });
-    await act();
-    const { code, output } = await ending!;
-    assert.equal(code, 0, output);
-    return JSON.parse(output) as Followed;
-  }
   const wiki = ["--name", "Wiki", "--destination", "https://wiki.example/", "--paint", "teal"];
   const { block } = await done<Saved>(["addBlock", ...inNorth("alex"), ...wiki]);
   const edit = (username: string, name: string, which: string, ...more: string[]) => [
     ...["editBlock", ...inNorth(username), "--block", which],
     ...["--set", JSON.stringify({ name }), ...more],
   ];
-  const told = await follow("cam", ["--changes", "1"], () =>
-    done(edit("alex", "Handbook", "Wiki")),
-  );
-  assert.equal(told.ended, "changes");
-  assert.deepEqual(
-    told.changes.map((change) => change.block?.name),
-    ["Handbook"],
-  );
+  const { position: edited } = await done<Saved>(edit("alex", "Handbook", "Wiki"));
   const blocksOf = async (username: string) =>
     names(await done<Snapshot>(["listBlocks", ...inNorth(username)]));
   assert.deepEqual(await blocksOf("cam"), ["Alex's CRM", "Handbook"]);
-  // It ends without a change too, and can start before what already happened.
-  const brief = ["follow", ...inNorth("cam"), "--seconds", "1"];
-  assert.deepEqual((await done<Followed>(brief)).changes, []);
-  const missed = await done<Followed>([...brief, "--after", String(told.position - 1)]);
-  assert.deepEqual([missed.ended, missed.changes], ["time", told.changes]);
-
   // Someone who is not a member is refused by the instance, also when they name everything.
   const refused = { outcome: "refused", error: "forbidden", status: 403, as: "guest" } as const;
-  for (const args of [
-    edit("guest", "Taken", "Handbook"),
-    ["listBlocks", ...inNorth("guest")],
-    ["follow", ...inNorth("guest")],
-  ])
+  for (const args of [edit("guest", "Taken", "Handbook"), ["listBlocks", ...inNorth("guest")]])
     await fails(1, refused, args);
   assert.deepEqual(await blocksOf("cam"), ["Alex's CRM", "Handbook"]);
 
   // The same operation is saved once, and an old version is refused.
   const guide = edit("alex", "Guide", block.block_id, "--operation-id", "edit-9", "--version");
-  guide.push(String(told.position));
+  guide.push(String(edited));
   const first = await done<Saved>(guide);
   assert.deepEqual(await done<Saved>(guide), first);
-  const old = edit("alex", "Late", "Guide", "--version", String(told.position));
+  const old = edit("alex", "Late", "Guide", "--version", String(edited));
   await fails(1, { outcome: "refused", error: "block_changed", status: 409 }, old);
   assert.equal((await done<Snapshot>(["listBlocks", ...inNorth("cam")])).position, first.position);
 
@@ -395,7 +268,10 @@ export async function checkSnowblocks(database: Postgres) {
   ]);
   const remove = ["removeBlock", ...inNorth("alex"), "--block"];
   const both = await fails(2, { ...notRun, error: "ambiguous_name" }, [...remove, "Guide"]);
-  for (const id of [block.block_id, twin.block_id]) assert(both.message!.includes(id));
+  assert.deepEqual(
+    both.choices?.map(({ id }) => id),
+    [block.block_id, twin.block_id],
+  );
   await fails(2, { ...notRun, error: "unknown_name" }, [...remove, "Nothing"]);
   await done([...remove, twin.block_id]);
 
@@ -470,21 +346,13 @@ export async function checkSnowblocks(database: Postgres) {
     calls.some((call) => call.command === "api changePassword" && call.given.form === "(hidden)"),
   );
 
-  // Someone who follows carries on after a restart, and the change is still there.
-  let again: Awaited<ReturnType<typeof launch>> | undefined;
-  const later = await follow("cam", ["--changes", "1"], async () => {
-    await running.stop();
-    again = await launch(database, running.port);
-    await done(edit("alex", "Manual", "Guide"));
-  });
-  assert.equal(later.changes[0]?.block?.name, "Manual");
-  assert.deepEqual(await blocksOf("cam"), ["Alex's CRM", "Manual"]);
-
+  await running.stop();
+  const again = await launch(database, running.port);
   // The session outlives the instance too. Once it ended, the instance says so.
   const mine = ["listSessions", "--as", "alex"];
   const sessions = await done<{ id: string; current: boolean }[]>(mine);
   const { id } = sessions.find(({ current }) => current)!;
   assert.equal(await done(["revokeSession", "--as", "alex", "--session-id", id]), null);
   await fails(1, { outcome: "refused", error: "unauthorized", as: "alex" }, mine);
-  await again!.stop();
+  await again.stop();
 }

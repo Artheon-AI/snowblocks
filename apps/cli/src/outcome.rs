@@ -9,6 +9,7 @@ pub enum Outcome {
     Refused {
         reason: String,
         status: u16,
+        message: String,
         next: String,
         /// What else is known, by name. Also in a `Problem`.
         more: Map<String, Value>,
@@ -39,6 +40,20 @@ impl Problem {
             next: next.into(),
             more: Map::new(),
         }
+    }
+
+    /// Say one more thing about it.
+    #[must_use]
+    pub fn with(mut self, name: &str, value: Value) -> Self {
+        self.more.insert(name.to_owned(), value);
+        self
+    }
+}
+
+/// A problem comes before anything was sent.
+impl From<Problem> for Outcome {
+    fn from(problem: Problem) -> Self {
+        Self::NotRun(problem)
     }
 }
 
@@ -73,11 +88,12 @@ impl Outcome {
             Self::Refused {
                 reason,
                 status,
+                message,
                 next,
                 more,
             } => (
                 "refused",
-                json!({ "error": reason, "status": status, "next": next }),
+                json!({ "error": reason, "status": status, "message": message, "next": next }),
                 more,
             ),
             Self::Wrong(problem) => ("wrong", problem.output(), problem.more),

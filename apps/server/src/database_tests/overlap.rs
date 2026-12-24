@@ -5,13 +5,14 @@
 //! wait for each other, and that request answers `Unavailable`, which nothing else here does.
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::sync::Mutex as Tally;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::Duration;
 
 use serde_json::json;
 use tokio::sync::Mutex;
 use tokio::task::JoinSet;
-use tokio::time::sleep;
+use tokio::time::{Instant, sleep};
 use uuid::Uuid;
 
 use super::{Business, Guest, Person, add, connect, context, sign_in, team};
@@ -25,6 +26,10 @@ const PEOPLE: usize = 7;
 /// From this number on the dice say to invite someone.
 const INVITE: usize = 13;
 const TIME: Duration = Duration::from_millis(3500);
+/// A busy computer gets until then to do each of these things more than `OFTEN` times.
+const LIMIT: Duration = Duration::from_secs(40);
+const ACTIONS: usize = 10;
+const OFTEN: usize = 5;
 
 /// Numbers that look random and are the same in each run. What they meet is not.
 struct Dice(u64);
@@ -195,11 +200,50 @@ async fn change_password(db: &Database, who: &Guest) -> Result<(), Failure> {
     Ok(())
 }
 
+struct Race {
+    places: [Place; 2],
+    stop: AtomicBool,
+    /// How often each thing was done until now.
+    done: Tally<BTreeMap<&'static str, usize>>,
+}
+
+impl Race {
+    /// All of them happened, and most of them often.
+    fn is_enough(&self) -> bool {
+        let done = self.done.lock().unwrap();
+        done.len() == ACTIONS && done.values().all(|times| *times > OFTEN)
+    }
+}
+
+/// One device, which does one thing after another.
+async fn take_part(
+    race: Arc<Race>,
+    db: Database,
+    side: Database,
+    who: Arc<Guest>,
+    mut dice: Dice,
+) -> Vec<(&'static str, Result<(), Failure>)> {
+    let mut told = Vec::new();
+    while !race.stop.load(Relaxed) {
+        let (what, answer) = if dice.roll(40) == 0 {
+            ("change the password", change_password(&db, &who).await)
+        } else {
+            let place = &race.places[dice.roll(2)];
+            act(&db, &side, place, &who, &mut dice).await
+        };
+        if answer.is_ok() {
+            *race.done.lock().unwrap().entry(what).or_default() += 1;
+        }
+        told.push((what, answer));
+    }
+    told
+}
+
 /// Look again and again whether each workspace has its one Owner.
-async fn watch(db: Database, places: Arc<[Place; 2]>, stop: Arc<AtomicBool>) -> usize {
+async fn watch(db: Database, race: Arc<Race>) -> usize {
     let mut looks = 0;
-    while !stop.load(Relaxed) {
-        for place in places.iter() {
+    while !race.stop.load(Relaxed) {
+        for place in &race.places {
             let team = members(&db, place.business.workspace).await;
             let owners = team.iter().filter(|member| member.role == Role::Owner);
             assert_eq!(owners.count(), 1);
@@ -261,29 +305,25 @@ async fn a_team_that_changes_all_at_once_has_one_owner_and_nobody_waits_for_good
     let Ok(places) = <[Place; 2]>::try_from(places) else {
         panic!("There are two");
     };
-    let (places, stop) = (Arc::new(places), Arc::new(AtomicBool::new(false)));
+    let race = Arc::new(Race {
+        places,
+        stop: AtomicBool::new(false),
+        done: Tally::default(),
+    });
 
     let mut devices = JoinSet::new();
     for device in 0..PEOPLE * 2 {
         let who = people[device % PEOPLE].clone();
-        let (places, stop) = (places.clone(), stop.clone());
-        let (db, side) = ([&one, &two][device % 2].clone(), side.clone());
-        devices.spawn(async move {
-            let mut dice = Dice(device as u64 * 7919 + 1);
-            let mut told = Vec::new();
-            while !stop.load(Relaxed) {
-                if dice.roll(40) == 0 {
-                    told.push(("change the password", change_password(&db, &who).await));
-                }
-                let place = &places[dice.roll(2)];
-                told.push(act(&db, &side, place, &who, &mut dice).await);
-            }
-            told
-        });
+        let db = [&one, &two][device % 2].clone();
+        let dice = Dice(device as u64 * 7919 + 1);
+        devices.spawn(take_part(race.clone(), db, side.clone(), who, dice));
     }
-    let watching = tokio::spawn(watch(side.clone(), places.clone(), stop.clone()));
-    sleep(TIME).await;
-    stop.store(true, Relaxed);
+    let watching = tokio::spawn(watch(side.clone(), race.clone()));
+    let start = Instant::now();
+    while start.elapsed() < TIME || (!race.is_enough() && start.elapsed() < LIMIT) {
+        sleep(Duration::from_millis(20)).await;
+    }
+    race.stop.store(true, Relaxed);
     let told: Vec<_> = devices.join_all().await.into_iter().flatten().collect();
     assert!(watching.await.unwrap() > 100);
 
@@ -301,11 +341,9 @@ async fn a_team_that_changes_all_at_once_has_one_owner_and_nobody_waits_for_good
         count.values().all(|[_, _, unknown]| *unknown == 0),
         "{count:?}"
     );
-    // It was a race: all of them happened, and most of them often.
-    assert_eq!(count.len(), 10);
-    assert!(count.values().all(|[done, ..]| *done > 5), "{count:?}");
+    assert!(race.is_enough(), "{count:?}");
 
-    for place in places.iter() {
+    for place in &race.places {
         // Each link let in one person at most, once.
         let twice = sqlx::query_scalar!(
             r#"SELECT count(*) AS "count!" FROM (SELECT FROM invitations

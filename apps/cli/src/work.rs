@@ -165,7 +165,7 @@ impl<'a> Work<'a> {
         match place.and_then(|place| Some((place["role"].as_str()?, place["name"].as_str()?))) {
             // Nobody else may either.
             Some(("owner", name)) => format!(
-                "You are the Owner in {name}, and only {} makes someone else that.",
+                "You are the Owner in {name}. {} hands that over to someone else.",
                 self.here().command("workspace transfer NAME")
             ),
             Some((role, name)) => format!("You are {} in {name}. {next}", with_article(role)),

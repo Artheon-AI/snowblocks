@@ -133,7 +133,7 @@ try {
     first.close();
   }
 
-  // One command starts over, here with the web client and snowctl of this checkout.
+  // One command starts over, here with the web client and just snowblocks of this checkout.
   mkdirSync(".git");
   symlinkSync(path.join(root, "apps"), "apps");
   // Vite runs once for each folder, and the instance of this checkout may have it there already.
@@ -164,8 +164,8 @@ try {
       encoding: "utf8",
     }),
   ) as { target_directory: string };
-  const snowctl = (...args: string[]) => {
-    const { stdout } = spawnSync(path.join(target_directory, "debug/snowctl"), args, {
+  const snowblocks = (...args: string[]) => {
+    const { stdout } = spawnSync(path.join(target_directory, "debug/snowblocks-dev"), args, {
       env: local,
       encoding: "utf8",
     });
@@ -175,7 +175,7 @@ try {
   async function begin(command: string, extra = {}) {
     const child = spawn("just", [command], { env: { ...local, ...extra }, stdio: "inherit" });
     const ended = once(child, "exit");
-    const ready = snowctl("doctor", "--wait", "90");
+    const ready = snowblocks("dev", "doctor", "--wait", "90");
     assert.equal(ready.state, "ready", JSON.stringify(ready));
     // Not the promise itself, which this function would wait for.
     return { ended };
@@ -213,7 +213,7 @@ try {
     assert(!existsSync(marker), "The old database is still there");
     const before = await installation();
     assert(await answers(webPort));
-    assert.equal(snowctl("doctor").web, `http://127.0.0.1:${webPort!}`);
+    assert.equal(snowblocks("dev", "doctor").web, `http://127.0.0.1:${webPort!}`);
     // Whoever does it twice loses nothing.
     assert.match(just("fresh").stderr, /just stop.*Nothing was deleted/);
     assert.equal(await installation(), before);
@@ -229,12 +229,12 @@ try {
       stdio: "inherit",
     });
     const ended = once(server, "exit");
-    for (let i = 0; snowctl("doctor").state !== "real_instance"; i++) {
-      assert(i < 300 && server.exitCode === null, JSON.stringify(snowctl("doctor")));
+    for (let i = 0; snowblocks("dev", "doctor").state !== "real_instance"; i++) {
+      assert(i < 300 && server.exitCode === null, JSON.stringify(snowblocks("dev", "doctor")));
       await delay(100);
     }
     assert.equal(await installation(), before, "Starting it again lost the data");
-    assert.equal(snowctl("seed").error, "real_instance");
+    assert.equal(snowblocks("dev", "seed").error, "real_instance");
 
     // Nothing stays behind when the supervisor had no time to clean up.
     const [record] = readdirSync(".data/running");

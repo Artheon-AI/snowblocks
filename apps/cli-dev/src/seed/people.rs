@@ -2,14 +2,13 @@
 //! members. Everyone but Adam is invented, and so are the companies.
 use clap::Command;
 use serde_json::{Value, json};
+use snowblocks_cli::{Outcome, once};
 use snowblocks_server::api::{
     AcceptInvitation, Claim, CreateInvitation, CreateWorkspace, EndWorkspace, JoinWithInvitation,
     Joined, Role, TransferOwnership,
 };
 
 use super::Seed;
-use crate::meaning::once;
-use crate::outcome::Outcome;
 
 pub(crate) const NAME: &str = "people";
 
@@ -67,8 +66,8 @@ pub(crate) fn command() -> Command {
         .about("Lists the people of the seed, with the workspaces and roles they start with.")
         .after_help(
             "Name one of them with --as. They need not sign in first.\n\
-             What changed since the seed is not in it. listWorkspaces --as NAME and listMembers \
-             read the instance.",
+             What changed since the seed is not in it. The operations listWorkspaces and \
+             listMembers read the instance.",
         )
 }
 
@@ -88,7 +87,7 @@ pub(crate) fn list() -> Value {
     });
     json!({
         "people": all.collect::<Vec<_>>(),
-        "sign_in": "In a browser, everyone has the password in apps/snowctl/src/seed/people.rs.",
+        "sign_in": "In a browser, everyone has the password in apps/cli-dev/src/seed/people.rs.",
     })
 }
 

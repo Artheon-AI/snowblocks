@@ -1,13 +1,14 @@
 //! Finds what belongs to a name, by asking the instance as a client would.
 //!
 //! Someone who may not see a thing cannot say its ID, and a check of what they may do needs it.
-//! So whatever the person is not told comes from someone else who signed in here. Only the
-//! lookup is theirs. The command itself is always sent as the person.
+//! So whatever the person is not told comes from someone else, if the program knows anyone. Only
+//! the lookup is theirs. The command itself is always sent as the person.
 use serde_json::{Map, Value, json};
 
 use crate::app::App;
 use crate::note;
 use crate::outcome::{Outcome, Problem};
+use crate::program::Caller;
 
 /// The instance did not want to say it. Only then does someone else get asked.
 const REFUSED: &str = "lookup_refused";
@@ -15,8 +16,7 @@ const REFUSED: &str = "lookup_refused";
 /// Someone with a session here, and who they are to the instance.
 #[derive(Clone)]
 struct Seat {
-    name: String,
-    cookie: String,
+    caller: Caller,
     actor: Value,
 }
 
@@ -28,8 +28,8 @@ struct Place {
 }
 
 pub(crate) struct Lookup<'a> {
-    app: &'a App,
-    person: Option<&'a str>,
+    app: &'a App<'a>,
+    caller: Option<&'a Caller>,
     me: Option<Seat>,
     /// A command is about one workspace, so these are read once.
     place: Option<Place>,
@@ -37,10 +37,10 @@ pub(crate) struct Lookup<'a> {
 }
 
 impl<'a> Lookup<'a> {
-    pub(crate) const fn new(app: &'a App, person: Option<&'a str>) -> Self {
+    pub(crate) const fn new(app: &'a App<'a>, caller: Option<&'a Caller>) -> Self {
         Self {
             app,
-            person,
+            caller,
             me: None,
             place: None,
             blocks: None,
@@ -137,22 +137,18 @@ impl<'a> Lookup<'a> {
         if let Some(me) = &self.me {
             return Ok(me.clone());
         }
-        let person = self.person.ok_or_else(|| {
-            Problem::new(
-                "usage",
-                "This needs a person.",
-                "Say who does it with --as, after snowctl signIn.",
-            )
+        let caller = self.caller.ok_or_else(|| {
+            let next = self.app.words().nobody_acts;
+            Problem::new("usage", "This needs a person.", next)
         })?;
-        let seat = self.seat(person, self.app.session(person).await?).await?;
+        let seat = self.seat(caller.clone()).await?;
         self.me = Some(seat.clone());
         Ok(seat)
     }
 
-    async fn seat(&self, name: &str, cookie: String) -> Result<Seat, Problem> {
+    async fn seat(&self, caller: Caller) -> Result<Seat, Problem> {
         let mut seat = Seat {
-            name: name.to_owned(),
-            cookie,
+            caller,
             actor: Value::Null,
         };
         let readiness = self.ask("getReadiness", Some(&seat), json!({})).await?;
@@ -166,8 +162,8 @@ impl<'a> Lookup<'a> {
     /// Everyone else who signed in here and still has a session.
     async fn others(&self) -> Vec<Seat> {
         let mut seats = Vec::new();
-        for (name, cookie) in self.app.others(self.person) {
-            if let Ok(seat) = self.seat(&name, cookie).await {
+        for caller in self.app.others(self.caller) {
+            if let Ok(seat) = self.seat(caller).await {
                 seats.push(seat);
             }
         }
@@ -179,7 +175,7 @@ impl<'a> Lookup<'a> {
             return Ok(place.clone());
         }
         let mut found = Vec::new();
-        if self.person.is_some() {
+        if self.caller.is_some() {
             let me = self.me().await?;
             found = match self.visible(&me, wanted).await {
                 // A session that ended is refused here and again by the command.
@@ -200,11 +196,11 @@ impl<'a> Lookup<'a> {
                     }
                 }
             }
-            if let (Some(person), [place]) = (self.person, &found[..]) {
-                let other = &place.seat.name;
+            if let (Some(Caller { name, .. }), [place]) = (self.caller, &found[..]) {
+                let other = &place.seat.caller.name;
                 note(&format!(
-                    "{person} has no workspace {wanted}. Its IDs come from {other}, and the \
-                     command is sent as {person}.\n"
+                    "{name} has no workspace {wanted}. Its IDs come from {other}, and the \
+                     command is sent as {name}.\n"
                 ));
             }
         }
@@ -212,7 +208,7 @@ impl<'a> Lookup<'a> {
             return Err(Problem::new(
                 "unknown_name",
                 format!("Nobody who signed in here has a workspace {wanted}."),
-                "Check the name with snowctl listWorkspaces, or first sign in as a member of it.",
+                "Check the name with the operation listWorkspaces, or first sign in as a member of it.",
             ));
         }
         let known = found.iter().map(|place| place.workspace.clone()).collect();
@@ -250,7 +246,7 @@ impl<'a> Lookup<'a> {
             _ => Map::new(),
         };
         let operation = self.app.operation(id)?;
-        let cookie = seat.map(|seat| seat.cookie.as_str());
+        let cookie = seat.map(|seat| seat.caller.cookie.as_str());
         match self.app.send(operation, &values, cookie).await.0 {
             Outcome::Done(answer) => Ok(answer),
             Outcome::NotRun(problem) | Outcome::Wrong(problem) => Err(problem),

@@ -8,7 +8,7 @@ pub(crate) struct Sessions {
 }
 
 impl Sessions {
-    /// `folder` is where snowctl keeps its files, and `authority` names the instance.
+    /// `folder` is where this program keeps its files, and `authority` names the instance.
     pub(crate) fn at(folder: &Path, authority: &str) -> Self {
         Self {
             folder: folder.join("sessions").join(file_name(authority)),

@@ -18,26 +18,26 @@ People work in one or more separate workspaces. The instance administrator creat
 ## Driving it
 
 ```sh
-just snowctl listWorkspaces --as nora
-just snowctl createWorkspace --as nora --name Annex --first-setup false
-just snowctl createWorkspace --as adam --name Annex --first-setup false
-just snowctl renameWorkspace --as adam --workspace Annex --name "Second Office"
-just snowctl openWorkspace --as adam --workspace "Second Office"
-just snowctl openWorkspace --as oscar --workspace "Second Office"
-just snowctl deleteWorkspace --as adam --workspace "Second Office"
-just snowctl listWorkspaces --as adam
+just snowblocks api listWorkspaces --as nora
+just snowblocks api createWorkspace --as nora --name Annex --first-setup false
+just snowblocks api createWorkspace --as adam --name Annex --first-setup false
+just snowblocks api renameWorkspace --as adam --workspace Annex --name "Second Office"
+just snowblocks api openWorkspace --as adam --workspace "Second Office"
+just snowblocks api openWorkspace --as oscar --workspace "Second Office"
+just snowblocks api deleteWorkspace --as adam --workspace "Second Office"
+just snowblocks api listWorkspaces --as adam
 ```
 
 Nora has Tidewell as admin and Oatfield Bakery as viewer, and may not create one. Oscar is refused. In the end Adam has only Tidewell.
 
 ```sh
-just snowctl deleteWorkspace --as nora --workspace Tidewell
-just snowctl leaveWorkspace --as adam --workspace Tidewell
-just snowctl transferOwnership --as adam --workspace Tidewell --member nora
-just snowctl listMembers --as nora --workspace Tidewell
-just snowctl transferOwnership --as nora --workspace Tidewell --member adam
-just snowctl leaveWorkspace --as nora --workspace "Oatfield Bakery"
-just snowctl listWorkspaces --as nora
+just snowblocks api deleteWorkspace --as nora --workspace Tidewell
+just snowblocks api leaveWorkspace --as adam --workspace Tidewell
+just snowblocks api transferOwnership --as adam --workspace Tidewell --member nora
+just snowblocks api listMembers --as nora --workspace Tidewell
+just snowblocks api transferOwnership --as nora --workspace Tidewell --member adam
+just snowblocks api leaveWorkspace --as nora --workspace "Oatfield Bakery"
+just snowblocks api listWorkspaces --as nora
 ```
 
 Nora may not delete it. Adam is refused with `owner_must_transfer`. After the transfer Nora is owner and Adam admin, and then the other way round. Nora has left the bakery, which stays so until the next `just fresh`.

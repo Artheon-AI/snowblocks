@@ -43,7 +43,7 @@ import { browserReopen, browserReopenRestored, browserStores } from "./reopen.mt
 import { browserWorkspaceName, checkWorkspaceName } from "./workspace-name.mts";
 import { browserFounder, browserTeammate } from "./start.mts";
 import { checkSeed } from "./seed.mts";
-import { checkSnowctl } from "./snowctl.mts";
+import { checkSnowblocks } from "./snowblocks.mts";
 import { desktopStation, phoneStation } from "./station.mts";
 import { browserTeam, checkTeam, fits } from "./team.mts";
 import {
@@ -1827,8 +1827,8 @@ const webkitJourneys: Record<string, Journey> = {
 };
 /** Only when someone asks for it by name. */
 const onDemand: Record<string, Journey> = {
-  // A suite of its own, see `just test-snowctl`.
-  snowctl: (a) => checkSnowctl(a),
+  // A suite of its own, see `just test-snowblocks`.
+  snowblocks: (a) => checkSnowblocks(a),
   seed: (a, b) => checkSeed(a, b),
   // Measured on a computer that does nothing else.
   "pace-browser": async (a, _, open) => checkPace(a, await open()),
@@ -1980,8 +1980,8 @@ assert(!unknown.length, `There is no journey ${unknown.join(", ")}. See them wit
 const chosen = Object.keys(journeys).filter((name) => !named.length || named.includes(name));
 await takeTurn(
   only
-    ? ["snowctl", "seed"].includes(only)
-      ? "test-snowctl"
+    ? ["snowblocks", "seed"].includes(only)
+      ? "test-snowblocks"
       : "one instance journey"
     : { api: "test-instance", browser: "test-instance-browser", webkit: "test-instance-webkit" }[
         mode

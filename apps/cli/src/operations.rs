@@ -7,19 +7,19 @@ use crate::instance::Request;
 use crate::meaning::ONCE;
 
 /// The values of one command, each under the name of its field.
-pub(crate) type Values = Map<String, Value>;
+pub type Values = Map<String, Value>;
 
 /// One operation of the API, and the command with its name.
-pub(crate) struct Operation {
-    pub(crate) id: String,
+pub struct Operation {
+    pub id: String,
     /// What it does for a person, in one line.
-    pub(crate) summary: String,
+    pub summary: String,
     /// The part of the app it belongs to.
     pub(crate) tag: String,
     pub(crate) method: String,
     /// With names in braces, as in `/api/workspaces/{workspace_id}/open`.
     pub(crate) path: String,
-    pub(crate) fields: Vec<Field>,
+    pub fields: Vec<Field>,
     pub(crate) answers: BTreeMap<u16, Answer>,
 }
 
@@ -29,12 +29,12 @@ pub(crate) struct Answer {
 }
 
 /// One value the operation takes, and the option with its name.
-pub(crate) struct Field {
-    pub(crate) name: String,
+pub struct Field {
+    pub name: String,
     /// More than one for the ID of a workspace, which some bodies repeat from the address.
     pub(crate) places: Vec<Place>,
     pub(crate) kind: Kind,
-    pub(crate) required: bool,
+    pub required: bool,
     pub(crate) about: String,
 }
 
@@ -58,7 +58,7 @@ pub(crate) enum Kind {
 }
 
 impl Operation {
-    pub(crate) fn has(&self, name: &str) -> bool {
+    pub fn has(&self, name: &str) -> bool {
         self.fields.iter().any(|field| field.name == name)
     }
 
@@ -112,7 +112,7 @@ pub(crate) fn plain(value: &Value) -> String {
 }
 
 /// Every operation in an `OpenAPI` document, those of one part of the app together.
-pub(crate) fn operations(document: &Value) -> Vec<Operation> {
+pub fn operations(document: &Value) -> Vec<Operation> {
     let mut all: Vec<_> = entries(&document["paths"])
         .flat_map(|(path, methods)| {
             entries(methods).filter_map(move |(method, operation)| {

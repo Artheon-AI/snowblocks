@@ -11,13 +11,12 @@ use clap::Command;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
+use snowblocks_cli::{App, Outcome, Problem};
 use snowblocks_server::api::{AccountContext, Readiness, Workspace, WorkspaceContext};
 use snowblocks_server::{ServerConfig, issue_setup_code};
 
-use crate::app::App;
-
 use crate::doctor::{self, AFRESH, Found};
-use crate::outcome::{Outcome, Problem};
+use crate::ours::Ours;
 
 mod blocks;
 pub(crate) mod people;
@@ -33,8 +32,8 @@ pub(crate) fn command() -> Command {
         )
 }
 
-pub(crate) async fn run(app: &App) -> Result<Outcome, Problem> {
-    let instance_id = match doctor::look(app).await {
+pub(crate) async fn run(app: &App<'_>, ours: &Ours) -> Result<Outcome, Problem> {
+    let instance_id = match doctor::look(app, &ours.checkout).await {
         Found::Empty(instance) => instance,
         Found::Ready => {
             return Ok(Outcome::Done(json!({
@@ -53,11 +52,12 @@ pub(crate) async fn run(app: &App) -> Result<Outcome, Problem> {
     };
     let mut seed = Seed {
         app,
+        ours,
         instance_id,
         places: BTreeMap::new(),
     };
     Ok(match seed.fill().await {
-        Ok(()) => match app.checkout.remember_seed(&seed.instance_id) {
+        Ok(()) => match ours.checkout.remember_seed(&seed.instance_id) {
             Ok(()) => {
                 let mut answer = people::list();
                 answer["changed"] = true.into();
@@ -65,7 +65,7 @@ pub(crate) async fn run(app: &App) -> Result<Outcome, Problem> {
             }
             Err(error) => Outcome::Unknown(Problem::new(
                 "not_remembered",
-                format!("Everything is there, but .data/snowctl cannot be written: {error}."),
+                format!("Everything is there, but .data/snowblocks cannot be written: {error}."),
                 "Make that folder writable and start over.",
             )),
         },
@@ -75,7 +75,8 @@ pub(crate) async fn run(app: &App) -> Result<Outcome, Problem> {
 
 /// A seed on its way: who can do what where by now.
 struct Seed<'a> {
-    app: &'a App,
+    app: &'a App<'a>,
+    ours: &'a Ours,
     instance_id: String,
     /// By the name of a person and of a workspace.
     places: BTreeMap<(&'static str, &'static str), Workspace>,
@@ -110,7 +111,12 @@ impl Seed<'_> {
             values.insert("workspace_id".to_owned(), workspace);
         }
         let operation = self.app.operation(id).map_err(Outcome::NotRun)?;
-        let outcome = self.app.call(operation, person, &mut values).await;
+        let caller = match person {
+            Some(person) => Some(self.ours.seat(self.app, person).await),
+            None => None,
+        };
+        let caller = caller.transpose().map_err(Outcome::NotRun)?;
+        let outcome = self.app.call(operation, caller.as_ref(), &mut values).await;
         match outcome.map_err(Outcome::NotRun)? {
             Outcome::Done(answer) => serde_json::from_value(answer)
                 .map_err(|error| broken(format!("{id} answered something else: {error}."))),
@@ -122,10 +128,10 @@ impl Seed<'_> {
 
     /// The code that lets the first person in, from the database of this checkout.
     async fn setup_code(&self) -> Result<String, Outcome> {
-        let folder = &self.app.checkout.folder;
+        let folder = &self.ours.checkout.folder;
         let file = folder.join(format!("setup-code-{}", std::process::id()));
         let issue = async {
-            let socket = self.app.checkout.socket();
+            let socket = self.ours.checkout.socket();
             let config = ServerConfig::from_vars(|name| match name {
                 "SNOWBLOCKS_DATABASE_SOCKET" => socket.as_ref()?.to_str().map(str::to_owned),
                 _ => None,

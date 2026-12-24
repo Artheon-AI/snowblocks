@@ -1,0 +1,148 @@
+//! `--as`: the people of this checkout. Each has a session here, and those of the seed get one
+//! by themselves.
+use serde_json::Value;
+use snowblocks_cli::{App, Caller, Outcome, Pending, Problem, Program, Values, Words, note};
+use snowblocks_server::api::SignIn;
+
+use crate::checkout::Checkout;
+use crate::seed::people::{self, PASSWORD, Person};
+use crate::sessions::Sessions;
+
+/// Ours, in one checkout.
+pub(crate) struct Ours {
+    pub(crate) checkout: Checkout,
+    /// Whoever `--as` names.
+    pub(crate) person: Option<String>,
+}
+
+pub(crate) const WORDS: Words = Words {
+    name: "just snowblocks",
+    nothing_answers: "Start the instance of this checkout with just dev, or name another one with \
+                      --url.",
+    nobody_acts: "Say who does it with --as, after just snowblocks api signIn.",
+    session_ended: "The session ended or the account is another one. Sign in again with just \
+                    snowblocks api signIn, and check the instance and account IDs.",
+    someone_else: "This person may not do it here. Use --as with someone who may.",
+};
+
+impl Program for Ours {
+    fn words(&self) -> &'static Words {
+        &WORDS
+    }
+
+    /// The instance of this checkout, from the settings that the server uses too.
+    fn address(&self) -> Result<String, Problem> {
+        if let Some(url) = snowblocks_local::env("SNOWBLOCKS_API_URL") {
+            return Ok(url);
+        }
+        // Not the default then, which is the address of the main checkout with someone's data.
+        if self.checkout.has_an_unread_address() {
+            return Err(Problem::new(
+                "no_settings",
+                "The settings in .env were not read, so it is not clear which instance you mean.",
+                "Run it as just snowblocks, which reads them, or name the instance with --url.",
+            ));
+        }
+        snowblocks_local::server_addr(snowblocks_local::env)
+            .map(|addr| format!("http://{addr}"))
+            .map_err(|error| Problem::new("invalid_address", error.to_string(), "Correct .env."))
+    }
+
+    fn caller<'a>(&'a self, app: &'a App<'_>) -> Pending<'a, Option<Caller>> {
+        Box::pin(async move {
+            let Some(person) = &self.person else {
+                return Ok(None);
+            };
+            self.seat(app, person).await.map(Some)
+        })
+    }
+
+    fn keep(&self, app: &App<'_>, name: &str, cookie: &str) -> Result<(), Problem> {
+        self.sessions(app).keep(name, cookie).map_err(|error| {
+            Problem::new(
+                "session_not_saved",
+                format!("The app answered, but the session could not be saved: {error}."),
+                "Make the folder .data/snowblocks of this checkout writable, then sign in again.",
+            )
+        })?;
+        note(&format!(
+            "Signed in. Add --as {name} to run commands as this person.\n"
+        ));
+        Ok(())
+    }
+
+    fn others(&self, app: &App<'_>, except: Option<&str>) -> Vec<Caller> {
+        let all = self.sessions(app).all_but(except).unwrap_or_default();
+        all.into_iter()
+            .map(|(name, cookie)| caller(&name, cookie))
+            .collect()
+    }
+}
+
+impl Ours {
+    fn sessions(&self, app: &App<'_>) -> Sessions {
+        Sessions::at(&self.checkout.folder, app.authority())
+    }
+
+    /// Someone with their session. The one place that knows how they get one.
+    pub(crate) async fn seat(&self, app: &App<'_>, person: &str) -> Result<Caller, Problem> {
+        let not_signed_in = |message| {
+            let next = format!(
+                "Run just snowblocks api signIn --username {person} first, with the same address."
+            );
+            Problem::new("not_signed_in", message, next)
+        };
+        match self.sessions(app).find(person) {
+            Ok(Some(cookie)) => Ok(caller(person, cookie)),
+            Ok(None) => {
+                if let Some(seeded) = people::find(person)
+                    && let Some(cookie) = self.sign_in(app, seeded).await?
+                {
+                    return Ok(caller(person, cookie));
+                }
+                Err(not_signed_in(format!(
+                    "{person} is not signed in from this checkout."
+                )))
+            }
+            Err(error) => Err(not_signed_in(format!(
+                "The session of {person} cannot be read: {error}."
+            ))),
+        }
+    }
+
+    /// Everyone in a seeded instance has the same password. Nobody tries it on another one.
+    async fn sign_in(&self, app: &App<'_>, person: &Person) -> Result<Option<String>, Problem> {
+        let Some(instance_id) = self.checkout.seeded() else {
+            return Ok(None);
+        };
+        let readiness = app.operation("getReadiness")?;
+        match app.send(readiness, &Values::new(), None).await.0 {
+            Outcome::Done(answer) if answer["instance_id"] == instance_id.as_str() => {}
+            Outcome::NotRun(problem) => return Err(problem),
+            _ => return Ok(None),
+        }
+        let request = SignIn {
+            instance_id,
+            username: person.name.to_owned(),
+            password: PASSWORD.to_owned(),
+        };
+        let Ok(Value::Object(values)) = serde_json::to_value(request) else {
+            return Ok(None);
+        };
+        let (_, session) = app.send(app.operation("signIn")?, &values, None).await;
+        let Some(cookie) = session else {
+            return Ok(None);
+        };
+        // Without the file they only sign in again next time.
+        let _ = self.sessions(app).keep(person.name, &cookie);
+        Ok(Some(cookie))
+    }
+}
+
+fn caller(name: &str, cookie: String) -> Caller {
+    Caller {
+        name: name.to_owned(),
+        cookie,
+        option: Some("as"),
+    }
+}

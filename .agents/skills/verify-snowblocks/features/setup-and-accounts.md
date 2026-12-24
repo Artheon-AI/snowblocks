@@ -21,24 +21,24 @@ Whoever installs Snowblocks creates the first account and looks after the accoun
 
 ```sh
 SECRET=$(openssl rand -hex 16)
-just snowctl listAccounts --as adam
-just snowctl listAccounts --as nora
-password | just snowctl makeResetLink --as adam --person mia --secret $SECRET --password -
-just snowctl previewReset --secret $SECRET
-just snowctl cancelResetLink --as adam --person mia
-just snowctl previewReset --secret $SECRET
+just snowblocks api listAccounts --as adam
+just snowblocks api listAccounts --as nora
+password | just snowblocks api makeResetLink --as adam --person mia --secret $SECRET --password -
+just snowblocks api previewReset --secret $SECRET
+just snowblocks api cancelResetLink --as adam --person mia
+just snowblocks api previewReset --secret $SECRET
 ```
 
 Adam sees five accounts. Nora is refused with `forbidden`, although she is an Admin of a workspace. The preview names Mia. After the cancellation it is refused with `reset_replaced`.
 
 ```sh
 SECRET=$(openssl rand -hex 16)
-password | just snowctl makeResetLink --as adam --person mia --secret $SECRET --password -
-echo "quiet harbour lantern 9" | just snowctl resetPassword --secret $SECRET --password -
-just snowctl getAccount --as mia
-echo "quiet harbour lantern 9" | just snowctl signIn --username mia --password -
-just snowctl getAccount --as mia
-just snowctl listMembers --as adam --workspace Tidewell
+password | just snowblocks api makeResetLink --as adam --person mia --secret $SECRET --password -
+echo "quiet harbour lantern 9" | just snowblocks api resetPassword --secret $SECRET --password -
+just snowblocks api getAccount --as mia
+echo "quiet harbour lantern 9" | just snowblocks api signIn --username mia --password -
+just snowblocks api getAccount --as mia
+just snowblocks api listMembers --as adam --workspace Tidewell
 ```
 
 The first `getAccount` is refused with `unauthorized`, because the new password ended Mia's sessions. The second lists `password_reset` by adam among her events. The list of members has `password_reset` beside her too. Mia keeps the new password until the next `just fresh`.
@@ -54,14 +54,14 @@ just stop
 just --yes reset-db
 ```
 
-Start `just dev` in the background and wait until `just snowctl getReadiness` says `setup_required`. Then get a code. Use it here or in the browser, because it works once:
+Start `just dev` in the background and wait until `just snowblocks api getReadiness` says `setup_required`. Then get a code. Use it here or in the browser, because it works once:
 
 ```sh
 CODE=$(just setup-code | sed -n 's/^Open \(.*\) privately.*/\1/p')
-echo "quiet harbour lantern 9" | just snowctl claimInstance --username ines --email ines@fern.example --code "$(cat $CODE)" --password -
+echo "quiet harbour lantern 9" | just snowblocks api claimInstance --username ines --email ines@fern.example --code "$(cat $CODE)" --password -
 rm $CODE
 rmdir $(dirname $CODE)
-just snowctl getReadiness
+just snowblocks api getReadiness
 ```
 
 It says `claimed`. A second `claimInstance` is refused with `claimed`.

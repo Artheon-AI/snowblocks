@@ -6,6 +6,7 @@ use crate::app::App;
 use crate::lookup::{Lookup, is_id};
 use crate::operations::{Field, Operation, Values};
 use crate::outcome::Problem;
+use crate::program::Caller;
 
 /// Never written down. The names are those of requests and of answers.
 const SECRETS: [&str; 7] = [
@@ -14,7 +15,7 @@ const SECRETS: [&str; 7] = [
 /// Names one change, so that sending it again never does it twice.
 pub(crate) const ONCE: [&str; 3] = ["operation_id", "creation_id", "form"];
 
-pub(crate) fn is_secret(name: &str) -> bool {
+pub fn is_secret(name: &str) -> bool {
     SECRETS.contains(&name)
 }
 
@@ -62,12 +63,12 @@ pub(crate) fn about(operation: &Operation, field: &Field) -> &'static str {
 /// Turn names into IDs and add what a client normally knows. What was given stays as it is, and
 /// what is complete asks the instance nothing, so that a request can be repeated exactly.
 pub(crate) async fn fill(
-    app: &App,
+    app: &App<'_>,
     operation: &Operation,
-    person: Option<&str>,
+    caller: Option<&Caller>,
     values: &mut Values,
 ) -> Result<(), Problem> {
-    let mut lookup = Lookup::new(app, person);
+    let mut lookup = Lookup::new(app, caller);
     let lacks = |values: &Values, name| operation.has(name) && !values.contains_key(name);
 
     if lacks(values, "instance_id") {
@@ -76,7 +77,7 @@ pub(crate) async fn fill(
     if operation.has("actor") {
         let optional = |field: &Field| field.name == "actor" && !field.required;
         // Such as an invitation, which someone without an account can read too.
-        let nobody = person.is_none() && operation.fields.iter().any(optional);
+        let nobody = caller.is_none() && operation.fields.iter().any(optional);
         if values.contains_key("actor") || !nobody {
             let actor = lookup.actor(values.remove("actor")).await?;
             values.insert("actor".to_owned(), actor);
@@ -133,7 +134,7 @@ async fn context(
         Problem::new(
             "usage",
             "It is not clear in which workspace.",
-            "Add --workspace NAME. snowctl listWorkspaces --as NAME lists those of a person.",
+            "Add --workspace NAME. The operation listWorkspaces lists those of a person.",
         )
     })?;
     if !(context.contains_key("workspace_id") && context.contains_key("membership_id")) {
@@ -244,7 +245,10 @@ fn name_in(values: &Values, field: &str) -> Option<String> {
 }
 
 /// As a client draws it for one change or one form.
-pub(crate) fn once() -> Result<String, Problem> {
+///
+/// # Errors
+/// Fails if the system gives no random numbers.
+pub fn once() -> Result<String, Problem> {
     let mut bytes = [0; 16];
     getrandom::fill(&mut bytes)
         .map_err(|error| Problem::new("no_random_numbers", error.to_string(), "Try again."))?;
@@ -282,7 +286,7 @@ mod tests {
     #[test]
     fn a_field_that_sounds_secret_is_never_written_down() {
         let mut found = Vec::new();
-        let document = serde_json::to_value(snowblocks_server::openapi_document()).unwrap();
+        let document = crate::document().unwrap();
         texts(&document, &mut found);
         assert!(found.iter().any(|name| name == "password"), "{found:?}");
         for name in found {

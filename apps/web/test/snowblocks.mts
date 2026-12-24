@@ -1,12 +1,14 @@
-// Runs the built snowctl against a real instance, as an agent would from a shell.
+// Runs the two built programs against a real instance, as an agent would from a shell. Use the one
+// that people install wherever a check does not need --as.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { createServer, type RequestListener } from "node:http";
 import path from "node:path";
 
 import type { Block, Saved, Snapshot } from "./blocks.mts";
+import { checkout } from "./seed.mts";
 import { debugDir, freePort, launch, workspacePassword } from "./support.mts";
 import { seedTeam } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
@@ -17,7 +19,8 @@ type Problem = {
   message?: string;
   status?: number;
   command: string | null;
-  as: string | null;
+  /** Only from our program. */
+  as?: string | null;
   next: string;
   repeat?: string;
 };
@@ -62,25 +65,30 @@ async function stand(answer: (...request: Parameters<RequestListener>) => unknow
   };
 }
 
-export async function checkSnowctl(database: Postgres) {
-  const { running, instance_id } = await seedTeam(database, "snowctl-code");
-  const folder = path.join(database.socket, "snowctl");
+export async function checkSnowblocks(database: Postgres) {
+  const { running, instance_id } = await seedTeam(database, "snowblocks-code");
+  const own = checkout(database);
+  const folder = path.join(own, ".data/snowblocks");
+  const elsewhere = path.join(database.socket, "elsewhere");
+  mkdirSync(elsewhere);
   const secrets = [workspacePassword];
-  const binary = path.join(debugDir, "snowctl");
+  const ours = path.join(debugDir, "snowblocks-dev");
+  const released = path.join(debugDir, "snowblocks");
 
   /**
    * Its exit code, what it answered and what it told people. No secret is ever in either.
    * `onNote` hears that before it ends.
    */
-  async function snowctl(
+  async function snowblocks(
     args: string[],
     url = running.url,
     input?: string,
     onNote?: (notes: string) => void,
-    program = binary,
+    program = ours,
   ) {
     const child = spawn(program, args, {
-      env: { ...process.env, SNOWCTL_DIR: folder, SNOWBLOCKS_API_URL: url },
+      cwd: program === released ? elsewhere : own,
+      env: { ...process.env, SNOWBLOCKS_API_URL: url },
       stdio: ["pipe", "pipe", "pipe"],
       timeout: 40_000,
     });
@@ -95,14 +103,21 @@ export async function checkSnowctl(database: Postgres) {
     for (const secret of secrets) assert(!(output + notes).includes(secret), "It shows a secret");
     return { code, output, notes };
   }
-  async function done<Answer>(args: string[], url?: string, input?: string) {
-    const { code, output } = await snowctl(args, url, input);
+  async function done<Answer>(args: string[], url?: string, input?: string, program = ours) {
+    const { code, output } = await snowblocks(["api", ...args], url, input, undefined, program);
     assert.equal(code, 0, output);
     return JSON.parse(output) as Answer;
   }
   /** A failure that says which one it is and what to do next. */
-  async function fails(code: 1 | 2, expected: Partial<Problem>, args: string[], url?: string) {
-    const result = await snowctl(args, url);
+  async function fails(
+    code: 1 | 2,
+    expected: Partial<Problem>,
+    args: string[],
+    url?: string,
+    program = ours,
+  ) {
+    const line = ["api", ...args];
+    const result = await snowblocks(line, url, undefined, undefined, program);
     assert.equal(result.code, code, result.output);
     const problem = JSON.parse(result.output) as Problem;
     for (const [field, value] of Object.entries(expected))
@@ -125,6 +140,25 @@ export async function checkSnowctl(database: Postgres) {
     assert.equal(statSync(file).mode & 0o777, 0o600);
     secrets.push(readFileSync(file, "utf8").split("=")[1]!);
   }
+
+  // The program that people install answers what needs no account, says why it cannot do the rest,
+  // and leaves nothing behind.
+  const { instance_id: told_id } = await done<{ instance_id: string }>(
+    ["getReadiness"],
+    undefined,
+    undefined,
+    released,
+  );
+  assert.equal(told_id, instance_id);
+  const asNobody = { outcome: "not_run", error: "usage", command: "api listWorkspaces" } as const;
+  const alone = await fails(2, asNobody, ["listWorkspaces"], undefined, released);
+  assert(!("as" in alone));
+  const wrongly = ["signIn", "--username", "alex", "--password", "no"];
+  const { next } = await fails(1, { error: "invalid_credentials" }, wrongly, undefined, released);
+  assert.match(next, /snowblocks api signIn --help/);
+  const unnamed = await snowblocks(["api", "getHealth"], "", undefined, undefined, released);
+  assert.deepEqual([unnamed.code, JSON.parse(unnamed.output).error], [2, "no_address"]);
+  assert.deepEqual(readdirSync(elsewhere), []);
 
   // With nested values, and inside a workspace.
   async function person(username: string) {
@@ -170,7 +204,7 @@ export async function checkSnowctl(database: Postgres) {
   ]);
   await fails(
     1,
-    { outcome: "refused", error: "forbidden", status: 403, command: "listMembers", as: "bea" },
+    { outcome: "refused", error: "forbidden", status: 403, command: "api listMembers", as: "bea" },
     ["listMembers", ...bea!("South", true)],
   );
   const wrong = ["signIn", "--instance-id", instance_id, "--username", "alex", "--password", "no"];
@@ -216,31 +250,31 @@ export async function checkSnowctl(database: Postgres) {
     ...["--version", "0", "--name", "North Sea"],
   ];
   lose = true;
-  const lost = { outcome: "unknown", error: "no_answer", command: "renameWorkspace" } as const;
+  const lost = { outcome: "unknown", error: "no_answer", command: "api renameWorkspace" } as const;
   await fails(2, lost, rename, lossy.url);
   const position = added.position + 2;
   assert.equal((await done<{ position: number }>(rename)).position, position);
   assert.equal((await done<Snapshot>([...list, ...north])).position, position);
   // Also when the names in it were filled in and mean something else by now.
   const named = ["editBlock", "--as", "alex", "--workspace", "North Sea", "--block", "Sales CRM"];
-  const { repeat } = await fails(2, { ...lost, command: "editBlock" }, [
+  const { repeat } = await fails(2, { ...lost, command: "api editBlock" }, [
     ...[...named, "--set", `{"name":"Alex's CRM"}`],
     ...["--url", lossy.url],
   ]);
   assert(repeat);
   // A secret is not in it, so it cannot run by accident with something else in its place.
-  const alone = "aabbccddeeff00112233445566778899";
-  secrets.push(alone);
-  const lostInvitation = await fails(2, { ...lost, command: "createInvitation" }, [
+  const secret = "aabbccddeeff00112233445566778899";
+  secrets.push(secret);
+  const lostInvitation = await fails(2, { ...lost, command: "api createInvitation" }, [
     ...["createInvitation", "--as", "alex", "--workspace", "North Sea", "--role", "viewer"],
-    ...["--operation-id=-invite", "--secret", alone, "--url", lossy.url],
+    ...["--operation-id=-invite", "--secret", secret, "--url", lossy.url],
   ]);
   assert.match(lostInvitation.next, /--secret/);
   lose = false;
   // As someone would paste it into a shell.
   const paste = (command: string) =>
-    snowctl(
-      ["-c", command.replace("just snowctl", `'${binary}'`)],
+    snowblocks(
+      ["-c", command.replace("just snowblocks", `'${ours}'`)],
       running.url,
       undefined,
       undefined,
@@ -253,11 +287,11 @@ export async function checkSnowctl(database: Postgres) {
   const withoutSecret = await paste(lostInvitation.repeat!);
   assert.equal(withoutSecret.code, 2, withoutSecret.output);
   assert.match(withoutSecret.output, /"usage"[^]*--secret/);
-  const invited = await paste(`${lostInvitation.repeat!} --secret ${alone}`);
+  const invited = await paste(`${lostInvitation.repeat!} --secret ${secret}`);
   assert.equal(invited.code, 0, invited.output);
   await lossy.close();
 
-  // Neither is an answer that this app never gives.
+  // Neither is an answer that this app never gives. Both programs see that.
   for (const [status, body] of [
     [200, "<!doctype html>"],
     [204, ""],
@@ -266,7 +300,8 @@ export async function checkSnowctl(database: Postgres) {
     [302, ""],
   ] as const) {
     const other = await stand((_, response) => response.writeHead(status).end(body));
-    await fails(2, { outcome: "unknown" }, ["getHealth"], other.url);
+    for (const program of [ours, released])
+      await fails(2, { outcome: "unknown" }, ["getHealth"], other.url, program);
     await other.close();
   }
 
@@ -287,20 +322,23 @@ export async function checkSnowctl(database: Postgres) {
   });
 
   // Help is for people, and explains each command.
-  const help = await snowctl(["--help"]);
+  const help = await snowblocks(["api", "--help"]);
   assert.deepEqual([help.code, help.output], [0, ""]);
   assert.match(help.notes, /renameWorkspace +Renames a workspace for everyone in it\./);
-  assert.match((await snowctl(["renameWorkspace", "--help"])).notes, /--version <NUMBER>/);
+  assert.match(
+    (await snowblocks(["api", "renameWorkspace", "--help"])).notes,
+    /--version <NUMBER>/,
+  );
 
   // The owner renames a block by name, and a second member who follows sees it.
   const inNorth = (username: string) => ["--as", username, "--workspace", "North Sea"];
   /** Runs `act` once this person follows, and gives what they were told. */
   async function follow(username: string, args: string[], act: () => Promise<unknown>) {
-    const follower = ["follow", ...inNorth(username), "--seconds", "30", ...args];
-    let ending: ReturnType<typeof snowctl> | undefined;
+    const follower = ["api", "follow", ...inNorth(username), "--seconds", "30", ...args];
+    let ending: ReturnType<typeof snowblocks> | undefined;
     await new Promise<void>((resolve, reject) => {
       const heard = (notes: string) => notes.includes("Following from position") && resolve();
-      ending = snowctl(follower, running.url, undefined, heard);
+      ending = snowblocks(follower, running.url, undefined, heard);
       ending.then(({ output }) => reject(new Error("It ended early: " + output)), reject);
     });
     await act();
@@ -409,14 +447,14 @@ export async function checkSnowctl(database: Postgres) {
     .split("\n")
     .map((line) => JSON.parse(line) as Entry);
   const renames = calls.filter(
-    ({ command, given }) => command === "editBlock" && given.block_id === "Wiki",
+    ({ command, given }) => command === "api editBlock" && given.block_id === "Wiki",
   );
   assert.equal(renames.length, 1);
   const { time, filled, answer, ...rest } = renames[0]!;
   assert(Math.abs(Date.parse(time) - Date.now()) < 120_000, time);
   assert.deepEqual(rest, {
     as: "alex",
-    command: "editBlock",
+    command: "api editBlock",
     instance: new URL(running.url).host,
     given: { workspace: "North Sea", block_id: "Wiki", set: { name: "Handbook" } },
     exit_code: 0,
@@ -424,11 +462,13 @@ export async function checkSnowctl(database: Postgres) {
   assert.equal(filled.block_id, block.block_id);
   assert.equal(filled.version, block.version);
   assert.equal(answer?.block?.name, "Handbook");
-  const attempt = calls.find((call) => call.as === "guest" && call.command === "editBlock")!;
+  const attempt = calls.find((call) => call.as === "guest" && call.command === "api editBlock")!;
   assert.deepEqual([attempt.exit_code, attempt.answer?.error], [1, "forbidden"]);
   // It says that something was tried, but not what stood where no value belongs.
-  assert(calls.some((call) => call.command === "signIn" && call.answer?.error === "usage"));
-  assert(calls.some((call) => call.command === "changePassword" && call.given.form === "(hidden)"));
+  assert(calls.some((call) => call.command === "api signIn" && call.answer?.error === "usage"));
+  assert(
+    calls.some((call) => call.command === "api changePassword" && call.given.form === "(hidden)"),
+  );
 
   // Someone who follows carries on after a restart, and the change is still there.
   let again: Awaited<ReturnType<typeof launch>> | undefined;

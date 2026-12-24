@@ -20,30 +20,30 @@ A workspace has blocks that lead to the apps a team uses. Everyone sees the same
 ## Driving it
 
 ```sh
-AT=$(just snowctl listBlocks --as mia --workspace Tidewell | jq .position)
-just snowctl addBlock --as adam --workspace Tidewell --name Notion --destination https://www.notion.so/ --paint slate --glyph book
-just snowctl editBlock --as nora --workspace Tidewell --block Notion --set '{"name":"Team notes"}'
-just snowctl follow --as mia --workspace Tidewell --after $AT --changes 2
-just snowctl removeBlock --as nora --workspace Tidewell --block "Team notes"
-just snowctl listBlocks --as mia --workspace Tidewell
+AT=$(just snowblocks api listBlocks --as mia --workspace Tidewell | jq .position)
+just snowblocks api addBlock --as adam --workspace Tidewell --name Notion --destination https://www.notion.so/ --paint slate --glyph book
+just snowblocks api editBlock --as nora --workspace Tidewell --block Notion --set '{"name":"Team notes"}'
+just snowblocks api follow --as mia --workspace Tidewell --after $AT --changes 2
+just snowblocks api removeBlock --as nora --workspace Tidewell --block "Team notes"
+just snowblocks api listBlocks --as mia --workspace Tidewell
 ```
 
 Mia is told of both changes in order, with `"ended": "changes"`. The last list has no Notion.
 
 ```sh
-just snowctl editBlock --as felix --workspace Tidewell --block Linear --set '{"name":"Taken"}'
-just snowctl editBlock --as oscar --workspace Tidewell --block Linear --set '{"name":"Taken"}'
-just snowctl editBlock --as nora --workspace Tidewell --block Linear --set '{"name":"Tasks"}'
-just snowctl editBlock --as adam --workspace Tidewell --block Tasks --version 1 --set '{"name":"Old view"}'
-just snowctl editBlock --as adam --workspace Tidewell --block Tasks --set '{"name":"Linear"}'
+just snowblocks api editBlock --as felix --workspace Tidewell --block Linear --set '{"name":"Taken"}'
+just snowblocks api editBlock --as oscar --workspace Tidewell --block Linear --set '{"name":"Taken"}'
+just snowblocks api editBlock --as nora --workspace Tidewell --block Linear --set '{"name":"Tasks"}'
+just snowblocks api editBlock --as adam --workspace Tidewell --block Tasks --version 1 --set '{"name":"Old view"}'
+just snowblocks api editBlock --as adam --workspace Tidewell --block Tasks --set '{"name":"Linear"}'
 ```
 
 Felix, an Editor, and Oscar, an outsider, are refused with `forbidden`. The edit from an old version is refused with `block_changed`.
 
 ```sh
-just snowctl arrangeBlocks --as mia --workspace Tidewell --layout '{"entries":[{"block":"Slack"},{"folder":{"folder_id":"0b0f3a52-6c1e-4d57-a3c9-2f1f6f5b7a10","name":"Reading","paint":"pink","blocks":["Handbook","Drive"]}}],"changed":{}}'
-just snowctl listBlocks --as mia --workspace Tidewell
-just snowctl listBlocks --as felix --workspace Tidewell
+just snowblocks api arrangeBlocks --as mia --workspace Tidewell --layout '{"entries":[{"block":"Slack"},{"folder":{"folder_id":"0b0f3a52-6c1e-4d57-a3c9-2f1f6f5b7a10","name":"Reading","paint":"pink","blocks":["Handbook","Drive"]}}],"changed":{}}'
+just snowblocks api listBlocks --as mia --workspace Tidewell
+just snowblocks api listBlocks --as felix --workspace Tidewell
 ```
 
 `layout` has the folder for Mia, and Felix's is as before. Any member may do this, also a Viewer. Mia's rail starts with Slack and Reading, and the other blocks follow.
@@ -51,7 +51,7 @@ just snowctl listBlocks --as felix --workspace Tidewell
 In browsers, sign in as `mia` and as `adam` in separate sessions. As Mia open **HubSpot, opens app.hubspot.com outside Snowblocks**. Her page has **Open HubSpot** and no **Edit**. As Adam open **Sales, folder of 2 blocks**, then HubSpot, then **Edit**, type another **Name** and leave the form open. Then:
 
 ```sh
-just snowctl editBlock --as nora --workspace Tidewell --block HubSpot --set '{"name":"Sales CRM"}'
+just snowblocks api editBlock --as nora --workspace Tidewell --block HubSpot --set '{"name":"Sales CRM"}'
 ```
 
 Mia's heading changes without a reload. Adam's form keeps what he typed and offers **Use saved name** and **Keep my name**. **Save** does nothing until he chooses.
@@ -59,7 +59,7 @@ Mia's heading changes without a reload. Adam's form keeps what he typed and offe
 Leave Mia's page open and remove the block she looks at:
 
 ```sh
-just snowctl removeBlock --as nora --workspace Tidewell --block "Sales CRM"
+just snowblocks api removeBlock --as nora --workspace Tidewell --block "Sales CRM"
 ```
 
 Her page says **Block unavailable** without a reload, and the block is gone from her rail. It stays away until the next `just fresh`.

@@ -1,0 +1,175 @@
+//! An instance as someone uses it. Commands that do more than one operation are written with
+//! this: `call` takes whatever serializes to the fields of the operation.
+use clap::ArgMatches;
+
+use crate::commands::chosen;
+use crate::instance::{Instance, Request};
+use crate::meaning;
+use crate::operations::{Field, Operation, Values, option, plain};
+use crate::outcome::{Outcome, Problem};
+use crate::program::{Caller, Program, Words};
+
+/// One command, as far as it is known. The record of our program keeps it.
+#[derive(Default)]
+pub struct Call {
+    /// Its whole name, such as `api getHealth`.
+    pub command: Option<String>,
+    /// It could not be read, so nothing else is known but the command, if it is one.
+    pub mistyped: bool,
+    /// The address of the instance.
+    pub instance: Option<String>,
+    /// What was typed, such as names.
+    pub given: Values,
+    /// What was sent, with IDs in place of names.
+    pub sent: Values,
+}
+
+pub struct App<'a> {
+    program: &'a dyn Program,
+    instance: Instance,
+    operations: Vec<Operation>,
+}
+
+impl<'a> App<'a> {
+    /// For the instance that the command names, or else the one that the program chooses.
+    ///
+    /// # Errors
+    /// Fails if the address is missing or not allowed. Nothing is sent.
+    pub fn connect(
+        program: &'a dyn Program,
+        operations: Vec<Operation>,
+        typed: &ArgMatches,
+        call: &mut Call,
+    ) -> Result<Self, Problem> {
+        let given = chosen(typed).1.get_one::<String>("url").cloned();
+        let address = given.map_or_else(|| program.address(), Ok)?;
+        let instance = Instance::at(&address, program.words())?;
+        call.instance = Some(instance.authority().to_owned());
+        Ok(Self {
+            program,
+            instance,
+            operations,
+        })
+    }
+
+    pub(crate) fn words(&self) -> &'static Words {
+        self.program.words()
+    }
+
+    /// The host and port of the instance.
+    pub fn authority(&self) -> &str {
+        self.instance.authority()
+    }
+
+    /// # Errors
+    /// Fails if the description of the API has no operation with this name.
+    pub fn operation(&self, id: &str) -> Result<&Operation, Problem> {
+        let found = self.operations.iter().find(|operation| operation.id == id);
+        found.ok_or_else(|| {
+            let message = format!("The server has no operation {id}.");
+            let next = "This is a mistake in the program, which uses it. Please report it.";
+            Problem::new("no_operation", message, next)
+        })
+    }
+
+    /// Who runs the command, as the program decides.
+    pub(crate) async fn caller(&self) -> Result<Option<Caller>, Problem> {
+        self.program.caller(self).await
+    }
+
+    /// Everyone else who can be asked for an ID.
+    pub(crate) fn others(&self, except: Option<&Caller>) -> Vec<Caller> {
+        let except = except.map(|caller| caller.name.as_str());
+        self.program.others(self, except)
+    }
+
+    /// Run one operation as someone. `values` then holds what was sent.
+    ///
+    /// # Errors
+    /// A problem means that nothing was sent.
+    pub async fn call(
+        &self,
+        operation: &Operation,
+        caller: Option<&Caller>,
+        values: &mut Values,
+    ) -> Result<Outcome, Problem> {
+        meaning::fill(self, operation, caller, values).await?;
+        let cookie = caller.map(|caller| caller.cookie.as_str());
+        let (outcome, session) = self.send(operation, values, cookie).await;
+        if let Some(session) = session
+            && let Err(problem) = self.keep(&session, &operation.request(values), caller)
+        {
+            return Ok(Outcome::Unknown(problem));
+        }
+        Ok(match outcome {
+            Outcome::Unknown(_) if operation.repeatable() => {
+                let command = self.command(operation, caller, values);
+                outcome.with("repeat", command.into())
+            }
+            outcome => outcome,
+        })
+    }
+
+    /// Send exactly these values. Answers with the session too, if one began.
+    pub async fn send(
+        &self,
+        operation: &Operation,
+        values: &Values,
+        cookie: Option<&str>,
+    ) -> (Outcome, Option<String>) {
+        let request = operation.request(values);
+        self.instance.send(operation, &request, cookie).await
+    }
+
+    /// Keep a session under the name that signed in.
+    fn keep(
+        &self,
+        cookie: &str,
+        request: &Request,
+        caller: Option<&Caller>,
+    ) -> Result<(), Problem> {
+        let signed_in = request
+            .body
+            .as_ref()
+            .and_then(|body| body["username"].as_str());
+        match signed_in.or(caller.map(|caller| caller.name.as_str())) {
+            Some(name) => self.program.keep(self, name, cookie),
+            None => Ok(()),
+        }
+    }
+
+    /// The command that sends exactly the same again. It does not run until someone adds the
+    /// secrets, so that it never sends something else in their place.
+    fn command(&self, operation: &Operation, caller: Option<&Caller>, values: &Values) -> String {
+        let name = self.words().name;
+        let mut words = vec![format!("{name} {} {}", crate::api::NAME, operation.id)];
+        // In one word, because a value can start with a dash.
+        let mut add = |name: &str, value: &str| {
+            words.push(format!("{}={}", option(name), quoted(value)));
+        };
+        add("url", &format!("http://{}", self.instance.authority()));
+        if let Some(caller) = caller
+            && let Some(option) = caller.option
+        {
+            add(option, &caller.name);
+        }
+        for Field { name, .. } in &operation.fields {
+            if let Some(value) = values.get(name)
+                && !meaning::left_out(name)
+            {
+                add(name, &plain(value));
+            }
+        }
+        words.join(" ")
+    }
+}
+
+/// For a shell, which would otherwise read more into it.
+fn quoted(value: &str) -> String {
+    let simple = |c: char| c.is_ascii_alphanumeric() || "-_./:@".contains(c);
+    if !value.is_empty() && value.chars().all(simple) {
+        value.to_owned()
+    } else {
+        format!("'{}'", value.replace('\'', r"'\''"))
+    }
+}

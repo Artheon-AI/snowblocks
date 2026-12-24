@@ -1,4 +1,4 @@
-// Fills a real instance with snowctl, as just fresh does, and looks at it as the people in it.
+// Fills a real instance with just snowblocks, as just fresh does, and looks at it as the people in it.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -30,8 +30,8 @@ const people = {
 };
 const names = Object.keys(people);
 
-/** A folder that snowctl takes for a checkout, with this database. */
-function checkout(database: Postgres) {
+/** A folder that our program takes for a checkout, with this database. */
+export function checkout(database: Postgres) {
   const folder = path.join(database.socket, "checkout");
   mkdirSync(path.join(folder, ".git"), { recursive: true });
   mkdirSync(path.join(folder, ".data"));
@@ -40,15 +40,15 @@ function checkout(database: Postgres) {
 }
 
 export async function checkSeed(a: Postgres, b: Postgres) {
-  const source = readFileSync("apps/snowctl/src/seed/people.rs", "utf8");
+  const source = readFileSync("apps/cli-dev/src/seed/people.rs", "utf8");
   const password = /PASSWORD: &str = "(.+)";/.exec(source)![1]!;
   const own = checkout(a);
   const port = await freePort();
   const url = `http://127.0.0.1:${port}`;
 
-  async function snowctl(args: string[], extra: NodeJS.ProcessEnv = {}, cwd = own) {
-    const { SNOWCTL_DIR: _, SNOWBLOCKS_PUBLIC_ORIGIN: __, ...env } = process.env;
-    const child = spawn(path.join(debugDir, "snowctl"), args, {
+  async function snowblocks(args: string[], extra: NodeJS.ProcessEnv = {}, cwd = own) {
+    const { SNOWBLOCKS_PUBLIC_ORIGIN: _, ...env } = process.env;
+    const child = spawn(path.join(debugDir, "snowblocks-dev"), args, {
       cwd,
       env: { ...env, SNOWBLOCKS_API_URL: url, ...extra },
       timeout: 60_000,
@@ -66,14 +66,14 @@ export async function checkSeed(a: Postgres, b: Postgres) {
     args: string[],
     ...how: [NodeJS.ProcessEnv?, string?]
   ) {
-    const result = await snowctl(args, ...how);
+    const result = await snowblocks(args, ...how);
     assert.equal(result.code, code, result.output);
     for (const [name, value] of Object.entries(expected))
       assert.equal(result.answer[name as keyof Answer], value, result.output);
     return result.answer;
   }
   async function done<T>(args: string[]) {
-    const { code, output } = await snowctl(args);
+    const { code, output } = await snowblocks(args);
     assert.equal(code, 0, output);
     return JSON.parse(output) as T;
   }
@@ -81,12 +81,12 @@ export async function checkSeed(a: Postgres, b: Postgres) {
     (await (await fetch(at + "/api/readiness")).json()) as { status: string; instance_id: string };
 
   // Nothing runs, and then nothing is in it.
-  const nothing = await says(2, { state: "not_running" }, ["doctor"]);
+  const nothing = await says(2, { state: "not_running" }, ["dev", "doctor"]);
   assert.match(nothing.next!, /just fresh/);
-  await says(2, { error: "not_running" }, ["seed"]);
+  await says(2, { error: "not_running" }, ["dev", "seed"]);
   let running = await launch(a, port);
-  await says(1, { state: "not_seeded" }, ["doctor"]);
-  await says(2, { error: "not_signed_in" }, ["listWorkspaces", "--as", "nora"]);
+  await says(1, { state: "not_seeded" }, ["dev", "doctor"]);
+  await says(2, { error: "not_signed_in" }, ["api", "listWorkspaces", "--as", "nora"]);
 
   // Started without just, it does not see the settings of the checkout. It says so before it
   // reaches the instance at the default address, which is the one of the main checkout.
@@ -98,11 +98,18 @@ export async function checkSeed(a: Postgres, b: Postgres) {
   const settings = path.join(own, ".env");
   for (const setting of ["SNOWBLOCKS_HOST=::1", `SNOWBLOCKS_PORT=${port}`]) {
     writeFileSync(settings, `${setting}\n`);
-    for (const args of [["doctor"], ["seed"], ["getHealth"]])
+    for (const args of [
+      ["dev", "doctor"],
+      ["dev", "seed"],
+      ["api", "getHealth"],
+    ])
       await says(2, { error: "no_settings" }, args, unset);
   }
-  await says(1, { state: "not_seeded" }, ["doctor", "--url", url], unset);
-  await says(1, { state: "not_seeded" }, ["doctor"], { ...unset, SNOWBLOCKS_PORT: String(port) });
+  await says(1, { state: "not_seeded" }, ["dev", "doctor", "--url", url], unset);
+  await says(1, { state: "not_seeded" }, ["dev", "doctor"], {
+    ...unset,
+    SNOWBLOCKS_PORT: String(port),
+  });
   rmSync(settings);
 
   // What may be a real instance is refused. `scripts/test-postgres.ts` has the case where only
@@ -112,15 +119,15 @@ export async function checkSeed(a: Postgres, b: Postgres) {
     { SNOWBLOCKS_PUBLIC_ORIGIN: "https://snowblocks.example.com" },
     { SNOWBLOCKS_DATABASE_SOCKET: a.socket },
   ])
-    await says(2, { error: "real_instance" }, ["seed"], setting);
+    await says(2, { error: "real_instance" }, ["dev", "seed"], setting);
 
   // So is the instance of another checkout, although both databases run and both are empty.
   b.start();
   const other = await launch(b);
   const untouched = b.dump();
   const elsewhere = { SNOWBLOCKS_API_URL: other.url };
-  await says(1, { state: "other_checkout" }, ["doctor"], elsewhere);
-  await says(2, { error: "other_checkout" }, ["seed"], elsewhere);
+  await says(1, { state: "other_checkout" }, ["dev", "doctor"], elsewhere);
+  await says(2, { error: "other_checkout" }, ["dev", "seed"], elsewhere);
   assert.equal(b.dump(), untouched);
   assert.equal(a.dump(), empty);
   assert.equal((await readiness(url)).status, "setup_required");
@@ -129,12 +136,11 @@ export async function checkSeed(a: Postgres, b: Postgres) {
   async function seen() {
     const all: unknown[] = [];
     for (const name of names) {
-      const { workspaces } = await done<Directory>(["listWorkspaces", "--as", name]);
+      const { workspaces } = await done<Directory>(["api", "listWorkspaces", "--as", name]);
       for (const workspace of workspaces) {
         const within = ["--as", name, "--workspace", workspace.name];
         const { blocks, layout } = await done<Snapshot & { layout: { entries: Entry[] } }>([
-          "listBlocks",
-          ...within,
+          ...["api", "listBlocks", ...within],
         ]);
         const nameOf = (id: string) => blocks.find((block) => block.block_id === id)!.name;
         all.push({
@@ -161,15 +167,15 @@ export async function checkSeed(a: Postgres, b: Postgres) {
     }[];
   }
 
-  await says(0, { changed: true }, ["seed"]);
+  await says(0, { changed: true }, ["dev", "seed"]);
   // It names the web client only where one answers.
   const web = await freePort();
   const beside = { SNOWBLOCKS_WEB_PORT: String(web) };
-  const without = await says(0, { state: "ready", web: null }, ["doctor"], beside);
+  const without = await says(0, { state: "ready", web: null }, ["dev", "doctor"], beside);
   assert.match(without.next!, /just dev/);
   const client = createServer().listen(web, "127.0.0.1");
   await once(client, "listening");
-  await says(0, { state: "ready", web: `http://127.0.0.1:${web}` }, ["doctor"], beside);
+  await says(0, { state: "ready", web: `http://127.0.0.1:${web}` }, ["dev", "doctor"], beside);
   client.close();
   const first = await seen();
   const roles = first.map(({ name, workspace, role }) => [name, workspace, role]);
@@ -182,7 +188,7 @@ export async function checkSeed(a: Postgres, b: Postgres) {
   assert(folders.length >= 2, "Adam has no folders");
   const { people: listed } = await done<{
     people: { name: string; workspaces: { name: string; role: string }[] }[];
-  }>(["people"]);
+  }>(["dev", "people"]);
   assert.deepEqual(
     listed.flatMap(({ name, workspaces }) => workspaces.map((w) => [name, w.name, w.role])),
     expected,
@@ -195,23 +201,23 @@ export async function checkSeed(a: Postgres, b: Postgres) {
 
   // Oscar belongs only to the bakery, and Adam only made it.
   const refused = { error: "forbidden" };
-  await says(1, refused, ["listBlocks", "--as", "oscar", "--workspace", "Tidewell"]);
-  await says(1, refused, ["listBlocks", "--as", "adam", "--workspace", "Oatfield Bakery"]);
+  await says(1, refused, ["api", "listBlocks", "--as", "oscar", "--workspace", "Tidewell"]);
+  await says(1, refused, ["api", "listBlocks", "--as", "adam", "--workspace", "Oatfield Bakery"]);
 
   // Doing it again changes nothing, and neither does looking.
   const seeded = a.dump();
-  await says(0, { changed: false }, ["seed"]);
-  await says(0, { state: "ready" }, ["doctor"]);
+  await says(0, { changed: false }, ["dev", "seed"]);
+  await says(0, { state: "ready" }, ["dev", "doctor"]);
   assert.equal(a.dump(), seeded);
 
   // A name is enough, also without a session.
-  rmSync(path.join(own, ".data/snowctl/sessions"), { recursive: true });
+  rmSync(path.join(own, ".data/snowblocks/sessions"), { recursive: true });
   assert.deepEqual(await seen(), first);
 
   // Ending a session shows. Nobody signs the person in again behind their back.
-  const felix = ["listSessions", "--as", "felix"];
+  const felix = ["api", "listSessions", "--as", "felix"];
   const { id } = (await done<{ id: string; current: boolean }[]>(felix)).find((s) => s.current)!;
-  await done(["revokeSession", "--as", "felix", "--session-id", id]);
+  await done(["api", "revokeSession", "--as", "felix", "--session-id", id]);
   await says(1, { error: "unauthorized" }, felix);
 
   // A server that runs older code says so. This one stands in front of the real one.
@@ -230,10 +236,10 @@ export async function checkSeed(a: Postgres, b: Postgres) {
   const address = old.address();
   assert(address && typeof address !== "string");
   const before = { SNOWBLOCKS_API_URL: `http://127.0.0.1:${address.port}` };
-  await says(1, { state: "old_code" }, ["doctor"], before);
+  await says(1, { state: "old_code" }, ["dev", "doctor"], before);
   // One with a public address does not say it, wherever its database is.
   told = undefined;
-  await says(1, { state: "real_instance" }, ["doctor"], before, second);
+  await says(1, { state: "real_instance" }, ["dev", "doctor"], before, second);
   old.close();
   old.closeAllConnections();
 
@@ -242,29 +248,29 @@ export async function checkSeed(a: Postgres, b: Postgres) {
   const alex = { instance_id: foreign, username: "alex", password: "synthetic workspace phrase" };
   sessionCookie(await claim(other.url, { ...alex, code: issueCode(b, "code") }));
   const filled = b.dump();
-  const full = await says(2, { error: "other_data" }, ["seed"], elsewhere, second);
+  const full = await says(2, { error: "other_data" }, ["dev", "seed"], elsewhere, second);
   assert.match(full.next!, /just fresh/);
   assert.equal(b.dump(), filled);
   await other.stop();
 
   // Starting over gives the same again, whatever was changed or remembered before.
   await done([
-    ...["editBlock", "--as", "adam", "--workspace", "Tidewell", "--block", "Slack"],
+    ...["api", "editBlock", "--as", "adam", "--workspace", "Tidewell", "--block", "Slack"],
     ...["--set", '{"name":"Changed"}'],
   ]);
   // While the database is away nothing says to delete it.
   a.stop();
-  const away = await says(2, { state: "no_database" }, ["doctor"]);
+  const away = await says(2, { state: "no_database" }, ["dev", "doctor"]);
   assert.doesNotMatch(away.next!, /fresh/);
   a.start();
   await running.stop();
   a.reset();
   running = await launch(a, port);
-  await says(1, { state: "not_seeded" }, ["doctor"]);
-  await says(0, { changed: true }, ["seed"]);
+  await says(1, { state: "not_seeded" }, ["dev", "doctor"]);
+  await says(0, { changed: true }, ["dev", "seed"]);
   assert.deepEqual(await seen(), first);
   await running.stop();
 
-  const record = readFileSync(path.join(own, ".data/snowctl/record.jsonl"), "utf8");
+  const record = readFileSync(path.join(own, ".data/snowblocks/record.jsonl"), "utf8");
   assert(!record.includes(password), "The record holds the password");
 }

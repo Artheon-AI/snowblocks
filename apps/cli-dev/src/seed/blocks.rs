@@ -1,6 +1,7 @@
 //! The apps each company uses, and how some of its people arranged them.
 use std::collections::BTreeMap;
 
+use snowblocks_cli::{Outcome, Problem, once};
 use snowblocks_server::api::{
     AddBlock, ArrangeBlocks, Arrangement, BlockChange, Effect, Folder, Glyph, LayoutEntry, Paint,
     Point,
@@ -8,8 +9,6 @@ use snowblocks_server::api::{
 
 use super::Seed;
 use super::people::{OATFIELD, TIDEWELL};
-use crate::meaning::once;
-use crate::outcome::{Outcome, Problem};
 
 struct App {
     by: &'static str,

@@ -5,10 +5,11 @@ use clap::{Arg, ArgMatches, Command, value_parser};
 use serde_json::{Value, json};
 use tokio::time::{Instant, sleep, timeout_at};
 
+use crate::api::workspace_option;
 use crate::app::App;
-use crate::commands::workspace_option;
 use crate::operations::Values;
 use crate::outcome::{Outcome, Problem};
+use crate::program::Caller;
 use crate::{meaning, note};
 
 pub(crate) const NAME: &str = "follow";
@@ -58,15 +59,15 @@ pub(crate) fn values(typed: &ArgMatches) -> Values {
 }
 
 pub(crate) async fn run(
-    app: &App,
-    person: Option<&str>,
+    app: &App<'_>,
+    caller: Option<&Caller>,
     values: &mut Values,
 ) -> Result<Outcome, Problem> {
     let operation = app.operation("followBlocks")?;
     let seconds = values["seconds"].as_u64().unwrap_or_default();
     let most = values.get("changes").and_then(Value::as_u64);
-    let cookie = app.cookie(person).await?;
-    meaning::fill(app, operation, person, values).await?;
+    let cookie = caller.map(|caller| caller.cookie.as_str());
+    meaning::fill(app, operation, caller, values).await?;
 
     let until = Instant::now() + Duration::from_secs(seconds);
     note(&format!(
@@ -79,7 +80,7 @@ pub(crate) async fn run(
         // The last look does not wait, so that nothing from the last moment is missed.
         let last = Instant::now() >= until;
         request.insert("wait".to_owned(), (!last).into());
-        let sent = app.send(operation, &request, cookie.as_deref());
+        let sent = app.send(operation, &request, cookie);
         let outcome = if last {
             sent.await.0
         } else {

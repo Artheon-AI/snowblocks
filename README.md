@@ -60,11 +60,11 @@ just fresh
 
 This deletes the development database of this checkout, starts the server and the web client and fills them with two small companies, all without a question. It prints **Snowblocks dev is ready** when it is done, and runs until **Ctrl-C** or until `just stop` in any terminal of the checkout. `just dev` starts the same instance again later with its data.
 
-Tidewell is a marketing agency with an Owner (`adam`), an Admin (`nora`), an Editor (`felix`) and a Viewer (`mia`). Oatfield Bakery belongs to `oscar`, and Nora is a Viewer there. Everyone has the same password, which is in [people.rs](apps/snowctl/src/seed/people.rs). It is public, so use it nowhere else. The people, workspaces, blocks and folders are the same each time, and only the IDs differ. `just snowctl people` lists who works where after the seed. It does not follow later changes.
+Tidewell is a marketing agency with an Owner (`adam`), an Admin (`nora`), an Editor (`felix`) and a Viewer (`mia`). Oatfield Bakery belongs to `oscar`, and Nora is a Viewer there. Everyone has the same password, which is in [people.rs](apps/cli-dev/src/seed/people.rs). It is public, so use it nowhere else. The people, workspaces, blocks and folders are the same each time, and only the IDs differ. `just snowblocks dev people` lists who works where after the seed. It does not follow later changes.
 
-To start over in the background, run `just stop` first. `just snowctl doctor --wait 120` then returns as soon as the new instance is ready. Without `--wait` it says at once whether one runs, belongs to this checkout, runs the current code and is seeded, and what to run next. It changes nothing.
+To start over in the background, run `just stop` first. `just snowblocks dev doctor --wait 120` then returns as soon as the new instance is ready. Without `--wait` it says at once whether one runs, belongs to this checkout, runs the current code and is seeded, and what to run next. It changes nothing.
 
-The data comes from [apps/snowctl/src/seed.rs](apps/snowctl/src/seed.rs), through the API like everyone else's. A new feature adds a file of its own beside [blocks.rs](apps/snowctl/src/seed/blocks.rs). `just snowctl seed` fills an instance that is still empty. On one that is seeded it changes nothing, and with other data it points to `just fresh`. Both commands refuse what may be a real instance, as `just reset-db` does.
+The data comes from [apps/cli-dev/src/seed.rs](apps/cli-dev/src/seed.rs), through the API like everyone else's. A new feature adds a file of its own beside [blocks.rs](apps/cli-dev/src/seed/blocks.rs). `just snowblocks dev seed` fills an instance that is still empty. On one that is seeded it changes nothing, and with other data it points to `just fresh`. Both commands refuse what may be a real instance, as `just reset-db` does.
 
 ### Run the server and browser client together
 
@@ -233,31 +233,33 @@ While the server is running, this prints `{"baseUrl":"http://127.0.0.1:3001","st
 
 ### Run any operation as a person
 
-`just snowctl` does in the running instance of this checkout what a person can do there. It is for whoever develops Snowblocks and is not shipped. Every operation of the API is a command with the same name, built from the description in the server, so a new operation needs no change here.
+`just snowblocks` does in the running instance of this checkout what a person can do there. Under `api`, every operation of the API is a command with the same name, built from its description, so a new operation needs no change here.
+
+The same commands are in two programs. `snowblocks` is the one for users. It cannot sign in yet, so it only does what needs no account, at the address in `--url` or `SNOWBLOCKS_API_URL`. `just snowblocks` runs ours, in the file `snowblocks-dev`, which adds `dev`, `--as` and a record of every call.
 
 ```sh
-just snowctl --help
-just snowctl getReadiness
-just snowctl people
-just snowctl listWorkspaces --as nora
-just snowctl editBlock --as adam --workspace Tidewell --block HubSpot --set '{"name":"Sales CRM"}'
-just snowctl follow --as mia --workspace Tidewell --seconds 30 --changes 1
-just snowctl signIn --username alex --password - < password-file
+just snowblocks --help
+just snowblocks api getReadiness
+just snowblocks dev people
+just snowblocks api listWorkspaces --as nora
+just snowblocks api editBlock --as adam --workspace Tidewell --block HubSpot --set '{"name":"Sales CRM"}'
+just snowblocks api follow --as mia --workspace Tidewell --seconds 30 --changes 1
+just snowblocks api signIn --username alex --password - < password-file
 ```
 
 The people of a [seeded instance](#start-with-example-companies) can be named with `--as` right away. Anyone else signs in once with `signIn`.
 
-Simple fields are options, and nested values are given as JSON. A value of `-` is read from standard input, which keeps a password out of the list of processes. The session of each person stays in `.data/snowctl`, readable only by you. Neither passwords nor sessions are ever printed.
+Simple fields are options, and nested values are given as JSON. A value of `-` is read from standard input, which keeps a password out of the list of processes. The session of each person stays in `.data/snowblocks`, readable only by you. Neither passwords nor sessions are ever printed.
 
-Workspaces, blocks and people can be given by name or ID. A name that fits nothing or more than one thing stops the command and says what there is. What a client knows by itself is filled in, such as the IDs of the person, a new operation ID, the last position and the current version. Each of these is an option too, to repeat a request or send an old version. This goes by the name of a field, in `apps/snowctl/src/meaning.rs`, so a new operation with the same fields needs nothing.
+Workspaces, blocks and people can be given by name or ID. A name that fits nothing or more than one thing stops the command and says what there is. What a client knows by itself is filled in, such as the IDs of the person, a new operation ID, the last position and the current version. Each of these is an option too, to repeat a request or send an old version. This goes by the name of a field, in `apps/cli/src/meaning.rs`, so a new operation with the same fields needs nothing.
 
 Someone who is not a member cannot look up the IDs of a workspace. They then come from someone else who signed in from this checkout, and the command is still sent as the person you named, so that the instance decides.
 
 `follow` prints the changes that a person is told about once the time is up or enough of them arrived, and `ended` says which. Start it before the change, or give `--after` a position from before it.
 
-Standard output holds JSON only, and help and notes go to standard error. The exit code is `0` if the app did it, `1` if it refused, with its reason in `error`, or if `doctor` found something wrong, and `2` if nothing was run or nobody knows what became of it. `next` then says what to do, and `repeat` is the command that sends exactly the same again, without the secrets, which you add. The command uses the same settings as the server, or the address given with `--url`, over HTTP on this computer. `just test-snowctl` runs it against a disposable instance.
+Standard output holds JSON only, and help and notes go to standard error. The exit code is `0` if the app did it, `1` if it refused, with its reason in `error`, or if `doctor` found something wrong, and `2` if nothing was run or nobody knows what became of it. `next` then says what to do, and `repeat` is the command that sends exactly the same again, without the secrets, which you add. The command uses the same settings as the server, or the address given with `--url`, over HTTP on this machine. `just test-snowblocks` runs both programs against a disposable instance.
 
-Every call is added as one line to `.data/snowctl/record.jsonl`: the time, the person, the command, what was given, what was filled in, the answer and the exit code. Passwords, sessions, codes and the secrets of links are left out. `just reset-db` keeps the record.
+Every call is added as one line to `.data/snowblocks/record.jsonl`: the time, the person, the command, what was given, what was filled in, the answer and the exit code. Passwords, sessions, codes and the secrets of links are left out. `just reset-db` keeps the record.
 
 ### Readiness and migration recovery
 
@@ -407,7 +409,7 @@ just test-all          # every suite before a hand-off, side by side, or only th
 just test-queue        # checkouts take turns with PostgreSQL, with stand-ins for the suites
 just test-instance     # live API, PostgreSQL and migration recovery
 just test-instance-browser  # same journey in the browser, requires Chromium
-just test-snowctl      # operations by name from the command line, refusals, lost answers, the record and the seed
+just test-snowblocks   # operations by name from the command line, refusals, lost answers, the record and the seed
 just test-rename       # one rename across clients and a restart, requires Chromium
 just test-shared-data  # clients agree and businesses stay apart, requires Chromium
 just test-pace         # how long changes take, on demand, requires Chromium
@@ -451,7 +453,7 @@ Snowblocks runs verification on standard GitHub-hosted runners with read-only pe
 - **PR verification** ([.github/workflows/ci.yml](.github/workflows/ci.yml)):
   - Skips ordinary branch pushes and draft PR updates (draft runs consume zero hosted runner time, and a skipped draft run never satisfies verification).
   - Triggers on `opened`, `reopened`, `ready_for_review`, and `synchronize` for non-draft PRs, canceling superseded runs for the same PR (`cancel-in-progress: true`).
-  - **`verify-linux`** (`ubuntu-latest`): runs `just verify` on a clean runner without desktop SDKs, then installs headless Chromium (`bun run --cwd apps/web playwright install --with-deps --only-shell chromium`) and runs `just check-queries`, `just test-database`, `just test-snowctl`, `just test-instance-browser`, `just test-remote` and Vitest Browser Mode (`just test-browser`).
+  - **`verify-linux`** (`ubuntu-latest`): runs `just verify` on a clean runner without desktop SDKs, then installs headless Chromium (`bun run --cwd apps/web playwright install --with-deps --only-shell chromium`) and runs `just check-queries`, `just test-database`, `just test-snowblocks`, `just test-instance-browser`, `just test-remote` and Vitest Browser Mode (`just test-browser`).
   - **`desktop-macos`** (`macos-latest`, conditional): runs `just check-locked` and `just desktop-check` after Linux passes if the PR affects desktop, web, shared packages, workspace settings, tools, or CI. The Linux job checks both sides of moves and selects macOS if the diff is unavailable ([scripts/ci-desktop-relevant.sh](scripts/ci-desktop-relevant.sh)).
 - **Trusted dependency cache refresh** ([.github/workflows/cache-refresh.yml](.github/workflows/cache-refresh.yml)):
   - Runs only on pushes to `main` when Rust/Cargo, toolchain, or Mise inputs change, avoiding full CI reruns on every merge.
@@ -464,7 +466,7 @@ To reproduce the Linux checks locally, install the PostgreSQL tools and run the 
 just verify
 just check-queries
 just test-database
-just test-snowctl
+just test-snowblocks
 bun run --cwd apps/web playwright install --only-shell chromium
 just test-instance-browser
 just test-remote
@@ -478,7 +480,8 @@ For desktop changes, also run `just desktop-check` with the native prerequisites
 Snowblocks uses a virtual Cargo workspace ([Cargo.toml](Cargo.toml), Rust 2024, resolver 3) and a Bun workspace ([package.json](package.json)) in one repository:
 
 - `apps/server` — standalone Rust HTTP server (`snowblocks-server`) and OpenAPI exporter (`export-openapi`). Each feature has a folder in `apps/server/src` with its routes in `http.rs`. `platform` holds what every feature needs and uses none of them.
-- `apps/snowctl` — command line for development that runs any operation of the API as a person. It depends on `apps/server` for the description.
+- `apps/cli` — the commands of `snowblocks` as a library, and the program that people install. It takes the operations from `packages/api-client/openapi.json`.
+- `apps/cli-dev` — our program with the same commands, for development (`snowblocks-dev`). Only this one uses `apps/server`.
 - `apps/web` — shared React 19 + Vite browser SPA (TanStack Router file routes, TanStack Query, Tailwind CSS v4, shadcn/ui with Base UI, Lucide).
 - `apps/desktop` — thin Tauri desktop host (`snowblocks-desktop`) bundling `apps/web/dist`. Portable checks verify its manifest and lockfile without compiling the native target.
 - `packages/api-client` — OpenAPI contract and shared typed TypeScript client (`@snowblocks/api-client`).

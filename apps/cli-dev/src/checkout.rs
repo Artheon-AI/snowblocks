@@ -2,7 +2,7 @@
 use std::path::{Path, PathBuf};
 use std::{fs, io};
 
-use crate::outcome::Problem;
+use snowblocks_cli::Problem;
 
 /// Settings of an instance that people work with. Reset has the same list, in `scripts/local.ts`.
 const REAL: [&str; 2] = ["SNOWBLOCKS_DATABASE_SOCKET", "SNOWBLOCKS_PUBLIC_ORIGIN"];
@@ -11,8 +11,8 @@ const REAL: [&str; 2] = ["SNOWBLOCKS_DATABASE_SOCKET", "SNOWBLOCKS_PUBLIC_ORIGIN
 const ADDRESS: [&str; 3] = ["SNOWBLOCKS_API_URL", "SNOWBLOCKS_HOST", "SNOWBLOCKS_PORT"];
 
 pub(crate) struct Checkout {
-    root: Option<PathBuf>,
-    /// Where snowctl keeps its files.
+    root: PathBuf,
+    /// Where this program keeps its files.
     pub(crate) folder: PathBuf,
 }
 
@@ -24,26 +24,25 @@ impl Checkout {
                 .find(|folder| folder.join(".git").exists())
                 .map(PathBuf::from)
         });
-        let beside = || root.as_ref().map(|root| root.join(".data/snowctl"));
-        let folder = set("SNOWCTL_DIR").map(PathBuf::from).or_else(beside);
-        let folder = folder.ok_or_else(|| {
+        let root = root.ok_or_else(|| {
             Problem::new(
                 "no_checkout",
                 "This folder is not in a Snowblocks checkout.",
-                "Run it inside one, with just snowctl.",
+                "Run it inside one, with just snowblocks.",
             )
         })?;
+        let folder = root.join(".data/snowblocks");
         Ok(Self { root, folder })
     }
 
     pub(crate) fn root(&self) -> &Path {
-        self.root.as_deref().unwrap_or(&self.folder)
+        &self.root
     }
 
-    /// Whether `.env` says where the instance is and nobody read it. `just` does, and snowctl
-    /// alone does not.
+    /// Whether `.env` says where the instance is and nobody read it. `just` does, and the
+    /// program alone does not.
     pub(crate) fn has_an_unread_address(&self) -> bool {
-        let settings = fs::read_to_string(self.root().join(".env")).unwrap_or_default();
+        let settings = fs::read_to_string(self.root.join(".env")).unwrap_or_default();
         let mut lines = settings
             .lines()
             .filter(|line| !line.trim_start().starts_with('#'));
@@ -58,10 +57,19 @@ impl Checkout {
         if let Some(socket) = set("SNOWBLOCKS_DATABASE_SOCKET") {
             return Some(socket.into());
         }
-        let running = self.root.as_ref()?.join(".data/postgres/postmaster.pid");
+        let running = self.root.join(".data/postgres/postmaster.pid");
         // PostgreSQL writes the folder of its socket in the fifth line.
         let running = fs::read_to_string(running).ok()?;
         running.lines().nth(4).map(PathBuf::from)
+    }
+
+    /// Whether this instance uses the database of this checkout, so that it belongs to it.
+    pub(crate) async fn holds(&self, instance: &str) -> bool {
+        let Some(socket) = self.socket() else {
+            return false;
+        };
+        let own = snowblocks_server::installed(&socket).await;
+        own.is_ok_and(|own| own == instance)
     }
 
     /// Refuse what belongs to people before anything is touched, whether the settings here say so
@@ -81,8 +89,7 @@ impl Checkout {
 
     /// The mark that `scripts/local.ts` leaves in the database.
     fn was_real(&self) -> bool {
-        let mark = |root: &PathBuf| root.join(".data/postgres/real-instance").exists();
-        self.root.as_ref().is_some_and(mark)
+        self.root.join(".data/postgres/real-instance").exists()
     }
 
     /// Which installation was seeded from here and holds everything the seed has.

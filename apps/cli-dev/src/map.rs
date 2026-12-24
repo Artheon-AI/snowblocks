@@ -3,8 +3,9 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use crate::commands::{command, mistyped, values};
-use crate::operations::{Field, Operation, operations};
+use snowblocks_cli::{Field, Operation, chosen, operations, values};
+
+use crate::command;
 
 const SKILL: &str = ".agents/skills/verify-snowblocks";
 /// Where operations that need no page are listed, each with a reason.
@@ -30,7 +31,7 @@ fn problems(operations: &[Operation], pages: &[Page]) -> Vec<String> {
                 }
                 Ok(_) => {}
                 Err(problem) => problems.push(format!(
-                    "{}:{line}: `snowctl {}` does not work: {}. Correct the page.",
+                    "{}:{line}: `snowblocks {}` does not work: {}. Correct the page.",
                     page.file,
                     words.join(" "),
                     problem.trim_end_matches('.'),
@@ -55,7 +56,7 @@ fn problems(operations: &[Operation], pages: &[Page]) -> Vec<String> {
     for Operation { id, summary, .. } in operations {
         if !shown.contains(id) && !excluded.contains(id) {
             problems.push(format!(
-                "{SKILL}/features: No page uses {id} ({summary}). Show `just snowctl {id}` on the \
+                "{SKILL}/features: No page uses {id} ({summary}). Show `just snowblocks api {id}` on the \
                  page of its feature, or add it with a reason under \"{EXCLUDED}\" in {INDEX}."
             ));
         }
@@ -65,20 +66,23 @@ fn problems(operations: &[Operation], pages: &[Page]) -> Vec<String> {
 
 /// The operation that these words run, or none for help and commands written by hand.
 fn used(operations: &[Operation], words: &[String]) -> Result<Option<String>, String> {
-    let line = std::iter::once("snowctl").chain(words.iter().map(String::as_str));
+    let line = std::iter::once("snowblocks").chain(words.iter().map(String::as_str));
     let typed = match command(operations).try_get_matches_from(line) {
         Ok(typed) => typed,
         Err(help) if help.exit_code() == 0 => return Ok(None),
         Err(error) => {
-            let message = mistyped(&error).message;
+            let message = error.to_string();
+            let message = message.split("\n\nUsage:").next().unwrap_or_default();
+            let message = message.trim_start_matches("error: ");
             return Err(message.split_whitespace().collect::<Vec<_>>().join(" "));
         }
     };
-    let (name, typed) = typed.subcommand().expect("a command needs a name");
-    let Some(operation) = operations.iter().find(|operation| operation.id == name) else {
+    let (name, typed) = chosen(&typed);
+    let id = name.strip_prefix("api ").unwrap_or_default();
+    let Some(operation) = operations.iter().find(|operation| operation.id == id) else {
         return Ok(None);
     };
-    let given = values(operation, typed).map_err(|problem| problem.message)?;
+    let given = values("snowblocks", operation, typed).map_err(|problem| problem.message)?;
     // The command itself looks these up, and clap does not know that it cannot without a name.
     if in_workspace(operation)
         && !given.contains_key("workspace")
@@ -89,7 +93,7 @@ fn used(operations: &[Operation], words: &[String]) -> Result<Option<String>, St
     if by_someone(operation) && !typed.contains_id("as") {
         return Err("--as is missing".to_owned());
     }
-    Ok(Some(name.to_owned()))
+    Ok(Some(id.to_owned()))
 }
 
 fn in_workspace(operation: &Operation) -> bool {
@@ -113,7 +117,7 @@ fn exclusions(index: &str) -> Vec<(String, String)> {
     rows.collect()
 }
 
-/// Every use of `snowctl` in a page, in a block of code or between backticks, with its line.
+/// Every use of `snowblocks` in a page, in a block of code or between backticks, with its line.
 fn commands(text: &str) -> Vec<(usize, Vec<String>)> {
     let mut found = Vec::new();
     let mut in_block = false;
@@ -192,12 +196,12 @@ fn read(line: &mut std::str::Chars<'_>, found: &mut Vec<Vec<String>>) {
 /// Just the name, as in a sentence about it, is no command. A value from standard input is 1 too.
 fn keep(words: &mut Vec<String>, found: &mut Vec<Vec<String>>) {
     let words = std::mem::take(words);
-    // Otherwise it is the name of something, as in `cargo build -p snowctl`.
+    // Otherwise it is the name of something, as in `cd snowblocks`.
     let at = words
         .iter()
         .position(|word| word == "just")
         .map_or(0, |at| at + 1);
-    if words.get(at).is_none_or(|word| word != "snowctl") {
+    if words.get(at).is_none_or(|word| word != "snowblocks") {
         return;
     }
     let given = &words[at + 1..];
@@ -250,17 +254,17 @@ mod tests {
             file: format!("{SKILL}/{file}"),
             text: text.to_owned(),
         };
-        let shelves = r#"Run `just snowctl labelShelf --label new`, or `just snowctl --help`.
+        let shelves = r#"Run `just snowblocks api labelShelf --label new`, or `just snowblocks --help`.
 ```sh
-ID=$(just snowctl clearShelf --label "$NAME" --size '{"wide": 1}' 2>/dev/null | jq -r '.id')
-printf secret | just snowctl clearShelf --label - # just snowctl nothing
-just snowctl paintShelf --label new
-just snowctl labelShelf \
+ID=$(just snowblocks api clearShelf --label "$NAME" --size '{"wide": 1}' 2>/dev/null | jq -r '.id')
+printf secret | just snowblocks api clearShelf --label - # just snowblocks api nothing
+just snowblocks api paintShelf --label new
+just snowblocks api labelShelf \
   --colour red
-echo "$(just snowctl labelShelf --label a --size wide)"
-just snowctl moveShelf --as nora --workspace Tidewell
-just snowctl moveShelf --as nora
-just snowctl moveShelf --workspace Tidewell
+echo "$(just snowblocks api labelShelf --label a --size wide)"
+just snowblocks api moveShelf --as nora --workspace Tidewell
+just snowblocks api moveShelf --as nora
+just snowblocks api moveShelf --workspace Tidewell
 ```"#;
         let index = format!(
             "{EXCLUDED}\n\n| Operation | Why |\n| --- | --- |\n| `getHealth` | |\n\
@@ -269,15 +273,15 @@ just snowctl moveShelf --workspace Tidewell
         let pages = [
             page("features/shelves.md", shelves),
             page("features/README.md", &index),
-            page("SKILL.md", "`just snowctl sellShelf --label new`"),
+            page("SKILL.md", "`just snowblocks api sellShelf --label new`"),
         ];
         let found = problems(&operations(&document), &pages);
         let expected = [
-            "features/shelves.md:5: `snowctl paintShelf --label new` does not work: ",
-            "features/shelves.md:6: `snowctl labelShelf --colour red` does not work: ",
-            "features/shelves.md:8: `snowctl labelShelf --label a --size wide` does not work: --size has to be JSON. Correct",
-            "features/shelves.md:10: `snowctl moveShelf --as nora` does not work: --workspace is missing. Correct",
-            "features/shelves.md:11: `snowctl moveShelf --workspace Tidewell` does not work: --as is missing. Correct",
+            "features/shelves.md:5: `snowblocks api paintShelf --label new` does not work: ",
+            "features/shelves.md:6: `snowblocks api labelShelf --colour red` does not work: ",
+            "features/shelves.md:8: `snowblocks api labelShelf --label a --size wide` does not work: --size has to be JSON. Correct",
+            "features/shelves.md:10: `snowblocks api moveShelf --as nora` does not work: --workspace is missing. Correct",
+            "features/shelves.md:11: `snowblocks api moveShelf --workspace Tidewell` does not work: --as is missing. Correct",
             "features/README.md: Say why getHealth needs no page.",
             "features/README.md: oldShelf is no operation any more",
             "features: No page uses sellShelf",

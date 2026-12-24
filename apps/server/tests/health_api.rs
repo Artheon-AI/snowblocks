@@ -114,7 +114,7 @@ fn openapi_document_declares_get_health_with_required_status() {
     );
 }
 
-/// The help of `snowctl` shows this line, and it is all that tells one operation from another.
+/// The help of `snowblocks api` shows this line, and it is all that tells one operation from another.
 #[test]
 fn every_operation_says_in_one_line_what_it_does() {
     let doc: Value = serde_json::from_str(&openapi_json().expect("render")).expect("parse");

@@ -3,13 +3,13 @@ use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 use std::time::Duration;
 
 use clap::{Arg, ArgMatches, Command, value_parser};
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
+use snowblocks_cli::{App, Outcome, Problem, Values};
 use snowblocks_server::api::Readiness;
 use snowblocks_server::{CODE, DEFAULT_WEB_PORT};
 use tokio::time::{Instant, sleep};
 
-use crate::app::App;
-use crate::outcome::{Outcome, Problem};
+use crate::checkout::Checkout;
 
 pub(crate) const NAME: &str = "doctor";
 const PAUSE: Duration = Duration::from_millis(500);
@@ -42,11 +42,11 @@ pub(crate) enum Found {
     Unusable(Outcome),
 }
 
-pub(crate) async fn run(app: &App, typed: &ArgMatches) -> Outcome {
+pub(crate) async fn run(app: &App<'_>, checkout: &Checkout, typed: &ArgMatches) -> Outcome {
     let seconds = typed.get_one::<u64>("wait").copied().unwrap_or_default();
     let until = Instant::now() + Duration::from_secs(seconds);
     loop {
-        let outcome = say(app, look(app).await);
+        let outcome = say(app, checkout, look(app, checkout).await);
         if matches!(outcome, Outcome::Done(_)) || Instant::now() >= until {
             return outcome;
         }
@@ -54,12 +54,12 @@ pub(crate) async fn run(app: &App, typed: &ArgMatches) -> Outcome {
     }
 }
 
-fn say(app: &App, found: Found) -> Outcome {
+fn say(app: &App<'_>, checkout: &Checkout, found: Found) -> Outcome {
     let not_seeded = |message, next| wrong("not_seeded", message, next);
     match found {
         Found::Ready => {
             let web = web();
-            let mut next = "just snowctl people lists who you can act as.".to_owned();
+            let mut next = "just snowblocks dev people lists who you can act as.".to_owned();
             if web.is_none() {
                 next.push_str(
                     " The web client does not run. Start it with just stop, then just dev.",
@@ -67,13 +67,13 @@ fn say(app: &App, found: Found) -> Outcome {
             }
             Outcome::Done(json!({
                 "state": "ready",
-                "checkout": app.checkout.root(),
-                "server": format!("http://{}", app.instance.authority()),
+                "checkout": checkout.root(),
+                "server": format!("http://{}", app.authority()),
                 "web": web,
                 "next": next,
             }))
         }
-        Found::Empty(_) => not_seeded("The instance is empty.", "Run just snowctl seed."),
+        Found::Empty(_) => not_seeded("The instance is empty.", "Run just snowblocks dev seed."),
         Found::Filled => not_seeded("The instance holds other data than the seed.", AFRESH),
         Found::Unusable(outcome) => outcome,
     }
@@ -88,11 +88,11 @@ fn web() -> Option<String> {
     Some(format!("http://{address}"))
 }
 
-pub(crate) async fn look(app: &App) -> Found {
+pub(crate) async fn look(app: &App<'_>, checkout: &Checkout) -> Found {
     let health = match ask(app, "getHealth").await {
         Ok(health) => health,
         Err(Outcome::NotRun(_)) => {
-            let message = format!("Nobody answers at http://{}.", app.instance.authority());
+            let message = format!("Nobody answers at http://{}.", app.authority());
             let next = "Run just fresh for a new, seeded instance, or just dev to keep the data.";
             let problem = Problem::new("not_running", message, next);
             return Found::Unusable(Outcome::NotRun(problem).with("state", "not_running".into()));
@@ -113,7 +113,7 @@ pub(crate) async fn look(app: &App) -> Found {
             let problem = Problem::new(
                 "no_database",
                 "The server runs without its database. It is starting, or needs attention.",
-                "Look again with just snowctl doctor --wait 60. If it stays like this, read the \
+                "Look again with just snowblocks dev doctor --wait 60. If it stays like this, read the \
                  log of the server, then run just stop and just dev, which keep the data.",
             );
             return Found::Unusable(Outcome::Unknown(problem).with("state", "no_database".into()));
@@ -127,23 +127,19 @@ pub(crate) async fn look(app: &App) -> Found {
             "Leave it as it is. Use another checkout for development.",
         ));
     }
-    let own = match app.checkout.socket() {
-        Some(socket) => snowblocks_server::installed(&socket).await.ok(),
-        None => None,
-    };
-    if own.as_ref() != Some(&instance) {
+    if !checkout.holds(&instance).await {
         return Found::Unusable(wrong(
             "other_checkout",
             format!(
                 "The instance at http://{} does not use the database of {}.",
-                app.instance.authority(),
-                app.checkout.root().display()
+                app.authority(),
+                checkout.root().display()
             ),
             "Leave it alone. If .env has the ports of another checkout, delete it and run just \
              setup, then just fresh.",
         ));
     }
-    if let Err(problem) = app.checkout.only_for_development() {
+    if let Err(problem) = checkout.only_for_development() {
         return Found::Unusable(Outcome::Wrong(problem).with("state", "real_instance".into()));
     }
     if health["code"] != CODE {
@@ -153,7 +149,7 @@ pub(crate) async fn look(app: &App) -> Found {
             "Run just stop, then just dev to keep the data or just fresh to start over.",
         ));
     }
-    if app.checkout.seeded().as_ref() == Some(&instance) {
+    if checkout.seeded().as_ref() == Some(&instance) {
         Found::Ready
     } else if empty {
         Found::Empty(instance)
@@ -162,9 +158,9 @@ pub(crate) async fn look(app: &App) -> Found {
     }
 }
 
-async fn ask(app: &App, id: &str) -> Result<Value, Outcome> {
+async fn ask(app: &App<'_>, id: &str) -> Result<Value, Outcome> {
     let operation = app.operation(id).map_err(Outcome::NotRun)?;
-    match app.send(operation, &Map::new(), None).await.0 {
+    match app.send(operation, &Values::new(), None).await.0 {
         Outcome::Done(answer) => Ok(answer),
         other => Err(other),
     }

@@ -2,7 +2,7 @@
 use serde_json::{Map, Value, json};
 
 #[derive(Debug)]
-pub(crate) enum Outcome {
+pub enum Outcome {
     /// The app did it. Holds its answer, or null when it says no more than that.
     Done(Value),
     /// The app refused, and `reason` is what it said.
@@ -22,21 +22,17 @@ pub(crate) enum Outcome {
 }
 
 #[derive(Debug)]
-pub(crate) struct Problem {
+pub struct Problem {
     /// A short name for programs.
-    pub(crate) error: &'static str,
-    pub(crate) message: String,
+    pub error: &'static str,
+    pub message: String,
     /// What to do about it.
-    pub(crate) next: String,
+    pub next: String,
     more: Map<String, Value>,
 }
 
 impl Problem {
-    pub(crate) fn new(
-        error: &'static str,
-        message: impl Into<String>,
-        next: impl Into<String>,
-    ) -> Self {
+    pub fn new(error: &'static str, message: impl Into<String>, next: impl Into<String>) -> Self {
         Self {
             error,
             message: message.into(),
@@ -47,7 +43,7 @@ impl Problem {
 }
 
 impl Outcome {
-    pub(crate) const fn exit_code(&self) -> u8 {
+    pub const fn exit_code(&self) -> u8 {
         match self {
             Self::Done(_) => 0,
             Self::Refused { .. } | Self::Wrong(_) => 1,
@@ -56,7 +52,8 @@ impl Outcome {
     }
 
     /// Say one more thing about a failure.
-    pub(crate) fn with(mut self, name: &str, value: Value) -> Self {
+    #[must_use]
+    pub fn with(mut self, name: &str, value: Value) -> Self {
         match &mut self {
             Self::Done(_) => {}
             Self::Refused { more, .. } => {
@@ -69,8 +66,8 @@ impl Outcome {
         self
     }
 
-    /// `person` ran `command`, as far as both are known.
-    pub(crate) fn output(self, command: Option<&str>, person: Option<&str>) -> Value {
+    /// What to print after `command`, as far as it is known.
+    pub fn output(self, command: Option<&str>) -> Value {
         let (outcome, mut output, more) = match self {
             Self::Done(answer) => return answer,
             Self::Refused {
@@ -89,7 +86,6 @@ impl Outcome {
         };
         output["outcome"] = outcome.into();
         output["command"] = command.into();
-        output["as"] = person.into();
         for (name, value) in more {
             output[name] = value;
         }

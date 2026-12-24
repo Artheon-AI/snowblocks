@@ -82,8 +82,8 @@ export const rules: Rule[] = [
     run: [...new Set(["converge-browser", "apart-browser", "stores-browser", ...features.flatMap(({ run }) => run)])],
   },
   { name: "Desktop app", paths: ["apps/desktop/**", "scripts/desktop*.sh"], run: ["desktop-check", "test-desktop"] },
-  { name: "snowctl", paths: ["apps/snowctl/**", "apps/web/test/{snowctl,seed}.mts"], run: ["test-snowctl", "test-launcher"] },
-  { name: "Local instance", paths: ["scripts/{dev,local,test-postgres}.ts"], run: ["test-launcher", "test-snowctl"] },
+  { name: "snowblocks, the command line", paths: ["apps/cli/**", "apps/cli-dev/**", "apps/web/test/{snowblocks,seed}.mts"], run: ["test-snowblocks", "test-launcher"] },
+  { name: "Local instance", paths: ["scripts/{dev,local,test-postgres}.ts"], run: ["test-launcher", "test-snowblocks"] },
 
   // Checks that nothing else uses.
   { name: "Unit tests", paths: ["apps/web/test/*[a-z].test.{ts,tsx}", "apps/web/test/viewport.ts"], run: ["test-browser"] },

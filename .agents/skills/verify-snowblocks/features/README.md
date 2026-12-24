@@ -18,7 +18,7 @@ Start with one sentence on what a person can do. Then use these four sections:
 3. **Driving it**, commands and browser steps with the result that proves each one. Put back what you change, or say what stays changed.
 4. **Gotchas**, only what misled someone.
 
-Write commands in full, with `just snowctl` in front. A test in `just verify` parses each one and looks for operations without a page. Run it alone with `cargo nextest run -p snowctl map`.
+Write commands in full, with `just snowblocks` in front. A test in `just verify` parses each one and looks for operations without a page. Run it alone with `cargo nextest run -p snowblocks-cli-dev map`.
 
 ## Operations without a page
 

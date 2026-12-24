@@ -2,7 +2,7 @@
 use clap::{Arg, ArgMatches, Command};
 use serde_json::{Value, json};
 
-use crate::choice::{self, Because, Choice, said};
+use crate::choice::{self, Because, Choice, NO_ADDRESS, UNCLEAR_INSTANCE, said};
 use crate::instance::address;
 use crate::outcome::{Outcome, Problem};
 use crate::output::Here;
@@ -51,6 +51,13 @@ pub(crate) fn run(program: &dyn Program, typed: &ArgMatches) -> Result<Outcome, 
     }
     let typed = typed.get_one::<String>("address");
     let address = address(typed.map_or("", String::as_str))?.origin;
+    // Where something stops every command, it stops this one before anything is saved.
+    match choice::instance(program, None) {
+        Err(problem) if ![UNCLEAR_INSTANCE, NO_ADDRESS].contains(&problem.error) => {
+            return Err(problem);
+        }
+        _ => {}
+    }
     if !program.store()?.use_instance(&address)? {
         let known = choice::saved(program)?;
         return Err(Problem::new(

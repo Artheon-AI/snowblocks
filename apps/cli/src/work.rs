@@ -73,6 +73,7 @@ impl<'a> Work<'a> {
         workspace: &Value,
         mine: &[Value],
     ) -> Result<Value, Outcome> {
+        choice::check_folder()?;
         let actor = self.actor().await?;
         let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
         let instance_id = text(&actor["instance_id"]);

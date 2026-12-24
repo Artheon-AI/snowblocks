@@ -39,9 +39,19 @@ pub(crate) async fn run(
     };
     let outcome = look(program, &app, typed, call).await;
     let place = app.place();
+    // The others are still there for whoever cannot use this one now.
+    let mut others = choice::saved(program)?;
+    others.sign_ins.retain(|one| one.address != app.origin());
     outcome
         .map(|outcome| outcome.at(place.clone()))
         .map_err(|problem| problem.with(PLACE, place))
+        .map_err(|problem| {
+            if others.sign_ins.is_empty() {
+                problem
+            } else {
+                problem.with("choices", others.choices())
+            }
+        })
 }
 
 /// The same for whoever typed no command, and how to sign in if nobody is.
@@ -87,18 +97,13 @@ async fn look(
     let Some(caller) = app.caller().await? else {
         let message = format!("Nobody is signed in at {} from here.", app.origin());
         let next = app.words().nobody_acts;
-        let problem = Problem::new(NOT_SIGNED_IN, message, next);
-        let others = choice::saved(program)?;
-        return Err(if others.sign_ins.is_empty() {
-            problem
-        } else {
-            problem.with("choices", others.choices())
-        });
+        return Err(Problem::new(NOT_SIGNED_IN, message, next));
     };
     call.here = Here::new(app.words().name, &caller, typed);
     // The instance has to say it, because the session can have ended since.
     let session = match current(app, &caller).await {
         Ok(session) => session,
+        Err(Outcome::NotRun(problem)) => return Err(problem),
         Err(failed) => return Ok(failed),
     };
     let mut answer = json!({

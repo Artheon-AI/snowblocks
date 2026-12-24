@@ -272,6 +272,14 @@ export async function checkInstanceCommands(a: Postgres, b: Postgres) {
   const odd = await fails("folder_setting_unreadable", ["block", "list"], { cwd: inside });
   assert(!JSON.stringify(odd).includes("synthetic"));
   assert.deepEqual([visits, own.seen, client.seen], [0, [], []]);
+  // A choice that would not count there is not saved either.
+  const [refused, unread] = ["unknown_instance", "folder_setting_unreadable"];
+  await fails(unread, ["workspace", "use", "South", "--on", own.url], { cwd: inside });
+  await fails(unread, ["instance", "use", client.url], { cwd: inside });
+  folderSays({ instance: stranger.url });
+  await fails(refused, ["instance", "use", client.url], { cwd: inside });
+  const same = await done<Status>(["status"]);
+  assert.deepEqual([same.address, same.workspace?.name], [own.url, "North"]);
   await done(["block", "list", "--on", own.url, "-w", "North"], { cwd: inside });
   await stranger.close();
 
@@ -390,7 +398,11 @@ export async function checkInstanceCommands(a: Postgres, b: Postgres) {
   assert(nobody.message.includes(own.url), nobody.message);
   await fails("not_signed_in", ["status"]);
 
+  // One that does not answer hides no other.
+  await login(own, first);
   await own.close();
+  const silent = await fails("no_instance", ["status"]);
+  assert.deepEqual(names(silent), [client.url]);
   await client.close();
   await first.running.stop();
   await second.running.stop();

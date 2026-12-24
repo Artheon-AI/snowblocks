@@ -178,6 +178,12 @@ pub(crate) fn instance(program: &dyn Program, option: Option<&str>) -> Result<Ch
     })
 }
 
+/// Whether the setting of this folder can be read, before someone chooses a default that would
+/// not count here.
+pub(crate) fn check_folder() -> Result<(), Problem> {
+    Folder::here().map(drop)
+}
+
 /// What is saved, which is nothing where there is no place for it.
 pub(crate) fn saved(program: &dyn Program) -> Result<Saved, Problem> {
     program

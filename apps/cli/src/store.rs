@@ -355,8 +355,10 @@ impl Store {
         });
         match saved {
             Ok(new) => Ok((sign_in, new)),
-            Err(problem) => {
-                self.forget(&sign_in);
+            Err(mut problem) => {
+                if let Some(entry) = self.forget(&sign_in) {
+                    problem.message = format!("{} {}", problem.message, keychain::left(entry));
+                }
                 Err(problem)
             }
         }
@@ -372,7 +374,8 @@ impl Store {
     }
 
     /// Take its session out of the keychain. Answers with the name of the entry if it stays there,
-    /// which is as good as nothing once the instance ended the session.
+    /// for the person to hear of.
+    #[must_use]
     pub(crate) fn forget<'a>(&self, sign_in: &'a SignIn) -> Option<&'a str> {
         let Place::Keychain(name) = &sign_in.place else {
             return None;

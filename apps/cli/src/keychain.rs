@@ -14,6 +14,11 @@ pub(crate) const NAME: &str = if cfg!(target_os = "macos") {
     "the keyring of this machine"
 };
 
+/// For whoever has to take an entry out by hand.
+pub(crate) fn left(entry: &str) -> String {
+    format!("The entry {entry} could not be taken out of {NAME}. You can delete it there.")
+}
+
 /// Entries under one name.
 pub(crate) struct Keychain {
     service: String,

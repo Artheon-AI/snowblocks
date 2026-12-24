@@ -26,6 +26,7 @@ use crate::program::Program;
 use crate::session::{self, Ended, Session, same_instance};
 use crate::store::{New, Store, Waiting};
 use crate::text::{Row, Text, counted};
+use crate::{keychain, logout};
 
 pub(crate) const NAME: &str = "login";
 
@@ -171,9 +172,16 @@ async fn keep(
     let earlier = match new {
         New::Kept(earlier) => earlier,
         New::Unwanted => {
-            session::end(app, store, &sign_in).await;
-            store.forget(&sign_in);
-            return Err(nothing(app));
+            let ended = session::end(app, store, &sign_in).await;
+            let left = store.forget(&sign_in);
+            if let Ended::Unknown(why) = ended {
+                return Ok(logout::may_be_open(&sign_in, left, &why));
+            }
+            let mut problem = nothing(app);
+            if let Some(entry) = left {
+                problem.message = format!("{} {}", problem.message, keychain::left(entry));
+            }
+            return Err(problem);
         }
     };
     let mut answer = json!({
@@ -186,7 +194,9 @@ async fn keep(
         if let Ended::Unknown(_) = session::end(app, store, &earlier).await {
             answer["earlier_session"] = "may_be_open".into();
         }
-        store.forget(&earlier);
+        if let Some(entry) = store.forget(&earlier) {
+            answer[logout::LEFT] = entry.into();
+        }
     }
     Ok(Outcome::Done(answer))
 }
@@ -570,6 +580,7 @@ pub(crate) fn signed_in(answer: &Value, here: &Here) -> Text {
                        in the app, under Settings, You.";
         text = text.line(earlier);
     }
+    text = logout::still_kept(text, answer);
     if answer["needs_on"] == true {
         let several = "You are signed in at several instances, and none is your default. Name one \
                        in each command with --on, or choose one for all of them.";

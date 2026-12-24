@@ -89,6 +89,8 @@ The session is in the keychain of a Mac, or in the keyring of a Linux desktop. W
 
 macOS gives an entry without a question only to the program that made it. A program without a signature counts as another one after every build, so macOS asks once you replace it. Sign in again if you do not want to allow it. Over SSH, where nobody sees the question, use the file.
 
+When the keychain does not let go of an old entry, `login` and `logout` say so, and `left_in_keychain` names it. Delete it there yourself.
+
 ## Someone forgot their password
 
 | Who | What to do |

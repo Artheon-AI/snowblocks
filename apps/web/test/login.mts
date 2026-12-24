@@ -185,7 +185,7 @@ export async function checkLogin(database: Postgres) {
   // Everyone who signs in from a terminal here, each in one case.
   database.sql(`INSERT INTO accounts (username, email, password_hash)
     SELECT person, person || '@example.com', a.password_hash
-    FROM accounts a CROSS JOIN unnest(ARRAY['erin','finn','gwen','hana','ivan','jane']) person
+    FROM accounts a CROSS JOIN unnest(ARRAY['erin','finn','gwen','hana','ivan','jane','kate']) person
     WHERE a.username = 'alex'`);
   const users = path.join(database.socket, "users");
   mkdirSync(users);
@@ -650,6 +650,44 @@ export async function checkLogin(database: Postgres) {
         assert.doesNotMatch(left.message, /Nothing is kept here/);
         assert(left.message.includes(entry), left.message);
         assert.match(left.message, /keychain|keyring/);
+      },
+
+      async "signing out while the session is on its way"() {
+        const kate = await person("kate");
+        const at = someone("kate");
+        let lose = false;
+        const place = await between((request) => {
+          // What logout does here, after the terminal asked and before it has the answer.
+          if (request.url!.endsWith("/collect"))
+            writeFileSync(at.file, JSON.stringify({ sign_ins: [], waiting: [] }));
+          if (lose && request.url!.endsWith("/revoke")) return "lost";
+        });
+        const collected = async () => {
+          const asked = await at.ask(place.url);
+          await kate.allow(asked.request);
+          return asked.wait().ended;
+        };
+        await failed(collected(), 2, "nothing_to_wait_for");
+        assert.deepEqual(await kate.terminals(), []);
+        // Nobody knows whether it ended, and the person has to hear of it.
+        lose = true;
+        const open = await failed(collected(), 2, "session_may_be_open");
+        assert(open.message.includes(place.url), open.message);
+        assert.match(open.next, /Settings/);
+        assert.deepEqual(at.kept().sign_ins, []);
+
+        // The keychain is closed when a new sign-in takes the place of one there.
+        const entry = `${place.url} 01234567`;
+        const locked = { address: place.url, instance_id, username: "kate", keychain: entry };
+        await place.close();
+        const next = await at.ask(url);
+        const kept = { ...at.kept(), sign_ins: [{ ...locked, address: url }] };
+        writeFileSync(at.file, JSON.stringify(kept));
+        await kate.allow(next.request);
+        const { output } = await next.wait().ended;
+        assert.partialDeepStrictEqual(JSON.parse(output), {
+          ...{ username: "kate", earlier_session: "may_be_open", left_in_keychain: entry },
+        });
       },
 
       async "in the keychain"() {

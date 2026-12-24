@@ -57,7 +57,8 @@ impl Here {
         self.whole(command, self.workspace(false), false)
     }
 
-    /// The same for something that must not go anywhere else, whatever is chosen by then.
+    /// The same for something that must not go anywhere else, whatever is chosen by then and
+    /// whatever has the name of the workspace.
     pub(crate) fn exactly(&self, command: &str) -> String {
         self.whole(command, self.workspace(true), true)
     }
@@ -74,9 +75,12 @@ impl Here {
 
     fn workspace(&self, exactly: bool) -> Option<&str> {
         let place = &self.place["workspace"];
+        if exactly {
+            return place["workspace_id"].as_str();
+        }
         let name = place["name"].as_str()?;
         let chosen = self.typed.as_deref().unwrap_or(name);
-        (exactly || choice::is_only_here(place)).then_some(chosen)
+        choice::is_only_here(place).then_some(chosen)
     }
 
     fn whole(&self, command: &str, workspace: Option<&str>, exactly: bool) -> String {
@@ -269,17 +273,24 @@ mod tests {
             name: "snowblocks",
             place: json!({
                 "instance": { "address": "https://blocks.example.com", "because": because },
-                "workspace": { "name": "North Sea", "because": because },
+                "workspace": { "workspace_id": "a1", "name": "North Sea", "because": because },
             }),
+            typed: Some("North Sea".to_owned()),
             ..Here::default()
         };
-        let whole = "snowblocks block list -w 'North Sea' --on https://blocks.example.com";
         assert_eq!(
             here("default").command("block list"),
             "snowblocks block list"
         );
-        assert_eq!(here("default").exactly("block list"), whole);
-        assert_eq!(here("folder").command("block list"), whole);
+        assert_eq!(
+            here("folder").command("block list"),
+            "snowblocks block list -w 'North Sea' --on https://blocks.example.com"
+        );
+        // Another workspace can have the name by then.
+        assert_eq!(
+            here("default").exactly("block list"),
+            "snowblocks block list -w a1 --on https://blocks.example.com"
+        );
         // It is about all of them.
         let list = "snowblocks workspace list --on https://blocks.example.com";
         assert_eq!(here("folder").command("workspace list"), list);

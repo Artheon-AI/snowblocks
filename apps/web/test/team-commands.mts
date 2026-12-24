@@ -65,7 +65,15 @@ export async function checkTeamCommands(database: Postgres) {
   assert.match(create.message, /Only an instance administrator/);
   const made = await done<{ workspace: Workspace }>(as("operator", "workspace", "create", "Shed"));
   assert.partialDeepStrictEqual(made.workspace, { name: "Shed", role: "owner" });
+  // The command that confirms is for this workspace, also when another one has its name by then.
+  const saved = await fails(2, "not_confirmed", as("operator", "workspace", "delete"));
   await done(as("operator", "workspace", "rename", "Annex", "-w", "Shed"));
+  await done(as("operator", "workspace", "create", "Shed"));
+  const late = await paste(saved.next_command!);
+  assert.equal(late.code, 2, late.output);
+  assert.match((JSON.parse(late.output) as Problem).message, /not the name Annex/);
+  assert.deepEqual(await places("operator"), { Annex: "owner", Shed: "owner" });
+  await done(as("operator", "workspace", "delete", "-w", "Shed", "--confirm", "Shed"));
   assert.deepEqual(await places("operator"), { Annex: "owner" });
   await fails(1, "invalid_name", as("operator", "workspace", "rename", " "));
 

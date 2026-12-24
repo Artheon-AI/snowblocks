@@ -24,7 +24,7 @@ The commands are written by hand in one table, as a noun and a verb. Each operat
 
 ### It never guesses
 
-A wrong company is worse than one more question. When several instances or workspaces fit and none is chosen, a command sends nothing and lists them. It never takes the first one. What nobody can take back needs the name of what goes, in a terminal and with `--confirm` elsewhere.
+A wrong company is worse than one more question. When several instances or workspaces fit and none is chosen, a command sends nothing and lists them. It never takes the first one. What nobody can take back needs the name of what goes, in a terminal and with `--confirm` elsewhere. The command that an answer offers for that says the workspace by its ID, because another one can have the name by the time someone runs it.
 
 A folder can choose an instance and a workspace, but only an instance where the person is signed in. Otherwise a cloned repository could send them to a stranger.
 

@@ -29,7 +29,7 @@ just snowblocks workspace delete -w "Second Office" --confirm "Second Office" --
 just snowblocks workspace list --as adam
 ```
 
-Nora has Tidewell as admin and Oatfield Bakery as viewer, and may not create one. Oscar is refused. The first delete says what goes and for whom, ends with `not_confirmed` and changes nothing. In the end Adam has only Tidewell.
+Nora has Tidewell as admin and Oatfield Bakery as viewer, and may not create one. Oscar is refused. The first delete says what goes and for whom, ends with `not_confirmed` and changes nothing. Its `next_command` has the ID of the workspace, so it never deletes another one that took the name. In the end Adam has only Tidewell.
 
 ```sh
 just snowblocks workspace delete -w Tidewell --confirm Tidewell --as nora

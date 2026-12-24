@@ -69,16 +69,14 @@ async fn find_out(
     // The others are still there for whoever cannot use this one now.
     let mut others = choice::saved(program)?;
     others.sign_ins.retain(|one| one.address != app.origin());
-    outcome
-        .map(|outcome| outcome.at(place.clone()))
-        .map_err(|problem| problem.with(PLACE, place))
-        .map_err(|problem| {
-            if others.sign_ins.is_empty() {
-                problem
-            } else {
-                problem.with("choices", others.choices())
-            }
-        })
+    let mut outcome = outcome.unwrap_or_else(Outcome::NotRun).at(place);
+    if !others.sign_ins.is_empty() {
+        outcome = outcome.with("choices", others.choices());
+    }
+    match outcome {
+        Outcome::NotRun(problem) => Err(problem),
+        outcome => Ok(outcome),
+    }
 }
 
 /// The same for whoever typed no command, and how to sign in if nobody is.

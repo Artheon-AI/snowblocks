@@ -2,7 +2,7 @@
 // same people and the workspaces North and South, so a mistake would not show by a name. Each of
 // them is behind a stand-in, which hears what is sent and can become another instance.
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -462,8 +462,14 @@ export async function checkInstanceCommands(a: Postgres, b: Postgres) {
   assert(nobody.message.includes(own.url), nobody.message);
   await fails("not_signed_in", ["status"]);
 
-  // One that does not answer hides no other.
+  // Neither does one whose session ended elsewhere, or that does not answer.
   await login(own, first);
+  const copy = settings("copy");
+  cpSync(path.join(elsewhere, "settings"), copy.SNOWBLOCKS_CONFIG_DIR, { recursive: true });
+  await done(["logout", own.url], { env: copy });
+  const over = await type(["status", "--on", own.url]);
+  const without = JSON.parse(over.output) as Problem;
+  assert.deepEqual([over.code, without.error, names(without)], [1, "unauthorized", [client.url]]);
   await own.close();
   const silent = await fails("no_instance", ["status"]);
   assert.deepEqual(names(silent), [client.url]);

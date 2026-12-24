@@ -347,6 +347,7 @@ export async function checkLogin(database: Postgres) {
         assert.equal(signedIn.code, 0, signedIn.output);
         assert.deepEqual(JSON.parse(signedIn.output), {
           ...{ address: url, instance_id, username: "cam", kept_in: "file", file: at.file },
+          where: { instance: { address: url, because: "option" } },
         });
         assert.deepEqual(at.kept().waiting, []);
         const again = await failed(asked.wait().ended, 2, "nothing_to_wait_for");

@@ -20,7 +20,7 @@ use crate::choice::{self, Choice, UNCLEAR_INSTANCE};
 use crate::commands::chosen;
 use crate::meaning::once;
 use crate::operations::{Operation, Values};
-use crate::outcome::{Outcome, Problem};
+use crate::outcome::{Outcome, PLACE, Problem};
 use crate::output::{self, Here, note_text};
 use crate::program::Program;
 use crate::session::{self, Ended, Session, same_instance};
@@ -81,6 +81,33 @@ pub(crate) async fn run(
     };
     let app = App::at(program, operations, choice, call)?;
     let request = if waits {
+        Request::Picked(picked, code)
+    } else {
+        Request::New
+    };
+    let outcome = sign_in(program, &app, &store, request, call).await;
+    let place = app.place();
+    outcome
+        .map(|outcome| outcome.at(place.clone()))
+        .map_err(|problem| problem.with(PLACE, place))
+}
+
+/// Which request to wait for.
+enum Request<'a> {
+    New,
+    /// This one, or else the one at the address of the command, with this code if there is one.
+    Picked(Option<Waiting>, Option<&'a str>),
+}
+
+async fn sign_in(
+    program: &dyn Program,
+    app: &App<'_>,
+    store: &Store,
+    request: Request<'_>,
+    call: &mut Call,
+) -> Result<Outcome, Problem> {
+    let waits = matches!(request, Request::Picked(..));
+    let request = if let Request::Picked(picked, code) = request {
         let picked = picked.map_or_else(
             || {
                 let mut waiting = store.waiting()?;
@@ -90,19 +117,19 @@ pub(crate) async fn run(
             |request| Ok(Some(request)),
         );
         let Some(request) = picked? else {
-            return Err(nothing(&app));
+            return Err(nothing(app));
         };
-        same_instance(&app, &request.instance_id).await?;
+        same_instance(app, &request.instance_id).await?;
         request
     } else {
         store.prepare()?;
-        let request = match ask(&app).await? {
+        let request = match ask(app).await? {
             Ok(request) => request,
             Err(refused) => return Ok(refused),
         };
         store.wait_for(&request, now())?;
         if call.json {
-            return Ok(Outcome::Done(handed_over(&app, &request)));
+            return Ok(Outcome::Done(handed_over(app, &request)));
         }
         request
     };
@@ -111,7 +138,7 @@ pub(crate) async fn run(
     if !call.json {
         output::ask(&question(&request, app.is_local(), browser));
     }
-    let mut outcome = wait(&app, &store, &request, waits, browser, call.json).await?;
+    let mut outcome = wait(app, store, &request, waits, browser, call.json).await?;
     if matches!(outcome, Outcome::Refused { .. }) {
         store.stop_waiting(&request)?;
     }

@@ -9,6 +9,7 @@ import {
   addBlock,
   closeOverlay,
   go,
+  openOverlay,
   openSettings,
   useBlocks,
   useDevice,
@@ -580,10 +581,7 @@ function SignIn({ instance }: { instance: Instance }) {
           use on your other instances.
         </p>
         <DialogFooter className="flex-col sm:flex-row-reverse sm:justify-between">
-          <Button>
-            Open sign-in page
-            <ArrowUpRight data-icon="inline-end" />
-          </Button>
+          <Button onClick={() => openOverlay("entry/signin")}>Sign in</Button>
           <Button
             variant="ghost"
             className="text-destructive hover:text-destructive"

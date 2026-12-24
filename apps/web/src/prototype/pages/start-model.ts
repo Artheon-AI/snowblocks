@@ -5,7 +5,7 @@
 // on a page called "Get started" whose tile stays at the top of the rail until they finish or
 // skip its checklist. Either way they are told it can be brought back from Settings, and
 // bringing it back keeps what was done.
-import { ArrowUpRight, Blocks, Bot, Import, UserPlus, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, Blocks, Bot, Globe, Import, UserPlus, type LucideIcon } from "lucide-react";
 import { useMemo } from "react";
 
 import { blocksFor, WORKSPACES, type Instance } from "../data";
@@ -16,7 +16,7 @@ export const START_NAME = "Get started";
 
 // ---------------------------------------------------------------- steps
 
-export type StartStepId = "block" | "external" | "agent" | "data" | "invite";
+export type StartStepId = "block" | "external" | "domain" | "agent" | "data" | "invite";
 
 export type StartStep = {
   id: StartStepId;
@@ -45,6 +45,13 @@ export const START_STEPS: StartStep[] = [
     action: "Add a tool",
   },
   {
+    id: "domain",
+    icon: Globe,
+    title: "Use your own domain",
+    about: "Open Snowblocks at your own domain instead of your server's IP address.",
+    action: "Open settings",
+  },
+  {
     id: "agent",
     icon: Bot,
     title: "Connect your agent",
@@ -69,6 +76,10 @@ export const START_STEPS: StartStep[] = [
 ];
 
 const STEP_IDS: string[] = START_STEPS.map((step) => step.id);
+
+/** On this computer there is nobody to give an address to, so that step is left out. */
+const stepsFor = (address: string) =>
+  address === "local" ? START_STEPS.filter((step) => step.id !== "domain") : START_STEPS;
 
 /** Blocks offered as one-click picks inside the first two steps. */
 export const QUICK_NATIVE = ["crm", "leads", "outreach", "knowledge"];
@@ -161,16 +172,17 @@ export function useStart(): StartState & {
   resolved: number;
 } {
   const json = useProto((s) => JSON.stringify(stateOf(s)));
+  const address = useProto((s) => s.tweaks.domain ?? "own");
   return useMemo(() => {
     const state = JSON.parse(json) as StartState;
     return {
       ...state,
       unnamed: state.named === null,
       showing: state.named !== null && (state.closed === null || state.reopened),
-      total: START_STEPS.length,
+      total: stepsFor(address).length,
       resolved: state.done.length + state.skipped.length,
     };
-  }, [json]);
+  }, [json, address]);
 }
 
 export type StepStatus = "open" | "done" | "skipped";
@@ -185,8 +197,9 @@ export function useSteps(): {
   complete: boolean;
 } {
   const { done, skipped } = useStart();
+  const address = useProto((s) => s.tweaks.domain ?? "own");
   return useMemo(() => {
-    const steps = START_STEPS.map((step): StepView => {
+    const steps = stepsFor(address).map((step): StepView => {
       const status = done.includes(step.id)
         ? "done"
         : skipped.includes(step.id)
@@ -202,7 +215,7 @@ export function useSteps(): {
       total: steps.length,
       complete: resolved === steps.length,
     };
-  }, [done, skipped]);
+  }, [done, skipped, address]);
 }
 
 /** True while the first-run screen takes the place of the shell. */
@@ -263,7 +276,7 @@ export function restartFirstRun(): void {
       peekAhead: [],
       settings: null,
       overlay: null,
-      tweaks: { ...s.tweaks, scenario: "first" },
+      tweaks: { ...s.tweaks, scenario: "first", domain: "ip" },
       start,
       addedBlocks,
       tabs: { ...s.tabs, [FIRST_WS]: [] },

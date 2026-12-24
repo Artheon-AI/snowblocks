@@ -61,7 +61,13 @@ cases.push("scenario=first&device=phone");
 cases.push("at=b/crm/companies&o=palette");
 cases.push("at=b/crm/companies&peek=company:halden&o=palette&theme=dark");
 cases.push("at=home&o=palette&device=phone");
-for (const set of ["you/profile", "you/preferences", "workspace/blocks", "instance/overview"]) {
+for (const set of [
+  "you/profile",
+  "you/preferences",
+  "workspace/blocks",
+  "instance/overview",
+  "instance/address",
+]) {
   cases.push(`set=${set}`);
   cases.push(`set=${set}&look=compact`);
   cases.push(`set=${set}&device=tablet&theme=dark`);
@@ -70,6 +76,20 @@ for (const set of ["you/profile", "you/preferences", "workspace/blocks", "instan
 cases.push("scenario=first");
 for (const overlay of ["catalogue", "invite", "new-workspace", "palette", "sign-in:glasswing"])
   cases.push(`o=${overlay}`);
+for (const step of [
+  "where",
+  "server",
+  "connect",
+  "create",
+  "signin",
+  "code",
+  "join",
+  "forgot",
+  "reset",
+]) {
+  cases.push(`o=entry/${step}&host=app&login=google`);
+  cases.push(`o=entry/${step}&device=phone&theme=dark`);
+}
 for (const ws of ["advisory", "sandbox"]) cases.push(`ws=${ws}`);
 
 const failures: string[] = [];
@@ -217,6 +237,91 @@ const listWidth = (page: Page) =>
   );
 const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[] = [
   {
+    name: "install on a server, create an account, then set a domain from Get started",
+    query: "o=entry/where&host=app",
+    steps: [
+      click("text=On a server"),
+      click("button:has-text('Continue')"),
+      expectText("203.0.113.24"),
+      click("button:has-text('Create account')"),
+      expectText("Name your workspace"),
+      click("input"),
+      type("Atlas Works"),
+      press("Enter"),
+      click("text=Use your own domain"),
+      click("button:has-text('Set it up in settings')"),
+      click("input[placeholder^='snowblocks']"),
+      type("work.atlas.example"),
+      press("Enter"),
+      expectText("Looking for the record"),
+      async (page) =>
+        page.locator("button:has-text('Use this domain'):enabled").click({ timeout: 9000 }),
+      expectText("Your domain"),
+      press("Escape"),
+      expectText("1 of 6 steps"),
+    ],
+  },
+  {
+    name: "sign out, then sign in with a password and a code",
+    query: "at=home&host=app&login=code",
+    steps: [
+      click("button[aria-label$='account menu']"),
+      click("text=Sign out of"),
+      click("button:has-text('Sign in')"),
+      type("123456"),
+      expectText("Welcome back"),
+    ],
+  },
+  {
+    name: "join by pasting an invitation",
+    query: "o=entry/connect&host=app",
+    steps: [
+      click("input"),
+      type("https://blocks.tidewater.example/join#x"),
+      press("Enter"),
+      async (page) => page.waitForTimeout(700),
+      expectText("Join Tidewater Labs"),
+      click("button:has-text('Join')"),
+      expectText("Welcome back"),
+    ],
+  },
+  {
+    name: "copy the address and open its settings",
+    query: "at=home&domain=ip",
+    steps: [
+      click("button[aria-label^='Address']"),
+      click("[role=menuitem]:has-text('203.0.113.24')"),
+      expectText("Copied"),
+      click("[role=menuitem]:has-text('Use your own domain')"),
+      expectUrl("set=instance"),
+    ],
+  },
+  {
+    name: "a member copies the address and has no way to its settings",
+    query: "at=home&role=member",
+    steps: [
+      click("button[aria-label^='Address']"),
+      expectText("Your server's IP address"),
+      async (page) => {
+        if ((await page.locator("text=Address settings").count()) > 0)
+          throw new Error("A member sees the address settings");
+      },
+    ],
+  },
+  {
+    name: "an administrator makes a password link, and it sets a new password",
+    query: "at=home",
+    steps: [
+      async (page) => page.goto(`http://127.0.0.1:${port}/prototype?set=instance/accounts&bare=1`),
+      click("button:has-text('Make password link')"),
+      expectText("Password link works until tomorrow"),
+      async (page) => page.goto(`http://127.0.0.1:${port}/prototype?o=entry/forgot&bare=1`),
+      click("button:has-text('I have a link')"),
+      click("button:has-text('Set password')"),
+      expectText("Username or email"),
+    ],
+  },
+  {
     name: "name the workspace, add CRM, skip, reopen and finish onboarding",
     query: "scenario=first",
     steps: [
@@ -235,8 +340,8 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
       click("button:has-text('Skip onboarding')"),
       click("button:has-text('Open settings')"),
       click("button:has-text('Show Get started again')"),
-      expectText("1 of 5 steps"),
-      ...Array.from({ length: 4 }, () => click("button:has-text('Skip this step')")),
+      expectText("1 of 6 steps"),
+      ...Array.from({ length: 5 }, () => click("button:has-text('Skip this step')")),
       click("button:has-text('Finish')"),
       click("button:has-text('Got it')"),
       expectUrl("at=home"),

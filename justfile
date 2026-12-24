@@ -43,6 +43,10 @@ prototype:
 server:
     cargo run --locked --package snowblocks-server --bin snowblocks-server
 
+# PROTOTYPE: open the shell prototype in the desktop window. Needs `just prototype` running.
+prototype-desktop:
+    SNOWBLOCKS_PROTOTYPE_URL="http://127.0.0.1:${SNOWBLOCKS_WEB_PORT:-5173}/prototype?host=app" cargo run --locked --package snowblocks-desktop --bin snowblocks-desktop
+
 # Launch the thin Tauri desktop host against the running standalone Rust server.
 desktop:
     exec ./scripts/desktop.sh

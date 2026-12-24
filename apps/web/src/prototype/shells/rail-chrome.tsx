@@ -25,6 +25,7 @@ import {
   closeTab,
   describeAt,
   go,
+  openOverlay,
   openSearch,
   openSettings,
   openTab,
@@ -35,8 +36,10 @@ import {
   useWorkspace,
 } from "../nav";
 import { reopenStart, useStart } from "../pages/start-model";
+import { AddressMenu, PhoneAddress } from "../shared/address";
 import { HistoryButtons, PlaceIcon } from "../shared/content";
 import { WorkspaceAvatar } from "../shared/identity";
+import { WindowButtons } from "../shared/window-buttons";
 import { WorkspaceMenuItems } from "../shared/workspace-menu";
 import { useProto } from "../state";
 import { setTweak, useTweak } from "../tweaks";
@@ -137,6 +140,7 @@ function MainMenu({
               <WorkspaceMenuItems />
             </DropdownMenuSubContent>
           </DropdownMenuSub>
+          <PhoneAddress />
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
@@ -151,7 +155,7 @@ function MainMenu({
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
-          <DropdownMenuItem>
+          <DropdownMenuItem onClick={() => openOverlay("entry/signin")}>
             <LogOut />
             Sign out of {instance.host}
           </DropdownMenuItem>
@@ -339,29 +343,15 @@ function Tabs() {
   );
 }
 
-/**
- * A Mac window that draws its own title bar keeps the close, minimise and zoom buttons at the
- * bar's left end. This stands in for them, so the bar can be judged as the desktop app shows it.
- */
-function WindowButtons() {
-  return (
-    <div
-      aria-hidden
-      className="flex w-(--bar-lights-w) shrink-0 items-center gap-2 pl-(--bar-lights-x)"
-    >
-      <span className="size-3 rounded-full bg-mark-red" />
-      <span className="size-3 rounded-full bg-mark-amber" />
-      <span className="size-3 rounded-full bg-mark-green" />
-    </div>
-  );
-}
-
 export function TitleBar() {
   const desktopApp = useTweak("host") === "app";
   return (
     // One bar for the browser and the desktop app. The rail starts under it in both; only the
     // window's own buttons are added in front.
-    <header className="flex h-(--bar-h) shrink-0 items-center gap-2 pr-(--inset) pl-(--bar-start)">
+    <header
+      data-tauri-drag-region
+      className="flex h-(--bar-h) shrink-0 items-center gap-2 pr-(--inset) pl-(--bar-start)"
+    >
       {desktopApp && <WindowButtons />}
       <div className="flex shrink-0 items-center">
         <HistoryButtons className="[&>button]:size-(--bar-item)" />
@@ -379,6 +369,7 @@ export function TitleBar() {
       </div>
       <Tabs />
       <div className="ml-auto flex shrink-0 items-center pl-3">
+        <AddressMenu className={cn(BAR_BUTTON, "size-(--bar-item)")} />
         <HelpMenu />
       </div>
     </header>

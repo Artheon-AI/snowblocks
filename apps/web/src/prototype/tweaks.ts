@@ -40,10 +40,10 @@ export const SHELLS: ShellMeta[] = [
     like: "Discord",
     idea: "Blocks stand where Discord puts servers, a block's pages where it puts channels, and Home where it puts direct messages.",
   },
+  // ---- Scenario ----
 ];
 
 export const TWEAKS: TweakDef[] = [
-  // ---- Scenario ----
   {
     id: "look",
     label: "Look",
@@ -104,6 +104,37 @@ export const TWEAKS: TweakDef[] = [
     options: [
       { value: "light", label: "Light" },
       { value: "dark", label: "Dark" },
+    ],
+  },
+  {
+    id: "domain",
+    label: "Address",
+    group: "scenario",
+    options: [
+      { value: "own", label: "Own domain" },
+      { value: "ip", label: "IP address" },
+      { value: "local", label: "This computer" },
+    ],
+  },
+  {
+    id: "role",
+    label: "You are",
+    hint: "Only an administrator can change the address.",
+    group: "scenario",
+    options: [
+      { value: "admin", label: "Administrator" },
+      { value: "member", label: "Member" },
+    ],
+  },
+  {
+    id: "login",
+    label: "Sign-in",
+    hint: "What the administrator turned on. The screens change with it.",
+    group: "scenario",
+    options: [
+      { value: "password", label: "Password" },
+      { value: "code", label: "With a code" },
+      { value: "google", label: "With Google" },
     ],
   },
 ];

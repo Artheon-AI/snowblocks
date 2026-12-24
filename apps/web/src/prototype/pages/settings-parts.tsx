@@ -47,7 +47,7 @@ export function Section({
   title,
   description,
   action,
-  save,
+  save = false,
   tone = "default",
   children,
   className,
@@ -55,8 +55,8 @@ export function Section({
   title?: ReactNode;
   description?: ReactNode;
   action?: ReactNode;
-  /** The section holds fields a person edits: it gets a footer with this line and a Save button. */
-  save?: string;
+  /** The section holds fields a person edits: it gets a footer with a Save button. */
+  save?: boolean;
   /** "danger" for things that cannot be undone. */
   tone?: "default" | "danger";
   children: ReactNode;
@@ -83,9 +83,8 @@ export function Section({
       <CardContent className="@container/settings flex flex-col gap-(--space-4)">
         {children}
       </CardContent>
-      {save !== undefined && (
-        <CardFooter className="flex-wrap justify-between gap-3">
-          <p className="text-sm text-pretty text-muted-foreground">{save}</p>
+      {save && (
+        <CardFooter className="justify-end">
           <Button size="sm" className="shrink-0" onClick={() => toast("Saved")}>
             Save
           </Button>

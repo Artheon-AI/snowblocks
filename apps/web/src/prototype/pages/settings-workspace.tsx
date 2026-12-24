@@ -22,12 +22,9 @@ export function GeneralPage() {
   const soleOwner = workspace.role === "Owner";
   return (
     <>
-      <Section
-        title="Name and avatar"
-        save="Shown in the workspace switcher and given to agents as context."
-      >
+      <Section title="Name and avatar" save>
         <Rows>
-          <SettingRow label="Avatar" description="Tells this workspace apart from your others.">
+          <SettingRow label="Avatar">
             <WorkspaceAvatar workspace={workspace} size="lg" className="size-10 text-sm" />
             <Button variant="outline" size="sm">
               Upload an image
@@ -44,12 +41,7 @@ export function GeneralPage() {
               autoComplete="off"
             />
           </SettingRow>
-          <SettingRow
-            wide
-            id="ws-about"
-            label="About"
-            description="One or two lines. Shown in the workspace switcher and given to agents as context."
-          >
+          <SettingRow wide id="ws-about" label="About">
             <Textarea id="ws-about" key={workspace.id} defaultValue={workspace.about} rows={3} />
           </SettingRow>
         </Rows>
@@ -59,19 +51,12 @@ export function GeneralPage() {
 
       <Section title="Where it lives">
         <List>
-          <ListRow
-            title={instance.name}
-            description={`${instance.host}. The workspace and its data stay on this instance.`}
-          >
+          <ListRow title={instance.name} description={instance.host}>
             <Button variant="ghost" size="sm" onClick={() => openSettings("instance/overview")}>
               Instance settings
             </Button>
           </ListRow>
-          <ListRow
-            inline
-            title="Your role"
-            description="Owners can change every setting on these pages."
-          >
+          <ListRow inline title="Your role">
             <span className="text-sm text-muted-foreground">{workspace.role}</span>
           </ListRow>
         </List>
@@ -93,7 +78,7 @@ export function GeneralPage() {
           </ListRow>
           <ListRow
             title="Delete this workspace"
-            description="Removes its blocks, records and automations for every member. External apps keep their own data."
+            description="Everyone loses its blocks and records."
           >
             <Button
               variant="destructive"
@@ -124,16 +109,7 @@ function GetStarted() {
   return (
     <Section title="Get started">
       <List>
-        <ListRow
-          title="First-run checklist"
-          description={
-            start.reopened
-              ? "It is back in your workspace. What you had done is still ticked."
-              : start.closed === "skipped"
-                ? "You skipped it. Bring it back to carry on where you stopped."
-                : "You finished it. Bring it back to go through the steps again."
-          }
-        >
+        <ListRow title="First-run checklist">
           {start.reopened ? (
             <>
               <Status tone="success">Showing</Status>
@@ -178,7 +154,7 @@ const ROLE_OPTIONS = [
 ];
 
 export function MembersPage() {
-  const { workspace, instance } = useWorkspace();
+  const { workspace } = useWorkspace();
   const members = (WORKSPACE_MEMBERS[workspace.id] ?? []).flatMap((entry) => {
     const person = PEOPLE.find((candidate) => candidate.id === entry.person);
     return person ? [{ person, role: entry.role }] : [];
@@ -188,7 +164,6 @@ export function MembersPage() {
     <>
       <Section
         title={`${String(members.length)} ${members.length === 1 ? "member" : "members"}`}
-        description="Admins manage members, blocks and connections. Members work in the blocks."
         action={
           <Button size="sm" onClick={() => openOverlay("invite")}>
             <UserPlus data-icon="inline-start" />
@@ -221,7 +196,7 @@ export function MembersPage() {
                 description={`${invite.sent}, as ${invite.role}`}
               >
                 <Button variant="ghost" size="sm">
-                  Send again
+                  New link
                 </Button>
                 <Button variant="ghost" size="sm">
                   Withdraw
@@ -234,19 +209,10 @@ export function MembersPage() {
 
       <Section title="Joining">
         <Rows>
-          <SettingRow
-            id="members-default"
-            label="New members join as"
-            description={`Each of them also gets a user account on ${instance.host}.`}
-          >
+          <SettingRow id="members-default" label="New members join as">
             <Pick id="members-default" defaultValue="member" options={ROLE_OPTIONS.slice(1)} />
           </SettingRow>
-          <SettingRow
-            inline
-            id="members-invite"
-            label="Members may invite people"
-            description="When off, only owners and admins can."
-          >
+          <SettingRow inline id="members-invite" label="Members may invite people">
             <Switch id="members-invite" />
           </SettingRow>
         </Rows>
@@ -313,7 +279,6 @@ export function BlocksPage() {
     <>
       <Section
         title={`${String(blocks.length)} ${blocks.length === 1 ? "block" : "blocks"} in ${String(groups.length)} ${groups.length === 1 ? "group" : "groups"}`}
-        description="Drag to reorder or to move a block to another group. Groups only change how the navigation is arranged."
         action={addButton}
       >
         <div className="flex flex-col gap-(--space-5)">
@@ -412,10 +377,7 @@ export function ConnectionsPage() {
 
   return (
     <>
-      <Section
-        title="External apps"
-        description="An external block opens outside Snowblocks whether or not it is connected. A connection only lets Snowblocks search its records and peek at them."
-      >
+      <Section title="External apps">
         <List>
           {apps.map((block) => {
             const external = block.external;
@@ -498,7 +460,7 @@ export function ConnectionsPage() {
           <SettingRow
             id="connections-who"
             label="Connections are made by"
-            description="A connection uses the account of the person who made it, for everyone in the workspace."
+            description="Everyone here uses the account of whoever connects it."
           >
             <Pick
               id="connections-who"
@@ -508,12 +470,7 @@ export function ConnectionsPage() {
               ]}
             />
           </SettingRow>
-          <SettingRow
-            inline
-            id="connections-agents"
-            label="Agents can read connected records"
-            description="Through Snowblocks MCP, within what each person allows their own agent."
-          >
+          <SettingRow inline id="connections-agents" label="Agents can read connected records">
             <Switch id="connections-agents" defaultChecked />
           </SettingRow>
         </Rows>
@@ -550,7 +507,6 @@ export function PluginsPage() {
     <>
       <Section
         title="Installed"
-        description="A plugin is a package from the community. It adds a community block or extends a block you have."
         action={
           <Button variant="outline" size="sm" onClick={() => openOverlay("catalogue")}>
             Add a block
@@ -609,11 +565,7 @@ export function PluginsPage() {
 
       <Section title="Installing">
         <Rows>
-          <SettingRow
-            id="plugins-who"
-            label="Plugins are installed by"
-            description="A plugin runs with the access of the workspace, so choose who decides."
-          >
+          <SettingRow id="plugins-who" label="Plugins are installed by">
             <Pick
               id="plugins-who"
               options={[
@@ -647,10 +599,7 @@ export function AutomationsPage() {
   const [paused, setPaused] = useState(false);
   return (
     <>
-      <Section
-        title="Approvals"
-        description="An automation that asks for a decision puts it under Needs you in the Inbox of whoever may approve."
-      >
+      <Section title="Approvals">
         <Rows>
           <SettingRow id="auto-approve" label="Who may approve">
             <Pick
@@ -663,11 +612,7 @@ export function AutomationsPage() {
               ]}
             />
           </SettingRow>
-          <SettingRow
-            id="auto-threshold"
-            label="Ask before sending more than"
-            description="Counts emails and messages in one run."
-          >
+          <SettingRow id="auto-threshold" label="Ask before sending more than">
             <Input
               id="auto-threshold"
               type="number"
@@ -681,22 +626,18 @@ export function AutomationsPage() {
             inline
             id="auto-outside"
             label="Ask before contacting anyone outside the workspace"
-            description="For example a recap sent to a client after a meeting."
           >
             <Switch id="auto-outside" defaultChecked />
           </SettingRow>
         </Rows>
       </Section>
 
-      <Section
-        title="Quiet hours"
-        description="During quiet hours automations keep preparing work but send nothing and ask nothing. Questions are waiting in the Inbox when the hours end."
-      >
+      <Section title="Quiet hours">
         <Rows>
           <SettingRow inline id="auto-quiet" label="Use quiet hours">
             <Switch id="auto-quiet" checked={quiet} onCheckedChange={setQuiet} />
           </SettingRow>
-          <SettingRow label="From" description="In the workspace's time zone, Amsterdam.">
+          <SettingRow label="From">
             <Pick
               size="sm"
               label="Quiet from"
@@ -723,16 +664,7 @@ export function AutomationsPage() {
 
       <Section title="Stop everything">
         <Rows>
-          <SettingRow
-            inline
-            id="auto-pause"
-            label="Pause all automations"
-            description={
-              paused
-                ? "Paused. Nothing runs on a schedule or an event until you turn this off."
-                : "Running. Automations follow their schedules and events."
-            }
-          >
+          <SettingRow inline id="auto-pause" label="Pause all automations">
             <Switch id="auto-pause" checked={paused} onCheckedChange={setPaused} />
           </SettingRow>
         </Rows>

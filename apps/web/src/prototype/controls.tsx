@@ -16,7 +16,14 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
-import { go, simulateAgentEdit, simulateArrival, switchWorkspace } from "./nav";
+import {
+  go,
+  openOverlay,
+  openSettings,
+  simulateAgentEdit,
+  simulateArrival,
+  switchWorkspace,
+} from "./nav";
 import { restartFirstRun } from "./pages/start-model";
 import { store, useProto } from "./state";
 import { setTweak, tweaksFor, useTweak, type TweakDef } from "./tweaks";
@@ -275,6 +282,26 @@ function ActionButton({ children, onClick }: { children: ReactNode; onClick: () 
   );
 }
 
+/** The ways in: the first screens of the app, and the page they lead to for a domain. */
+const ENTRIES: { label: string; run: () => void }[] = [
+  {
+    label: "Open the app for the first time",
+    run: () => {
+      setTweak("host", "app");
+      openOverlay("entry/where");
+    },
+  },
+  { label: "Sign in", run: () => openOverlay("entry/signin") },
+  { label: "Join with an invitation", run: () => openOverlay("entry/join") },
+  {
+    label: "Add your own domain",
+    run: () => {
+      setTweak("domain", "ip");
+      openSettings("instance/address");
+    },
+  },
+];
+
 /** One-click starts for the journeys the issue asks to compare in every shell. */
 const JOURNEYS: { label: string; note: string; run: () => void }[] = [
   {
@@ -350,6 +377,14 @@ function StatesPanel() {
         </button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
+        <Group title="Ways in">
+          {ENTRIES.map(({ label, run }) => (
+            <ActionButton key={label} onClick={run}>
+              <Play className="size-3.5 shrink-0 text-neutral-500" />
+              {label}
+            </ActionButton>
+          ))}
+        </Group>
         <Group title="What to look at" note="The same design in other situations.">
           {group("scenario").map((tweak) => (
             <Segmented key={tweak.id} tweak={tweak} />

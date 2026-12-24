@@ -41,12 +41,9 @@ export function ProfilePage() {
   const local = instance.kind === "local";
   return (
     <>
-      <Section
-        title="Your details"
-        save="Shown next to your name in every workspace on this instance."
-      >
+      <Section title="Your details" save>
         <Rows>
-          <SettingRow label="Photo" description="Square, at least 256 pixels.">
+          <SettingRow label="Photo">
             <span
               aria-hidden
               className="grid size-10 shrink-0 place-items-center rounded-full bg-(--wash-on) text-sm font-medium"
@@ -63,24 +60,10 @@ export function ProfilePage() {
           <SettingRow wide id="profile-name" label="Name">
             <Input id="profile-name" defaultValue={instance.account.name} autoComplete="off" />
           </SettingRow>
-          <SettingRow
-            wide
-            id="profile-title"
-            label="Title"
-            description="Shown next to your name in every workspace on this instance."
-          >
+          <SettingRow wide id="profile-title" label="Title">
             <Input id="profile-title" defaultValue={ME.role} autoComplete="off" />
           </SettingRow>
-          <SettingRow
-            wide
-            id="profile-email"
-            label="Email"
-            description={
-              local
-                ? "A local account needs no sign-in."
-                : `You sign in to ${instance.host} with this address. Other instances have their own account.`
-            }
-          >
+          <SettingRow wide id="profile-email" label="Email">
             <Input
               id="profile-email"
               readOnly
@@ -109,12 +92,7 @@ export function ProfilePage() {
                 Change password
               </Button>
             </SettingRow>
-            <SettingRow
-              inline
-              id="profile-2fa"
-              label="Two-step sign-in"
-              description="Ask for a code from your authenticator app on a new device."
-            >
+            <SettingRow inline id="profile-2fa" label="Two-step sign-in">
               <Switch id="profile-2fa" defaultChecked />
             </SettingRow>
             <SettingRow
@@ -143,7 +121,7 @@ export function PreferencesPage() {
     <>
       <Section title="Appearance">
         <Rows>
-          <SettingRow label="Theme" description="Applies to this client.">
+          <SettingRow label="Theme">
             <Segmented
               label="Theme"
               value={theme === "dark" ? "dark" : "light"}
@@ -165,12 +143,7 @@ export function PreferencesPage() {
               ]}
             />
           </SettingRow>
-          <SettingRow
-            inline
-            id="pref-motion"
-            label="Reduce motion"
-            description="Skip transitions when panels open and close."
-          >
+          <SettingRow inline id="pref-motion" label="Reduce motion">
             <Switch id="pref-motion" />
           </SettingRow>
         </Rows>
@@ -178,11 +151,7 @@ export function PreferencesPage() {
 
       <Section title="Starting and opening">
         <Rows>
-          <SettingRow
-            id="pref-start"
-            label="Start page"
-            description="What you see when you open Snowblocks or switch workspace."
-          >
+          <SettingRow id="pref-start" label="Start page">
             <Pick
               id="pref-start"
               defaultValue="resume"
@@ -193,24 +162,14 @@ export function PreferencesPage() {
               ]}
             />
           </SettingRow>
-          <SettingRow
-            inline
-            id="pref-external-direct"
-            label="Open external blocks straight away"
-            description="A click on Stripe or Notion in the rail opens the app at once. When this is off, the click selects the block and you open the app from its page."
-          >
+          <SettingRow inline id="pref-external-direct" label="Open external blocks straight away">
             <Switch
               id="pref-external-direct"
               checked={externalDirect}
               onCheckedChange={(next) => setExternalDirect(next)}
             />
           </SettingRow>
-          <SettingRow
-            inline
-            id="pref-external"
-            label="External blocks on a phone"
-            description="Open the vendor's own app when it is installed, otherwise the browser."
-          >
+          <SettingRow inline id="pref-external" label="External blocks on a phone">
             <Switch id="pref-external" defaultChecked />
           </SettingRow>
         </Rows>
@@ -275,36 +234,21 @@ const SEND_OPTIONS = [
 
 export function NotificationsPage() {
   const blocks = useBlocks();
-  const { workspace } = useWorkspace();
   const senders = blocks.filter((block) => block.kind !== "external");
   return (
     <>
-      <Section
-        title="Needs you"
-        description="Things that wait for you before work can go on. These always reach the Inbox."
-      >
+      <Section title="Needs you">
         <List>
-          <ListRow
-            inline
-            title="Approvals and questions from automations"
-            description="For example sending more than 20 emails at once."
-          >
+          <ListRow inline title="Approvals and questions from automations">
             <span className="text-sm text-muted-foreground">Always on</span>
           </ListRow>
-          <ListRow
-            inline
-            title="Expired connections and sign-ins"
-            description="For example when Stripe stops showing invoices on company records."
-          >
+          <ListRow inline title="Expired connections and sign-ins">
             <span className="text-sm text-muted-foreground">Always on</span>
           </ListRow>
         </List>
       </Section>
 
-      <Section
-        title="From blocks"
-        description={`What else each block in ${workspace.name} may put in your Inbox.`}
-      >
+      <Section title="From blocks">
         {senders.length === 0 ? (
           <List>
             <li className="py-(--space-3) text-muted-foreground">
@@ -337,7 +281,6 @@ export function NotificationsPage() {
           <ListRow
             media={<ActorAvatar who={{ type: "agent", name: AGENT.name }} />}
             title={`${AGENT.name} never notifies you`}
-            description="What your own agent changes shows on the record and in activity. It does not create Inbox items."
           >
             <Button variant="ghost" size="sm" onClick={() => openSettings("you/agents")}>
               Recent activity
@@ -349,28 +292,8 @@ export function NotificationsPage() {
 
       <Section title="Outside Snowblocks">
         <Rows>
-          <SettingRow
-            inline
-            id="notify-desktop"
-            label="Desktop notifications"
-            description="Only for things that need you."
-          >
+          <SettingRow inline id="notify-desktop" label="Desktop notifications">
             <Switch id="notify-desktop" defaultChecked />
-          </SettingRow>
-          <SettingRow
-            id="notify-email"
-            label="Email summary"
-            description="What you have not opened, in one email."
-          >
-            <Pick
-              id="notify-email"
-              defaultValue="daily"
-              options={[
-                { value: "off", label: "Off" },
-                { value: "daily", label: "Every morning" },
-                { value: "weekly", label: "Every Monday" },
-              ]}
-            />
           </SettingRow>
         </Rows>
       </Section>
@@ -405,7 +328,7 @@ export function AgentsPage() {
             <ListRow
               media={<ActorAvatar who={{ type: "agent", name: AGENT.name }} />}
               title={AGENT.name}
-              description={`Connected ${AGENT.connected} through Snowblocks MCP. Last active ${AGENT.lastSeen}.`}
+              description={`Last active ${AGENT.lastSeen}`}
             >
               <Status tone="success">Connected</Status>
               <Button
@@ -422,25 +345,18 @@ export function AgentsPage() {
               </Button>
             </ListRow>
           ) : (
-            <ListRow
-              title="No agent is connected"
-              description="Copy the settings below into your agent to connect one."
-            />
+            <ListRow title="No agent is connected" />
           )}
         </List>
       </Section>
 
-      <Section
-        title="What it may do"
-        description="Set per workspace. With Ask first, the agent confirms each change with you in its own conversation before making it."
-      >
+      <Section title="What it may do">
         <List>
           {here.map((workspace) => (
             <ListRow
               key={workspace.id}
               media={<WorkspaceAvatar workspace={workspace} />}
               title={workspace.name}
-              description={workspace.about}
             >
               <Pick
                 size="sm"
@@ -454,17 +370,11 @@ export function AgentsPage() {
         </List>
       </Section>
 
-      <Section
-        title="Connect an agent"
-        description="Paste these settings into your own agent, such as Claude Code or Codex. It signs in as you in the browser the first time it connects."
-      >
+      <Section title="Connect an agent">
         <McpSettings instance={instance} />
       </Section>
 
-      <Section
-        title="Recent agent activity"
-        description="Across your workspaces on this instance. Nothing here was sent to your Inbox."
-      >
+      <Section title="Recent agent activity">
         <List>
           {activity.map((item) => {
             const workspace = workspaceOf(item.ws);
@@ -516,10 +426,7 @@ export function InstancesPage() {
   const [address, setAddress] = useState("");
   return (
     <>
-      <Section
-        title="Connected instances"
-        description="This client opens workspaces from each of them. Every instance has its own user account, workspaces and data."
-      >
+      <Section title="Connected instances">
         <List>
           {INSTANCES.map((instance) => {
             const count = WORKSPACES.filter((entry) => entry.instance === instance.id).length;
@@ -537,7 +444,7 @@ export function InstancesPage() {
                 }
                 description={
                   <>
-                    {instance.host}, version {instance.version}
+                    {instance.host}
                     <br />
                     {signedOut ? "Was signed in as " : "Signed in as "}
                     {instance.kind === "local" ? "a local account" : instance.account.email}
@@ -565,10 +472,7 @@ export function InstancesPage() {
         </List>
       </Section>
 
-      <Section
-        title="Connect another instance"
-        description="Use the address your admin gave you, or the address of an instance you host yourself."
-      >
+      <Section title="Connect another instance">
         <form
           className="flex max-w-md flex-wrap items-end gap-2"
           onSubmit={(event) => {

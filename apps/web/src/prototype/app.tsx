@@ -39,6 +39,7 @@ import { Guard } from "./shared/content";
 import { ConnectionBanner } from "./shared/menus";
 import { CommandPalette } from "./shared/palette";
 import { isEmbedded, store, useProto, type ShellId } from "./state";
+import { useAddress } from "./shared/address";
 import { getTweak, setTweak, useTweak } from "./tweaks";
 import { Toaster } from "./ui/sonner";
 import { TooltipProvider } from "./ui/tooltip";
@@ -47,6 +48,7 @@ const SHELL_COMPONENTS: Record<ShellId, LazyExoticComponent<ComponentType>> = {
   rail: lazy(() => import("./shells/rail")),
 };
 
+const Entry = lazy(() => import("./pages/entry"));
 const Setup = lazy(() => import("./pages/setup"));
 const Overlays = lazy(() => import("./pages/overlays"));
 
@@ -172,6 +174,9 @@ function useAnnouncements() {
 function Surface({ fill = false }: { fill?: boolean }) {
   const shell = useProto((s) => s.shell);
   const setupOpen = useSetupOpen();
+  const entryOpen = useProto((s) => s.overlay?.startsWith("entry/") ?? false);
+  // Written onto the instance (shared/address.tsx), so everything below draws again with it.
+  useAddress();
   const theme = useTweak("theme");
   // A phone keeps Default, whose targets are for a finger.
   const phone = useDevice() === "phone";
@@ -207,7 +212,11 @@ function Surface({ fill = false }: { fill?: boolean }) {
       >
         <ConnectionBanner />
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-          {setupOpen ? (
+          {entryOpen ? (
+            <Guard name="entry">
+              <Entry />
+            </Guard>
+          ) : setupOpen ? (
             <Guard name="setup">
               <Setup />
             </Guard>

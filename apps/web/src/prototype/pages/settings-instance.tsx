@@ -6,6 +6,7 @@ import { toast } from "sonner";
 
 import { ME, PEOPLE, WORKSPACES } from "../data";
 import { openOverlay, switchWorkspace, useWorkspace } from "../nav";
+import { useAdministrator } from "../shared/address";
 import { ActorAvatar, WorkspaceAvatar } from "../shared/identity";
 import { Button } from "../ui/button";
 import { Progress, ProgressLabel, ProgressValue } from "../ui/progress";
@@ -16,101 +17,67 @@ import { Facts, List, ListRow, Pick, Rows, Section, SettingRow, Status } from ".
 
 export function OverviewPage() {
   const { instance } = useWorkspace();
+  const administrator = useAdministrator();
   const local = instance.kind === "local";
-  const workspaces = WORKSPACES.filter((workspace) => workspace.instance === instance.id).length;
   return (
     <>
       <Section title="This instance">
         <Facts
           rows={[
             ["Name", instance.name],
-            ["Address", local ? "localhost, reachable only from this computer" : instance.host],
-            ["Version", `Snowblocks ${instance.version}, up to date`],
-            [
-              "Runs on",
-              local
-                ? "This computer, started with the desktop client"
-                : "A server your company hosts, in Frankfurt",
-            ],
-            [
-              "Holds",
-              `${String(workspaces)} ${workspaces === 1 ? "workspace" : "workspaces"}, ${local ? "1 user account" : `${String(PEOPLE.length)} user accounts`}`,
-            ],
+            ["Address", local ? "Only this computer" : instance.host],
+            ["Version", instance.version],
           ]}
         />
       </Section>
 
-      <Section title="Health" description="Checked a minute ago.">
-        <List>
-          <ListRow inline title="Database" description="Answers in 4 ms.">
-            <Status tone="success">Healthy</Status>
-          </ListRow>
-          <ListRow
-            inline
-            title="Background work"
-            description="Automations, imports and sync. Nothing is waiting."
-          >
-            <Status tone="success">Healthy</Status>
-          </ListRow>
-          <ListRow
-            inline
-            title="Outgoing email"
-            description={
-              local
-                ? "Not set up. Invites and summaries are not sent from this computer."
-                : "Sent through your own mail server, mail.tidewater.example."
-            }
-          >
-            {local ? (
-              <Status tone="muted">Not set up</Status>
-            ) : (
-              <Status tone="success">Healthy</Status>
-            )}
-          </ListRow>
-          <ListRow
-            inline
-            title="Snowblocks MCP"
-            description="The door your agents use. 1 agent connected in the last hour."
-          >
-            <Status tone="success">Healthy</Status>
-          </ListRow>
-        </List>
-      </Section>
+      {administrator && (
+        <>
+          <Section title="Health">
+            <List>
+              <ListRow inline title="Database">
+                <Status tone="success">Healthy</Status>
+              </ListRow>
+              <ListRow inline title="Background work">
+                <Status tone="success">Healthy</Status>
+              </ListRow>
+              <ListRow inline title="Snowblocks MCP">
+                <Status tone="success">Healthy</Status>
+              </ListRow>
+            </List>
+          </Section>
 
-      <Section title="Storage">
-        <Progress value={local ? 3 : 31} className="gap-2">
-          <ProgressLabel className="font-normal">
-            {local ? "1.2 GB of 40 GB on this disk" : "12.4 GB of 40 GB"}
-          </ProgressLabel>
-          <ProgressValue />
-        </Progress>
-        <Facts
-          rows={
-            local
-              ? [
-                  ["Records and files", "0.9 GB"],
-                  ["Backups kept here", "0.3 GB"],
-                ]
-              : [
-                  ["Records", "2.1 GB"],
-                  ["Files and attachments", "8.6 GB"],
-                  ["Backups kept here", "1.7 GB"],
-                ]
-          }
-        />
-      </Section>
+          <Section title="Storage">
+            <Progress value={local ? 3 : 31} className="gap-2">
+              <ProgressLabel className="font-normal">
+                {local ? "1.2 GB of 40 GB on this disk" : "12.4 GB of 40 GB"}
+              </ProgressLabel>
+              <ProgressValue />
+            </Progress>
+            <Facts
+              rows={
+                local
+                  ? [
+                      ["Records and files", "0.9 GB"],
+                      ["Backups kept here", "0.3 GB"],
+                    ]
+                  : [
+                      ["Records", "2.1 GB"],
+                      ["Files and attachments", "8.6 GB"],
+                      ["Backups kept here", "1.7 GB"],
+                    ]
+              }
+            />
+          </Section>
+        </>
+      )}
     </>
   );
 }
 
 // ---------------------------------------------------------------- user accounts
 
-const ACCOUNT_FACTS: Record<string, { admin: boolean; workspaces: string; seen: string }> = {
-  mara: { admin: true, workspaces: "2 workspaces", seen: "Active now" },
-  jonas: { admin: false, workspaces: "1 workspace", seen: "Active 20 min ago" },
-  priya: { admin: true, workspaces: "1 workspace", seen: "Active yesterday" },
-  teo: { admin: false, workspaces: "1 workspace", seen: "Active 3 days ago" },
-};
+const ADMINS = ["mara", "priya"];
 
 const ACCOUNT_ROLES = [
   { value: "admin", label: "Instance admin" },
@@ -120,15 +87,14 @@ const ACCOUNT_ROLES = [
 export function AccountsPage() {
   const { instance } = useWorkspace();
   const people = instance.kind === "local" ? [ME] : PEOPLE;
+  const [links, setLinks] = useState<string[]>([]);
   return (
     <>
       <Section
         title={`${String(people.length)} user ${people.length === 1 ? "account" : "accounts"}`}
-        description="A user account is one person's identity on this instance. It can belong to several workspaces here."
       >
         <List>
           {people.map((person) => {
-            const facts = ACCOUNT_FACTS[person.id];
             const you = person.id === ME.id;
             return (
               <ListRow
@@ -140,12 +106,28 @@ export function AccountsPage() {
                     {you && <span className="font-normal text-muted-foreground">You</span>}
                   </>
                 }
-                description={`${instance.kind === "local" ? "Local account" : person.email}, ${facts?.workspaces ?? "1 workspace"}. ${facts?.seen ?? ""}`}
+                description={
+                  links.includes(person.id) ? "Password link works until tomorrow" : person.email
+                }
               >
+                {!ADMINS.includes(person.id) && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setLinks([...links, person.id]);
+                      toast("Password link copied", {
+                        description: `Send it only to ${person.name}. It works once, for 24 hours.`,
+                      });
+                    }}
+                  >
+                    {links.includes(person.id) ? "New password link" : "Make password link"}
+                  </Button>
+                )}
                 <Pick
                   size="sm"
                   label={`Instance role of ${person.name}`}
-                  defaultValue={facts?.admin ? "admin" : "user"}
+                  defaultValue={ADMINS.includes(person.id) ? "admin" : "user"}
                   options={ACCOUNT_ROLES}
                   disabled={you}
                 />
@@ -157,11 +139,7 @@ export function AccountsPage() {
 
       <Section title="Getting an account">
         <Rows>
-          <SettingRow
-            id="accounts-how"
-            label="New accounts"
-            description="An invite to a workspace creates the account when the person accepts."
-          >
+          <SettingRow id="accounts-how" label="New accounts">
             <Pick
               id="accounts-how"
               options={[
@@ -170,20 +148,10 @@ export function AccountsPage() {
               ]}
             />
           </SettingRow>
-          <SettingRow
-            inline
-            id="accounts-2fa"
-            label="Require two-step sign-in"
-            description="People without it set it up the next time they sign in."
-          >
+          <SettingRow inline id="accounts-2fa" label="Require two-step sign-in">
             <Switch id="accounts-2fa" />
           </SettingRow>
-          <SettingRow
-            inline
-            id="accounts-agents"
-            label="Let people connect their own agents"
-            description="Through Snowblocks MCP. Each agent acts as its person and never gets more access than they have."
-          >
+          <SettingRow inline id="accounts-agents" label="Let people connect their own agents">
             <Switch id="accounts-agents" defaultChecked />
           </SettingRow>
         </Rows>
@@ -207,7 +175,6 @@ export function WorkspacesPage() {
     <>
       <Section
         title={`${String(workspaces.length)} ${workspaces.length === 1 ? "workspace" : "workspaces"} on ${instance.host}`}
-        description="Each workspace has its own members, data, blocks and automations. Nothing is shared between them."
         action={
           <Button size="sm" onClick={() => openOverlay("new-workspace")}>
             <Plus data-icon="inline-start" />
@@ -228,7 +195,7 @@ export function WorkspacesPage() {
                 />
               }
               title={workspace.name}
-              description={`${String(workspace.members)} ${workspace.members === 1 ? "member" : "members"}, ${WORKSPACE_SIZE[workspace.id] ?? "0.1 GB"}. Owner: ${ME.name}.`}
+              description={`${String(workspace.members)} ${workspace.members === 1 ? "member" : "members"}, ${WORKSPACE_SIZE[workspace.id] ?? "0.1 GB"}`}
             >
               {workspace.id === current.id ? (
                 <span className="text-sm text-muted-foreground">Open now</span>
@@ -244,11 +211,7 @@ export function WorkspacesPage() {
 
       <Section title="Creating workspaces">
         <Rows>
-          <SettingRow
-            id="workspaces-who"
-            label="Workspaces are created by"
-            description="Whoever creates a workspace becomes its owner."
-          >
+          <SettingRow id="workspaces-who" label="Workspaces are created by">
             <Pick
               id="workspaces-who"
               options={[
@@ -274,11 +237,7 @@ export function UpdatesPage() {
     <>
       <Section title="Updates">
         <Rows>
-          <SettingRow
-            inline
-            label={`Snowblocks ${instance.version}`}
-            description="Up to date. Updated from 1.0.2 on Monday at 03:00."
-          >
+          <SettingRow inline label={`Snowblocks ${instance.version}`} description="Up to date">
             <Button
               variant="outline"
               size="sm"
@@ -287,19 +246,10 @@ export function UpdatesPage() {
               Check now
             </Button>
           </SettingRow>
-          <SettingRow
-            inline
-            id="updates-auto"
-            label="Install updates automatically"
-            description="Admins get an Inbox item after each update."
-          >
+          <SettingRow inline id="updates-auto" label="Install updates automatically">
             <Switch id="updates-auto" checked={auto} onCheckedChange={setAuto} />
           </SettingRow>
-          <SettingRow
-            id="updates-when"
-            label="Update window"
-            description="The instance is unavailable for about a minute."
-          >
+          <SettingRow id="updates-when" label="Update window">
             <Pick
               id="updates-when"
               disabled={!auto}
@@ -323,7 +273,6 @@ export function UpdatesPage() {
 
       <Section
         title="Backups"
-        description="A backup holds every workspace on this instance. Data in external apps stays with their vendors and is not included."
         action={
           <Button
             variant="outline"
@@ -342,11 +291,7 @@ export function UpdatesPage() {
           <SettingRow
             inline
             label="Last backup"
-            description={
-              local
-                ? "Today 02:30, 0.3 GB, to this disk."
-                : "Today 02:30, 1.7 GB. It was checked by restoring it."
-            }
+            description={local ? "Today 02:30, 0.3 GB" : "Today 02:30, 1.7 GB"}
           >
             <Status tone="success">Complete</Status>
           </SettingRow>
@@ -374,11 +319,7 @@ export function UpdatesPage() {
           <SettingRow
             inline
             label="Second copy"
-            description={
-              local
-                ? "None. Backups stay on this computer."
-                : "Encrypted, to storage you own at backups.tidewater.example."
-            }
+            description={local ? "None" : "backups.tidewater.example"}
           >
             <Button variant="outline" size="sm">
               {local ? "Add a destination" : "Change"}

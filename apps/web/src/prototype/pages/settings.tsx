@@ -10,6 +10,8 @@ import { openSettings, useDevice, useWorkspace } from "../nav";
 import { PageHeader } from "../shared/content";
 import { WorkspaceAvatar } from "../shared/identity";
 import { useProto } from "../state";
+import { useAdministrator } from "../shared/address";
+import { AddressPage } from "./settings-address";
 import { AccountsPage, OverviewPage, UpdatesPage, WorkspacesPage } from "./settings-instance";
 import {
   AutomationsPage,
@@ -36,7 +38,6 @@ type PageDef = {
   /** "scope/page", the value of `settings` in the store. */
   path: string;
   label: string;
-  description: string;
   Body: ComponentType;
 };
 
@@ -47,37 +48,31 @@ const PAGES: Record<ScopeId, PageDef[]> = {
     {
       path: "you/profile",
       label: "Profile",
-      description: "How you appear to the people you work with.",
       Body: ProfilePage,
     },
     {
       path: "you/preferences",
       label: "Preferences",
-      description: "How Snowblocks looks and starts for you, in every workspace on this instance.",
       Body: PreferencesPage,
     },
     {
       path: "you/notifications",
       label: "Notifications",
-      description: "What reaches your Inbox, and what never does.",
       Body: NotificationsPage,
     },
     {
       path: "you/agents",
       label: "Personal agents",
-      description: "Your own agent works in Snowblocks as you, through Snowblocks MCP.",
       Body: AgentsPage,
     },
     {
       path: "you/instances",
       label: "Instances",
-      description: "The instances this client is connected to, and the account you use on each.",
       Body: InstancesPage,
     },
     {
       path: "you/shortcuts",
       label: "Keyboard shortcuts",
-      description: "The keys that work everywhere in Snowblocks.",
       Body: ShortcutsPage,
     },
   ],
@@ -85,37 +80,31 @@ const PAGES: Record<ScopeId, PageDef[]> = {
     {
       path: "workspace/general",
       label: "General",
-      description: "The name and face of this workspace.",
       Body: GeneralPage,
     },
     {
       path: "workspace/members",
       label: "Members",
-      description: "Who can open this workspace and what they may change.",
       Body: MembersPage,
     },
     {
       path: "workspace/blocks",
       label: "Blocks",
-      description: "The blocks in this workspace and how its navigation arranges them.",
       Body: BlocksPage,
     },
     {
       path: "workspace/connections",
       label: "Connections",
-      description: "What Snowblocks may read from the external apps in this workspace.",
       Body: ConnectionsPage,
     },
     {
       path: "workspace/plugins",
       label: "Plugins",
-      description: "Community packages installed in this workspace.",
       Body: PluginsPage,
     },
     {
       path: "workspace/automations",
       label: "Automations",
-      description: "Rules that every automation in this workspace follows.",
       Body: AutomationsPage,
     },
   ],
@@ -123,25 +112,26 @@ const PAGES: Record<ScopeId, PageDef[]> = {
     {
       path: "instance/overview",
       label: "Overview",
-      description: "The installation of Snowblocks this workspace runs on.",
       Body: OverviewPage,
+    },
+    {
+      path: "instance/address",
+      label: "Address",
+      Body: AddressPage,
     },
     {
       path: "instance/accounts",
       label: "User accounts",
-      description: "Everyone who can sign in to this instance.",
       Body: AccountsPage,
     },
     {
       path: "instance/workspaces",
       label: "Workspaces",
-      description: "Every workspace this instance hosts.",
       Body: WorkspacesPage,
     },
     {
       path: "instance/updates",
       label: "Updates and backups",
-      description: "How this instance stays current and recoverable.",
       Body: UpdatesPage,
     },
   ],
@@ -169,6 +159,7 @@ type Nav = {
 function useSettingsNav(): Nav {
   const path = useProto((s) => s.settings);
   const { workspace, instance } = useWorkspace();
+  const administrator = useAdministrator();
   const lastByScope = useRef<Partial<Record<ScopeId, string>>>({});
 
   const nav = useMemo(() => {
@@ -204,7 +195,7 @@ function useSettingsNav(): Nav {
             <InstanceIcon className="size-2.5" />
           </span>
         ),
-        pages: PAGES.instance,
+        pages: administrator ? PAGES.instance : PAGES.instance.slice(0, 1),
       },
     ];
     const first = scopes[0] as ScopeView;
@@ -227,7 +218,7 @@ function useSettingsNav(): Nav {
       deepLinked: page.path === path && path !== DEFAULT_PATH,
       selectScope,
     };
-  }, [path, workspace, instance]);
+  }, [path, workspace, instance, administrator]);
 
   useEffect(() => {
     lastByScope.current[nav.scope.id] = nav.page.path;
@@ -326,7 +317,7 @@ function NarrowPageStrip({ scope, current }: { scope: ScopeView; current: string
   );
 }
 
-/** One settings page: its title, one line about it, then its sections. */
+/** One settings page: its title, then its sections. */
 function PageView({ page, className }: { page: PageDef; className?: string }) {
   return (
     <article
@@ -337,7 +328,6 @@ function PageView({ page, className }: { page: PageDef; className?: string }) {
     >
       <header className="flex flex-col gap-1.5">
         <h2 className="type-title text-xl">{page.label}</h2>
-        <p className="text-pretty text-muted-foreground">{page.description}</p>
       </header>
       <div className="flex flex-col gap-(--space-5)">
         <page.Body />

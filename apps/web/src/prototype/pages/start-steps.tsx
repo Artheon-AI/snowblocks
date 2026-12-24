@@ -5,6 +5,7 @@ import {
   Circle,
   CircleCheck,
   CircleDashed,
+  Globe,
   LayoutGrid,
   Plus,
   Send,
@@ -16,7 +17,8 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
 import { EXTERNAL_APPS, NATIVE_BLOCKS, type Block } from "../data";
-import { addBlock, go, openOverlay, useBlocks, useWorkspace } from "../nav";
+import { addBlock, go, openOverlay, openSettings, useBlocks, useWorkspace } from "../nav";
+import { ADDRESS_SETTINGS } from "../shared/address";
 import { BlockIcon, OpensOutside } from "../shared/identity";
 import { store } from "../state";
 import { Badge } from "../ui/badge";
@@ -89,6 +91,8 @@ function StepBody({ stepId }: { stepId: StartStepId }) {
       return <QuickBlocksStep kind="native" />;
     case "external":
       return <QuickBlocksStep kind="external" />;
+    case "domain":
+      return <DomainStep />;
     case "agent":
       return <AgentStep />;
     case "data":
@@ -160,6 +164,23 @@ function QuickBlocksStep({ kind }: { kind: "native" | "external" }) {
           {kind === "native" ? "All blocks" : "All tools"}
         </Button>
       </div>
+    </div>
+  );
+}
+
+/** Settings is the one place for the domain, so this step only leads there. */
+function DomainStep() {
+  return (
+    <div>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={() => openSettings(ADDRESS_SETTINGS)}
+      >
+        <Globe data-icon="inline-start" />
+        Set it up in settings
+      </Button>
     </div>
   );
 }
@@ -405,7 +426,7 @@ function InviteStep() {
 
 // ---------------------------------------------------------------- checklist
 
-/** Expandable 5-step checklist of the "Get started" page. */
+/** Expandable checklist of the "Get started" page. */
 export function StartChecklist({ className }: { className?: string }) {
   const { steps, next, resolved, total, complete } = useSteps();
   const [openId, setOpenId] = useState<StartStepId | null>(() => next?.id ?? null);

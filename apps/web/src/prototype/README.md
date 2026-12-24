@@ -31,18 +31,28 @@ Station takes its look from a polar research station: matte steel, off-white and
 - Your account sits at the foot of the rail in every view: a settings cog above your avatar. The avatar opens the account menu, which has no settings entry because the cog opens them. Nothing sits under a block's page list. The workspace switcher is Home's header.
 - Home is one view in the middle of the page: "Welcome back" and your first name, a search box, and six small cards for what you opened last. The greeting is the same on every visit. Home has no blocks, numbers or activity of its own. The rail beside it lists the blocks.
 - Search is one window with a preview beside the results. It opens in the same place from `⌘K`, the title bar and Home's box. It finds places and records, and it holds the commands that create a record. It does not hand a question to your agent.
+- The address is a globe beside Help in the title bar, in every view. Its menu copies your own domain and the server's IP address. Administrators also reach the address settings from it. A phone has no title bar, so its account menu copies the address.
+- A server starts at its IP address. Your own domain is set in one place, Settings, and the third step of Get started leads there. The IP address keeps working.
+- You create an account, sign in, join and set a new password inside the desktop app. Only an outside sign-in such as Google opens the browser, and then returns.
+- Snowblocks sends no email. An administrator makes a password link or an invitation link and hands it over.
+- Settings show a name, a value and a control, as the real app does. A line of explanation stays only for a consequence nobody could guess.
 - Get started is its own tile at the top of the rail, above Home, until the workspace is ready.
 - Settings open in a window. A switch at the top moves between You, Workspace and Snowblocks instance, and each page is a stack of cards. The server is the backend as a whole. An instance is one deployment of it on some machine.
 - A click on an external block selects it. A preference under Settings opens it straight away instead.
 - Inbox is a list with a reading pane, with no tray in the title bar. Its filters are All, Unread and one Source menu. On a phone the list fills the screen, and an open item gets one header with Back and a stepper.
 - On a phone, the page fills the screen and one drawer holds the navigation. In a block the drawer is the rail, with your account at its foot, and the block's pages. On Home and Inbox it is the rail alone, and the page stays in view beside it, blurred.
 
+## Ways in
+
+[Open the app for the first time](http://127.0.0.1:5173/prototype?o=entry/where&host=app&domain=ip), [sign in](http://127.0.0.1:5173/prototype?o=entry/signin&host=app), [join with an invitation](http://127.0.0.1:5173/prototype?o=entry/join&host=app) and [set a new password](http://127.0.0.1:5173/prototype?o=entry/reset&host=app). Add `login=code` or `login=google` for what an administrator can turn on. `just prototype-desktop` shows the prototype in the real desktop window.
+
 ## Look at other states
 
 Press `\` or choose States in the bar to open the panel. It lists what to look at.
 
-- Workspace: [six months in](http://127.0.0.1:5173/prototype?at=home), [native blocks only](http://127.0.0.1:5173/prototype?scenario=native), [external tools only](http://127.0.0.1:5173/prototype?scenario=external), [one block](http://127.0.0.1:5173/prototype?scenario=one), [first visit](http://127.0.0.1:5173/prototype?scenario=first).
+- Workspace: [six months in](http://127.0.0.1:5173/prototype?at=home), [native blocks only](http://127.0.0.1:5173/prototype?scenario=native), [external tools only](http://127.0.0.1:5173/prototype?scenario=external), [one block](http://127.0.0.1:5173/prototype?scenario=one), [first visit](http://127.0.0.1:5173/prototype?scenario=first&domain=ip).
 - Look: [Default](http://127.0.0.1:5173/prototype?at=b/crm/companies) and [Compact](http://127.0.0.1:5173/prototype?at=b/crm/companies&look=compact). It is the same choice as in Settings, and both show what the other set.
+- Address: [your own domain](http://127.0.0.1:5173/prototype?at=home), [the IP address](http://127.0.0.1:5173/prototype?at=home&domain=ip), [this computer](http://127.0.0.1:5173/prototype?at=home&domain=local) and [what a member sees](http://127.0.0.1:5173/prototype?at=home&role=member).
 - [A lost connection](http://127.0.0.1:5173/prototype?conn=lost).
 - [The desktop app's window](http://127.0.0.1:5173/prototype?host=app), with the window's buttons at the start of the title bar.
 - Device and theme sit in the bar at the bottom: [phone](http://127.0.0.1:5173/prototype?at=home&device=phone), [tablet](http://127.0.0.1:5173/prototype?at=home&device=tablet), [dark](http://127.0.0.1:5173/prototype?at=home&theme=dark).
@@ -55,7 +65,7 @@ Press `\` or choose States in the bar to open the panel. It lists what to look a
 - Click Home's search box or press `⌘K`. Type `hal` to see the preview, or `new deal` to reach the commands.
 - Press `⌘K` for search, `G H` for Home, `G I` for Inbox and `⌘,` for Settings. Press `⌥↑` and `⌥↓` to step through a block's pages, and `⌘⌥↑` and `⌘⌥↓` to step through blocks.
 - Open a CRM record. Change how this record opens from its peek, or set a default for the current view from the view controls.
-- Choose [First visit](http://127.0.0.1:5173/prototype?scenario=first), name the workspace and press Enter. You land on Get started. Add a block, skip the rest, then reopen Get started from workspace settings or the Help menu.
+- Choose [First visit](http://127.0.0.1:5173/prototype?scenario=first&domain=ip), name the workspace and press Enter. You land on Get started. Add a block, skip the rest, then reopen Get started from workspace settings or the Help menu.
 - Choose [Phone](http://127.0.0.1:5173/prototype?at=home&device=phone) and open the drawer from the top left. On Home it is the rail alone. Tap a block and its pages join it. Open the [Inbox on a phone](http://127.0.0.1:5173/prototype?at=inbox&device=phone), filter by source and open an item.
 - Copy the URL to share a layout and location. Add `bare=1` to hide the prototype bar. Rail order, folders, preferences and checklist progress reset on reload.
 

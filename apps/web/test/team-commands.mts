@@ -231,23 +231,58 @@ export async function checkTeamCommands(database: Postgres) {
   assert.deepEqual(await places("operator"), {});
   assert.deepEqual(await team("guest"), { guest: "owner", dev: "admin" });
 
-  // A delete whose answer is lost says that nobody knows, and how to look.
+  // When an answer is lost nobody knows whether it was done. The command in `repeat` finds out.
+  const risks = /\/(delete|leave|transfer)$/;
+  let arrives = true;
+  const lossy = await between(
+    running.url,
+    (url, text) => (risks.test(url) ? undefined : text),
+    (url) => arrives || !risks.test(url),
+  );
+  for (const username of ["guest", "cam"]) await signIn(username, lossy.url);
+  async function loses(username: string, ...args: string[]) {
+    const { code, output } = await run(as(username, ...args), { url: lossy.url });
+    const { outcome, message, next_command, repeat } = JSON.parse(output) as Problem;
+    assert.deepEqual([code, outcome], [2, "unknown"], output);
+    const here = (command = "") => command.replace(lossy.url, running.url);
+    return { message, look: here(next_command), repeat: here(repeat) };
+  }
+  const settles = async (repeat: string) => {
+    const { code, output } = await paste(repeat);
+    assert.deepEqual([code, output], [0, "null\n"], repeat);
+  };
+  // The new Owner may have renamed it since, and the person is no Owner to confirm anything.
+  const given = await loses("guest", ...["workspace", "transfer", "dev"], "--confirm", "Annex");
+  await done(as("dev", "workspace", "rename", "Yard", "-w", "Annex"));
+  await settles(given.repeat);
+  assert.deepEqual(await team("dev", "Yard"), { dev: "owner", guest: "admin" });
+  await done(as("dev", "workspace", "rename", "Annex", "-w", "Yard"));
+  await done(as("dev", ...transfer, "-w", "Annex", "--confirm", "Annex"));
+
+  // It is no way around the confirmation as long as there is something to lose.
   const deleting = ["workspace", "delete"];
   const command = await risky("guest", deleting, "Annex", /deletes Annex[^]*You and dev lose it/);
-  const lossy = await between(running.url, (url, text) =>
-    url.endsWith("/delete") ? undefined : text,
-  );
-  await signIn("guest", lossy.url);
-  const lost = await run([...as("guest", ...deleting), "--confirm", "Annex"], { url: lossy.url });
-  const unknown = JSON.parse(lost.output) as Problem;
-  assert.deepEqual([lost.code, unknown.outcome], [2, "unknown"], lost.output);
+  arrives = false;
+  const never = await loses("guest", ...deleting, "--confirm", "Annex");
+  assert.match(never.repeat, / --confirm=Annex /);
+  const bare = JSON.parse((await paste(never.repeat.replace(" --confirm=Annex", ""))).output);
+  assert.equal((bare as Problem).error, "not_confirmed");
+  await done(as("dev", "workspace", "rename", "Yard", "-w", "Annex"));
+  const renamed = JSON.parse((await paste(never.repeat)).output) as Problem;
+  assert.equal(renamed.error, "not_confirmed");
+  assert.match(renamed.next, /--confirm Yard\b/);
+  await done(as("dev", "workspace", "rename", "Annex", "-w", "Yard"));
+  assert.equal((await places("guest")).Annex, "owner");
+
+  arrives = true;
+  const unknown = await loses("guest", ...deleting, "--confirm", "Annex");
   assert.match(unknown.message, /Nobody knows/);
-  const look = await paste(unknown.next_command!.replace(lossy.url, running.url));
+  await settles(unknown.repeat);
+  const look = await paste(unknown.look);
   assert.deepEqual((JSON.parse(look.output) as Workspaces).workspaces, []);
   assert.deepEqual(await places("dev"), { North: "admin" });
   // Whoever runs the command from before is told that the workspace is not there.
   assert.equal((await paste(command)).code, 2);
-  await lossy.close();
 
   // By its operation it needs the same name, also from who has only one workspace, and when what
   // was given says nothing about which one.
@@ -283,8 +318,13 @@ export async function checkTeamCommands(database: Postgres) {
   assert.match(link.text, /✓ Invited an Editor to North[^]*\n {2}http\S+\/join#\S+\n/);
   secrets.push(/\.([0-9a-f]{32})\n/.exec(link.text)![1]!);
 
-  await done(as("cam", "api", "leaveWorkspace", "-w", "South", "--confirm", "South"));
-  assert.equal("South" in (await places("cam")), false);
+  // Others still have the workspace that someone left.
+  const leaves = ["api", "leaveWorkspace", "-w", "South", "--confirm", "South"];
+  const departed = await loses("cam", ...leaves);
+  await done(as("alex", "workspace", "rename", "Coast", "-w", "South"));
+  await settles(departed.repeat);
+  assert.deepEqual(Object.keys(await places("cam")), ["North"]);
+  await lossy.close();
 
   // The program that people install has the same commands. Nobody signed in with it here.
   const unsigned = await run(["workspace", "list"], { program: released });

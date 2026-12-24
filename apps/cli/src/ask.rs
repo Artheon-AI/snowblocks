@@ -58,7 +58,11 @@ pub(crate) struct Risk<'a> {
 impl Work<'_> {
     /// Whether `--confirm` has this name.
     pub(crate) fn confirms(&self, name: &str) -> bool {
-        self.text("confirm").is_some_and(|typed| same(typed, name))
+        let confirms = self.text("confirm").is_some_and(|typed| same(typed, name));
+        if confirms {
+            self.app.confirmed(name);
+        }
+        confirms
     }
 
     /// Say what happens and ask for the name. Fails unless someone types it.
@@ -94,7 +98,10 @@ impl Work<'_> {
         output::ask(&question.waiting(&format!("Type {name} to go ahead.")));
         let next = "Run it again and type the name, or confirm it in the command.";
         match answer() {
-            Ok(Some(typed)) if same(&typed, name) => Ok(()),
+            Ok(Some(typed)) if same(&typed, name) => {
+                self.app.confirmed(name);
+                Ok(())
+            }
             Ok(Some(typed)) if !typed.trim().is_empty() => stop(&wrong, next),
             _ => stop("nobody confirmed it", next),
         }

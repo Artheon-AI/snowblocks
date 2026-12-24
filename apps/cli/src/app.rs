@@ -52,6 +52,8 @@ pub struct App<'a> {
     /// Why it is this instance, and the workspace that the command is about, as answers show it.
     because: Because,
     workspace: RefCell<Option<Value>>,
+    /// The name of what someone agreed to lose with this command.
+    confirmed: RefCell<Option<String>>,
 }
 
 pub(crate) const NOT_SIGNED_IN: &str = "not_signed_in";
@@ -94,6 +96,7 @@ impl<'a> App<'a> {
             expected: RefCell::default(),
             because: choice.because,
             workspace: RefCell::default(),
+            confirmed: RefCell::default(),
         })
     }
 
@@ -118,6 +121,12 @@ impl<'a> App<'a> {
     pub(crate) fn settle(&self, workspace: &Value, because: &Because) {
         let chosen = Choice::workspace(workspace, because);
         self.workspace.replace(Some(chosen));
+    }
+
+    /// Someone confirmed that this goes. The command that repeats it says so too, and asks again
+    /// if it has another name by then.
+    pub(crate) fn confirmed(&self, name: &str) {
+        self.confirmed.replace(Some(name.to_owned()));
     }
 
     /// Where the command acts and why, as an answer shows it.
@@ -335,6 +344,9 @@ impl<'a> App<'a> {
             && let Some(option) = caller.option
         {
             add(option, &caller.name);
+        }
+        if let Some(name) = &*self.confirmed.borrow() {
+            add("confirm", name);
         }
         for Field { name, .. } in &operation.fields {
             // Nothing at all says the same as null, which no option can.

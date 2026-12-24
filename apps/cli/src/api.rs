@@ -49,12 +49,14 @@ pub(crate) async fn run(
     call.given = values(app.words().name, operation, typed, input)?;
     call.sent.clone_from(&call.given);
     let caller = app.caller().await?;
-    if table::cannot_be_undone(&operation.id) {
-        let lost = meaning::lost(app, operation, caller.as_ref(), &mut call.sent).await?;
+    if table::cannot_be_undone(&operation.id)
+        && let Some(lost) = meaning::lost(app, operation, caller.as_ref(), &mut call.sent).await?
+    {
         let typed = typed.get_one::<String>("confirm");
         if !typed.is_some_and(|typed| ask::same(typed, &lost)) {
             return Err(not_confirmed(app.words().name, &operation.id, &lost));
         }
+        app.confirmed(&lost);
     }
     let outcome = app.call(operation, caller.as_ref(), &mut call.sent).await?;
     Ok(match outcome {
@@ -85,8 +87,8 @@ fn not_confirmed(program: &str, operation: &str, lost: &str) -> Problem {
         "not_confirmed",
         "Nothing was changed, because this cannot be taken back and nobody confirmed it by name.",
         format!(
-            "To go ahead, add --confirm {}. {program} {command} does the same and says what \
-             happens.",
+            "To go ahead, confirm it with --confirm {}. {program} {command} does the same and says \
+             what happens.",
             quoted(lost)
         ),
     )

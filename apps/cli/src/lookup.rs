@@ -77,6 +77,23 @@ impl<'a> Lookup<'a> {
         Ok(self.place(wanted).await?.workspace)
     }
 
+    /// The workspace with this ID, if the person belongs to it. The instance compares it letter by
+    /// letter as well.
+    pub(crate) async fn own(&mut self, id: &str) -> Result<Option<Value>, Problem> {
+        let me = self.me().await?;
+        let mine = self.visible(&me).await;
+        if refused(&mine) {
+            return Err(self.ended());
+        }
+        let mut mine = mine?.into_iter().map(|place| place.workspace);
+        Ok(mine.find(|workspace| workspace["workspace_id"] == id))
+    }
+
+    fn ended(&self) -> Problem {
+        let next = self.app.words().session_ended;
+        Problem::new("session_ended", refusal::ENDED, next)
+    }
+
     /// The workspace of this command, once it was looked up.
     pub(crate) fn known(&self) -> Option<&Value> {
         self.place.as_ref().map(|place| &place.workspace)
@@ -216,14 +233,7 @@ impl<'a> Lookup<'a> {
             me = Some(seat);
         }
         let place = self.chosen(wanted, me.as_ref(), mine).await;
-        let place = place.map_err(|problem| {
-            if ended {
-                let next = self.app.words().session_ended;
-                Problem::new("session_ended", refusal::ENDED, next)
-            } else {
-                problem
-            }
-        })?;
+        let place = place.map_err(|problem| if ended { self.ended() } else { problem })?;
         self.place = Some(place.clone());
         Ok(place)
     }

@@ -175,13 +175,18 @@ export async function stand(answer: (...request: Parameters<RequestListener>) =>
   };
 }
 
-/** Stands between a program and the instance. `answer` may lose or change what comes back. */
+/**
+ * Stands between a program and the instance. `answer` may lose or change what comes back, and what
+ * does not arrive is lost on its way there.
+ */
 export const between = (
   instance: string,
   answer: (path: string, text: string) => string | undefined,
+  arrives: (path: string) => boolean = () => true,
 ) =>
   stand(async (request, response) => {
     const body = Buffer.concat(await request.toArray());
+    if (!arrives(request.url!)) return void response.destroy();
     const headers = { "content-type": "application/json", cookie: request.headers.cookie ?? "" };
     const reads = request.method === "GET";
     const real = await fetch(instance + request.url, {

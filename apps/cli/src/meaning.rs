@@ -3,7 +3,9 @@
 use serde_json::{Map, Value, json};
 
 use crate::app::App;
+use crate::choice::Because;
 use crate::lookup::{Lookup, is_id};
+use crate::member::ROLES;
 use crate::operations::{Field, Operation, Values, plain};
 use crate::outcome::Problem;
 use crate::program::Caller;
@@ -107,23 +109,32 @@ pub(crate) async fn fill(
 }
 
 /// The name of the member or else the workspace that an operation takes away, once `values` are
-/// filled in.
+/// filled in. None if the person has no such thing to lose, because they left the workspace or
+/// someone else is its Owner. Then the instance refuses it, or says that they did it before.
 pub(crate) async fn lost(
     app: &App<'_>,
     operation: &Operation,
     caller: Option<&Caller>,
     values: &mut Values,
-) -> Result<String, Problem> {
+) -> Result<Option<String>, Problem> {
     fill(app, operation, caller, values).await?;
     let mut lookup = Lookup::new(app, caller);
     let id = |field: &str| values.get(field).map_or_default(plain);
     let workspace = id("workspace_id");
     if operation.id == "removeMember" {
         let member = lookup.member(&workspace, &id("membership_id")).await?;
-        return Ok(plain(&member["username"]));
+        return Ok(Some(plain(&member["username"])));
     }
-    let found = lookup.workspace(Some(&workspace)).await?;
-    Ok(plain(&found["name"]))
+    let Some(found) = lookup.own(&workspace).await? else {
+        return Ok(None);
+    };
+    app.settle(&found, &Because::Option);
+    // A member can leave, and only the Owner can do the rest.
+    let owns = found["role"]
+        .as_str()
+        .is_none_or(|role| !ROLES.contains(&role));
+    let loses = owns || operation.id == "leaveWorkspace";
+    Ok(loses.then(|| plain(&found["name"])))
 }
 
 /// Say who acts in which workspace. Answers with its ID.

@@ -46,7 +46,7 @@ For other Linux distributions, see [Tauri prerequisites](https://v2.tauri.app/st
 
 Install the server tools as a normal development prerequisite. On macOS use `brew install postgresql@17`. On Debian or Ubuntu use `sudo apt-get install postgresql`. The client library alone lacks `initdb` and `pg_ctl`. The launcher looks for a complete set of server tools in Homebrew PostgreSQL 17, `pg_config --bindir`, `PATH` and versioned directories under `/usr/lib/postgresql`. Existing clusters require the major version in `.data/postgres/PG_VERSION`. To select one version explicitly, run e.g. `SNOWBLOCKS_PG_BIN=/usr/lib/postgresql/16/bin just dev` with the installed version number. Run Snowblocks as a non-root user.
 
-`just dev` and `just server` start PostgreSQL for this checkout, create the `snowblocks` database on first use and stop PostgreSQL when Rust exits. No system service, password or database administration is needed. The cluster lives under `.data/postgres` and accepts connections only on a private Unix socket. Use one running server per checkout. Keep the same PostgreSQL major version for that data directory. After an unclean supervisor exit, `just stop` ends whatever still runs in this checkout, also PostgreSQL.
+`just dev` and `just server` start PostgreSQL for this checkout, create the `snowblocks` database on first use and stop PostgreSQL when Rust exits. No system service, password or database administration is needed. The cluster lives under `.data/postgres` and accepts connections only on a private Unix socket. Use one running server per checkout. Keep the same PostgreSQL major version for that data directory. After an unclean supervisor exit, `just stop` ends whatever still runs in this checkout, also PostgreSQL. After a crash of the computer, `.data/postgres/postmaster.pid` can name a process that is another program by now, and then the database counts as running. If `pg_ctl -D .data/postgres status` finds no server, delete that file.
 
 To start with an empty database, stop `just dev` and run `just reset-db`. It asks once, then deletes every account and workspace in `.data/postgres`. It is only for development. It refuses while the database is running, and when the data may belong to a real instance: when `SNOWBLOCKS_DATABASE_SOCKET` or `SNOWBLOCKS_PUBLIC_ORIGIN` is set, or this database was ever started with a public address.
 
@@ -402,6 +402,7 @@ just lint              # fast edit-time Clippy (warnings visible) + fast Oxlint
 just fmt               # format Rust and frontend files
 just typecheck         # strict TypeScript across api-client, web, and scripts
 just test              # focused portable Rust (nextest + doctests), typecheck, and Vitest
+just affected          # while building, only the checks that a change affects
 just test-all          # every suite before a hand-off, side by side, or only those you name
 just test-queue        # checkouts take turns with PostgreSQL, with stand-ins for the suites
 just test-instance     # live API, PostgreSQL and migration recovery
@@ -461,6 +462,9 @@ To reproduce the Linux checks locally, install the PostgreSQL tools and run the 
 
 ```sh
 just verify
+just check-queries
+just test-database
+just test-snowctl
 bun run --cwd apps/web playwright install --only-shell chromium
 just test-instance-browser
 just test-remote

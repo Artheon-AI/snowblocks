@@ -207,7 +207,7 @@ fn read(words: &Words, operation: &Operation, status: u16, body: &str, signed_in
         return match (expected.map(|answer| answer.has_body), json) {
             (Some(true), Some(answer)) => Outcome::Done(answer),
             (Some(false), _) if body.is_empty() => Outcome::Done(Value::Null),
-            _ => unknown(operation, "Something else than this app answered."),
+            _ => unknown(operation, "Something other than Snowblocks answered."),
         };
     }
     let reason = json.as_ref().and_then(|answer| answer["error"].as_str());

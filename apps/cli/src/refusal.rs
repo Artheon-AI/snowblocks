@@ -8,12 +8,22 @@ const EVERYWHERE: &[Refusal] = &[
     Refusal {
         reason: "invalid_credentials",
         message: "The name or the password is wrong.",
-        next: "Check the username, the password and the instance ID.",
+        next: "Check both and run it again.",
     },
     Refusal {
         reason: "invalid_request",
         message: "Snowblocks could not use these values.",
-        next: "They do not fit together or have another form.",
+        next: "Check the form of each, and whether they fit together.",
+    },
+    Refusal {
+        reason: "invalid_name",
+        message: "This name does not work.",
+        next: "Use 1 to 100 characters.",
+    },
+    Refusal {
+        reason: "restored",
+        message: "The workspace went back to an earlier state meanwhile, so nothing was saved.",
+        next: "Look at it again, then decide.",
     },
     Refusal {
         reason: "rate_limited",
@@ -32,6 +42,9 @@ const EVERYWHERE: &[Refusal] = &[
     },
 ];
 
+/// For whoever has a session that the instance does not take any more.
+pub(crate) const ENDED: &str = "This sign-in does not work any more.";
+
 /// A message and the next step.
 pub(crate) fn explained(
     words: &Words,
@@ -47,9 +60,7 @@ pub(crate) fn explained(
         .chain(EVERYWHERE)
         .find(|one| one.reason == reason);
     let (message, next) = match reason {
-        "unauthorized" if signed_in => {
-            ("This sign-in does not work any more.", words.session_ended)
-        }
+        "unauthorized" if signed_in => (ENDED, words.session_ended),
         "unauthorized" => ("Nobody is signed in.", words.nobody_acts),
         "forbidden" => (
             about.map_or("This person may not do it.", |(_, entry)| entry.who),

@@ -1,24 +1,22 @@
 //! The group `invite`: links that let someone join a workspace.
 //!
-//! A link is `https://…/join#INSTANCE.SECRET`, as the app makes and reads it. Whoever makes one
-//! draws the secret and is the only one who ever sees it, so a lost answer loses the link too.
+//! A link is `https://…/join#INSTANCE.SECRET`, as in `link.rs`.
 use clap::Arg;
 use serde_json::{Value, json};
 
 use crate::ask::{Wanted, text};
-use crate::lookup::{is_id, one};
+use crate::link::{for_whom, link, unseen};
+use crate::lookup::{is_id, one, short};
 use crate::meaning::once;
 use crate::member::role;
 use crate::outcome::{Outcome, Problem};
 use crate::output::Here;
 use crate::table::{Entry, Group, Refusal};
-use crate::text::{Row, Text};
+use crate::text::{Row, Text, counted, time};
 use crate::work::{Place, Work, role_name, with_article};
 
 const MANAGERS: &str = "Admins can invite Editors and Viewers, and only the Owner can invite \
                         Admins.";
-/// So much of an ID is enough to name an invitation.
-const SHORT: usize = 8;
 
 pub(crate) const GROUP: Group = Group {
     name: "invite",
@@ -50,7 +48,7 @@ pub(crate) const GROUP: Group = Group {
         },
         Entry {
             name: "renew",
-            about: "Makes a new link for an invitation and stops the one before.",
+            about: "Makes a new link for an invitation and stops the earlier one.",
             help: "It has the same role and works for 7 days from now.",
             operations: &["replaceInvitation"],
             who: MANAGERS,
@@ -160,17 +158,11 @@ async fn made(
     let secret = once()?;
     values["workspace"] = place.context.clone();
     values["secret"] = secret.as_str().into();
-    let invitation = work.call(operation, values).await.map_err(|outcome| {
-        let Outcome::Unknown(problem) = outcome else {
-            return outcome;
-        };
-        // Sending the same again needs the secret, which nobody has seen.
-        let next =
-            "If there is a new one, invite renew gives you its link. Otherwise run it again.";
-        Outcome::Unknown(Problem::new(problem.error, problem.message, next))
-    })?;
-    let instance = text(&place.context["actor"]["instance_id"]);
-    let link = format!("{}#{instance}.{secret}", text(&known["join_address"]));
+    let next = "If there is a new one, invite renew gives you its link. Otherwise run it again.";
+    let invitation = work.call(operation, values).await;
+    let invitation = invitation.map_err(|outcome| unseen(outcome, next))?;
+    let instance_id = &place.context["actor"]["instance_id"];
+    let link = link(&known["join_address"], instance_id, &secret);
     Ok(json!({ "workspace": place.shown, "invitation": invitation, "link": link }))
 }
 
@@ -258,26 +250,13 @@ fn invitation(known: &Value, work: &Work<'_>) -> Result<Value, Problem> {
     let all: Vec<_> = all
         .map(|one| {
             json!({
-                "id": one["invitation_id"], "name": short(one), "invited_as": one["role"],
+                "id": one["invitation_id"], "name": short(&one["invitation_id"]), "invited_as": one["role"],
                 "about": about(one),
             })
         })
         .collect();
     let wanted = work.text("invitation").unwrap_or_default().to_lowercase();
     one("invitation", &wanted, &all, "id", "name")
-}
-
-fn short(invitation: &Value) -> &str {
-    let id = text(&invitation["invitation_id"]);
-    id.get(..SHORT).unwrap_or(id)
-}
-
-/// `2030-01-31T09:30:00.000Z` for people.
-pub(crate) fn time(at: &str) -> String {
-    match (at.get(..10), at.get(11..16)) {
-        (Some(day), Some(time)) => format!("{day} {time} UTC"),
-        _ => at.to_owned(),
-    }
 }
 
 fn about(invitation: &Value) -> String {
@@ -301,12 +280,11 @@ fn listed(answer: &Value, here: &Here) -> Text {
         .map_or(&[][..], Vec::as_slice);
     let count = match all.len() {
         0 => "no invitations".to_owned(),
-        1 => "1 invitation".to_owned(),
-        many => format!("{many} invitations"),
+        many => counted(many, "invitation"),
     };
     let rows: Vec<_> = all
         .iter()
-        .map(|one| Row::new(short(one), &about(one)))
+        .map(|one| Row::new(short(&one["invitation_id"]), &about(one)))
         .collect();
     let next = if all.iter().any(|one| one["manageable"] == true) {
         "invite renew ID"
@@ -321,36 +299,25 @@ fn listed(answer: &Value, here: &Here) -> Text {
 fn created(answer: &Value, here: &Here) -> Text {
     let role = with_article(text(&answer["invitation"]["role"]));
     let workspace = text(&answer["workspace"]["name"]);
-    link(&format!("Invited {role} to {workspace}"), answer, here)
+    with_link(&format!("Invited {role} to {workspace}"), answer, here)
 }
 
 fn renewed(answer: &Value, here: &Here) -> Text {
     let role = with_article(text(&answer["invitation"]["role"]));
     let workspace = text(&answer["workspace"]["name"]);
-    let done = format!("Renewed the invitation for {role} to {workspace}. The link before stopped");
-    link(&done, answer, here)
+    let done = format!(
+        "Renewed the invitation for {role} to {workspace}. The earlier link stopped working"
+    );
+    with_link(&done, answer, here)
 }
 
-fn link(done: &str, answer: &Value, here: &Here) -> Text {
+fn with_link(done: &str, answer: &Value, here: &Here) -> Text {
     let link = text(&answer["link"]);
     let until = time(text(&answer["invitation"]["expires_at"]));
     let made = Text::done(done).address(link).line(&format!(
         "It works once, until {until}. Send it only to the person you invite."
     ));
     for_whom(made, link).next(&here.command("invite list"))
-}
-
-/// Say so if nobody else can open a link.
-pub(crate) fn for_whom(made: Text, link: &str) -> Text {
-    let local = link.split_once("://").is_some_and(|(scheme, rest)| {
-        let authority = rest.split('/').next().unwrap_or_default();
-        snowblocks_local::is_local_authority(scheme, authority)
-    });
-    if local {
-        made.line("Only this machine can open it, because the instance has no other address.")
-    } else {
-        made
-    }
 }
 
 fn revoked(answer: &Value, here: &Here) -> Text {

@@ -299,8 +299,8 @@ impl Store {
                 Place::Token(token)
             },
         };
-        let next = "The session began. End it in the app, under Settings, and sign in again when \
-                    the folder is writable.";
+        let next = "The session began. End it in the app, under Settings, You, and sign in again \
+                    when the folder is writable.";
         let saved = self.change(next, |kept| {
             let mut all = kept.sign_ins.iter();
             let earlier = all.position(|one| one.address == sign_in.address);

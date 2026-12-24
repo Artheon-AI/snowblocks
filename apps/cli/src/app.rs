@@ -54,6 +54,7 @@ pub struct App<'a> {
     workspace: RefCell<Option<Value>>,
 }
 
+pub(crate) const NOT_SIGNED_IN: &str = "not_signed_in";
 /// Says whether a server and this program fit, so it is the one operation that needs no check.
 const HEALTH: &str = "getHealth";
 /// Long enough for one command. Whatever waits longer, such as `login` and `block watch`, asks
@@ -194,6 +195,15 @@ impl<'a> App<'a> {
     /// Who runs the command, as the program decides.
     pub(crate) async fn caller(&self) -> Result<Option<Caller>, Problem> {
         self.program.caller(self).await
+    }
+
+    /// This terminal has no session at the instance.
+    pub(crate) fn not_signed_in(&self) -> Problem {
+        Problem::new(
+            NOT_SIGNED_IN,
+            format!("Nobody is signed in at {} from here.", self.origin()),
+            self.words().nobody_acts,
+        )
     }
 
     /// Everyone else who can be asked for an ID.

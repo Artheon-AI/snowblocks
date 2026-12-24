@@ -10,6 +10,7 @@ use crate::choice;
 use crate::note;
 use crate::outcome::{Outcome, Problem};
 use crate::program::Caller;
+use crate::refusal;
 
 /// The instance did not want to say it. Only then does someone else get asked.
 const REFUSED: &str = "lookup_refused";
@@ -218,11 +219,7 @@ impl<'a> Lookup<'a> {
         let place = place.map_err(|problem| {
             if ended {
                 let next = self.app.words().session_ended;
-                Problem::new(
-                    "session_ended",
-                    "This sign-in does not work any more.",
-                    next,
-                )
+                Problem::new("session_ended", refusal::ENDED, next)
             } else {
                 problem
             }
@@ -417,6 +414,12 @@ pub(crate) fn choices(known: &[&Value], id: &str, name: &str) -> Value {
         json!({ "id": entry[id], "name": entry[name], "about": about })
     };
     known.iter().map(one).collect()
+}
+
+/// The start of an ID, which is enough to tell a few things apart and to name one of them.
+pub(crate) fn short(id: &Value) -> &str {
+    let id = id.as_str().unwrap_or_default();
+    id.get(..8).unwrap_or(id)
 }
 
 /// As the instance writes the IDs of workspaces, blocks, people and memberships.

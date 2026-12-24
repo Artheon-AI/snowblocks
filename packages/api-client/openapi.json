@@ -15,7 +15,7 @@
         "tags": [
           "accounts"
         ],
-        "summary": "Shows the person's email address and what lately happened to their ways to sign in.",
+        "summary": "Shows the person's email address and the recent changes to their account.",
         "operationId": "getAccount",
         "requestBody": {
           "content": {
@@ -1261,7 +1261,7 @@
         "tags": [
           "accounts"
         ],
-        "summary": "Signs the person out in one of those places.",
+        "summary": "Ends one of the person's sessions.",
         "operationId": "revokeSession",
         "requestBody": {
           "content": {
@@ -2425,7 +2425,7 @@
         "tags": [
           "invitations"
         ],
-        "summary": "Lists the open and lately ended invitations to a workspace, for its Owner and Admins.",
+        "summary": "Lists the open and recently ended invitations to a workspace, for its Owner and Admins.",
         "operationId": "listInvitations",
         "parameters": [
           {
@@ -2449,7 +2449,7 @@
         },
         "responses": {
           "200": {
-            "description": "Open and lately ended invitations, for the Owner and Admins.",
+            "description": "Open and recently ended invitations, for the Owner and Admins.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2589,7 +2589,7 @@
         "tags": [
           "invitations"
         ],
-        "summary": "Gives an invitation a new link and a new expiry, and stops the link before.",
+        "summary": "Gives an invitation a new link and a new expiry, and stops the earlier link.",
         "operationId": "replaceInvitation",
         "parameters": [
           {

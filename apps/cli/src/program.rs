@@ -107,8 +107,8 @@ impl Program for Released {
     fn keep(&self, _app: &App<'_>, _name: &str, _cookie: &str) -> Result<(), Problem> {
         Err(Problem::new(
             "session_not_saved",
-            "The app did it and began a session, which this program does not keep.",
-            "End the session in the app, under Settings, and sign in with snowblocks login.",
+            "Snowblocks did it and began a session, which this program does not keep.",
+            "End it in the app, under Settings, You, and sign in with snowblocks login.",
         ))
     }
 }

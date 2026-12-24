@@ -4,18 +4,23 @@ use clap::builder::PossibleValuesParser;
 use serde_json::{Value, json};
 
 use crate::ask::{Risk, text};
-use crate::invite::time;
 use crate::lookup::one;
 use crate::outcome::{Outcome, Problem};
 use crate::output::Here;
 use crate::table::{Entry, Group, Refusal};
-use crate::text::{Row, Text};
+use crate::text::{Row, Text, counted, time};
 use crate::work::{Work, role_name, with_article};
 
 const MANAGERS: &str = "The Owner can change and remove everyone else in a workspace. Admins can \
                         do that with Editors and Viewers.";
 /// Those that someone can be given. A workspace is handed over to make someone its Owner.
 pub(crate) const ROLES: [&str; 3] = ["admin", "editor", "viewer"];
+
+pub(crate) const CHANGED: Refusal = Refusal {
+    reason: "access_changed",
+    message: "This member left or has another role by now, so nothing was changed.",
+    next: "Look at the members again, then decide.",
+};
 
 pub(crate) const GROUP: Group = Group {
     name: "member",
@@ -47,8 +52,8 @@ pub(crate) const GROUP: Group = Group {
         Entry {
             name: "remove",
             about: "Removes a member from a workspace.",
-            help: "It asks for the name of the member. Without a terminal, give it with \
-                   --confirm:\n  \
+            help: "In a terminal it asks for the name of the member. Elsewhere, give the \
+                   name with --confirm:\n  \
                    NAME member remove nora --confirm nora",
             operations: &["removeMember"],
             who: MANAGERS,
@@ -58,16 +63,12 @@ pub(crate) const GROUP: Group = Group {
             text: removed,
         },
     ],
-    refusals: &[Refusal {
-        reason: "access_changed",
-        message: "This member left or has another role by now, so nothing was changed.",
-        next: "Look at the members again, then decide.",
-    }],
+    refusals: &[CHANGED],
 };
 
 pub(crate) fn which() -> Arg {
     let arg = Arg::new("member").value_name("MEMBER").required(true);
-    arg.help("Their username")
+    arg.help("Their username or ID")
 }
 
 pub(crate) fn role(help: &'static str) -> Arg {
@@ -152,10 +153,6 @@ async fn remove(work: &mut Work<'_>) -> Result<Value, Outcome> {
 
 fn listed(answer: &Value, here: &Here) -> Text {
     let team = answer["members"].as_array().map_or(&[][..], Vec::as_slice);
-    let count = match team.len() {
-        1 => "1 member".to_owned(),
-        many => format!("{many} members"),
-    };
     let rows: Vec<_> = team
         .iter()
         .map(|member| {
@@ -180,9 +177,12 @@ fn listed(answer: &Value, here: &Here) -> Text {
     } else {
         "invite create ROLE"
     };
-    Text::title(text(&answer["workspace"]["name"]), &count)
-        .rows(&rows)
-        .next(&here.command(next))
+    Text::title(
+        text(&answer["workspace"]["name"]),
+        &counted(team.len(), "member"),
+    )
+    .rows(&rows)
+    .next(&here.command(next))
 }
 
 fn changed(answer: &Value, here: &Here) -> Text {

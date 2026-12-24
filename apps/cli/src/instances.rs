@@ -2,6 +2,7 @@
 use clap::{Arg, ArgMatches, Command};
 use serde_json::{Value, json};
 
+use crate::app::NOT_SIGNED_IN;
 use crate::choice::{self, Because, Choice, NO_ADDRESS, UNCLEAR_INSTANCE, said};
 use crate::instance::address;
 use crate::outcome::{Outcome, Problem};
@@ -17,7 +18,8 @@ pub(crate) fn command(program: &str) -> Command {
     Command::new(NAME)
         .about("Chooses the instance that commands are for.")
         .after_help(format!(
-            "{program} status lists those you are signed in to."
+            "{program} status lists those you are signed in to.\n\
+             {program} {NAME} COMMAND --help shows what one takes."
         ))
         .subcommand_required(true)
         .disable_help_subcommand(true)
@@ -61,7 +63,7 @@ pub(crate) fn run(program: &dyn Program, typed: &ArgMatches) -> Result<Outcome, 
     if !program.store()?.use_instance(&address)? {
         let known = choice::saved(program)?;
         return Err(Problem::new(
-            "not_signed_in",
+            NOT_SIGNED_IN,
             format!("You are not signed in at {address}, so nothing was changed."),
             format!("Sign in with {name} login {address}, or choose one where you are."),
         )

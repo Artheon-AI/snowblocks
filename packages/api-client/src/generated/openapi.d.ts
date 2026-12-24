@@ -13,7 +13,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Shows the person's email address and what lately happened to their ways to sign in. */
+        /** Shows the person's email address and the recent changes to their account. */
         post: operations["getAccount"];
         delete?: never;
         options?: never;
@@ -319,7 +319,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Signs the person out in one of those places. */
+        /** Ends one of the person's sessions. */
         post: operations["revokeSession"];
         delete?: never;
         options?: never;
@@ -557,7 +557,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Lists the open and lately ended invitations to a workspace, for its Owner and Admins. */
+        /** Lists the open and recently ended invitations to a workspace, for its Owner and Admins. */
         post: operations["listInvitations"];
         delete?: never;
         options?: never;
@@ -591,7 +591,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Gives an invitation a new link and a new expiry, and stops the link before. */
+        /** Gives an invitation a new link and a new expiry, and stops the earlier link. */
         post: operations["replaceInvitation"];
         delete?: never;
         options?: never;
@@ -3657,7 +3657,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Open and lately ended invitations, for the Owner and Admins. */
+            /** @description Open and recently ended invitations, for the Owner and Admins. */
             200: {
                 headers: {
                     [name: string]: unknown;

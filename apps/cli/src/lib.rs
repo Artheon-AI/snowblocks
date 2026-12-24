@@ -5,6 +5,7 @@
 //!
 //! - `table` is the one table of commands for people. Each group has a file, like `block`.
 //! - `work` is what such a command works with: the person, what they typed and the workspace.
+//! - `link` makes links that hand someone access, for `invite` and `admin`.
 //! - `ask` asks a person for a secret or a confirmation, and reads standard input.
 //! - `output` decides between text and JSON, and `text` is the style of the text.
 //! - `choice` says which instance and which workspace a command is for, and why. Every answer
@@ -30,6 +31,7 @@ mod instances;
 mod invite;
 mod keychain;
 mod levels;
+mod link;
 mod login;
 mod logout;
 mod lookup;

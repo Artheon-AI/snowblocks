@@ -9,7 +9,7 @@ use crate::block::seen;
 use crate::operations::Values;
 use crate::outcome::Outcome;
 use crate::output::{Here, note_text};
-use crate::text::Text;
+use crate::text::{Text, counted};
 use crate::work::Work;
 
 pub(crate) const OPERATIONS: &[&str] = &["followBlocks"];
@@ -171,10 +171,9 @@ fn event(change: &Value) -> Text {
 }
 
 pub(crate) fn ended(answer: &Value, here: &Here) -> Text {
-    let count = match answer["changes"].as_u64() {
-        Some(0) => "Nothing changed".to_owned(),
-        Some(1) => "1 change".to_owned(),
-        many => format!("{} changes", many.unwrap_or_default()),
+    let count = match answer["changes"].as_u64().map(usize::try_from) {
+        Some(Ok(many)) if many > 0 => counted(many, "change"),
+        _ => "Nothing changed".to_owned(),
     };
     let after = format!("block watch --after {}", answer["position"]);
     Text::default().line(&count).next(&here.command(&after))

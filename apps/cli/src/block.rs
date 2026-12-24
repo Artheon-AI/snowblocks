@@ -3,12 +3,13 @@ use clap::builder::PossibleValuesParser;
 use clap::{Arg, ArgAction, ArgMatches};
 use serde_json::{Map, Value, json};
 
+use crate::ask::text;
 use crate::lookup::one;
 use crate::outcome::{Outcome, Problem};
 use crate::output::Here;
 use crate::rail::{Rail, To};
 use crate::table::{Entry, Group, Refusal};
-use crate::text::{Row, Text};
+use crate::text::{Row, Text, counted};
 use crate::work::{Place, Work, block};
 use crate::{meaning, watch};
 
@@ -114,11 +115,6 @@ pub(crate) const GROUP: Group = Group {
     ],
     refusals: &[
         Refusal {
-            reason: "invalid_name",
-            message: "This name does not work.",
-            next: "Use 1 to 100 characters.",
-        },
-        Refusal {
             reason: "invalid_destination",
             message: "This address does not work.",
             next: "Use a web address that starts with http:// or https://, without a username or \
@@ -138,11 +134,6 @@ pub(crate) const GROUP: Group = Group {
             reason: "layout_changed",
             message: "Your rail changed on another device meanwhile, so nothing was saved.",
             next: "Run it again.",
-        },
-        Refusal {
-            reason: "restored",
-            message: "The workspace went back to an earlier state meanwhile, so nothing was saved.",
-            next: "Look at the blocks again, then decide.",
         },
         Refusal {
             reason: "history_unavailable",
@@ -467,17 +458,12 @@ fn address(typed: &str) -> String {
     }
 }
 
-fn text(value: &Value) -> &str {
-    value.as_str().unwrap_or_default()
-}
-
 fn listed(answer: &Value, here: &Here) -> Text {
     let workspace = &answer["workspace"];
     let blocks = answer["blocks"].as_array().map_or(&[][..], Vec::as_slice);
     let count = match blocks.len() {
         0 => "no blocks yet".to_owned(),
-        1 => "1 block".to_owned(),
-        many => format!("{many} blocks"),
+        many => counted(many, "block"),
     };
     let list = Text::title(text(&workspace["name"]), &count).rows(&rows(blocks));
     if ["owner", "admin"].contains(&text(&workspace["role"])) {

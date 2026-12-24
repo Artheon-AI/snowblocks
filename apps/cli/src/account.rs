@@ -4,18 +4,15 @@ use serde_json::{Value, json};
 
 use crate::app::quoted;
 use crate::ask::{Given, Wanted, text};
-use crate::invite::time;
 use crate::logout;
-use crate::lookup::one;
+use crate::lookup::{one, short};
 use crate::outcome::{Outcome, Problem};
 use crate::output::{self, Here};
 use crate::table::{Entry, Group, Refusal};
-use crate::text::{Row, Text};
+use crate::text::{Row, Text, counted, time};
 use crate::work::Work;
 
 const WHO: &str = "Only the person themselves can do this with their account.";
-/// So much of an ID is enough to tell two sessions apart.
-const SHORT: usize = 8;
 
 pub(crate) const WRONG_PASSWORD: Refusal = Refusal {
     reason: "wrong_password",
@@ -29,7 +26,7 @@ pub(crate) const GROUP: Group = Group {
     commands: &[
         Entry {
             name: "show",
-            about: "Shows your email address and what lately happened to your account.",
+            about: "Shows your email address and the recent changes to your account.",
             help: "",
             operations: &["getAccount"],
             who: WHO,
@@ -60,17 +57,17 @@ pub(crate) const GROUP: Group = Group {
             help: "In a terminal it asks for both passwords. Elsewhere, write the current one and \
                    the new one to standard input, each on a line of its own, and add a dash:\n  \
                    printf '%s\\n' \"$CURRENT\" \"$NEW\" | NAME account password -\n\n\
-                   A password needs 15 characters or more.",
+                   The new password needs at least 15 characters.",
             operations: &["changePassword"],
             who: WHO,
             look: Some("account show"),
-            options: || vec![password()],
+            options: || vec![password().help("Read both passwords from standard input")],
             run: |work| Box::pin(change_password(work)),
             text: password_changed,
         },
         Entry {
             name: "sessions",
-            about: "Lists where you are signed in.",
+            about: "Lists your sessions, which are the places where you are signed in.",
             help: "",
             operations: &["listSessions"],
             who: WHO,
@@ -81,7 +78,7 @@ pub(crate) const GROUP: Group = Group {
         },
         Entry {
             name: "end",
-            about: "Signs you out in one of those places.",
+            about: "Ends one of your sessions.",
             help: "Ending the session of this terminal is the same as NAME logout.\n\n\
                    Example:\n  NAME account end \"Firefox on Linux\"",
             operations: &["revokeSession"],
@@ -115,7 +112,7 @@ pub(crate) const GROUP: Group = Group {
         },
         Refusal {
             reason: "access_changed",
-            message: "Your email address was changed meanwhile, so this changed nothing.",
+            message: "Your email address was changed meanwhile, so nothing was changed.",
             next: "Look at your account again, then decide.",
         },
     ],
@@ -196,10 +193,7 @@ fn two(input: &str) -> Result<(String, String), Problem> {
     {
         return Ok((current.to_owned(), new.to_owned()));
     }
-    let count = match lines.len() {
-        1 => "1 line".to_owned(),
-        many => format!("{many} lines"),
-    };
+    let count = counted(lines.len(), "line");
     Err(Problem::new(
         "no_input",
         format!("Standard input has {count} instead of two passwords, so nothing was changed."),
@@ -250,7 +244,7 @@ fn find(sessions: &Value, wanted: &str) -> Result<Value, Problem> {
                 about(session)
             };
             json!({
-                "id": short(session), "name": session["device"], "about": about, "whole": session,
+                "id": short(&session["id"]), "name": session["device"], "about": about, "whole": session,
             })
         })
         .collect();
@@ -263,11 +257,6 @@ fn find(sessions: &Value, wanted: &str) -> Result<Value, Problem> {
 fn twice(sessions: &[Value], session: &Value) -> bool {
     let same = |one: &&Value| one["device"] == session["device"];
     sessions.iter().filter(same).count() > 1
-}
-
-fn short(session: &Value) -> &str {
-    let id = text(&session["id"]);
-    id.get(..SHORT).unwrap_or(id)
 }
 
 fn about(session: &Value) -> String {
@@ -336,17 +325,14 @@ fn password_changed(_: &Value, here: &Here) -> Text {
 
 fn listed(answer: &Value, here: &Here) -> Text {
     let all = answer["sessions"].as_array().map_or(&[][..], Vec::as_slice);
-    let count = match all.len() {
-        1 => "1 session".to_owned(),
-        many => format!("{many} sessions"),
-    };
+    let count = counted(all.len(), "session");
     let rows: Vec<_> = all
         .iter()
         .map(|one| {
             let mut about = about(one);
             // What to type, where the name is not enough.
             if twice(all, one) {
-                about = format!("{}, {about}", short(one));
+                about = format!("{}, {about}", short(&one["id"]));
             }
             Row::new(text(&one["device"]), &about)
         })

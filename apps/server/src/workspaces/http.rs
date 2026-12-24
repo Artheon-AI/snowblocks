@@ -339,7 +339,7 @@ async fn delete_workspace(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
-/// Lists the open and lately ended invitations to a workspace, for its Owner and Admins.
+/// Lists the open and recently ended invitations to a workspace, for its Owner and Admins.
 #[utoipa::path(
     post,
     path = "/api/workspaces/{workspace_id}/invitations",
@@ -348,7 +348,7 @@ async fn delete_workspace(
     tag = "invitations",
     request_body = WorkspaceContext,
     responses(
-        (status = 200, description = "Open and lately ended invitations, for the Owner and Admins.", body = Invitations),
+        (status = 200, description = "Open and recently ended invitations, for the Owner and Admins.", body = Invitations),
         (status = 400, body = Failure),
         (status = 401, body = Failure),
         (status = 403, body = Failure),
@@ -409,7 +409,7 @@ async fn create_invitation(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
-/// Gives an invitation a new link and a new expiry, and stops the link before.
+/// Gives an invitation a new link and a new expiry, and stops the earlier link.
 #[utoipa::path(
     post,
     path = "/api/workspaces/{workspace_id}/invitations/replace",

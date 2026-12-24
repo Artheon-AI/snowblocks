@@ -51,11 +51,7 @@ pub(crate) async fn leave(app: &App<'_>) -> Result<Outcome, Problem> {
         store.stop_waiting(&request)?;
     }
     let Some(kept) = store.sign_in(app.origin())? else {
-        return Err(Problem::new(
-            "not_signed_in",
-            format!("Nobody is signed in at {} from here.", app.origin()),
-            app.words().nobody_acts,
-        ));
+        return Err(app.not_signed_in());
     };
     let ended = session::end(app, &store, &kept).await;
     // Whoever signs out of a shared machine wants it gone, also when nobody answers.

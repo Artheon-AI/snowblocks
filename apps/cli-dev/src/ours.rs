@@ -79,7 +79,7 @@ impl Program for Ours {
         self.sessions(app).keep(name, cookie).map_err(|error| {
             Problem::new(
                 "session_not_saved",
-                format!("The app answered, but the session could not be saved: {error}."),
+                format!("Snowblocks answered, but the session could not be saved: {error}."),
                 "Make the folder .data/snowblocks of this checkout writable, then sign in again.",
             )
         })?;

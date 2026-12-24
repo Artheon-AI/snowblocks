@@ -51,7 +51,7 @@ pub(crate) fn command() -> Command {
             Arg::new("wait")
                 .long("wait")
                 .action(ArgAction::SetTrue)
-                .help("Wait for the answer to the link of the login before"),
+                .help("Wait for the answer to the last login"),
         ])
 }
 
@@ -208,7 +208,7 @@ async fn ask(app: &App<'_>) -> Result<Result<Waiting, Outcome>, Problem> {
     let (link, code) = (text("link"), text("code"));
     let plain = |code: &str| code.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
     if !leads_there(app, &link) || code.is_empty() || !plain(&code) {
-        return Err(no_link(app, "Something else than this app answered."));
+        return Err(no_link(app, "Something other than Snowblocks answered."));
     }
     Ok(Ok(Waiting {
         address: app.origin().to_owned(),
@@ -283,7 +283,10 @@ async fn wait(
                 let problem = Problem::new(
                     "no_answer",
                     "The instance stopped answering, so nobody is signed in here.",
-                    format!("Look for this terminal in Settings, and {}", again(app)),
+                    format!(
+                        "Look for this terminal in the app, under Settings, You, and {}",
+                        again(app)
+                    ),
                 );
                 return Ok((Outcome::Unknown(problem), None));
             }

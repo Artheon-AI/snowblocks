@@ -3,7 +3,7 @@
 use clap::{ArgMatches, Command};
 use serde_json::{Value, json};
 
-use crate::app::{App, Call};
+use crate::app::{App, Call, NOT_SIGNED_IN};
 use crate::choice::{self, NO_ADDRESS, UNCLEAR_INSTANCE, said};
 use crate::keychain;
 use crate::login;
@@ -16,7 +16,6 @@ use crate::session::current;
 use crate::text::{Row, Text};
 
 pub(crate) const NAME: &str = "status";
-const NOT_SIGNED_IN: &str = "not_signed_in";
 
 pub(crate) fn command() -> Command {
     Command::new(NAME)
@@ -95,9 +94,7 @@ async fn look(
     call: &mut Call,
 ) -> Result<Outcome, Problem> {
     let Some(caller) = app.caller().await? else {
-        let message = format!("Nobody is signed in at {} from here.", app.origin());
-        let next = app.words().nobody_acts;
-        return Err(Problem::new(NOT_SIGNED_IN, message, next));
+        return Err(app.not_signed_in());
     };
     call.here = Here::new(app.words().name, &caller, typed);
     // The instance has to say it, because the session can have ended since.

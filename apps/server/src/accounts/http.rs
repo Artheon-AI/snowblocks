@@ -257,7 +257,7 @@ async fn list_sessions(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
-/// Signs the person out in one of those places.
+/// Ends one of the person's sessions.
 #[utoipa::path(
     post,
     path = "/api/sessions/revoke",
@@ -520,7 +520,7 @@ async fn collect_terminal_session(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
-/// Shows the person's email address and what lately happened to their ways to sign in.
+/// Shows the person's email address and the recent changes to their account.
 #[utoipa::path(
     post,
     path = "/api/account",

@@ -73,8 +73,8 @@ pub(crate) const GROUP: Group = Group {
             name: "transfer",
             about: "Hands a workspace over to another member.",
             help: "They become the Owner and you become an Admin. Only they can give it back.\n\n\
-                   It asks for the name of the workspace. Without a terminal, give it with \
-                   --confirm:\n  \
+                   In a terminal it asks for the name of the workspace. Elsewhere, give the \
+                   name with --confirm:\n  \
                    NAME workspace transfer nora -w North --confirm North",
             operations: &["transferOwnership"],
             who: OWNER,
@@ -86,8 +86,8 @@ pub(crate) const GROUP: Group = Group {
         Entry {
             name: "leave",
             about: "Ends your own membership of a workspace.",
-            help: "It asks for the name of the workspace. Without a terminal, give it with \
-                   --confirm:\n  \
+            help: "In a terminal it asks for the name of the workspace. Elsewhere, give the \
+                   name with --confirm:\n  \
                    NAME workspace leave -w North --confirm North",
             operations: &["leaveWorkspace"],
             who: "Only a member can leave a workspace.",
@@ -99,8 +99,8 @@ pub(crate) const GROUP: Group = Group {
         Entry {
             name: "delete",
             about: "Deletes a workspace and everything in it, for everyone.",
-            help: "It asks for the name of the workspace. Without a terminal, give it with \
-                   --confirm:\n  \
+            help: "In a terminal it asks for the name of the workspace. Elsewhere, give the \
+                   name with --confirm:\n  \
                    NAME workspace delete -w North --confirm North",
             operations: &["deleteWorkspace"],
             who: OWNER,
@@ -112,25 +112,11 @@ pub(crate) const GROUP: Group = Group {
     ],
     refusals: &[
         Refusal {
-            reason: "invalid_name",
-            message: "This name does not work.",
-            next: "Use 1 to 100 characters.",
-        },
-        Refusal {
             reason: "name_changed",
             message: "Someone else renamed the workspace meanwhile, so nothing was saved.",
             next: "Look at its name again, then decide.",
         },
-        Refusal {
-            reason: "restored",
-            message: "The workspace went back to an earlier state meanwhile, so nothing was saved.",
-            next: "Look at its name again, then decide.",
-        },
-        Refusal {
-            reason: "access_changed",
-            message: "This member left or has another role by now, so nothing was changed.",
-            next: "Look at the members again, then decide.",
-        },
+        member::CHANGED,
         Refusal {
             reason: "owner_must_transfer",
             message: STAYS,

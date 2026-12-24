@@ -1,27 +1,26 @@
 //! The group `admin`: how an instance administrator helps someone who is locked out.
 //!
-//! A link is `https://…/reset#INSTANCE.SECRET`, as the app makes and reads it. Only whoever makes
-//! one ever sees the secret, as with an invitation.
+//! A link is `https://…/reset#INSTANCE.SECRET`, as in `link.rs`.
 use clap::Arg;
 use serde_json::{Value, json};
 
 use crate::account::{WRONG_PASSWORD, password};
 use crate::app::quoted;
 use crate::ask::{Wanted, text};
-use crate::invite::{for_whom, time};
+use crate::link::{self, for_whom, unseen};
 use crate::lookup::one;
 use crate::meaning::once;
 use crate::outcome::{Outcome, Problem};
 use crate::output::Here;
 use crate::table::{Entry, Group, Refusal};
-use crate::text::{Row, Text};
+use crate::text::{Row, Text, counted, time};
 use crate::work::Work;
 
 const HELPERS: &str = "Only an instance administrator can do this, and not for another one.";
 
 pub(crate) const GROUP: Group = Group {
     name: "admin",
-    about: "Lists all accounts and helps someone who is locked out. For administrators.",
+    about: "Lists all accounts and helps someone who is locked out. For instance administrators.",
     commands: &[
         Entry {
             name: "list",
@@ -37,7 +36,7 @@ pub(crate) const GROUP: Group = Group {
         Entry {
             name: "link",
             about: "Makes a link with which someone sets a new password.",
-            help: "It works once, for 24 hours, and is shown only now. A link from before stops \
+            help: "It works once, for 24 hours, and is shown only now. An earlier link stops \
                    working.\n\n\
                    In a terminal it asks for your own password. Elsewhere, write the password to \
                    standard input and add a dash:\n  \
@@ -73,7 +72,7 @@ pub(crate) const GROUP: Group = Group {
 
 fn who() -> Arg {
     let arg = Arg::new("person").value_name("PERSON").required(true);
-    arg.help("Their username")
+    arg.help("Their username or ID")
 }
 
 /// The answer to `listAccounts`, or its refusal. Before anyone types a password.
@@ -102,7 +101,7 @@ fn find(accounts: &Value, work: &Work<'_>) -> Result<Value, Problem> {
         return Err(Problem::new(
             "forbidden",
             format!("{name} is an instance administrator, and nobody can make a link for one."),
-            "Whoever runs the machine with Snowblocks can set a new password for them there.",
+            "Whoever runs the machine that Snowblocks is on can set a new password for them there.",
         ));
     }
     Ok(person)
@@ -127,20 +126,10 @@ async fn link(work: &mut Work<'_>) -> Result<Value, Outcome> {
         "account_id": person["account_id"], "password": password, "secret": secret,
     });
     let made = work.call("makeResetLink", values).await;
-    let made = made.map_err(|outcome| {
-        let Outcome::Unknown(problem) = outcome else {
-            return outcome;
-        };
-        // Sending the same again needs the secret, which nobody has seen.
-        let next = "If there is a new link, nobody has seen it. Run it again for one that works.";
-        Outcome::Unknown(Problem::new(problem.error, problem.message, next))
-    })?;
-    let instance = work.actor().await?["instance_id"].take();
-    let link = format!(
-        "{}#{}.{secret}",
-        text(&accounts["reset_address"]),
-        text(&instance)
-    );
+    let next = "If there is a new link, nobody has seen it. Run it again for one that works.";
+    let made = made.map_err(|outcome| unseen(outcome, next))?;
+    let instance_id = work.actor().await?["instance_id"].take();
+    let link = link::link(&accounts["reset_address"], &instance_id, &secret);
     Ok(json!({
         "account": shown(&person), "link": link, "link_id": made["link_id"],
         "replaced": person["link_until"].is_string(),
@@ -157,10 +146,6 @@ async fn unlink(work: &mut Work<'_>) -> Result<Value, Outcome> {
 
 fn listed(answer: &Value, here: &Here) -> Text {
     let all = answer["accounts"].as_array().map_or(&[][..], Vec::as_slice);
-    let count = match all.len() {
-        1 => "1 account".to_owned(),
-        many => format!("{many} accounts"),
-    };
     let rows: Vec<_> = all
         .iter()
         .map(|one| {
@@ -174,7 +159,7 @@ fn listed(answer: &Value, here: &Here) -> Text {
             Row::new(text(&one["username"]), &about.join(", "))
         })
         .collect();
-    Text::title("This instance", &count)
+    Text::title("This instance", &counted(all.len(), "account"))
         .rows(&rows)
         .next(&here.command("admin link PERSON"))
 }
@@ -183,7 +168,7 @@ fn linked(answer: &Value, here: &Here) -> Text {
     let name = text(&answer["account"]["username"]);
     let link = text(&answer["link"]);
     let before = if answer["replaced"] == true {
-        ". The link before stopped"
+        ". The earlier link stopped working"
     } else {
         ""
     };
@@ -220,7 +205,7 @@ mod tests {
         assert_eq!(
             linked(&answer, &Here::default()).render(false),
             "
-  ✓ Made a link for mia. The link before stopped
+  ✓ Made a link for mia. The earlier link stopped working
 
   https://blocks.example.com/reset#0b9d7c1e-1111-4222-8333-444455556666.abababababababababababababababab
 

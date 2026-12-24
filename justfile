@@ -49,6 +49,14 @@ check-queries:
 dev:
     exec bun run scripts/dev.ts
 
+# Start over: delete this checkout's development database, start Snowblocks and fill it with example companies. Asks nothing.
+fresh:
+    exec bun run scripts/dev.ts --fresh
+
+# Stop what just fresh, just dev or just server started in this checkout, from any terminal.
+stop:
+    bun scripts/local.ts stop
+
 # Start the standalone Rust server on loopback (press Ctrl-C to stop).
 server:
     exec bun run scripts/dev.ts --server-only
@@ -56,18 +64,7 @@ server:
 # Delete the development database of this checkout, so that just dev starts from scratch.
 [confirm("Delete every account and workspace in the development database of this checkout? [y/N]")]
 reset-db:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    for name in SNOWBLOCKS_DATABASE_SOCKET SNOWBLOCKS_PUBLIC_ORIGIN; do
-        [[ -z "${!name:-}" ]] || { echo "$name is set, so this may be a real instance. Nothing was deleted." >&2; exit 1; }
-    done
-    pid="$(sed -n '1p' .data/postgres/postmaster.pid 2>/dev/null || true)"
-    if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
-        echo "The database is running. Stop just dev first. Nothing was deleted." >&2
-        exit 1
-    fi
-    rm -rf .data/postgres
-    echo "Development database deleted. Start just dev, then run just setup-code to create the first administrator."
+    bun scripts/local.ts reset
 
 # Launch the thin Tauri desktop host against the running standalone Rust server.
 desktop:
@@ -172,9 +169,10 @@ test-database *names:
 @snowctl *args:
     cargo run --locked --quiet --package snowctl -- "$@"
 
-# Run snowctl against a real instance: operations by name, refusals, lost answers and the record.
+# Run snowctl against a real instance: operations by name, refusals, lost answers, the record and the seed.
 test-snowctl: build-rust
     node apps/web/test/instance.mts --only=snowctl
+    node apps/web/test/instance.mts --only=seed
 
 # Check server discovery, operator commands and interrupted local startup.
 test-launcher:

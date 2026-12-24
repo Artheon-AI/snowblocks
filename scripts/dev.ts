@@ -10,11 +10,14 @@ import {
   resolveWebPort,
 } from "../packages/api-client/src/index";
 
+import { deleteDatabase, forget, onlyForDevelopment, onlyWhileStopped, remember } from "./local";
 import { portProblem } from "./ports";
 import { Postgres } from "./postgres";
 import { waitForInstance } from "./queue";
 
 const serverOnly = process.argv.includes("--server-only");
+/** Start with a new database and fill it, see apps/snowctl/src/seed.rs. */
+const fresh = process.argv.includes("--fresh");
 const cancellation = new AbortController();
 const { signal } = cancellation;
 const children = new Set<Child>();
@@ -30,13 +33,19 @@ async function checkPort(host: string, port: number, key: string) {
 
 type Child = ReturnType<typeof launch>;
 
-function launch(command: string, args: string[], cwd = ".", env = process.env) {
+function launch(
+  command: string,
+  args: string[],
+  cwd = ".",
+  env = process.env,
+  output: "inherit" | "ignore" = "inherit",
+) {
   signal.throwIfAborted();
   const child = spawn(command, args, {
     cwd,
     env,
     detached: true,
-    stdio: ["ignore", "inherit", "inherit"],
+    stdio: ["ignore", "inherit", output],
   });
   const exited = new Promise<number>((resolve) => {
     child.once("error", () => {
@@ -47,6 +56,7 @@ function launch(command: string, args: string[], cwd = ".", env = process.env) {
   });
   const job = { pid: child.pid, exited };
   children.add(job);
+  remember([...children].flatMap(({ pid }) => pid ?? []));
   void exited.then(() => children.delete(job));
   return job;
 }
@@ -96,10 +106,15 @@ async function dev() {
   if (!serverOnly && host === "127.0.0.1" && port === webPort) {
     throw new Error("SNOWBLOCKS_PORT and SNOWBLOCKS_WEB_PORT must differ on the same host.");
   }
+  if (fresh) {
+    onlyForDevelopment();
+    onlyWhileStopped();
+  }
   await checkPort(host, port, "SNOWBLOCKS_PORT");
   if (!serverOnly) await checkPort("127.0.0.1", webPort, "SNOWBLOCKS_WEB_PORT");
 
-  const build = launch("cargo", ["build", "--locked", "--bin", "snowblocks-server"]);
+  const programs = ["snowblocks-server", ...(fresh ? ["snowctl"] : [])];
+  const build = launch("cargo", ["build", "--locked", ...programs.flatMap((b) => ["--bin", b])]);
   if (await build.exited) throw new Error("Rust build failed.");
   signal.throwIfAborted();
   const metadata = JSON.parse(
@@ -107,6 +122,8 @@ async function dev() {
   ) as { target_directory: string };
   database = process.env.SNOWBLOCKS_DATABASE_SOCKET === undefined ? Postgres.local() : undefined;
   if (database) await waitForInstance(signal);
+  // Only now, so that code that does not compile costs nobody their data.
+  if (fresh) deleteDatabase();
   try {
     database?.start();
   } catch (error) {
@@ -152,12 +169,20 @@ async function dev() {
   );
   if (!children.has(server)) throw new Error("Rust server exited during startup.");
 
+  if (fresh) {
+    // It answers with who there is, or with what went wrong.
+    const snowctl = path.join(metadata.target_directory, "debug", "snowctl");
+    const seed = launch(snowctl, ["seed"], ".", process.env, "ignore");
+    if (await seed.exited) throw new Error("The seed failed.");
+    signal.throwIfAborted();
+  }
+
   const restart = `SNOWBLOCKS_HOST=${host} SNOWBLOCKS_PORT=${String(port)} SNOWBLOCKS_WEB_PORT=${String(webPort)} just server`;
   console.log(`
 Snowblocks dev is ready
   Web client  : ${webUrl} (pid ${String(web.pid)})
   Rust server : ${url} (pid ${String(server.pid)})
-  Stop both   : Press Ctrl-C
+  Stop both   : Press Ctrl-C, or run just stop
   Server-only : kill ${String(server.pid)}  (restart: ${restart})`);
 
   void server.exited.then(() => {
@@ -185,4 +210,5 @@ try {
   cancellation.abort();
   await Promise.all([...children].map((job) => job.exited));
   database?.close();
+  forget();
 }

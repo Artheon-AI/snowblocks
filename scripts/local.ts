@@ -1,0 +1,141 @@
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+
+import { identify, isAlive, processes, type Owner } from "./postgres.ts";
+
+// The local instance of the checkout in the current folder: what runs, and starting over.
+
+const data = ".data/postgres";
+/** A file for each supervisor, with the groups of processes it started. */
+const recorded = ".data/running";
+type Running = { supervisor: Owner; groups: Owner[]; real: boolean };
+
+/** Settings of an instance that people work with. The seed has the same list, in checkout.rs. */
+const realSetting = () =>
+  ["SNOWBLOCKS_DATABASE_SOCKET", "SNOWBLOCKS_PUBLIC_ORIGIN"].find((name) => process.env[name]);
+
+export function onlyForDevelopment() {
+  const name = realSetting();
+  if (name) throw new Error(`${name} is set, so this may be a real instance. Nothing was deleted.`);
+}
+
+/** Line 1 of the file that PostgreSQL keeps while it runs. A crash leaves it behind. */
+function databaseProcess() {
+  const file = path.join(data, "postmaster.pid");
+  return existsSync(file) ? Number(readFileSync(file, "utf8").split("\n")[0]) : 0;
+}
+
+export function onlyWhileStopped() {
+  const pid = databaseProcess();
+  let runs = pid > 1;
+  try {
+    if (runs) process.kill(pid, 0);
+  } catch {
+    runs = false;
+  }
+  if (runs)
+    throw new Error(
+      "The database is running. Stop just dev first, with just stop. Nothing was deleted.",
+    );
+}
+
+/** Delete the database of this checkout, and nothing else. */
+export function deleteDatabase() {
+  onlyForDevelopment();
+  onlyWhileStopped();
+  if (!existsSync(data)) return;
+  if (realpathSync(data) !== path.join(realpathSync("."), data))
+    throw new Error(`${data} leads out of this checkout. Nothing was deleted.`);
+  rmSync(data, { recursive: true });
+}
+
+const fileOf = (pid: number) => path.join(recorded, `${String(pid)}.json`);
+
+/** For `just stop`, also after this process was killed, and for the seed, which reads `real`. */
+export function remember(groups: number[]) {
+  const running = processes();
+  const supervisor = identify(running);
+  if (!supervisor) throw new Error("ps does not list this process.");
+  const found = groups.flatMap((pid) => identify(running, pid) ?? []);
+  mkdirSync(recorded, { recursive: true });
+  writeFileSync(
+    fileOf(process.pid),
+    JSON.stringify({ supervisor, groups: found, real: !!realSetting() } satisfies Running),
+  );
+}
+export const forget = () => rmSync(fileOf(process.pid), { force: true });
+
+/** Signal only a process that is still the recorded one. */
+function signal(owner: Owner, name: NodeJS.Signals, group = false) {
+  if (!Number.isInteger(owner.pid) || owner.pid <= 1 || !isAlive(owner, processes())) return;
+  try {
+    process.kill(group ? -owner.pid : owner.pid, name);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+  }
+}
+async function ends(owner: Owner) {
+  for (let i = 0; i < 100; i++) {
+    if (!isAlive(owner, processes())) return true;
+    await delay(100);
+  }
+  return false;
+}
+
+/** Stop what runs in this checkout. Says whether anything did. */
+export async function stopLocal() {
+  let stopped = false;
+  // A server that was restarted alone has a supervisor beside the one of the web client.
+  for (const name of existsSync(recorded) ? readdirSync(recorded) : []) {
+    const file = path.join(recorded, name);
+    const { supervisor, groups } = JSON.parse(readFileSync(file, "utf8")) as Running;
+    // It stops everything else by itself, unless it was killed.
+    stopped ||= isAlive(supervisor, processes());
+    signal(supervisor, "SIGTERM");
+    if (!(await ends(supervisor)))
+      throw new Error(`Process ${String(supervisor.pid)} did not stop.`);
+    for (const group of groups) {
+      stopped ||= isAlive(group, processes());
+      signal(group, "SIGTERM", true);
+      if (!(await ends(group))) signal(group, "SIGKILL", true);
+    }
+    rmSync(file, { force: true });
+  }
+  // PostgreSQL has a group of its own.
+  const running = processes();
+  const database = identify(running, databaseProcess());
+  const command = running.find(({ pid }) => pid === database?.pid)?.command;
+  if (database && command?.includes(` -D ${path.resolve(data)} `)) {
+    stopped = true;
+    // The fast way, which waits for no client and loses nothing.
+    signal(database, "SIGINT");
+    if (!(await ends(database))) throw new Error("PostgreSQL did not stop.");
+  }
+  return stopped;
+}
+
+if (import.meta.main) {
+  try {
+    const [task] = process.argv.slice(2);
+    if (task === "reset") {
+      deleteDatabase();
+      console.log(
+        "Development database deleted. just fresh starts with a seeded one, and just dev with an empty one for just setup-code.",
+      );
+    } else if (task === "stop") {
+      console.log((await stopLocal()) ? "Stopped." : "Nothing runs in this checkout.");
+    } else throw new Error("Choose reset or stop.");
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : "It failed.");
+    process.exitCode = 1;
+  }
+}

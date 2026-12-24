@@ -15,4 +15,4 @@ just check-locked
 
 bun scripts/local-settings.ts
 
-echo "Setup complete. Run just dev to start Snowblocks or just verify to check the workspace."
+echo "Setup complete. Run just fresh to start Snowblocks with example data, just dev to start it with what it has, or just verify to check the workspace."

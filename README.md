@@ -46,11 +46,25 @@ For other Linux distributions, see [Tauri prerequisites](https://v2.tauri.app/st
 
 Install the server tools as a normal development prerequisite. On macOS use `brew install postgresql@17`. On Debian or Ubuntu use `sudo apt-get install postgresql`. The client library alone lacks `initdb` and `pg_ctl`. The launcher looks for a complete set of server tools in Homebrew PostgreSQL 17, `pg_config --bindir`, `PATH` and versioned directories under `/usr/lib/postgresql`. Existing clusters require the major version in `.data/postgres/PG_VERSION`. To select one version explicitly, run e.g. `SNOWBLOCKS_PG_BIN=/usr/lib/postgresql/16/bin just dev` with the installed version number. Run Snowblocks as a non-root user.
 
-`just dev` and `just server` start PostgreSQL for this checkout, create the `snowblocks` database on first use and stop PostgreSQL when Rust exits. No system service, password or database administration is needed. The cluster lives under `.data/postgres` and accepts connections only on a private Unix socket. Use one running server per checkout. Keep the same PostgreSQL major version for that data directory. After an unclean supervisor exit, check for a surviving cluster with `pg_ctl -D .data/postgres status` and stop it with `pg_ctl -D .data/postgres -m fast stop` before restarting.
+`just dev` and `just server` start PostgreSQL for this checkout, create the `snowblocks` database on first use and stop PostgreSQL when Rust exits. No system service, password or database administration is needed. The cluster lives under `.data/postgres` and accepts connections only on a private Unix socket. Use one running server per checkout. Keep the same PostgreSQL major version for that data directory. After an unclean supervisor exit, `just stop` ends whatever still runs in this checkout, also PostgreSQL.
 
-To start from scratch, stop `just dev` and run `just reset-db`. It asks once, then deletes every account and workspace in `.data/postgres`. It is only for development. It refuses while the database is running, and when `SNOWBLOCKS_DATABASE_SOCKET` or `SNOWBLOCKS_PUBLIC_ORIGIN` is set.
+To start with an empty database, stop `just dev` and run `just reset-db`. It asks once, then deletes every account and workspace in `.data/postgres`. It is only for development. It refuses while the database is running, and when `SNOWBLOCKS_DATABASE_SOCKET` or `SNOWBLOCKS_PUBLIC_ORIGIN` is set.
 
 For an independently managed local cluster, set `SNOWBLOCKS_DATABASE_SOCKET` to its absolute socket directory. The Rust binary uses that directory, port 5432, role and database `snowblocks`. Use a dedicated database per installation and grant the role schema creation and migration privileges. Running the binary directly without a socket leaves setup unavailable.
+
+### Start with example companies
+
+```sh
+just fresh
+```
+
+This deletes the development database of this checkout, starts the server and the web client and fills them with two small companies, all without a question. It prints **Snowblocks dev is ready** when it is done, and runs until **Ctrl-C** or until `just stop` in any terminal of the checkout. `just dev` starts the same instance again later with its data.
+
+Tidewell is a marketing agency with an Owner (`adam`), an Admin (`nora`), an Editor (`felix`) and a Viewer (`mia`). Oatfield Bakery belongs to `oscar`, and Nora is a Viewer there. Everyone has the same password, which is in [people.rs](apps/snowctl/src/seed/people.rs). It is public, so use it nowhere else. The people, workspaces, blocks and folders are the same each time, and only the IDs differ. `just snowctl people` lists who works where.
+
+In the background, `just snowctl doctor --wait 120` returns as soon as the instance is ready. Without `--wait` it says at once whether one runs, belongs to this checkout, runs the current code and is seeded, and what to run next. It changes nothing.
+
+The data comes from [apps/snowctl/src/seed.rs](apps/snowctl/src/seed.rs), through the API like everyone else's. A new feature adds a file of its own beside [blocks.rs](apps/snowctl/src/seed/blocks.rs). `just snowctl seed` fills an instance that is still empty. On one that is seeded it changes nothing, and with other data it points to `just fresh`. Both commands refuse when `SNOWBLOCKS_DATABASE_SOCKET` or `SNOWBLOCKS_PUBLIC_ORIGIN` is set.
 
 ### Run the server and browser client together
 
@@ -224,11 +238,14 @@ While the server is running, this prints `{"baseUrl":"http://127.0.0.1:3001","st
 ```sh
 just snowctl --help
 just snowctl getReadiness
+just snowctl people
+just snowctl listWorkspaces --as nora
+just snowctl editBlock --as adam --workspace Tidewell --block HubSpot --set '{"name":"Sales CRM"}'
+just snowctl follow --as mia --workspace Tidewell --seconds 30 --changes 1
 just snowctl signIn --username alex --password - < password-file
-just snowctl listWorkspaces --as alex
-just snowctl editBlock --as alex --workspace North --block CRM --set '{"name":"Sales CRM"}'
-just snowctl follow --as cam --workspace North --seconds 30 --changes 1
 ```
+
+The people of a [seeded instance](#start-with-example-companies) can be named with `--as` right away. Anyone else signs in once with `signIn`.
 
 Simple fields are options, and nested values are given as JSON. A value of `-` is read from standard input, which keeps a password out of the list of processes. The session of each person stays in `.data/snowctl`, readable only by you. Neither passwords nor sessions are ever printed.
 
@@ -238,13 +255,13 @@ Someone who is not a member cannot look up the IDs of a workspace. They then com
 
 `follow` prints the changes that a person is told about once the time is up or enough of them arrived, and `ended` says which. Start it before the change, or give `--after` a position from before it.
 
-Standard output holds JSON only, and help and notes go to standard error. The exit code is `0` if the app did it, `1` if it refused, with its reason in `error`, and `2` if nothing was run or nobody knows what became of it. `next` then says what to do, and `repeat` is the command that sends exactly the same again. The command uses the same settings as the server, or the address given with `--url`, over HTTP on this computer. `just test-snowctl` runs it against a disposable instance.
+Standard output holds JSON only, and help and notes go to standard error. The exit code is `0` if the app did it, `1` if it refused, with its reason in `error`, or if `doctor` found something wrong, and `2` if nothing was run or nobody knows what became of it. `next` then says what to do, and `repeat` is the command that sends exactly the same again. The command uses the same settings as the server, or the address given with `--url`, over HTTP on this computer. `just test-snowctl` runs it against a disposable instance.
 
 Every call is added as one line to `.data/snowctl/record.jsonl`: the time, the person, the command, what was given, what was filled in, the answer and the exit code. Passwords, sessions, codes and the secrets of links are left out. `just reset-db` keeps the record.
 
 ### Readiness and migration recovery
 
-`GET /api/health` confirms only process reachability. `GET /api/readiness` returns `200` with a public `instance_id` and one of `setup_required`, `claimed`, `session_ended`, `signed_in` or `resume_setup`. A valid session returns its own account details. Only an administrator receives `resume_setup`. An expired or revoked cookie yields `session_ended` until the browser discards or replaces it. During migration the server returns `503` with `starting` and the browser automatically checks again. An unavailable installation returns `503` with only `needs_attention`. The ID follows the database when changing ports. It grants no access. Each response has an `x-request-id` for matching the request to this process's logs.
+`GET /api/health` confirms only process reachability, and names the source code that the server was built from. `GET /api/readiness` returns `200` with a public `instance_id` and one of `setup_required`, `claimed`, `session_ended`, `signed_in` or `resume_setup`. A valid session returns its own account details. Only an administrator receives `resume_setup`. An expired or revoked cookie yields `session_ended` until the browser discards or replaces it. During migration the server returns `503` with `starting` and the browser automatically checks again. An unavailable installation returns `503` with only `needs_attention`. The ID follows the database when changing ports. It grants no access. Each response has an `x-request-id` for matching the request to this process's logs.
 
 If setup needs attention, check the PostgreSQL installation, socket and data directory, then restart the Rust server and select **Retry**. After a database restart the running server verifies the installation ID and migration history before accepting a new connection. Startup applies each pending SQL file in a transaction of its own, together with the row that says so. A file that fails or is cut off is undone, and the next start goes on with it.
 
@@ -333,7 +350,7 @@ The report leaves out names, addresses, record IDs, tokens and cookies.
 git worktree add ../snowblocks-try
 cd ../snowblocks-try
 just setup
-just dev
+just fresh
 ```
 
 All commands in a checkout read its `.env`, also `just desktop`, `just check-health` and `just setup-code`. If another program has taken a port, `just dev` names it and the setting to change. It never switches to another port silently. Use decimal ports from 1 to 65535. A variable set for one command counts more than `.env`.
@@ -389,7 +406,7 @@ just test-all          # every suite before a hand-off, side by side, or only th
 just test-queue        # checkouts take turns with PostgreSQL, with stand-ins for the suites
 just test-instance     # live API, PostgreSQL and migration recovery
 just test-instance-browser  # same journey in the browser, requires Chromium
-just test-snowctl      # operations by name from the command line, refusals, lost answers and the record
+just test-snowctl      # operations by name from the command line, refusals, lost answers, the record and the seed
 just test-rename       # one rename across clients and a restart, requires Chromium
 just test-shared-data  # clients agree and businesses stay apart, requires Chromium
 just test-pace         # how long changes take, on demand, requires Chromium

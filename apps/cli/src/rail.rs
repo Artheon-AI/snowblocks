@@ -172,20 +172,17 @@ impl Rail {
 
     /// Take these out, wherever they are, and give them back in the order asked for.
     fn lift(&mut self, things: &[String]) -> Vec<Entry> {
-        let mut lifted = Vec::new();
-        for thing in things {
-            if let Some(at) = self.0.iter().position(|entry| entry.id() == thing) {
-                lifted.push(self.0.remove(at));
-                continue;
+        // Out of the folders first, because one of those can be among them.
+        for entry in &mut self.0 {
+            if let Entry::Folder { blocks, .. } = entry {
+                blocks.retain(|id| !things.contains(id));
             }
-            for entry in &mut self.0 {
-                if let Entry::Folder { blocks, .. } = entry {
-                    blocks.retain(|id| id != thing);
-                }
-            }
-            lifted.push(Entry::Block(thing.clone()));
         }
-        lifted
+        let mut lift = |thing: &String| {
+            let at = self.0.iter().position(|entry| entry.id() == thing);
+            at.map_or_else(|| Entry::Block(thing.clone()), |at| self.0.remove(at))
+        };
+        things.iter().map(&mut lift).collect()
     }
 
     fn without_empty(mut self) -> Self {
@@ -283,6 +280,9 @@ mod tests {
             (&["d", "c"], To::Before("b"), "F(a d c b) e"),
             (&["a"], To::After("b"), "c F(b a) d e"),
             (&["a", "d"], To::Into("F"), "c F(b a d) e"),
+            // Once, also when their folder moves too.
+            (&["F", "a"], To::Last, "c d e F(b) a"),
+            (&["b", "F"], To::First, "b F(a) c d e"),
             // A folder without blocks goes.
             (&["a", "b"], To::Last, "c d e a b"),
             (&["d", "c"], To::New("N", "New"), "F(a b) N(d c) e"),

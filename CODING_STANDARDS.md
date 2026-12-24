@@ -5,6 +5,7 @@ For whoever reviews a change. Formatting, types and lint rules are checked by `j
 ## Tests that fail for the right reason
 
 - A check that something did not happen waits until it could have happened. For late and lost answers use `nextRequest` in [support.mts](apps/web/test/support.mts), which waits until the page has handled the answer.
+- A test waits until enough has happened. A time limit only ends a run that hangs.
 - A new protection is removed once on purpose, to see its test fail. Only the expected assertion counts, beside a run with the protection in place that passes. A refused connection or a timeout somewhere else proves nothing.
 - When the test still passes without the protection, strengthen the test, or show which second protection covers the case. It is never a reason to delete the protection.
 

@@ -65,7 +65,7 @@ When a correction repeats, add its rule here with a check. Drop a rule once its 
 | A failure keeps its log, and passing alone does not explain it. | `just test-all` for the log, review for the cause |
 | The desktop app allows exactly the operations it needs. | `apps/desktop/tests/sign_in.rs` |
 | Commits and pull requests carry no generated trailers. | `.claude/settings.json` for one agent program, otherwise review |
-| Tests fail for the right reason. | Review, with [CODING_STANDARDS.md](CODING_STANDARDS.md) |
+| Tests fail for the right reason, not because the computer is busy. | Review, with [CODING_STANDARDS.md](CODING_STANDARDS.md) |
 
 ### Triage labels
 

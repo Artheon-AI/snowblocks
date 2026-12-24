@@ -21,6 +21,7 @@ import {
   servers,
   sessionCookie,
   setVisible,
+  startNames,
   stop,
   workspacePassword,
 } from "./support.mts";
@@ -121,24 +122,6 @@ async function checkStreaming() {
     upstream.closeAllConnections();
     upstream.close();
   }
-}
-
-/** Resolves synthetic host names for the browser, as private DNS would. */
-async function startNames(port: () => number) {
-  const server = createServer();
-  server.on("connect", (_request, socket) => {
-    const target = connect(port(), "127.0.0.1", () => {
-      socket.write("HTTP/1.1 200 OK\r\n\r\n");
-      target.pipe(socket).pipe(target);
-    });
-    target.on("error", () => socket.destroy());
-    socket.on("error", () => target.destroy());
-  });
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const address = server.address();
-  assert(address && typeof address !== "string");
-  return { server: `http://127.0.0.1:${String(address.port)}`, close: () => server.close() };
 }
 
 /** Other machines on the network must find nothing at the instance's port. */

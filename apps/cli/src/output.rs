@@ -69,6 +69,11 @@ impl Here {
         self.whole(command, self.workspace(true), true)
     }
 
+    /// The same for a command that names another instance itself, such as `login`.
+    pub(crate) fn elsewhere(&self, command: &str) -> String {
+        format!("{} {command}", self.name)
+    }
+
     /// The same in the workspace with this name, such as a new one.
     pub(crate) fn command_in(&self, workspace: &str, command: &str) -> String {
         self.whole(command, Some(workspace), false)

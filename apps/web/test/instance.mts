@@ -27,6 +27,7 @@ import { checkPace } from "./pace.mts";
 import { checkApart } from "./apart.mts";
 import { checkLayout } from "./layout.mts";
 import { checkLevels } from "./levels.mts";
+import { checkAddressCommands } from "./address-commands.mts";
 import { checkLogin } from "./login.mts";
 import { browserLive, checkLive } from "./live.mts";
 import { browserPending } from "./pending.mts";
@@ -1841,6 +1842,7 @@ const onDemand: Record<string, Journey> = {
   login: (a) => checkLogin(a),
   "team-commands": (a) => checkTeamCommands(a),
   "instance-commands": (a, b) => checkInstanceCommands(a, b),
+  "address-commands": (a) => checkAddressCommands(a),
   "account-commands": (a) => checkAccountCommands(a),
   levels: (a) => checkLevels(a),
   seed: (a, b) => checkSeed(a, b),
@@ -1997,7 +1999,7 @@ await takeTurn(
   only
     ? [
         ...["snowblocks", "block-commands", "login", "team-commands", "instance-commands"],
-        ...["account-commands", "levels", "seed"],
+        ...["account-commands", "address-commands", "levels", "seed"],
       ].includes(only)
       ? "test-snowblocks"
       : "one instance journey"

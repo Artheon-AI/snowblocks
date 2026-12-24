@@ -18,6 +18,7 @@
 //!   it is kept.
 //! - `App` calls the instance as someone, once it knows that the two fit (`levels`), and `lookup` finds what belongs to a name.
 mod account;
+mod address;
 mod admin;
 mod api;
 mod app;

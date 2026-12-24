@@ -26,7 +26,7 @@ use crate::program::Program;
 use crate::session::{self, Ended, Session, same_instance};
 use crate::store::{New, Store, Waiting};
 use crate::text::{Row, Text, counted};
-use crate::{keychain, logout, status};
+use crate::{address, keychain, logout, status};
 
 pub(crate) const NAME: &str = "login";
 
@@ -144,6 +144,9 @@ async fn sign_in(
         store.stop_waiting(&request)?;
     }
     if let Outcome::Done(answer) = &mut outcome {
+        if let Some(before) = address::moved(app, store).await {
+            answer["instead_of"] = before.into();
+        }
         // What the next command finds by itself.
         match choice::instance(program, None) {
             Err(problem) if problem.error == UNCLEAR_INSTANCE => answer["needs_on"] = true.into(),
@@ -582,6 +585,13 @@ pub(crate) fn signed_in(answer: &Value, here: &Here) -> Text {
         text = text.line(earlier);
     }
     text = logout::still_kept(text, answer);
+    if answer["instead_of"].is_string() {
+        text = text.line(&format!(
+            "This is the instance that you know as {}. Commands use the new address from now on, \
+             and both work.",
+            said("instead_of")
+        ));
+    }
     if answer["needs_on"] == true {
         let several = "You are signed in at several instances, and none is your default. Name one \
                        in each command with --on, or choose one for all of them.";

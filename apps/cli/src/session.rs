@@ -116,7 +116,8 @@ pub(crate) async fn current(app: &App<'_>, caller: &Caller) -> Result<Value, Out
     Ok(current.cloned().unwrap_or_default())
 }
 
-async fn done(
+/// Do one operation as this caller, for what no person typed.
+pub(crate) async fn done(
     app: &App<'_>,
     operation: &str,
     caller: &Caller,

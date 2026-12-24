@@ -15,7 +15,7 @@ use crate::output::Here;
 use crate::program::Words;
 use crate::text::Text;
 use crate::work::Work;
-use crate::{account, admin, block, invite, member, watch, workspace};
+use crate::{account, address, admin, block, invite, member, watch, workspace};
 
 /// In the order of help.
 const GROUPS: &[&Group] = &[
@@ -25,6 +25,7 @@ const GROUPS: &[&Group] = &[
     &invite::GROUP,
     &account::GROUP,
     &admin::GROUP,
+    &address::GROUP,
 ];
 
 /// Whoever does this has to confirm the name of what is lost, in its command and by its operation.
@@ -93,6 +94,14 @@ const WITHOUT: &[(&str, &str)] = &[
         "claimInstance",
         "Creating the first account stays in the browser and the app, where its owner chooses a \
          password.",
+    ),
+    (
+        "proveDomain",
+        "`address use` asks for it at the domain, without a session.",
+    ),
+    (
+        "allowCertificate",
+        "Only the proxy on the machine of the instance does it.",
     ),
     (
         "previewReset",

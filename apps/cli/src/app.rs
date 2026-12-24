@@ -12,7 +12,7 @@ use crate::commands::chosen;
 use crate::instance::{Instance, Request};
 use crate::levels::{lacking, misfit};
 use crate::meaning;
-use crate::operations::{Field, Operation, Values, option, plain};
+use crate::operations::{Field, Operation, Values, operations, option, plain};
 use crate::outcome::{Outcome, Problem};
 use crate::output::Here;
 use crate::program::{Caller, Program, Words};
@@ -98,6 +98,19 @@ impl<'a> App<'a> {
             workspace: RefCell::default(),
             confirmed: RefCell::default(),
         })
+    }
+
+    /// The same program at another address.
+    pub(crate) fn beside(&self, choice: Choice) -> Result<Self, Problem> {
+        let operations = operations(&crate::document()?);
+        Self::at(self.program, operations, choice, &mut Call::default())
+    }
+
+    /// Ask another address one thing. Nothing about a person or this instance goes there.
+    pub(crate) async fn ask_at(&self, address: &str, id: &str) -> Result<Outcome, Problem> {
+        let instance = Instance::at(address, self.words())?;
+        let nothing = Request::default();
+        Ok(instance.send(self.operation(id)?, &nothing, None).await.0)
     }
 
     /// Where the program keeps what someone signed in to and chose.
@@ -255,7 +268,7 @@ impl<'a> App<'a> {
 
     /// Send exactly these values. Answers with the session too, if one began.
     ///
-    /// Everything that this program sends goes through here. So nothing about a person, such as a
+    /// Everything that this program sends goes through here, but for `ask_at`. So nothing about a person, such as a
     /// session or a password, reaches a server before it is known to fit.
     pub async fn send(
         &self,

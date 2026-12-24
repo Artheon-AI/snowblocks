@@ -3,6 +3,7 @@ import { once } from "node:events";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { request } from "node:http";
 import { createServer } from "node:https";
+import { isIP } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pipeline } from "node:stream";
@@ -17,7 +18,7 @@ export function certificate(names: string[]) {
       [
         ...["req", "-x509", "-nodes", "-days", "1", "-subj", "/CN=Snowblocks rehearsal"],
         ...["-newkey", "rsa:2048", "-keyout", key, "-out", cert],
-        ...["-addext", "subjectAltName=" + names.map((name) => "DNS:" + name).join(",")],
+        ...["-addext", "subjectAltName=" + names.map((name) => (isIP(name) ? "IP:" : "DNS:") + name).join(",")],
         // macOS accepts no certificate for a server without it, even one it is told to trust.
         ...["-addext", "extendedKeyUsage=serverAuth"],
       ],

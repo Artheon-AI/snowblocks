@@ -1,8 +1,11 @@
+const mac = process.platform === "darwin";
+/** These write what the suites read, so they run first and alone. */
+export const first = ["verify", ...(mac ? ["desktop-check"] : [])];
 /** The most PostgreSQL servers each suite was seen to hold at once. The longest come first. */
 export const servers: Record<string, number> = {
   "test-instance-browser": 10,
   "test-instance-webkit": 12,
-  ...(process.platform === "darwin" && { "test-desktop": 6 }),
+  ...(mac && { "test-desktop": 6 }),
   "test-remote": 2,
   "test-remote-webkit": 2,
   "test-snowctl": 2,
@@ -16,7 +19,7 @@ export const onDemand: Record<string, number> = {
   "test-instance": 11,
   "test-rename": 2,
   "test-runner": 10,
-  ...(process.platform === "darwin" && { "test-runner-desktop": 6 }),
+  ...(mac && { "test-runner-desktop": 6 }),
 };
 /** What test-all does not run, but takes servers too when someone starts it. */
 export const others: Record<string, number> = {
@@ -25,3 +28,5 @@ export const others: Record<string, number> = {
   "desktop-trial": 3,
   "remote-trial": 2,
 };
+/** What only a Mac runs. */
+export const macOnly = ["desktop-check", "test-desktop", "test-runner-desktop"];

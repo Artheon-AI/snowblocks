@@ -12,17 +12,21 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { begin, enter, handOver, leave } from "./queue.ts";
-import { onDemand, servers } from "./suites.ts";
+import { first, onDemand, servers } from "./suites.ts";
 
 // Runs the local checks: every suite but those on demand, or the suites named as arguments.
 // Builds once, because no suite may rebuild apps/web/dist while another one serves it, and then
 // runs suites side by side. What needs PostgreSQL first waits for its turn in the queue that all
 // checkouts share.
 
-/** These write what the suites read, so they run first and alone. */
-const first = ["verify", ...(process.platform === "darwin" ? ["desktop-check"] : [])];
 const known = [...first, ...Object.keys(servers), ...Object.keys(onDemand)];
-const chosen = process.argv.slice(2);
+/** The journeys to run in a suite, when not all: test-instance-browser=team-browser,live */
+const journeys = new Map<string, string[]>();
+const chosen = process.argv.slice(2).map((argument) => {
+  const [name = "", some] = argument.split("=");
+  if (some) journeys.set(name, some.split(","));
+  return name;
+});
 const unknown = chosen.filter((name) => !known.includes(name));
 if (unknown.length) {
   console.error(`There is no suite ${unknown.join(", ")}. Choose from ${known.join(", ")}.`);
@@ -140,13 +144,19 @@ if (waiting.length) {
 }
 const active = new Set<Promise<void>>();
 function start(name: string, place?: number) {
-  const suite = run(name, 10, [name], place).then(() => void active.delete(suite));
+  const suite = run(name, 10, [name, ...(journeys.get(name) ?? [])], place).then(
+    () => void active.delete(suite),
+  );
   active.add(suite);
 }
 const places = new Map<number, string>();
-for (const name of waiting)
-  if (needed[name]) places.set(enter(name, needed[name]), name);
+for (const name of waiting) {
+  // A journey uses one or two, so a few need less than the suite.
+  const some = journeys.get(name)?.length ?? Infinity;
+  const needs = Math.min(needed[name]!, 2 * some);
+  if (needs) places.set(enter(name, needs), name);
   else start(name);
+}
 while (places.size || active.size) {
   if (stopping) {
     for (const place of places.keys()) leave(place);

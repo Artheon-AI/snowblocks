@@ -194,9 +194,9 @@ test-runner-desktop: build-rust web-build build-desktop-host
 test-instance: build-rust test-launcher
     node apps/web/test/instance.mts
 
-# Run the API checks and the browser journeys in Chromium.
-test-instance-browser: build-rust web-build test-launcher
-    node apps/web/test/instance.mts --browser
+# Run the API checks and the browser journeys in Chromium, or only the journeys you name.
+test-instance-browser *journeys: build-rust web-build test-launcher
+    node apps/web/test/instance.mts --browser {{journeys}}
 
 # Follow one rename to a second client, through a restart, and refuse an outsider. Prints one JSON report.
 test-rename: build-rust web-build

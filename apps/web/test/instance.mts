@@ -1613,6 +1613,8 @@ const mode = process.argv.includes("--browser")
     ? "webkit"
     : "api";
 const only = process.argv.find((argument) => argument.startsWith("--only="))?.slice(7);
+/** The journeys named as arguments, or all of them. */
+const named = process.argv.slice(2).filter((argument) => !argument.startsWith("--"));
 
 async function recovery(a: Postgres, b: Postgres, browser?: Browser) {
   b.start();
@@ -1932,7 +1934,7 @@ async function runJourney(name: string) {
 
 /** Run every journey, a few at a time, and show the output of any that fail. */
 async function runAll() {
-  const waiting = Object.keys(journeys);
+  const waiting = [...chosen];
   const running = new Set<ReturnType<typeof spawn>>();
   const failed: string[] = [];
   // Stay until every journey has cleaned up, however often this is repeated.
@@ -1945,11 +1947,9 @@ async function runAll() {
   async function next() {
     for (let name = waiting.shift(); name; name = waiting.shift()) {
       const started = performance.now();
-      const child = spawn(
-        process.execPath,
-        [process.argv[1]!, ...process.argv.slice(2), `--only=${name}`],
-        { stdio: ["ignore", "pipe", "pipe"] },
-      );
+      const child = spawn(process.execPath, [process.argv[1]!, `--${mode}`, `--only=${name}`], {
+        stdio: ["ignore", "pipe", "pipe"],
+      });
       running.add(child);
       let output = "";
       for (const stream of [child.stdout, child.stderr])
@@ -1971,6 +1971,13 @@ async function runAll() {
   assert(!failed.length, `Failed: ${failed.join(", ")}. Repeat one with --only=NAME.`);
 }
 
+if (process.argv.includes("--list")) {
+  console.log(Object.keys(journeys).join("\n"));
+  process.exit();
+}
+const unknown = named.filter((name) => !(name in journeys));
+assert(!unknown.length, `There is no journey ${unknown.join(", ")}. See them with --list.`);
+const chosen = Object.keys(journeys).filter((name) => !named.length || named.includes(name));
 await takeTurn(
   only
     ? ["snowctl", "seed"].includes(only)
@@ -1984,5 +1991,5 @@ if (only) await runJourney(only);
 else {
   await runAll();
   const what = { api: "the API", browser: "the API and Chromium", webkit: "WebKit" }[mode];
-  console.log(`Instance checks passed with ${what}: ${Object.keys(journeys).join(", ")}.`);
+  console.log(`Instance checks passed with ${what}: ${chosen.join(", ")}.`);
 }

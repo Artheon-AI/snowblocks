@@ -3,12 +3,11 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdirSync } from "node:fs";
-import { createServer, type RequestListener } from "node:http";
 import path from "node:path";
 
 import { checkout } from "./seed.mts";
 import { names, namesItsPlace } from "./suggestions.mts";
-import { debugDir, workspacePassword } from "./support.mts";
+import { debugDir, stand, workspacePassword } from "./support.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
 export type Problem = {
@@ -166,27 +165,6 @@ export function shell(database: Postgres, address: string) {
   }
 
   return { run, paste, inTerminal, secrets, own, elsewhere };
-}
-
-/** Stands where an instance is expected and does with each request what the check needs. */
-export async function stand(answer: (...request: Parameters<RequestListener>) => unknown) {
-  const server = createServer((request, response) => void answer(request, response)).listen(
-    0,
-    "127.0.0.1",
-  );
-  await once(server, "listening");
-  const address = server.address();
-  assert(address && typeof address !== "string");
-  return {
-    url: `http://127.0.0.1:${address.port}`,
-    /** Every answer that is on its way breaks off, as when an instance stops. */
-    cut: () => server.closeAllConnections(),
-    async close() {
-      server.close();
-      server.closeAllConnections();
-      await once(server, "close");
-    },
-  };
 }
 
 /**

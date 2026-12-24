@@ -6,8 +6,8 @@ import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync }
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-import { ours, released, shell, stand, type Problem } from "./shell.mts";
-import { currentActor, post, sessionCookie, workspacePassword } from "./support.mts";
+import { ours, released, shell, type Problem } from "./shell.mts";
+import { currentActor, post, sessionCookie, stand, workspacePassword } from "./support.mts";
 import { expect, seedTeam } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 

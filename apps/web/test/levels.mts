@@ -4,8 +4,15 @@
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 
-import { ours, released, shell, stand, type Problem } from "./shell.mts";
-import { currentActor, inLanes, post, sessionCookie, workspacePassword } from "./support.mts";
+import { ours, released, shell, type Problem } from "./shell.mts";
+import {
+  currentActor,
+  inLanes,
+  post,
+  sessionCookie,
+  stand,
+  workspacePassword,
+} from "./support.mts";
 import { expect, seedTeam } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 

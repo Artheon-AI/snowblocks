@@ -5,8 +5,8 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
 import type { Block, Saved, Snapshot } from "./blocks.mts";
-import { between, ours, released, shell, stand, type Problem } from "./shell.mts";
-import { freePort, launch, workspacePassword } from "./support.mts";
+import { between, ours, released, shell, type Problem } from "./shell.mts";
+import { freePort, launch, stand, workspacePassword } from "./support.mts";
 import { seedTeam } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 

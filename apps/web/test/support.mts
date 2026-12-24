@@ -3,7 +3,7 @@ import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { readFileSync, statSync } from "node:fs";
-import { createServer as createHttpServer } from "node:http";
+import { createServer as createHttpServer, type RequestListener } from "node:http";
 import { connect, createServer } from "node:net";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -34,6 +34,27 @@ export function build(programs: Record<string, string> = {}) {
     ...Object.fromEntries(
       Object.entries(programs).map(([label, name]) => [label, digest(path.join(debugDir, name))]),
     ),
+  };
+}
+
+/** Stands where an instance is expected and does with each request what the check needs. */
+export async function stand(answer: (...request: Parameters<RequestListener>) => unknown) {
+  const server = createHttpServer((request, response) => void answer(request, response)).listen(
+    0,
+    "127.0.0.1",
+  );
+  await once(server, "listening");
+  const address = server.address();
+  assert(address && typeof address !== "string");
+  return {
+    url: `http://127.0.0.1:${address.port}`,
+    /** Every answer that is on its way breaks off, as when an instance stops. */
+    cut: () => server.closeAllConnections(),
+    async close() {
+      server.close();
+      server.closeAllConnections();
+      await once(server, "close");
+    },
   };
 }
 

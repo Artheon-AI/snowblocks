@@ -4,8 +4,15 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { released, shell, stand, type Problem } from "./shell.mts";
-import { currentActor, post, sessionCookie, startNames, workspacePassword } from "./support.mts";
+import { released, shell, type Problem } from "./shell.mts";
+import {
+  currentActor,
+  post,
+  sessionCookie,
+  stand,
+  startNames,
+  workspacePassword,
+} from "./support.mts";
 import { expect, seedTeam } from "./team.mts";
 import { startHttpsProxy } from "../../../scripts/https-proxy.ts";
 import type { Postgres } from "../../../scripts/postgres.ts";

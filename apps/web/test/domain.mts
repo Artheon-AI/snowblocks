@@ -6,8 +6,7 @@ import path from "node:path";
 
 import type { Browser, Page } from "playwright";
 
-import { stand } from "./shell.mts";
-import { startNames, workspacePassword } from "./support.mts";
+import { stand, startNames, workspacePassword } from "./support.mts";
 import { seedTeam } from "./team.mts";
 import { startHttpsProxy } from "../../../scripts/https-proxy.ts";
 import type { Postgres } from "../../../scripts/postgres.ts";

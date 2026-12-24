@@ -47,13 +47,14 @@ export async function checkSeed(a: Postgres, b: Postgres) {
   const port = await freePort();
   const url = `http://127.0.0.1:${port}`;
 
-  async function snowblocks(args: string[], extra: NodeJS.ProcessEnv = {}, cwd = own) {
+  async function snowblocks(args: string[], extra: NodeJS.ProcessEnv = {}, cwd = own, input = "") {
     const { SNOWBLOCKS_PUBLIC_ORIGIN: _, ...env } = process.env;
     const child = spawn(path.join(debugDir, "snowblocks-dev"), args, {
       cwd,
       env: { ...env, SNOWBLOCKS_ON: undefined, SNOWBLOCKS_API_URL: url, ...extra },
       timeout: 60_000,
     });
+    child.stdin.end(input);
     let [output, notes] = ["", ""];
     child.stdout.setEncoding("utf8").on("data", (text: string) => (output += text));
     child.stderr.setEncoding("utf8").on("data", (text: string) => (notes += text));
@@ -65,7 +66,7 @@ export async function checkSeed(a: Postgres, b: Postgres) {
     code: number,
     expected: Answer,
     args: string[],
-    ...how: [NodeJS.ProcessEnv?, string?]
+    ...how: [NodeJS.ProcessEnv?, string?, string?]
   ) {
     const result = await snowblocks(args, ...how);
     assert.equal(result.code, code, result.output);
@@ -265,9 +266,9 @@ export async function checkSeed(a: Postgres, b: Postgres) {
 
   // Someone who signed in there from here still cannot be acted as, because it is the instance of
   // another checkout. From that one they can.
-  const login = ["api", "signIn", "--username", "alex", "--password", alex.password];
+  const login = ["api", "signIn", "--username", "alex", "--password", "-"];
   const asAlex = ["api", "listSessions", "--as", "alex"];
-  for (const from of [own, second]) await says(0, {}, login, elsewhere, from);
+  for (const from of [own, second]) await says(0, {}, login, elsewhere, from, alex.password);
   await says(0, {}, asAlex, elsewhere, second);
   const refusedThere = await says(2, { error: "other_checkout" }, asAlex, elsewhere);
   assert.match(refusedThere.message!, /--as works only in the local instance of this checkout/);

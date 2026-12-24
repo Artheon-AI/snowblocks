@@ -24,16 +24,16 @@ Whoever installs Snowblocks creates the first account and looks after the accoun
 just snowblocks admin list --as adam
 just snowblocks admin list --as nora
 LINK=$(password | just snowblocks admin link mia - --as adam | jq -r .link)
-just snowblocks api previewReset --secret "${LINK##*.}"
+echo "${LINK##*.}" | just snowblocks api previewReset --secret -
 just snowblocks admin unlink mia --as adam
-just snowblocks api previewReset --secret "${LINK##*.}"
+echo "${LINK##*.}" | just snowblocks api previewReset --secret -
 ```
 
 Adam sees five accounts. Nora is refused with `forbidden`, although she is an Admin of a workspace. The preview names Mia. After `unlink` it is refused with `reset_replaced`.
 
 ```sh
 LINK=$(password | just snowblocks admin link mia - --as adam | jq -r .link)
-echo "quiet harbour lantern 9" | just snowblocks api resetPassword --secret "${LINK##*.}" --password -
+printf '%s\n' "${LINK##*.}" "quiet harbour lantern 9" | just snowblocks api resetPassword --secret - --password -
 just snowblocks account show --as mia
 echo "quiet harbour lantern 9" | just snowblocks api signIn --username mia --password -
 just snowblocks account show --as mia
@@ -57,7 +57,7 @@ Start `just dev` in the background and wait until `just snowblocks api getReadin
 
 ```sh
 CODE=$(just setup-code | sed -n 's/^Open \(.*\) privately.*/\1/p')
-echo "quiet harbour lantern 9" | just snowblocks api claimInstance --username ines --email ines@fern.example --code "$(cat $CODE)" --password -
+printf '%s\n' "$(cat $CODE)" "quiet harbour lantern 9" | just snowblocks api claimInstance --username ines --email ines@fern.example --code - --password -
 rm $CODE
 rmdir $(dirname $CODE)
 just snowblocks api getReadiness

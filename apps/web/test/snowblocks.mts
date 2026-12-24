@@ -43,8 +43,9 @@ export async function checkSnowblocks(database: Postgres) {
     args: string[],
     url = running.url,
     program = ours,
+    input = "",
   ) {
-    const result = await run(["api", ...args], { url, program });
+    const result = await run(["api", ...args], { url, program, input });
     assert.equal(result.code, code, result.output);
     const problem = JSON.parse(result.output) as Problem;
     for (const [field, value] of Object.entries(expected))
@@ -80,8 +81,9 @@ export async function checkSnowblocks(database: Postgres) {
   const asNobody = { outcome: "not_run", error: "usage", command: "api listWorkspaces" } as const;
   const alone = await fails(2, asNobody, ["listWorkspaces"], undefined, released);
   assert(!("as" in alone));
-  const wrongly = ["signIn", "--username", "alex", "--password", "no"];
-  const { next } = await fails(1, { error: "invalid_credentials" }, wrongly, undefined, released);
+  const wrongly = ["signIn", "--username", "alex", "--password", "-"];
+  const invalid = { error: "invalid_credentials" };
+  const { next } = await fails(1, invalid, wrongly, undefined, released, "no");
   assert.match(next, /snowblocks api signIn --help/);
   const unnamed = await run(["api", "getHealth"], { url: "", program: released });
   assert.deepEqual([unnamed.code, JSON.parse(unnamed.output).error], [2, "no_address"]);
@@ -134,21 +136,27 @@ export async function checkSnowblocks(database: Postgres) {
     { outcome: "refused", error: "forbidden", status: 403, command: "api listMembers", as: "bea" },
     ["listMembers", ...bea!("South", true)],
   );
-  const wrong = ["signIn", "--instance-id", instance_id, "--username", "alex", "--password", "no"];
-  await fails(1, { outcome: "refused", error: "invalid_credentials", as: null }, wrong);
+  const wrong = ["signIn", "--instance-id", instance_id, "--username", "alex", "--password", "-"];
+  const outcome = { outcome: "refused", error: "invalid_credentials", as: null } as const;
+  await fails(1, outcome, wrong, undefined, undefined, "no");
 
   // Nothing is run.
   const notRun = { outcome: "not_run" } as const;
   for (const args of [
     ["unknownCommand"],
     ["signIn", "--username", "alex"],
-    ["signIn", "--instance-id", instance_id, "--username", "alex", "--password", "my", "misplaced"],
+    ["signIn", "--instance-id", instance_id, "--username", "alex", "--password", "-", "misplaced"],
     [...list, "--workspace-id", "x", "--workspace", "{broken"],
     ["getHealth", "--on", "http://snowblocks.example.com"],
     ["listBlocks", "--workspace", "North"],
   ])
     await fails(2, notRun, args);
-  secrets.push("misplaced");
+  // Everyone on the machine can read a command while it runs, and the shell keeps it.
+  const visible = ["signIn", "--username", "alex", "--password", workspacePassword];
+  const readable = await fails(2, { ...notRun, error: "usage" }, visible);
+  assert.match(readable.message, /--password does not belong in the command/);
+  assert.match(readable.next, /--password -/);
+  secrets.push("misplaced", workspacePassword);
   await fails(2, { ...notRun, error: "not_signed_in", as: "eve" }, ["getReadiness", "--as", "eve"]);
   const nobody = `http://127.0.0.1:${await freePort()}`;
   await fails(2, { ...notRun, error: "no_instance" }, ["getHealth"], nobody);
@@ -180,10 +188,17 @@ export async function checkSnowblocks(database: Postgres) {
   // A secret is not in it, so it cannot run by accident with something else in its place.
   const secret = "aabbccddeeff00112233445566778899";
   secrets.push(secret);
-  const lostInvitation = await fails(2, { ...lost, command: "api createInvitation" }, [
-    ...["createInvitation", "--as", "alex", "--workspace", "North Sea", "--role", "viewer"],
-    ...["--operation-id=-invite", "--secret", secret, "--on", lossy.url],
-  ]);
+  const lostInvitation = await fails(
+    2,
+    { ...lost, command: "api createInvitation" },
+    [
+      ...["createInvitation", "--as", "alex", "--workspace", "North Sea", "--role", "viewer"],
+      ...["--operation-id=-invite", "--secret", "-", "--on", lossy.url],
+    ],
+    lossy.url,
+    ours,
+    secret,
+  );
   assert.match(lostInvitation.next, /--secret/);
   lose = false;
   const found = await paste(repeat);
@@ -193,7 +208,7 @@ export async function checkSnowblocks(database: Postgres) {
   const withoutSecret = await paste(lostInvitation.repeat!);
   assert.equal(withoutSecret.code, 2, withoutSecret.output);
   assert.match(withoutSecret.output, /"usage"[^]*--secret/);
-  const invited = await paste(`${lostInvitation.repeat!} --secret ${secret}`);
+  const invited = await paste(`echo ${secret} | ${lostInvitation.repeat!} --secret -`);
   assert.equal(invited.code, 0, invited.output);
   await lossy.close();
 
@@ -221,8 +236,13 @@ export async function checkSnowblocks(database: Postgres) {
   const port = ["--port", "49321"];
   const approve = ["approveClient", ...as, "--challenge", challenge, ...port];
   const { code } = await done<{ code: string }>(approve);
-  const exchange = ["exchangeClientCode", "--instance-id", instance_id, "--code", code];
-  assert.deepEqual(await done([...exchange, "--verifier", verifier, ...port]), {
+  // Several secrets come in the order of the command.
+  const exchange = ["exchangeClientCode", "--instance-id", instance_id, "--verifier", "-"];
+  const input = `${verifier}\n${code}\n`;
+  const lines = { ...notRun, error: "usage" };
+  for (const wrong of [verifier, `${input}more`])
+    await fails(2, lines, [...exchange, "--code", "-", ...port], undefined, undefined, wrong);
+  assert.deepEqual(await done([...exchange, "--code", "-", ...port], undefined, input), {
     instance_id,
     token: "(hidden)",
   });
@@ -303,15 +323,14 @@ export async function checkSnowblocks(database: Postgres) {
   const password = "another synthetic passphrase";
   secrets.push(code, verifier, invitation, link, form, password);
   const invite = ["createInvitation", ...inNorth("alex"), "--role", "viewer"];
-  await done([...invite, "--secret", invitation]);
-  assert.equal(
-    (await done<{ status: string }>(["previewInvitation", "--secret", invitation])).status,
-    "open",
-  );
+  await done([...invite, "--secret", "-"], undefined, invitation);
+  const preview = ["previewInvitation", "--secret", "-"];
+  assert.equal((await done<{ status: string }>(preview, undefined, invitation)).status, "open");
   const reset = ["makeResetLink", "--as", "alex", "--person", "Bea", "--password", "-"];
-  await done([...reset, "--secret", link], undefined, workspacePassword);
-  const change = ["changePassword", "--as", "dev", "--current", "-", "--password", password];
-  assert.equal(await done([...change, "--form", form], undefined, workspacePassword), null);
+  await done([...reset, "--secret", "-"], undefined, `${workspacePassword}\n${link}`);
+  const change = ["changePassword", "--as", "dev", "--current", "-", "--password", "-"];
+  const passwords = `${workspacePassword}\n${password}`;
+  assert.equal(await done([...change, "--form", form], undefined, passwords), null);
 
   // Whoever was not there can read what happened.
   const record = readFileSync(path.join(folder, "record.jsonl"), "utf8");

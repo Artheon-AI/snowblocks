@@ -247,7 +247,7 @@ just snowblocks api getReadiness
 
 A failure has a stable name in `error`, says in `next` what to do, and in `repeat` which command sends exactly the same again if nobody knows what became of it. Secrets are left out of it. `where` names the instance and the workspace of each answer, and why it was these.
 
-The commands for people are in [one table](apps/cli/src/table.rs), written by hand. Those under `api` come from the description of the API. What a client knows by itself is filled in there, such as a new operation ID or the current version, and can be given to repeat a request or to send an old version. That goes by the name of a field, in [meaning.rs](apps/cli/src/meaning.rs), so a new operation with the same fields needs nothing.
+The commands for people are in [one table](apps/cli/src/table.rs), written by hand. Those under `api` come from the description of the API. What a client knows by itself is filled in there, such as a new operation ID or the current version, and can be given to repeat a request or to send an old version. That goes by the name of a field, in [meaning.rs](apps/cli/src/meaning.rs), so a new operation with the same fields needs nothing. Passwords, codes and the secrets of links are only read from standard input, because others can read a command while it runs.
 
 `just snowblocks` adds each call as a line to `.data/snowblocks/record.jsonl`, without passwords, sessions, codes and the secrets of links. `just reset-db` keeps this file. `just test-snowblocks` runs both programs against disposable instances.
 

@@ -144,7 +144,9 @@ fn used(
     let Some(operation) = operations.iter().find(|operation| operation.id == id) else {
         return Ok(None);
     };
-    let given = values("snowblocks", operation, typed).map_err(|problem| problem.message)?;
+    // As what the shell would fill in.
+    let input = |count| Ok(vec!["1".to_owned(); count]);
+    let given = values("snowblocks", operation, typed, input).map_err(|problem| problem.message)?;
     // The command itself looks these up, and clap does not know that it cannot without a name.
     if in_workspace(operation)
         && !before.workspace
@@ -256,7 +258,7 @@ fn read(line: &mut std::str::Chars<'_>, found: &mut Vec<Vec<String>>) {
     keep(&mut words, found);
 }
 
-/// Just the name, as in a sentence about it, is no command. A value from standard input is 1 too.
+/// Just the name, as in a sentence about it, is no command.
 fn keep(words: &mut Vec<String>, found: &mut Vec<Vec<String>>) {
     let words = std::mem::take(words);
     // Otherwise it is the name of something, as in `cd snowblocks`.
@@ -269,8 +271,7 @@ fn keep(words: &mut Vec<String>, found: &mut Vec<Vec<String>>) {
     }
     let given = &words[at + 1..];
     if !given.is_empty() {
-        let value = |word: &String| if word == "-" { "1" } else { word }.to_owned();
-        found.push(given.iter().map(value).collect());
+        found.push(given.to_vec());
     }
 }
 

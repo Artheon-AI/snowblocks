@@ -1,4 +1,5 @@
 //! The group `api`: every operation as a command with its name, and what someone typed as a request.
+use std::collections::HashMap;
 use std::io::IsTerminal;
 
 use clap::builder::PossibleValuesParser;
@@ -29,7 +30,11 @@ pub(crate) fn command(program: &str, operations: &[Operation]) -> Command {
                 .map(|field| option(operation, field));
             Command::new(&operation.id)
                 .about(&operation.summary)
-                .after_help("Give a value as - to read it from standard input, such as a password.")
+                .after_help(
+                    "Give a value as - to read it from standard input. Secrets are only read from \
+                     there. Write several of them each on a line of its own, in the order of the \
+                     command.",
+                )
                 .args(options)
         }))
 }
@@ -41,7 +46,7 @@ pub(crate) async fn run(
 ) -> Result<Outcome, Problem> {
     let (name, typed) = typed.subcommand().unwrap_or((NAME, typed));
     let operation = app.operation(name)?;
-    call.given = values(app.words().name, operation, typed)?;
+    call.given = values(app.words().name, operation, typed, input)?;
     call.sent.clone_from(&call.given);
     let caller = app.caller().await?;
     if table::cannot_be_undone(&operation.id) {
@@ -129,7 +134,12 @@ fn option(operation: &Operation, field: &Field) -> Arg {
 ///
 /// # Errors
 /// Fails if a value is not what the field takes, or cannot be read.
-pub fn values(program: &str, operation: &Operation, typed: &ArgMatches) -> Result<Values, Problem> {
+pub fn values(
+    program: &str,
+    operation: &Operation,
+    typed: &ArgMatches,
+    input: impl FnOnce(usize) -> Result<Vec<String>, String>,
+) -> Result<Values, Problem> {
     let usage = |message: String| {
         let next = format!(
             "{program} {NAME} {} --help shows what it takes.",
@@ -138,19 +148,26 @@ pub fn values(program: &str, operation: &Operation, typed: &ArgMatches) -> Resul
         Problem::new("usage", message, next)
     };
     let mut values = Values::new();
-    let mut input_is_read = false;
+    let raw = |field: &Field| typed.get_one::<String>(&field.name);
+    let from_input = operation
+        .fields
+        .iter()
+        .filter(|field| raw(field).is_some_and(|raw| raw == ask::INPUT));
+    let mut from_input: Vec<_> = from_input
+        .map(|field| (typed.index_of(&field.name), &field.name))
+        .collect();
+    from_input.sort();
+    let lines = input(from_input.len()).map_err(usage)?;
+    let names = from_input.into_iter().map(|(_, name)| name);
+    let mut read: HashMap<_, _> = names.zip(lines).collect();
     for field in &operation.fields {
-        let Some(raw) = typed.get_one::<String>(&field.name) else {
+        let Some(raw) = raw(field) else {
             continue;
         };
-        let raw = if raw == ask::INPUT {
-            if std::mem::replace(&mut input_is_read, true) {
-                let message = "Only one value can come from standard input.";
-                return Err(usage(message.to_owned()));
-            }
-            from_input().map_err(|message| usage(message.to_owned()))?
-        } else {
-            raw.clone()
+        let raw = match read.remove(&field.name) {
+            Some(line) => line,
+            None if meaning::left_out(&field.name) => return Err(visible(field)),
+            None => raw.clone(),
         };
         // A workspace is a name, unless someone gives all or a part of its context.
         let value = if field.name == "workspace" && !raw.trim_start().starts_with('{') {
@@ -186,11 +203,39 @@ fn value(field: &Field, raw: String) -> Result<Value, String> {
         })
 }
 
-fn from_input() -> Result<String, &'static str> {
-    if std::io::stdin().is_terminal() {
-        return Err("Nothing is connected to standard input, and an operation never asks.");
+/// So many values from standard input. One alone is all of it, and several are a line each.
+fn input(count: usize) -> Result<Vec<String>, String> {
+    if count == 0 {
+        return Ok(Vec::new());
     }
-    ask::input()
+    if std::io::stdin().is_terminal() {
+        return Err(
+            "Nothing is connected to standard input, and an operation never asks.".to_owned(),
+        );
+    }
+    let text = ask::input()?;
+    if count == 1 {
+        return Ok(vec![text]);
+    }
+    let lines: Vec<_> = text.lines().map(ToOwned::to_owned).collect();
+    if lines.len() != count {
+        return Err(format!(
+            "The command reads {count} values from standard input, each on a line of its own."
+        ));
+    }
+    Ok(lines)
+}
+
+/// Everyone on the machine can read a command while it runs, and the shell keeps it.
+fn visible(field: &Field) -> Problem {
+    let option = field.name.replace('_', "-");
+    Problem::new(
+        "usage",
+        format!(
+            "The value of --{option} does not belong in the command, where others can read it."
+        ),
+        format!("Write it to standard input and give --{option} - in its place."),
+    )
 }
 
 #[cfg(test)]
@@ -208,7 +253,7 @@ mod tests {
             .map_err(|error| crate::commands::mistyped("snowblocks", None, &error))?;
         let (name, typed) = typed.subcommand().unwrap();
         let operation = operations.iter().find(|o| o.id == name).unwrap();
-        Ok(operation.request(&values("snowblocks", operation, typed)?))
+        Ok(operation.request(&values("snowblocks", operation, typed, input)?))
     }
 
     /// Also when two of its options would have the same name, or it takes something new.

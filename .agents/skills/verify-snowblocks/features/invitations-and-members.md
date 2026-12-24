@@ -21,7 +21,7 @@ The Owner and Admins invite people with a link, give them roles and remove them.
 just snowblocks invite create viewer -w Tidewell --as felix
 just snowblocks invite create admin -w Tidewell --as nora
 LINK=$(just snowblocks invite create editor -w Tidewell --as nora | jq -r .link)
-just snowblocks api previewInvitation --secret "${LINK##*.}"
+echo "${LINK##*.}" | just snowblocks api previewInvitation --secret -
 echo "$LINK" | just snowblocks invite accept - --as oscar
 just snowblocks block list -w Tidewell --as oscar
 ```
@@ -54,7 +54,7 @@ The first link is refused with `invitation_replaced`, and the second with `invit
 
 ```sh
 LINK=$(just snowblocks invite create viewer -w Tidewell --as nora | jq -r .link)
-echo "quiet harbour lantern 9" | just snowblocks api joinWithInvitation --secret "${LINK##*.}" --username lena --email lena@tidewell.example --password -
+printf '%s\n' "${LINK##*.}" "quiet harbour lantern 9" | just snowblocks api joinWithInvitation --secret - --username lena --email lena@tidewell.example --password -
 just snowblocks workspace list --as lena
 ```
 

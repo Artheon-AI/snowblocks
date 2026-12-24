@@ -24,9 +24,9 @@ VERIFIER=$(openssl rand -hex 32)
 CHALLENGE=$(printf %s $VERIFIER | shasum -a 256 | cut -d' ' -f1)
 just snowblocks api getClientAuthorization
 CODE=$(just snowblocks api approveClient --as nora --challenge $CHALLENGE --port 45999 | jq -r .code)
-just snowblocks api exchangeClientCode --code $CODE --verifier $VERIFIER --port 45999
+printf '%s\n' $CODE $VERIFIER | just snowblocks api exchangeClientCode --code - --verifier - --port 45999
 just snowblocks account sessions --as nora
-just snowblocks api exchangeClientCode --code $CODE --verifier $VERIFIER --port 45999
+printf '%s\n' $CODE $VERIFIER | just snowblocks api exchangeClientCode --code - --verifier - --port 45999
 just snowblocks account sessions --as nora
 ```
 

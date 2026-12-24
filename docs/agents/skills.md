@@ -2,6 +2,13 @@
 
 Skills that ship with the repository live in `.agents/skills`. Claude Code reads the same folder through the `.claude/skills` link.
 
+## Our own skills
+
+| Skill | Use it for |
+| --- | --- |
+| `snowblocks-review` | Reviewing an integrated draft and fixing what the review finds |
+| `verify-snowblocks` | Checking a feature in the running app. Its [feature map](../../.agents/skills/verify-snowblocks/features/README.md) has a page for each feature |
+
 ## Third-party design skills
 
 These come from other projects. They are installed with the [skills CLI](https://skills.sh) and pinned in [skills-lock.json](../../skills-lock.json). Formatting and lint checks skip `.agents/skills`.

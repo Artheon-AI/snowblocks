@@ -6,6 +6,8 @@ mod doctor;
 mod follow;
 mod instance;
 mod lookup;
+#[cfg(test)]
+mod map;
 mod meaning;
 mod operations;
 mod outcome;

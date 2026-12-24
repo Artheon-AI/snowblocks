@@ -25,7 +25,7 @@ See [README.md](README.md) for the product idea. Keep internal planning in Notio
 
 ## Agent skills
 
-- **Repository-owned**: [`snowblocks-review`](.agents/skills/snowblocks-review/SKILL.md) (also exposed at `.claude/skills`).
+- **Repository-owned**: [`snowblocks-review`](.agents/skills/snowblocks-review/SKILL.md) and [`verify-snowblocks`](.agents/skills/verify-snowblocks/SKILL.md), to check a feature in the running app (also exposed at `.claude/skills`).
 - **Design skills** (third-party, pinned in `skills-lock.json`): `shadcn`, `impeccable`, `frontend-design`. Use them for interface work. See [skills.md](docs/agents/skills.md).
 - **Verification and correction skills** (third-party, pinned in `skills-lock.json`): `correct`, `create-verification-skill`, `maintain-verification-skill`.
 - **External workflow skills** (installed in your harness): `implement-spec`, `tdd`, `retro`, `writing-for-agents`. Confirm the active harness can reach the required skills before starting.
@@ -58,6 +58,7 @@ When a correction repeats, add its rule here with a check. Drop a rule once its 
 | Test databases never outlive their run for long. The next run removes those of a killed one. | `scripts/postgres.ts`, `just test-runner` on demand |
 | Every write takes a turn, every query is checked, and only the turn writes the history. | Clippy with `clippy.toml`, `just check-sql` |
 | The saved queries fit the migrations. | `just check-queries`, also in CI |
+| The feature map names every operation, and its commands work. | A test in `apps/snowctl/src/map.rs`, in `just verify` |
 | Nothing is saved after access ended. | `just test-database` |
 | Suites share one build. | `just test-all` |
 | All checkouts together stay below the PostgreSQL limit of macOS. A suite takes its turn before it starts a database. | `scripts/queue.ts`, `Postgres.disposable()`, `just test-queue` |

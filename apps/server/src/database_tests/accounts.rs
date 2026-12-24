@@ -12,7 +12,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tokio::sync::Notify;
 use tokio::task::JoinSet;
-use tokio::time::sleep;
+use tokio::time::{sleep, timeout};
 use uuid::Uuid;
 
 use super::connect;
@@ -301,6 +301,43 @@ async fn a_request_that_is_collected_twice_ends_its_session() {
     assert!(first.is_ok());
     assert_eq!(second, Err(Failure::SignInUsed));
     assert_eq!(person.sessions(&db).await, [digest(&person.token)]);
+}
+
+/// Anyone can ask as often as they like. Whoever only makes up secrets, or asks again too soon, must
+/// not take a turn with those who are signed in.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn whoever_collects_nothing_writes_nothing() {
+    let db = connect().await;
+    let soon = Duration::from_secs(1);
+    let made_up = draw();
+    let mut held = Write::begin(&db).await.unwrap();
+    // Nobody writes to the table before this ends, and everyone can read it.
+    sqlx::query!("LOCK TABLE sessions IN SHARE MODE")
+        .execute(held.db())
+        .await
+        .unwrap();
+    let answer = timeout(soon, collect(&db, &made_up)).await;
+    drop(held);
+    // All tests share the count of guesses.
+    let unknown = [Err(Failure::SignInUnknown), Err(Failure::RateLimited)];
+    assert!(answer.is_ok_and(|answer| unknown.contains(&answer)));
+
+    let secret = draw();
+    ask(&db, &secret).await;
+    let collect = async || {
+        let request = read(json!({ "instance_id": db.id(), "secret": secret }));
+        field(collect_terminal(&db, request).await.ok().unwrap(), "status")
+    };
+    assert_eq!(collect().await, "waiting");
+    let mut held = Write::begin(&db).await.unwrap();
+    sqlx::query!("LOCK TABLE terminal_requests IN SHARE MODE")
+        .execute(held.db())
+        .await
+        .unwrap();
+    let answer = timeout(soon, collect()).await;
+    drop(held);
+    assert_eq!(answer.as_deref(), Ok("waiting"));
 }
 
 /// In two tabs, or by someone else with the same link. The first answer is the one that counts.

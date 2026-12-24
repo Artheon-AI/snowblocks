@@ -265,28 +265,47 @@ pub(crate) async fn collect(
         return Err(limits::guessed(db, Failure::SignInUnknown).await);
     }
     let challenge = digest(&input.secret);
-    // Most of the time nobody answered yet, and that needs no turn. An answer on its way can
-    // take a second off the pause.
-    let hasty = sqlx::query_scalar!(
-        r#"WITH open AS (SELECT id, asked_at FROM terminal_requests r
-            WHERE challenge = $1 AND terminal_request_state(r) = 'open')
-        UPDATE terminal_requests r SET asked_at = clock_timestamp() FROM open
-        WHERE r.id = open.id
-        RETURNING coalesce(
-            open.asked_at > clock_timestamp() - make_interval(secs => $2), false) AS "hasty!""#,
-        challenge,
-        f64::from(PAUSE - 1),
-    )
-    .fetch_optional(db.pool()?)
-    .await?;
-    if let Some(hasty) = hasty {
-        return Ok(CollectedTerminal::Waiting {
-            ask_again_in: if hasty { LONGER_PAUSE } else { PAUSE },
-        });
-    }
-    let token = secret().map_err(|_| Failure::Unavailable)?;
     // Marks the session with the secret, in another way than the request has it.
     let proof = digest(&format!("terminal:{}", input.secret));
+    // Anyone can ask, so this comes first and only reads. Most of the time nobody answered yet.
+    let found = sqlx::query!(
+        r#"SELECT (SELECT terminal_request_state(r) FROM terminal_requests r
+                WHERE challenge = $1) AS state,
+            EXISTS (SELECT FROM terminal_requests WHERE challenge = $1
+                AND asked_at > clock_timestamp() - make_interval(secs => $3)) AS "hasty!",
+            EXISTS (SELECT FROM sessions WHERE client_proof = $2) AS "collected!""#,
+        challenge,
+        proof,
+        // An answer on its way can take a second off the pause.
+        f64::from(PAUSE - 1),
+    )
+    .fetch_one(db.pool()?)
+    .await?;
+    match found.state.as_deref() {
+        Some("open") if found.hasty => {
+            return Ok(CollectedTerminal::Waiting {
+                ask_again_in: LONGER_PAUSE,
+            });
+        }
+        Some("open") => {
+            // Nobody waits here for whoever answers at this moment.
+            sqlx::query!(
+                "UPDATE terminal_requests SET asked_at = clock_timestamp() WHERE id IN (
+                    SELECT id FROM terminal_requests WHERE challenge = $1 FOR UPDATE SKIP LOCKED)",
+                challenge,
+            )
+            .execute(db.pool()?)
+            .await?;
+            return Ok(CollectedTerminal::Waiting {
+                ask_again_in: PAUSE,
+            });
+        }
+        Some("allowed") => {}
+        _ if found.collected => {}
+        Some(state) => return Err(refusal(state)),
+        None => return Err(limits::guessed(db, Failure::SignInUnknown).await),
+    }
+    let token = secret().map_err(|_| Failure::Unavailable)?;
 
     let mut write = Write::begin(db).await?;
     // Wait for whoever changes the password or collects the same request, and look for it

@@ -129,6 +129,16 @@ export async function gate(target: string) {
       if (cut) for (const socket of sockets) socket.destroy();
     },
     redirect: (to: string) => (redirect = to),
+    /**
+     * Wait until the app has nothing on its way here. It asks who answers before each request, so
+     * one that heard the earlier answer can still arrive after a change of the instance.
+     */
+    async quiet() {
+      for (let since = -1; since !== heard.length;) {
+        since = heard.length;
+        await delay(500);
+      }
+    },
     /** The instance says this of its levels from now on. Without any, it speaks for itself. */
     tell: (next: object | undefined) => (levels = next),
     /**

@@ -227,6 +227,7 @@ export async function checkElsewhere<Run extends Host>(databases: Postgres[], to
     await button("Edit").press("Enter");
     const typing = page.getByLabel("Name", { exact: true });
     await typing.fill("Typed meanwhile");
+    await gateOne.quiet();
     const strange = gateOne.heard.length;
     gateOne.serve(two.running.url);
     await until("It was never asked", async () => gateOne.heard.length > strange);

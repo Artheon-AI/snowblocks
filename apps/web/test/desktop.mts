@@ -228,7 +228,11 @@ async function proxied(target: string, first: "held" | "lost") {
 async function approve(context: BrowserContext, started: Started) {
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
-  await page.goto(opened().at(-1)!);
+  // Another host may have opened one at the same moment. The code is the start of the challenge.
+  const own = `challenge=${started.check.replace(" ", "").toLowerCase()}`;
+  const link = opened().find((one) => one.includes(own));
+  assert(link, "This sign-in opened no page");
+  await page.goto(link);
   const allow = page.getByRole("button", { name: "Allow" });
   const signIn = page.getByRole("button", { name: "Sign in", exact: true });
   await allow.or(signIn).waitFor();

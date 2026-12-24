@@ -54,6 +54,7 @@ export async function checkTooOld<Run extends Host>(database: Postgres, tools: T
     await button("Edit").press("Enter");
     const field = page.getByLabel("Name", { exact: true });
     await field.fill("Typed meanwhile");
+    await at.quiet();
     at.tell(newer);
     // The page may still have a question there from before.
     at.serve(live.running.url);
@@ -78,6 +79,7 @@ export async function checkTooOld<Run extends Host>(database: Postgres, tools: T
     }
 
     // Nobody does anything, and an earlier version is put back there.
+    await at.quiet();
     at.tell(older);
     at.serve(live.running.url);
     since = at.heard.length;

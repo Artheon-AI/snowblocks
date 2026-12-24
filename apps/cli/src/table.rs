@@ -213,10 +213,12 @@ pub(crate) async fn run(
     // One that goes on prints each thing as it comes.
     call.lines = entry.operations == watch::OPERATIONS;
     let mut work = Work::new(app, &caller, typed, call);
-    Ok(match (entry.run)(&mut work).await {
+    let outcome = match (entry.run)(&mut work).await {
         Ok(answer) => Outcome::Done(answer),
         Err(outcome) => work.explained(entry, outcome),
-    })
+    };
+    call.here = work.here();
+    Ok(outcome)
 }
 
 /// What was typed, for the record.

@@ -13,6 +13,7 @@ use signal_hook::consts::{SIGCONT, SIGINT, SIGQUIT, SIGTERM};
 use signal_hook::iterator::Signals;
 use signal_hook::low_level::emulate_default_handler;
 
+use crate::app::quoted;
 use crate::outcome::{Outcome, Problem};
 use crate::output;
 use crate::text::{Text, clean};
@@ -67,7 +68,8 @@ impl Work<'_> {
             name,
             command,
         } = risk;
-        let command = self.here().confirmed(command, name);
+        let here = self.here();
+        let command = here.exactly(&format!("{command} --confirm {}", quoted(name)));
         let stop = |message: &str, next: &str| {
             let message = format!("Nothing was changed, because {message}.");
             let problem = Problem::new("not_confirmed", message, next);
@@ -84,11 +86,12 @@ impl Work<'_> {
             let next = format!("{happens} To go ahead, confirm it by name.");
             return stop("nobody confirmed it", &next);
         }
-        output::ask(
-            &Text::default()
-                .line(happens)
-                .waiting(&format!("Type {name} to go ahead.")),
-        );
+        let mut question = Text::default().line(happens);
+        // The same name can be at another instance too.
+        if let Some(place) = here.sentence() {
+            question = question.line(&place);
+        }
+        output::ask(&question.waiting(&format!("Type {name} to go ahead.")));
         let next = "Run it again and type the name, or confirm it in the command.";
         match answer() {
             Ok(Some(typed)) if same(&typed, name) => Ok(()),

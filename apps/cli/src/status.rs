@@ -38,6 +38,7 @@ pub(crate) async fn run(
     };
     let outcome = look(program, &app, typed, call).await;
     let place = app.place();
+    call.here = call.here.at(place.clone());
     // The others are still there for whoever cannot use this one now.
     let mut others = choice::saved(program)?;
     others.sign_ins.retain(|one| one.address != app.origin());

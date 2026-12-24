@@ -53,8 +53,8 @@ impl<'a> Work<'a> {
     }
 
     /// How to run another command in the same place.
-    pub(crate) const fn here(&self) -> &Here {
-        &self.call.here
+    pub(crate) fn here(&self) -> Here {
+        self.call.here.at(self.app.place())
     }
 
     /// Whether a program reads the answer.
@@ -233,7 +233,7 @@ impl<'a> Work<'a> {
                 let said = &problem.message;
                 problem.message = format!("Nobody knows whether this was done. {said}");
                 problem.next = format!("Look first with next_command. {}", problem.next);
-                let look = self.call.here.command(look);
+                let look = self.here().exactly(look);
                 Outcome::Unknown(problem.with("next_command", look.into()))
             }
             other => other,

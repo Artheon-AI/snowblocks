@@ -120,7 +120,8 @@ export async function checkAccountCommands(database: Postgres) {
   for (const input of ["", passwords.first, `${passwords.first}\n\n`, "one\ntwo\nthree\n"])
     await fails(2, "no_input", [...password, "-"], { ...theirs, input });
   const alone = await fails(2, "no_input", password, theirs);
-  assert.match(alone.next_command!, /^snowblocks account password -$/);
+  // The instance is only in this shell, so what is suggested names it.
+  assert.equal(alone.next_command, `snowblocks account password - --on ${url}`);
   await fails(2, "usage", [...password, passwords.first], theirs);
   await fails(2, "usage", [...password, passwords.first, passwords.second], theirs);
   await fails(2, "usage", as("dev", ...password, passwords.first));

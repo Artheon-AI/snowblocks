@@ -553,7 +553,9 @@ mod tests {
             kept_in: crate::KeptIn::Keychain,
         };
         let typed = crate::chosen(&typed).1;
-        text(answer, &Here::new("snowblocks", &caller, typed)).render(false)
+        let place = json!({ "workspace": { "name": "North Sea", "because": "option" } });
+        let here = Here::new("snowblocks", &caller, typed).at(place);
+        text(answer, &here).render(false)
     }
 
     fn block(name: &str, folder: &Value) -> Value {

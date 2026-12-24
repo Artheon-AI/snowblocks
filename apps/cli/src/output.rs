@@ -12,14 +12,16 @@ use crate::program::Caller;
 use crate::text::{Row, Text, escaped};
 use crate::{browser, choice, instances, login, logout, status};
 
-/// How to run another command in the same place as this one.
-#[derive(Default)]
+/// How to run another command in the same place as this one, also in another shell or folder.
+#[derive(Clone, Default)]
 pub(crate) struct Here {
     name: &'static str,
-    /// The option that chose the workspace.
-    workspace: String,
-    /// Those that chose the person and the instance.
-    options: String,
+    /// The option that chose the person.
+    person: String,
+    /// What someone typed for the workspace. It stays, because an ID is not mistaken for another.
+    typed: Option<String>,
+    /// Where the command acts and why, as an answer shows it.
+    place: Value,
 }
 
 impl Here {
@@ -32,46 +34,71 @@ impl Here {
     }
 
     pub(crate) fn new(name: &'static str, caller: &Caller, typed: &ArgMatches) -> Self {
-        let mut options = String::new();
-        let mut add = |option: &str, value: Option<&str>| {
-            if let Some(value) = value {
-                options = format!("{options} {option} {}", quoted(value));
-            }
-        };
-        let typed = |name| typed.get_one::<String>(name).map(String::as_str);
-        if let Some(option) = caller.option {
-            add(&format!("--{option}"), Some(&caller.name));
-        }
-        add("--on", typed("on"));
+        let person = caller.option.map(|option| said(option, &caller.name));
         Self {
             name,
-            workspace: typed("workspace").map_or_default(inside),
-            options,
+            person: person.unwrap_or_default(),
+            typed: typed.get_one::<String>("workspace").cloned(),
+            place: Value::Null,
         }
     }
 
-    /// Such as `block list`, with everything that has to be typed around it.
+    /// The same once it is known where the command acts.
+    pub(crate) fn at(&self, place: Value) -> Self {
+        Self {
+            place,
+            ..self.clone()
+        }
+    }
+
+    /// Such as `block list`, with everything that has to be typed around it. A default is left
+    /// out, because it counts everywhere.
     pub(crate) fn command(&self, command: &str) -> String {
-        // It is about all of them, and the one that was typed can be gone.
-        let listed = command == "workspace list";
-        let workspace = if listed { "" } else { &self.workspace };
-        format!("{} {command}{workspace}{}", self.name, self.options)
+        self.whole(command, self.workspace(false), false)
+    }
+
+    /// The same for something that must not go anywhere else, whatever is chosen by then.
+    pub(crate) fn exactly(&self, command: &str) -> String {
+        self.whole(command, self.workspace(true), true)
     }
 
     /// The same in the workspace with this name, such as a new one.
     pub(crate) fn command_in(&self, workspace: &str, command: &str) -> String {
-        let workspace = inside(workspace);
-        format!("{} {command}{workspace}{}", self.name, self.options)
+        self.whole(command, Some(workspace), false)
     }
 
-    /// The same for someone who confirms it with this name.
-    pub(crate) fn confirmed(&self, command: &str, name: &str) -> String {
-        format!("{} --confirm {}", self.command(command), quoted(name))
+    /// Where the command acts, as a sentence.
+    pub(crate) fn sentence(&self) -> Option<String> {
+        sentence(&self.place)
+    }
+
+    fn workspace(&self, exactly: bool) -> Option<&str> {
+        let place = &self.place["workspace"];
+        let name = place["name"].as_str()?;
+        let chosen = self.typed.as_deref().unwrap_or(name);
+        (exactly || choice::is_only_here(place)).then_some(chosen)
+    }
+
+    fn whole(&self, command: &str, workspace: Option<&str>, exactly: bool) -> String {
+        // It is about all of them, and the one that was chosen can be gone.
+        let workspace = workspace.filter(|_| command != "workspace list");
+        let workspace = workspace.map(|name| format!(" -w {}", quoted(name)));
+        let place = &self.place["instance"];
+        let instance = place["address"].as_str();
+        let instance = instance.filter(|_| exactly || choice::is_only_here(place));
+        let instance = instance.map(|address| said("on", address));
+        format!(
+            "{} {command}{}{}{}",
+            self.name,
+            workspace.unwrap_or_default(),
+            self.person,
+            instance.unwrap_or_default()
+        )
     }
 }
 
-fn inside(workspace: &str) -> String {
-    format!(" -w {}", quoted(workspace))
+fn said(option: &str, value: &str) -> String {
+    format!(" --{option} {}", quoted(value))
 }
 
 /// Whether to answer in JSON, if nobody asked for it.
@@ -224,6 +251,30 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    /// A default can change before someone runs what was suggested. That matters where something
+    /// is lost or looked for.
+    #[test]
+    fn a_command_names_the_place_that_could_be_another_one_later() {
+        let here = |because| Here {
+            name: "snowblocks",
+            place: json!({
+                "instance": { "address": "https://blocks.example.com", "because": because },
+                "workspace": { "name": "North Sea", "because": because },
+            }),
+            ..Here::default()
+        };
+        let whole = "snowblocks block list -w 'North Sea' --on https://blocks.example.com";
+        assert_eq!(
+            here("default").command("block list"),
+            "snowblocks block list"
+        );
+        assert_eq!(here("default").exactly("block list"), whole);
+        assert_eq!(here("folder").command("block list"), whole);
+        // It is about all of them.
+        let list = "snowblocks workspace list --on https://blocks.example.com";
+        assert_eq!(here("folder").command("workspace list"), list);
+    }
 
     #[test]
     fn a_failure_says_what_happened_and_what_to_do() {

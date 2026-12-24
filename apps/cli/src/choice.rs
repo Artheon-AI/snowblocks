@@ -310,6 +310,13 @@ pub(crate) fn is_chosen_elsewhere(place: &Value) -> bool {
     })
 }
 
+/// Whether it was chosen for this command, shell or folder, so that it can be another one in the next.
+/// `chosen` is one part of a place.
+pub(crate) fn is_only_here(chosen: &Value) -> bool {
+    let because = chosen["because"].as_str().unwrap_or_default();
+    ["option", "environment", "folder"].contains(&because)
+}
+
 /// An empty setting is none.
 fn set(name: &str) -> Option<String> {
     snowblocks_local::env(name).filter(|value| !value.is_empty())

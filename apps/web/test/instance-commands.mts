@@ -223,6 +223,33 @@ export async function checkInstanceCommands(a: Postgres, b: Postgres) {
       );
     }
 
+  // What asks for a name says where it acts, and what it suggests acts there too, also in a shell
+  // without these settings. The default is another place, with the same names.
+  const set = { SNOWBLOCKS_ON: client.url, SNOWBLOCKS_WORKSPACE: "South" };
+  const remove = ["member", "remove", "bea"];
+  const { next_command } = await fails("not_confirmed", remove, { env: set });
+  const question = await inTerminal(remove, {
+    ...{ url: "", program: released, cwd: work, env: { SNOWBLOCKS_ON: undefined, ...set } },
+    types: [["  > ", "no"]],
+  });
+  assert.match(
+    question.text.replaceAll(/\s+/g, " "),
+    new RegExp(`In South [^.]* at ${client.url.slice(7)} [^:]*Type bea to go ahead`),
+  );
+  const removed = await done(next_command!.split(" ").slice(1));
+  assert.partialDeepStrictEqual(removed.where, {
+    instance: { address: client.url },
+    workspace: { name: "South" },
+  });
+  const team = async (url: string) =>
+    (
+      await done<{ members: { username: string }[] }>(["member", "list", "--on", url, "-w", "South"])
+    ).members.map(({ username }) => username);
+  assert.deepEqual(
+    [(await team(own.url)).includes("bea"), (await team(client.url)).includes("bea")],
+    [true, false],
+  );
+
   // A person reads it too, and status says it before anything is done.
   const host = (url: string) => url.replace("http://", "");
   const read = await inTerminal(["block", "list"], plain);

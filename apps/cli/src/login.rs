@@ -366,12 +366,16 @@ fn leads_there(app: &App<'_>, link: &str) -> bool {
     let Some((origin, request)) = link.split_once("/connect/") else {
         return false;
     };
-    let hex = |b| matches!(b, b'0'..=b'9' | b'a'..=b'f');
-    request.len() == 32
-        && request.bytes().all(hex)
+    is_secret(request)
         && InstanceAddress::parse(origin).is_ok_and(|place| {
             place.origin == origin && (origin == app.origin() || (app.is_local() && place.local))
         })
+}
+
+/// As an instance writes the secrets of links and sessions.
+fn is_secret(text: &str) -> bool {
+    let hex = |b| matches!(b, b'0'..=b'9' | b'a'..=b'f');
+    text.len() == 32 && text.bytes().all(hex)
 }
 
 /// Collect the session once someone allowed it, and keep it. Pressing Enter opens the link
@@ -453,12 +457,17 @@ async fn wait(
     }
 }
 
-/// Whose session it is, and the session. None if something other than this instance answered.
+/// Whose session it is, and the session. None if something other than this instance answered, or
+/// if there is no whole session in it, which would take the place of one that works.
 fn allowed(asked: &Waiting, answer: &Value, session: Option<Session>) -> Option<(String, String)> {
-    let username = answer["username"].as_str()?;
+    let username = answer["username"]
+        .as_str()
+        .filter(|name| !name.is_empty())?;
     match session? {
         Session::Token(token)
-            if answer["status"] == "allowed" && answer["instance_id"] == asked.instance_id =>
+            if answer["status"] == "allowed"
+                && answer["instance_id"] == asked.instance_id
+                && is_secret(&token) =>
         {
             Some((username.to_owned(), token))
         }
@@ -469,7 +478,7 @@ fn allowed(asked: &Waiting, answer: &Value, session: Option<Session>) -> Option<
 fn no_answer(app: &App<'_>) -> Outcome {
     Outcome::Unknown(Problem::new(
         "no_answer",
-        "The instance gave no answer that says who signed in, so nobody is signed in here.",
+        "The instance gave no answer that says who signed in, so nothing changed here.",
         format!(
             "Look for this terminal in the app, under Settings, You, and {}",
             again(app)
@@ -610,6 +619,30 @@ async fn pressed(presses: &mut Option<Receiver<()>>) -> Option<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Anything else would take the place of a session that works.
+    #[test]
+    fn only_a_whole_session_signs_in() {
+        let asked = Waiting {
+            address: String::new(),
+            instance_id: "a1".to_owned(),
+            secret: String::new(),
+            link: String::new(),
+            code: String::new(),
+            until: 0,
+            pause: 3,
+        };
+        let signs_in = |username: &str, token: &str| {
+            let answer = json!({ "status": "allowed", "instance_id": "a1", "username": username });
+            allowed(&asked, &answer, Some(Session::Token(token.to_owned()))).is_some()
+        };
+        let whole = "0123456789abcdef0123456789abcdef";
+        assert!(signs_in("nora", whole));
+        assert!(!signs_in("", whole));
+        for token in ["", " ", "(hidden)", &whole[1..], &whole.to_uppercase()] {
+            assert!(!signs_in("nora", token), "{token:?}");
+        }
+    }
 
     #[test]
     fn the_question_and_the_answer_look_like_this() {

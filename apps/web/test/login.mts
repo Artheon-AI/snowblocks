@@ -185,7 +185,7 @@ export async function checkLogin(database: Postgres) {
   // Everyone who signs in from a terminal here, each in one case.
   database.sql(`INSERT INTO accounts (username, email, password_hash)
     SELECT person, person || '@example.com', a.password_hash
-    FROM accounts a CROSS JOIN unnest(ARRAY['erin','finn','gwen','hana','ivan']) person
+    FROM accounts a CROSS JOIN unnest(ARRAY['erin','finn','gwen','hana','ivan','jane']) person
     WHERE a.username = 'alex'`);
   const users = path.join(database.socket, "users");
   mkdirSync(users);
@@ -272,6 +272,13 @@ export async function checkLogin(database: Postgres) {
     const { code, output } = await asked.wait().ended;
     assert.equal(code, 0, output);
     return JSON.parse(output) as Record<string, string>;
+  }
+
+  /** The time of every login that waits there is over. */
+  function over(at: ReturnType<typeof user>) {
+    const kept = at.kept();
+    for (const one of kept.waiting) one.until = Math.floor(Date.now() / 1000) - 60;
+    writeFileSync(at.file, JSON.stringify(kept));
   }
 
   await inLanes(
@@ -535,13 +542,29 @@ export async function checkLogin(database: Postgres) {
             request.url!.endsWith("/collect") ? answer : undefined,
           );
           const login = await at.ask(place.url);
-          const kept = at.kept();
-          for (const one of kept.waiting) one.until = Math.floor(Date.now() / 1000) - 60;
-          writeFileSync(at.file, JSON.stringify(kept));
+          over(at);
           await failed(login.wait().ended, 2, "no_answer");
           assert.deepEqual(at.kept().sign_ins, []);
           await place.close();
         }
+        // One without a session does not replace the one that works.
+        const jane = await person("jane");
+        let empty = false;
+        const place = await between((request) =>
+          empty && request.url!.endsWith("/collect")
+            ? { status: "allowed", username: "jane", instance_id, token: "" }
+            : undefined,
+        );
+        await enter(at, jane, place.url);
+        const { sign_ins } = at.kept();
+        empty = true;
+        const again = await at.ask(place.url);
+        over(at);
+        const none = await failed(again.wait().ended, 2, "no_answer");
+        assert.doesNotMatch(none.message, /nobody is signed in/);
+        assert.deepEqual(at.kept().sign_ins, sign_ins);
+        assert.equal((await at.run(["api", "listSessions"]).ended).code, 0);
+        await place.close();
       },
 
       async "the answer with the session is lost"() {

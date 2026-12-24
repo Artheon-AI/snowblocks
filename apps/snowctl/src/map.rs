@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use crate::commands::{command, mistyped, values};
-use crate::operations::{Operation, operations};
+use crate::operations::{Field, Operation, operations};
 
 const SKILL: &str = ".agents/skills/verify-snowblocks";
 /// Where operations that need no page are listed, each with a reason.
@@ -78,8 +78,28 @@ fn used(operations: &[Operation], words: &[String]) -> Result<Option<String>, St
     let Some(operation) = operations.iter().find(|operation| operation.id == name) else {
         return Ok(None);
     };
-    values(operation, typed).map_err(|problem| problem.message)?;
+    let given = values(operation, typed).map_err(|problem| problem.message)?;
+    // The command itself looks these up, and clap does not know that it cannot without a name.
+    if in_workspace(operation)
+        && !given.contains_key("workspace")
+        && !given.contains_key("workspace_id")
+    {
+        return Err("--workspace is missing".to_owned());
+    }
+    if by_someone(operation) && !typed.contains_id("as") {
+        return Err("--as is missing".to_owned());
+    }
     Ok(Some(name.to_owned()))
+}
+
+fn in_workspace(operation: &Operation) -> bool {
+    operation.has("workspace_id")
+}
+
+/// Whether the instance refuses it without a session. An invitation can be read by anyone.
+fn by_someone(operation: &Operation) -> bool {
+    let acts = |field: &Field| field.required && ["actor", "account_id"].contains(&&*field.name);
+    in_workspace(operation) || operation.fields.iter().any(acts)
 }
 
 /// The lines of the table with the operations that need no page.
@@ -221,6 +241,10 @@ mod tests {
         let document = json!({ "paths": {
             "/a": operation("labelShelf"), "/b": operation("clearShelf"),
             "/c": operation("sellShelf"), "/d": operation("getHealth"),
+            "/workspaces/{workspace_id}/shelves": { "post": {
+                "operationId": "moveShelf",
+                "parameters": [{ "name": "workspace_id", "in": "path", "required": true }],
+            } },
         } });
         let page = |file: &str, text: &str| Page {
             file: format!("{SKILL}/{file}"),
@@ -234,6 +258,9 @@ just snowctl paintShelf --label new
 just snowctl labelShelf \
   --colour red
 echo "$(just snowctl labelShelf --label a --size wide)"
+just snowctl moveShelf --as nora --workspace Tidewell
+just snowctl moveShelf --as nora
+just snowctl moveShelf --workspace Tidewell
 ```"#;
         let index = format!(
             "{EXCLUDED}\n\n| Operation | Why |\n| --- | --- |\n| `getHealth` | |\n\
@@ -249,6 +276,8 @@ echo "$(just snowctl labelShelf --label a --size wide)"
             "features/shelves.md:5: `snowctl paintShelf --label new` does not work: ",
             "features/shelves.md:6: `snowctl labelShelf --colour red` does not work: ",
             "features/shelves.md:8: `snowctl labelShelf --label a --size wide` does not work: --size has to be JSON. Correct",
+            "features/shelves.md:10: `snowctl moveShelf --as nora` does not work: --workspace is missing. Correct",
+            "features/shelves.md:11: `snowctl moveShelf --workspace Tidewell` does not work: --as is missing. Correct",
             "features/README.md: Say why getHealth needs no page.",
             "features/README.md: oldShelf is no operation any more",
             "features: No page uses sellShelf",

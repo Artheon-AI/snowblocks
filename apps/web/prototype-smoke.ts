@@ -86,10 +86,16 @@ for (const step of [
   "join",
   "forgot",
   "reset",
+  "command-line",
 ]) {
   cases.push(`o=entry/${step}&host=app&login=google`);
   cases.push(`o=entry/${step}&device=phone&theme=dark`);
 }
+for (const domain of ["ip", "local"]) {
+  cases.push(`set=instance/address&domain=${domain}`);
+  cases.push(`set=instance/address&domain=${domain}&device=phone&theme=dark`);
+}
+cases.push("o=move-server&domain=local", "o=move-server&domain=local&device=phone&theme=dark");
 for (const ws of ["advisory", "sandbox"]) cases.push(`ws=${ws}`);
 
 const failures: string[] = [];
@@ -124,7 +130,10 @@ async function check(page: Page, query: string) {
   done += 1;
 }
 
-const queue = [...cases];
+// `--only <text>` runs the journeys whose name holds the text, for a quick answer while editing.
+const onlyAt = process.argv.indexOf("--only");
+const only = onlyAt > 0 ? process.argv[onlyAt + 1] : undefined;
+const queue = only ? [] : [...cases];
 await Promise.all(
   Array.from({ length: 8 }, async () => {
     const page = await browser.newPage();
@@ -259,6 +268,41 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
       expectText("Your domain"),
       press("Escape"),
       expectText("1 of 6 steps"),
+    ],
+  },
+  {
+    name: "set up this machine, then move to a server",
+    query: "o=entry/where&host=app",
+    steps: [
+      click("text=On this machine"),
+      async (page) => page.locator("text=Create your account").waitFor({ timeout: 9000 }),
+      click("button:has-text('Create account')"),
+      click("input"),
+      type("Atlas Works"),
+      press("Enter"),
+      expectText("0 of 5 steps"),
+      click("button[aria-label^='Address']"),
+      expectText("Only this machine can open it."),
+      press("Escape"),
+      press("Meta+,"),
+      click("[role=dialog] >> text=Snowblocks instance"),
+      click('[role=dialog] >> text="Address"'),
+      click("button:text-is('Move')"),
+      click("button[type=submit]:has-text('Move')"),
+      async (page) =>
+        page.locator("[role=dialog] button:text-is('Done'):enabled").click({ timeout: 9000 }),
+      press("Escape"),
+      click("button[aria-label^='Address']"),
+      expectText("203.0.113.24"),
+    ],
+  },
+  {
+    name: "allow the command line to sign in",
+    query: "o=entry/command-line",
+    steps: [
+      expectText("BXKR-PMTW"),
+      click("button:text-is('Allow')"),
+      expectText("Go back to the terminal"),
     ],
   },
   {
@@ -906,7 +950,7 @@ for (const journey of JOURNEYS.filter(({ name }) => /^(drag a block|a dragged bl
     query: `${journey.query}&look=compact`,
   });
 let journeys = 0;
-const journeyQueue = [...JOURNEYS];
+const journeyQueue = JOURNEYS.filter(({ name }) => !only || name.includes(only));
 await Promise.all(
   Array.from({ length: 6 }, async () => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });

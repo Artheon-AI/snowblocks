@@ -43,6 +43,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "../ui/input-group"
 import { RadioGroup, RadioGroupItem } from "../ui/radio-group";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "../ui/sheet";
 import { Switch } from "../ui/switch";
+import { MoveToServer } from "./move-server";
 import { Segmented } from "./settings-parts";
 import { nameWorkspace, restartFirstRun, useStart } from "./start-model";
 import { InviteFields } from "./setup-parts";
@@ -57,6 +58,7 @@ export default function Overlays() {
     const instance = INSTANCES.find((entry) => entry.id === overlay.slice("sign-in:".length));
     return instance ? <SignIn instance={instance} /> : null;
   }
+  if (overlay === "move-server") return <MoveToServer />;
   return null;
 }
 
@@ -513,7 +515,7 @@ function NewWorkspace() {
                         signedOut
                           ? "Signed out. Sign in again to use it."
                           : instance.kind === "local"
-                            ? "Stays on this computer, for you alone."
+                            ? "Stays on this machine, for you alone."
                             : instance.host
                       }
                       disabled={signedOut}

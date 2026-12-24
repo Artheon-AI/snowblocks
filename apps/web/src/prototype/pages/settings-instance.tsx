@@ -25,7 +25,7 @@ export function OverviewPage() {
         <Facts
           rows={[
             ["Name", instance.name],
-            ["Address", local ? "Only this computer" : instance.host],
+            ["Address", local ? "Only this machine" : instance.host],
             ["Version", instance.version],
           ]}
         />

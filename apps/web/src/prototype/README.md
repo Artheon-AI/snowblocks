@@ -32,7 +32,10 @@ Station takes its look from a polar research station: matte steel, off-white and
 - Home is one view in the middle of the page: "Welcome back" and your first name, a search box, and six small cards for what you opened last. The greeting is the same on every visit. Home has no blocks, numbers or activity of its own. The rail beside it lists the blocks.
 - Search is one window with a preview beside the results. It opens in the same place from `⌘K`, the title bar and Home's box. It finds places and records, and it holds the commands that create a record. It does not hand a question to your agent.
 - The address is a globe beside Help in the title bar, in every view. Its menu copies your own domain and the server's IP address. Administrators also reach the address settings from it. A phone has no title bar, so its account menu copies the address.
-- A server starts at its IP address. Your own domain is set in one place, Settings, and the third step of Get started leads there. The IP address keeps working.
+- The first screen asks where Snowblocks should run: on a server, which it recommends, on this machine, or somewhere it already runs.
+- A server is open to others from the start. It starts at its IP address. Your own domain is set in one place, Settings, and the third step of Get started leads there. The IP address keeps working.
+- Snowblocks on this machine opens only there, and nothing offers to change that. Move to a server, on the Address page, takes the setup link of the new server and brings the data and accounts along.
+- `snowblocks login` prints a link and a code. The link opens a page that shows the same code, says what the terminal will be able to do and asks. Opening it allows nothing.
 - You create an account, sign in, join and set a new password inside the desktop app. Only an outside sign-in such as Google opens the browser, and then returns.
 - Snowblocks sends no email. An administrator makes a password link or an invitation link and hands it over.
 - Settings show a name, a value and a control, as the real app does. A line of explanation stays only for a consequence nobody could guess.
@@ -46,17 +49,19 @@ Station takes its look from a polar research station: matte steel, off-white and
 
 [Open the app for the first time](http://127.0.0.1:5173/prototype?o=entry/where&host=app&domain=ip), [sign in](http://127.0.0.1:5173/prototype?o=entry/signin&host=app), [join with an invitation](http://127.0.0.1:5173/prototype?o=entry/join&host=app) and [set a new password](http://127.0.0.1:5173/prototype?o=entry/reset&host=app). Add `login=code` or `login=google` for what an administrator can turn on. `just prototype-desktop` shows the prototype in the real desktop window.
 
+See also [the address of Snowblocks on this machine](http://127.0.0.1:5173/prototype?set=instance/address&domain=local), [move to a server](http://127.0.0.1:5173/prototype?o=move-server&domain=local) and [allow the command line](http://127.0.0.1:5173/prototype?o=entry/command-line).
+
 ## Look at other states
 
 Press `\` or choose States in the bar to open the panel. It lists what to look at.
 
 - Workspace: [six months in](http://127.0.0.1:5173/prototype?at=home), [native blocks only](http://127.0.0.1:5173/prototype?scenario=native), [external tools only](http://127.0.0.1:5173/prototype?scenario=external), [one block](http://127.0.0.1:5173/prototype?scenario=one), [first visit](http://127.0.0.1:5173/prototype?scenario=first&domain=ip).
 - Look: [Default](http://127.0.0.1:5173/prototype?at=b/crm/companies) and [Compact](http://127.0.0.1:5173/prototype?at=b/crm/companies&look=compact). It is the same choice as in Settings, and both show what the other set.
-- Address: [your own domain](http://127.0.0.1:5173/prototype?at=home), [the IP address](http://127.0.0.1:5173/prototype?at=home&domain=ip), [this computer](http://127.0.0.1:5173/prototype?at=home&domain=local) and [what a member sees](http://127.0.0.1:5173/prototype?at=home&role=member).
+- Address: [your own domain](http://127.0.0.1:5173/prototype?at=home), [the IP address](http://127.0.0.1:5173/prototype?at=home&domain=ip), [this machine](http://127.0.0.1:5173/prototype?at=home&domain=local) and [what a member sees](http://127.0.0.1:5173/prototype?at=home&role=member).
 - [A lost connection](http://127.0.0.1:5173/prototype?conn=lost).
 - [The desktop app's window](http://127.0.0.1:5173/prototype?host=app), with the window's buttons at the start of the title bar.
 - Device and theme sit in the bar at the bottom: [phone](http://127.0.0.1:5173/prototype?at=home&device=phone), [tablet](http://127.0.0.1:5173/prototype?at=home&device=tablet), [dark](http://127.0.0.1:5173/prototype?at=home&theme=dark).
-- Six journeys start from the same panel.
+- Journeys start from the same panel.
 
 ## Explore
 

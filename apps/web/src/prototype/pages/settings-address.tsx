@@ -4,6 +4,7 @@ import { Check, MoreHorizontal } from "lucide-react";
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
+import { openOverlay } from "../nav";
 import { rememberDomain, SERVER_IP, useAddress } from "../shared/address";
 import { setTweak } from "../tweaks";
 import { Button } from "../ui/button";
@@ -51,7 +52,16 @@ export function AddressPage() {
     return (
       <Section>
         <List>
-          <ListRow inline title="This computer" description="Nobody else can open it" />
+          <ListRow inline title="This machine" description="Nobody else can open it" />
+          <ListRow
+            inline
+            title="Move to a server"
+            description="Always on, and open from any device. Your data and accounts move along."
+          >
+            <Button variant="outline" size="sm" onClick={() => openOverlay("move-server")}>
+              Move
+            </Button>
+          </ListRow>
         </List>
       </Section>
     );

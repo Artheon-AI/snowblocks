@@ -196,7 +196,7 @@ export const INSTANCES: Instance[] = [
   },
   {
     id: "local",
-    name: "This computer",
+    name: "This machine",
     host: "localhost",
     kind: "local",
     account: { name: "Mara", email: "local account", initials: "M" },
@@ -243,7 +243,7 @@ export const WORKSPACES: Workspace[] = [
     instance: "local",
     role: "Owner",
     members: 1,
-    about: "A scratch workspace on this computer.",
+    about: "A scratch workspace on this machine.",
   },
   {
     id: "glasswing",

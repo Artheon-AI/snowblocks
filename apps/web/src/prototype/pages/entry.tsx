@@ -3,15 +3,7 @@
 // and it leads back here. A browser starts at the server it is on, so it skips the first screens.
 //
 // The step is the overlay "entry/<step>", so every screen has its own address.
-import {
-  ArrowUpRight,
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  Laptop,
-  Link2,
-  Server,
-} from "lucide-react";
+import { ArrowUpRight, ChevronLeft, ChevronRight, Laptop, Link2, Server } from "lucide-react";
 import {
   useEffect,
   useId,
@@ -30,11 +22,14 @@ import { SERVER_IP } from "../shared/address";
 import { WorkspaceAvatar } from "../shared/identity";
 import { store, useProto } from "../state";
 import { setTweak, useTweak } from "../tweaks";
+import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "../ui/card";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "../ui/field";
 import { Input } from "../ui/input";
 import { Spinner } from "../ui/spinner";
+import { INSTALL } from "./install";
+import { Progress } from "./move-server";
 import { CodeBlock } from "./settings-parts";
 import { restartFirstRun } from "./start-model";
 
@@ -49,21 +44,13 @@ type Step =
   | "google"
   | "join"
   | "forgot"
-  | "reset";
+  | "reset"
+  | "command-line";
 
 export const ENTRY = "entry/";
 const show = (step: Step) => openOverlay(`${ENTRY}${step}`);
 
 const OWN_DOMAIN = "blocks.tidewater.example";
-/**
- * TODO: change this to the one-line installer and link its guide once the Snowblocks website and
- * its documentation exist (ART-263). Until then the only place to get it from is the repository.
- * `install.sh` does not exist yet either: it comes with the installation work (ART-140).
- */
-const INSTALL = `git clone https://github.com/Artheon-AI/snowblocks.git
-cd snowblocks
-./install.sh`;
-
 /** The server answers and the person is in. */
 function enter() {
   setTweak("scenario", "mix");
@@ -74,7 +61,7 @@ function enter() {
 export default function Entry() {
   const step = useProto((s) => s.overlay?.slice(ENTRY.length)) as Step;
   const app = useTweak("host") === "app";
-  // Which server the forms talk to. A setup link and this computer change it.
+  // Which server the forms talk to. A setup link and this machine change it.
   const [host, setHost] = useState(OWN_DOMAIN);
   const [from, setFrom] = useState<Step>("signin");
 
@@ -83,7 +70,7 @@ export default function Entry() {
         server: "where",
         local: "where",
         connect: "where",
-        create: host === "this computer" ? "where" : "server",
+        create: host === "this machine" ? "where" : "server",
         signin: "connect",
         join: "connect",
         code: "signin",
@@ -131,9 +118,9 @@ export default function Entry() {
             />
           )}
           {step === "local" && (
-            <OnThisComputer
+            <OnThisMachine
               onDone={() => {
-                setHost("this computer");
+                setHost("this machine");
                 show("create");
               }}
             />
@@ -175,6 +162,7 @@ export default function Entry() {
           )}
           {step === "forgot" && <Forgot />}
           {step === "reset" && <Reset />}
+          {step === "command-line" && <CommandLine host={host} />}
         </div>
       </div>
     </div>
@@ -272,37 +260,41 @@ function WithGoogle({ onClick }: { onClick: () => void }) {
 
 // ---------------------------------------------------------------- a new Snowblocks
 
+const CHOICES: {
+  icon: ComponentType<{ className?: string }>;
+  title: string;
+  about: string;
+  recommended?: boolean;
+  to: Step;
+}[] = [
+  {
+    icon: Server,
+    title: "On a server",
+    about: "Always on, and open from any device.",
+    recommended: true,
+    to: "server",
+  },
+  {
+    icon: Laptop,
+    title: "On this machine",
+    about: "Opens only here, while this machine is on. You can move to a server later.",
+    to: "local",
+  },
+  {
+    icon: Link2,
+    title: "It already runs somewhere",
+    about: "You have an address or an invitation.",
+    to: "connect",
+  },
+];
+
+/** The CLI asks the same question with the same words. */
 function Where() {
-  const choices: {
-    icon: ComponentType<{ className?: string }>;
-    title: string;
-    about: string;
-    to: Step;
-  }[] = [
-    {
-      icon: Laptop,
-      title: "On this computer",
-      about: "To try it, or to work alone. Nobody else can open it.",
-      to: "local",
-    },
-    {
-      icon: Server,
-      title: "On a server",
-      about: "For a team. Always on, and open from any device.",
-      to: "server",
-    },
-    {
-      icon: Link2,
-      title: "It already runs somewhere",
-      about: "You have an account, an address or an invitation.",
-      to: "connect",
-    },
-  ];
   return (
     <Card className="gap-(--space-3) pb-0">
       <Head title="Where should Snowblocks run?" />
       <ul className="flex flex-col divide-y border-t">
-        {choices.map(({ icon: Icon, title, about, to }) => (
+        {CHOICES.map(({ icon: Icon, title, about, recommended, to }) => (
           <li key={to}>
             <button
               type="button"
@@ -311,7 +303,10 @@ function Where() {
             >
               <Icon className="size-[1.125rem] shrink-0 text-icon" />
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="text-sm font-medium">{title}</span>
+                <span className="flex items-center gap-2 text-sm font-medium">
+                  {title}
+                  {recommended && <Badge variant="secondary">Recommended</Badge>}
+                </span>
                 <span className="text-sm text-pretty text-muted-foreground">{about}</span>
               </span>
               <ChevronRight className="size-4 shrink-0 text-faint" />
@@ -359,7 +354,7 @@ function OnServer({ onLink }: { onLink: () => void }) {
 
 const LOCAL_STEPS = ["Download the server", "Prepare the database", "Start Snowblocks"];
 
-function OnThisComputer({ onDone }: { onDone: () => void }) {
+function OnThisMachine({ onDone }: { onDone: () => void }) {
   const [done, setDone] = useState(0);
   useEffect(() => {
     const timer = window.setTimeout(
@@ -370,29 +365,11 @@ function OnThisComputer({ onDone }: { onDone: () => void }) {
   }, [done, onDone]);
   return (
     <Card>
-      <Head title="Setting up this computer">
-        Snowblocks runs in the background and starts with the computer.
+      <Head title="Setting up this machine">
+        Snowblocks runs in the background and starts with the machine.
       </Head>
       <CardContent>
-        <ul className="flex flex-col gap-(--space-2-5) text-sm" aria-live="polite">
-          {LOCAL_STEPS.map((label, index) => (
-            <li
-              key={label}
-              className={cn("flex items-center gap-2.5", index > done && "text-muted-foreground")}
-            >
-              {index < done ? (
-                <Check className="size-4 text-success" />
-              ) : index === done ? (
-                <Spinner className="size-4" />
-              ) : (
-                <span className="grid size-4 place-items-center">
-                  <span className="size-1.5 rounded-full bg-hair-3" />
-                </span>
-              )}
-              {label}
-            </li>
-          ))}
-        </ul>
+        <Progress steps={LOCAL_STEPS} done={done} />
       </CardContent>
     </Card>
   );
@@ -404,7 +381,7 @@ function CreateAccount({ host }: { host: string }) {
       onSubmit={submit(() => {
         // A new, empty Snowblocks: it asks for the workspace's name next, then Get started.
         restartFirstRun();
-        setTweak("domain", host === "this computer" ? "local" : "ip");
+        setTweak("domain", host === "this machine" ? "local" : "ip");
       })}
     >
       <Card>
@@ -632,6 +609,50 @@ function Join({ host, onGoogle }: { host: string; onGoogle: () => void }) {
   );
 }
 
+/**
+ * The link that `snowblocks login` prints leads here, on any device. Opening it does nothing. Whoever
+ * sent the link could be a stranger, so the page asks for the code and says what they would get.
+ */
+function CommandLine({ host }: { host: string }) {
+  const [answer, setAnswer] = useState<"allowed" | "refused" | null>(null);
+  if (answer) {
+    return (
+      <Card>
+        <Head title={answer === "allowed" ? "You’re signed in there" : "Nobody was signed in"}>
+          {answer === "allowed"
+            ? "Go back to the terminal. You can end this session in Settings."
+            : "If you didn’t start this, you can close the page."}
+        </Head>
+      </Card>
+    );
+  }
+  return (
+    <Card>
+      <Head title="Sign in to the command line?">
+        A terminal that calls itself <Host>mara-vps</Host> wants to use <Host>{host}</Host> as{" "}
+        <Host>mara</Host>.
+      </Head>
+      <CardContent className="flex flex-col gap-(--space-4)">
+        <p className="rounded-lg border bg-(--wash) py-(--space-4) text-center font-mono text-2xl tracking-[0.12em]">
+          BXKR-PMTW
+        </p>
+        <p className="text-sm text-pretty text-muted-foreground">
+          Allow it only if you started this and your terminal shows the same code. It can then do
+          everything you can.
+        </p>
+      </CardContent>
+      <CardFooter className="gap-2">
+        <Button variant="outline" className="flex-1" onClick={() => setAnswer("refused")}>
+          Don’t allow
+        </Button>
+        <Button className="flex-1" onClick={() => setAnswer("allowed")}>
+          Allow
+        </Button>
+      </CardFooter>
+    </Card>
+  );
+}
+
 /** Snowblocks sends no email, so an administrator makes the link in Settings and hands it over. */
 function Forgot() {
   return (
@@ -639,7 +660,7 @@ function Forgot() {
       <Head title="Forgot your password?">
         Ask your administrator for a link to set a new one. If that’s you, run{" "}
         <code className="font-mono text-xs text-foreground">snowblocks server recover</code> on the
-        computer that runs Snowblocks.
+        machine that runs Snowblocks.
       </Head>
       <CardFooter className="gap-2">
         <Button className="flex-1" onClick={() => show("reset")}>

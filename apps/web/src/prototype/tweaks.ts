@@ -113,7 +113,7 @@ export const TWEAKS: TweakDef[] = [
     options: [
       { value: "own", label: "Own domain" },
       { value: "ip", label: "IP address" },
-      { value: "local", label: "This computer" },
+      { value: "local", label: "This machine" },
     ],
   },
   {

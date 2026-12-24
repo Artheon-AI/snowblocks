@@ -32,7 +32,7 @@ function applyAddress(): void {
   if (!MAIN || !ORIGINAL) return;
   const state = getTweak("domain");
   MAIN.kind = state === "local" ? "local" : "server";
-  MAIN.name = state === "local" ? "This computer" : ORIGINAL.name;
+  MAIN.name = state === "local" ? "This machine" : ORIGINAL.name;
   MAIN.host =
     state === "local" ? "localhost" : state === "ip" ? SERVER_IP : (typedDomain ?? ORIGINAL.host);
 }
@@ -53,7 +53,7 @@ export type Address = {
 export function useAddress(): Address {
   useTweak("domain");
   const { instance } = useWorkspace();
-  if (instance.kind === "local") return { kind: "local", main: "This computer" };
+  if (instance.kind === "local") return { kind: "local", main: "This machine" };
   return { kind: instance.host === SERVER_IP ? "ip" : "domain", main: instance.host };
 }
 
@@ -149,7 +149,7 @@ export function AddressMenu({ className }: { className: string }) {
         <DropdownMenuGroup>
           {local && (
             <p className="px-2 py-1.5 text-sm text-pretty text-muted-foreground">
-              Only this computer can open it.
+              Only this machine can open it.
             </p>
           )}
           {rowsOf(address).map((row) => (

@@ -98,7 +98,7 @@ export function ProfilePage() {
             <SettingRow
               inline
               label="Signed in on 2 devices"
-              description="This computer, and a phone last used yesterday."
+              description="This machine, and a phone last used yesterday."
             >
               <Button variant="outline" size="sm">
                 Sign out the others

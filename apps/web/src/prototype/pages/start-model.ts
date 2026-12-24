@@ -77,7 +77,7 @@ export const START_STEPS: StartStep[] = [
 
 const STEP_IDS: string[] = START_STEPS.map((step) => step.id);
 
-/** On this computer there is nobody to give an address to, so that step is left out. */
+/** On this machine there is nobody to give an address to, so that step is left out. */
 const stepsFor = (address: string) =>
   address === "local" ? START_STEPS.filter((step) => step.id !== "domain") : START_STEPS;
 

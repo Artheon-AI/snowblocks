@@ -294,6 +294,20 @@ const ENTRIES: { label: string; run: () => void }[] = [
   { label: "Sign in", run: () => openOverlay("entry/signin") },
   { label: "Join with an invitation", run: () => openOverlay("entry/join") },
   {
+    label: "Allow the command line",
+    run: () => {
+      setTweak("host", "browser");
+      openOverlay("entry/command-line");
+    },
+  },
+  {
+    label: "Move from this machine to a server",
+    run: () => {
+      setTweak("domain", "local");
+      openSettings("instance/address");
+    },
+  },
+  {
     label: "Add your own domain",
     run: () => {
       setTweak("domain", "ip");

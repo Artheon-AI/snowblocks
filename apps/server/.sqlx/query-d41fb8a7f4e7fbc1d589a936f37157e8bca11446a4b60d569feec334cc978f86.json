@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH open AS (SELECT id, asked_at FROM terminal_requests r\n            WHERE challenge = $1 AND terminal_request_state(r) = 'open')\n        UPDATE terminal_requests r SET asked_at = clock_timestamp() FROM open\n        WHERE r.id = open.id\n        RETURNING coalesce(\n            open.asked_at > clock_timestamp() - make_interval(secs => $2), false) AS \"hasty!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "hasty!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Float8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "d41fb8a7f4e7fbc1d589a936f37157e8bca11446a4b60d569feec334cc978f86"
+}

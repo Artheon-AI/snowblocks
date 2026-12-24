@@ -353,6 +353,32 @@ async fn a_new_password_elsewhere_ends_what_a_browser_allowed() {
     assert_eq!(person.sessions(&db).await, [digest(&elsewhere)]);
 }
 
+/// The browser that changes it stays signed in, and still nobody collects what it allowed before.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_new_password_ends_what_the_same_browser_allowed() {
+    let db = connect().await;
+    for collected_first in [false, true] {
+        let person = Person::start(&db).await;
+        let secret = draw();
+        let link = ask(&db, &secret).await;
+        person.answer(&db, &link, true).await.unwrap();
+        let changing = person.change(&db, &person.token, NEW);
+        if collected_first {
+            let (collected, changed) =
+                in_order(&db, &person, collect(&db, &secret), changing).await;
+            assert!(collected.is_ok());
+            assert_eq!(changed, Ok(()));
+        } else {
+            let (changed, collected) =
+                in_order(&db, &person, changing, collect(&db, &secret)).await;
+            assert_eq!(changed, Ok(()));
+            assert_eq!(collected, Err(Failure::SignInUnknown));
+        }
+        assert_eq!(person.sessions(&db).await, [digest(&person.token)]);
+    }
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "needs PostgreSQL: just test-database"]
 async fn attempts_at_the_same_moment_share_one_limit() {

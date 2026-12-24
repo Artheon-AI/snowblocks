@@ -90,8 +90,8 @@ export async function checkTerminals(database: Postgres) {
   assert(first.expires_in > 590 && first.expires_in <= 600);
   assert(first.ask_again_in >= 2 && first.ask_again_in <= 5);
 
-  // Looking changes nothing.
-  for (let i = 0; i < 2; i++) {
+  // Looking changes nothing. A terminal that asks again at once is told to wait longer.
+  for (const pause of [first.ask_again_in, 10]) {
     const seen = JSON.parse(await expect(await look(first.id), 200)) as { expires_at: string };
     assert.deepEqual(seen, {
       code: first.code,
@@ -100,7 +100,7 @@ export async function checkTerminals(database: Postgres) {
     });
     assert.deepEqual(JSON.parse(await expect(await collect(first.secret), 200)), {
       status: "waiting",
-      ask_again_in: first.ask_again_in,
+      ask_again_in: pause,
     });
   }
 
@@ -203,12 +203,41 @@ export async function checkTerminals(database: Postgres) {
   await reason(await start({ name: "\u001b\n" }), 422, "invalid_name");
   await reason(await start({ challenge: "short" }), 400, "invalid_request");
 
-  // Until each terminal has a limit of its own, all of them share one.
-  let limited: Response | undefined;
-  for (let i = 0; i < 31 && limited?.status !== 429; i++) limited = await start();
-  assert(limited);
-  await reason(limited, 429, "rate_limited");
+  // Many strangers ask at once and hold up the count. Whoever is signed in goes on working, others
+  // still sign in with a password, and a terminal that already has a link gets its answer.
+  const early = await begin();
+  database.sql(`DELETE FROM attempts;
+    CREATE FUNCTION hold() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN PERFORM pg_sleep(0.05); RETURN NEW; END $$;
+    CREATE TRIGGER hold BEFORE INSERT ON attempts FOR EACH ROW WHEN (NEW.kind = 'terminal')
+      EXECUTE FUNCTION hold()`);
+  let over = false;
+  const crowd = Promise.all(Array.from({ length: 120 }, () => start())).then((all) => {
+    over = true;
+    return all;
+  });
+  for (let i = 0; i < 5; i++) {
+    await expect(await post(url, "sessions", actor, cookie), 200);
+    const password = "synthetic aspen password";
+    await expect(await post(url, "sign-in", { instance_id, username: "aspen", password }), 204);
+  }
+  assert(!over, "The strangers were done before anyone else came");
+  for (const response of await crowd)
+    if (response.status !== 200) await reason(response, 429, "busy");
+  database.sql("DROP FUNCTION hold CASCADE");
+  // As fast as they can now, and still only so many get into the database.
+  const counted = () =>
+    Number(database.sql("SELECT count(*) FROM attempts WHERE kind = 'terminal'"));
+  for (let i = 0; i < 4; i++) {
+    const flood = await Promise.all(Array.from({ length: 100 }, () => start()));
+    for (const response of flood)
+      if (response.status !== 200) await reason(response, 429, "rate_limited");
+  }
+  assert.equal(counted(), 300);
+  await reason(await start(), 429, "rate_limited");
   await expect(await post(url, "sessions", actor, cookie), 200);
+  await expect(await answer(early.id, true), 204);
+  await expect(await collect(early.secret), 200);
   assert(!running.logs().includes(first.id) && !running.logs().includes(first.secret));
   await running.stop();
 }

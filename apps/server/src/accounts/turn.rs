@@ -126,8 +126,9 @@ impl AccountTurn {
     }
 
     /// The one way in which a password changes. Whatever else could get someone in ends with
-    /// the old one: every session but the one that asked, the approval of a desktop app that
-    /// it gave and nobody used, and an open link. `form` is the digest of the form that did it.
+    /// the old one: every session but the one that asked, what that one let in and is not there
+    /// yet, a desktop app or a terminal, and an open link. `form` is the digest of the form that
+    /// did it.
     pub(super) async fn set_password(
         &mut self,
         hash: &str,
@@ -151,6 +152,9 @@ impl AccountTurn {
         .execute(self.db())
         .await?;
         sqlx::query!("DELETE FROM client_grants WHERE session_id = $1", kept)
+            .execute(self.db())
+            .await?;
+        sqlx::query!("DELETE FROM terminal_requests WHERE session_id = $1", kept)
             .execute(self.db())
             .await?;
         self.end_link(account, "replaced").await?;

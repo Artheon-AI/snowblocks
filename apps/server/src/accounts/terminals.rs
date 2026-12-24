@@ -15,6 +15,8 @@ const SECONDS: u16 = 600;
 
 /// How long a terminal waits before it asks again.
 const PAUSE: u16 = 3;
+/// How long one waits that asked again too early.
+const LONGER_PAUSE: u16 = 10;
 
 /// For the code. Without vowels it spells no word, and nothing looks like a digit.
 const LETTERS: &[u8; 20] = b"BCDFGHJKLMNPQRSTVWXZ";
@@ -263,17 +265,23 @@ pub(crate) async fn collect(
         return Err(limits::guessed(db, Failure::SignInUnknown).await);
     }
     let challenge = digest(&input.secret);
-    // Most of the time nobody answered yet, and that needs no turn.
-    let open = sqlx::query_scalar!(
-        r#"SELECT terminal_request_state(r) = 'open' AS "open!"
-        FROM terminal_requests r WHERE challenge = $1"#,
+    // Most of the time nobody answered yet, and that needs no turn. An answer on its way can
+    // take a second off the pause.
+    let hasty = sqlx::query_scalar!(
+        r#"WITH open AS (SELECT id, asked_at FROM terminal_requests r
+            WHERE challenge = $1 AND terminal_request_state(r) = 'open')
+        UPDATE terminal_requests r SET asked_at = clock_timestamp() FROM open
+        WHERE r.id = open.id
+        RETURNING coalesce(
+            open.asked_at > clock_timestamp() - make_interval(secs => $2), false) AS "hasty!""#,
         challenge,
+        f64::from(PAUSE - 1),
     )
     .fetch_optional(db.pool()?)
     .await?;
-    if open == Some(true) {
+    if let Some(hasty) = hasty {
         return Ok(CollectedTerminal::Waiting {
-            ask_again_in: PAUSE,
+            ask_again_in: if hasty { LONGER_PAUSE } else { PAUSE },
         });
     }
     let token = secret().map_err(|_| Failure::Unavailable)?;

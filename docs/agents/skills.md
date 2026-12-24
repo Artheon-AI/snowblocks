@@ -6,7 +6,7 @@ Skills that ship with the repository live in `.agents/skills`. Claude Code reads
 
 | Skill | Use it for |
 | --- | --- |
-| `snowblocks-review` | Reviewing an integrated draft and fixing what the review finds |
+| `snowblocks-review` | Reviewing an integrated draft, using it as its people would, and fixing what matters |
 | `verify-snowblocks` | Checking a feature in the running app. Its [feature map](../../.agents/skills/verify-snowblocks/features/README.md) has a page for each feature |
 
 ## Third-party design skills

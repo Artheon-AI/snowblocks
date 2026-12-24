@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 use crate::app::{App, Call};
 use crate::choice::{self, Choice};
+use crate::logout;
 use crate::lookup::{Lookup, one};
 use crate::operations::Values;
 use crate::outcome::{Outcome, Problem};
@@ -59,6 +60,11 @@ impl<'a> Work<'a> {
     /// Whether a program reads the answer.
     pub(crate) const fn is_for_programs(&self) -> bool {
         self.call.json
+    }
+
+    /// Who acts, and with which session.
+    pub(crate) const fn caller(&self) -> &Caller {
+        self.caller
     }
 
     /// Who acts, as the API takes it.
@@ -119,7 +125,12 @@ impl<'a> Work<'a> {
     /// Read what a command needs before it changes something. Unlike a lookup, a refusal of it is
     /// the refusal of the command.
     pub(crate) async fn find(&mut self, id: &str, place: &Place) -> Result<Value, Outcome> {
-        match self.call(id, place.context.clone()).await {
+        self.look(id, place.context.clone()).await
+    }
+
+    /// The same for what is in no workspace, such as an account.
+    pub(crate) async fn look(&mut self, id: &str, values: Value) -> Result<Value, Outcome> {
+        match self.call(id, values).await {
             Err(Outcome::Unknown(problem)) => Err(Problem::new(
                 "lookup_failed",
                 format!(
@@ -214,7 +225,9 @@ impl<'a> Work<'a> {
                 more,
             },
             Outcome::Unknown(mut problem) => {
-                let Some(look) = entry.look else {
+                // After a logout there is no session to look with.
+                let look = entry.look.filter(|_| problem.error != logout::MAY_BE_OPEN);
+                let Some(look) = look else {
                     return Outcome::Unknown(problem);
                 };
                 let said = &problem.message;

@@ -9,6 +9,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import { webkit, chromium, type Browser, type BrowserContext, type Page } from "playwright";
 
+import { checkAccountCommands } from "./account-commands.mts";
 import { browserBlockEdits, browserBlockRecovery, checkBlockEdits } from "./block-edits.mts";
 import { browserBlocks, checkBlocks } from "./blocks.mts";
 import { browserFind } from "./find.mts";
@@ -1840,6 +1841,7 @@ const onDemand: Record<string, Journey> = {
   login: (a) => checkLogin(a),
   "team-commands": (a) => checkTeamCommands(a),
   "instance-commands": (a, b) => checkInstanceCommands(a, b),
+  "account-commands": (a) => checkAccountCommands(a),
   levels: (a) => checkLevels(a),
   seed: (a, b) => checkSeed(a, b),
   // Measured on a computer that does nothing else.
@@ -1995,7 +1997,7 @@ await takeTurn(
   only
     ? [
         ...["snowblocks", "block-commands", "login", "team-commands", "instance-commands"],
-        ...["levels", "seed"],
+        ...["account-commands", "levels", "seed"],
       ].includes(only)
       ? "test-snowblocks"
       : "one instance journey"

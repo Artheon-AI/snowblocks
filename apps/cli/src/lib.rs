@@ -16,6 +16,8 @@
 //! - `program` is what the two programs do differently: which instance, whose session and where
 //!   it is kept.
 //! - `App` calls the instance as someone, once it knows that the two fit (`levels`), and `lookup` finds what belongs to a name.
+mod account;
+mod admin;
 mod api;
 mod app;
 mod ask;

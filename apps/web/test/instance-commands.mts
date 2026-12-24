@@ -129,6 +129,8 @@ export async function checkInstanceCommands(a: Postgres, b: Postgres) {
     ["logout"],
     ["login"],
     ["open"],
+    ["account", "end", "CLI"],
+    ["admin", "link", "bea", "-"],
   ]) {
     const unclear = await fails("unclear_instance", args);
     assert.deepEqual(names(unclear), [own.url, client.url].toSorted());
@@ -389,8 +391,25 @@ export async function checkInstanceCommands(a: Postgres, b: Postgres) {
   await fails("unclear_instance", ["block", "list"]);
   await fails("unclear_workspace", ["block", "list", "--on", client.url]);
 
-  // Signing out of the default does not turn commands to the instance that is left.
+  // Ending the session of this terminal signs it out of the instance that the command acts on.
   await done(["instance", "use", own.url]);
+  const there = ["--on", client.url];
+  const { sessions } = await done<{ sessions: { id: string; current: boolean }[] }>([
+    ...["account", "sessions", ...there],
+  ]);
+  const { id } = sessions.find(({ current }) => current)!;
+  quiet();
+  const ended = await done<Answer & { signed_out: { address: string; session: string } }>([
+    ...["account", "end", id, ...there],
+  ]);
+  assert.deepEqual(ended.where!.instance, { address: client.url, because: "option" });
+  assert.partialDeepStrictEqual(ended.signed_out, { address: client.url, session: "ended" });
+  assert.deepEqual(own.seen, []);
+  await fails("not_signed_in", ["account", "show", ...there]);
+  await done(["account", "show"]);
+  await login(client, first);
+
+  // Signing out of the default does not turn commands to the instance that is left.
   const out = await done<Answer & { session: string }>(["logout"]);
   assert.equal(out.session, "ended");
   assert.equal(out.where!.instance.because, "default");

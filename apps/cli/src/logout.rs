@@ -14,6 +14,8 @@ use crate::session::{self, Ended};
 use crate::text::Text;
 
 pub(crate) const NAME: &str = "logout";
+/// Nothing is kept here any more, and nobody knows whether the instance ended the session.
+pub(crate) const MAY_BE_OPEN: &str = "session_may_be_open";
 
 pub(crate) fn command() -> Command {
     Command::new(NAME)
@@ -35,15 +37,16 @@ pub(crate) async fn run(
     let (_, options) = chosen(typed);
     let choice = choice::instance(program, given_address(options).as_deref())?;
     let app = App::at(program, operations, choice, call)?;
-    let outcome = sign_out(program, &app).await;
+    let outcome = leave(&app).await;
     let place = app.place();
     outcome
         .map(|outcome| outcome.at(place.clone()))
         .map_err(|problem| problem.with(PLACE, place))
 }
 
-async fn sign_out(program: &dyn Program, app: &App<'_>) -> Result<Outcome, Problem> {
-    let store = program.store()?;
+/// End the session that this terminal has there, and forget it here. Whoever calls this says where.
+pub(crate) async fn leave(app: &App<'_>) -> Result<Outcome, Problem> {
+    let store = app.store()?;
     if let Some(request) = store.waiting(Some(app.origin()))? {
         store.stop_waiting(&request)?;
     }
@@ -68,7 +71,7 @@ async fn sign_out(program: &dyn Program, app: &App<'_>) -> Result<Outcome, Probl
         Ended::Before => with("had_ended"),
         Ended::Unknown(why) => Outcome::Unknown(
             Problem::new(
-                "session_may_be_open",
+                MAY_BE_OPEN,
                 format!(
                     "Nothing is kept here any more, but the session may still be open at {}. {why}",
                     kept.address

@@ -36,7 +36,7 @@ type How = {
   /** Hears everything so far, before the program ends. */
   onOutput?: (output: string) => void;
   onNote?: (notes: string) => void;
-  /** What someone types, each once the text before it was shown. */
+  /** What someone types, each once the text before it was shown. Enter follows, except on Ctrl. */
   types?: [after: string, line: string][];
 };
 
@@ -81,7 +81,9 @@ export function shell(database: Postgres, address: string) {
     child.stdout!.setEncoding("utf8").on("data", (text: string) => {
       output += text;
       onOutput?.(output);
-      if (lines[0] && output.includes(lines[0][0])) child.stdin!.write(lines.shift()![1] + "\n");
+      if (!lines[0] || !output.includes(lines[0][0])) return;
+      const [, line] = lines.shift()!;
+      child.stdin!.write(line.at(-1)! < " " ? line : line + "\n");
     });
     child.stderr!.setEncoding("utf8").on("data", (text: string) => {
       notes += text;
@@ -100,17 +102,30 @@ export function shell(database: Postgres, address: string) {
   const paste = (command: string) =>
     run(["-c", command.replace("just snowblocks", `'${ours}'`)], { input: "", program: "sh" });
 
-  /** The same in a terminal of 80 columns, where answers and notes arrive together. */
+  /**
+   * The same in a terminal of 80 columns, where answers and notes arrive together. `after` is shell
+   * for what follows in it, also when the program was stopped with Ctrl-C. With `jobs` Ctrl-Z puts
+   * it aside, as in the shell of a person.
+   */
   async function inTerminal(
     args: string[],
-    { colour = false, program: inside = ours, types, ...how }: How & { colour?: boolean } = {},
+    {
+      colour = false,
+      program: inside = ours,
+      types,
+      after,
+      jobs = false,
+      ...how
+    }: How & { colour?: boolean; after?: string; jobs?: boolean } = {},
   ) {
     const look = colour ? "NO_COLOR= " : "NO_COLOR=1 ";
-    const line = `stty cols 80 rows 50; TERM=xterm-256color ${look}${quoted([inside, ...args])}`;
+    const command = `TERM=xterm-256color ${look}${quoted([inside, ...args])}`;
+    const line = `stty cols 80 rows 50; ${after ? `trap : INT; ${command}; ${after}` : command}`;
+    const around = jobs ? ["bash", "--norc", "--noprofile", "-ic", line] : ["sh", "-c", line];
     const typescript =
       process.platform === "darwin"
-        ? ["-q", "/dev/null", "sh", "-c", line]
-        : ["-qec", line, "/dev/null"];
+        ? ["-q", "/dev/null", ...around]
+        : ["-qec", quoted(around), "/dev/null"];
     const at = {
       ...how,
       ...(inside === released && { cwd: how.cwd ?? elsewhere }),

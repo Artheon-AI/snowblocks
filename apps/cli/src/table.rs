@@ -2,8 +2,8 @@
 //!
 //! A group is a noun with a file of its own, like `block`, which has a `Group` with an `Entry` for
 //! each verb. To add one, write its file and name it in `GROUPS`. Every operation of the API is
-//! here once: in an entry, in `WITHOUT` with the reason, or in `PENDING`. The test below names
-//! those that are missing.
+//! here once: in an entry, or in `WITHOUT` with the reason. The test below names those that are
+//! missing.
 use std::pin::Pin;
 
 use clap::{Arg, ArgMatches, Command};
@@ -15,7 +15,7 @@ use crate::output::Here;
 use crate::program::Words;
 use crate::text::Text;
 use crate::work::Work;
-use crate::{block, invite, member, watch, workspace};
+use crate::{account, admin, block, invite, member, watch, workspace};
 
 /// In the order of help.
 const GROUPS: &[&Group] = &[
@@ -23,6 +23,8 @@ const GROUPS: &[&Group] = &[
     &block::GROUP,
     &member::GROUP,
     &invite::GROUP,
+    &account::GROUP,
+    &admin::GROUP,
 ];
 
 /// Whoever does this by its name has to say in which workspace. The commands ask for a name.
@@ -87,22 +89,20 @@ const WITHOUT: &[(&str, &str)] = &[
         "Joining as a new person stays in the browser and the app, where they choose a password. \
          The instance refuses it to a client with a session of its own.",
     ),
-];
-
-/// What still needs a command or a reason, with the group that brings it.
-#[cfg(test)]
-const PENDING: &[(&str, &str)] = &[
-    ("claimInstance", "account"),
-    ("getAccount", "account"),
-    ("changeEmail", "account"),
-    ("changePassword", "account"),
-    ("listSessions", "account"),
-    ("revokeSession", "account"),
-    ("previewReset", "account"),
-    ("resetPassword", "account"),
-    ("listAccounts", "admin"),
-    ("makeResetLink", "admin"),
-    ("cancelResetLink", "admin"),
+    (
+        "claimInstance",
+        "Creating the first account stays in the browser and the app, where its owner chooses a \
+         password.",
+    ),
+    (
+        "previewReset",
+        "Only the page that a link for a new password opens does it.",
+    ),
+    (
+        "resetPassword",
+        "Setting a password with a link stays in the browser and the app, for someone who cannot \
+         sign in. The instance refuses it to a client with a session of its own.",
+    ),
 ];
 
 pub(crate) struct Group {
@@ -246,8 +246,8 @@ mod tests {
     fn problems(operations: &[&str]) -> Vec<String> {
         let entries = GROUPS.iter().flat_map(|group| group.commands);
         let in_commands = entries.flat_map(|entry| entry.operations.iter().copied());
-        let reasons = WITHOUT.iter().chain(PENDING);
-        let known: Vec<_> = in_commands.chain(reasons.map(|(id, _)| *id)).collect();
+        let reasons = WITHOUT.iter().map(|(id, _)| *id);
+        let known: Vec<_> = in_commands.chain(reasons).collect();
         let mut problems = Vec::new();
         for id in operations {
             match known.iter().filter(|known| *known == id).count() {

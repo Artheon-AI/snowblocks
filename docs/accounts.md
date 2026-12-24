@@ -71,6 +71,8 @@ It holds no session, so it can be shared with the folder. It only chooses betwee
 
 A session belongs to one address and the instance that was there when you signed in. If another one answers at that address, it gets nothing, and you have to sign in again. Your defaults for the one before are then gone.
 
+An instance can have [a domain beside its IP address](../README.md#use-your-own-domain), and you sign in at each address once. When you sign in at the second one, the program asks the instance at the first one whether both are its own. If so, your commands use the new address from then on, with the workspace you chose. Nothing changes if only the new address says so. `snowblocks address show` shows both.
+
 If your default workspace is deleted or you leave it, commands stop until you choose again. They never take another one instead. After `logout` your default instance stays the same, so commands do not turn to another one.
 
 | What happened | `error` |

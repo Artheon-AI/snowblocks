@@ -215,7 +215,8 @@ impl Store {
             });
             let chosen = |at: &SignIn| {
                 let mut all = kept.workspaces.iter();
-                all.find(|one| one.is_of(&at.address, &at.username)).cloned()
+                all.find(|one| one.is_of(&at.address, &at.username))
+                    .cloned()
             };
             if let (None, Some(chosen)) = (chosen(new), chosen(old)) {
                 kept.workspaces.push(ChosenWorkspace {

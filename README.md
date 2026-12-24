@@ -90,9 +90,9 @@ This first account is the administrator, and the next page asks for the name of 
 
 Someone who is not signed in can sign in at the instance address, or choose **Join or create a workspace**. Only the instance administrator can create another workspace, there or with **New workspace** in the workspace menu. `/join` and `/create` lead to both directly, and stay in place through sign-in.
 
-Whoever creates a workspace lands on **Get started**, with two steps: add an app and invite a teammate. Each says what it gives your team, and opens the ordinary form. What is done follows from the workspace itself: a saved block, and another member or an invitation that still works. So nothing is asked for twice after an interruption, and what someone undoes is open again.
+Whoever creates a workspace lands on **Get started**, with two steps: add an app and invite a teammate. The administrator of an instance at an IP address finds a third one between them: [use your own domain](#use-your-own-domain). Each says what it gives your team, and opens the ordinary form. What is done follows from the workspace itself: a saved block, and another member or an invitation that still works. So nothing is asked for twice after an interruption, and what someone undoes is open again.
 
-The Owner has Get started at the top of the rail until they choose **Skip setup** or, once both steps are done, **Finish setup**. The browser or app remembers that for one person in one workspace, so another device may offer it once more. The Owner and Admins bring the page back with **Show Get started** in **Help**, or find it in search.
+The Owner has Get started at the top of the rail until they choose **Skip setup** or, once every step is done, **Finish setup**. The browser or app remembers that for one person in one workspace, so another device may offer it once more. The Owner and Admins bring the page back with **Show Get started** in **Help**, or find it in search.
 
 An instance at a loopback address works only on that machine, and the window that makes an invitation says so. A team needs a machine that is always on, at an HTTPS address everyone can open. See [Open an instance from a phone](#open-an-instance-from-a-phone).
 
@@ -110,7 +110,7 @@ Whoever has a link can use it, once and within seven days, so send it only to th
 
 The link is shown when it is made and never again. Settings lists everyone who was invited. There, **New link** replaces one that got lost, and **Revoke** ends it. An invitation also stops working when whoever made it leaves the workspace or may no longer give that role. A workspace can have 50 open invitations.
 
-A link uses the instance's own address. If that is a loopback address, only this machine can open it, and the window says so. See [Open an instance from a phone](#open-an-instance-from-a-phone). In the desktop app, choose **Join a workspace** on the first screen, in the workspace menu or in search, and paste the link. If it is for another instance, the page names the address and nothing is sent there or anywhere else until you choose to go there. The app then compares the installation ID before it sends the secret. Someone without an account opens it in a browser instead.
+A link uses the domain of the instance, or else its address. If that is a loopback address, only this machine can open it, and the window says so. See [Open an instance from a phone](#open-an-instance-from-a-phone). In the desktop app, choose **Join a workspace** on the first screen, in the workspace menu or in search, and paste the link. If it is for another instance, the page names the address and nothing is sent there or anywhere else until you choose to go there. The app then compares the installation ID before it sends the secret. Someone without an account opens it in a browser instead.
 
 The secret is in the part of the link that a browser does not send, so it reaches no proxy, log or link preview by being opened. The instance stores only a digest of it. [invitations.rs](apps/server/src/workspaces/invitations.rs) records what happens when several things happen to one invitation at once.
 
@@ -158,34 +158,71 @@ Build the client, then set the address people will open. Put both values in `.en
 
 ```sh
 just web-build
-SNOWBLOCKS_WEB_DIR=apps/web/dist SNOWBLOCKS_PUBLIC_ORIGIN=https://snowblocks.example.com just server
+SNOWBLOCKS_WEB_DIR=apps/web/dist SNOWBLOCKS_PUBLIC_ORIGIN=https://203.0.113.24 just server
 ```
 
 - `SNOWBLOCKS_WEB_DIR` serves the production client and the API from the same address. Restart after a rebuild if you change the directory.
-- `SNOWBLOCKS_PUBLIC_ORIGIN` is one exact origin, written as the browser shows it: `https`, a lowercase host name and a port only if it is not 443. IP addresses, paths and wildcards are refused.
+- `SNOWBLOCKS_PUBLIC_ORIGIN` is one exact origin, written as the browser shows it: `https`, then the public IPv4 address of the server or a lowercase host name, and a port only if it is not 443. Paths and wildcards are refused.
 
-Point the proxy at `http://127.0.0.1:3001` and check these:
+A server needs no domain. [Caddy](https://caddyserver.com) 2.11.1 or newer gets a certificate for its public IP address and renews it, as long as ports 80 and 443 are open. This is the whole Caddyfile, with your address in place of `203.0.113.24`:
+
+```caddyfile
+{
+	default_sni 203.0.113.24
+	on_demand_tls {
+		ask http://127.0.0.1:3001/api/address/certificate
+	}
+}
+
+203.0.113.24 {
+	tls {
+		issuer acme {
+			profile shortlived
+		}
+	}
+	reverse_proxy 127.0.0.1:3001
+}
+
+https:// {
+	tls {
+		on_demand
+	}
+	reverse_proxy 127.0.0.1:3001
+}
+```
+
+The last part is for [your own domain](#use-your-own-domain). Caddy asks Snowblocks first, which agrees only to its own addresses, so nobody can order certificates with names they made up.
+
+With any proxy, point it at `http://127.0.0.1:3001` and check these:
 
 - **Certificate.** The phone must already trust it. Never install a root certificate on a phone for this.
 - **Host header.** Pass it through unchanged. Snowblocks ignores `X-Forwarded-Host` and answers `421` at any other name.
 - **Waiting requests.** To show other people's changes live, the app keeps a request open for up to 8 seconds. Allow at least 15 before giving up. The proxy may buffer responses.
-- **Reach.** Limit it to your own private network or VPN. Never point a public tunnel at an unclaimed instance.
+- **Reach.** Whoever knows a public address can open its sign-in page. Never leave an unclaimed instance there. Create the first account as soon as it is open. If only your own devices need it, a private network or VPN also works.
 
 | Proxy | Host header | Waiting requests |
 | --- | --- | --- |
 | [Caddy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy) `reverse_proxy 127.0.0.1:3001` | Kept | Nothing to change |
 | [nginx](https://nginx.org/en/docs/http/ngx_http_proxy_module.html) `proxy_pass http://127.0.0.1:3001;` | Add `proxy_set_header Host $http_host;` | Nothing to change. `proxy_read_timeout` is 60 seconds |
 
-Each host name is a separate instance to the browser, with its own session. Give two instances different names. Ports on one name share cookies. A cookie belongs to the exact host and is sent only over HTTPS, so signing in needs the HTTPS address.
+Each address has its own session in the browser. Give two instances different names. Ports on one name share cookies. A cookie belongs to the exact host and is sent only over HTTPS, so signing in needs the HTTPS address.
 
 If the phone cannot connect:
 
 | What it shows | What to check |
 | --- | --- |
-| The browser cannot open the page, or **Could not reach this address** | The phone's connection to the private network, the proxy, and that the machine is awake |
+| The browser cannot open the page, or **Could not reach this address** | The connection of the phone, the proxy, open ports 80 and 443, and that the machine is awake |
 | **HTTP 502** or a proxy error page | `just server` is running on the port the proxy uses |
-| **Snowblocks isn't set up for this address** | The address matches `SNOWBLOCKS_PUBLIC_ORIGIN` exactly and the proxy keeps the Host header |
+| **Snowblocks isn't set up for this address** | The address matches `SNOWBLOCKS_PUBLIC_ORIGIN` or the domain in the settings exactly, and the proxy keeps the Host header |
 | The page opens but sign-in is refused or cannot be confirmed | The address starts with `https://`, and the proxy keeps the Host header |
+
+#### Use your own domain
+
+An instance administrator adds a domain under **Settings → Snowblocks instance → Address**. Get started and the globe beside Help lead there. The page names one record to add at your domain provider. Once it is there, choose **Use this domain**. Your browser then finds out whether the domain leads to this instance, and **Continue at** opens the same page there. You sign in once more, because each address has its own session. In a terminal it is `snowblocks address use crm.example.com`.
+
+The IP address keeps working. New links to join or to set a password lead to the domain. Links from before stay as they are. [ADR 7](docs/adr/0007-addresses.md) says why it works like this.
+
+Everyone can copy the address from the globe, or from the account menu on a phone. A name in `SNOWBLOCKS_PUBLIC_ORIGIN` is a domain already, so the page then offers no other one.
 
 #### Rehearse it privately
 

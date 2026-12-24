@@ -11,6 +11,9 @@ _Avoid_: Server for the machine that it runs on
 **Instance**:
 One installation of the **server** on a machine. It hosts **user accounts** and **workspaces**. Moving it to a new address preserves its identity.
 
+**Address**:
+Where people open an **instance**. Its operator sets one, often the IP address of the machine. An **instance administrator** can add a domain, and both work.
+
 **User account**:
 A person's identity on one **instance**, shared across the **clients** they use to sign in there. The account can belong to several **workspaces** on that instance.
 

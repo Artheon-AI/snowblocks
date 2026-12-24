@@ -7,11 +7,13 @@ Whoever installs Snowblocks creates the first account and looks after the accoun
 - **First account:** whoever has a code from the machine that runs Snowblocks becomes the instance administrator.
 - **Accounts:** the administrator sees every account.
 - **Link for a new password:** the administrator makes one for someone who forgot theirs. It works once, for 24 hours.
+- **Address:** everyone sees and copies where the instance opens, and the administrator gives it a domain.
 
 ## How to get to it
 
 - First account: open the web address of an empty instance.
 - Accounts: as `adam`, **Settings**, then **Snowblocks instance**. An administrator without a workspace has **Account** on the first page.
+- Address: the globe beside **Help**, or the account menu on a phone. **Settings**, then **Snowblocks instance**, changes it.
 - Someone who forgot their password: **Forgot your password?** below the sign-in form. It only says whom to ask.
 - In a terminal, as `adam`: `just snowblocks admin --help`.
 - Using a link: open it. The page is `/reset`.
@@ -43,6 +45,19 @@ just snowblocks member list -w Tidewell --as adam
 The first `account show` is refused with `unauthorized`, because the new password ended Mia's sessions. The second lists `password_reset` by adam among her events. The list of members has `password_reset` beside her too. Mia keeps the new password until the next `just fresh`.
 
 In a browser, sign in as `adam` and as `felix` in separate sessions. As Adam choose **Make link for felix**, enter Adam's password under **Your own password** and choose **Make link**. Open the address in **Link for felix** in a third session, fill **New password** and choose **Set password**. It says **Your new password is set**, and Felix's open page changes to **Your session ended. Sign in again.** without a reload.
+
+### Address
+
+```sh
+just snowblocks address show --as nora
+just snowblocks address use tidewell.example --as nora
+just snowblocks address use nowhere.example --as adam
+just snowblocks address remove --as adam
+```
+
+A checkout opens only on this machine, so `address` and `domain` are null, and the globe is a laptop that says so. Nora is refused with `forbidden`. For Adam the third command looks for 20 seconds and ends with `domain_not_ready`.
+
+A real domain needs HTTPS. `just test-instance-browser domain-browser` follows an administrator from the IP address through the record to the domain and back, with names of its own. Set `SNOWBLOCKS_PICTURES` to a folder and it leaves a picture of each step there.
 
 ### The first account
 

@@ -188,7 +188,8 @@ fn is_allowed(method: &Method, path: &str) -> bool {
     }
     match segments[..] {
         // Whatever needs a password happens in a browser, so an account can only be read here.
-        ["sessions" | "workspaces" | "account"]
+        // The address can only be read too, because a browser finds out what others reach at it.
+        ["sessions" | "workspaces" | "account" | "address"]
         | ["sessions", "revoke"]
         | ["workspaces", "create"]
         // Joining with a new account gives out a session, so that needs a browser.

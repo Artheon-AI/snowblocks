@@ -38,6 +38,11 @@ const features: Rule[] = [
     run: ["sign-in-browser", "terminals-browser", "cookies", "recovery", "passwords-browser", "reset-browser", "helper-browser", "founder-browser", "teammate-browser", "invitations-browser", "joining-browser", "workspace-name-browser", "workspaces-browser", "test-browser", ...everywhere],
   },
   {
+    name: "Address",
+    paths: [`${web}/address/**`, "apps/web/test/domain.mts"],
+    run: ["domain-browser", "founder-browser", "test-browser", ...everywhere],
+  },
+  {
     name: "Setting up an instance",
     paths: [`${web}/instance/**`],
     run: ["sign-in-browser", "terminals-browser", "cookies", "recovery", "founder-browser", "reconnect-browser", "reopen-browser", "test-browser", ...everywhere],

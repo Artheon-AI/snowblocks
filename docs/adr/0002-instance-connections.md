@@ -6,4 +6,4 @@ The command line keeps a list of its own and acts at one instance at a time, whi
 
 A client remembers an instance connection independently of the active account. It uses one account at a time per instance. Switching workspaces selects the account already signed in there.
 
-An instance keeps its identity when it moves. A fresh installation at a reused address has a new identity. Neither a familiar address nor a matching instance identifier alone authorizes a client to send saved credentials to a new destination.
+An instance keeps its identity when it moves, and can have [two addresses at once](0007-addresses.md). A fresh installation at a reused address has a new identity. Neither a familiar address nor a matching instance identifier alone authorizes a client to send saved credentials to a new destination.

@@ -6,7 +6,7 @@ use snowblocks_server::api::SignIn;
 
 use crate::checkout::Checkout;
 use crate::instance::{Instance, Request, SessionChange};
-use crate::operations::{Operation, Values, plain};
+use crate::operations::{Field, Operation, Values, option, plain};
 use crate::outcome::{Outcome, Problem};
 use crate::seed::people::{self, PASSWORD, Person};
 use crate::sessions::Sessions;
@@ -153,27 +153,23 @@ impl App {
         }
     }
 
-    /// The command that sends exactly the same again. Secrets have to be typed again.
+    /// The command that sends exactly the same again. It does not run until someone adds the
+    /// secrets, so that it never sends something else in their place.
     fn command(&self, operation: &Operation, person: Option<&str>, values: &Values) -> String {
         let mut words = vec!["just snowctl".to_owned(), operation.id.clone()];
-        let mut option = |name: &str, value: &str| {
-            words.push(format!("--{}", name.replace('_', "-")));
-            words.push(quoted(value));
+        // In one word, because a value can start with a dash.
+        let mut add = |name: &str, value: &str| {
+            words.push(format!("{}={}", option(name), quoted(value)));
         };
-        option("url", &format!("http://{}", self.instance.authority()));
+        add("url", &format!("http://{}", self.instance.authority()));
         if let Some(person) = person {
-            option("as", person);
+            add("as", person);
         }
-        for field in &operation.fields {
-            let name = field.name.as_str();
-            match values.get(name) {
-                // It only names this change, and nobody else knows it.
-                Some(value) if meaning::ONCE.contains(&name) => option(name, &plain(value)),
-                Some(Value::String(_)) if meaning::is_secret(name) => {
-                    option(name, &format!("THE SAME {}", name.to_uppercase()));
-                }
-                Some(value) => option(name, &plain(value)),
-                None => {}
+        for Field { name, .. } in &operation.fields {
+            if let Some(value) = values.get(name)
+                && !meaning::left_out(name)
+            {
+                add(name, &plain(value));
             }
         }
         words.join(" ")

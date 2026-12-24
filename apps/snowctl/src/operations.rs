@@ -99,6 +99,11 @@ impl Operation {
     }
 }
 
+/// The option for a field, as in `--operation-id`.
+pub(crate) fn option(name: &str) -> String {
+    format!("--{}", name.replace('_', "-"))
+}
+
 /// A value as someone types it: text without quotes, and anything else as JSON.
 pub(crate) fn plain(value: &Value) -> String {
     value

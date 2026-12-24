@@ -255,7 +255,7 @@ Someone who is not a member cannot look up the IDs of a workspace. They then com
 
 `follow` prints the changes that a person is told about once the time is up or enough of them arrived, and `ended` says which. Start it before the change, or give `--after` a position from before it.
 
-Standard output holds JSON only, and help and notes go to standard error. The exit code is `0` if the app did it, `1` if it refused, with its reason in `error`, or if `doctor` found something wrong, and `2` if nothing was run or nobody knows what became of it. `next` then says what to do, and `repeat` is the command that sends exactly the same again. The command uses the same settings as the server, or the address given with `--url`, over HTTP on this computer. `just test-snowctl` runs it against a disposable instance.
+Standard output holds JSON only, and help and notes go to standard error. The exit code is `0` if the app did it, `1` if it refused, with its reason in `error`, or if `doctor` found something wrong, and `2` if nothing was run or nobody knows what became of it. `next` then says what to do, and `repeat` is the command that sends exactly the same again, without the secrets, which you add. The command uses the same settings as the server, or the address given with `--url`, over HTTP on this computer. `just test-snowctl` runs it against a disposable instance.
 
 Every call is added as one line to `.data/snowctl/record.jsonl`: the time, the person, the command, what was given, what was filled in, the answer and the exit code. Passwords, sessions, codes and the secrets of links are left out. `just reset-db` keeps the record.
 

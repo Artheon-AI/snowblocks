@@ -18,6 +18,12 @@ pub(crate) fn is_secret(name: &str) -> bool {
     SECRETS.contains(&name)
 }
 
+/// Whether a command that is printed to be run again lacks it, so that it cannot run without it.
+/// What only names this change is in it, because nobody else knows it.
+pub(crate) fn left_out(name: &str) -> bool {
+    is_secret(name) && !ONCE.contains(&name)
+}
+
 /// Whether `fill` finds this value if nobody gives it.
 pub(crate) fn fills(operation: &Operation, field: &Field) -> bool {
     let has = |name| operation.has(name);

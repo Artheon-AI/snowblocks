@@ -205,7 +205,8 @@ export async function checkSnowctl(database: Postgres) {
       ...(!reads && { body }),
     });
     // What the command looks up first arrives.
-    if (lose && /edit|rename/.test(request.url!)) return void response.destroy();
+    if (lose && /edit|rename|invitations\/create/.test(request.url!))
+      return void response.destroy();
     response.writeHead(answer.status, Object.fromEntries(answer.headers));
     response.end(await answer.text());
   });
@@ -227,13 +228,33 @@ export async function checkSnowctl(database: Postgres) {
     ...["--url", lossy.url],
   ]);
   assert(repeat);
+  // A secret is not in it, so it cannot run by accident with something else in its place.
+  const alone = "aabbccddeeff00112233445566778899";
+  secrets.push(alone);
+  const lostInvitation = await fails(2, { ...lost, command: "createInvitation" }, [
+    ...["createInvitation", "--as", "alex", "--workspace", "North Sea", "--role", "viewer"],
+    ...["--operation-id=-invite", "--secret", alone, "--url", lossy.url],
+  ]);
+  assert.match(lostInvitation.next, /--secret/);
   lose = false;
   // As someone would paste it into a shell.
-  const line = repeat.replace("just snowctl", `'${binary}'`);
-  const found = await snowctl(["-c", line], running.url, undefined, undefined, "sh");
+  const paste = (command: string) =>
+    snowctl(
+      ["-c", command.replace("just snowctl", `'${binary}'`)],
+      running.url,
+      undefined,
+      undefined,
+      "sh",
+    );
+  const found = await paste(repeat);
   assert.equal(found.code, 0, found.output);
   assert.equal((JSON.parse(found.output) as Saved).position, position + 1);
   assert.deepEqual(names(await done<Snapshot>([...list, ...north])), ["Alex's CRM"]);
+  const withoutSecret = await paste(lostInvitation.repeat!);
+  assert.equal(withoutSecret.code, 2, withoutSecret.output);
+  assert.match(withoutSecret.output, /"usage"[^]*--secret/);
+  const invited = await paste(`${lostInvitation.repeat!} --secret ${alone}`);
+  assert.equal(invited.code, 0, invited.output);
   await lossy.close();
 
   // Neither is an answer that this app never gives.

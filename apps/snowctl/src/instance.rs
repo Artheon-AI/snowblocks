@@ -5,7 +5,8 @@ use reqwest::header::{CONTENT_TYPE, COOKIE, SET_COOKIE};
 use reqwest::{Client, Method, Url, redirect};
 use serde_json::{Map, Value};
 
-use crate::operations::Operation;
+use crate::meaning;
+use crate::operations::{Operation, option};
 use crate::outcome::{Outcome, Problem};
 
 /// The instance answers within twelve seconds, also when it only says that it cannot.
@@ -164,13 +165,26 @@ fn without_session(mut answer: Value) -> Value {
 }
 
 fn unknown(operation: &Operation, message: &str) -> Outcome {
+    let secrets = operation.fields.iter().map(|field| field.name.as_str());
+    let secrets: Vec<_> = secrets
+        .filter(|name| meaning::left_out(name))
+        .map(option)
+        .collect();
     let next = if operation.reads() {
-        "Run it again. It changes nothing."
+        "Run it again. It changes nothing.".to_owned()
     } else if operation.repeatable() {
-        "Run the command in repeat. It sends exactly the same again, which is never done twice, \
-         and the answer says what became of it."
+        let first = if secrets.is_empty() {
+            "Run the command in repeat.".to_owned()
+        } else {
+            let secrets = secrets.join(" and ");
+            format!("Run the command in repeat, with the same {secrets} as before.")
+        };
+        format!(
+            "{first} It sends exactly the same again, which is never done twice, and the answer \
+             says what became of it."
+        )
     } else {
-        "It may have been done. Read the current state before you run it again."
+        "It may have been done. Read the current state before you run it again.".to_owned()
     };
     Outcome::Unknown(Problem::new("no_answer", message, next))
 }

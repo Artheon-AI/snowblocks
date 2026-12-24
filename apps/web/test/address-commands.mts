@@ -18,7 +18,7 @@ type Answer = {
 
 export async function checkAddressCommands(database: Postgres) {
   const [ip, domain] = ["https://203.0.113.24", "https://crm.example.com"];
-  const [copy, stranger] = ["https://copy.example.com", "https://other.example.com"];
+  const copy = "https://copy.example.com";
   const { running, instance_id } = await seedTeam(database, "address-code", undefined, {
     SNOWBLOCKS_PUBLIC_ORIGIN: ip,
   });

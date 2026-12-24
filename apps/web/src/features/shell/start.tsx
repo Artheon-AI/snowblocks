@@ -8,6 +8,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import type { useAddresses } from "@/features/address/queries";
 import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
 import { currentTile, tile } from "@/features/rail/rail-blocks";
 import type { Navigation } from "@/features/tabs/use-navigation";
@@ -22,7 +23,7 @@ type Step = {
   text: ReactNode;
   failed?: boolean;
 };
-const steps = { app: "Add an app", invite: "Invite a teammate" };
+const steps = { app: "Add an app", domain: "Use your own domain", invite: "Invite a teammate" };
 
 /**
  * How far the first two steps are. Always from what the workspace has now, so nothing is
@@ -164,12 +165,17 @@ export function EndSetup({
 export function StartPage({
   people,
   list,
+  addresses: { ip, domain },
+  manageAddress,
   add,
   invite,
   end,
 }: {
   people: TeamProps;
   list: WorkspaceBlocks;
+  addresses: ReturnType<typeof useAddresses>;
+  /** Only for whoever may change the address. */
+  manageAddress: (() => void) | undefined;
   add: () => void;
   invite: () => void;
   end: (how: "skip" | "finish") => void;
@@ -177,7 +183,18 @@ export function StartPage({
   const { name } = people.workspace;
   const narrow = useNarrow();
   const progress = useProgress(people, list, true);
-  const { done, checking, refresh } = progress;
+  const { checking, refresh } = progress;
+  // Without an IP address of the server there is nothing that a domain could lead to.
+  const address: Step | undefined =
+    manageAddress && ip
+      ? {
+          done: !!domain,
+          text: domain
+            ? `${domain} leads here.`
+            : "Open Snowblocks at your own domain instead of your server’s IP address.",
+        }
+      : undefined;
+  const done = progress.done && address?.done !== false;
   return (
     <article className="page-scroll min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto flex w-full max-w-xl flex-col gap-(--space-6) px-5 py-8 sm:px-8 sm:py-14">
@@ -187,7 +204,7 @@ export function StartPage({
           <p role="status" className="text-base text-pretty wrap-anywhere text-text-2">
             {done
               ? `That’s it. ${name} is ready to use.`
-              : `Two steps, and ${name} is ready for your team.`}
+              : `${address ? "Three" : "Two"} steps, and ${name} is ready for your team.`}
           </p>
         </div>
         <ul className="surface-card divide-y divide-hair rounded-xl px-(--space-4)">
@@ -199,9 +216,23 @@ export function StartPage({
             {...{ checking, refresh }}
             act={add}
           />
+          {address && manageAddress && (
+            <StepRow
+              title={steps.domain}
+              lead={!address.done && progress.app.done === true}
+              step={address}
+              action="Open settings"
+              {...{ checking, refresh }}
+              act={() => manageAddress()}
+            />
+          )}
           <StepRow
             title={steps.invite}
-            lead={progress.invite.done === false && progress.app.done === true}
+            lead={
+              progress.invite.done === false &&
+              progress.app.done === true &&
+              address?.done !== false
+            }
             step={progress.invite}
             action={progress.invite.done ? "Invite someone else" : steps.invite}
             {...{ checking, refresh }}

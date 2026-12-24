@@ -12,6 +12,7 @@ import {
 
 import { Centred } from "@/components/centred";
 import { Button } from "@/components/ui/button";
+import { useAddresses } from "@/features/address/queries";
 import { AddBlock } from "@/features/blocks/add-block";
 import { BlockPage } from "@/features/blocks/block-page";
 import { EditBlock } from "@/features/blocks/edit-block";
@@ -55,6 +56,7 @@ import { FirstOffer, StartPage, StartTile, useOffer } from "./start";
 import { TitleBar } from "./title-bar";
 import { TopBar } from "./top-bar";
 import { useShortcuts } from "./use-shortcuts";
+import type { WindowName } from "./window-frame";
 
 type Props = Switcher & {
   client: SnowblocksApiClient;
@@ -66,7 +68,8 @@ type Props = Switcher & {
   username: string;
   lastKey: string;
   sessions: ReactNode;
-  accounts: ReactNode;
+  /** About the instance itself: its address, and all accounts for whoever may help people. */
+  instance: ReactNode;
   /** Who is here and who answers for the workspace, under the name it has now. */
   team: (workspace: Switcher["current"]) => ReactNode;
   /** The instance no longer lets this membership read the workspace. */
@@ -85,7 +88,7 @@ export default function Station({
   actor,
   username,
   sessions,
-  accounts,
+  instance,
   team,
   denied,
   reached,
@@ -128,20 +131,7 @@ export default function Station({
   const [target, setTarget] = useState<Block>();
   /** The edit in the form. It is gone from the list once it is saved. */
   const [editing, setEditing] = useState<string>();
-  const [windowName, setWindow] = useState<
-    | "search"
-    | "settings"
-    | "menu"
-    | "tabs"
-    | "add"
-    | "invite"
-    | "edit"
-    | "remove"
-    | "folder"
-    | "reset"
-    | "skip"
-    | "finish"
-  >("menu");
+  const [windowName, setWindow] = useState<WindowName>("menu");
   const [visible, setVisible] = useState(false);
   function open(name: typeof windowName) {
     setWindow(name);
@@ -191,6 +181,10 @@ export default function Station({
   }
   const manages = managesTeam(current.role);
   const people: TeamProps = { client, actor, workspace: current, signedOut, recheck };
+  const addresses = useAddresses(client, actor, signedOut);
+  const manageAddress = switcher.canCreate
+    ? (from?: Element | null) => settings("Snowblocks instance", from ?? undefined)
+    : undefined;
   const logOut = useLogOut(client, actor, loggedOut);
   const theme = useTheme(actor);
   const look = useLook(actor);
@@ -293,7 +287,9 @@ export default function Station({
     arrange,
     add,
     start: offered && <StartTile {...{ nav, pick }} />,
-    account: <AccountMenu {...{ username, switcher, theme, pick, logOut }} shown={setInMenu} />,
+    account: (
+      <AccountMenu {...{ username, switcher, theme, pick, logOut, addresses }} shown={setInMenu} />
+    ),
   };
   const pageList = (
     <PageList {...{ nav, pick }} section={help}>
@@ -312,7 +308,7 @@ export default function Station({
   return (
     // Windows lie over everything in here, whatever layer it has.
     <main className="isolate flex h-dvh flex-col bg-frame" onClickCapture={focusClicked}>
-      <TitleBar nav={nav} blocks={list.blocks} search={search} />
+      <TitleBar {...{ nav, search, addresses, manageAddress }} blocks={list.blocks} />
       {current.role === "owner" && !nav.start && !starting && (
         <FirstOffer {...{ people, list, nav }} />
       )}
@@ -390,7 +386,7 @@ export default function Station({
               />
             ) : starting ? (
               <StartPage
-                {...{ people, list }}
+                {...{ people, list, addresses, manageAddress }}
                 add={() => add?.()}
                 invite={() => {
                   openedBy(document.activeElement);
@@ -462,7 +458,7 @@ export default function Station({
                 setScope,
                 username,
                 sessions,
-                accounts,
+                instance,
                 theme,
                 look,
                 switcher,

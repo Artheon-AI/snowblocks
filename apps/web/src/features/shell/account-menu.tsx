@@ -4,6 +4,8 @@ import { Keyboard, LogOut, Moon, Sun } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 
 import { MenuItem, MenuRule, menuSurface } from "@/components/menu";
+import { PhoneAddress } from "@/features/address/address-menu";
+import type { useAddresses } from "@/features/address/queries";
 import { tile } from "@/features/rail/rail-blocks";
 import type { Navigation } from "@/features/tabs/use-navigation";
 import { WorkspaceSubmenu, type Switcher } from "@/features/workspace/workspace-switcher";
@@ -25,6 +27,7 @@ export function AccountMenu({
   theme,
   pick,
   logOut,
+  addresses,
   shown,
 }: {
   username: string;
@@ -32,6 +35,7 @@ export function AccountMenu({
   theme: ReturnType<typeof useTheme>;
   pick: Navigation["go"];
   logOut: LoggingOut;
+  addresses: ReturnType<typeof useAddresses>;
   /** Whether the menu is open, and says itself how logging out goes. */
   shown: (open: boolean) => void;
 }) {
@@ -72,6 +76,7 @@ export function AccountMenu({
               </Menu.GroupLabel>
               <MenuRule />
               <WorkspaceSubmenu {...switcher} />
+              <PhoneAddress addresses={addresses} />
               <MenuItem onClick={() => pick("shortcuts")}>
                 <Keyboard aria-hidden />
                 Keyboard shortcuts

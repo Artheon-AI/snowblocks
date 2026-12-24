@@ -18,7 +18,10 @@ export function certificate(names: string[]) {
       [
         ...["req", "-x509", "-nodes", "-days", "1", "-subj", "/CN=Snowblocks rehearsal"],
         ...["-newkey", "rsa:2048", "-keyout", key, "-out", cert],
-        ...["-addext", "subjectAltName=" + names.map((name) => (isIP(name) ? "IP:" : "DNS:") + name).join(",")],
+        ...[
+          "-addext",
+          "subjectAltName=" + names.map((name) => (isIP(name) ? "IP:" : "DNS:") + name).join(","),
+        ],
         // macOS accepts no certificate for a server without it, even one it is told to trust.
         ...["-addext", "extendedKeyUsage=serverAuth"],
       ],

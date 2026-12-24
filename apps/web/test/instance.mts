@@ -48,6 +48,7 @@ import { browserWorkspaceName, checkWorkspaceName } from "./workspace-name.mts";
 import { browserFounder, browserTeammate } from "./start.mts";
 import { checkSeed } from "./seed.mts";
 import { checkBlockCommands } from "./block-commands.mts";
+import { browserDomain } from "./domain.mts";
 import { checkInstanceCommands } from "./instance-commands.mts";
 import { checkSnowblocks } from "./snowblocks.mts";
 import { checkTeamCommands } from "./team-commands.mts";
@@ -1810,6 +1811,7 @@ const browserJourneys: Record<string, Journey> = {
   "reset-browser": async (a, _, open) => browserReset(a, await open()),
   "helper-browser": async (a, _, open) => browserHelper(a, await open()),
   "founder-browser": async (a, _, open) => browserFounder(a, await open()),
+  "domain-browser": async (a, _, open) => browserDomain(a, await open()),
   "teammate-browser": async (a, _, open) => browserTeammate(a, await open()),
   "block-recovery-browser": async (a, _, open) => browserBlockRecovery(a, await open()),
   "blocks-browser": async (a, _, open) => browserBlocks(a, await open()),

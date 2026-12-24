@@ -1,6 +1,8 @@
 import { ArrowLeft, ArrowRight, CircleHelp, Plus, Search, X } from "lucide-react";
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, type ComponentProps } from "react";
 
+import { AddressMenu } from "@/features/address/address-menu";
+import type { useAddresses } from "@/features/address/queries";
 import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
 import type { Navigation } from "@/features/tabs/use-navigation";
 import { cn } from "@/lib/utils";
@@ -13,10 +15,15 @@ export function TitleBar({
   nav,
   blocks,
   search,
+  addresses,
+  manageAddress,
 }: {
   nav: Navigation;
   blocks: WorkspaceBlocks["blocks"];
   search: () => void;
+  addresses: ReturnType<typeof useAddresses>;
+  /** Only for whoever may change the address. */
+  manageAddress: ComponentProps<typeof AddressMenu>["manage"];
 }) {
   const strip = useRef<HTMLDivElement>(null);
   const focusTab = useRef(false);
@@ -138,6 +145,11 @@ export function TitleBar({
       >
         <Plus />
       </button>
+      <AddressMenu
+        {...{ addresses }}
+        manage={manageAddress}
+        className={cn(tool, "ml-auto data-popup-open:bg-(--wash-press)")}
+      />
       <button
         type="button"
         aria-label="Help"
@@ -145,7 +157,7 @@ export function TitleBar({
         aria-current={sectionOf(nav.tab.place)?.section === help ? "page" : undefined}
         className={cn(
           tool,
-          "ml-auto aria-[current=page]:bg-(--wash-press) aria-[current=page]:text-foreground",
+          "-ml-2 aria-[current=page]:bg-(--wash-press) aria-[current=page]:text-foreground",
         )}
         onClick={(event) => nav.go("help", event.metaKey || event.ctrlKey)}
       >

@@ -15,7 +15,7 @@ impl Sessions {
         }
     }
 
-    /// The cookie of someone who signed in here.
+    /// The cookie of someone who signed in here. The session can have ended since.
     pub(crate) fn find(&self, person: &str) -> io::Result<Option<String>> {
         match fs::read_to_string(self.file(person)) {
             Ok(cookie) => Ok(Some(cookie)),
@@ -54,13 +54,6 @@ impl Sessions {
         std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
         options.open(&draft)?.write_all(cookie.as_bytes())?;
         fs::rename(draft, self.file(person))
-    }
-
-    pub(crate) fn forget(&self, person: &str) -> io::Result<()> {
-        match fs::remove_file(self.file(person)) {
-            Err(error) if error.kind() != ErrorKind::NotFound => Err(error),
-            _ => Ok(()),
-        }
     }
 
     fn file(&self, person: &str) -> PathBuf {

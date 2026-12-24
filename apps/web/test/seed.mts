@@ -188,6 +188,12 @@ export async function checkSeed(a: Postgres, b: Postgres) {
   rmSync(path.join(own, ".data/snowctl/sessions"), { recursive: true });
   assert.deepEqual(await seen(), first);
 
+  // Ending a session shows. Nobody signs the person in again behind their back.
+  const felix = ["listSessions", "--as", "felix"];
+  const { id } = (await done<{ id: string; current: boolean }[]>(felix)).find((s) => s.current)!;
+  await done(["revokeSession", "--as", "felix", "--session-id", id]);
+  await says(1, { error: "unauthorized" }, felix);
+
   // A server that runs older code says so. This one stands in front of the real one.
   const old = createServer((request, response) => {
     void (async () => {

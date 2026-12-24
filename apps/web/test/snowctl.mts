@@ -440,11 +440,11 @@ export async function checkSnowctl(database: Postgres) {
   assert.equal(later.changes[0]?.block?.name, "Manual");
   assert.deepEqual(await blocksOf("cam"), ["Alex's CRM", "Manual"]);
 
-  // The session outlives the instance too, and is gone after signing out.
+  // The session outlives the instance too. Once it ended, the instance says so.
   const mine = ["listSessions", "--as", "alex"];
   const sessions = await done<{ id: string; current: boolean }[]>(mine);
   const { id } = sessions.find(({ current }) => current)!;
   assert.equal(await done(["revokeSession", "--as", "alex", "--session-id", id]), null);
-  await fails(2, { ...notRun, error: "not_signed_in" }, mine);
+  await fails(1, { outcome: "refused", error: "unauthorized", as: "alex" }, mine);
   await again!.stop();
 }

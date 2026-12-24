@@ -20,13 +20,6 @@ pub(crate) struct Request {
     pub(crate) body: Option<Value>,
 }
 
-/// What happened to the session of whoever ran the command.
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) enum SessionChange {
-    Began(String),
-    Ended,
-}
-
 pub(crate) struct Instance {
     url: Url,
     client: Client,
@@ -62,12 +55,13 @@ impl Instance {
         self.url.authority()
     }
 
+    /// What became of it, and the session if one began.
     pub(crate) async fn send(
         &self,
         operation: &Operation,
         request: &Request,
         cookie: Option<&str>,
-    ) -> (Outcome, Option<SessionChange>) {
+    ) -> (Outcome, Option<String>) {
         let method = Method::from_bytes(operation.method.as_bytes()).unwrap_or(Method::POST);
         let mut call = self
             .client
@@ -92,7 +86,7 @@ impl Instance {
             .headers()
             .get(SET_COOKIE)
             .and_then(|value| value.to_str().ok())
-            .and_then(session_change);
+            .and_then(new_session);
         let status = response.status().as_u16();
         let outcome = match response.text().await {
             Ok(body) => read(operation, status, &body, cookie.is_some()),
@@ -216,13 +210,10 @@ fn after_refusal(operation: &Operation, reason: &str, status: u16, signed_in: bo
         .join(" ")
 }
 
-/// Keep what a browser would keep: the cookie without its attributes. An empty one ends it.
-fn session_change(header: &str) -> Option<SessionChange> {
+/// Keep what a browser would keep: the cookie without its attributes. An empty one means that a
+/// session ended. Its file stays, so that the instance is asked and can say so.
+fn new_session(header: &str) -> Option<String> {
     let cookie = header.split(';').next()?.trim();
     let (_, value) = cookie.split_once('=')?;
-    Some(if value.is_empty() {
-        SessionChange::Ended
-    } else {
-        SessionChange::Began(cookie.to_owned())
-    })
+    (!value.is_empty()).then(|| cookie.to_owned())
 }

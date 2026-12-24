@@ -5,7 +5,7 @@ use serde_json::Value;
 use snowblocks_server::api::SignIn;
 
 use crate::checkout::Checkout;
-use crate::instance::{Instance, Request, SessionChange};
+use crate::instance::{Instance, Request};
 use crate::operations::{Field, Operation, Values, option, plain};
 use crate::outcome::{Outcome, Problem};
 use crate::seed::people::{self, PASSWORD, Person};
@@ -38,9 +38,9 @@ impl App {
     ) -> Result<Outcome, Problem> {
         let cookie = self.cookie(person).await?;
         meaning::fill(self, operation, person, values).await?;
-        let (outcome, change) = self.send(operation, values, cookie.as_deref()).await;
-        if let Some(change) = change
-            && let Err(error) = self.remember(change, &operation.request(values), person)
+        let (outcome, session) = self.send(operation, values, cookie.as_deref()).await;
+        if let Some(session) = session
+            && let Err(error) = self.remember(&session, &operation.request(values), person)
         {
             return Ok(Outcome::Unknown(Problem::new(
                 "session_not_saved",
@@ -63,7 +63,7 @@ impl App {
         operation: &Operation,
         values: &Values,
         cookie: Option<&str>,
-    ) -> (Outcome, Option<SessionChange>) {
+    ) -> (Outcome, Option<String>) {
         let request = operation.request(values);
         self.instance.send(operation, &request, cookie).await
     }
@@ -115,8 +115,8 @@ impl App {
         let Ok(Value::Object(values)) = serde_json::to_value(request) else {
             return Ok(None);
         };
-        let (_, change) = self.send(self.operation("signIn")?, &values, None).await;
-        let Some(SessionChange::Began(cookie)) = change else {
+        let (_, session) = self.send(self.operation("signIn")?, &values, None).await;
+        let Some(cookie) = session else {
             return Ok(None);
         };
         // Without the file they only sign in again next time.
@@ -129,10 +129,10 @@ impl App {
         self.sessions.all_but(person).unwrap_or_default()
     }
 
-    /// Keep a session under the name that signed in, and drop the one that ended.
+    /// Keep a session under the name that signed in.
     fn remember(
         &self,
-        change: SessionChange,
+        cookie: &str,
         request: &Request,
         person: Option<&str>,
     ) -> std::io::Result<()> {
@@ -140,17 +140,13 @@ impl App {
             .body
             .as_ref()
             .and_then(|body| body["username"].as_str());
-        match (change, signed_in.or(person)) {
-            (SessionChange::Began(cookie), Some(name)) => {
-                self.sessions.keep(name, &cookie)?;
-                note(&format!(
-                    "Signed in. Add --as {name} to run commands as this person.\n"
-                ));
-                Ok(())
-            }
-            (SessionChange::Ended, Some(name)) => self.sessions.forget(name),
-            (_, None) => Ok(()),
+        if let Some(name) = signed_in.or(person) {
+            self.sessions.keep(name, cookie)?;
+            note(&format!(
+                "Signed in. Add --as {name} to run commands as this person.\n"
+            ));
         }
+        Ok(())
     }
 
     /// The command that sends exactly the same again. It does not run until someone adds the

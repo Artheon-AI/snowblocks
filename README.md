@@ -235,7 +235,7 @@ While the server is running, this prints `{"baseUrl":"http://127.0.0.1:3001","st
 
 `just snowblocks` does in the running instance of this checkout what a person can do there. The commands for people are a noun and a verb, such as `block add`, and take names. They are written by hand in [one table](apps/cli/src/table.rs), and a test in `just verify` fails when an operation of the API has neither a command nor a reason there. Under `api`, every operation is a command with its own name, built from its description.
 
-The same commands are in two programs. `snowblocks` is the one for users. `snowblocks login ADDRESS` signs it in [with a link and a code](docs/accounts.md#sign-in-from-a-terminal), and its commands then act as that person at that address. `status` shows who that is, and `logout` ends it. `just snowblocks` runs ours, in the file `snowblocks-dev`, which adds `dev`, `--as` and a record of every call. A test in `just verify` looks into the first one and at its dependencies, and fails when it finds anything of ours.
+The same commands are in two programs. `snowblocks` is the one for users. `snowblocks login ADDRESS` signs it in [with a link and a code](docs/accounts.md#sign-in-from-a-terminal), and its commands then act as that person at that address. `status` shows who that is and what a command would use now, and `logout` ends it. It can be signed in at [several instances](docs/accounts.md#work-at-several-instances). `just snowblocks` runs ours, in the file `snowblocks-dev`, which adds `dev`, `--as` and a record of every call. A test in `just verify` looks into the first one and at its dependencies, and fails when it finds anything of ours.
 
 ```sh
 just snowblocks --help
@@ -263,7 +263,7 @@ Someone who is not a member cannot look up the IDs of a workspace. They then com
 
 `block watch` prints each change that a person is told about as it happens, until you stop it or `--seconds` or `--changes` ends it. Start it before the change, or give `--after` a position from before it.
 
-In a terminal the commands for people answer with text of at most 80 columns. Anywhere else, or with `--json`, they answer in JSON on standard output, as `api` and `dev` always do when it worked. Help and notes go to standard error, and so does the text of a failure. Colour never says anything alone, and `NO_COLOR` turns it off. The exit code is `0` if the app did it, `1` if it refused, with its reason in `error`, or if `doctor` found something wrong, and `2` if nothing was run or nobody knows what became of it. `next` then says what to do, and `repeat` is the command that sends exactly the same again, without the secrets, which you add. The command uses the same settings as the server, or the address given with `--url`. `just test-snowblocks` runs both programs against a disposable instance.
+In a terminal the commands for people answer with text of at most 80 columns. Anywhere else, or with `--json`, they answer in JSON on standard output, as `api` and `dev` always do when it worked. Help and notes go to standard error, and so does the text of a failure. Colour never says anything alone, and `NO_COLOR` turns it off. The exit code is `0` if the app did it, `1` if it refused, with its reason in `error`, or if `doctor` found something wrong, and `2` if nothing was run or nobody knows what became of it. `next` then says what to do, and `repeat` is the command that sends exactly the same again, without the secrets, which you add. `where` names the instance and workspace of each answer and why it was these. The order is in one place, `apps/cli/src/choice.rs`. Ours uses the instance of this checkout, with the same settings as the server, or the address given with `--on`. `just test-snowblocks` runs both programs against a disposable instance.
 
 Every call is added as one line to `.data/snowblocks/record.jsonl`: the time, the person, the command, what was given, what was filled in, the answer and the exit code. Passwords, sessions, codes and the secrets of links are left out. `just reset-db` keeps the record.
 
@@ -386,7 +386,7 @@ SNOWBLOCKS_PORT=3301 just desktop
 
 Use `SNOWBLOCKS_HOST=127.0.0.1` for the server and both clients. The server, browser and command-line check also support `::1`. The desktop host rejects IPv6 literals.
 
-The browser sends requests to its own origin. Vite proxies `/api` to the loopback server. Desktop and CLI clients can override the address with `SNOWBLOCKS_API_URL`, an HTTP(S) URL on a supported loopback address or `localhost` without credentials, query or fragment. For `just dev` this URL must match the server it starts. The client retries even when the browser reports no internet connection.
+The browser sends requests to its own origin. Vite proxies `/api` to the loopback server. The desktop app and `just snowblocks` can override the address with `SNOWBLOCKS_API_URL`, an HTTP(S) URL on a supported loopback address or `localhost` without credentials, query or fragment. For `just dev` this URL must match the server it starts. The client retries even when the browser reports no internet connection.
 
 Allowed browser and Tauri origins default to `http://127.0.0.1:$SNOWBLOCKS_WEB_PORT`, `http://localhost:$SNOWBLOCKS_WEB_PORT`, `tauri://localhost`, and `http://tauri.localhost`, and can be overridden with `SNOWBLOCKS_ALLOWED_ORIGINS`.
 

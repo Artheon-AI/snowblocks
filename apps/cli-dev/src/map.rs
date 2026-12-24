@@ -18,17 +18,26 @@ struct Page {
     text: String,
 }
 
+/// What the commands before one on the same page have settled for it.
+#[derive(Default)]
+struct Before {
+    /// After a login, a command without --as acts as whoever signed in.
+    signed_in: bool,
+    /// After `workspace use`, one without --workspace is for the chosen workspace.
+    workspace: bool,
+}
+
 /// What is wrong with the map, each with its file and what to do.
 fn problems(operations: &[Operation], pages: &[Page]) -> Vec<String> {
     let mut problems = Vec::new();
     let mut shown = BTreeSet::new();
     for page in pages {
         let feature = page.file.contains("/features/") && page.file != INDEX;
-        // After a login, a command without --as acts as whoever signed in.
-        let mut signed_in = false;
+        let mut before = Before::default();
         for (line, words) in commands(&page.text) {
-            signed_in |= words[0] == "login";
-            match used(operations, &words, signed_in) {
+            before.signed_in |= words[0] == "login";
+            before.workspace |= words.starts_with(&["workspace".to_owned(), "use".to_owned()]);
+            match used(operations, &words, &before) {
                 Ok(ids) if feature => shown.extend(ids),
                 Ok(_) => {}
                 Err(problem) => problems.push(format!(
@@ -71,7 +80,7 @@ fn problems(operations: &[Operation], pages: &[Page]) -> Vec<String> {
 fn used(
     operations: &[Operation],
     words: &[String],
-    signed_in: bool,
+    before: &Before,
 ) -> Result<Vec<String>, String> {
     let line = std::iter::once("snowblocks").chain(words.iter().map(String::as_str));
     let typed = match command(operations).try_get_matches_from(line) {
@@ -92,9 +101,9 @@ fn used(
             let operation = operations.iter().find(|operation| operation.id == **id);
             operation.is_none_or(in_workspace)
         });
-        return if about_one && !typed.contains_id("workspace") {
+        return if about_one && !before.workspace && !typed.contains_id("workspace") {
             Err("--workspace is missing".to_owned())
-        } else if !signed_in && !typed.contains_id("as") {
+        } else if !before.signed_in && !typed.contains_id("as") {
             Err("--as is missing".to_owned())
         } else {
             Ok(for_people.iter().map(ToString::to_string).collect())
@@ -107,12 +116,13 @@ fn used(
     let given = values("snowblocks", operation, typed).map_err(|problem| problem.message)?;
     // The command itself looks these up, and clap does not know that it cannot without a name.
     if in_workspace(operation)
+        && !before.workspace
         && !given.contains_key("workspace")
         && !given.contains_key("workspace_id")
     {
         return Err("--workspace is missing".to_owned());
     }
-    if by_someone(operation) && !signed_in && !typed.contains_id("as") {
+    if by_someone(operation) && !before.signed_in && !typed.contains_id("as") {
         return Err("--as is missing".to_owned());
     }
     Ok(match command_for(id) {
@@ -298,6 +308,9 @@ just snowblocks api editBlock --label new
 just snowblocks login
 just snowblocks api moveShelf --workspace Tidewell
 just snowblocks workspace list --as adam
+just snowblocks workspace use Tidewell
+just snowblocks api moveShelf
+just snowblocks block list
 ```"#;
         let index = format!(
             "{EXCLUDED}\n\n| Operation | Why |\n| --- | --- |\n| `getHealth` | |\n\

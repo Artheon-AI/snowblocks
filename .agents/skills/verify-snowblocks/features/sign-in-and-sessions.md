@@ -6,6 +6,7 @@ A person signs in with a username or email address, or signs a terminal in throu
 
 - **Sign in and out**, with either name in any letter case.
 - **Sign in a terminal** with a link and a code that someone allows in a browser, see where it is signed in, and sign it out.
+- **Several instances** in one terminal, with a default, and a refusal to guess.
 - **Active sessions**, listed by device, each can be ended.
 - **Email address and password**, both changed with the current password.
 - **Recent changes**, what happened to the ways to sign in, for 30 days.
@@ -73,6 +74,30 @@ just snowblocks workspace list
 Start another login, select **Don’t allow** and run `just snowblocks login --wait`. It ends with `sign_in_refused` and exit code 1. Allow another one, change Felix's password in that browser before you run `--wait`, and it ends without a session. Then open the link of a login that ended. The page says why it asks for nothing any more.
 
 In a terminal `login` speaks to a person, opens the link on Enter and waits by itself.
+
+### Several instances
+
+Ours always uses the instance of its checkout, so take the program for users, with settings of your own. Two instances are two checkouts with `just fresh`, here at `$ONE` and `$TWO`.
+
+```sh
+export SNOWBLOCKS_CONFIG_DIR=$(mktemp -d) SNOWBLOCKS_KEYCHAIN=off
+cargo build -p snowblocks-cli && PATH="$PWD/target/debug:$PATH"
+snowblocks login $ONE
+snowblocks login --wait $ONE
+snowblocks login $TWO
+snowblocks login --wait $TWO
+snowblocks workspace list
+snowblocks instance use $ONE
+snowblocks workspace list
+snowblocks workspace list --on $TWO
+snowblocks status
+```
+
+Allow each login in a browser before its `--wait`. The first list ends with `unclear_instance` and names both. After `instance use` the lists come from `$ONE` and `$TWO`, and `where` says `default` and `option`. `status` has both under `instances`.
+
+Put `{"instance": "http://127.0.0.1:9"}` into `.snowblocks.json` in an empty folder and run `snowblocks workspace list` there. It ends with `unknown_instance`. With `$TWO` in the file it lists the workspaces there, and `where` names the file.
+
+`just test-snowblocks` tries every step of the order, and lets another instance take over an address. [accounts.md](../../../../docs/accounts.md#work-at-several-instances) has the order.
 
 ## Gotchas
 

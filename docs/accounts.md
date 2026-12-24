@@ -41,6 +41,42 @@ For a program, such as an agent, `login` prints the link, the code and the next 
 | Nobody answered in time | 1 | `sign_in_expired` |
 | The browser that allowed it was logged out, or its password changed, before the terminal collected the session | 1 | `sign_in_unknown` |
 
+### Work at several instances
+
+Sign in at each instance once. Then a command looks for its instance here, and takes the first that says something:
+
+1. `--on ADDRESS` in the command
+2. `SNOWBLOCKS_ON` in the environment
+3. the file `.snowblocks.json` in the folder where you are, or in the nearest one around it
+4. your default, from `snowblocks instance use ADDRESS`
+5. the only one you are signed in to
+
+For the workspace it is the same order, with `-w NAME`, `SNOWBLOCKS_WORKSPACE`, the same file, `snowblocks workspace use NAME` and the only one you have. Each instance has a default workspace of its own.
+
+If all of that leaves several, the command sends nothing and lists them. Every answer says where it acted and why, and `snowblocks status` says it before you do anything. `snowblocks open` opens that instance in the browser.
+
+You write the file of a folder yourself. The workspace can be left out:
+
+```json
+{ "instance": "https://snowblocks.example.com", "workspace": "North" }
+```
+
+It holds no session, so it can be shared with the folder. It only chooses between instances where you are signed in. With any other address every command stops, so a folder from someone else cannot send you to a place you do not know.
+
+A session belongs to one address and the instance that was there when you signed in. If another one answers at that address, it gets nothing, and you have to sign in again. Your defaults for the one before are then gone.
+
+If your default workspace is deleted or you leave it, commands stop until you choose again. They never take another one instead. After `logout` your default instance stays the same, so commands do not turn to another one.
+
+| What happened | `error` |
+| --- | --- |
+| Several instances fit | `unclear_instance` |
+| Several workspaces fit | `unclear_workspace` |
+| The folder names an instance where you are not signed in | `unknown_instance` |
+| Another instance answers at the address | `other_instance` |
+| The workspace you chose is gone | `chosen_workspace_gone` |
+
+The exit code is 2 for all of them, and `choices` lists what there is, where there is a choice.
+
 ### Where the session is kept
 
 The session is in the keychain of a Mac, or in the keyring of a Linux desktop. Without one, such as on a server, it is in `~/.config/snowblocks/sign-ins.json`, which only you can read. Whoever has this file is then signed in as you. `SNOWBLOCKS_CONFIG_DIR` names another folder, and `SNOWBLOCKS_KEYCHAIN=off` always uses the file.

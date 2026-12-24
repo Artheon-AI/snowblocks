@@ -5,6 +5,7 @@ People work in one or more separate workspaces. The instance administrator creat
 ## Sub-features
 
 - **Switch** between the workspaces a person belongs to.
+- **Choose** one for the commands of a terminal.
 - **Create**, only for the instance administrator.
 - **Rename**, for the Owner and Admins. Everyone sees it at once.
 - **Transfer ownership**, **leave** and **delete**.
@@ -44,9 +45,18 @@ Nora may not delete it. Adam is refused with `owner_must_transfer`. After the tr
 
 In a terminal these commands ask for the name instead. A wrong one, or none, changes nothing.
 
+```sh
+just snowblocks workspace use Tidewell --as nora
+just snowblocks block list --as nora
+just snowblocks block list -w "Oatfield Bakery" --as nora
+```
+
+Run it after a `just fresh`, while Nora has both. The first list has the blocks of Tidewell, and `where` says `default`. The second has those of the bakery, with `option`. The choice is only Nora's. Without a choice she gets `unclear_workspace` and the names of both.
+
 In browsers, sign in as `mia`, and as `adam` in another session. As Adam choose **Rename**, fill **Workspace name** and **Save**. Mia's heading changes without a reload. As Mia, **Settings** then **Workspace** has no **Rename**, and **Leave…** at the end. As Adam it has **Transfer…** and **Delete…**, which asks for the name of the workspace. Rename it back.
 
 ## Gotchas
 
+- Someone whose chosen workspace is deleted, or who leaves it, gets `chosen_workspace_gone` until they choose again.
 - After a rename, `-w` takes only the new name. Other sessions that still use the old one get exit code 2.
 - After a transfer, a notice tells each of the two on every device about it until they confirm. It can cover what you look for.

@@ -48,7 +48,7 @@ Install the server tools as a normal development prerequisite. On macOS use `bre
 
 `just dev` and `just server` start PostgreSQL for this checkout, create the `snowblocks` database on first use and stop PostgreSQL when Rust exits. No system service, password or database administration is needed. The cluster lives under `.data/postgres` and accepts connections only on a private Unix socket. Use one running server per checkout. Keep the same PostgreSQL major version for that data directory. After an unclean supervisor exit, `just stop` ends whatever still runs in this checkout, also PostgreSQL.
 
-To start with an empty database, stop `just dev` and run `just reset-db`. It asks once, then deletes every account and workspace in `.data/postgres`. It is only for development. It refuses while the database is running, and when `SNOWBLOCKS_DATABASE_SOCKET` or `SNOWBLOCKS_PUBLIC_ORIGIN` is set.
+To start with an empty database, stop `just dev` and run `just reset-db`. It asks once, then deletes every account and workspace in `.data/postgres`. It is only for development. It refuses while the database is running, and when the data may belong to a real instance: when `SNOWBLOCKS_DATABASE_SOCKET` or `SNOWBLOCKS_PUBLIC_ORIGIN` is set, or this database was ever started with a public address.
 
 For an independently managed local cluster, set `SNOWBLOCKS_DATABASE_SOCKET` to its absolute socket directory. The Rust binary uses that directory, port 5432, role and database `snowblocks`. Use a dedicated database per installation and grant the role schema creation and migration privileges. Running the binary directly without a socket leaves setup unavailable.
 
@@ -64,7 +64,7 @@ Tidewell is a marketing agency with an Owner (`adam`), an Admin (`nora`), an Edi
 
 In the background, `just snowctl doctor --wait 120` returns as soon as the instance is ready. Without `--wait` it says at once whether one runs, belongs to this checkout, runs the current code and is seeded, and what to run next. It changes nothing.
 
-The data comes from [apps/snowctl/src/seed.rs](apps/snowctl/src/seed.rs), through the API like everyone else's. A new feature adds a file of its own beside [blocks.rs](apps/snowctl/src/seed/blocks.rs). `just snowctl seed` fills an instance that is still empty. On one that is seeded it changes nothing, and with other data it points to `just fresh`. Both commands refuse when `SNOWBLOCKS_DATABASE_SOCKET` or `SNOWBLOCKS_PUBLIC_ORIGIN` is set.
+The data comes from [apps/snowctl/src/seed.rs](apps/snowctl/src/seed.rs), through the API like everyone else's. A new feature adds a file of its own beside [blocks.rs](apps/snowctl/src/seed/blocks.rs). `just snowctl seed` fills an instance that is still empty. On one that is seeded it changes nothing, and with other data it points to `just fresh`. Both commands refuse what may be a real instance, as `just reset-db` does.
 
 ### Run the server and browser client together
 

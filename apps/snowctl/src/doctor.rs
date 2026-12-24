@@ -20,7 +20,7 @@ pub(crate) fn command() -> Command {
         .about("Says whether the instance of this checkout is ready to use, and what to do if not.")
         .after_help(
             "The state is ready (exit code 0), not_running (2), or one of other_checkout, \
-             old_code and not_seeded (1).",
+             real_instance, old_code and not_seeded (1).",
         )
         .arg(
             Arg::new("wait")
@@ -117,6 +117,9 @@ pub(crate) async fn look(app: &App) -> Found {
             "Leave it alone. If .env has the ports of another checkout, delete it and run just \
              setup, then just fresh.",
         ));
+    }
+    if let Err(problem) = app.checkout.only_for_development() {
+        return Found::Unusable(Outcome::Wrong(problem).with("state", "real_instance".into()));
     }
     if health["code"] != CODE {
         return Found::Unusable(wrong(

@@ -148,7 +148,7 @@ try {
   };
   delete (local as NodeJS.ProcessEnv).SNOWBLOCKS_API_URL;
   const just = (command: string, extra = {}) =>
-    spawnSync("just", [command], {
+    spawnSync("just", command.split(" "), {
       env: { ...local, ...extra },
       encoding: "utf8",
       // One that should be refused and is not would run on.
@@ -218,10 +218,16 @@ try {
     assert(!(await answers()) && !(await answers(webPort)));
     assert.match(just("stop").stdout, /Nothing runs/);
 
-    // Only the running server knows here that it has a public address.
-    const real = await begin("server", {
-      SNOWBLOCKS_PUBLIC_ORIGIN: "https://snowblocks.example.com",
+    // Only the running server is told here that it has a public address.
+    const server = spawn("just", ["server"], {
+      env: { ...local, SNOWBLOCKS_PUBLIC_ORIGIN: "https://snowblocks.example.com" },
+      stdio: "inherit",
     });
+    const ended = once(server, "exit");
+    for (let i = 0; snowctl("doctor").state !== "real_instance"; i++) {
+      assert(i < 300 && server.exitCode === null, JSON.stringify(snowctl("doctor")));
+      await delay(100);
+    }
     assert.equal(await installation(), before, "Starting it again lost the data");
     assert.equal(snowctl("seed").error, "real_instance");
 
@@ -232,10 +238,15 @@ try {
     ) as { supervisor: { pid: number } };
     assert(supervisor.pid > 1);
     process.kill(supervisor.pid, "SIGKILL");
-    await real.ended;
+    await ended;
     assert(await answers());
     assert.match(just("stop").stdout, /Stopped/);
     assert(!(await answers()) && !existsSync(pid));
+
+    // Its data is still that of a real instance once it stopped and nothing else says so.
+    for (const command of ["fresh", "--yes reset-db"])
+      assert.match(just(command).stderr, /real instance.*Nothing was deleted/);
+    assert(existsSync(path.join(data, "PG_VERSION")), "The data of a real instance is gone");
   } finally {
     just("stop");
   }

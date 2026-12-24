@@ -17,7 +17,9 @@ import { identify, isAlive, processes, type Owner } from "./postgres.ts";
 const data = ".data/postgres";
 /** A file for each supervisor, with the groups of processes it started. */
 const recorded = ".data/running";
-type Running = { supervisor: Owner; groups: Owner[]; real: boolean };
+type Running = { supervisor: Owner; groups: Owner[] };
+/** Lies in the database, so that it lives exactly as long as the data. checkout.rs reads it too. */
+const realMark = path.join(data, "real-instance");
 
 /** Settings of an instance that people work with. The seed has the same list, in checkout.rs. */
 const realSetting = () =>
@@ -26,6 +28,15 @@ const realSetting = () =>
 export function onlyForDevelopment() {
   const name = realSetting();
   if (name) throw new Error(`${name} is set, so this may be a real instance. Nothing was deleted.`);
+  if (existsSync(realMark))
+    throw new Error(
+      `This database was used with a public address, so it may be a real instance. Nothing was deleted. If nobody needs its data, delete ${realMark} first.`,
+    );
+}
+
+/** Remember that people may work with this data, also when it is started without the setting. */
+export function markIfReal() {
+  if (realSetting() && existsSync(data)) writeFileSync(realMark, "");
 }
 
 /** Line 1 of the file that PostgreSQL keeps while it runs. A crash leaves it behind. */
@@ -60,7 +71,7 @@ export function deleteDatabase() {
 
 const fileOf = (pid: number) => path.join(recorded, `${String(pid)}.json`);
 
-/** For `just stop`, also after this process was killed, and for the seed, which reads `real`. */
+/** For `just stop`, also after this process was killed. */
 export function remember(groups: number[]) {
   const running = processes();
   const supervisor = identify(running);
@@ -69,7 +80,7 @@ export function remember(groups: number[]) {
   mkdirSync(recorded, { recursive: true });
   writeFileSync(
     fileOf(process.pid),
-    JSON.stringify({ supervisor, groups: found, real: !!realSetting() } satisfies Running),
+    JSON.stringify({ supervisor, groups: found } satisfies Running),
   );
 }
 export const forget = () => rmSync(fileOf(process.pid), { force: true });

@@ -34,7 +34,6 @@ pub(crate) fn command() -> Command {
 }
 
 pub(crate) async fn run(app: &App) -> Result<Outcome, Problem> {
-    app.checkout.only_for_development()?;
     let instance_id = match doctor::look(app).await {
         Found::Empty(instance) => instance,
         Found::Ready => {

@@ -10,7 +10,14 @@ import {
   resolveWebPort,
 } from "../packages/api-client/src/index";
 
-import { deleteDatabase, forget, onlyForDevelopment, onlyWhileStopped, remember } from "./local";
+import {
+  deleteDatabase,
+  forget,
+  markIfReal,
+  onlyForDevelopment,
+  onlyWhileStopped,
+  remember,
+} from "./local";
 import { portProblem } from "./ports";
 import { Postgres } from "./postgres";
 import { waitForInstance } from "./queue";
@@ -130,6 +137,7 @@ async function dev() {
     database?.stop();
     console.error(error instanceof Error ? error.message : "Database startup failed.");
   }
+  if (database) markIfReal();
   const server = launch(
     path.join(metadata.target_directory, "debug", "snowblocks-server"),
     [],

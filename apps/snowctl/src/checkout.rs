@@ -2,8 +2,6 @@
 use std::path::{Path, PathBuf};
 use std::{fs, io};
 
-use serde_json::Value;
-
 use crate::outcome::Problem;
 
 /// Settings of an instance that people work with. Reset has the same list, in `scripts/local.ts`.
@@ -51,32 +49,24 @@ impl Checkout {
     }
 
     /// Refuse what belongs to people before anything is touched, whether the settings here say so
-    /// or those that the running server was started with.
+    /// or its database was ever started with them.
     pub(crate) fn only_for_development(&self) -> Result<(), Problem> {
         let why = match REAL.into_iter().find(|name| set(name).is_some()) {
             Some(name) => format!("{name} is set"),
-            None if self.runs_as_real() => {
-                "The server was started with the settings of one".to_owned()
-            }
+            None if self.was_real() => "Its database was used with a public address".to_owned(),
             None => return Ok(()),
         };
         Err(Problem::new(
             "real_instance",
             format!("{why}, so this may be a real instance. Nothing was touched."),
-            "Seed only an instance for development, started without these settings.",
+            "Leave it as it is. Use another checkout for development.",
         ))
     }
 
-    /// What `scripts/local.ts` wrote down when it started.
-    fn runs_as_real(&self) -> bool {
-        let Some(root) = &self.root else { return false };
-        let Ok(records) = fs::read_dir(root.join(".data/running")) else {
-            return false;
-        };
-        records
-            .filter_map(|record| fs::read(record.ok()?.path()).ok())
-            .filter_map(|record| serde_json::from_slice::<Value>(&record).ok())
-            .any(|record| record["real"] == true)
+    /// The mark that `scripts/local.ts` leaves in the database.
+    fn was_real(&self) -> bool {
+        let mark = |root: &PathBuf| root.join(".data/postgres/real-instance").exists();
+        self.root.as_ref().is_some_and(mark)
     }
 
     /// Which installation was seeded from here and holds everything the seed has.

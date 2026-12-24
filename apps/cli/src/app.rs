@@ -154,7 +154,9 @@ impl<'a> App<'a> {
             add(option, &caller.name);
         }
         for Field { name, .. } in &operation.fields {
+            // Nothing at all says the same as null, which no option can.
             if let Some(value) = values.get(name)
+                && !value.is_null()
                 && !meaning::left_out(name)
             {
                 add(name, &plain(value));

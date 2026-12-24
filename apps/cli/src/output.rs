@@ -113,6 +113,12 @@ pub fn print(output: &Value, code: u8, call: &Call) -> ExitCode {
     }
 }
 
+/// It was asked for, so it is an answer, and `| less` or a program can read it.
+pub(crate) fn help(text: &str) {
+    // Whoever closes it early has read enough.
+    let _ = write!(io::stdout(), "{text}");
+}
+
 /// Say where it acted, unless that is what the command is about.
 fn placed(text: Text, call: &Call, output: &Value) -> Text {
     let about_it = [None, Some(status::NAME)].contains(&call.command.as_deref());

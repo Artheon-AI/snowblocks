@@ -227,11 +227,11 @@ export async function checkSnowblocks(database: Postgres) {
     token: "(hidden)",
   });
 
-  // Help is for people, and explains each command.
+  // Help explains each command. Someone asked for it, so `| less` gets it.
   const help = await run(["api", "--help"]);
-  assert.deepEqual([help.code, help.output], [0, ""]);
-  assert.match(help.notes, /renameWorkspace +Renames a workspace for everyone in it\./);
-  assert.match((await run(["api", "renameWorkspace", "--help"])).notes, /--version <NUMBER>/);
+  assert.deepEqual([help.code, help.notes], [0, ""]);
+  assert.match(help.output, /renameWorkspace +Renames a workspace for everyone in it\./);
+  assert.match((await run(["api", "renameWorkspace", "--help"])).output, /--version <NUMBER>/);
 
   // Operations take names too.
   const inNorth = (username: string) => ["--as", username, "--workspace", "North Sea"];

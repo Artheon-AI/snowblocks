@@ -9,7 +9,7 @@ use crate::app::{App, Call};
 use crate::operations::Operation;
 use crate::outcome::{Outcome, PLACE, Problem};
 use crate::program::{Program, Words};
-use crate::{api, browser, instances, login, logout, note, output, status, table};
+use crate::{api, browser, instances, login, logout, output, status, table};
 
 /// The part of help with the options that every command takes.
 pub const EVERYWHERE: &str = "Options for every command";
@@ -19,10 +19,12 @@ pub fn command(words: &Words, operations: &[Operation]) -> Command {
     Command::new("snowblocks")
         .bin_name(words.name)
         .about("Does in a running Snowblocks what a person can do there.")
-        .after_help(
-            "Text in a terminal, JSON elsewhere or with --json. The exit code is 0 if it was done, \
+        .after_help(format!(
+            "{} COMMAND --help shows what one takes.\n\n\
+             Text in a terminal, JSON elsewhere or with --json. The exit code is 0 if it was done, \
              1 if it was refused, and 2 if nothing was run or nobody knows.",
-        )
+            words.name
+        ))
         .term_width(80)
         .next_help_heading(EVERYWHERE)
         .args([
@@ -38,7 +40,7 @@ pub fn command(words: &Words, operations: &[Operation]) -> Command {
                 .long("on")
                 .value_name("ADDRESS")
                 .global(true)
-                .help("The address of the instance, instead of your default"),
+                .help("The instance, by its address, instead of the one that instance use chose"),
             Arg::new("json")
                 .long("json")
                 .action(ArgAction::SetTrue)
@@ -136,7 +138,7 @@ pub fn read(
             Ok(Some(typed))
         }
         Err(help) if help.exit_code() == 0 => {
-            note(&help.to_string());
+            output::help(&help.to_string());
             Ok(None)
         }
         Err(error) => {

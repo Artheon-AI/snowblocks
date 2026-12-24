@@ -109,7 +109,10 @@ export async function checkLevels(database: Postgres) {
       assert.deepEqual([code, notes], [0, ""], output);
       assert(!/level|update|too old/i.test(output), output);
     }
-    assert(main.seen.some(({ proof }) => proof), "This stand-in cannot tell who sends a session");
+    assert(
+      main.seen.some(({ proof }) => proof),
+      "This stand-in cannot tell who sends a session",
+    );
   }
 
   // Outside the range, whatever someone runs asks for the levels and nothing else.

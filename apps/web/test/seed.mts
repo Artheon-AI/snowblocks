@@ -12,6 +12,7 @@ import type { Postgres } from "../../../scripts/postgres.ts";
 
 type Answer = {
   error?: string;
+  message?: string;
   state?: string;
   next?: string;
   changed?: boolean;
@@ -251,6 +252,15 @@ export async function checkSeed(a: Postgres, b: Postgres) {
   const full = await says(2, { error: "other_data" }, ["dev", "seed"], elsewhere, second);
   assert.match(full.next!, /just fresh/);
   assert.equal(b.dump(), filled);
+
+  // Someone who signed in there from here still cannot be acted as, because it is the instance of
+  // another checkout. From that one they can.
+  const login = ["api", "signIn", "--username", "alex", "--password", alex.password];
+  const asAlex = ["api", "listSessions", "--as", "alex"];
+  for (const from of [own, second]) await says(0, {}, login, elsewhere, from);
+  await says(0, {}, asAlex, elsewhere, second);
+  const refusedThere = await says(2, { error: "other_checkout" }, asAlex, elsewhere);
+  assert.match(refusedThere.message!, /--as works only in the local instance of this checkout/);
   await other.stop();
 
   // Starting over gives the same again, whatever was changed or remembered before.

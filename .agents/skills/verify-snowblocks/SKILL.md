@@ -62,7 +62,7 @@ Run `just stop`, close the browser sessions you opened, and end other processes 
 - In zsh, options kept in one variable arrive as one word. Write them out.
 - Commands that only confirm answer `null` with exit code 0.
 - A person without access to a workspace is sent with its real IDs, so a refusal comes from the access rule.
-- `--as` keeps one session for each person. After a new password or a revoked session it answers `unauthorized`, also for seeded people. Sign in again with `api signIn`.
+- `--as` works only in the instance of this checkout. It keeps one session for each person. After a new password or a revoked session it answers `unauthorized`, also for seeded people. Sign in again with `api signIn`.
 - Six wrong passwords in a minute lock an account for a minute.
 - After a workspace, block or person was renamed, only the new name works.
 - After `just fresh` a browser that knew the old instance says **This address now serves a different instance**. That is right. **Use this instance** goes on, then sign in again.

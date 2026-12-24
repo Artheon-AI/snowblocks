@@ -53,6 +53,7 @@ impl Program for Ours {
             let Some(person) = &self.person else {
                 return Ok(None);
             };
+            self.only_here(app).await?;
             self.seat(app, person).await.map(Some)
         })
     }
@@ -82,6 +83,36 @@ impl Program for Ours {
 impl Ours {
     fn sessions(&self, app: &App<'_>) -> Sessions {
         Sessions::at(&self.checkout.folder, app.authority())
+    }
+
+    /// `--as` acts as other people, so it stays in the instance that belongs to this checkout.
+    async fn only_here(&self, app: &App<'_>) -> Result<(), Problem> {
+        let readiness = app.operation("getReadiness")?;
+        let answer = match app.send(readiness, &Values::new(), None).await.0 {
+            Outcome::Done(answer) => answer,
+            Outcome::NotRun(problem) => return Err(problem),
+            _ => Value::Null,
+        };
+        let place = format!("the instance at http://{}", app.authority());
+        let Some(instance) = answer["instance_id"].as_str() else {
+            return Err(Problem::new(
+                "no_database",
+                format!("Nothing was sent, because {place} does not say which one it is."),
+                "Look with just snowblocks dev doctor.",
+            ));
+        };
+        if self.checkout.holds(instance).await {
+            return Ok(());
+        }
+        Err(Problem::new(
+            "other_checkout",
+            format!(
+                "--as works only in the local instance of this checkout. Nothing was sent, because \
+                 {place} does not use the database of {}.",
+                self.checkout.root().display()
+            ),
+            "Run it in the checkout of that instance, or leave out --as and --url.",
+        ))
     }
 
     /// Someone with their session. The one place that knows how they get one.

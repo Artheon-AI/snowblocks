@@ -247,7 +247,7 @@ just snowblocks api follow --as mia --workspace Tidewell --seconds 30 --changes 
 just snowblocks api signIn --username alex --password - < password-file
 ```
 
-The people of a [seeded instance](#start-with-example-companies) can be named with `--as` right away. Anyone else signs in once with `signIn`.
+The people of a [seeded instance](#start-with-example-companies) can be named with `--as` right away. Anyone else signs in once with `signIn`. `--as` works only in the instance that uses the database of this checkout.
 
 Simple fields are options, and nested values are given as JSON. A value of `-` is read from standard input, which keeps a password out of the list of processes. The session of each person stays in `.data/snowblocks`, readable only by you. Neither passwords nor sessions are ever printed.
 

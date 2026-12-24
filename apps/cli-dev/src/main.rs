@@ -75,7 +75,7 @@ fn command(operations: &[Operation]) -> Command {
                 .long("as")
                 .value_name("NAME")
                 .global(true)
-                .help("Run it as this person, who is seeded or signed in here before"),
+                .help("Run it as this person, only in the instance of this checkout"),
         )
         .subcommand(
             Command::new(DEV)

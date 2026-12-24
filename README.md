@@ -26,7 +26,7 @@ The `eval` line works for one terminal. Repeat it in each new one, also before `
 
 You can also put compatible tools on `PATH` and run `SNOWBLOCKS_SKIP_MISE=1 just setup`. Use the pinned versions or newer patches in the same Rust and Cargo utility minor versions, and the same major version for Bun, Just and Node.
 
-`just setup` checks prerequisites, resolves the full Cargo workspace with the committed lockfile, installs frozen Bun dependencies and creates `.env` from [.env.example](.env.example). It preserves existing settings on repeat runs and leaves Mise trust and shell configuration to you.
+`just setup` checks prerequisites, resolves the full Cargo workspace with the committed lockfile, installs frozen Bun dependencies and creates `.env` from [.env.example](.env.example), with [free ports](#run-several-checkouts-side-by-side) in a Git worktree. It preserves existing settings on repeat runs and leaves Mise trust and shell configuration to you.
 
 Use the workspace TypeScript from `node_modules/typescript/lib` in your editor. In VS Code, open a TypeScript file, run **TypeScript: Select TypeScript Version** and choose **Use Workspace Version**.
 
@@ -60,7 +60,7 @@ Start both the standalone Rust server and the shared Vite web client on loopback
 just dev
 ```
 
-By default, `just dev` serves the browser client at `http://127.0.0.1:5173` and the Rust server at `http://127.0.0.1:3001`, prints both addresses and process IDs, and stops both cleanly on **Ctrl-C**. The supervisor also handles `SIGTERM` and `SIGHUP`.
+By default, `just dev` serves the browser client at `http://127.0.0.1:5173` and the Rust server at `http://127.0.0.1:3001`. A Git worktree has [ports of its own](#run-several-checkouts-side-by-side). The command prints both addresses and process IDs, and stops both cleanly on **Ctrl-C**. The supervisor also handles `SIGTERM` and `SIGHUP`.
 
 To test a server-only outage and recovery while the browser stays open, stop only the printed Rust server PID (`kill <server_pid>`). `just dev` keeps Vite running so you can reload the browser to see that the instance is unavailable, restart the server with `just server` in another terminal, and click **Retry** to recover.
 
@@ -70,7 +70,7 @@ Open the web client at the address printed by `just dev`. On the server, run `ju
 
 Open the printed file path privately. Enter its code in the browser, choose a username and a password, enter your email address, and select **Create account**. Nothing is ever sent to that address. It is another name to sign in with. Delete the file after use. A code expires after ten minutes. Running the command again replaces any unused code. Once an administrator exists, the command cannot reopen registration.
 
-This first account is the administrator, and the next page asks for the name of your workspace. Return in the same browser profile on the same host to resume setup. The session lasts 30 days. Use separate hostnames or separate browser profiles for independent instances. Cookies are shared across ports on the same host. Local setup requires a browser that accepts secure cookies on loopback. If the browser rejects them, use a supported browser such as Chromium. If an administrator was already created, sign in with that account. The browser remembers the public installation ID at this origin when storage is available and asks before using a replacement. This check cannot prevent the browser from sending cookies to the host.
+This first account is the administrator, and the next page asks for the name of your workspace. Return in the same browser profile on the same host to resume setup. The session lasts 30 days. Browsers share cookies across all ports of a host, so each instance names its session cookie after its installation ID, and one browser stays signed in to several of them. A browser still sends the cookies of all of them to each one. Use separate browser profiles for instances that should not trust each other. Local setup requires a browser that accepts secure cookies on loopback. If the browser rejects them, use a supported browser such as Chromium. If an administrator was already created, sign in with that account. The browser remembers the public installation ID at this origin when storage is available and asks before using a replacement. This check cannot prevent the browser from sending cookies to the host.
 
 ### Take the first steps
 
@@ -315,15 +315,26 @@ The line starting with `{"check":"rename"` is the report, for scripts to read. T
 
 The report leaves out names, addresses, record IDs, tokens and cookies.
 
-### Choosing alternate ports (multiple checkouts or occupied ports)
+### Run several checkouts side by side
 
-`just dev` checks both ports. `just server` binds only the Rust port and uses the web port to set allowed browser origins. Neither command silently switches to another port. Use decimal ports from 1 to 65535, set per command or in `.env`. For a second checkout, run each command in its own terminal.
+`just setup` writes the ports of a checkout to its `.env`. The main checkout gets 3001 for the server and 5173 for the web client. Every Git worktree gets two free ports of its own, which no other checkout of the repository has in its settings. Each checkout also has its own database, so all of them can run at once. A `.env` that exists is never changed. A second clone is a main checkout too, so give it other ports by hand.
 
 ```sh
-SNOWBLOCKS_PORT=3101 SNOWBLOCKS_WEB_PORT=5183 just dev
-SNOWBLOCKS_PORT=3101 just check-health
-SNOWBLOCKS_PORT=3101 just desktop
+git worktree add ../snowblocks-try
+cd ../snowblocks-try
+just setup
+just dev
 ```
+
+All commands in a checkout read its `.env`, also `just desktop`, `just check-health` and `just setup-code`. If another program has taken a port, `just dev` names it and the setting to change. It never switches to another port silently. Use decimal ports from 1 to 65535. A variable set for one command counts more than `.env`.
+
+```sh
+SNOWBLOCKS_PORT=3301 SNOWBLOCKS_WEB_PORT=5301 just dev
+SNOWBLOCKS_PORT=3301 just check-health
+SNOWBLOCKS_PORT=3301 just desktop
+```
+
+`just server` starts only the Rust server and uses the web port to set the allowed browser origins.
 
 Use `SNOWBLOCKS_HOST=127.0.0.1` for the server and both clients. The server, browser and command-line check also support `::1`. The desktop host rejects IPv6 literals.
 

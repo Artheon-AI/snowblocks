@@ -1,5 +1,4 @@
 import { execFileSync, spawn } from "node:child_process";
-import net from "node:net";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -11,6 +10,7 @@ import {
   resolveWebPort,
 } from "../packages/api-client/src/index";
 
+import { portProblem } from "./ports";
 import { Postgres } from "./postgres";
 
 const serverOnly = process.argv.includes("--server-only");
@@ -19,18 +19,12 @@ const { signal } = cancellation;
 const children = new Set<Child>();
 
 async function checkPort(host: string, port: number, key: string) {
-  await new Promise<void>((resolve, reject) => {
-    const probe = net.createServer();
-    probe.once("error", (error: NodeJS.ErrnoException) => {
-      const reason = error.code === "EADDRINUSE" ? "already in use" : "unavailable";
-      reject(
-        new Error(
-          `${host} port ${String(port)} is ${reason}. Set ${key} to another port (1–65535).`,
-        ),
-      );
-    });
-    probe.listen({ host, port, exclusive: true }, () => probe.close(() => resolve()));
-  });
+  const problem = await portProblem(host, port);
+  if (problem) {
+    throw new Error(
+      `${host} port ${String(port)} is ${problem}. Set ${key} in .env to another port (1–65535).`,
+    );
+  }
 }
 
 type Child = ReturnType<typeof launch>;

@@ -33,6 +33,10 @@ check-ci:
 check-sql:
     bun run scripts/check-sql.ts
 
+# Prove that every checkout gets ports of its own and that a port in use is named.
+test-ports:
+    bun scripts/test-ports.ts
+
 # Save what SQLx knows about each query, after a change to a query or a migration (needs PostgreSQL).
 prepare-queries:
     exec bun run scripts/database.ts prepare

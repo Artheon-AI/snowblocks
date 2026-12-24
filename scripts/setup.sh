@@ -13,11 +13,6 @@ fi
 ./scripts/check-tools.sh
 just check-locked
 
-if [ ! -f "$repo_root/.env" ]; then
-  cp "$repo_root/.env.example" "$repo_root/.env"
-  echo "Created .env from .env.example."
-else
-  echo "Kept existing .env (local changes preserved)."
-fi
+bun scripts/local-settings.ts
 
 echo "Setup complete. Run just dev to start Snowblocks or just verify to check the workspace."

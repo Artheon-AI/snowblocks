@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 checks=(
-  check-tools check-locked check-ci check-sql
+  check-tools check-locked check-ci check-sql test-ports
   # What most often fails, and fails fastest, comes before what compiles or runs long.
   fmt-rust-check fmt-web-check typecheck lint-web lint-rust
   check-api deny-rust build-rust test-rust-nextest test-rust-doc test-web web-build

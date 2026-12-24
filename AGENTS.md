@@ -41,7 +41,7 @@ Before designing a native block, study real user journeys in one to three releva
 - Start with a failing example of what a user or caller can observe. Use synthetic data and expected results independent of the implementation. Keep exact model versions, personal account choices, private plans and records, credentials and agent transcripts out of Git.
 - When a correction repeats, prevent it through the design, types or an automated check. Show that the check catches the original mistake. Reserve written rules for judgment calls.
 - Before delegating, verify the repository, base commit, worktree state and required skills. Confirm integrated commits are preserved on the integration branch before removing a worktree.
-- Stop only processes you started, by the ID you recorded. A kill by name or pattern also ends the user's own programs.
+- Stop only processes you started, by the ID you recorded.
 
 ### Rules and what enforces them
 
@@ -61,6 +61,7 @@ When a correction repeats, add its rule here with a check. Drop a rule once its 
 | Suites share one build. | `just test-all` |
 | All checkouts together stay below the PostgreSQL limit of macOS. A suite takes its turn before it starts a database. | `scripts/queue.ts`, `Postgres.disposable()`, `just test-queue` |
 | Every suite and journey belongs to a change that runs it. A path without a rule runs everything. | `scripts/affected.ts`, `just test-affected` |
+| Nothing is killed by name or pattern, which also ends the user's own programs. | `just check-kills` for files, a hook in `.claude/settings.json` for the shell of one agent program, otherwise review |
 | A failure keeps its log, and passing alone does not explain it. | `just test-all` for the log, review for the cause |
 | The desktop app allows exactly the operations it needs. | `apps/desktop/tests/sign_in.rs` |
 | Commits and pull requests carry no generated trailers. | `.claude/settings.json` for one agent program, otherwise review |

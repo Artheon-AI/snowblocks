@@ -33,6 +33,10 @@ check-ci:
 check-sql:
     bun run scripts/check-sql.ts
 
+# Check that no file kills programs by name, and that the hook for agents refuses it in the shell.
+check-kills:
+    bun run scripts/check-kills.ts
+
 # Prove that every checkout gets ports of its own and that a port in use is named.
 test-ports:
     bun scripts/test-ports.ts

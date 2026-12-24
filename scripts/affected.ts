@@ -98,7 +98,7 @@ export const rules: Rule[] = [
   { name: "Email addresses", paths: ["apps/web/test/addresses.mts"], run: ["addresses"] },
   { name: "Password limits", paths: ["apps/web/test/password-limits.mts"], run: ["password-flood", "password-attempts", "password-tidying"] },
   { name: "Interrupted runs", paths: ["apps/web/test/runner.mts"], run: ["test-runner", "test-runner-desktop"] },
-  { name: "Quick checks", paths: ["scripts/{check,ci}-*", "scripts/{lint-rules,test-ports,test-queue,affected,test-affected}.ts", "scripts/verify.sh", ".github/**", ".ox*rc.json"], run: [] },
+  { name: "Quick checks", paths: ["scripts/{check,ci}-*", "scripts/{lint-rules,refuse-kills,test-ports,test-queue,affected,test-affected}.ts", "scripts/verify.sh", ".github/**", ".ox*rc.json"], run: [] },
 
   // Read by people and agents. just verify checks what can be checked in them.
   { name: "Documents", paths: ["**/*.md", "docs/**", "research/**", ".agents/**", ".claude/**", "skills-lock.json", "LICENSE"], run: [] },

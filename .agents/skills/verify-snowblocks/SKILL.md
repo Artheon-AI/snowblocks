@@ -24,10 +24,12 @@ Ready is `"state": "ready"`. Any other answer names the next command. The answer
 `just snowblocks dev people` lists who the seed made and what they could do then. It does not follow later changes. `api listWorkspaces --as NAME` and `api listMembers` read how it is now. Then name a person and a workspace:
 
 ```sh
-just snowblocks api editBlock --as nora --workspace Tidewell --block HubSpot --set '{"name":"Sales CRM"}'
+just snowblocks block edit HubSpot --name "Sales CRM" -w Tidewell --as nora
 ```
 
-`just snowblocks api --help` lists every operation, and `--help` after a command shows what it takes.
+`just snowblocks --help` lists the commands that people have, and `--help` after one shows what it takes. `api` runs any operation by its name, for what has no command yet.
+
+You read JSON, because your shell is no terminal. When a change is about the text that people read, look at that too: `script -q /dev/null target/debug/snowblocks-dev block list -w Tidewell --as nora` on macOS, `script -qec "COMMAND" /dev/null` on Linux.
 
 **In a browser**, use the tool you have and open `web` from the doctor. Sign in through the form with a name from `people`. Find controls by their role and name, which the pages give in **bold**, and match names exactly: Save is also a part of Use saved name. Give each person a browser session of their own, because the tabs of one browser share the sign-in. If your tool has too few, `localhost` in place of `127.0.0.1` gives a second sign-in in the same browser.
 
@@ -60,7 +62,7 @@ Run `just stop`, close the browser sessions you opened, and end other processes 
 ## What misleads
 
 - In zsh, options kept in one variable arrive as one word. Write them out.
-- Commands that only confirm answer `null` with exit code 0.
+- Commands under `api` that only confirm answer `null` with exit code 0.
 - A person without access to a workspace is sent with its real IDs, so a refusal comes from the access rule.
 - `--as` works only in the instance of this checkout. It keeps one session for each person. After a new password or a revoked session it answers `unauthorized`, also for seeded people. Sign in again with `api signIn`.
 - Six wrong passwords in a minute lock an account for a minute.

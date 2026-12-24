@@ -9,7 +9,7 @@ See [README.md](README.md) for the product idea. Keep internal planning in Notio
 - `just fresh` — start over with a new database, the app and two seeded companies, without a question. Run `just stop` first, then this in the background, and wait with `just snowblocks dev doctor --wait 120`.
 - `just stop` — stop what runs in this checkout.
 - `just desktop` — launch the Tauri desktop app against the server.
-- `just snowblocks` — run any operation as a person and read the answer as JSON, or seed and check the instance. Start with `--help`.
+- `just snowblocks` — do what a person can do, with the commands that users have, or seed and check the instance. Start with `--help`.
 - `just verify` — run the portable verification suite locally and in CI (requires no T3 credentials or provider subscriptions).
 - `just affected` — while building, run the checks that your change affects and say why. Compares with `main`. On a ticket branch, pass `--base` with the integration branch. `--list` runs nothing.
 - `just test-all` — run every local check side by side, or only the suites you name.
@@ -65,6 +65,7 @@ When a correction repeats, add its rule here with a check. Drop a rule once its 
 | Every suite and journey belongs to a change that runs it. A path without a rule runs everything. | `scripts/affected.ts`, `just test-affected` |
 | Nothing is killed by name or pattern, which also ends the user's own programs. | `just check-kills` for files, a hook in `.claude/settings.json` for the shell of one agent program, otherwise review |
 | A failure keeps its log, and passing alone does not explain it. | `just test-all` for the log, review for the cause |
+| Every operation of the API has a command for people or a written reason. | The table in `apps/cli/src/table.rs`, checked by `just verify` |
 | The desktop app allows exactly the operations it needs. | `apps/desktop/tests/sign_in.rs` |
 | Commits and pull requests carry no generated trailers. | `.claude/settings.json` for one agent program, otherwise review |
 | Tests fail for the right reason, not because the computer is busy. | Review, with [CODING_STANDARDS.md](CODING_STANDARDS.md) |

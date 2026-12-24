@@ -255,6 +255,9 @@ export async function browserTerminals(database: Postgres, browser: Browser) {
     await claim(running.url, { ...login, code: issueCode(database, "terminals") }),
   );
   const person = { cookie, actor: await currentActor(running.url, cookie) };
+  const workspace = { creation_id: crypto.randomUUID(), name: "Aspen Works", first_setup: true };
+  const body = { actor: person.actor, ...workspace };
+  await expect(await post(running.url, "workspaces/create", body, cookie), 200);
   const { begin, collect } = terminals(running.url, person);
   const status = async (secret: string) => {
     const answer = (await (await collect(secret)).json()) as { status?: string; error?: string };
@@ -306,7 +309,21 @@ export async function browserTerminals(database: Postgres, browser: Browser) {
   await page.getByText("Could not confirm your answer").waitFor();
   await allow.tap();
   await says("You’re signed in there");
-  assert.equal(await status(lost.secret), "allowed");
+  const { token } = (await (await collect(lost.secret)).json()) as { token: string };
+  const works = async () =>
+    (await native(running.url, "sessions", person.actor, token)).status === 200;
+  assert(await works());
+
+  // Settings names the terminal, and ends it from there.
+  await page.goto(origin);
+  await page.getByRole("button", { name: "Open navigation" }).tap();
+  await page.getByRole("button", { name: "Settings", exact: true }).tap();
+  const there = page.getByRole("button", { name: /^Log out CLI on aspen-vps, / });
+  await there.tap();
+  await there.waitFor({ state: "detached" });
+  await page.getByText("CLI on aspen-with-a-rather").waitFor();
+  await fits(page);
+  assert.equal(await works(), false);
 
   const late = await begin();
   await page.goto(late.link);

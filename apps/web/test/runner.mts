@@ -16,6 +16,7 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { Postgres } from "../../../scripts/postgres.ts";
+import { takeTurn } from "../../../scripts/queue.ts";
 
 // Interrupting the checks must leave nothing behind, and the instance checks must
 // start only what they use. This drives the real runners.
@@ -208,6 +209,7 @@ while :; do sleep 1; done
 }
 
 const desktop = process.argv.includes("--desktop");
+await takeTurn(desktop ? "test-runner-desktop" : "test-runner");
 // Let every check finish, so that none is cut off with a database still running.
 const outcomes = await Promise.allSettled(
   desktop

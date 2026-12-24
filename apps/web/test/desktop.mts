@@ -46,10 +46,12 @@ import {
 } from "./support.mts";
 import { seedTeam, signIn } from "./team.mts";
 import { Postgres } from "../../../scripts/postgres.ts";
+import { takeTurn } from "../../../scripts/queue.ts";
 
 assert.equal(process.platform, "darwin", "This check uses the macOS keychain.");
 const profile = "trial" + crypto.randomUUID().replaceAll("-", "").slice(0, 12);
 const app = process.argv.includes("--app");
+await takeTurn(app ? "desktop-trial" : "test-desktop");
 /** Names this run's Keychain entries, and the files the real app keeps. */
 const identifier = `ai.artheon.snowblocks.${app ? "" : "test."}${profile}`;
 const username = "alex";

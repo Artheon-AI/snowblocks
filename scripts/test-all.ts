@@ -11,35 +11,16 @@ import {
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
+import { begin, enter, handOver, leave } from "./queue.ts";
+import { onDemand, servers } from "./suites.ts";
+
 // Runs the local checks: every suite but those on demand, or the suites named as arguments.
 // Builds once, because no suite may rebuild apps/web/dist while another one serves it, and then
-// runs suites side by side.
+// runs suites side by side. What needs PostgreSQL first waits for its turn in the queue that all
+// checkouts share.
 
 /** These write what the suites read, so they run first and alone. */
 const first = ["verify", ...(process.platform === "darwin" ? ["desktop-check"] : [])];
-/** The most PostgreSQL servers each suite was seen to hold at once. The longest come first. */
-const servers: Record<string, number> = {
-  "test-instance-browser": 10,
-  "test-instance-webkit": 12,
-  ...(process.platform === "darwin" && { "test-desktop": 6 }),
-  "test-remote": 2,
-  "test-remote-webkit": 2,
-  "test-snowctl": 1,
-  "test-launcher": 1,
-  "check-queries": 1,
-  "test-database": 1,
-  "test-browser": 0,
-};
-/** Only when named. The browser suite includes the first two, the rest is about the checks. */
-const onDemand: Record<string, number> = {
-  "test-instance": 11,
-  "test-rename": 2,
-  "test-runner": 10,
-  ...(process.platform === "darwin" && { "test-runner-desktop": 6 }),
-};
-/** macOS allows 32 at once (kern.sysv.shmmni). The rest is for whatever else runs here. */
-const most = 29;
-
 const known = [...first, ...Object.keys(servers), ...Object.keys(onDemand)];
 const chosen = process.argv.slice(2);
 const unknown = chosen.filter((name) => !known.includes(name));
@@ -87,8 +68,11 @@ function keep(name: string, log: string) {
   return kept;
 }
 
-/** Run recipes with their output in a file. After the time limit the whole suite ends. */
-async function run(name: string, minutes: number, recipes = [name]) {
+/**
+ * Run recipes with their output in a file. After the time limit the whole suite ends. A place in
+ * the queue passes to the suite, which may outlive this process.
+ */
+async function run(name: string, minutes: number, recipes = [name], place?: number) {
   if (stopping) return;
   const log = path.join(logs, `${name}.log`);
   const file = openSync(log, "w");
@@ -97,10 +81,12 @@ async function run(name: string, minutes: number, recipes = [name]) {
   const child = spawn("just", ["--no-deps", ...recipes], {
     detached: true,
     stdio: ["ignore", file, file],
+    env: { ...process.env, ...(place && { SNOWBLOCKS_PLACE: String(place) }) },
   });
   closeSync(file);
   const group = child.pid;
   if (group) groups.add(group);
+  if (group && place) handOver(place, group);
   let late = false;
   const limit = setTimeout(() => {
     late = true;
@@ -116,6 +102,7 @@ async function run(name: string, minutes: number, recipes = [name]) {
     await stop(group);
     groups.delete(group);
   }
+  if (place) leave(place);
   const seconds = Math.round((performance.now() - started) / 1000);
   if (code === 0 && !late) return console.log(`passed ${name} in ${seconds}s`);
   failed.push(name);
@@ -151,24 +138,28 @@ if (waiting.length) {
   await run("build", 30, ["build-rust", "web-build", ...more]);
   finish();
 }
-let held = 0;
-await new Promise<void>((resolve) => {
-  /** Start every suite whose servers fit beside those that run. */
-  function next() {
-    for (const name of [...waiting]) {
-      const needs = needed[name]!;
-      if (stopping || held + needs > most) continue;
-      waiting.splice(waiting.indexOf(name), 1);
-      held += needs;
-      void run(name, 10).then(() => {
-        held -= needs;
-        next();
-      });
-    }
-    if (!groups.size) resolve();
+const active = new Set<Promise<void>>();
+function start(name: string, place?: number) {
+  const suite = run(name, 10, [name], place).then(() => void active.delete(suite));
+  active.add(suite);
+}
+const places = new Map<number, string>();
+for (const name of waiting)
+  if (needed[name]) places.set(enter(name, needed[name]), name);
+  else start(name);
+while (places.size || active.size) {
+  if (stopping) {
+    for (const place of places.keys()) leave(place);
+    places.clear();
+    if (!active.size) break;
   }
-  next();
-});
+  for (const place of begin([...places.keys()])) {
+    start(places.get(place)!, place);
+    places.delete(place);
+  }
+  // A suite of this run that ends makes room at once. Look now and then for those of others.
+  await Promise.race([...active, ...(places.size ? [delay(1000)] : [])]);
+}
 finish();
 const now = state();
 console.log(

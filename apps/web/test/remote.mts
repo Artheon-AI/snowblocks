@@ -27,6 +27,7 @@ import {
 import { signIn as signInAs } from "./team.mts";
 import { startHttpsProxy } from "../../../scripts/https-proxy.ts";
 import { Postgres } from "../../../scripts/postgres.ts";
+import { takeTurn } from "../../../scripts/queue.ts";
 
 const webDir = path.resolve("apps/web/dist");
 const engine = process.argv.includes("--webkit") ? webkit : chromium;
@@ -349,6 +350,13 @@ async function checkSeparate(page: Page, other: Hosted) {
   assert.deepEqual(outcomes, ["blocked", "blocked", "blocked"]);
 }
 
+await takeTurn(
+  process.argv.includes("--trial")
+    ? "remote-trial"
+    : engine === webkit
+      ? "test-remote-webkit"
+      : "test-remote",
+);
 const databases = [Postgres.disposable(), Postgres.disposable()] as const;
 const profiles = mkdtempSync(path.join(tmpdir(), "snowblocks-phone-"));
 let proxy: Proxy | undefined;

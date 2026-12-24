@@ -180,6 +180,10 @@ test-snowctl: build-rust
 test-launcher:
     bun scripts/test-postgres.ts
 
+# Prove that checkouts share the PostgreSQL servers of this computer, with stand-ins for the suites.
+test-queue:
+    bun run scripts/test-queue.ts
+
 # Interrupt the instance checks and prove that no database stays behind. On demand, after a change to how they start or stop.
 test-runner: build-rust
     node apps/web/test/runner.mts

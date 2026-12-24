@@ -12,6 +12,7 @@ import {
 
 import { portProblem } from "./ports";
 import { Postgres } from "./postgres";
+import { waitForInstance } from "./queue";
 
 const serverOnly = process.argv.includes("--server-only");
 const cancellation = new AbortController();
@@ -105,6 +106,7 @@ async function dev() {
     execFileSync("cargo", ["metadata", "--no-deps", "--format-version", "1"], { encoding: "utf8" }),
   ) as { target_directory: string };
   database = process.env.SNOWBLOCKS_DATABASE_SOCKET === undefined ? Postgres.local() : undefined;
+  if (database) await waitForInstance(signal);
   try {
     database?.start();
   } catch (error) {

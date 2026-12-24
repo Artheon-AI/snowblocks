@@ -15,7 +15,9 @@ import path from "node:path";
 import { createServer } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import { Postgres, findServerTools } from "./postgres";
+import { takeTurn } from "./queue";
 
+await takeTurn("test-launcher");
 const root = process.cwd();
 const temp = mkdtempSync("/tmp/snowblocks-supervisor-");
 const data = path.join(temp, ".data/postgres");

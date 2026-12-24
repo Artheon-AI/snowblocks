@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync }
 import path from "node:path";
 
 import { Postgres } from "./postgres";
+import { takeTurn } from "./queue";
 
 // What needs a disposable PostgreSQL with the schema of this checkout:
 //   prepare   writes what SQLx learned about each query to apps/server/.sqlx
@@ -13,6 +14,17 @@ const saved = path.resolve("apps/server/.sqlx");
 const migrations = "apps/server/migrations";
 const [task] = process.argv.slice(2);
 
+const tasks: Record<string, [suite: string, run: () => Promise<void>]> = {
+  prepare: ["prepare-queries", prepare],
+  check: ["check-queries", check],
+  test: ["test-database", test],
+};
+const [suite, run] = tasks[task ?? ""] ?? [];
+if (!suite || !run) {
+  console.error(`Choose one of ${Object.keys(tasks).join(", ")}.`);
+  process.exit(1);
+}
+await takeTurn(suite);
 const database = Postgres.disposable();
 let output: string | undefined;
 let child: ReturnType<typeof spawn> | undefined;
@@ -68,47 +80,43 @@ function read(folder: string): Map<string, string> {
   return files;
 }
 
-const tasks: Record<string, () => Promise<void>> = {
-  async prepare() {
-    const queries = await describe();
-    rmSync(saved, { recursive: true, force: true });
-    mkdirSync(saved);
-    for (const [name, text] of queries) await Bun.write(path.join(saved, name), text);
-    console.log(`Saved ${String(queries.size)} queries. Commit apps/server/.sqlx.`);
-  },
-  async check() {
-    const [now, then] = [await describe(), read(saved)];
-    const problems = [
-      ...[...now].filter(([name]) => !then.has(name)).map(([name]) => `${name} is missing`),
-      ...[...then].filter(([name]) => !now.has(name)).map(([name]) => `${name} is left over`),
-      ...[...now]
-        .filter(([name, text]) => then.has(name) && then.get(name) !== text)
-        .map(([name]) => `${name} is stale`),
-    ];
-    if (problems.length)
-      throw new Error(
-        `The saved queries do not fit the schema:\n${problems.join("\n")}\nRun just prepare-queries.`,
-      );
-    console.log(`All ${String(now.size)} saved queries fit the schema.`);
-  },
-  async test() {
-    // Each test is a process with up to three servers, and as many run at once as there are
-    // processors. Together they need more connections than PostgreSQL allows by itself.
-    database.sql("ALTER SYSTEM SET max_connections = 300");
-    database.stop();
-    database.start();
-    // The server has to ask for the level it needs, whatever an operator chose here.
-    database.sql("ALTER DATABASE snowblocks SET default_transaction_isolation = 'repeatable read'");
-    const filter = ["--package", "snowblocks-server", "--lib", "--run-ignored", "only"];
-    await cargo(["nextest", "run", "--locked", "--no-pager", ...filter, ...process.argv.slice(3)], {
-      SNOWBLOCKS_TEST_DATABASE: database.socket,
-    });
-  },
-};
+async function prepare() {
+  const queries = await describe();
+  rmSync(saved, { recursive: true, force: true });
+  mkdirSync(saved);
+  for (const [name, text] of queries) await Bun.write(path.join(saved, name), text);
+  console.log(`Saved ${String(queries.size)} queries. Commit apps/server/.sqlx.`);
+}
+async function check() {
+  const [now, then] = [await describe(), read(saved)];
+  const problems = [
+    ...[...now].filter(([name]) => !then.has(name)).map(([name]) => `${name} is missing`),
+    ...[...then].filter(([name]) => !now.has(name)).map(([name]) => `${name} is left over`),
+    ...[...now]
+      .filter(([name, text]) => then.has(name) && then.get(name) !== text)
+      .map(([name]) => `${name} is stale`),
+  ];
+  if (problems.length)
+    throw new Error(
+      `The saved queries do not fit the schema:\n${problems.join("\n")}\nRun just prepare-queries.`,
+    );
+  console.log(`All ${String(now.size)} saved queries fit the schema.`);
+}
+async function test() {
+  // Each test is a process with up to three servers, and as many run at once as there are
+  // processors. Together they need more connections than PostgreSQL allows by itself.
+  database.sql("ALTER SYSTEM SET max_connections = 300");
+  database.stop();
+  database.start();
+  // The server has to ask for the level it needs, whatever an operator chose here.
+  database.sql("ALTER DATABASE snowblocks SET default_transaction_isolation = 'repeatable read'");
+  const filter = ["--package", "snowblocks-server", "--lib", "--run-ignored", "only"];
+  await cargo(["nextest", "run", "--locked", "--no-pager", ...filter, ...process.argv.slice(3)], {
+    SNOWBLOCKS_TEST_DATABASE: database.socket,
+  });
+}
 
 try {
-  const run = tasks[task ?? ""];
-  if (!run) throw new Error(`Choose one of ${Object.keys(tasks).join(", ")}.`);
   database.start();
   await run();
 } catch (error) {

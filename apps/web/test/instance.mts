@@ -65,6 +65,7 @@ import {
   type Session,
 } from "./support.mts";
 import { Postgres } from "../../../scripts/postgres.ts";
+import { takeTurn } from "../../../scripts/queue.ts";
 
 async function interruptMigration(database: Postgres, port: number) {
   database.sql(readFileSync("apps/server/tests/fixtures/pause.sql", "utf8"));
@@ -1968,6 +1969,15 @@ async function runAll() {
   assert(!failed.length, `Failed: ${failed.join(", ")}. Repeat one with --only=NAME.`);
 }
 
+await takeTurn(
+  only
+    ? only === "snowctl"
+      ? "test-snowctl"
+      : "one instance journey"
+    : { api: "test-instance", browser: "test-instance-browser", webkit: "test-instance-webkit" }[
+        mode
+      ],
+);
 if (only) await runJourney(only);
 else {
   await runAll();

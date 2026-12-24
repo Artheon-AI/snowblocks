@@ -30,6 +30,8 @@ type Line = Vec<(Look, String)>;
 pub(crate) struct Text {
     /// With an empty line between them.
     paragraphs: Vec<Vec<Line>>,
+    /// The last paragraph is a command to run.
+    ends_with_command: bool,
 }
 
 /// One line of a list: a label and what belongs to it.
@@ -113,6 +115,7 @@ impl Text {
         };
         Self {
             paragraphs: vec![lines],
+            ends_with_command: false,
         }
     }
 
@@ -143,12 +146,36 @@ impl Text {
 
     /// A command to run, broken as a shell reads it if it is long.
     pub(crate) fn command(self, command: &str) -> Self {
-        self.paragraph(broken("", command))
+        self.last(broken("", command))
     }
 
     /// The last line of an answer: what is useful after it.
     pub(crate) fn next(self, command: &str) -> Self {
-        self.paragraph(broken("Next: ", command))
+        self.last(broken("Next: ", command))
+    }
+
+    fn last(self, command: Vec<Line>) -> Self {
+        let mut text = self.paragraph(command);
+        text.ends_with_command = true;
+        text
+    }
+
+    /// Where the command acted, before what is useful after it.
+    pub(crate) fn place(mut self, sentence: &str) -> Self {
+        let last = if self.ends_with_command {
+            self.paragraphs.pop()
+        } else {
+            None
+        };
+        let lines = wrapped(&clean(sentence), WIDTH - INDENT).into_iter();
+        let space = || (Look::Plain, " ".repeat(INDENT));
+        self.paragraphs.push(
+            lines
+                .map(|line| vec![space(), (Look::Quiet, line)])
+                .collect(),
+        );
+        self.paragraphs.extend(last);
+        self
     }
 
     /// With an empty line around it, so that it stands apart from the commands.
@@ -184,6 +211,7 @@ impl Text {
     fn paragraph(mut self, lines: impl IntoIterator<Item = Line>) -> Self {
         let lines: Vec<_> = lines.into_iter().collect();
         if !lines.is_empty() {
+            self.ends_with_command = false;
             self.paragraphs.push(lines);
         }
         self

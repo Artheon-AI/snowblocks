@@ -7,9 +7,10 @@ use clap::ArgMatches;
 use serde_json::Value;
 
 use crate::app::{Call, quoted};
+use crate::outcome::PLACE;
 use crate::program::Caller;
 use crate::text::{Row, Text, escaped};
-use crate::{login, logout, status};
+use crate::{browser, choice, instances, login, logout, status};
 
 /// How to run another command in the same place as this one.
 #[derive(Default)]
@@ -22,6 +23,14 @@ pub(crate) struct Here {
 }
 
 impl Here {
+    /// As long as nobody knows who acts.
+    pub(crate) fn named(name: &'static str) -> Self {
+        Self {
+            name,
+            ..Self::default()
+        }
+    }
+
     pub(crate) fn new(name: &'static str, caller: &Caller, typed: &ArgMatches) -> Self {
         let mut options = String::new();
         let mut add = |option: &str, value: Option<&str>| {
@@ -33,7 +42,7 @@ impl Here {
         if let Some(option) = caller.option {
             add(&format!("--{option}"), Some(&caller.name));
         }
-        add("--url", typed("url"));
+        add("--on", typed("on"));
         Self {
             name,
             workspace: typed("workspace").map_or_default(inside),
@@ -75,7 +84,10 @@ pub fn print(output: &Value, code: u8, call: &Call) -> ExitCode {
     let done = code == 0;
     let entry = call.command.as_deref().and_then(crate::table::find);
     let text: Option<fn(&Value, &Here) -> Text> = match call.command.as_deref() {
+        None if done => Some(status::near),
         Some(login::NAME) => Some(login::signed_in),
+        Some(browser::NAME) => Some(browser::opened),
+        Some(instances::USE) => Some(instances::chosen),
         Some(logout::NAME) => Some(logout::signed_out),
         Some(status::NAME) => Some(status::shown),
         _ => entry.map(|entry| entry.text),
@@ -88,16 +100,45 @@ pub fn print(output: &Value, code: u8, call: &Call) -> ExitCode {
         };
         writeln!(io::stdout(), "{}", escaped(&json))
     } else if let Some(text) = text.filter(|_| done) {
-        let text = text(output, &call.here);
+        let text = placed(text(output, &call.here), call, output);
         write!(io::stdout(), "{}", text.render(colour(&io::stdout())))
     } else {
-        let text = failure(output, entry.is_some());
+        let text = placed(failure(output, entry.is_some()), call, output);
         write!(io::stderr(), "{}", text.render(colour(&io::stderr())))
     };
     match written {
         Ok(()) => ExitCode::from(code),
         // Whoever reads this got no answer.
         Err(_) => ExitCode::from(2),
+    }
+}
+
+/// Say where it acted, unless that is what the command is about.
+fn placed(text: Text, call: &Call, output: &Value) -> Text {
+    let about_it = [None, Some(status::NAME)].contains(&call.command.as_deref());
+    match sentence(&output[PLACE]) {
+        Some(sentence) if !about_it || output["error"].is_string() => text.place(&sentence),
+        _ => text,
+    }
+}
+
+fn sentence(place: &Value) -> Option<String> {
+    let said = choice::said(place)?;
+    let word = if place["workspace"].is_object() {
+        "In"
+    } else {
+        "At"
+    };
+    Some(format!("{word} {said}."))
+}
+
+/// The answer of an operation by its name stays as the instance gave it. So this is a note, for
+/// when something chose the place that is not in the command.
+pub(crate) fn note_place(place: &Value) {
+    if choice::is_chosen_elsewhere(place)
+        && let Some(sentence) = sentence(place)
+    {
+        note_text(&Text::default().line(&sentence));
     }
 }
 
@@ -157,7 +198,7 @@ fn failure(output: &Value, by_name: bool) -> Text {
 }
 
 /// By name, or by ID where the same name is there twice.
-fn listed(choices: &[Value]) -> Vec<Row> {
+pub(crate) fn listed(choices: &[Value]) -> Vec<Row> {
     let twice = |name: &Value| choices.iter().filter(|one| one["name"] == *name).count() > 1;
     let row = |choice: &Value| {
         let text = |field: &str| choice[field].as_str().unwrap_or_default();

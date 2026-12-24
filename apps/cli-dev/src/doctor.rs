@@ -82,7 +82,7 @@ fn say(app: &App<'_>, checkout: &Checkout, found: Found) -> Outcome {
 }
 
 /// Where the web client is, if something answers there. `just server` runs without it.
-fn web() -> Option<String> {
+pub(crate) fn web() -> Option<String> {
     let port = snowblocks_local::env("SNOWBLOCKS_WEB_PORT");
     let port = port.map_or(Some(DEFAULT_WEB_PORT), |port| port.parse().ok())?;
     let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));

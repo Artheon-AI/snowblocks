@@ -55,7 +55,7 @@ function user(folder: string, settings: Env = {}) {
     ...process.env,
     // Never the keychain of whoever runs this. One case has a name of its own there.
     ...{ SNOWBLOCKS_CONFIG_DIR: config, SNOWBLOCKS_KEYCHAIN: "off" },
-    ...{ SNOWBLOCKS_API_URL: undefined, SSL_CERT_FILE: undefined },
+    ...{ SNOWBLOCKS_ON: undefined, SNOWBLOCKS_WORKSPACE: undefined, SSL_CERT_FILE: undefined },
     ...{ TERM: "xterm-256color", NO_COLOR: undefined, BROWSER: undefined },
     ...settings,
   };
@@ -351,9 +351,13 @@ export async function checkLogin(database: Postgres) {
         assert(session && !more.length);
         const { code, output } = await at.run(["status"]).ended;
         assert.equal(code, 0, output);
-        assert.deepEqual(JSON.parse(output), {
+        const where = { instance: { address: url, because: "only" } };
+        assert.partialDeepStrictEqual(JSON.parse(output), {
           ...{ address: url, instance_id, username: "cam", session: session.device },
-          ...{ kept_in: "file", file: at.file },
+          ...{ kept_in: "file", file: at.file, where },
+          instances: [{ address: url, instance_id, username: "cam", default: false }],
+          // Cam has two, and nobody chose one yet.
+          ...{ workspace: null, no_workspace: { error: "unclear_workspace" } },
         });
 
         // Signing in again ends the session before, and nothing else.
@@ -366,11 +370,11 @@ export async function checkLogin(database: Postgres) {
         const out = await at.run(["logout"]).ended;
         assert.equal(out.code, 0, out.output);
         assert.deepEqual(JSON.parse(out.output), {
-          ...{ address: url, username: "cam", session: "ended" },
+          ...{ address: url, username: "cam", session: "ended", where },
         });
         assert.deepEqual(await cam.terminals(), []);
         assert.deepEqual(at.kept(), { sign_ins: [], waiting: [] });
-        await failed(at.run(["status", "--url", url]).ended, 2, "not_signed_in");
+        await failed(at.run(["status", "--on", url]).ended, 2, "not_signed_in");
         await failed(at.run(["logout", url]).ended, 2, "not_signed_in");
       },
 
@@ -476,17 +480,18 @@ export async function checkLogin(database: Postgres) {
           return { status: "claimed", instance_id: crypto.randomUUID() };
         });
         await enter(at, dev, place.url);
-        // Two addresses have a session each. Without an address it is the newer one.
+        // Two addresses have a session each. Nobody guesses which one is meant.
         await enter(at, dev, url);
         assert.equal((await dev.terminals()).length, 2);
         const where = async (...more: string[]) =>
           (JSON.parse((await at.run(["status", ...more]).ended).output) as { address: string })
             .address;
-        assert.equal(await where(), url);
-        assert.equal(await where("--url", place.url), place.url);
+        await failed(at.run(["api", "listSessions"]).ended, 2, "unclear_instance");
+        assert.equal(await where("--on", url), url);
+        assert.equal(await where("--on", place.url), place.url);
         const waiting = await at.ask(place.url);
         other = true;
-        const here = ["--url", place.url];
+        const here = ["--on", place.url];
         await failed(at.run(["api", "listSessions", ...here]).ended, 2, "other_instance");
         await failed(waiting.wait().ended, 2, "other_instance");
         const out = await failed(at.run(["logout", place.url]).ended, 2, "session_may_be_open");
@@ -596,7 +601,7 @@ export async function checkLogin(database: Postgres) {
         const plain = await stand(answer);
         const address = `http://north.localhost:${String(plain.port)}`;
         await failed(at.run(["login", address]).ended, 2, "insecure_address");
-        await failed(at.run(["api", "getHealth", "--url", address]).ended, 2, "insecure_address");
+        await failed(at.run(["api", "getHealth", "--on", address]).ended, 2, "insecure_address");
         assert.equal(plain.seen.connections, 0);
         await plain.close();
         for (const no of ["--insecure", "--no-verify", "-k"])

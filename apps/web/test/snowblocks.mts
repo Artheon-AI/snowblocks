@@ -140,12 +140,11 @@ export async function checkSnowblocks(database: Postgres) {
   // Nothing is run.
   const notRun = { outcome: "not_run" } as const;
   for (const args of [
-    [],
     ["unknownCommand"],
     ["signIn", "--username", "alex"],
     ["signIn", "--instance-id", instance_id, "--username", "alex", "--password", "my", "misplaced"],
     [...list, "--workspace-id", "x", "--workspace", "{broken"],
-    ["getHealth", "--url", "http://snowblocks.example.com"],
+    ["getHealth", "--on", "http://snowblocks.example.com"],
     ["listBlocks", "--workspace", "North"],
   ])
     await fails(2, notRun, args);
@@ -175,7 +174,7 @@ export async function checkSnowblocks(database: Postgres) {
   const named = ["editBlock", "--as", "alex", "--workspace", "North Sea", "--block", "Sales CRM"];
   const { repeat } = await fails(2, { ...lost, command: "api editBlock" }, [
     ...[...named, "--set", `{"name":"Alex's CRM"}`],
-    ...["--url", lossy.url],
+    ...["--on", lossy.url],
   ]);
   assert(repeat);
   // A secret is not in it, so it cannot run by accident with something else in its place.
@@ -183,7 +182,7 @@ export async function checkSnowblocks(database: Postgres) {
   secrets.push(secret);
   const lostInvitation = await fails(2, { ...lost, command: "api createInvitation" }, [
     ...["createInvitation", "--as", "alex", "--workspace", "North Sea", "--role", "viewer"],
-    ...["--operation-id=-invite", "--secret", secret, "--url", lossy.url],
+    ...["--operation-id=-invite", "--secret", secret, "--on", lossy.url],
   ]);
   assert.match(lostInvitation.next, /--secret/);
   lose = false;

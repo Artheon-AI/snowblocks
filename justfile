@@ -181,12 +181,13 @@ test-database *names:
 @snowblocks *args:
     cargo run --locked --quiet --package snowblocks-cli-dev -- "$@"
 
-# Run both snowblocks programs against a real instance: operations by name, short commands, refusals, lost answers, signing in, other versions, the record and the seed.
+# Run both snowblocks programs against a real instance: operations by name, short commands, refusals, lost answers, signing in, several instances, other versions, the record and the seed.
 test-snowblocks: build-rust
     node apps/web/test/instance.mts --only=snowblocks
     node apps/web/test/instance.mts --only=block-commands
     node apps/web/test/instance.mts --only=login
     node apps/web/test/instance.mts --only=team-commands
+    node apps/web/test/instance.mts --only=instance-commands
     node apps/web/test/instance.mts --only=levels
     node apps/web/test/instance.mts --only=seed
 

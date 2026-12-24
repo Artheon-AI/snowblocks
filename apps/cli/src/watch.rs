@@ -80,8 +80,8 @@ pub(crate) async fn run(work: &mut Work<'_>) -> Result<Value, Outcome> {
         };
         let mut answer = match outcome {
             Outcome::Done(answer) => answer,
-            // It came back with another version. Waiting does not help.
-            Outcome::NotRun(problem) if problem.is_misfit() => return Err(problem.into()),
+            // It came back with another version, or is another instance. Waiting does not help.
+            Outcome::NotRun(problem) if problem.ends_waiting() => return Err(problem.into()),
             Outcome::NotRun(_) | Outcome::Unknown(_) if !last => {
                 if !std::mem::replace(&mut away, true) {
                     let text = "Snowblocks does not answer. Trying until it does.";

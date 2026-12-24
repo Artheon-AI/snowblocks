@@ -25,7 +25,11 @@ export type Problem = {
   choices?: { id: string; name: string; about: string }[];
 };
 type How = {
+  /** The instance that the settings around the program name, or "" for none. */
   url?: string;
+  cwd?: string;
+  /** What else is set, or not set, around it. */
+  env?: Record<string, string | undefined>;
   /** All of its input, or null for none at all. Without it the input stays open and nothing comes. */
   input?: string | null;
   program?: string;
@@ -55,15 +59,19 @@ export function shell(database: Postgres, address: string) {
   /** Its exit code, what it answered and what it told people. */
   async function run(args: string[], how: How = {}) {
     const { url = address, input, program = ours, onOutput, onNote, types = [] } = how;
+    const { cwd = program === released ? elsewhere : own, env } = how;
     const lines = [...types];
     const child = spawn(program, args, {
-      cwd: program === released ? elsewhere : own,
+      cwd,
       // Never the settings of whoever runs this.
       env: {
         ...process.env,
         SNOWBLOCKS_API_URL: url,
+        SNOWBLOCKS_ON: program === released ? url : undefined,
+        SNOWBLOCKS_WORKSPACE: undefined,
         SNOWBLOCKS_CONFIG_DIR: path.join(elsewhere, "settings"),
         SNOWBLOCKS_KEYCHAIN: "off",
+        ...env,
       },
       stdio: [input === null ? "ignore" : "pipe", "pipe", "pipe"],
       timeout: 40_000,
@@ -95,15 +103,19 @@ export function shell(database: Postgres, address: string) {
   /** The same in a terminal of 80 columns, where answers and notes arrive together. */
   async function inTerminal(
     args: string[],
-    { colour = false, url, types }: How & { colour?: boolean } = {},
+    { colour = false, program: inside = ours, types, ...how }: How & { colour?: boolean } = {},
   ) {
     const look = colour ? "NO_COLOR= " : "NO_COLOR=1 ";
-    const line = `stty cols 80 rows 50; TERM=xterm-256color ${look}${quoted([ours, ...args])}`;
+    const line = `stty cols 80 rows 50; TERM=xterm-256color ${look}${quoted([inside, ...args])}`;
     const typescript =
       process.platform === "darwin"
         ? ["-q", "/dev/null", "sh", "-c", line]
         : ["-qec", line, "/dev/null"];
-    const at = url ? { url } : {};
+    const at = {
+      ...how,
+      ...(inside === released && { cwd: how.cwd ?? elsewhere }),
+      env: { ...(inside === released && { SNOWBLOCKS_ON: how.url ?? address }), ...how.env },
+    };
     // Our end is a socket, which the script of macOS does not read, so cat turns it into a pipe.
     const { code, output } = await (types
       ? run(["-c", `exec script ${quoted(typescript)} < <(cat)`], { types, program: "bash", ...at })

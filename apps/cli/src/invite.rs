@@ -203,8 +203,8 @@ async fn accept(work: &mut Work<'_>) -> Result<Value, Outcome> {
     // The secret goes to no other instance than the one that it belongs to.
     if work.actor().await?["instance_id"] != link.instance.as_str() {
         let next = link.address.map_or_else(
-            || "Run it with the address of that instance in --url.".to_owned(),
-            |address| format!("The link leads to {address}. Name that instance with --url."),
+            || "Run it with the address of that instance in --on.".to_owned(),
+            |address| format!("The link leads to {address}. Name that instance with --on."),
         );
         let message = "This invitation belongs to another instance, so nothing was sent.";
         return Err(Problem::new("other_instance", message, next).into());

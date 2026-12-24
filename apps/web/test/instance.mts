@@ -46,6 +46,7 @@ import { browserWorkspaceName, checkWorkspaceName } from "./workspace-name.mts";
 import { browserFounder, browserTeammate } from "./start.mts";
 import { checkSeed } from "./seed.mts";
 import { checkBlockCommands } from "./block-commands.mts";
+import { checkInstanceCommands } from "./instance-commands.mts";
 import { checkSnowblocks } from "./snowblocks.mts";
 import { checkTeamCommands } from "./team-commands.mts";
 import { desktopStation, phoneStation } from "./station.mts";
@@ -1838,6 +1839,7 @@ const onDemand: Record<string, Journey> = {
   "block-commands": (a) => checkBlockCommands(a),
   login: (a) => checkLogin(a),
   "team-commands": (a) => checkTeamCommands(a),
+  "instance-commands": (a, b) => checkInstanceCommands(a, b),
   levels: (a) => checkLevels(a),
   seed: (a, b) => checkSeed(a, b),
   // Measured on a computer that does nothing else.
@@ -1991,7 +1993,10 @@ assert(!unknown.length, `There is no journey ${unknown.join(", ")}. See them wit
 const chosen = Object.keys(journeys).filter((name) => !named.length || named.includes(name));
 await takeTurn(
   only
-    ? ["snowblocks", "block-commands", "login", "team-commands", "levels", "seed"].includes(only)
+    ? [
+        ...["snowblocks", "block-commands", "login", "team-commands", "instance-commands"],
+        ...["levels", "seed"],
+      ].includes(only)
       ? "test-snowblocks"
       : "one instance journey"
     : { api: "test-instance", browser: "test-instance-browser", webkit: "test-instance-webkit" }[

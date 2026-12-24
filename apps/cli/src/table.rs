@@ -208,7 +208,8 @@ pub(crate) async fn run(
     }
     let Some(caller) = app.caller().await? else {
         let next = app.words().nobody_acts;
-        return Err(Problem::new("not_signed_in", "Nobody is signed in.", next));
+        let message = format!("Nobody is signed in at {}.", app.origin());
+        return Err(Problem::new("not_signed_in", message, next));
     };
     call.here = Here::new(app.words().name, &caller, typed);
     // One that goes on prints each thing as it comes.

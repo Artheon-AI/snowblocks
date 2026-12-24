@@ -34,19 +34,7 @@ impl Instance {
     /// Another machine needs HTTPS, because a session would cross a network in the clear. There is
     /// no way around the check of its certificate.
     pub(crate) fn at(address: &str, words: &'static Words) -> Result<Self, Problem> {
-        let address = InstanceAddress::parse(address).map_err(|error| match error {
-            AddressError::Insecure => Problem::new(
-                "insecure_address",
-                "Another machine can only be reached over HTTPS, so nothing was sent.",
-                "Use its address with https://.",
-            ),
-            AddressError::Invalid => Problem::new(
-                "invalid_address",
-                "This is no address of an instance.",
-                "Use one such as https://blocks.example.com or http://127.0.0.1:3001, without \
-                 anything behind it.",
-            ),
-        })?;
+        let address = self::address(address)?;
         let no_client =
             |error: reqwest::Error| Problem::new("no_client", error.to_string(), "Try again.");
         let url = Url::parse(&address.origin).map_err(|_| {
@@ -159,6 +147,23 @@ impl Instance {
             self.words.nothing_answers,
         )
     }
+}
+
+/// Where an instance is, as someone typed it.
+pub(crate) fn address(typed: &str) -> Result<InstanceAddress, Problem> {
+    InstanceAddress::parse(typed).map_err(|error| match error {
+        AddressError::Insecure => Problem::new(
+            "insecure_address",
+            "Another machine can only be reached over HTTPS, so nothing was sent.",
+            "Use its address with https://.",
+        ),
+        AddressError::Invalid => Problem::new(
+            "invalid_address",
+            "This is no address of an instance.",
+            "Use one such as https://blocks.example.com or http://127.0.0.1:3001, without \
+             anything behind it.",
+        ),
+    })
 }
 
 /// What the system says about the certificate, if that is why there is no connection.

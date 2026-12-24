@@ -1,5 +1,5 @@
-//! What `login` keeps for later commands: who is signed in where, and the requests that someone
-//! can still allow.
+//! What this terminal keeps for later commands: who is signed in where, the requests that someone
+//! can still allow, and which instance and workspaces they chose. `choice` says what counts when.
 //!
 //! All of it is in one file that only this user can read. The session itself is in the keychain
 //! of the system if there is one, and the file then only names its entry there.
@@ -52,12 +52,57 @@ pub(crate) struct Waiting {
     pub(crate) pause: u64,
 }
 
+/// The instance that commands are for if nothing else says so. It stays when its session ends, so
+/// that they do not turn to another one.
+#[derive(Clone, Serialize, Deserialize)]
+struct DefaultInstance {
+    address: String,
+    instance_id: String,
+}
+
+/// The workspace that someone chose at an instance.
+#[derive(Clone, Serialize, Deserialize)]
+pub(crate) struct ChosenWorkspace {
+    pub(crate) address: String,
+    pub(crate) instance_id: String,
+    pub(crate) username: String,
+    pub(crate) workspace_id: String,
+    /// As it was called then, to name it when it is gone.
+    pub(crate) name: String,
+}
+
 /// One sign-in and one request for each address. The last one is the newest.
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 struct Kept {
     sign_ins: Vec<SignIn>,
     waiting: Vec<Waiting>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    default_instance: Option<DefaultInstance>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    workspaces: Vec<ChosenWorkspace>,
+}
+
+/// The instances that someone can choose from.
+#[derive(Default)]
+pub(crate) struct Saved {
+    pub(crate) sign_ins: Vec<SignIn>,
+    /// The address of the default, also when nobody is signed in there.
+    pub(crate) default: Option<String>,
+}
+
+impl Saved {
+    pub(crate) fn addresses(&self) -> Vec<String> {
+        let all = self.sign_ins.iter();
+        all.map(|one| one.address.clone()).collect()
+    }
+
+    /// As a problem lists them.
+    pub(crate) fn choices(&self) -> Value {
+        let one =
+            |one: &SignIn| json!({ "id": one.address, "name": one.address, "about": one.username });
+        self.sign_ins.iter().map(one).collect()
+    }
 }
 
 /// Where a session is, for whoever wants to know.
@@ -126,16 +171,57 @@ impl Store {
         })
     }
 
-    /// Who signed in at this address, or whoever signed in last.
-    pub(crate) fn sign_in(&self, address: Option<&str>) -> Result<Option<SignIn>, Problem> {
-        let kept = self.read()?.sign_ins.into_iter().rev();
-        Ok(newest(kept, address, |one| &one.address))
+    /// Who signed in at this address.
+    pub(crate) fn sign_in(&self, address: &str) -> Result<Option<SignIn>, Problem> {
+        let mut kept = self.read()?.sign_ins.into_iter();
+        Ok(kept.find(|one| one.address == address))
+    }
+
+    pub(crate) fn saved(&self) -> Result<Saved, Problem> {
+        let kept = self.read()?;
+        Ok(Saved {
+            sign_ins: kept.sign_ins,
+            default: kept.default_instance.map(|one| one.address),
+        })
+    }
+
+    /// Make the instance at this address the default. Says no if nobody is signed in there.
+    pub(crate) fn use_instance(&self, address: &str) -> Result<bool, Problem> {
+        self.change("Make it writable, then choose again.", |kept| {
+            let found = kept.sign_ins.iter().find(|one| one.address == address);
+            let found = found.map(|one| DefaultInstance {
+                address: one.address.clone(),
+                instance_id: one.instance_id.clone(),
+            });
+            let signed_in = found.is_some();
+            kept.default_instance = found.or(kept.default_instance.take());
+            signed_in
+        })
+    }
+
+    /// The workspace that this person chose at this instance.
+    pub(crate) fn workspace(
+        &self,
+        address: &str,
+        instance_id: &str,
+        username: &str,
+    ) -> Result<Option<ChosenWorkspace>, Problem> {
+        let mut all = self.read()?.workspaces.into_iter();
+        Ok(all.find(|one| one.is_of(address, username) && one.instance_id == instance_id))
+    }
+
+    pub(crate) fn use_workspace(&self, chosen: ChosenWorkspace) -> Result<(), Problem> {
+        self.change("Make it writable, then choose again.", |kept| {
+            let earlier = |one: &ChosenWorkspace| one.is_of(&chosen.address, &chosen.username);
+            kept.workspaces.retain(|one| !earlier(one));
+            kept.workspaces.push(chosen);
+        })
     }
 
     /// What collects the session of a request at this address, or of the last one.
     pub(crate) fn waiting(&self, address: Option<&str>) -> Result<Option<Waiting>, Problem> {
-        let kept = self.read()?.waiting.into_iter().rev();
-        Ok(newest(kept, address, |one| &one.address))
+        let mut kept = self.read()?.waiting.into_iter().rev();
+        Ok(kept.find(|one| address.is_none_or(|address| one.address == address)))
     }
 
     pub(crate) fn kept_in(&self, sign_in: &SignIn) -> KeptIn {
@@ -221,6 +307,14 @@ impl Store {
             let replaced = earlier.map(|at| kept.sign_ins.remove(at));
             kept.sign_ins.push(sign_in.clone());
             kept.waiting.retain(|one| one.secret != request.secret);
+            // What was chosen at another instance that had this address means nothing here.
+            let same = |address: &str, instance_id: &str| {
+                address != sign_in.address || instance_id == sign_in.instance_id
+            };
+            kept.workspaces
+                .retain(|one| same(&one.address, &one.instance_id));
+            let default = kept.default_instance.take();
+            kept.default_instance = default.filter(|one| same(&one.address, &one.instance_id));
             replaced
         });
         match saved {
@@ -278,7 +372,7 @@ impl Store {
     fn change<T>(&self, next: &str, change: impl FnOnce(&mut Kept) -> T) -> Result<T, Problem> {
         let not_saved = |error: &io::Error| {
             let folder = self.folder.display();
-            let message = format!("The sign-in cannot be saved in {folder}: {error}.");
+            let message = format!("Nothing can be saved in {folder}: {error}.");
             Problem::new("session_not_saved", message, next)
         };
         // Held until the end of this function.
@@ -319,12 +413,11 @@ impl Place {
     }
 }
 
-fn newest<T>(
-    mut kept: impl Iterator<Item = T>,
-    address: Option<&str>,
-    of: fn(&T) -> &str,
-) -> Option<T> {
-    kept.find(|one| address.is_none_or(|address| of(one) == address))
+impl ChosenWorkspace {
+    /// The instance ignores the letter case of names.
+    fn is_of(&self, address: &str, username: &str) -> bool {
+        self.address == address && self.username.eq_ignore_ascii_case(username)
+    }
 }
 
 /// A file that only this user can read, from its first moment on.

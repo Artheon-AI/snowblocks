@@ -51,7 +51,7 @@ export async function checkSeed(a: Postgres, b: Postgres) {
     const { SNOWBLOCKS_PUBLIC_ORIGIN: _, ...env } = process.env;
     const child = spawn(path.join(debugDir, "snowblocks-dev"), args, {
       cwd,
-      env: { ...env, SNOWBLOCKS_API_URL: url, ...extra },
+      env: { ...env, SNOWBLOCKS_ON: undefined, SNOWBLOCKS_API_URL: url, ...extra },
       timeout: 60_000,
     });
     let [output, notes] = ["", ""];
@@ -106,7 +106,7 @@ export async function checkSeed(a: Postgres, b: Postgres) {
     ])
       await says(2, { error: "no_settings" }, args, unset);
   }
-  await says(1, { state: "not_seeded" }, ["dev", "doctor", "--url", url], unset);
+  await says(1, { state: "not_seeded" }, ["dev", "doctor", "--on", url], unset);
   await says(1, { state: "not_seeded" }, ["dev", "doctor"], {
     ...unset,
     SNOWBLOCKS_PORT: String(port),

@@ -2,6 +2,7 @@
 //! What a command does on a server that is older than this program. No command of today needs a
 //! newer server, so this is a program of tomorrow, with the same commands and one level more.
 //! `apps/web/test/levels.mts` tries the built program, also where the two do not fit at all.
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use axum::extract::{Request, State};
@@ -39,9 +40,6 @@ impl Program for Tomorrow {
             ],
         }
     }
-    fn address(&self) -> Result<String, Problem> {
-        unreachable!("every command here names one")
-    }
     fn caller<'a>(&'a self, _: &'a App<'_>) -> Pending<'a, Option<Caller>> {
         let session = Session::Token("synthetic".to_owned());
         let name = "nora".to_owned();
@@ -54,8 +52,11 @@ impl Program for Tomorrow {
             }))
         })
     }
+    /// Nobody signs in or chooses anything here.
     fn store(&self) -> Result<Store, Problem> {
-        unreachable!("nobody signs in here")
+        Ok(Store::at(
+            PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("levels"),
+        ))
     }
     fn keep(&self, _: &App<'_>, _: &str, _: &str) -> Result<(), Problem> {
         unreachable!("nobody signs in here")
@@ -100,7 +101,7 @@ async fn serve(level: u32) -> (String, Seen) {
 /// The exit code and the JSON of a command.
 async fn tomorrow(address: &str, words: &[&str]) -> (u8, Value) {
     let operations = operations(&document().unwrap());
-    let line = [&["snowblocks"], words, &["--url", address]].concat();
+    let line = [&["snowblocks"], words, &["--on", address]].concat();
     let typed = command(Tomorrow.words(), &operations)
         .try_get_matches_from(line)
         .unwrap();

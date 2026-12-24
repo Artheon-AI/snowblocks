@@ -3,6 +3,8 @@ use clap::Arg;
 use serde_json::{Value, json};
 
 use crate::ask::{Risk, names, text};
+use crate::instances::instead;
+use crate::lookup::one;
 use crate::member::{self, others};
 use crate::outcome::{Outcome, Problem};
 use crate::output::Here;
@@ -16,7 +18,7 @@ const HAND_OVER: &str = "Hand it over with workspace transfer first, or delete i
 
 pub(crate) const GROUP: Group = Group {
     name: "workspace",
-    about: "Lists, creates, renames, hands over, leaves and deletes workspaces.",
+    about: "Lists, chooses, creates, renames, hands over, leaves and deletes workspaces.",
     commands: &[
         Entry {
             name: "list",
@@ -28,6 +30,22 @@ pub(crate) const GROUP: Group = Group {
             options: Vec::new,
             run: |work| Box::pin(list(work)),
             text: listed,
+        },
+        Entry {
+            name: "use",
+            about: "Chooses the workspace that commands at this instance are for.",
+            help: "It counts for every command there that names none. What comes first is -w, then \
+                   SNOWBLOCKS_WORKSPACE, then a .snowblocks.json in this folder or one around it, \
+                   which names both:\n  \
+                   {\"instance\": \"https://blocks.example.com\", \"workspace\": \"North\"}\n\n\
+                   Nothing changes for anyone else, and nothing in the workspace.",
+            // Only this machine keeps it.
+            operations: &[],
+            who: "Only someone with an account has workspaces.",
+            look: None,
+            options: || vec![name("Its name or ID")],
+            run: |work| Box::pin(choose(work)),
+            text: chosen,
         },
         Entry {
             name: "create",
@@ -130,6 +148,23 @@ fn name(help: &'static str) -> Arg {
 
 async fn list(work: &mut Work<'_>) -> Result<Value, Outcome> {
     work.call("listWorkspaces", json!({})).await
+}
+
+async fn choose(work: &mut Work<'_>) -> Result<Value, Outcome> {
+    let mut answer = work.call("listWorkspaces", json!({})).await?;
+    let mine = match answer["workspaces"].take() {
+        Value::Array(mine) => mine,
+        _ => Vec::new(),
+    };
+    let wanted = work.text("name").unwrap_or_default();
+    let found = one("workspace", wanted, &mine, "workspace_id", "name")?;
+    let now = work.keep_workspace(&found, &mine).await?;
+    Ok(json!({
+        "workspace": {
+            "workspace_id": found["workspace_id"], "name": found["name"], "role": found["role"],
+        },
+        "now": now,
+    }))
 }
 
 async fn create(work: &mut Work<'_>) -> Result<Value, Outcome> {
@@ -247,6 +282,15 @@ fn listed(answer: &Value, here: &Here) -> Text {
         None if answer["can_create"] == true => list.next(&here.command("workspace create NAME")),
         None => list.line("Ask someone to invite you."),
     }
+}
+
+fn chosen(answer: &Value, here: &Here) -> Text {
+    let name = text(&answer["workspace"]["name"]);
+    let place = json!({
+        "instance": answer["where"]["instance"], "workspace": answer["now"],
+    });
+    let text = Text::done(&format!("Commands at this instance use {name} from now on"));
+    instead(text, &place, &answer["now"]).next(&here.command("block list"))
 }
 
 fn created(answer: &Value, here: &Here) -> Text {

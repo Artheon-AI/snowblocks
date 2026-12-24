@@ -31,7 +31,7 @@ pub struct Words {
 
 pub type Pending<'a, T> = Pin<Box<dyn Future<Output = Result<T, Problem>> + 'a>>;
 
-/// One of the two programs: where its instance is, and whose session its commands use.
+/// One of the two programs: which instance it belongs to, and whose session its commands use.
 pub trait Program {
     fn words(&self) -> &'static Words;
 
@@ -40,11 +40,19 @@ pub trait Program {
         &levels::Client::TODAY
     }
 
-    /// The instance, when the command does not name one.
+    /// The address of the instance that the program belongs to, if there is one. It comes before
+    /// everything that is saved.
     ///
     /// # Errors
-    /// Says that it is not clear which one is meant.
-    fn address(&self) -> Result<String, Problem>;
+    /// Says that it is not clear which one that is.
+    fn own_address(&self) -> Result<Option<String>, Problem> {
+        Ok(None)
+    }
+
+    /// Where a browser opens the instance, if that is not the address of its API.
+    fn page(&self, _app: &App<'_>) -> Option<String> {
+        None
+    }
 
     /// Who runs the command. None if that is nobody the instance knows, which some operations
     /// allow.
@@ -81,23 +89,6 @@ impl Program for Released {
                             snowblocks login.",
             someone_else: "Ask someone who may.",
         }
-    }
-
-    fn address(&self) -> Result<String, Problem> {
-        let named = snowblocks_local::env("SNOWBLOCKS_API_URL").filter(|url| !url.is_empty());
-        if let Some(url) = named {
-            return Ok(url);
-        }
-        // Without a folder nobody is signed in.
-        let kept = self.store().map_or(Ok(None), |store| store.sign_in(None))?;
-        kept.map(|sign_in| sign_in.address).ok_or_else(|| {
-            Problem::new(
-                "no_address",
-                "It is not clear which instance you mean.",
-                "Sign in with snowblocks login ADDRESS, or name one with --url or \
-                 SNOWBLOCKS_API_URL.",
-            )
-        })
     }
 
     fn caller<'a>(&'a self, app: &'a App<'_>) -> Pending<'a, Option<Caller>> {

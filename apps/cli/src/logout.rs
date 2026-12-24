@@ -3,10 +3,11 @@ use clap::{Arg, ArgMatches, Command};
 use serde_json::{Value, json};
 
 use crate::app::{App, Call};
+use crate::choice;
 use crate::commands::chosen;
 use crate::login::given_address;
 use crate::operations::Operation;
-use crate::outcome::{Outcome, Problem};
+use crate::outcome::{Outcome, PLACE, Problem};
 use crate::output::Here;
 use crate::program::Program;
 use crate::session::{self, Ended};
@@ -20,8 +21,8 @@ pub(crate) fn command() -> Command {
         .arg(
             Arg::new("address")
                 .value_name("ADDRESS")
-                .conflicts_with("url")
-                .help("The address of the instance. Not needed for the one you signed in to last"),
+                .conflicts_with("on")
+                .help("The address of the instance, if it is not the one that commands use"),
         )
 }
 
@@ -32,20 +33,28 @@ pub(crate) async fn run(
     call: &mut Call,
 ) -> Result<Outcome, Problem> {
     let (_, options) = chosen(typed);
-    let address = given_address(options).map_or_else(|| program.address(), Ok)?;
-    let app = App::at(program, operations, &address, call)?;
+    let choice = choice::instance(program, given_address(options).as_deref())?;
+    let app = App::at(program, operations, choice, call)?;
+    let outcome = sign_out(program, &app).await;
+    let place = app.place();
+    outcome
+        .map(|outcome| outcome.at(place.clone()))
+        .map_err(|problem| problem.with(PLACE, place))
+}
+
+async fn sign_out(program: &dyn Program, app: &App<'_>) -> Result<Outcome, Problem> {
     let store = program.store()?;
     if let Some(request) = store.waiting(Some(app.origin()))? {
         store.stop_waiting(&request)?;
     }
-    let Some(kept) = store.sign_in(Some(app.origin()))? else {
+    let Some(kept) = store.sign_in(app.origin())? else {
         return Err(Problem::new(
             "not_signed_in",
             format!("Nobody is signed in at {} from here.", app.origin()),
             app.words().nobody_acts,
         ));
     };
-    let ended = session::end(&app, &store, &kept).await;
+    let ended = session::end(app, &store, &kept).await;
     // Whoever signs out of a shared machine wants it gone, also when nobody answers.
     store.remove(&kept)?;
     let said = json!({ "address": kept.address, "username": kept.username });

@@ -5,7 +5,6 @@
 //! next one waits, and in between the secret is in the file of `store`, which only this user can
 //! read.
 use std::io::{IsTerminal, stdin};
-use std::process::{Command as Process, Stdio};
 use std::time::{Duration, SystemTime};
 
 use clap::{Arg, ArgAction, ArgMatches, Command};
@@ -16,6 +15,8 @@ use tokio::sync::mpsc::{Receiver, channel};
 use tokio::time::{Instant, sleep_until};
 
 use crate::app::{App, Call};
+use crate::browser::{has_browser, open_link};
+use crate::choice::{self, Choice, UNCLEAR_INSTANCE};
 use crate::commands::chosen;
 use crate::meaning::once;
 use crate::operations::{Operation, Values};
@@ -45,7 +46,7 @@ pub(crate) fn command() -> Command {
         .args([
             Arg::new("address")
                 .value_name("ADDRESS")
-                .conflicts_with("url")
+                .conflicts_with("on")
                 .help("The address of the instance, such as https://blocks.example.com"),
             Arg::new("wait")
                 .long("wait")
@@ -64,9 +65,11 @@ pub(crate) async fn run(
     let store = program.store()?;
     let waits = options.get_flag("wait");
     let last = if waits { store.waiting(None)? } else { None };
-    let given = given_address(options).or(last.map(|request| request.address));
-    let address = given.map_or_else(|| program.address(), Ok)?;
-    let app = App::at(program, operations, &address, call)?;
+    let choice = match (given_address(options), last) {
+        (None, Some(request)) => Choice::named(&request.address),
+        (given, _) => choice::instance(program, given.as_deref())?,
+    };
+    let app = App::at(program, operations, choice, call)?;
     let request = if waits {
         let Some(request) = store.waiting(Some(app.origin()))? else {
             return Err(nothing(&app));
@@ -85,6 +88,7 @@ pub(crate) async fn run(
         }
         request
     };
+    app.expect(&request.instance_id);
     let browser = !call.json && stdin().is_terminal() && has_browser();
     if !call.json {
         output::ask(&question(&request, app.is_local(), browser));
@@ -92,7 +96,14 @@ pub(crate) async fn run(
     let (outcome, session) = wait(&app, &request, waits, browser).await?;
     if let (Outcome::Done(answer), Some(Session::Token(token))) = (&outcome, session) {
         let username = answer["username"].as_str().unwrap_or_default();
-        return Ok(keep(&app, &store, &request, username, token).await);
+        let mut outcome = keep(&app, &store, &request, username, token).await;
+        let next = choice::instance(program, None);
+        if let Outcome::Done(answer) = &mut outcome
+            && next.is_err_and(|problem| problem.error == UNCLEAR_INSTANCE)
+        {
+            answer["needs_on"] = true.into();
+        }
+        return Ok(outcome);
     }
     if matches!(outcome, Outcome::Refused { .. }) {
         store.stop_waiting(&request)?;
@@ -129,7 +140,7 @@ async fn keep(
 
 /// The address that someone typed, in either way.
 pub(crate) fn given_address(options: &ArgMatches) -> Option<String> {
-    let given = ["address", "url"].map(|name| options.get_one::<String>(name).cloned());
+    let given = ["address", "on"].map(|name| options.get_one::<String>(name).cloned());
     given.into_iter().flatten().next()
 }
 
@@ -264,7 +275,7 @@ async fn wait(
             {
                 pause = (pause * 2).min(60);
             }
-            Outcome::NotRun(problem) if problem.is_misfit() => return Err(problem),
+            Outcome::NotRun(problem) if problem.ends_waiting() => return Err(problem),
             // The answer may come the next time. If this one held the session, that ends it, and
             // the instance says so.
             Outcome::NotRun(_) | Outcome::Unknown(_) if now() < asked.until + GRACE => {}
@@ -357,13 +368,19 @@ fn question(asked: &Waiting, local: bool, browser: bool) -> Text {
         .waiting(&format!("{enter}Waiting…"))
 }
 
-pub(crate) fn signed_in(answer: &Value, _: &Here) -> Text {
-    let name = answer["username"].as_str().unwrap_or_default();
-    let text = Text::done(&format!("Signed in as {name}"));
+pub(crate) fn signed_in(answer: &Value, here: &Here) -> Text {
+    let said = |field: &str| answer[field].as_str().unwrap_or_default();
+    let mut text = Text::done(&format!("Signed in as {}", said("username")));
     if answer["earlier_session"] == "may_be_open" {
         let earlier = "The session that this terminal had before may still be open. You can end it \
                        in the app, under Settings, You.";
-        return text.line(earlier);
+        text = text.line(earlier);
+    }
+    if answer["needs_on"] == true {
+        let several = "You are signed in at several instances, and none is your default. Name one \
+                       in each command with --on, or choose one for all of them.";
+        let choose = format!("instance use {}", said("address"));
+        text = text.line(several).next(&here.command(&choose));
     }
     text
 }
@@ -380,29 +397,6 @@ fn machine() -> String {
     } else {
         name.to_owned()
     }
-}
-
-/// Whoever comes through SSH sits at another machine, unless their editor passes links on.
-fn has_browser() -> bool {
-    let set = |name| std::env::var_os(name).is_some_and(|value| !value.is_empty());
-    set("BROWSER")
-        || (!set("SSH_CONNECTION")
-            && !set("SSH_TTY")
-            && (cfg!(target_os = "macos") || set("DISPLAY") || set("WAYLAND_DISPLAY")))
-}
-
-fn open_link(link: &str) -> bool {
-    let Some(browser) = std::env::var_os("BROWSER").filter(|value| !value.is_empty()) else {
-        return open::that_detached(link).is_ok();
-    };
-    let quiet = Stdio::null;
-    let started = Process::new(browser)
-        .arg(link)
-        .stdin(quiet())
-        .stdout(quiet())
-        .stderr(quiet())
-        .spawn();
-    started.is_ok()
 }
 
 /// Tells of every Enter. The thread waits for a key that may never come, so it ends with the

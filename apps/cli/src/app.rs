@@ -1,12 +1,13 @@
 //! An instance as someone uses it. Commands that do more than one operation are written with
 //! this: `call` takes whatever serializes to the fields of the operation.
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::time::{Duration, Instant};
 
 use clap::ArgMatches;
-use serde_json::Value;
+use serde_json::{Value, json};
 use snowblocks_local::levels::Server;
 
+use crate::choice::{self, Because, Choice};
 use crate::commands::chosen;
 use crate::instance::{Instance, Request};
 use crate::levels::{lacking, misfit};
@@ -15,7 +16,8 @@ use crate::operations::{Field, Operation, Values, option, plain};
 use crate::outcome::{Outcome, Problem};
 use crate::output::Here;
 use crate::program::{Caller, Program, Words};
-use crate::session::Session;
+use crate::session::{Session, another};
+use crate::store::Store;
 
 /// One command, as far as it is known. The record of our program keeps it, and `print` shows the
 /// answer to it.
@@ -45,6 +47,11 @@ pub struct App<'a> {
     /// The server, and since when it is known to fit. Forgotten when the connection is lost,
     /// because it may be a newer one that comes back.
     server: Cell<Option<(Server, Instant)>>,
+    /// The installation that the session belongs to. Nothing is sent to another one.
+    expected: RefCell<Option<String>>,
+    /// Why it is this instance, and the workspace that the command is about, as answers show it.
+    because: Because,
+    workspace: RefCell<Option<Value>>,
 }
 
 /// Says whether a server and this program fit, so it is the one operation that needs no check.
@@ -64,26 +71,61 @@ impl<'a> App<'a> {
         typed: &ArgMatches,
         call: &mut Call,
     ) -> Result<Self, Problem> {
-        let given = chosen(typed).1.get_one::<String>("url").cloned();
-        let address = given.map_or_else(|| program.address(), Ok)?;
-        Self::at(program, operations, &address, call)
+        let given = chosen(typed).1.get_one::<String>("on");
+        let choice = choice::instance(program, given.map(String::as_str))?;
+        Self::at(program, operations, choice, call)
     }
 
-    /// For the instance at this address.
+    /// For the instance that was chosen.
     pub(crate) fn at(
         program: &'a dyn Program,
         operations: Vec<Operation>,
-        address: &str,
+        choice: Choice,
         call: &mut Call,
     ) -> Result<Self, Problem> {
-        let instance = Instance::at(address, program.words())?;
+        let instance = Instance::at(&choice.what, program.words())?;
         call.instance = Some(instance.authority().to_owned());
         Ok(Self {
             program,
             instance,
             operations,
             server: Cell::new(None),
+            expected: RefCell::default(),
+            because: choice.because,
+            workspace: RefCell::default(),
         })
+    }
+
+    /// Where the program keeps what someone signed in to and chose.
+    pub(crate) fn store(&self) -> Result<Store, Problem> {
+        self.program.store()
+    }
+
+    /// Where a person opens the instance in a browser.
+    pub(crate) fn page(&self) -> String {
+        let page = self.program.page(self);
+        page.unwrap_or_else(|| self.origin().to_owned())
+    }
+
+    /// From now on nothing is sent to any other installation, also when one takes over the
+    /// address while a command waits.
+    pub(crate) fn expect(&self, instance_id: &str) {
+        self.expected.replace(Some(instance_id.to_owned()));
+    }
+
+    /// The command is about this workspace, and why.
+    pub(crate) fn settle(&self, workspace: &Value, because: &Because) {
+        let chosen = Choice::workspace(workspace, because);
+        self.workspace.replace(Some(chosen));
+    }
+
+    /// Where the command acts and why, as an answer shows it.
+    pub(crate) fn place(&self) -> Value {
+        let mut place = json!({ "instance": Choice::instance(self.origin(), &self.because) });
+        if let Some(workspace) = &*self.workspace.borrow() {
+            place["workspace"] = workspace.clone();
+        }
+        place
     }
 
     pub(crate) fn words(&self) -> &'static Words {
@@ -107,23 +149,35 @@ impl<'a> App<'a> {
 
     /// Which installation answers there. Asks without any session.
     pub(crate) async fn identity(&self) -> Result<String, Problem> {
+        self.meet().await.map_err(|outcome| match outcome {
+            Outcome::NotRun(problem) => problem,
+            _ => self.nameless(),
+        })?;
+        self.who_answers().await
+    }
+
+    /// Without a look at the levels, which `meet` has done.
+    async fn who_answers(&self) -> Result<String, Problem> {
         let readiness = self.operation("getReadiness")?;
-        let answer = match self.send(readiness, &Values::new(), None).await.0 {
+        let nothing = Request::default();
+        let answer = match self.instance.send(readiness, &nothing, None).await.0 {
             Outcome::Done(answer) => answer,
             Outcome::NotRun(problem) => return Err(problem),
             _ => Value::Null,
         };
         let instance = answer["instance_id"].as_str().map(ToOwned::to_owned);
-        instance.ok_or_else(|| {
-            Problem::new(
-                "not_ready",
-                format!(
-                    "{} does not say which instance it is, so nothing more was sent.",
-                    self.origin()
-                ),
-                "Check that Snowblocks runs there, and try again in a moment.",
-            )
-        })
+        instance.ok_or_else(|| self.nameless())
+    }
+
+    fn nameless(&self) -> Problem {
+        Problem::new(
+            "not_ready",
+            format!(
+                "{} does not say which instance it is, so nothing more was sent.",
+                self.origin()
+            ),
+            "Check that Snowblocks runs there, and try again in a moment.",
+        )
     }
 
     /// # Errors
@@ -202,7 +256,8 @@ impl<'a> App<'a> {
         answer
     }
 
-    /// Find out whether the server fits, unless that was just done.
+    /// Find out whether the server fits and is still the one that was expected, unless that was
+    /// just done.
     async fn meet(&self) -> Result<Server, Outcome> {
         if let Some((server, since)) = self.server.get()
             && since.elapsed() < FITS
@@ -218,6 +273,12 @@ impl<'a> App<'a> {
         };
         let met = self.program.levels().meet(&health);
         let server = met.map_err(|why| misfit(self.origin(), why))?;
+        let expected = self.expected.borrow().clone();
+        if let Some(expected) = expected
+            && self.who_answers().await? != expected
+        {
+            return Err(another(self).into());
+        }
         self.server.set(Some((server, Instant::now())));
         Ok(server)
     }
@@ -259,7 +320,7 @@ impl<'a> App<'a> {
         let mut add = |name: &str, value: &str| {
             words.push(format!("{}={}", option(name), quoted(value)));
         };
-        add("url", self.origin());
+        add("on", self.origin());
         if let Some(caller) = caller
             && let Some(option) = caller.option
         {

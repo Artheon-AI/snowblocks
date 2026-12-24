@@ -4,11 +4,13 @@ use clap::ArgMatches;
 use serde_json::{Value, json};
 
 use crate::app::{App, Call};
+use crate::choice::{self, Choice};
 use crate::lookup::{Lookup, one};
 use crate::operations::Values;
 use crate::outcome::{Outcome, Problem};
 use crate::output::{self, Here};
 use crate::program::Caller;
+use crate::store::ChosenWorkspace;
 use crate::table::Entry;
 use crate::text::Text;
 
@@ -64,7 +66,32 @@ impl<'a> Work<'a> {
         Ok(self.lookup.actor(None).await?)
     }
 
-    /// The workspace that `-w` names, or else the only one the person has.
+    /// Use this workspace from now on, for whoever acts and at this instance. `mine` are all of
+    /// theirs. Answers with the one that commands use now, because something else can come first.
+    pub(crate) async fn keep_workspace(
+        &mut self,
+        workspace: &Value,
+        mine: &[Value],
+    ) -> Result<Value, Outcome> {
+        let actor = self.actor().await?;
+        let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
+        let instance_id = text(&actor["instance_id"]);
+        let username = &self.caller.name;
+        self.app.store()?.use_workspace(ChosenWorkspace {
+            address: self.app.origin().to_owned(),
+            instance_id: instance_id.clone(),
+            username: username.clone(),
+            workspace_id: text(&workspace["workspace_id"]),
+            name: text(&workspace["name"]),
+        })?;
+        let now = choice::workspace(self.app, None, Some((&instance_id, username)), mine)?;
+        let named = |one: &&Value| [&one["workspace_id"], &one["name"]].contains(&&json!(now.what));
+        let used = mine.iter().find(named).cloned();
+        let used = used.unwrap_or_else(|| json!({ "name": now.what }));
+        Ok(Choice::workspace(&used, &now.because))
+    }
+
+    /// The workspace that `-w` names, or else the one that `choice` finds.
     pub(crate) async fn workspace(&mut self) -> Result<Place, Outcome> {
         if self.lookup.session_ended().await? {
             // The instance has to say it, and refuses this for no other reason.

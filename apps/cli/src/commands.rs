@@ -7,9 +7,9 @@ use clap::{Arg, ArgAction, ArgMatches, Command};
 
 use crate::app::{App, Call};
 use crate::operations::Operation;
-use crate::outcome::{Outcome, Problem};
+use crate::outcome::{Outcome, PLACE, Problem};
 use crate::program::{Program, Words};
-use crate::{api, login, logout, note, output, status, table};
+use crate::{api, browser, instances, login, logout, note, output, status, table};
 
 /// The part of help with the options that every command takes.
 pub const EVERYWHERE: &str = "Options for every command";
@@ -24,7 +24,6 @@ pub fn command(words: &Words, operations: &[Operation]) -> Command {
              1 if it was refused, and 2 if nothing was run or nobody knows.",
         )
         .term_width(80)
-        .subcommand_required(true)
         .next_help_heading(EVERYWHERE)
         .args([
             Arg::new("workspace")
@@ -32,12 +31,14 @@ pub fn command(words: &Words, operations: &[Operation]) -> Command {
                 .long("workspace")
                 .value_name("NAME")
                 .global(true)
-                .help("The workspace, by its name or ID. Not needed if you have only one"),
-            Arg::new("url")
-                .long("url")
+                .help(
+                    "The workspace, by its name or ID, instead of the one that workspace use chose",
+                ),
+            Arg::new("on")
+                .long("on")
                 .value_name("ADDRESS")
                 .global(true)
-                .help("The address of the instance"),
+                .help("The address of the instance, instead of your default"),
             Arg::new("json")
                 .long("json")
                 .action(ArgAction::SetTrue)
@@ -49,7 +50,13 @@ pub fn command(words: &Words, operations: &[Operation]) -> Command {
                 .global(true)
                 .help("The name of what a command deletes, removes, leaves or hands over"),
         ])
-        .subcommands([login::command(), logout::command(), status::command()])
+        .subcommands([
+            login::command(),
+            logout::command(),
+            status::command(),
+            browser::command(),
+            instances::command(words.name),
+        ])
         .subcommands(table::commands(words))
         .subcommand(api::command(words.name, operations))
 }
@@ -64,23 +71,45 @@ pub async fn run(
     typed: &ArgMatches,
     call: &mut Call,
 ) -> Result<Outcome, Problem> {
-    // A command that needs no instance yet, or that chooses one, belongs before this.
+    call.here = output::Here::named(program.words().name);
+    // A command that needs no instance yet, or that chooses one, belongs before `connect`.
     if typed.subcommand_name() == Some(login::NAME) {
         return login::run(program, operations, typed, call).await;
     }
     if typed.subcommand_name() == Some(logout::NAME) {
         return logout::run(program, operations, typed, call).await;
     }
-    let app = App::connect(program, operations, typed, call)?;
-    if let Some((api::NAME, typed)) = typed.subcommand() {
-        return api::run(&app, typed, call).await;
+    match typed.subcommand_name() {
+        None => return status::home(program, operations, typed, call).await,
+        Some(status::NAME) => {
+            return status::run(program, operations, chosen(typed).1, call).await;
+        }
+        Some(instances::NAME) => return instances::run(program, chosen(typed).1),
+        _ => {}
     }
-    if typed.subcommand_name() == Some(status::NAME) {
-        return status::run(&app).await;
+    let app = App::connect(program, operations, typed, call)?;
+    let outcome = act(&app, typed, call).await;
+    let place = app.place();
+    if matches!(outcome, Ok(Outcome::Done(_))) && typed.subcommand_name() == Some(api::NAME) {
+        output::note_place(&place);
+        return outcome;
+    }
+    outcome
+        .map(|outcome| outcome.at(place.clone()))
+        .map_err(|problem| problem.with(PLACE, place))
+}
+
+/// Run a command at the instance that was chosen for it.
+async fn act(app: &App<'_>, typed: &ArgMatches, call: &mut Call) -> Result<Outcome, Problem> {
+    if let Some((api::NAME, typed)) = typed.subcommand() {
+        return api::run(app, typed, call).await;
+    }
+    if typed.subcommand_name() == Some(browser::NAME) {
+        return Ok(browser::run(app));
     }
     let (name, typed) = chosen(typed);
     if let Some(entry) = table::find(&name) {
-        return table::run(&app, entry, typed, call).await;
+        return table::run(app, entry, typed, call).await;
     }
     Err(Problem::new(
         "usage",
@@ -103,7 +132,7 @@ pub fn read(
     call.json = output::is_for_programs() || std::env::args().any(|word| word == "--json");
     match command.try_get_matches() {
         Ok(typed) => {
-            call.command = Some(chosen(&typed).0);
+            call.command = Some(chosen(&typed).0).filter(|name| !name.is_empty());
             Ok(Some(typed))
         }
         Err(help) if help.exit_code() == 0 => {
@@ -119,7 +148,13 @@ pub fn read(
                 .find(|word| operations.iter().any(|operation| operation.id == **word))
                 .map(|id| format!("{} {id}", api::NAME));
             let of_table = || table::named(words.iter().map(String::as_str));
-            let own = [login::NAME, logout::NAME, status::NAME];
+            let own = [
+                login::NAME,
+                logout::NAME,
+                status::NAME,
+                browser::NAME,
+                instances::NAME,
+            ];
             let of_its_own = || {
                 own.into_iter()
                     .find(|name| words.iter().any(|word| word == name))

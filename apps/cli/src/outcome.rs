@@ -1,6 +1,9 @@
 //! What became of a command: the JSON on standard output and the exit code.
 use serde_json::{Map, Value, json};
 
+/// Where a command acted and why, in every answer.
+pub(crate) const PLACE: &str = "where";
+
 #[derive(Debug)]
 pub enum Outcome {
     /// The app did it. Holds its answer, or null when it says no more than that.
@@ -79,6 +82,18 @@ impl Outcome {
             }
         }
         self
+    }
+
+    /// Say where it acted, except in an answer that is no object, such as those of `api`.
+    #[must_use]
+    pub(crate) fn at(self, place: Value) -> Self {
+        match self {
+            Self::Done(Value::Object(mut answer)) => {
+                answer.insert(PLACE.to_owned(), place);
+                Self::Done(Value::Object(answer))
+            }
+            failed => failed.with(PLACE, place),
+        }
     }
 
     /// What to print after `command`, as far as it is known.

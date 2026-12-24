@@ -8,6 +8,7 @@ use snowblocks_cli::{
 use snowblocks_server::api::SignIn;
 
 use crate::checkout::Checkout;
+use crate::doctor;
 use crate::seed::people::{self, PASSWORD, Person};
 use crate::sessions::Sessions;
 
@@ -21,7 +22,7 @@ pub(crate) struct Ours {
 pub(crate) const WORDS: Words = Words {
     name: "just snowblocks",
     nothing_answers: "Start the instance of this checkout with just dev, or name another one with \
-                      --url.",
+                      --on.",
     nobody_acts: "Say who does it with --as, or sign in with just snowblocks login.",
     session_ended: "The session ended or the account is another one. Sign in again with just \
                     snowblocks login, or with just snowblocks api signIn for --as, and check the \
@@ -35,21 +36,28 @@ impl Program for Ours {
     }
 
     /// The instance of this checkout, from the settings that the server uses too.
-    fn address(&self) -> Result<String, Problem> {
+    fn own_address(&self) -> Result<Option<String>, Problem> {
         if let Some(url) = snowblocks_local::env("SNOWBLOCKS_API_URL") {
-            return Ok(url);
+            return Ok(Some(url));
         }
         // Not the default then, which is the address of the main checkout with someone's data.
         if self.checkout.has_an_unread_address() {
             return Err(Problem::new(
                 "no_settings",
                 "The settings in .env were not read, so it is not clear which instance you mean.",
-                "Run it as just snowblocks, which reads them, or name the instance with --url.",
+                "Run it as just snowblocks, which reads them, or name the instance with --on.",
             ));
         }
         snowblocks_local::server_addr(snowblocks_local::env)
-            .map(|addr| format!("http://{addr}"))
+            .map(|addr| Some(format!("http://{addr}")))
             .map_err(|error| Problem::new("invalid_address", error.to_string(), "Correct .env."))
+    }
+
+    /// The web client of development has an address of its own.
+    fn page(&self, app: &App<'_>) -> Option<String> {
+        let own = self.own_address().ok().flatten()?;
+        let here = own.trim_end_matches('/').ends_with(app.authority());
+        here.then(doctor::web).flatten()
     }
 
     fn caller<'a>(&'a self, app: &'a App<'_>) -> Pending<'a, Option<Caller>> {
@@ -121,7 +129,7 @@ impl Ours {
                  {place} does not use the database of {}.",
                 self.checkout.root().display()
             ),
-            "Run it in the checkout of that instance, or leave out --as and --url.",
+            "Run it in the checkout of that instance, or leave out --as and --on.",
         ))
     }
 

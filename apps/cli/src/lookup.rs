@@ -6,6 +6,7 @@
 use serde_json::{Map, Value, json};
 
 use crate::app::App;
+use crate::choice;
 use crate::note;
 use crate::outcome::{Outcome, Problem};
 use crate::program::Caller;
@@ -70,7 +71,7 @@ impl<'a> Lookup<'a> {
     }
 
     /// The workspace and the membership that the person has there. If they have none, someone
-    /// else's, which the instance has to refuse. Without a name, the only one they have.
+    /// else's, which the instance has to refuse. Without a name, the one that `choice` finds.
     pub(crate) async fn workspace(&mut self, wanted: Option<&str>) -> Result<Value, Problem> {
         Ok(self.place(wanted).await?.workspace)
     }
@@ -201,21 +202,51 @@ impl<'a> Lookup<'a> {
         if let Some(place) = &self.place {
             return Ok(place.clone());
         }
-        let mut mine = Vec::new();
+        let (mut mine, mut me, mut ended) = (Vec::new(), None, false);
         if self.caller.is_some() {
-            let me = self.me().await?;
-            mine = match self.visible(&me).await {
-                // A session that ended is refused here and again by the command.
-                ended if refused(&ended) => Vec::new(),
-                // Anything else says nothing about what this person may see.
-                seen => seen?,
-            };
+            let seat = self.me().await?;
+            let seen = self.visible(&seat).await;
+            // A session that ended is refused here and again by the command. Anything else says
+            // nothing about what this person may see.
+            ended = refused(&seen);
+            if !ended {
+                mine = seen?;
+            }
+            me = Some(seat);
         }
-        let place = match wanted {
-            Some(wanted) => self.called(wanted, mine).await?,
-            None => only(mine)?,
-        };
+        let place = self.chosen(wanted, me.as_ref(), mine).await;
+        let place = place.map_err(|problem| {
+            if ended {
+                let next = self.app.words().session_ended;
+                Problem::new(
+                    "session_ended",
+                    "This sign-in does not work any more.",
+                    next,
+                )
+            } else {
+                problem
+            }
+        })?;
         self.place = Some(place.clone());
+        Ok(place)
+    }
+
+    /// The workspace that was named, or else the one that was chosen for commands like this.
+    async fn chosen(
+        &self,
+        wanted: Option<&str>,
+        me: Option<&Seat>,
+        mine: Vec<Place>,
+    ) -> Result<Place, Problem> {
+        let who = me.and_then(|me| {
+            let instance_id = me.actor["instance_id"].as_str()?;
+            Some((instance_id, me.caller.name.as_str()))
+        });
+        let known: Vec<_> = mine.iter().map(|place| place.workspace.clone()).collect();
+        let choice = choice::workspace(self.app, wanted, who, &known)?;
+        let place = self.called(&choice.what, mine).await;
+        let place = place.map_err(|problem| choice::blamed(problem, &choice.because))?;
+        self.app.settle(&place.workspace, &choice.because);
         Ok(place)
     }
 
@@ -321,27 +352,6 @@ fn nothing() -> Problem {
     Problem::new("unknown_name", "Nothing has this name.", "Check the name.")
 }
 
-/// The only workspace someone has. Nobody takes the first of several.
-fn only(mut mine: Vec<Place>) -> Result<Place, Problem> {
-    if mine.len() > 1 {
-        let known: Vec<_> = mine.iter().map(|place| &place.workspace).collect();
-        let choices = choices(&known, "workspace_id", "name");
-        return Err(Problem::new(
-            "unclear_workspace",
-            "It is not clear which workspace you mean, because you have several.",
-            "Name one of them with -w.",
-        )
-        .with("choices", choices));
-    }
-    mine.pop().ok_or_else(|| {
-        Problem::new(
-            "no_workspace",
-            "You belong to no workspace yet.",
-            "Ask someone to invite you, or create one if you administer the instance.",
-        )
-    })
-}
-
 /// The one thing with this ID or name. Nobody guesses between several.
 pub(crate) fn one(
     what: &str,
@@ -400,7 +410,7 @@ pub(crate) fn one(
 }
 
 /// What someone can choose from. Whatever else is known tells those with the same name apart.
-fn choices(known: &[&Value], id: &str, name: &str) -> Value {
+pub(crate) fn choices(known: &[&Value], id: &str, name: &str) -> Value {
     let one = |entry: &&Value| {
         let about = ["destination", "role", "about"].map(|field| &entry[field]);
         let about = about.into_iter().find(|about| about.is_string());

@@ -6,6 +6,8 @@ use crate::outcome::{Outcome, Problem};
 use crate::program::Caller;
 use crate::store::{SignIn, Store};
 
+const OTHER_INSTANCE: &str = "other_instance";
+
 /// What shows the instance who asks. It opens the account, so it is never printed.
 #[derive(Clone)]
 pub enum Session {
@@ -20,7 +22,7 @@ pub enum Session {
 /// # Errors
 /// Fails if the instance there is another one by now. The session is not sent to it.
 pub async fn signed_in(app: &App<'_>, store: &Store) -> Result<Option<Caller>, Problem> {
-    let Some(kept) = store.sign_in(Some(app.origin()))? else {
+    let Some(kept) = store.sign_in(app.origin())? else {
         return Ok(None);
     };
     let same = same_instance(app, &kept.instance_id).await;
@@ -29,6 +31,7 @@ pub async fn signed_in(app: &App<'_>, store: &Store) -> Result<Option<Caller>, P
         store.kept_in(&kept).describe(&mut who);
         problem.with("signed_in", who)
     })?;
+    app.expect(&kept.instance_id);
     caller(store, &kept).map(Some)
 }
 
@@ -46,8 +49,12 @@ pub(crate) async fn same_instance(app: &App<'_>, instance_id: &str) -> Result<()
     if app.identity().await? == instance_id {
         return Ok(());
     }
-    Err(Problem::new(
-        "other_instance",
+    Err(another(app))
+}
+
+pub(crate) fn another(app: &App<'_>) -> Problem {
+    Problem::new(
+        OTHER_INSTANCE,
         format!(
             "Another instance answers at {} now, so your session was not sent to it.",
             app.origin()
@@ -57,7 +64,15 @@ pub(crate) async fn same_instance(app: &App<'_>, instance_id: &str) -> Result<()
             app.words().name,
             app.origin()
         ),
-    ))
+    )
+}
+
+impl Problem {
+    /// Whether asking again changes nothing until someone did something, because the versions do
+    /// not fit or another instance answers.
+    pub(crate) fn ends_waiting(&self) -> bool {
+        self.is_misfit() || self.error == OTHER_INSTANCE
+    }
 }
 
 /// What became of a session at the instance.

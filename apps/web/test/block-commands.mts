@@ -101,7 +101,10 @@ export async function checkBlockCommands(database: Postgres) {
   const watched = await watching;
   assert.equal(watched.code, 0, watched.output);
   const end = JSON.parse(watched.output.trim().split("\n").at(-1)!) as Ended;
-  assert.deepEqual(end, { ended: "changes", changes: 4, position: crm.position });
+  assert.partialDeepStrictEqual(end, {
+    ...{ ended: "changes", changes: 4, position: crm.position },
+    where: { workspace: { name: "North", because: "option" } },
+  });
 
   // It ends without a change too, and can start before what already happened.
   const lines = async (args: string[]) => {
@@ -112,7 +115,9 @@ export async function checkBlockCommands(database: Postgres) {
       .split("\n")
       .map((line) => JSON.parse(line) as Told & Ended);
   };
-  assert.deepEqual(await lines([]), [{ ended: "time", changes: 0, position: crm.position }]);
+  const [quiet, ...more] = await lines([]);
+  assert.partialDeepStrictEqual(quiet, { ended: "time", changes: 0, position: crm.position });
+  assert.equal(more.length, 0);
   const missed = await lines(["--after", String(crm.position - 2)]);
   assert.deepEqual(
     missed.map(({ change, ended }) => change ?? ended),

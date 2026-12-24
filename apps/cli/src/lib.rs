@@ -7,8 +7,11 @@
 //! - `work` is what such a command works with: the person, what they typed and the workspace.
 //! - `ask` asks a person for a secret or a confirmation, and reads standard input.
 //! - `output` decides between text and JSON, and `text` is the style of the text.
-//! - `login`, `logout` and `status` are about the session of this terminal. `store` keeps it for
-//!   later commands, in the `keychain` of the system if there is one.
+//! - `choice` says which instance and which workspace a command is for, and why. Every answer
+//!   repeats it.
+//! - `login`, `logout`, `status` and `instances` are about where this terminal is signed in, and
+//!   `browser` opens it. `store` keeps the sessions and what someone chose for later commands, the
+//!   sessions in the `keychain` of the system if there is one.
 //! - `api` is the group that runs any operation by its name.
 //! - `program` is what the two programs do differently: which instance, whose session and where
 //!   it is kept.
@@ -17,8 +20,11 @@ mod api;
 mod app;
 mod ask;
 mod block;
+mod browser;
+mod choice;
 mod commands;
 mod instance;
+mod instances;
 mod invite;
 mod keychain;
 mod levels;

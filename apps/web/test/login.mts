@@ -303,10 +303,12 @@ export async function checkLogin(database: Postgres) {
         const dev = await person("dev");
         const at = someone("dev");
         let other = false;
-        const shown: string[] = [];
+        const shown: [string, string][] = [];
         const place = await between((request) => {
           if (!other) return;
-          shown.push(request.headers.authorization ?? "nobody");
+          shown.push([request.url!, request.headers.authorization ?? "nobody"]);
+          // It is as healthy as the one before.
+          if (request.url === "/api/health") return;
           return { status: "claimed", instance_id: crypto.randomUUID() };
         });
         const login = at.run(["login", place.url]);
@@ -319,7 +321,10 @@ export async function checkLogin(database: Postgres) {
         assert.equal((await at.run(["api", "listSessions"]).ended).code, 0);
         other = true;
         await failed(at.run(["api", "listSessions"]).ended, 2, "other_instance");
-        assert.deepEqual(shown, ["nobody"]);
+        assert.deepEqual(shown, [
+          ["/api/health", "nobody"],
+          ["/api/readiness", "nobody"],
+        ]);
         await place.close();
         // Its own session is not for another address either.
         await failed(at.run(["api", "listSessions", "--url", url]).ended, 2, "usage");

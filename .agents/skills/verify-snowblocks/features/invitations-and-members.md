@@ -70,3 +70,4 @@ In a browser as `nora`, **Invite a teammate** has **Role for the invitation** an
 - A member who accepts another link keeps their role, answers `"joined": false`, and the link stays good.
 - `listInvitations` starts with the accepted ones of the seed.
 - Nobody but the Owner can invite an Admin or change one.
+- **Your access to this workspace ended** is only on a page that was open. After a reload it says **Workspace unavailable**.

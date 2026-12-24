@@ -29,7 +29,7 @@ just snowctl editBlock --as nora --workspace Tidewell --block HubSpot --set '{"n
 
 `just snowctl --help` lists every command, and `--help` after a command shows what it takes.
 
-**In a browser**, use the tool you have and open `web` from the doctor. Sign in through the form with a name from `people`. Find controls by their role and name, which the pages give in **bold**, and match names exactly: Save is also a part of Use saved name. Give each person a browser session of their own, because the tabs of one browser share the sign-in.
+**In a browser**, use the tool you have and open `web` from the doctor. Sign in through the form with a name from `people`. Find controls by their role and name, which the pages give in **bold**, and match names exactly: Save is also a part of Use saved name. Give each person a browser session of their own, because the tabs of one browser share the sign-in. If your tool has too few, `localhost` in place of `127.0.0.1` gives a second sign-in in the same browser.
 
 **The password** of everyone is in `apps/snowctl/src/seed/people.rs`. Pages that need it use this function. Define it in the same shell:
 

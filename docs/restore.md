@@ -10,10 +10,10 @@ A copied data directory only starts with the same major version of PostgreSQL th
 
    ```sql
    DELETE FROM sessions;
-   DELETE FROM terminal_requests;
    UPDATE installation SET setup_code_hash = NULL, setup_expires_at = NULL;
    UPDATE invitations SET ended = 'revoked', ended_at = now() WHERE ended IS NULL;
    UPDATE password_resets SET ended = 'cancelled', ended_at = now() WHERE ended IS NULL;
+   DELETE FROM terminal_requests;
    ```
 
    **Passwords go back too.** Each account has the password it had when the copy was made, and a newer one is not known any more. Nothing in the copy says who changed theirs since. If you still have the database you replaced, ask it with the time of the copy:
@@ -31,7 +31,7 @@ A copied data directory only starts with the same major version of PostgreSQL th
 
    Then no password opens the account. Start Snowblocks, make a link for its owner under **Settings → Snowblocks instance** and hand it over. Nobody can make a link for an instance administrator. Replace their password with `just recover-admin`, also before you start Snowblocks. It needs only the database.
 
-   The first line also removes the codes that desktop apps were about to exchange (`client_grants`). The second ends the links of terminals that wait to be signed in. Everyone signs in again. Invite again whoever has not joined yet. A link made after the copy is unknown to it and does not work either.
+   The first line also removes the codes that desktop apps were about to exchange (`client_grants`). The last one ends the links of terminals that wait to be signed in. An older copy has none and answers that the table does not exist. That is fine. Everyone signs in again. Invite again whoever has not joined yet. A link made after the copy is unknown to it and does not work either.
 
 4. **Start Snowblocks and check who has access.** The copy also brings back what these were when it was made:
    - passwords, including one that was replaced since because someone else knew it

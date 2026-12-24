@@ -1371,12 +1371,12 @@ async fn opening_a_page_checks_the_destination_again_and_reports_a_failed_launch
     assert_eq!(broken.open_page(page).await, Err(HostError::Browser));
 }
 
-/// What an instance was sent, apart from questions that anyone may ask.
 /// What anyone may ask, and what says nothing about whoever does.
 fn is_public(path: &str) -> bool {
     ["/api/health", "/api/readiness"].contains(&path)
 }
 
+/// What an instance was sent, apart from questions that anyone may ask.
 fn private(instance: &Instance) -> Vec<String> {
     let seen = instance.seen.lock().expect("requests").clone();
     seen.into_iter()

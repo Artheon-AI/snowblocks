@@ -314,6 +314,8 @@ fn public_origin_accepts_only_what_a_browser_sends() {
         "https://snowblocks.example.com",
         "https://north.localhost:8443",
         "https://xn--bcher-kva.example",
+        "https://203.0.113.24",
+        "https://203.0.113.24:8443",
     ] {
         assert!(
             config_from(&[("SNOWBLOCKS_PUBLIC_ORIGIN", valid)]).is_ok(),
@@ -338,7 +340,12 @@ fn public_origin_accepts_only_what_a_browser_sends() {
         "https://private.example.",
         "https://-private.example",
         "https://a.private.example,https://b.private.example",
-        "https://192.168.1.20",
+        "https://127.0.0.1",
+        "https://0.0.0.0",
+        "https://203.0.113",
+        "https://203.0.113.024",
+        "https://3405803800",
+        "https://[2001:db8::1]",
         "https://private.example\r\n",
     ] {
         let message = config_from(&[("SNOWBLOCKS_PUBLIC_ORIGIN", invalid)])
@@ -388,6 +395,31 @@ async fn answers_only_at_loopback_and_the_configured_host() {
         let doubled = [("Host", own.as_str()), ("Host", "south.example.com")];
         let raw = send(addr, "GET", "/api/health", &doubled).await;
         assert!(!raw.starts_with("HTTP/1.1 200"), "{raw}");
+    }
+}
+
+/// Caddy asks for each name before it gets a certificate, also for the address itself.
+#[tokio::test]
+async fn a_proxy_gets_certificates_only_for_the_addresses_of_the_instance() {
+    let settings = [("SNOWBLOCKS_PUBLIC_ORIGIN", "https://203.0.113.24")];
+    let addr = serve(config_from(&settings).expect("config")).await;
+    let own = addr.to_string();
+    let stranger = ("X-Forwarded-For", "198.51.100.7");
+    for (query, headers, status) in [
+        ("?domain=203.0.113.24", vec![("Host", &*own)], 204),
+        ("?domain=crm.example.com", vec![("Host", &*own)], 404),
+        ("?domain=", vec![("Host", &*own)], 404),
+        ("", vec![("Host", &*own)], 404),
+        // Whoever comes through the proxy learns nothing, whatever host they name.
+        ("?domain=203.0.113.24", vec![("Host", "203.0.113.24")], 404),
+        ("?domain=203.0.113.24", vec![("Host", &*own), stranger], 404),
+    ] {
+        let path = format!("/api/address/certificate{query}");
+        let raw = send(addr, "GET", &path, &headers).await;
+        assert!(
+            raw.starts_with(&format!("HTTP/1.1 {status}")),
+            "{query} {headers:?}: {raw}"
+        );
     }
 }
 

@@ -449,6 +449,317 @@
         }
       }
     },
+    "/api/address": {
+      "post": {
+        "tags": [
+          "address"
+        ],
+        "summary": "Shows where people can open this instance.",
+        "operationId": "getAddress",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountContext"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Addresses"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/address/certificate": {
+      "get": {
+        "tags": [
+          "address"
+        ],
+        "summary": "Tells the proxy on this machine whether it may get a certificate for a name.",
+        "operationId": "allowCertificate",
+        "parameters": [
+          {
+            "name": "domain",
+            "in": "query",
+            "description": "The name or the IP address.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "It is an address of this instance, or being checked."
+          },
+          "404": {
+            "description": "It is not, or this was not asked on the machine itself."
+          }
+        }
+      }
+    },
+    "/api/address/check": {
+      "post": {
+        "tags": [
+          "address"
+        ],
+        "summary": "Lets an instance administrator check a domain, where this instance says a proof for 10 minutes.",
+        "operationId": "checkDomain",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckDomain"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Fetch `proveDomain` at the domain now."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only for an instance administrator.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "This is no domain.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/address/domain": {
+      "post": {
+        "tags": [
+          "address"
+        ],
+        "summary": "Uses a proven domain beside the address of the server, in place of an earlier domain.",
+        "operationId": "setDomain",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetDomain"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The instance answers at the domain, and new links lead there."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only for an instance administrator.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The proof is not the one that this instance says there. Check the domain again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/address/domain/remove": {
+      "post": {
+        "tags": [
+          "address"
+        ],
+        "summary": "Stops using the domain, for an instance administrator. The address of the server still works.",
+        "operationId": "removeDomain",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountContext"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "There is no domain."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only for an instance administrator.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/address/proof": {
+      "get": {
+        "tags": [
+          "address"
+        ],
+        "summary": "Proves that a domain under check leads to this very instance. It answers only there.",
+        "operationId": "proveDomain",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainProof"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nobody checks the domain that this was sent to."
+          }
+        }
+      }
+    },
     "/api/claim": {
       "post": {
         "tags": [
@@ -3608,6 +3919,25 @@
         },
         "additionalProperties": false
       },
+      "Addresses": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the operator set, such as `https://203.0.113.24`. None if only the machine that runs\nthe instance can open it."
+          },
+          "domain": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The domain that an instance administrator set, such as `crm.example.com`. New links lead\nthere."
+          }
+        }
+      },
       "AnswerTerminal": {
         "type": "object",
         "required": [
@@ -3991,6 +4321,23 @@
         },
         "additionalProperties": false
       },
+      "CheckDomain": {
+        "type": "object",
+        "required": [
+          "actor",
+          "domain"
+        ],
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/AccountContext"
+          },
+          "domain": {
+            "type": "string",
+            "description": "In lower case and with nothing before or behind it."
+          }
+        },
+        "additionalProperties": false
+      },
       "Claim": {
         "type": "object",
         "required": [
@@ -4313,6 +4660,17 @@
             "items": {
               "$ref": "#/components/schemas/Workspace"
             }
+          }
+        }
+      },
+      "DomainProof": {
+        "type": "object",
+        "required": [
+          "proof"
+        ],
+        "properties": {
+          "proof": {
+            "type": "string"
           }
         }
       },
@@ -4944,6 +5302,34 @@
                 "type": "string",
                 "enum": [
                   "sign_in_expired"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "invalid_domain"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "domain_unproven"
                 ]
               }
             }
@@ -5983,6 +6369,27 @@
             "type": "string"
           }
         }
+      },
+      "SetDomain": {
+        "type": "object",
+        "required": [
+          "actor",
+          "domain",
+          "proof"
+        ],
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/AccountContext"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "proof": {
+            "type": "string",
+            "description": "What `proveDomain` said at that domain."
+          }
+        },
+        "additionalProperties": false
       },
       "SignIn": {
         "type": "object",

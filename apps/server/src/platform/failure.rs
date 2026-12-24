@@ -51,6 +51,10 @@ pub(crate) enum Failure {
     SignInRefused,
     /// Nobody allowed it in time.
     SignInExpired,
+    /// Not the name of a host on the internet.
+    InvalidDomain,
+    /// Nobody has shown that the domain leads to this instance.
+    DomainUnproven,
     /// Too many attempts at this in the last minute.
     RateLimited,
     /// Too many attempts at this in the last day.
@@ -79,6 +83,7 @@ impl IntoResponse for Failure {
             | Self::InvalidUsername
             | Self::InvalidEmail
             | Self::InvalidPassword
+            | Self::InvalidDomain
             | Self::WrongPassword => StatusCode::UNPROCESSABLE_ENTITY,
             Self::Forbidden => StatusCode::FORBIDDEN,
             Self::RateLimited | Self::TooManyToday | Self::Busy => StatusCode::TOO_MANY_REQUESTS,
@@ -92,6 +97,7 @@ impl IntoResponse for Failure {
             | Self::Restored
             | Self::UsernameTaken
             | Self::EmailTaken
+            | Self::DomainUnproven
             | Self::InvitationLimit => StatusCode::CONFLICT,
             Self::BlockUnavailable
             | Self::InvitationUnknown

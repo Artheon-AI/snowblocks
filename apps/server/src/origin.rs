@@ -1,6 +1,10 @@
 //! Where browsers reach this instance. Loopback always works. An operator can
 //! add one HTTPS origin served by their own proxy, which must keep the Host
-//! header. Forwarded headers never extend this.
+//! header, and an instance administrator a domain beside it, see `address.rs`.
+//! Forwarded headers never extend this. `docs/adr/0007-addresses.md` says why.
+use std::net::Ipv4Addr;
+use std::sync::{Arc, Mutex, PoisonError, RwLock};
+use std::time::{Duration, Instant};
 
 use axum::extract::{Request, State};
 use axum::middleware::Next;
@@ -20,38 +24,70 @@ impl PublicOrigin {
             Some((host, number)) => (host, Some(number)),
             None => (authority, None),
         };
-        let label = |label: &str| {
-            (1..=63).contains(&label.len())
-                && !label.starts_with('-')
-                && !label.ends_with('-')
-                && label
-                    .bytes()
-                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-        };
-        // Browsers read a numeric last label as an IP address and rewrite it.
-        let numeric = host
-            .rsplit('.')
-            .next()
-            .is_some_and(|last| last.starts_with(|c: char| c.is_ascii_digit()));
         let canonical_port = number.is_none_or(|raw| {
             !raw.starts_with('0') && port("port", raw).is_ok_and(|value| value != 443)
         });
-        if host.len() > 253 || numeric || !host.split('.').all(label) || !canonical_port {
+        // Rust reads only the one way in which a browser writes it.
+        let ip = || {
+            host.parse::<Ipv4Addr>()
+                .is_ok_and(|ip| !ip.is_loopback() && !ip.is_unspecified())
+        };
+        if !canonical_port || !(is_name(host) || ip()) {
             return Err(invalid);
         }
         Ok(Self(raw.to_owned()))
     }
 
-    fn authority(&self) -> &str {
+    /// The address of a domain, if the text is one and nothing more.
+    pub(crate) fn of_domain(domain: &str) -> Option<Self> {
+        (domain.contains('.') && is_name(domain)).then(|| Self(format!("https://{domain}")))
+    }
+
+    pub(crate) fn authority(&self) -> &str {
         self.0.trim_start_matches("https://")
     }
 }
 
+/// Whether a browser writes this name of a host in the same way.
+fn is_name(host: &str) -> bool {
+    let label = |label: &str| {
+        (1..=63).contains(&label.len())
+            && !label.starts_with('-')
+            && !label.ends_with('-')
+            && label
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    };
+    // Browsers read a numeric last label as an IP address and rewrite it.
+    let last = host.rsplit('.').next().unwrap_or_default();
+    host.len() <= 253
+        && !last.starts_with(|c: char| c.is_ascii_digit())
+        && host.split('.').all(label)
+}
+
+/// How long an administrator can take to prove a domain after asking.
+const CHECKING: Duration = Duration::from_secs(600);
+
+/// A domain that an administrator wants to use. Whoever reads the proof at that domain has
+/// reached this very server, because it is said nowhere else.
+struct Check {
+    domain: String,
+    proof: String,
+    until: Instant,
+}
+
+/// The addresses of this instance. Every copy is about the same ones.
 #[derive(Clone)]
-pub(crate) struct Origins {
+pub(crate) struct Origins(Arc<Known>);
+
+struct Known {
+    /// What the operator set.
     public: Option<PublicOrigin>,
     /// The separate web client on loopback, unless this server includes it.
     web: Option<String>,
+    /// The domain in the database, as far as this server has heard.
+    domain: RwLock<Option<PublicOrigin>>,
+    checks: Mutex<Vec<Check>>,
 }
 
 /// The configured origin a request arrived at.
@@ -60,65 +96,145 @@ pub(crate) struct Site {
     origin: String,
     /// Where people open the web client for this address.
     pub(crate) web: String,
-    /// Where other people do. The configured address, also for a manager who uses
-    /// this computer's own.
+    /// Where other people do: the domain, or else what the operator set, also for a manager who
+    /// uses this machine's own.
     pub(crate) shared: String,
 }
 
 impl Site {
-    /// Whether the operator opened this instance to others, wherever the request came from.
+    /// Whether this instance is open to others, wherever the request came from.
     pub(crate) fn has_public_address(&self) -> bool {
         self.shared.starts_with("https://")
     }
+
+    pub(crate) fn is_this_machine(&self) -> bool {
+        self.origin.starts_with("http://")
+    }
+}
+
+/// Where a request is for. Nothing if that is not clear.
+fn host(headers: &HeaderMap) -> Option<&str> {
+    let mut hosts = headers.get_all(header::HOST).iter();
+    let host = hosts.next()?.to_str().ok()?;
+    hosts.next().is_none().then_some(host)
 }
 
 impl Origins {
     pub(crate) fn new(public: Option<PublicOrigin>, web: Option<String>) -> Self {
-        Self { public, web }
+        Self(Arc::new(Known {
+            public,
+            web,
+            domain: RwLock::default(),
+            checks: Mutex::default(),
+        }))
+    }
+
+    /// The address that the operator set, as a browser shows it.
+    pub(crate) fn public(&self) -> Option<&str> {
+        self.0.public.as_ref().map(|public| &*public.0)
+    }
+
+    pub(crate) fn domain(&self) -> Option<PublicOrigin> {
+        let domain = self.0.domain.read();
+        domain.unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    pub(crate) fn set_domain(&self, domain: Option<PublicOrigin>) {
+        let known = self.0.domain.write();
+        *known.unwrap_or_else(PoisonError::into_inner) = domain;
+    }
+
+    /// Say the proof at this domain from now on, or for longer.
+    pub(crate) fn check(&self, domain: &str, proof: String) {
+        let until = Instant::now() + CHECKING;
+        self.checks(|checks| {
+            if let Some(check) = checks.iter_mut().find(|check| check.domain == domain) {
+                check.until = until;
+            } else {
+                checks.push(Check {
+                    domain: domain.to_owned(),
+                    proof,
+                    until,
+                });
+            }
+        });
+    }
+
+    /// What proves this domain, while it is checked.
+    pub(crate) fn proof(&self, domain: &str) -> Option<String> {
+        self.checks(|checks| {
+            let mut all = checks.iter();
+            let check = all.find(|check| check.domain == domain)?;
+            Some(check.proof.clone())
+        })
+    }
+
+    /// The same for whoever sent this request to that domain.
+    pub(crate) fn proof_at(&self, headers: &HeaderMap) -> Option<String> {
+        self.proof(host(headers)?)
+    }
+
+    fn checks<T>(&self, work: impl FnOnce(&mut Vec<Check>) -> T) -> T {
+        let checks = self.0.checks.lock();
+        let mut checks = checks.unwrap_or_else(PoisonError::into_inner);
+        checks.retain(|check| check.until > Instant::now());
+        work(&mut checks)
+    }
+
+    /// Whether a proxy may get a certificate for this name.
+    pub(crate) fn takes(&self, name: &str) -> bool {
+        self.at(name).is_some() || self.proof(name).is_some()
+    }
+
+    /// The public address with this host.
+    fn at(&self, host: &str) -> Option<PublicOrigin> {
+        let mut all = self.domain().into_iter().chain(self.0.public.clone());
+        all.find(|public| public.authority() == host)
     }
 
     fn site(&self, headers: &HeaderMap) -> Option<Site> {
-        let mut hosts = headers.get_all(header::HOST).iter();
-        let host = hosts.next()?.to_str().ok()?;
-        if hosts.next().is_some() {
-            return None;
-        }
-        if let Some(public) = self.public.as_ref().filter(|p| p.authority() == host) {
+        let host = host(headers)?;
+        let shared = self.domain().or_else(|| self.0.public.clone());
+        if let Some(PublicOrigin(origin)) = self.at(host) {
             return Some(Site {
-                origin: public.0.clone(),
-                web: public.0.clone(),
-                shared: public.0.clone(),
+                web: origin.clone(),
+                shared: shared.map_or_else(|| origin.clone(), |shared| shared.0),
+                origin,
             });
         }
         is_local_authority("http", host).then(|| {
             let origin = format!("http://{host}");
-            let web = self.web.clone().unwrap_or_else(|| origin.clone());
-            let shared = self.public.as_ref().map_or(&web, |p| &p.0).clone();
+            let web = self.0.web.clone().unwrap_or_else(|| origin.clone());
             Site {
+                shared: shared.map_or_else(|| web.clone(), |shared| shared.0),
                 origin,
                 web,
-                shared,
             }
         })
     }
 }
 
-/// Answers only at a configured address, so another name that resolves here
+/// Where a domain under check is proven. The rest of the API does not answer there.
+pub(crate) const PROOF: &str = "/api/address/proof";
+
+/// Answers only at an address of this instance, so another name that resolves here
 /// cannot act as this instance.
 pub(crate) async fn known_host(
     State(origins): State<Origins>,
     mut request: Request,
     next: Next,
 ) -> Response {
-    let Some(site) = origins.site(request.headers()) else {
+    if let Some(site) = origins.site(request.headers()) {
+        request.extensions_mut().insert(site);
+    } else if request.uri().path() != PROOF || origins.proof_at(request.headers()).is_none() {
         return (
             StatusCode::MISDIRECTED_REQUEST,
             [(header::CACHE_CONTROL, "no-store")],
-            "Snowblocks isn't set up for this address. Ask the person who runs it for the right one.\n",
+            "Snowblocks isn't set up for this address, or it is still starting. Ask the person who runs it for the right one.\n",
         )
             .into_response();
-    };
-    request.extensions_mut().insert(site);
+    }
+    request.extensions_mut().insert(origins);
     next.run(request).await
 }
 

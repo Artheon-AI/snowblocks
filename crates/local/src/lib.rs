@@ -31,7 +31,7 @@ pub enum ConfigError {
     )]
     InvalidOrigin,
     #[error(
-        "SNOWBLOCKS_PUBLIC_ORIGIN must be one HTTPS origin with a lowercase host name, such as https://snowblocks.example.com, without a path, credentials or the default port"
+        "SNOWBLOCKS_PUBLIC_ORIGIN must be one HTTPS origin with a public IPv4 address or a lowercase host name, such as https://203.0.113.24 or https://snowblocks.example.com, without a path, credentials or the default port"
     )]
     InvalidPublicOrigin,
     #[error("SNOWBLOCKS_DESKTOP_PROFILE must be 1 to 32 lowercase letters or digits")]

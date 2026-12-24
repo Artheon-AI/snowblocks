@@ -3,6 +3,7 @@
 //!
 //! Each test makes a business of its own, so they can run side by side in one database.
 mod accounts;
+mod address;
 mod invitations;
 mod overlap;
 mod ownership;

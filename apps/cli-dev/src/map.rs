@@ -3,6 +3,7 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
+use clap::Command;
 use snowblocks_cli::{Field, Operation, chosen, command_for, covers, operations, values};
 
 use crate::command;
@@ -27,8 +28,28 @@ struct Before {
     workspace: bool,
 }
 
-/// What is wrong with the map, each with its file and what to do.
-fn problems(operations: &[Operation], pages: &[Page]) -> Vec<String> {
+/// The whole name of each command for people. Those of `api` are the operations, and `dev` is no
+/// feature.
+fn for_people(operations: &[Operation]) -> Vec<String> {
+    let all = command(operations);
+    let groups = all.get_subcommands().map(Command::get_name);
+    let groups = groups.filter(|name| !["api", crate::DEV].contains(name));
+    groups
+        .flat_map(|group| {
+            let verbs = all.find_subcommand(group).into_iter();
+            let verbs: Vec<_> = verbs.flat_map(Command::get_subcommands).collect();
+            if verbs.is_empty() {
+                return vec![group.to_owned()];
+            }
+            let whole = |verb: &&Command| format!("{group} {}", verb.get_name());
+            verbs.iter().map(whole).collect()
+        })
+        .collect()
+}
+
+/// What is wrong with the map, each with its file and what to do. `for_people` are the commands
+/// that need a page.
+fn problems(operations: &[Operation], for_people: &[String], pages: &[Page]) -> Vec<String> {
     let mut problems = Vec::new();
     let mut shown = BTreeSet::new();
     for page in pages {
@@ -38,7 +59,7 @@ fn problems(operations: &[Operation], pages: &[Page]) -> Vec<String> {
             before.signed_in |= words[0] == "login";
             before.workspace |= words.starts_with(&["workspace".to_owned(), "use".to_owned()]);
             match used(operations, &words, &before) {
-                Ok(ids) if feature => shown.extend(ids),
+                Ok(name) if feature => shown.extend(name),
                 Ok(_) => {}
                 Err(problem) => problems.push(format!(
                     "{}:{line}: `snowblocks {}` does not work: {}. Correct the page.",
@@ -63,11 +84,17 @@ fn problems(operations: &[Operation], pages: &[Page]) -> Vec<String> {
         }
         excluded.insert(id);
     }
+    for command in for_people.iter().filter(|name| !shown.contains(*name)) {
+        problems.push(format!(
+            "{SKILL}/features: No page shows `just snowblocks {command}`. Add it to the page of its \
+             feature."
+        ));
+    }
     for Operation { id, summary, .. } in operations {
-        if !shown.contains(id) && !excluded.contains(id) {
-            let command = command_for(id).unwrap_or_else(|| format!("api {id}"));
+        // One with a command is on a page once that is.
+        if command_for(id).is_none() && !shown.contains(id) && !excluded.contains(id) {
             problems.push(format!(
-                "{SKILL}/features: No page uses {id} ({summary}). Show `just snowblocks {command}` on \
+                "{SKILL}/features: No page uses {id} ({summary}). Show `just snowblocks api {id}` on \
                  the page of its feature, or add {id} with a reason under \"{EXCLUDED}\" in {INDEX}."
             ));
         }
@@ -75,17 +102,18 @@ fn problems(operations: &[Operation], pages: &[Page]) -> Vec<String> {
     problems
 }
 
-/// The operations that these words show, or none for help and for what only development has. A
-/// page may run an operation by its name, but it shows the command for people if there is one.
+/// The command for people that these words show, or else the operation. None for help and for what
+/// only development has. A page may run an operation by its name, but that does not show its
+/// command.
 fn used(
     operations: &[Operation],
     words: &[String],
     before: &Before,
-) -> Result<Vec<String>, String> {
+) -> Result<Option<String>, String> {
     let line = std::iter::once("snowblocks").chain(words.iter().map(String::as_str));
     let typed = match command(operations).try_get_matches_from(line) {
         Ok(typed) => typed,
-        Err(help) if help.exit_code() == 0 => return Ok(Vec::new()),
+        Err(help) if help.exit_code() == 0 => return Ok(None),
         Err(error) => {
             let message = error.to_string();
             let message = message.split("\n\nUsage:").next().unwrap_or_default();
@@ -94,10 +122,10 @@ fn used(
         }
     };
     let (name, typed) = chosen(&typed);
-    let for_people = covers(&name);
-    if !for_people.is_empty() {
+    let done = covers(&name);
+    if !done.is_empty() {
         // Some are about no workspace, such as the list of them.
-        let about_one = for_people.iter().any(|id| {
+        let about_one = done.iter().any(|id| {
             let operation = operations.iter().find(|operation| operation.id == **id);
             operation.is_none_or(in_workspace)
         });
@@ -106,12 +134,15 @@ fn used(
         } else if !before.signed_in && !typed.contains_id("as") {
             Err("--as is missing".to_owned())
         } else {
-            Ok(for_people.iter().map(ToString::to_string).collect())
+            Ok(Some(name))
         };
     }
-    let id = name.strip_prefix("api ").unwrap_or_default();
+    let Some(id) = name.strip_prefix("api ") else {
+        // Such as `login`, which needs nobody yet.
+        return Ok(Some(name));
+    };
     let Some(operation) = operations.iter().find(|operation| operation.id == id) else {
-        return Ok(Vec::new());
+        return Ok(None);
     };
     let given = values("snowblocks", operation, typed).map_err(|problem| problem.message)?;
     // The command itself looks these up, and clap does not know that it cannot without a name.
@@ -125,10 +156,7 @@ fn used(
     if by_someone(operation) && !before.signed_in && !typed.contains_id("as") {
         return Err("--as is missing".to_owned());
     }
-    Ok(match command_for(id) {
-        Some(_) => Vec::new(),
-        None => vec![id.to_owned()],
-    })
+    Ok(Some(id.to_owned()))
 }
 
 fn in_workspace(operation: &Operation) -> bool {
@@ -266,7 +294,8 @@ mod tests {
             }
         }
         let document = serde_json::to_value(snowblocks_server::openapi_document()).unwrap();
-        let problems = problems(&operations(&document), &pages);
+        let operations = operations(&document);
+        let problems = problems(&operations, &for_people(&operations), &pages);
         assert!(problems.is_empty(), "\n{}\n", problems.join("\n"));
     }
 
@@ -321,7 +350,11 @@ just snowblocks block list
             page("features/README.md", &index),
             page("SKILL.md", "`just snowblocks api sellShelf --label new`"),
         ];
-        let found = problems(&operations(&document), &pages);
+        let operations = operations(&document);
+        let all = for_people(&operations);
+        let known = ["block add", "block edit", "instance use", "open"];
+        assert!(known.iter().all(|one| all.contains(&(*one).to_owned())));
+        let found = problems(&operations, &known.map(str::to_owned), &pages);
         let expected = [
             "features/shelves.md:5: `snowblocks api paintShelf --label new` does not work: ",
             "features/shelves.md:6: `snowblocks api labelShelf --colour red` does not work: ",
@@ -331,9 +364,11 @@ just snowblocks block list
             "features/shelves.md:13: `snowblocks block list --as adam` does not work: --workspace is missing",
             "features/README.md: Say why getHealth needs no page.",
             "features/README.md: oldShelf is no operation any more",
+            // The page only runs what it does, by the name of the operation.
+            "features: No page shows `just snowblocks block edit`",
+            "features: No page shows `just snowblocks instance use`",
+            "features: No page shows `just snowblocks open`",
             "features: No page uses sellShelf",
-            // It has a command for people, which no page shows.
-            "features: No page uses editBlock (). Show `just snowblocks block edit`",
         ];
         assert_eq!(found.len(), expected.len(), "{found:#?}");
         for (found, expected) in found.iter().zip(expected) {

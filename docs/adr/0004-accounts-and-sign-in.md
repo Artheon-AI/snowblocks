@@ -1,6 +1,6 @@
 # 4. Accounts and sign-in
 
-Date: 2026-12-22. Status: accepted. Changed on 2026-12-23: Snowblocks sends no email any more.
+Date: 2026-12-22. Status: accepted. Changed on 2026-12-23: Snowblocks sends no email any more. Changed on 2026-12-24: the command line signs in too.
 
 ## Context
 
@@ -10,7 +10,7 @@ We compared the Rust libraries and eleven self-hosted products, and read NIST SP
 
 ## Decision
 
-**We keep our own accounts and sessions in PostgreSQL.** Passwords are hashed with the `argon2` crate at its defaults, which are OWASP's minimum. A session is 128 random bits, kept only as a SHA-256 digest, and ending it deletes its row. The desktop app gets a session of its own through the browser, as before. It shows how the account is, but passwords are typed only in the browser, so the app can send no request that needs one.
+**We keep our own accounts and sessions in PostgreSQL.** Passwords are hashed with the `argon2` crate at its defaults, which are OWASP's minimum. A session is 128 random bits, kept only as a SHA-256 digest, and ending it deletes its row. The desktop app and the [command line](0006-command-line.md) each get a session of their own through the browser. The desktop app shows how the account is, but it can send no request that needs a password, so those stay in the browser. The command line needs none to sign in. It asks for one only where the browser does too, such as for a new password, and never takes it as an argument.
 
 | Alternative | Why not |
 | --- | --- |
@@ -30,7 +30,7 @@ An address is a name and nothing else. Nothing is sent to it, so nobody confirms
 
 `AccountTurn::set_password` in [turn.rs](../../apps/server/src/accounts/turn.rs) is the only way, for a person, a link and the operator. It holds the account, so a sign-in or another change at the same moment waits and then sees the new password. In one transaction it replaces the hash, ends sessions, ends an open link, and writes down what happened.
 
-- **Change it** in **Settings → You** with the current password. Every other session ends, in browsers and desktop apps. The one that was used stays, because the person is there and may have unfinished work.
+- **Change it** in **Settings → You** or in a terminal, with the current password. Every other session ends, in browsers, desktop apps and terminals. The one that was used stays, because the person is there and may have unfinished work.
 - **Forgot it.** An instance administrator makes a link that works once, for a day, and hands it over. Opening it spends nothing, because chat apps open links to show a preview. They confirm that with their own password. They never see or choose anyone's password, and cannot do this for another administrator.
 - **An administrator who forgot theirs** uses `just recover-admin` on the host.
 

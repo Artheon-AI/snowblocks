@@ -67,6 +67,6 @@ In a browser as `adam`, **Invite a teammate** has **Role for the invitation** an
 - The link is only in the answer that made it. `invite renew` gives another one, and the record hides both.
 - `api` takes the secret, which is the part of the link after the last dot.
 - A member who accepts another link keeps their role, answers `"joined": false`, and the link stays good.
-- `invite list` starts with the accepted ones of the seed.
+- `invite list` has the accepted ones of the seed too.
 - Nobody but the Owner can invite an Admin or change one.
 - **Your access to this workspace ended** is only on a page that was open. After a reload it says **Workspace unavailable**.

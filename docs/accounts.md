@@ -6,7 +6,7 @@ Every Snowblocks instance has its own accounts. Someone with an account at two i
 
 There is nothing to set up. Snowblocks sends no messages, so people hand over links in a way they already use with each other. Set `SNOWBLOCKS_PUBLIC_ORIGIN` if others should open them, because [links lead there](../README.md#open-an-instance-from-a-phone).
 
-If you are the only administrator, make sure you can reach the computer that runs Snowblocks. Only that gets you back in when you forget your own password.
+If you are the only administrator, make sure you can reach the machine that runs Snowblocks. Only that gets you back in when you forget your own password.
 
 ## After an update from an earlier version
 
@@ -88,7 +88,7 @@ macOS gives an entry without a question only to the program that made it. A prog
 | Who | What to do |
 | --- | --- |
 | Anyone but an instance administrator | An instance administrator selects **Make link** beside their name under **Settings → Snowblocks instance**, in a browser, or runs `snowblocks admin link PERSON`, and gives them the link. It works once, for 24 hours. An administrator without a workspace finds the same under **Account** at the bottom of the page |
-| An instance administrator | [Recover it](../README.md#recover-administrator-access) on the computer that runs Snowblocks |
+| An instance administrator | [Recover it](../README.md#recover-administrator-access) on the machine that runs Snowblocks |
 
 Send a link only to the person it is for, in a way you already use with them. Call them if you are not sure that they asked: whoever has the link can set the password. A newer link that you make ends the one before, and **Cancel link** or `snowblocks admin unlink PERSON` ends it at once.
 
@@ -112,7 +112,7 @@ A page that is open hears of it at once, and says that the session ended. A chan
 
 An instance administrator can make and cancel a link for anyone who is not an administrator. They need their own password for making one. They cannot see or choose a password, see an address, or do any of this to another administrator.
 
-They could use a link they made. Nothing can prevent that, so it is never hidden. The person finds it for 30 days under **Recent changes** in their settings. What happened several times in a day is one line with a count, so nothing can push it out of the list. The Owner and Admins of their workspaces see beside their name for 30 days that a new password was set with a link, and from whom, or that it was replaced on the computer that runs Snowblocks.
+They could use a link they made. Nothing can prevent that, so it is never hidden. The person finds it for 30 days under **Recent changes** in their settings. What happened several times in a day is one line with a count, so nothing can push it out of the list. The Owner and Admins of their workspaces see beside their name for 30 days that a new password was set with a link, and from whom, or that it was replaced on the machine that runs Snowblocks.
 
 The Owner and Admins of a workspace cannot do anything to an account. They can remove someone from the workspace.
 

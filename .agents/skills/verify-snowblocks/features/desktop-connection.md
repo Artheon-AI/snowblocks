@@ -25,9 +25,9 @@ CHALLENGE=$(printf %s $VERIFIER | shasum -a 256 | cut -d' ' -f1)
 just snowblocks api getClientAuthorization
 CODE=$(just snowblocks api approveClient --as nora --challenge $CHALLENGE --port 45999 | jq -r .code)
 just snowblocks api exchangeClientCode --code $CODE --verifier $VERIFIER --port 45999
-just snowblocks api listSessions --as nora
+just snowblocks account sessions --as nora
 just snowblocks api exchangeClientCode --code $CODE --verifier $VERIFIER --port 45999
-just snowblocks api listSessions --as nora
+just snowblocks account sessions --as nora
 ```
 
 The first exchange answers with a hidden token, and Nora has one session more. The second is refused with `forbidden` and also ends that session, because a code that is used twice may be stolen.

@@ -9,7 +9,7 @@ See [README.md](README.md) for the product idea. Keep internal planning in Notio
 - `just fresh` — start over with a new database, the app and two seeded companies, without a question. Run `just stop` first, then this in the background, and wait with `just snowblocks dev doctor --wait 120`.
 - `just stop` — stop what runs in this checkout.
 - `just desktop` — launch the Tauri desktop app against the server.
-- `just snowblocks` — do what a person can do, with the commands that users have, or seed and check the instance. Start with `--help`.
+- `just snowblocks` — the CLI that people and their agents use, here also as any seeded person, and to seed and check the instance. Start with `--help`.
 - `just verify` — run the portable verification suite locally and in CI (requires no T3 credentials or provider subscriptions).
 - `just affected` — while building, run the checks that your change affects and say why. Compares with `main`. On a ticket branch, pass `--base` with the integration branch. `--list` runs nothing.
 - `just test-all` — run every local check side by side, or only the suites you name.
@@ -18,7 +18,7 @@ See [README.md](README.md) for the product idea. Keep internal planning in Notio
 ## From start to handoff
 
 - **Start** in a checkout of your own with a fresh, seeded instance: `just setup` once, then `just fresh`.
-- **In each ticket**, use what you changed with `just snowblocks` as the people it affects and run `just affected`. [`verify-snowblocks`](.agents/skills/verify-snowblocks/SKILL.md) explains how to drive the app. When a feature changes, update its seed data and its page in the feature map in the same ticket. Report what you ran and what remains unverified.
+- **In each ticket**, use what you changed with `just snowblocks` as the people it affects and run `just affected`. [`verify-snowblocks`](.agents/skills/verify-snowblocks/SKILL.md) explains how to drive the app. The CLI is part of the product, so a feature is finished when its command exists, reads well in text and JSON, and is on its page in the feature map. Update its seed data too. Report what you ran and what remains unverified.
 - **The last ticket of a spec** verifies the integrated app. Run [`snowblocks-review`](.agents/skills/snowblocks-review/SKILL.md) in place of the built-in `code-review` and fix step of `/implement-spec`, then follow [handoff.md](docs/agents/handoff.md) to a green pull request.
 - **Pull requests** open as drafts. Leave a green one open by default. Merge only when explicitly requested. If requested during implementation or later, verify the final revision and merge once green without asking again. A PR unchanged since its review needs no second retrospective.
 
@@ -26,7 +26,7 @@ See [README.md](README.md) for the product idea. Keep internal planning in Notio
 
 Repository skills live in `.agents/skills`, also exposed at `.claude/skills`. [skills.md](docs/agents/skills.md) says what each is for and how third-party ones are pinned. Use `shadcn`, `impeccable` and `frontend-design` for interface work.
 
-`implement-spec`, `tdd`, `retro` and `writing-for-agents` are installed in your harness. Confirm it can reach the required skills before starting.
+`implement-spec`, `tdd`, `retro`, `visual-pr` and `writing-for-agents` are installed in your harness. Confirm it can reach the required skills before starting.
 
 ### Issue tracker
 
@@ -56,7 +56,7 @@ When a correction repeats, add its rule here with a check. Drop a rule once its 
 | Test databases never outlive their run for long. The next run removes those of a killed one. | `scripts/postgres.ts`, `just test-runner` on demand |
 | Every write takes a turn, every query is checked, and only the turn writes the history. | Clippy with `clippy.toml`, `just check-sql` |
 | The saved queries fit the migrations. | `just check-queries`, also in CI |
-| The feature map names every operation, and its commands work. | A test in `apps/cli-dev/src/map.rs`, in `just verify` |
+| The feature map shows every command and operation, and the CLI takes what it shows. | A test in `apps/cli-dev/src/map.rs`, in `just verify` |
 | The program that people install holds nothing for development. | `apps/cli/tests/released.rs`, in `just verify` |
 | Nothing is saved after access ended. | `just test-database` |
 | Suites share one build. | `just test-all` |

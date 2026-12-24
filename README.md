@@ -1,8 +1,8 @@
 # Snowblocks
 
-Snowblocks is a workspace for solo founders, small teams and go-to-market (GTM) engineers. Today it puts the apps your team already uses in one place. Each app is a block that everyone in the workspace finds beside the others, in the browser, on a phone or in the desktop app.
+Snowblocks is a workspace for solo founders, small teams and go-to-market (GTM) engineers. Today it puts the apps your team already uses in one place. Each app is a block that everyone in the workspace finds beside the others, in the browser, on a phone, in the desktop app or from the command line.
 
-It runs on your computer or on a server of your own. Built-in apps, automation and AI are planned, and not here yet.
+It runs on your own machine or on a server of your own. Built-in apps, automation and AI are planned, and not here yet.
 
 ## Getting started (macOS and Linux)
 
@@ -46,7 +46,7 @@ For other Linux distributions, see [Tauri prerequisites](https://v2.tauri.app/st
 
 Install the server tools as a normal development prerequisite. On macOS use `brew install postgresql@17`. On Debian or Ubuntu use `sudo apt-get install postgresql`. The client library alone lacks `initdb` and `pg_ctl`. The launcher looks for a complete set of server tools in Homebrew PostgreSQL 17, `pg_config --bindir`, `PATH` and versioned directories under `/usr/lib/postgresql`. Existing clusters require the major version in `.data/postgres/PG_VERSION`. To select one version explicitly, run e.g. `SNOWBLOCKS_PG_BIN=/usr/lib/postgresql/16/bin just dev` with the installed version number. Run Snowblocks as a non-root user.
 
-`just dev` and `just server` start PostgreSQL for this checkout, create the `snowblocks` database on first use and stop PostgreSQL when Rust exits. No system service, password or database administration is needed. The cluster lives under `.data/postgres` and accepts connections only on a private Unix socket. Use one running server per checkout. Keep the same PostgreSQL major version for that data directory. After an unclean supervisor exit, `just stop` ends whatever still runs in this checkout, also PostgreSQL. After a crash of the computer, `.data/postgres/postmaster.pid` can name a process that is another program by now, and then the database counts as running. `ps -p` with the number in its first line says which program that is. If it is not `postgres`, or there is none, delete the file.
+`just dev` and `just server` start PostgreSQL for this checkout, create the `snowblocks` database on first use and stop PostgreSQL when Rust exits. No system service, password or database administration is needed. The cluster lives under `.data/postgres` and accepts connections only on a private Unix socket. Use one running server per checkout. Keep the same PostgreSQL major version for that data directory. After an unclean supervisor exit, `just stop` ends whatever still runs in this checkout, also PostgreSQL. After a crash of the machine, `.data/postgres/postmaster.pid` can name a process that is another program by now, and then the database counts as running. `ps -p` with the number in its first line says which program that is. If it is not `postgres`, or there is none, delete the file.
 
 To start with an empty database, stop `just dev` and run `just reset-db`. It asks once, then deletes every account and workspace in `.data/postgres`. It is only for development. It refuses while the database is running, and when the data may belong to a real instance: when `SNOWBLOCKS_DATABASE_SOCKET` or `SNOWBLOCKS_PUBLIC_ORIGIN` is set, or this database was ever started with a public address.
 
@@ -94,7 +94,7 @@ Whoever creates a workspace lands on **Get started**, with two steps: add an app
 
 The Owner has Get started at the top of the rail until they choose **Skip setup** or, once both steps are done, **Finish setup**. The browser or app remembers that for one person in one workspace, so another device may offer it once more. The Owner and Admins bring the page back with **Show Get started** in **Help**, or find it in search.
 
-An instance at a loopback address works only on that computer, and the window that makes an invitation says so. A team needs a computer that is always on, at an HTTPS address everyone can open. See [Open an instance from a phone](#open-an-instance-from-a-phone).
+An instance at a loopback address works only on that machine, and the window that makes an invitation says so. A team needs a machine that is always on, at an HTTPS address everyone can open. See [Open an instance from a phone](#open-an-instance-from-a-phone).
 
 ### Sign in and manage sessions
 
@@ -110,7 +110,7 @@ Whoever has a link can use it, once and within seven days, so send it only to th
 
 The link is shown when it is made and never again. Settings lists everyone who was invited. There, **New link** replaces one that got lost, and **Revoke** ends it. An invitation also stops working when whoever made it leaves the workspace or may no longer give that role. A workspace can have 50 open invitations.
 
-A link uses the instance's own address. If that is a loopback address, only this computer can open it, and the window says so. See [Open an instance from a phone](#open-an-instance-from-a-phone). In the desktop app, choose **Join a workspace** on the first screen, in the workspace menu or in search, and paste the link. If it is for another instance, the page names the address and nothing is sent there or anywhere else until you choose to go there. The app then compares the installation ID before it sends the secret. Someone without an account opens it in a browser instead.
+A link uses the instance's own address. If that is a loopback address, only this machine can open it, and the window says so. See [Open an instance from a phone](#open-an-instance-from-a-phone). In the desktop app, choose **Join a workspace** on the first screen, in the workspace menu or in search, and paste the link. If it is for another instance, the page names the address and nothing is sent there or anywhere else until you choose to go there. The app then compares the installation ID before it sends the secret. Someone without an account opens it in a browser instead.
 
 The secret is in the part of the link that a browser does not send, so it reaches no proxy, log or link preview by being opened. The instance stores only a digest of it. [invitations.rs](apps/server/src/workspaces/invitations.rs) records what happens when several things happen to one invitation at once.
 
@@ -152,7 +152,7 @@ A page also notices when the instance went back to an earlier copy of its databa
 
 ### Open an instance from a phone
 
-By default an instance answers only on the computer that runs it. A loopback address, including any `localhost` name, cannot be shared with a phone or a teammate. To reach it from elsewhere, put your own HTTPS reverse proxy in front. Snowblocks keeps listening on loopback, opens no other port and announces itself nowhere.
+By default an instance answers only on the machine that runs it. A loopback address, including any `localhost` name, cannot be shared with a phone or a teammate. To reach it from elsewhere, put your own HTTPS reverse proxy in front. Snowblocks keeps listening on loopback, opens no other port and announces itself nowhere.
 
 Build the client, then set the address people will open. Put both values in `.env` to keep them.
 
@@ -182,14 +182,14 @@ If the phone cannot connect:
 
 | What it shows | What to check |
 | --- | --- |
-| The browser cannot open the page, or **Could not reach this address** | The phone's connection to the private network, the proxy, and that the computer is awake |
+| The browser cannot open the page, or **Could not reach this address** | The phone's connection to the private network, the proxy, and that the machine is awake |
 | **HTTP 502** or a proxy error page | `just server` is running on the port the proxy uses |
 | **Snowblocks isn't set up for this address** | The address matches `SNOWBLOCKS_PUBLIC_ORIGIN` exactly and the proxy keeps the Host header |
 | The page opens but sign-in is refused or cannot be confirmed | The address starts with `https://`, and the proxy keeps the Host header |
 
 #### Rehearse it privately
 
-`just remote-trial` starts two disposable instances with synthetic workspaces behind a throwaway HTTPS proxy on this computer. It prints the addresses and one-off credentials. The browser warns about the certificate, which nothing trusts. Ctrl-C deletes everything. For an Android emulator, run `adb reverse tcp:PORT tcp:PORT` with the printed port and open the same address there.
+`just remote-trial` starts two disposable instances with synthetic workspaces behind a throwaway HTTPS proxy on this machine. It prints the addresses and one-off credentials. The browser warns about the certificate, which nothing trusts. Ctrl-C deletes everything. For an Android emulator, run `adb reverse tcp:PORT tcp:PORT` with the printed port and open the same address there.
 
 To use a real phone, choose an HTTPS name on your private network and start one disposable instance for it:
 
@@ -231,43 +231,25 @@ just check-health
 
 While the server is running, this prints `{"baseUrl":"http://127.0.0.1:3001","status":"ok"}`. If the server is stopped, hangs, returns an HTTP error, or another service answers with an invalid payload, it reports the failure and exits non-zero.
 
-### Run any operation as a person
+### Use the command line
 
-`just snowblocks` does in the running instance of this checkout what a person can do there. The commands for people are a noun and a verb, such as `block add`, and take names. They are written by hand in [one table](apps/cli/src/table.rs), and a test in `just verify` fails when an operation of the API has neither a command nor a reason there. Under `api`, every operation is a command with its own name, built from its description.
+`snowblocks` does in a terminal what people do in the app: they list and change blocks, invite a teammate, or look after workspaces and accounts. A person reads text, and an agent or a script gets JSON. It signs in [with a link and a code](docs/accounts.md#sign-in-from-a-terminal), also through SSH, and works at [several instances](docs/accounts.md#work-at-several-instances). It cannot be downloaded yet. [ADR 6](docs/adr/0006-command-line.md) says why it works like this.
 
-The same commands are in two programs. `snowblocks` is the one for users. `snowblocks login ADDRESS` signs it in [with a link and a code](docs/accounts.md#sign-in-from-a-terminal), and its commands then act as that person at that address. `status` shows who that is and what a command would use now, and `logout` ends it. It can be signed in at [several instances](docs/accounts.md#work-at-several-instances). `just snowblocks` runs ours, in the file `snowblocks-dev`, which adds `dev`, `--as` and a record of every call. A test in `just verify` looks into the first one and at its dependencies, and fails when it finds anything of ours.
+In a checkout, `just snowblocks` has the same commands for the instance that runs there. It adds `--as`, which acts as a [seeded person](#start-with-example-companies) or anyone who signed in with `api signIn`, and `dev`, which seeds and checks the instance.
 
 ```sh
 just snowblocks --help
-just snowblocks api getReadiness
 just snowblocks dev people
-just snowblocks workspace list --as nora
+just snowblocks block list -w Tidewell --as nora
 just snowblocks invite create editor --as adam
-just snowblocks block edit HubSpot --name "Sales CRM" --as adam
-just snowblocks block watch --seconds 30 --as mia
-just snowblocks api editBlock --as adam --block "Sales CRM" --set '{"name":"HubSpot"}'
-just snowblocks api signIn --username alex --password - < password-file
+just snowblocks api getReadiness
 ```
 
-Without `--as` a command acts as whoever signed in with `just snowblocks login`. The people of a [seeded instance](#start-with-example-companies) can be named with `--as` right away. Anyone else signs in once with `signIn`. `--as` works only in the instance that uses the database of this checkout.
+A failure has a stable name in `error`, says in `next` what to do, and in `repeat` which command sends exactly the same again if nobody knows what became of it. Secrets are left out of it. `where` names the instance and the workspace of each answer, and why it was these.
 
-Under `api`, simple fields are options, and nested values are given as JSON. A value of `-` is read from standard input, which keeps a password out of the list of processes. The session of each person stays in `.data/snowblocks`, readable only by you. Neither passwords nor sessions are ever printed.
+The commands for people are in [one table](apps/cli/src/table.rs), written by hand. Those under `api` come from the description of the API. What a client knows by itself is filled in there, such as a new operation ID or the current version, and can be given to repeat a request or to send an old version. That goes by the name of a field, in [meaning.rs](apps/cli/src/meaning.rs), so a new operation with the same fields needs nothing.
 
-What nobody can take back asks for a name first: `workspace transfer`, `workspace leave` and `workspace delete` for that of the workspace, and `member remove` for that of the member. They say what happens and for whom. Without a terminal, or with `--json`, they change nothing until `--confirm` has the name, and the answer holds the command that does it. Under `api` the same operations need the workspace named, also when there is only one.
-
-`invite create` and `invite renew` print a link, which nobody can see again. `invite accept` asks for a link without showing it, or reads it from standard input with `-`. No command takes one as an argument, because that would stay in the history of the shell.
-
-`account` shows and changes your own account, and `admin` makes a link for someone who forgot their password. Both ask for a password without showing it, or read it from standard input with `-`. `account password -` reads the current one from the first line and the new one from the second. All of this is in `apps/cli/src/ask.rs`.
-
-Workspaces, blocks and people can be given by name or ID. A name that fits nothing or more than one thing stops the command and says what there is. What a client knows by itself is filled in, such as the IDs of the person, a new operation ID, the last position and the current version. Each of these is an option too, to repeat a request or send an old version. This goes by the name of a field, in `apps/cli/src/meaning.rs`, so a new operation with the same fields needs nothing.
-
-Someone who is not a member cannot look up the IDs of a workspace. They then come from someone else who signed in from this checkout, and the command is still sent as the person you named, so that the instance decides.
-
-`block watch` prints each change that a person is told about as it happens, until you stop it or `--seconds` or `--changes` ends it. Start it before the change, or give `--after` a position from before it.
-
-In a terminal the commands for people answer with text of at most 80 columns. Anywhere else, or with `--json`, they answer in JSON on standard output, as `api` and `dev` always do when it worked. Help and notes go to standard error, and so does the text of a failure. Colour never says anything alone, and `NO_COLOR` turns it off. The exit code is `0` if the app did it, `1` if it refused, with its reason in `error`, or if `doctor` found something wrong, and `2` if nothing was run or nobody knows what became of it. `next` then says what to do, and `repeat` is the command that sends exactly the same again, without the secrets, which you add. `where` names the instance and workspace of each answer and why it was these. The order is in one place, `apps/cli/src/choice.rs`. Ours uses the instance of this checkout, with the same settings as the server, or the address given with `--on`. `just test-snowblocks` runs both programs against a disposable instance.
-
-Every call is added as one line to `.data/snowblocks/record.jsonl`: the time, the person, the command, what was given, what was filled in, the answer and the exit code. Passwords, sessions, codes and the secrets of links are left out. `just reset-db` keeps the record.
+`just snowblocks` adds each call as a line to `.data/snowblocks/record.jsonl`, without passwords, sessions, codes and the secrets of links. `just reset-db` keeps this file. `just test-snowblocks` runs both programs against disposable instances.
 
 ### When the app or the command line does not fit the server
 
@@ -302,7 +284,7 @@ With the standalone Rust server running (`just dev` or `just server`), open the 
 just desktop
 ```
 
-`just desktop` builds the shared production web bundle (`apps/web/dist`), embeds it in `snowblocks-desktop` and opens it on the instance set by your `.env`. Pass the same variables as for `just dev` or `just server` to target another port, e.g. `SNOWBLOCKS_PORT=3101 just desktop`. Without `SNOWBLOCKS_HOST`, `SNOWBLOCKS_PORT` or `SNOWBLOCKS_API_URL`, the app asks whether you want to create a workspace, join one or sign in, then for an instance address or an invitation link, and remembers it. An instance on this computer may use HTTP. Any other address needs HTTPS.
+`just desktop` builds the shared production web bundle (`apps/web/dist`), embeds it in `snowblocks-desktop` and opens it on the instance set by your `.env`. Pass the same variables as for `just dev` or `just server` to target another port, e.g. `SNOWBLOCKS_PORT=3101 just desktop`. Without `SNOWBLOCKS_HOST`, `SNOWBLOCKS_PORT` or `SNOWBLOCKS_API_URL`, the app asks whether you want to create a workspace, join one or sign in, then for an instance address or an invitation link, and remembers it. An instance on this machine may use HTTP. Any other address needs HTTPS.
 
 Select **Sign in with your browser**. The system browser opens the instance's own approval page. Sign in there if needed, check that both show the same code and select **Allow**. The app has its own session, listed as "Snowblocks desktop on Mac" or "Snowblocks desktop on Linux" under **You → Active sessions**. Sign it out there or in the app. A local instance must also have its web client running, because the approval page is part of it.
 
@@ -501,7 +483,7 @@ For desktop changes, also run `just desktop-check` with the native prerequisites
 Snowblocks uses a virtual Cargo workspace ([Cargo.toml](Cargo.toml), Rust 2024, resolver 3) and a Bun workspace ([package.json](package.json)) in one repository:
 
 - `apps/server` — standalone Rust HTTP server (`snowblocks-server`) and OpenAPI exporter (`export-openapi`). Each feature has a folder in `apps/server/src` with its routes in `http.rs`. `platform` holds what every feature needs and uses none of them.
-- `apps/cli` — the commands of `snowblocks` as a library, and the program that people install. It takes the operations from `packages/api-client/openapi.json`.
+- `apps/cli` — the commands of `snowblocks` as a library, and the program for people and their agents. It takes the operations from `packages/api-client/openapi.json`.
 - `apps/cli-dev` — our program with the same commands, for development (`snowblocks-dev`). Only this one uses `apps/server`.
 - `apps/web` — shared React 19 + Vite browser SPA (TanStack Router file routes, TanStack Query, Tailwind CSS v4, shadcn/ui with Base UI, Lucide).
 - `apps/desktop` — thin Tauri desktop host (`snowblocks-desktop`) bundling `apps/web/dist`. Portable checks verify its manifest and lockfile without compiling the native target.

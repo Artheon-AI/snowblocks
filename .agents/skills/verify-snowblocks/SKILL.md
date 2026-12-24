@@ -27,9 +27,9 @@ Ready is `"state": "ready"`. Any other answer names the next command. The answer
 just snowblocks block edit HubSpot --name "Sales CRM" -w Tidewell --as nora
 ```
 
-`just snowblocks --help` lists the commands that people have, and `--help` after one shows what it takes. `api` runs any operation by its name, for what has no command yet.
+These are the commands that people and their agents use themselves, so a check with them also checks what they get. `--as` and `dev` are only ours. `just snowblocks --help` lists all of them, and `--help` after one shows what it takes. `api` runs any operation by its name, for what has no command.
 
-You read JSON, because your shell is no terminal. When a change is about the text that people read, look at that too: `script -q /dev/null just snowblocks block list -w Tidewell --as nora` on macOS, `script -qec "COMMAND" /dev/null` on Linux.
+You read JSON, because your shell is no terminal. When a command or its answer changed, read the text that people get too: `script -q /dev/null just snowblocks block list -w Tidewell --as nora` on macOS, `script -qec "COMMAND" /dev/null` on Linux.
 
 **In a browser**, use the tool you have and open `web` from the doctor. Sign in through the form with a name from `people`. Find controls by their role and name, which the pages give in **bold**, and match names exactly: Save is also a part of Use saved name. Give each person a browser session of their own, because the tabs of one browser share the sign-in. If your tool has too few, `localhost` in place of `127.0.0.1` gives a second sign-in in the same browser.
 
@@ -45,11 +45,7 @@ password() { sed -n 's/.*PASSWORD: &str = "\(.*\)";/\1/p' apps/cli-dev/src/seed/
 - Look at the result as someone else: a second member sees it, and who may not do it is refused.
 - Read it again from the server, with a list command or after a reload. For what has to last, run `just stop` and `just dev`, then read it once more.
 
-| Exit code | It means |
-| --- | --- |
-| 0 | The app did it |
-| 1 | The app refused, with its reason in `error`, or `doctor` found something wrong |
-| 2 | Not checked: nothing was run, or nobody knows what became of it. `next` says what to do |
+Exit code 1 is a refusal, with its reason in `error`. Exit code 2 proves nothing: the command was not run, or nobody knows what became of it. `next` says what to do.
 
 `.data/snowblocks/record.jsonl` keeps every call with its answer and without secrets. Put screenshots in `.data/evidence/`. Git ignores both, and they survive the cleanup.
 
@@ -63,7 +59,6 @@ Run `just stop`, close the browser sessions you opened, and end other processes 
 
 - In zsh, options kept in one variable arrive as one word. Write them out.
 - Commands under `api` that only confirm answer `null` with exit code 0.
-- `workspace transfer`, `leave` and `delete` and `member remove` end with `not_confirmed` until `--confirm` has the name. The answer says what would happen.
 - A person without access to a workspace is sent with its real IDs, so a refusal comes from the access rule.
 - `--as` works only in the instance of this checkout. It keeps one session for each person. After a new password or a revoked session it answers `unauthorized`, also for seeded people. Sign in again with `api signIn`.
 - Six wrong passwords in a minute lock an account for a minute.

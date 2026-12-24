@@ -4,7 +4,7 @@ Whoever installs Snowblocks creates the first account and looks after the accoun
 
 ## Sub-features
 
-- **First account:** whoever has a code from the computer that runs Snowblocks becomes the instance administrator.
+- **First account:** whoever has a code from the machine that runs Snowblocks becomes the instance administrator.
 - **Accounts:** the administrator sees every account.
 - **Link for a new password:** the administrator makes one for someone who forgot theirs. It works once, for 24 hours.
 

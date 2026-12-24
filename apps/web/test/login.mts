@@ -595,10 +595,21 @@ export async function checkLogin(database: Postgres) {
         await place.close();
         const status = await failed(at.run(["status"]).ended, 2, "no_instance");
         assert.equal(status.signed_in?.username, "finn");
+        const signedIn = at.kept().sign_ins[0]!;
         const out = await failed(at.run(["logout"]).ended, 2, "session_may_be_open");
+        assert.match(out.message, /Nothing is kept here/);
         assert.match(out.next, /Settings/);
         assert.deepEqual(at.kept().sign_ins, []);
         assert.equal((await finn.terminals()).length, 1);
+        // One in a keychain that nobody can open stays there.
+        const file = path.join(at.config, "sign-ins.json");
+        const entry = `${place.url} 01234567`;
+        const { token: _, ...locked } = { ...signedIn, keychain: entry };
+        writeFileSync(file, JSON.stringify({ sign_ins: [locked] }));
+        const left = await failed(at.run(["logout"]).ended, 2, "session_may_be_open");
+        assert.doesNotMatch(left.message, /Nothing is kept here/);
+        assert(left.message.includes(entry), left.message);
+        assert.match(left.message, /keychain|keyring/);
       },
 
       async "in the keychain"() {

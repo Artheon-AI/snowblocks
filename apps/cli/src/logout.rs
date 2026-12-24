@@ -3,7 +3,6 @@ use clap::{Arg, ArgMatches, Command};
 use serde_json::{Value, json};
 
 use crate::app::{App, Call};
-use crate::choice;
 use crate::commands::chosen;
 use crate::login::given_address;
 use crate::operations::Operation;
@@ -12,6 +11,7 @@ use crate::output::Here;
 use crate::program::Program;
 use crate::session::{self, Ended};
 use crate::text::Text;
+use crate::{choice, keychain};
 
 pub(crate) const NAME: &str = "logout";
 /// Nothing is kept here any more, and nobody knows whether the instance ended the session.
@@ -52,7 +52,10 @@ pub(crate) async fn leave(app: &App<'_>) -> Result<Outcome, Problem> {
     };
     let ended = session::end(app, &store, &kept).await;
     // Whoever signs out of a shared machine wants it gone, also when nobody answers.
-    store.remove(&kept)?;
+    let left = store.remove(&kept)?.map_or_else(
+        || "Nothing is kept here any more, but the session".to_owned(),
+        |entry| format!("The session stays in {} as {entry}, and", keychain::NAME),
+    );
     let said = json!({ "address": kept.address, "username": kept.username });
     let with = |session: &str| {
         let mut said = said.clone();
@@ -65,10 +68,7 @@ pub(crate) async fn leave(app: &App<'_>) -> Result<Outcome, Problem> {
         Ended::Unknown(why) => Outcome::Unknown(
             Problem::new(
                 MAY_BE_OPEN,
-                format!(
-                    "Nothing is kept here any more, but the session may still be open at {}. {why}",
-                    kept.address
-                ),
+                format!("{left} may still be open at {}. {why}", kept.address),
                 "End it in the app, under Settings, You. Otherwise it ends by itself 30 days after \
                  it began.",
             )

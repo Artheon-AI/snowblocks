@@ -362,21 +362,29 @@ impl Store {
         }
     }
 
-    /// Nobody is signed in there any more. A newer sign-in at the same address stays.
-    pub(crate) fn remove(&self, sign_in: &SignIn) -> Result<(), Problem> {
+    /// Nobody is signed in there any more. A newer sign-in at the same address stays. Answers with
+    /// what still holds the session, as `forget` does.
+    pub(crate) fn remove<'a>(&self, sign_in: &'a SignIn) -> Result<Option<&'a str>, Problem> {
         self.change("Make it writable, then sign out again.", |kept| {
             kept.sign_ins.retain(|one| !one.place.is(&sign_in.place));
         })?;
-        self.forget(sign_in);
-        Ok(())
+        Ok(self.forget(sign_in))
     }
 
-    /// Take its session out of the keychain. What cannot be removed stays as good as nothing once
-    /// the instance ended the session.
-    pub(crate) fn forget(&self, sign_in: &SignIn) {
-        if let (Place::Keychain(name), Some(keychain)) = (&sign_in.place, &self.keychain) {
-            let _ = keychain.remove(name);
-        }
+    /// Take its session out of the keychain. Answers with the name of the entry if it stays there,
+    /// which is as good as nothing once the instance ended the session.
+    pub(crate) fn forget<'a>(&self, sign_in: &'a SignIn) -> Option<&'a str> {
+        let Place::Keychain(name) = &sign_in.place else {
+            return None;
+        };
+        let keychain = self.keychain.as_ref();
+        let gone = keychain.is_some_and(|keychain| {
+            matches!(
+                keychain.remove(name),
+                Ok(()) | Err(keyring_core::Error::NoEntry)
+            )
+        });
+        (!gone).then_some(name)
     }
 
     fn file(&self) -> PathBuf {

@@ -60,6 +60,7 @@ When a correction repeats, add its rule here with a check. Drop a rule once its 
 | Nothing is saved after access ended. | `just test-database` |
 | Suites share one build. | `just test-all` |
 | All checkouts together stay below the PostgreSQL limit of macOS. A suite takes its turn before it starts a database. | `scripts/queue.ts`, `Postgres.disposable()`, `just test-queue` |
+| Suites pass beside a running instance and touch nothing of it. | `just test-all` while it runs, see [handoff.md](docs/agents/handoff.md) |
 | Every suite and journey belongs to a change that runs it. A path without a rule runs everything. | `scripts/affected.ts`, `just test-affected` |
 | Nothing is killed by name or pattern, which also ends the user's own programs. | `just check-kills` for files, a hook in `.claude/settings.json` for the shell of one agent program, otherwise review |
 | A failure keeps its log, and passing alone does not explain it. | `just test-all` for the log, review for the cause |

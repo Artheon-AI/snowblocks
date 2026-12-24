@@ -33,15 +33,16 @@ The first exchange answers with a hidden token, and Nora has one session more. T
 
 ### The approval page
 
-Start something that listens where the app would, note its process ID, then sign in as `nora` in a browser and open the address that this prints:
+Start something that listens where the app would, on a free port so that nobody else gets your code, and in an empty folder because it serves what lies there. Note its process ID, then sign in as `nora` in a browser and open the address that this prints:
 
 ```sh
-python3 -m http.server 45999 --bind 127.0.0.1 > .data/callback.log 2>&1 &
+PORT=$(python3 -c 'import socket; s = socket.create_server(("127.0.0.1", 0)); print(s.getsockname()[1])')
+python3 -m http.server $PORT --bind 127.0.0.1 --directory "$(mktemp -d)" > .data/callback.log 2>&1 &
 echo "Listener: $!"
 INSTANCE=$(just snowctl getReadiness | jq -r .instance_id)
 PAGE=$(just snowctl getClientAuthorization | jq -r .authorize_url)
 CHALLENGE=$(openssl rand -hex 32)
-echo "$PAGE?instance=$INSTANCE&challenge=$CHALLENGE&state=$(openssl rand -hex 16)&port=45999"
+echo "$PAGE?instance=$INSTANCE&challenge=$CHALLENGE&state=$(openssl rand -hex 16)&port=$PORT"
 ```
 
 **Sign in to the Snowblocks app** names Nora and shows the first eight characters of the challenge as a code. **Allow** leads to `/callback` with `code`, `state` and `instance`. **Cancel** on a new address leads there with `error=access_denied`. `.data/callback.log` has both requests. End the listener by its process ID and delete that file.

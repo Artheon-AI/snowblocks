@@ -45,12 +45,13 @@ SECOND=$(openssl rand -hex 16)
 ID=$(just snowctl createInvitation --as nora --workspace Tidewell --role viewer --secret $FIRST | jq -r .invitation_id)
 ID=$(just snowctl replaceInvitation --as nora --workspace Tidewell --invitation-id $ID --secret $SECOND | jq -r .invitation_id)
 just snowctl previewInvitation --secret $FIRST
+just snowctl previewInvitation --secret $SECOND
 just snowctl revokeInvitation --as nora --workspace Tidewell --invitation-id $ID
 just snowctl previewInvitation --secret $SECOND
 just snowctl listInvitations --as nora --workspace Tidewell
 ```
 
-Both previews are refused, the first with `invitation_replaced` and the second with `invitation_revoked`.
+The first secret is refused with `invitation_replaced`. The second still invites a Viewer, and is refused with `invitation_revoked` after the end.
 
 ```sh
 SECRET=$(openssl rand -hex 16)
@@ -61,7 +62,7 @@ just snowctl listWorkspaces --as lena
 
 Lena has an account, is signed in and is a Viewer. She stays until the next `just fresh`.
 
-In a browser as `nora`, **Invite a teammate** has **Role for the invitation** and **Create link**. Open the address in **Link for an Editor** in a session where nobody is signed in. **Join Tidewell** names Nora and the role. Fill **Username**, **Email address** and **Password** and choose **Create account and join**. The new member lands in Tidewell, and Nora's open settings show them under **Team** and **Accepted by** under **Invitations** without a reload. Change **Role of** that member to Admin, and **Add a block** appears in their rail. After **Remove**, their page says **Your access to this workspace ended**.
+In a browser as `adam`, **Invite a teammate** has **Role for the invitation** and **Create link**. Open the address in **Link for an Editor** in a session where nobody is signed in. **Join Tidewell** names Adam and the role. Fill **Username**, **Email address** and **Password** and choose **Create account and join**. The new member lands in Tidewell, and Adam's open settings show them under **Team** and **Accepted by** under **Invitations** without a reload. Change **Role of** that member to Admin, and **Add a block** appears in their rail. After **Remove**, their page says **Your access to this workspace ended**.
 
 ## Gotchas
 

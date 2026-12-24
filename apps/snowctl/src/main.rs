@@ -75,7 +75,7 @@ async fn run(
         return Ok(Outcome::Done(seed::people::list()));
     }
     let checkout = Checkout::here()?;
-    let instance = Instance::at(&address(typed)?)?;
+    let instance = Instance::at(&address(&checkout, typed)?)?;
     call.instance = Some(instance.authority().to_owned());
     let app = App {
         sessions: Sessions::at(&checkout.folder, instance.authority()),
@@ -101,10 +101,18 @@ async fn run(
 }
 
 /// The instance of this checkout, from the settings that the server uses too.
-fn address(typed: &ArgMatches) -> Result<String, Problem> {
+fn address(checkout: &Checkout, typed: &ArgMatches) -> Result<String, Problem> {
     let given = typed.get_one::<String>("url").cloned();
     if let Some(url) = given.or_else(|| snowblocks_local::env("SNOWBLOCKS_API_URL")) {
         return Ok(url);
+    }
+    // Not the default then, which is the address of the main checkout with someone's data.
+    if snowblocks_local::env("SNOWBLOCKS_PORT").is_none() && checkout.names_an_address() {
+        return Err(Problem::new(
+            "no_settings",
+            "The settings in .env were not read, so it is not clear which instance you mean.",
+            "Run it as just snowctl, which reads them, or name the instance with --url.",
+        ));
     }
     snowblocks_local::server_addr(snowblocks_local::env)
         .map(|addr| format!("http://{addr}"))

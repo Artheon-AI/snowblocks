@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import path from "node:path";
 
@@ -81,6 +81,17 @@ export async function checkSeed(a: Postgres, b: Postgres) {
   let running = await launch(a, port);
   await says(1, { state: "not_seeded" }, ["doctor"]);
   await says(2, { error: "not_signed_in" }, ["listWorkspaces", "--as", "nora"]);
+
+  // Started without just, it does not see the settings of the checkout. It says so before it
+  // reaches the instance at the default address, which is the one of the main checkout.
+  const unset = { SNOWBLOCKS_API_URL: undefined, SNOWBLOCKS_PORT: undefined };
+  const settings = path.join(own, ".env");
+  writeFileSync(settings, `SNOWBLOCKS_PORT=${port}\n`);
+  for (const args of [["doctor"], ["seed"], ["getHealth"]])
+    await says(2, { error: "no_settings" }, args, unset);
+  await says(1, { state: "not_seeded" }, ["doctor", "--url", url], unset);
+  await says(1, { state: "not_seeded" }, ["doctor"], { ...unset, SNOWBLOCKS_PORT: String(port) });
+  rmSync(settings);
 
   // What may be a real instance is refused. `scripts/test-postgres.ts` has the case where only
   // the running server has such a setting.

@@ -37,6 +37,17 @@ impl Checkout {
         self.root.as_deref().unwrap_or(&self.folder)
     }
 
+    /// Whether `.env` says where the instance is. `just` reads it, and snowctl alone does not.
+    pub(crate) fn names_an_address(&self) -> bool {
+        let settings = fs::read_to_string(self.root().join(".env")).unwrap_or_default();
+        let names = |line: &str| {
+            let line = line.trim_start();
+            !line.starts_with('#')
+                && (line.contains("SNOWBLOCKS_PORT") || line.contains("SNOWBLOCKS_API_URL"))
+        };
+        settings.lines().any(names)
+    }
+
     /// Where the database of this checkout listens, if it runs.
     pub(crate) fn socket(&self) -> Option<PathBuf> {
         if let Some(socket) = set("SNOWBLOCKS_DATABASE_SOCKET") {

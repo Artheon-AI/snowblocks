@@ -266,13 +266,10 @@ fn watch(hidden: Arc<Mutex<Hidden>>) -> io::Result<()> {
     Ok(())
 }
 
-/// Spaces and capitals are no reason to type a name again, as in the app. An empty line never
-/// confirms anything, also when a name shows nothing.
+/// Letter by letter, because someone can have both `North` and `north`. An empty line never confirms
+/// anything, also when a name shows nothing.
 pub(crate) fn same(typed: &str, name: &str) -> bool {
-    let plain = |text: &str| {
-        let text = clean(text).to_lowercase();
-        text.split_whitespace().collect::<Vec<_>>().join(" ")
-    };
+    let plain = |text: &str| clean(text).trim().to_owned();
     !plain(typed).is_empty() && plain(typed) == plain(name)
 }
 
@@ -304,10 +301,11 @@ mod tests {
 
     #[test]
     fn only_the_name_confirms() {
-        for typed in ["North Sea", " north  SEA ", "North Sea\n"] {
+        for typed in ["North Sea", " North Sea ", "North Sea\n"] {
             assert!(same(typed, "North Sea"), "{typed:?}");
         }
-        for typed in ["", " ", "North", "NorthSea", "North Sea 2", "yes"] {
+        // The last two can be other workspaces of the same person.
+        for typed in ["", " ", "North", "NorthSea", "yes", "north sea", "North  Sea"] {
             assert!(!same(typed, "North Sea"), "{typed:?}");
         }
         // Someone types what they see of it.

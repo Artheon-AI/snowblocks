@@ -199,9 +199,8 @@ export async function checkTeamCommands(database: Postgres) {
   const transfer = ["workspace", "transfer", "guest"];
   const about = /guest becomes the Owner of Annex, and you become an Admin/;
   await risky("operator", transfer, "Annex", about);
-  // Spaces and capitals are no reason to type a name again.
   const handed = await inTerminal(as("operator", ...transfer, "-w", "Annex"), {
-    types: [["  > ", " annex "]],
+    types: [["  > ", " Annex "]],
   });
   assert.equal(handed.code, 0, handed.text);
   assert.match(handed.text, /✓ guest is the Owner of Annex now, and you are an Admin/);

@@ -217,6 +217,21 @@ just check-health
 
 While the server is running, this prints `{"baseUrl":"http://127.0.0.1:3001","status":"ok"}`. If the server is stopped, hangs, returns an HTTP error, or another service answers with an invalid payload, it reports the failure and exits non-zero.
 
+### Run any operation as a person
+
+`just snowctl` does in the running instance of this checkout what a person can do there. It is for whoever develops Snowblocks and is not shipped. Every operation of the API is a command with the same name, built from the description in the server, so a new operation needs no change here.
+
+```sh
+just snowctl --help
+just snowctl getReadiness
+just snowctl signIn --instance-id ID --username alex --password - < password-file
+just snowctl listWorkspaces --as alex --instance-id ID --account-id ID
+```
+
+Simple fields are options, and nested values are given as JSON. A value of `-` is read from standard input, which keeps a password out of the list of processes. The session of each person stays in `.data/snowctl`, readable only by you. Neither passwords nor sessions are ever printed.
+
+Standard output holds JSON only, and help and notes go to standard error. The exit code is `0` if the app did it, `1` if it refused, with its reason in `error`, and `2` if nothing was run or nobody knows what became of it. `next` then says what to do. The command uses the same settings as the server, or the address given with `--url`, over HTTP on this computer. `just test-snowctl` runs it against a disposable instance.
+
 ### Readiness and migration recovery
 
 `GET /api/health` confirms only process reachability. `GET /api/readiness` returns `200` with a public `instance_id` and one of `setup_required`, `claimed`, `session_ended`, `signed_in` or `resume_setup`. A valid session returns its own account details. Only an administrator receives `resume_setup`. An expired or revoked cookie yields `session_ended` until the browser discards or replaces it. During migration the server returns `503` with `starting` and the browser automatically checks again. An unavailable installation returns `503` with only `needs_attention`. The ID follows the database when changing ports. It grants no access. Each response has an `x-request-id` for matching the request to this process's logs.
@@ -352,6 +367,7 @@ just test              # focused portable Rust (nextest + doctests), typecheck, 
 just test-all          # every suite before a hand-off, side by side, or only those you name
 just test-instance     # live API, PostgreSQL and migration recovery
 just test-instance-browser  # same journey in the browser, requires Chromium
+just test-snowctl      # every kind of operation from the command line, refusals and lost answers
 just test-rename       # one rename across clients and a restart, requires Chromium
 just test-shared-data  # clients agree and businesses stay apart, requires Chromium
 just test-pace         # how long changes take, on demand, requires Chromium
@@ -395,7 +411,7 @@ Snowblocks runs verification on standard GitHub-hosted runners with read-only pe
 - **PR verification** ([.github/workflows/ci.yml](.github/workflows/ci.yml)):
   - Skips ordinary branch pushes and draft PR updates (draft runs consume zero hosted runner time, and a skipped draft run never satisfies verification).
   - Triggers on `opened`, `reopened`, `ready_for_review`, and `synchronize` for non-draft PRs, canceling superseded runs for the same PR (`cancel-in-progress: true`).
-  - **`verify-linux`** (`ubuntu-latest`): runs `just verify` on a clean runner without desktop SDKs, then installs headless Chromium (`bun run --cwd apps/web playwright install --with-deps --only-shell chromium`) and runs `just test-instance-browser`, `just test-remote` and Vitest Browser Mode (`just test-browser`).
+  - **`verify-linux`** (`ubuntu-latest`): runs `just verify` on a clean runner without desktop SDKs, then installs headless Chromium (`bun run --cwd apps/web playwright install --with-deps --only-shell chromium`) and runs `just check-queries`, `just test-database`, `just test-snowctl`, `just test-instance-browser`, `just test-remote` and Vitest Browser Mode (`just test-browser`).
   - **`desktop-macos`** (`macos-latest`, conditional): runs `just check-locked` and `just desktop-check` after Linux passes if the PR affects desktop, web, shared packages, workspace settings, tools, or CI. The Linux job checks both sides of moves and selects macOS if the diff is unavailable ([scripts/ci-desktop-relevant.sh](scripts/ci-desktop-relevant.sh)).
 - **Trusted dependency cache refresh** ([.github/workflows/cache-refresh.yml](.github/workflows/cache-refresh.yml)):
   - Runs only on pushes to `main` when Rust/Cargo, toolchain, or Mise inputs change, avoiding full CI reruns on every merge.
@@ -419,6 +435,7 @@ For desktop changes, also run `just desktop-check` with the native prerequisites
 Snowblocks uses a virtual Cargo workspace ([Cargo.toml](Cargo.toml), Rust 2024, resolver 3) and a Bun workspace ([package.json](package.json)) in one repository:
 
 - `apps/server` — standalone Rust HTTP server (`snowblocks-server`) and OpenAPI exporter (`export-openapi`). Each feature has a folder in `apps/server/src` with its routes in `http.rs`. `platform` holds what every feature needs and uses none of them.
+- `apps/snowctl` — command line for development that runs any operation of the API as a person. It depends on `apps/server` for the description.
 - `apps/web` — shared React 19 + Vite browser SPA (TanStack Router file routes, TanStack Query, Tailwind CSS v4, shadcn/ui with Base UI, Lucide).
 - `apps/desktop` — thin Tauri desktop host (`snowblocks-desktop`) bundling `apps/web/dist`. Portable checks verify its manifest and lockfile without compiling the native target.
 - `packages/api-client` — OpenAPI contract and shared typed TypeScript client (`@snowblocks/api-client`).

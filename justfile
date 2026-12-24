@@ -162,6 +162,16 @@ build-database-tests:
 test-database *names:
     exec bun run scripts/database.ts test {{names}}
 
+# Do in the running instance of this checkout what a person can do. Prints JSON, see just snowctl --help.
+[no-exit-message]
+[positional-arguments]
+@snowctl *args:
+    cargo run --locked --quiet --package snowctl -- "$@"
+
+# Run snowctl against a real instance: every kind of operation, refusals and lost answers.
+test-snowctl: build-rust
+    node apps/web/test/instance.mts --only=snowctl
+
 # Check server discovery, operator commands and interrupted local startup.
 test-launcher:
     bun scripts/test-postgres.ts

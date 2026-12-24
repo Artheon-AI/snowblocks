@@ -79,6 +79,9 @@ jobs:
       - name: Race writes against access that ends
         run: just test-database
 
+      - name: Run snowctl against a real instance
+        run: just test-snowctl
+
       - name: Run instance recovery and isolation checks in Chromium
         run: just test-instance-browser
 

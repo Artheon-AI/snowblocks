@@ -42,6 +42,7 @@ import { checkRename } from "./rename.mts";
 import { browserReopen, browserReopenRestored, browserStores } from "./reopen.mts";
 import { browserWorkspaceName, checkWorkspaceName } from "./workspace-name.mts";
 import { browserFounder, browserTeammate } from "./start.mts";
+import { checkSnowctl } from "./snowctl.mts";
 import { desktopStation, phoneStation } from "./station.mts";
 import { browserTeam, checkTeam, fits } from "./team.mts";
 import {
@@ -1820,8 +1821,11 @@ const webkitJourneys: Record<string, Journey> = {
   "restore-browser": async (a, _, open) => browserRestore(a, await open()),
   "reconnect-browser": async (a, _, open) => browserReconnect(a, await open()),
 };
-/** Measured only when someone asks for it by name, on a computer that does nothing else. */
+/** Only when someone asks for it by name. */
 const onDemand: Record<string, Journey> = {
+  // A suite of its own, see `just test-snowctl`.
+  snowctl: (a) => checkSnowctl(a),
+  // Measured on a computer that does nothing else.
   "pace-browser": async (a, _, open) => checkPace(a, await open()),
 };
 const cookies: Journey = async (a, _, open) => checkBrowserCookies(a, await open());
@@ -1880,7 +1884,7 @@ const journeys: Record<string, Journey> = {
 const signals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 
 async function runJourney(name: string) {
-  const journey = journeys[name] ?? (mode === "browser" ? onDemand[name] : undefined);
+  const journey = journeys[name] ?? onDemand[name];
   assert(journey, `Choose one of ${Object.keys(journeys).join(", ")}`);
   const databases: Postgres[] = [];
   function cleanupDatabases() {

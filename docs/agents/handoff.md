@@ -31,7 +31,7 @@ Use this procedure once all implementation phases for a spec are integrated on t
 
 - Wait for GitHub Actions ([`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)) to finish with actual `success` on the latest ready head SHA.
 - A skipped draft run never counts as passing verification.
-- Confirm that `verify-linux` (clean `just verify` without desktop SDK + `just check-queries`, `just test-database`, `just test-instance-browser`, `just test-remote` and `just test-browser`) passed, and that `desktop-macos` (`just desktop-check`) passed whenever desktop-relevant files changed.
+- Confirm that `verify-linux` (clean `just verify` without desktop SDK + `just check-queries`, `just test-database`, `just test-snowctl`, `just test-instance-browser`, `just test-remote` and `just test-browser`) passed, and that `desktop-macos` (`just desktop-check`) passed whenever desktop-relevant files changed.
 - No desktop journey runs in CI. It would need a macOS runner with PostgreSQL, a browser and an unlocked Keychain for each pull request, to repeat what `just test-desktop` proves in under a minute as part of `just test-all` before the hand-off. The part that people would lose most by, which operations the host allows and to whom it gives a session, is tested in `apps/desktop/tests` and runs in CI with `just desktop-check`. Reconsider this when someone without a Mac changes the desktop app.
 - If any hosted check fails, reproduce it locally with the printed command, fix and re-verify locally, push the update, and wait for actual green CI on the new head SHA.
 

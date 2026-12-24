@@ -24,6 +24,7 @@ const servers: Record<string, number> = {
   ...(process.platform === "darwin" && { "test-desktop": 6 }),
   "test-remote": 2,
   "test-remote-webkit": 2,
+  "test-snowctl": 1,
   "test-launcher": 1,
   "check-queries": 1,
   "test-database": 1,

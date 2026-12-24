@@ -262,7 +262,7 @@ The server, the desktop app and the command line can be updated at different tim
 | The app or the command line is too old | It stops and says to update it on this machine. |
 | The server is too old | It stops and says that an administrator has to update it. |
 
-The numbers and rules are in `crates/local/src/levels.rs`, one set for all of them. Its comments say when to raise which number. A new operation or field that a client sends goes into the list `ADDED` there, with the level it came with.
+The numbers and rules are in `crates/local/src/levels.rs`, one set for all of them. Its comments say when to raise which number. After the first release, a new operation or field that a client sends goes into the list `ADDED` there, with the level it came with.
 
 ### Readiness and migration recovery
 

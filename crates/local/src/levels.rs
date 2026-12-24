@@ -11,6 +11,9 @@ use serde_json::Value;
 /// field in a request or an answer, a new reason to refuse something, or another meaning of what
 /// there was. Several changes that are released together share one level. When a client sends
 /// something new, add it to `ADDED` with this level, so that an older server never gets it.
+///
+/// Until the first release, everything counts as released together. A new operation or field then
+/// stays at this level and needs no entry in `ADDED`.
 pub const API_LEVEL: u32 = 1;
 
 /// The oldest client that this server accepts.
@@ -262,6 +265,9 @@ mod tests {
     #[test]
     fn a_server_and_a_client_of_today_fit() {
         let today = health(API_LEVEL, OLDEST_CLIENT);
-        assert_eq!(Client::TODAY.meet(&today).map(|server| server.level), Ok(1));
+        assert_eq!(
+            Client::TODAY.meet(&today).map(|server| server.level),
+            Ok(API_LEVEL)
+        );
     }
 }

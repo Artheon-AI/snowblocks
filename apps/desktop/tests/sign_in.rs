@@ -17,11 +17,13 @@ use keyring_core::api::{Credential, CredentialApi, CredentialStoreApi};
 use keyring_core::{CredentialStore, Entry, mock};
 use serde_json::{Value, json};
 use snowblocks_desktop::{Address, Chosen, Connection, Forgotten, Host, HostError, Outcome};
-use snowblocks_local::levels::{Added, Client};
+use snowblocks_local::levels::{API_LEVEL, Added, Client};
 
 const ID: &str = "0f1c3a52-6f5e-4c38-9f43-0c6f0b7a1d11";
 const OTHER: &str = "7c9ad3c0-1b7e-4a59-8a5e-6e1b0f3c2d22";
 const TOKEN: &str = "synthetic-native-session";
+/// A server that accepts only clients from this level on is too new for the app of today.
+const BEYOND: u32 = API_LEVEL + 1;
 
 #[derive(Default)]
 struct Instance {
@@ -1033,7 +1035,7 @@ async fn a_newer_and_an_older_server_inside_the_range_work_as_before() {
 #[tokio::test]
 async fn an_app_and_a_server_that_do_not_fit_stop_before_a_sign_in() {
     for (api_level, oldest_client, why) in [
-        (9, 2, HostError::ClientTooOld),
+        (9, BEYOND, HostError::ClientTooOld),
         (0, 0, HostError::ServerTooOld),
     ] {
         let desk = desk().await;
@@ -1063,7 +1065,7 @@ async fn a_server_that_is_updated_while_the_app_is_connected_gets_nothing_more()
     desk.signed_in().await;
     assert_eq!(desk.status(&desk.host).await, "signed_in");
     for (api_level, oldest_client, why) in [
-        (9, 2, HostError::ClientTooOld),
+        (9, BEYOND, HostError::ClientTooOld),
         (0, 0, HostError::ServerTooOld),
     ] {
         desk.instance.update(api_level, oldest_client);
@@ -1086,7 +1088,7 @@ async fn an_update_in_the_middle_of_a_sign_in_or_a_farewell_sends_no_secret() {
     let desk = desk().await;
     let started = desk.host.begin_sign_in(&desk.connection).await;
     let started = started.expect("start");
-    desk.instance.update(9, 2);
+    desk.instance.update(9, BEYOND);
     assert_eq!(desk.back(&[]).await.0, 303);
     let outcome = desk.host.finish_sign_in(&started.id).await;
     assert_eq!(outcome, Outcome::Failed);
@@ -1095,7 +1097,7 @@ async fn an_update_in_the_middle_of_a_sign_in_or_a_farewell_sends_no_secret() {
 
     desk.instance.update(1, 1);
     desk.signed_in().await;
-    desk.instance.update(9, 2);
+    desk.instance.update(9, BEYOND);
     let before = desk.instance.credentials_sent();
     let forgotten = desk.host.forget(&desk.connection).await;
     assert_eq!(forgotten, Ok(Forgotten { ended: false }));

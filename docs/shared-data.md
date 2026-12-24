@@ -72,7 +72,7 @@ The name of the workspace is the smallest example. [name.rs](../apps/server/src/
 3. `advance` in [live.ts](../apps/web/src/sync/live.ts) puts a change into the list. `savedAt` and `confirm` in [edits.ts](../apps/web/src/sync/edits.ts) find the record an edit is about.
 4. What a device keeps, in [kept.ts](../apps/web/src/sync/kept.ts). Raise `FORMAT`, so that a copy without the record is not read.
 5. The form. `useEditForm` in [edit-form.tsx](../apps/web/src/features/blocks/edit-form.tsx) handles the conflict, the lost answer and the end of access for any record with a name.
-6. `is_allowed` in [host.rs](../apps/desktop/src/host.rs), for each new request. The desktop app refuses any other, and the page then takes it for a lost answer. `cargo test -p snowblocks-desktop` notices one that is missing. `just verify` does not run it.
+6. `is_allowed` in [host.rs](../apps/desktop/src/host.rs), for each new request that the page sends. The desktop app refuses any other, and the page then takes it for a lost answer. One that the page does not send goes into the list in [sign_in.rs](../apps/desktop/tests/sign_in.rs). `cargo test -p snowblocks-desktop` notices one that is in neither. `just verify` does not run it.
 
 A page follows the history of the workspace it has open and no other. What people see of their other workspaces, as names and roles, is in `people_mark` in the migrations. When that changes for someone, their page reads its list of workspaces again. It needs a trigger that wakes them too, such as `announce_name`.
 

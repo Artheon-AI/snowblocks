@@ -13,7 +13,10 @@ import type { Postgres } from "../../../scripts/postgres.ts";
 type Levels = { api_level?: number; oldest_client_level?: number };
 type Seen = { path: string; proof: boolean };
 
-const today: Levels = { api_level: 1, oldest_client_level: 1 };
+const level = 1;
+const today: Levels = { api_level: level, oldest_client_level: 1 };
+/** A server that takes no client of today any more. */
+const demanding: Levels = { api_level: 9, oldest_client_level: level + 1 };
 const client = "client_too_old";
 const server = "server_too_old";
 
@@ -121,7 +124,7 @@ export async function checkLevels(database: Postgres) {
     [released, ["login", url]],
   ];
   for (const [levels, error, who] of [
-    [{ api_level: 9, oldest_client_level: 2 }, client, /on this machine/],
+    [demanding, client, /on this machine/],
     [{ api_level: 0, oldest_client_level: 0 }, server, /administrator/],
     [{}, server, /administrator/],
   ] as const)
@@ -143,7 +146,7 @@ export async function checkLevels(database: Postgres) {
   nobodyAsks();
 
   // A person reads the same in words.
-  main.update({ api_level: 9, oldest_client_level: 2 });
+  main.update(demanding);
   const read = await inTerminal(["block", "list", "--as", "alex"], { url });
   assert.equal(read.code, 2, read.text);
   assert.match(read.text, /✗ This program is too old for Snowblocks at http:/);
@@ -171,7 +174,7 @@ export async function checkLevels(database: Postgres) {
             updated = true;
             // It waits for a change by then. A server that stops ends that.
             setTimeout(() => {
-              place.update({ api_level: 9, oldest_client_level: 2 });
+              place.update(demanding);
               place.cut();
             }, 500);
           },

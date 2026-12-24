@@ -138,7 +138,11 @@ fn used(
         };
     }
     let Some(id) = name.strip_prefix("api ") else {
-        // Such as `login`, which needs nobody yet.
+        // Others, such as `login`, need nobody yet.
+        let by_someone = ["status", "workspace use"].contains(&name.as_str());
+        if by_someone && !before.signed_in && !typed.contains_id("as") {
+            return Err("--as is missing".to_owned());
+        }
         return Ok(Some(name));
     };
     let Some(operation) = operations.iter().find(|operation| operation.id == id) else {
@@ -348,6 +352,10 @@ just snowblocks block list
         );
         let pages = [
             page("features/shelves.md", shelves),
+            page(
+                "features/rooms.md",
+                "`just snowblocks workspace use A`, `just snowblocks status`",
+            ),
             page("features/README.md", &index),
             page("SKILL.md", "`just snowblocks api sellShelf --label new`"),
         ];
@@ -363,6 +371,8 @@ just snowblocks block list
             "features/shelves.md:10: `snowblocks api moveShelf --as nora` does not work: --workspace is missing. Correct",
             "features/shelves.md:11: `snowblocks api moveShelf --workspace Tidewell` does not work: --as is missing. Correct",
             "features/shelves.md:13: `snowblocks block list --as adam` does not work: --workspace is missing",
+            "features/rooms.md:1: `snowblocks workspace use A` does not work: --as is missing",
+            "features/rooms.md:1: `snowblocks status` does not work: --as is missing",
             "features/README.md: Say why getHealth needs no page.",
             "features/README.md: oldShelf is no operation any more",
             // The page only runs what it does, by the name of the operation.

@@ -1,5 +1,21 @@
 {
   "skills": {
+    "correct": {
+      "commit": "200f83121db39557df1aaed3bd11738d6b4f2eff",
+      "computedHash": "63f55b279f1298d3cabe91999063920cdc2a2f16a671cb8fbd87ddecc7fde216",
+      "ref": "main",
+      "skillPath": "pstack/skills/correct/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
+    },
+    "create-verification-skill": {
+      "commit": "200f83121db39557df1aaed3bd11738d6b4f2eff",
+      "computedHash": "8a96bace9d61f0c3bfc226755a7de750cfc738f4e3c598430401077d9b9f42d6",
+      "ref": "main",
+      "skillPath": "pstack/skills/create-verification-skill/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
+    },
     "frontend-design": {
       "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
       "computedHash": "83485963700bcf11d5bf78118facb301676b69d918fee2e45a95e7f1a2840f6c",
@@ -12,6 +28,14 @@
       "computedHash": "b8aa2b17eacffd2d44122e1fe104c456d1998e3a8272a8ad33329980e9b2113a",
       "skillPath": ".agents/skills/impeccable/SKILL.md",
       "source": "pbakaus/impeccable",
+      "sourceType": "github"
+    },
+    "maintain-verification-skill": {
+      "commit": "200f83121db39557df1aaed3bd11738d6b4f2eff",
+      "computedHash": "7e8fa052ad6e9935e53225dcadf7e1c29f2a9c1efc82bb8dd73d4d019fb2cb21",
+      "ref": "main",
+      "skillPath": "pstack/skills/maintain-verification-skill/SKILL.md",
+      "source": "cursor/plugins",
       "sourceType": "github"
     },
     "shadcn": {

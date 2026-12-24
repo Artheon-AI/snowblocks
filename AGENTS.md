@@ -23,7 +23,8 @@ See [README.md](README.md) for the product idea. Keep internal planning in Notio
 
 - **Repository-owned**: [`snowblocks-review`](.agents/skills/snowblocks-review/SKILL.md) (also exposed at `.claude/skills`).
 - **Design skills** (third-party, pinned in `skills-lock.json`): `shadcn`, `impeccable`, `frontend-design`. Use them for interface work. See [skills.md](docs/agents/skills.md).
-- **External workflow skills** (installed in your harness): `implement-spec`, `tdd`, `retro`, `correct`, `writing-for-agents`. Confirm the active harness can reach the required skills before starting.
+- **Verification and correction skills** (third-party, pinned in `skills-lock.json`): `correct`, `create-verification-skill`, `maintain-verification-skill`.
+- **External workflow skills** (installed in your harness): `implement-spec`, `tdd`, `retro`, `writing-for-agents`. Confirm the active harness can reach the required skills before starting.
 
 ### Issue tracker
 

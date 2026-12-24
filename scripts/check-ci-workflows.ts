@@ -15,10 +15,11 @@ type Workflow = {
   >;
 };
 
-for (const file of ["ci.yml", "cache-refresh.yml"]) {
+for (const file of ["ci.yml", "desktop.yml", "cache-refresh.yml"]) {
   const source = readFileSync(`.github/workflows/${file}`, "utf8");
   const workflow = Bun.YAML.parse(source) as Workflow;
   const pr = file === "ci.yml";
+  const saves = file === "cache-refresh.yml";
   assert.deepEqual(
     Object.keys(workflow.on),
     [pr ? "pull_request" : "push"],
@@ -30,7 +31,7 @@ for (const file of ["ci.yml", "cache-refresh.yml"]) {
       new Set(["opened", "reopened", "ready_for_review", "synchronize"]),
     );
   } else {
-    assert.deepEqual(workflow.on.push?.branches, ["main"], "Only main may refresh caches");
+    assert.deepEqual(workflow.on.push?.branches, ["main"], `${file}: run only for main`);
   }
   assert.deepEqual(
     workflow.permissions,
@@ -63,10 +64,14 @@ for (const file of ["ci.yml", "cache-refresh.yml"]) {
       }
       if (uses.startsWith("jdx/mise-action@")) {
         assert.equal(inputs?.persist_github_token, false, `${label}: disable token persistence`);
-        assert.equal(inputs?.cache_save, !pr, `${label}: only main may save Mise caches`);
+        assert.equal(inputs?.cache_save, saves, `${label}: only the refresh may save Mise caches`);
       }
       if (uses.startsWith("Swatinem/rust-cache@")) {
-        assert.equal(inputs?.["save-if"], String(!pr), `${label}: only main may save Rust caches`);
+        assert.equal(
+          inputs?.["save-if"],
+          String(saves),
+          `${label}: only the refresh may save Rust caches`,
+        );
       }
     }
   }

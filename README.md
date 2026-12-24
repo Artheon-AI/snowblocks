@@ -493,14 +493,16 @@ Snowblocks runs verification on standard GitHub-hosted runners with read-only pe
 - **PR verification** ([.github/workflows/ci.yml](.github/workflows/ci.yml)):
   - Skips ordinary branch pushes and draft PR updates (draft runs consume zero hosted runner time, and a skipped draft run never satisfies verification).
   - Triggers on `opened`, `reopened`, `ready_for_review`, and `synchronize` for non-draft PRs, canceling superseded runs for the same PR (`cancel-in-progress: true`).
-  - **`verify-linux`** (`ubuntu-latest`): runs `just verify` on a clean runner without desktop SDKs, then installs headless Chromium (`bun run --cwd apps/web playwright install --with-deps --only-shell chromium`) and runs `just check-queries`, `just test-database`, `just test-snowblocks`, `just test-instance-browser`, `just test-remote` and Vitest Browser Mode (`just test-browser`).
-  - **`desktop-macos`** (`macos-latest`, conditional): runs `just check-locked` and `just desktop-check` after Linux passes if the PR affects desktop, web, shared packages, workspace settings, tools, or CI. The Linux job checks both sides of moves and selects macOS if the diff is unavailable ([scripts/ci-desktop-relevant.sh](scripts/ci-desktop-relevant.sh)).
+  - Two jobs run side by side on `ubuntu-latest`, and both must pass before a merge.
+  - **`verify-linux`**: runs `just verify` on a clean runner without desktop SDKs.
+  - **`journeys-linux`**: runs `just check-queries`, `just test-database`, `just test-snowblocks`, `just test-remote`, `just test-browser` and the key browser journeys: signing in, inviting and joining, live changes, keeping companies apart and coming back after a restart. All journeys run with `just test-all` before a pull request is ready.
+- **Desktop check** ([.github/workflows/desktop.yml](.github/workflows/desktop.yml)): runs `just desktop-check` on `macos-latest` after a merge to `main` that changes the desktop app or something it is built from. A pull request does not wait for it.
 - **Trusted dependency cache refresh** ([.github/workflows/cache-refresh.yml](.github/workflows/cache-refresh.yml)):
   - Runs only on pushes to `main` when Rust/Cargo, toolchain, or Mise inputs change, avoiding full CI reruns on every merge.
   - Warms Cargo registry/git dependencies (`cargo fetch --locked` via `Swatinem/rust-cache` with `cache-targets: "false"` and `cache-bin: "false"` — never `target/` build trees) and Mise tools on `ubuntu-latest` and `macos-latest`. PR jobs restore from this trusted `main` cache read-only (`save-if: "false"`, `cache_save: false`).
 - Release builds, code signing, packaging and deployment are separate from PR checks.
 
-To reproduce the Linux checks locally, install the PostgreSQL tools and run the portable suite and the browser suites. On Linux, add `--with-deps` to the install command if the browser system libraries are missing.
+To reproduce the Linux checks locally, install the PostgreSQL tools and run the portable suite and the browser suites. This runs every journey, and [ci.yml](.github/workflows/ci.yml) names the key ones. On Linux, add `--with-deps` to the install command if the browser system libraries are missing.
 
 ```sh
 just verify

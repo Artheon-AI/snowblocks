@@ -17,24 +17,15 @@ concurrency:
 
 jobs:
   verify-linux:
-    name: Portable verify and browser checks (Linux)
+    name: Verify (Linux)
     if: github.event_name == 'pull_request' && !github.event.pull_request.draft
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    outputs:
-      desktop: ${{ steps.detect.outputs.desktop }}
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 2
-
-      - name: Check desktop relevance
-        id: detect
-        run: |
-          desktop="$(./scripts/ci-desktop-relevant.sh)"
-          echo "desktop=$desktop" >> "$GITHUB_OUTPUT"
 
       - name: Activate pinned Rust toolchain
         run: |
@@ -63,40 +54,11 @@ jobs:
       - name: Run portable verification suite (no desktop SDK)
         run: just verify
 
-      - name: Install headless Chromium for Vitest Browser Mode
-        run: bun run --cwd apps/web playwright install --with-deps --only-shell chromium
-
-      - name: Ensure PostgreSQL server tools are installed
-        run: |
-          if ! command -v pg_config || ! test -x "$(pg_config --bindir)/initdb"; then
-            sudo apt-get update
-            sudo apt-get install -y postgresql libpq-dev
-          fi
-
-      - name: Check the saved queries against a freshly migrated database
-        run: just check-queries
-
-      - name: Race writes against access that ends
-        run: just test-database
-
-      - name: Run both snowblocks programs against a real instance
-        run: just test-snowblocks
-
-      - name: Run instance recovery and isolation checks in Chromium
-        run: just test-instance-browser
-
-      - name: Run the phone journey through an HTTPS proxy in Chromium
-        run: just test-remote
-
-      - name: Run Vitest Browser Mode checks
-        run: just test-browser
-
-  desktop-macos:
-    name: Native desktop check (macOS)
-    needs: verify-linux
-    if: github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.verify-linux.outputs.desktop != 'false'
-    runs-on: macos-latest
-    timeout-minutes: 30
+  journeys-linux:
+    name: Database, CLI and key journeys (Linux)
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -130,5 +92,35 @@ jobs:
       - name: Install locked workspace dependencies
         run: just check-locked
 
-      - name: Run native Tauri desktop check
-        run: just desktop-check
+      - name: Install headless Chromium
+        run: bun run --cwd apps/web playwright install --with-deps --only-shell chromium
+
+      - name: Ensure PostgreSQL server tools are installed
+        run: |
+          if ! command -v pg_config || ! test -x "$(pg_config --bindir)/initdb"; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql libpq-dev
+          fi
+
+      - name: Check the saved queries against a freshly migrated database
+        run: just check-queries
+
+      - name: Race writes against access that ends
+        run: just test-database
+
+      - name: Run both snowblocks programs against a real instance
+        run: just test-snowblocks
+
+      # All journeys run in `just test-all` before a pull request is ready. These are the ones that
+      # people would lose most by: getting in, working together, staying apart and coming back.
+      - name: Run the key journeys in Chromium
+        run: >-
+          just test-instance-browser
+          sign-in-browser invitations-browser joining-browser
+          live-browser apart-browser restarts-browser
+
+      - name: Run the phone journey through an HTTPS proxy in Chromium
+        run: just test-remote
+
+      - name: Run Vitest Browser Mode checks
+        run: just test-browser

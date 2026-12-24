@@ -23,8 +23,9 @@ Run [`snowblocks-review`](../../.agents/skills/snowblocks-review/SKILL.md) to it
 
 - Wait for GitHub Actions ([`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)) to finish with actual `success` on the latest ready head SHA.
 - A skipped draft run never counts as passing verification.
-- Confirm that `verify-linux` (clean `just verify` without desktop SDK + `just check-queries`, `just test-database`, `just test-snowblocks`, `just test-instance-browser`, `just test-remote` and `just test-browser`) passed, and that `desktop-macos` (`just desktop-check`) passed whenever desktop-relevant files changed.
-- No desktop journey runs in CI. It would need a macOS runner with PostgreSQL, a browser and an unlocked Keychain for each pull request, to repeat what `just test-desktop` proves in under a minute as part of `just test-all` before the hand-off. The part that people would lose most by, which operations the host allows and to whom it gives a session, is tested in `apps/desktop/tests` and runs in CI with `just desktop-check`. Reconsider this when someone without a Mac changes the desktop app.
+- Confirm that `verify-linux` (`just verify` without desktop SDK) and `journeys-linux` (database, CLI and key browser journeys) passed. CI runs only the key journeys, so `just test-all` in step 2 is what proves the others.
+- `desktop-macos` (`just desktop-check`) runs after the merge, when the desktop app or something it is built from changed. After such a merge, confirm that it passed ([`desktop.yml`](../../.github/workflows/desktop.yml)), and fix a failure in a pull request of its own.
+- No desktop journey runs in CI. It would need a macOS runner with PostgreSQL, a browser and an unlocked Keychain, to repeat what `just test-desktop` proves in under a minute as part of `just test-all` before the hand-off. The part that people would lose most by, which operations the host allows and to whom it gives a session, is tested in `apps/desktop/tests` and runs on `main` with `just desktop-check`. Reconsider this when someone without a Mac changes the desktop app.
 - If any hosted check fails, reproduce it locally with the printed command, fix and re-verify locally, push the update, and wait for actual green CI on the new head SHA.
 
 ## 4. Report

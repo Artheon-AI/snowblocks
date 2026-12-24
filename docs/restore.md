@@ -38,7 +38,7 @@ A copied data directory only starts with the same major version of PostgreSQL th
    - memberships that were ended and roles that were lowered since. Whoever joined after the copy was made is gone, with the account they created to join
    - ownership that was transferred since. The former Owner is the Owner again, with every right that goes with it, and the member who took over has their earlier role
    - workspaces that were deleted since, with their blocks, rails and members. Nobody is told that one is back
-   - the domain of the instance. New links lead there, so look at it under **Settings → Snowblocks instance**
+   - the domain of the instance. If you open the copy at an IP address, new links lead to that domain, so look at it under **Settings → Snowblocks instance**. Otherwise it does not count
    - the first setup, if the copy is older than the claim. Then whoever has a new setup code can claim the instance, so keep it private until you have.
 
    This lists every workspace of the copy with its Owner and then its other members, one person and their role to a line. Run it before you start Snowblocks, and compare it with what people know:

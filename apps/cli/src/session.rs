@@ -6,7 +6,7 @@ use crate::outcome::{Outcome, Problem};
 use crate::program::Caller;
 use crate::store::{SignIn, Store};
 
-const OTHER_INSTANCE: &str = "other_instance";
+pub const OTHER_INSTANCE: &str = "other_instance";
 
 /// What shows the instance who asks. It opens the account, so it is never printed.
 #[derive(Clone)]

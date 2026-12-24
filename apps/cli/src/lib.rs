@@ -64,7 +64,7 @@ pub use crate::operations::{Field, Operation, Values, operations};
 pub use crate::outcome::{Outcome, Problem};
 pub use crate::output::print;
 pub use crate::program::{Caller, Pending, Program, Released, Words};
-pub use crate::session::{Session, signed_in};
+pub use crate::session::{OTHER_INSTANCE, Session, signed_in};
 pub use crate::store::{KeptIn, Store};
 pub use crate::table::{command_for, covers};
 

@@ -89,6 +89,16 @@ export async function checkSeed(a: Postgres, b: Postgres) {
   await says(1, { state: "not_seeded" }, ["dev", "doctor"]);
   await says(2, { error: "not_signed_in" }, ["api", "listWorkspaces", "--as", "nora"]);
 
+  // Someone signed in before the database was deleted. That session is gone with it, so this
+  // instance can be set up all the same. Anyone else's instance would be refused.
+  const sessions = path.join(own, ".data/snowblocks/sign-ins.json");
+  const gone = { username: "nora", instance_id: crypto.randomUUID(), token: "0".repeat(32) };
+  mkdirSync(path.dirname(sessions), { recursive: true });
+  writeFileSync(sessions, JSON.stringify({ sign_ins: [{ address: url, ...gone }], waiting: [] }));
+  await done(["api", "getReadiness"]);
+  await says(2, { error: "not_signed_in" }, ["workspace", "list"]);
+  rmSync(sessions);
+
   // Started without just, it does not see the settings of the checkout. It says so before it
   // reaches the instance at the default address, which is the one of the main checkout.
   const unset = {

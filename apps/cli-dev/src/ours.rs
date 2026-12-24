@@ -2,8 +2,8 @@
 //! by themselves.
 use serde_json::Value;
 use snowblocks_cli::{
-    App, Caller, KeptIn, Outcome, Pending, Problem, Program, Session, Store, Values, Words, note,
-    signed_in,
+    App, Caller, KeptIn, OTHER_INSTANCE, Outcome, Pending, Problem, Program, Session, Store,
+    Values, Words, note, signed_in,
 };
 use snowblocks_server::api::SignIn;
 
@@ -63,7 +63,15 @@ impl Program for Ours {
     fn caller<'a>(&'a self, app: &'a App<'_>) -> Pending<'a, Option<Caller>> {
         Box::pin(async move {
             let Some(person) = &self.person else {
-                return signed_in(app, &self.store()?).await;
+                let found = signed_in(app, &self.store()?).await;
+                return match found {
+                    // Our own database was deleted since, and that session with it.
+                    Err(problem) if problem.error == OTHER_INSTANCE => self
+                        .only_here(app)
+                        .await
+                        .map_or(Err(problem), |()| Ok(None)),
+                    found => found,
+                };
             };
             self.only_here(app).await?;
             self.seat(app, person).await.map(Some)

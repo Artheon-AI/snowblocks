@@ -41,7 +41,7 @@ const answers = {
   allowed: {
     // Only the terminal knows whether it still waits.
     title: "You allowed it",
-    text: "Go back to the terminal, which now signs in by itself. You can end its session in Settings.",
+    text: "Go back to the terminal. It signs in when it asks next. You can end its session in Settings.",
   },
   refused: {
     title: "Nobody was signed in",

@@ -551,6 +551,18 @@ it("tells whoever invites, and nobody else, that only this computer can open the
   expect(screen.queryByText(/this computer/i)).toBeNull();
 });
 
+it("makes a link to the address that the instance has by then", async () => {
+  const user = open("start");
+  await user.click(await button("Invite a teammate"));
+  const dialog = await inviting();
+  const create = await dialog.findByRole("button", { name: "Create link" });
+  // Someone sets a domain while this window is open.
+  joinAddress = "https://crm.example.test/join";
+  await user.click(create);
+  const link = await dialog.findByRole<HTMLInputElement>("textbox", { name: "Link for an Editor" });
+  expect(link.value).toMatch(/^https:\/\/crm\.example\.test\/join#/);
+});
+
 it("says that someone joined in the window that still shows their link", async () => {
   const user = open("start");
   await user.click(await button("Invite a teammate"));

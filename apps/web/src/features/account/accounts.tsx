@@ -275,7 +275,7 @@ function List({
                 renewed.current = !!now?.accounts.some((one) => one.link_id === id);
                 setMade({
                   ...{ account: asking, id },
-                  link: linkTo(data.reset_address, actor.instance_id, secret),
+                  link: linkTo((now ?? data).reset_address, actor.instance_id, secret),
                 });
                 setAsking(undefined);
               }}

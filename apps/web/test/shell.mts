@@ -44,6 +44,9 @@ type How = {
 export const ours = path.join(debugDir, "snowblocks-dev");
 export const released = path.join(debugDir, "snowblocks");
 
+/** Shown in a terminal once the command there is over, with its exit code after it. */
+const ended = "\u001e";
+
 /** A command line that a shell takes as these arguments. */
 const quoted = (args: string[]) =>
   args.map((arg) => `'${arg.replaceAll("'", String.raw`'\''`)}'`).join(" ");
@@ -75,12 +78,15 @@ export function shell(database: Postgres, address: string) {
       },
       stdio: [input === null ? "ignore" : "pipe", "pipe", "pipe"],
       timeout: 40_000,
+      // The script of Linux ignores a polite end.
+      killSignal: "SIGKILL",
     });
     if (typeof input === "string") child.stdin?.end(input);
     let [output, notes] = ["", ""];
     child.stdout!.setEncoding("utf8").on("data", (text: string) => {
       output += text;
       onOutput?.(output);
+      if (output.includes(ended)) child.stdin?.end();
       if (!lines[0] || !output.includes(lines[0][0])) return;
       const [, line] = lines.shift()!;
       child.stdin!.write(line.at(-1)! < " " ? line : line + "\n");
@@ -120,7 +126,11 @@ export function shell(database: Postgres, address: string) {
   ) {
     const look = colour ? "NO_COLOR= " : "NO_COLOR=1 ";
     const command = `TERM=xterm-256color ${look}${quoted([inside, ...args])}`;
-    const line = `stty cols 80 rows 50; ${after ? `trap : INT; ${command}; ${after}` : command}`;
+    // The script of Linux never ends while its input is open, and forgets the exit code once it is
+    // closed. So the shell inside says both.
+    const line =
+      `stty cols 80 rows 50; ${after ? `trap : INT; ${command}; ${after}` : command}\n` +
+      String.raw`code=$?; printf '\036%s' "$code"; exit "$code"`;
     const around = jobs ? ["bash", "--norc", "--noprofile", "-ic", line] : ["sh", "-c", line];
     const typescript =
       process.platform === "darwin"
@@ -135,8 +145,10 @@ export function shell(database: Postgres, address: string) {
     const { code, output } = await (types
       ? run(["-c", `exec script ${quoted(typescript)} < <(cat)`], { types, program: "bash", ...at })
       : run(typescript, { input: null, program: "script", ...at }));
+    const [shown = "", said] = output.split(ended);
     // Some systems show the end of the input as ^D and take it back.
-    return { code, text: output.replaceAll("\r\n", "\n").replace(/^\^D[\b]+/, "") };
+    const text = shown.replaceAll("\r\n", "\n").replace(/^\^D[\b]+/, "");
+    return { code: said ? Number.parseInt(said, 10) : code, text };
   }
 
   return { run, paste, inTerminal, secrets, own, elsewhere };

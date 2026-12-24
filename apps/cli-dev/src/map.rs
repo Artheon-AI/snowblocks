@@ -87,7 +87,12 @@ fn used(
     let (name, typed) = chosen(&typed);
     let for_people = covers(&name);
     if !for_people.is_empty() {
-        return if !typed.contains_id("workspace") {
+        // Some are about no workspace, such as the list of them.
+        let about_one = for_people.iter().any(|id| {
+            let operation = operations.iter().find(|operation| operation.id == **id);
+            operation.is_none_or(in_workspace)
+        });
+        return if about_one && !typed.contains_id("workspace") {
             Err("--workspace is missing".to_owned())
         } else if !signed_in && !typed.contains_id("as") {
             Err("--as is missing".to_owned())
@@ -266,6 +271,7 @@ mod tests {
             "/a": operation("labelShelf"), "/b": operation("clearShelf"),
             "/c": operation("sellShelf"), "/d": operation("getHealth"),
             "/e": operation("addBlock"), "/f": operation("editBlock"),
+            "/g": operation("listWorkspaces"),
             "/workspaces/{workspace_id}/shelves": { "post": {
                 "operationId": "moveShelf",
                 "parameters": [{ "name": "workspace_id", "in": "path", "required": true }],
@@ -291,6 +297,7 @@ just snowblocks block list --as adam
 just snowblocks api editBlock --label new
 just snowblocks login
 just snowblocks api moveShelf --workspace Tidewell
+just snowblocks workspace list --as adam
 ```"#;
         let index = format!(
             "{EXCLUDED}\n\n| Operation | Why |\n| --- | --- |\n| `getHealth` | |\n\

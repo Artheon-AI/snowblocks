@@ -241,7 +241,8 @@ The same commands are in two programs. `snowblocks` is the one for users. `snowb
 just snowblocks --help
 just snowblocks api getReadiness
 just snowblocks dev people
-just snowblocks api listWorkspaces --as nora
+just snowblocks workspace list --as nora
+just snowblocks invite create editor --as adam
 just snowblocks block edit HubSpot --name "Sales CRM" --as adam
 just snowblocks block watch --seconds 30 --as mia
 just snowblocks api editBlock --as adam --block "Sales CRM" --set '{"name":"HubSpot"}'
@@ -251,6 +252,10 @@ just snowblocks api signIn --username alex --password - < password-file
 Without `--as` a command acts as whoever signed in with `just snowblocks login`. The people of a [seeded instance](#start-with-example-companies) can be named with `--as` right away. Anyone else signs in once with `signIn`. `--as` works only in the instance that uses the database of this checkout.
 
 Under `api`, simple fields are options, and nested values are given as JSON. A value of `-` is read from standard input, which keeps a password out of the list of processes. The session of each person stays in `.data/snowblocks`, readable only by you. Neither passwords nor sessions are ever printed.
+
+What nobody can take back asks for a name first: `workspace transfer`, `workspace leave` and `workspace delete` for that of the workspace, and `member remove` for that of the member. They say what happens and for whom. Without a terminal, or with `--json`, they change nothing until `--confirm` has the name, and the answer holds the command that does it. Under `api` the same operations need the workspace named, also when there is only one.
+
+`invite create` and `invite renew` print a link, which nobody can see again. `invite accept` asks for a link without showing it, or reads it from standard input with `-`. No command takes one as an argument, because that would stay in the history of the shell. All of this is in `apps/cli/src/ask.rs`.
 
 Workspaces, blocks and people can be given by name or ID. A name that fits nothing or more than one thing stops the command and says what there is. What a client knows by itself is filled in, such as the IDs of the person, a new operation ID, the last position and the current version. Each of these is an option too, to repeat a request or send an old version. This goes by the name of a field, in `apps/cli/src/meaning.rs`, so a new operation with the same fields needs nothing.
 
@@ -410,7 +415,7 @@ just test-all          # every suite before a hand-off, side by side, or only th
 just test-queue        # checkouts take turns with PostgreSQL, with stand-ins for the suites
 just test-instance     # live API, PostgreSQL and migration recovery
 just test-instance-browser  # same journey in the browser, requires Chromium
-just test-snowblocks   # operations by name from the command line, refusals, lost answers, the record and the seed
+just test-snowblocks   # the command line: operations by name, short commands, refusals, lost answers, the record and the seed
 just test-rename       # one rename across clients and a restart, requires Chromium
 just test-shared-data  # clients agree and businesses stay apart, requires Chromium
 just test-pace         # how long changes take, on demand, requires Chromium

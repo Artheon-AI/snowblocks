@@ -38,7 +38,7 @@ echo "quiet harbour lantern 9" | just snowblocks api resetPassword --secret $SEC
 just snowblocks api getAccount --as mia
 echo "quiet harbour lantern 9" | just snowblocks api signIn --username mia --password -
 just snowblocks api getAccount --as mia
-just snowblocks api listMembers --as adam --workspace Tidewell
+just snowblocks member list -w Tidewell --as adam
 ```
 
 The first `getAccount` is refused with `unauthorized`, because the new password ended Mia's sessions. The second lists `password_reset` by adam among her events. The list of members has `password_reset` beside her too. Mia keeps the new password until the next `just fresh`.

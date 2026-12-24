@@ -123,6 +123,11 @@ export async function checkBlockCommands(database: Postgres) {
     missed.map(({ change, ended }) => change ?? ended),
     ["removed", "saved", "time"],
   );
+  // It ends right after the last one that someone wants, so that they can go on from there.
+  const [one, first] = await lines(["--after", String(crm.position - 2), "--changes", "1"]);
+  assert.equal(one!.change, "removed");
+  const position = crm.position - 1;
+  assert.partialDeepStrictEqual(first, { ended: "changes", changes: 1, position });
 
   // Everyone arranges their own rail, and nobody else's.
   for (const name of ["Mail", "Chat", "Docs"])

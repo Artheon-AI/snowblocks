@@ -93,19 +93,21 @@ pub(crate) async fn run(work: &mut Work<'_>) -> Result<Value, Outcome> {
             failed => return Err(failed),
         };
         away = false;
+        let ended = |why: &str, changes: u64, position: &Value| {
+            Ok(json!({ "ended": why, "changes": changes, "position": position }))
+        };
         if let Value::Array(changes) = answer["changes"].take() {
             for change in changes {
                 work.print(&told(&change, &mut known, after.is_none()), event)?;
                 count += 1;
+                // Another one in the same answer comes after this position, for the next time.
+                if most.is_some_and(|most| count >= most) {
+                    return ended("changes", count, &change["position"]);
+                }
             }
         }
-        let enough = most.is_some_and(|most| count >= most);
-        if enough || last {
-            return Ok(json!({
-                "ended": if enough { "changes" } else { "time" },
-                "changes": count,
-                "position": answer["position"],
-            }));
+        if last {
+            return ended("time", count, &answer["position"]);
         }
         // Go on from there, as a client does.
         request.insert("seen".to_owned(), seen(&answer));

@@ -710,8 +710,20 @@ export async function browserLive(database: Postgres, browser: Browser) {
       return dev;
     },
   };
-  /** These end someone's access, so each runs alone. */
+  /** These change someone's access, so each runs alone. */
   const alone: typeof cases = {
+    // Whoever may only read is told of a removal all the same.
+    "a Viewer looks on": async () => {
+      const block = await create("Retired");
+      database.sql(`UPDATE memberships m SET role='viewer' FROM accounts a, workspaces w
+        WHERE a.id=m.account_id AND w.id=m.workspace_id AND w.name='North' AND a.username='cam'`);
+      const cam = await start(block);
+      await cam.tile("Retired").waitFor();
+      await expect(await remove(north, block), 200);
+      await promptly(cam.heading("Block unavailable"), "A removal for a Viewer");
+      await cam.tile("Retired").waitFor({ state: "detached" });
+      return cam;
+    },
     "access ends": async () => {
       const block = await create("Private");
       const cam = await start(block);

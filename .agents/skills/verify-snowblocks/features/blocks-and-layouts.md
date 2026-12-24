@@ -56,6 +56,14 @@ just snowctl editBlock --as nora --workspace Tidewell --block HubSpot --set '{"n
 
 Mia's heading changes without a reload. Adam's form keeps what he typed and offers **Use saved name** and **Keep my name**. **Save** does nothing until he chooses.
 
+Leave Mia's page open and remove the block she looks at:
+
+```sh
+just snowctl removeBlock --as nora --workspace Tidewell --block "Sales CRM"
+```
+
+Her page says **Block unavailable** without a reload, and the block is gone from her rail. It stays away until the next `just fresh`.
+
 As Mia, open the menu of **Calendar**, then **Move to** and **Create a folder**. The rail shows **New folder**, also in a second session of hers and not in Adam's. **Reset your rail…** puts her back to the order in which the blocks were added.
 
 ## Gotchas

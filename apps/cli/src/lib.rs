@@ -1,7 +1,7 @@
 //! The commands of Snowblocks, for people and their agents. Two programs use them.
 //!
 //! `main.rs` is the one that people install. `apps/cli-dev` is ours and adds what only
-//! development needs, so nothing of that may come here.
+//! development needs, so nothing of that may come here. `tests/released.rs` checks it.
 //!
 //! - `commands` holds every command, with a file for each group.
 //! - `api` is the group that runs any operation by its name.

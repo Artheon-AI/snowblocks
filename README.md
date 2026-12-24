@@ -235,7 +235,7 @@ While the server is running, this prints `{"baseUrl":"http://127.0.0.1:3001","st
 
 `just snowblocks` does in the running instance of this checkout what a person can do there. Under `api`, every operation of the API is a command with the same name, built from its description, so a new operation needs no change here.
 
-The same commands are in two programs. `snowblocks` is the one for users. It cannot sign in yet, so it only does what needs no account, at the address in `--url` or `SNOWBLOCKS_API_URL`. `just snowblocks` runs ours, in the file `snowblocks-dev`, which adds `dev`, `--as` and a record of every call.
+The same commands are in two programs. `snowblocks` is the one for users. It cannot sign in yet, so it only does what needs no account, at the address in `--url` or `SNOWBLOCKS_API_URL`. `just snowblocks` runs ours, in the file `snowblocks-dev`, which adds `dev`, `--as` and a record of every call. A test in `just verify` looks into the first one and at its dependencies, and fails when it finds anything of ours.
 
 ```sh
 just snowblocks --help

@@ -183,18 +183,7 @@ export function StartPage({
   const { name } = people.workspace;
   const narrow = useNarrow();
   const progress = useProgress(people, list, true);
-  const { checking, refresh } = progress;
-  // Without an IP address of the server there is nothing that a domain could lead to.
-  const address: Step | undefined =
-    manageAddress && ip
-      ? {
-          done: !!domain,
-          text: domain
-            ? `${domain} leads here.`
-            : "Open Snowblocks at your own domain instead of your server’s IP address.",
-        }
-      : undefined;
-  const done = progress.done && address?.done !== false;
+  const { done, checking, refresh } = progress;
   return (
     <article className="page-scroll min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto flex w-full max-w-xl flex-col gap-(--space-6) px-5 py-8 sm:px-8 sm:py-14">
@@ -204,7 +193,7 @@ export function StartPage({
           <p role="status" className="text-base text-pretty wrap-anywhere text-text-2">
             {done
               ? `That’s it. ${name} is ready to use.`
-              : `${address ? "Three" : "Two"} steps, and ${name} is ready for your team.`}
+              : `Two steps, and ${name} is ready for your team.`}
           </p>
         </div>
         <ul className="surface-card divide-y divide-hair rounded-xl px-(--space-4)">
@@ -216,11 +205,17 @@ export function StartPage({
             {...{ checking, refresh }}
             act={add}
           />
-          {address && manageAddress && (
+          {/* Not everyone wants one, so it never holds up the others. */}
+          {manageAddress && ip && (
             <StepRow
               title={steps.domain}
-              lead={!address.done && progress.app.done === true}
-              step={address}
+              lead={false}
+              step={{
+                done: !!domain,
+                text: domain
+                  ? `${domain} leads here.`
+                  : "Optional. Open Snowblocks at your own domain instead of your server’s IP address.",
+              }}
               action="Open settings"
               {...{ checking, refresh }}
               act={() => manageAddress()}
@@ -228,11 +223,7 @@ export function StartPage({
           )}
           <StepRow
             title={steps.invite}
-            lead={
-              progress.invite.done === false &&
-              progress.app.done === true &&
-              address?.done !== false
-            }
+            lead={progress.invite.done === false && progress.app.done === true}
             step={progress.invite}
             action={progress.invite.done ? "Invite someone else" : steps.invite}
             {...{ checking, refresh }}

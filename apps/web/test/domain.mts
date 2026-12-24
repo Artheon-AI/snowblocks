@@ -67,7 +67,7 @@ export async function browserDomain(database: Postgres, browser: Browser) {
 
   // Get started suggests a domain and leads to the one place for it.
   await alex.goto(north + "?page=start");
-  await alex.getByText("Three steps, and North is ready for your team.").waitFor();
+  await alex.getByText("Two steps, and North is ready for your team.").waitFor();
   await heading(alex, "Use your own domain, to do").waitFor();
   await show(alex, "start-ip");
   await button(alex, "Open settings").tap();
@@ -89,6 +89,8 @@ export async function browserDomain(database: Postgres, browser: Browser) {
   await button(alex, "Use this domain").tap();
   await alex.getByText("Looking for the record").waitFor();
   await looked;
+  // It asks again only after it has seen the first answer.
+  await alex.waitForRequest(`https://${domain}/api/address/proof`);
   await show(alex, "looking");
   assert.equal(database.sql("SELECT count(domain) FROM installation"), "0");
   leads[domain] = running.url;
@@ -151,6 +153,9 @@ export async function browserDomain(database: Postgres, browser: Browser) {
   await alex.getByRole("menuitem", { name: "Remove" }).tap();
   await heading(alex, "Use your own domain, to do").waitFor();
   assert.equal(new URL(alex.url()).host, ip);
+  // Staying there is fine too.
+  await alex.getByText("That’s it. North is ready to use.").waitFor();
+  await button(alex, "Finish setup").waitFor();
   const gone = await alex.context().request.get(`https://${domain}/`);
   assert.equal(gone.status(), 421);
 

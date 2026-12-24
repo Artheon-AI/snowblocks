@@ -60,7 +60,7 @@ just fresh
 
 This deletes the development database of this checkout, starts the server and the web client and fills them with two small companies, all without a question. It prints **Snowblocks dev is ready** when it is done, and runs until **Ctrl-C** or until `just stop` in any terminal of the checkout. `just dev` starts the same instance again later with its data.
 
-Tidewell is a marketing agency with an Owner (`adam`), an Admin (`nora`), an Editor (`felix`) and a Viewer (`mia`). Oatfield Bakery belongs to `oscar`, and Nora is a Viewer there. Everyone has the same password, which is in [people.rs](apps/snowctl/src/seed/people.rs). It is public, so use it nowhere else. The people, workspaces, blocks and folders are the same each time, and only the IDs differ. `just snowctl people` lists who works where.
+Tidewell is a marketing agency with an Owner (`adam`), an Admin (`nora`), an Editor (`felix`) and a Viewer (`mia`). Oatfield Bakery belongs to `oscar`, and Nora is a Viewer there. Everyone has the same password, which is in [people.rs](apps/snowctl/src/seed/people.rs). It is public, so use it nowhere else. The people, workspaces, blocks and folders are the same each time, and only the IDs differ. `just snowctl people` lists who works where after the seed. It does not follow later changes.
 
 In the background, `just snowctl doctor --wait 120` returns as soon as the instance is ready. Without `--wait` it says at once whether one runs, belongs to this checkout, runs the current code and is seeded, and what to run next. It changes nothing.
 

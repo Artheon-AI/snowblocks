@@ -64,8 +64,12 @@ pub(crate) fn find(name: &str) -> Option<&'static Person> {
 
 pub(crate) fn command() -> Command {
     Command::new(NAME)
-        .about("Lists the people of a seeded instance, with their workspaces and roles.")
-        .after_help("Name one of them with --as. They need not sign in first.")
+        .about("Lists the people of the seed, with the workspaces and roles they start with.")
+        .after_help(
+            "Name one of them with --as. They need not sign in first.\n\
+             What changed since the seed is not in it. listWorkspaces --as NAME and listMembers \
+             read the instance.",
+        )
 }
 
 pub(crate) fn list() -> Value {

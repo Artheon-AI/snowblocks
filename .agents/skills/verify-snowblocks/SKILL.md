@@ -21,7 +21,7 @@ Ready is `"state": "ready"`. Any other answer names the next command. The answer
 
 ## 3. Act as people
 
-`just snowctl people` lists who there is and what they may do. Then name a person and a workspace:
+`just snowctl people` lists who the seed made and what they could do then. It does not follow later changes. `listWorkspaces --as NAME` and `listMembers` read how it is now. Then name a person and a workspace:
 
 ```sh
 just snowctl editBlock --as nora --workspace Tidewell --block HubSpot --set '{"name":"Sales CRM"}'

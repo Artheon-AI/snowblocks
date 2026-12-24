@@ -3482,6 +3482,7 @@ dependencies = [
  "clap",
  "getrandom 0.4.4",
  "reqwest",
+ "serde",
  "serde_json",
  "snowblocks-local",
  "snowblocks-server",

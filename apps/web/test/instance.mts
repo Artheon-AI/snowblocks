@@ -42,6 +42,7 @@ import { checkRename } from "./rename.mts";
 import { browserReopen, browserReopenRestored, browserStores } from "./reopen.mts";
 import { browserWorkspaceName, checkWorkspaceName } from "./workspace-name.mts";
 import { browserFounder, browserTeammate } from "./start.mts";
+import { checkSeed } from "./seed.mts";
 import { checkSnowctl } from "./snowctl.mts";
 import { desktopStation, phoneStation } from "./station.mts";
 import { browserTeam, checkTeam, fits } from "./team.mts";
@@ -1826,6 +1827,7 @@ const webkitJourneys: Record<string, Journey> = {
 const onDemand: Record<string, Journey> = {
   // A suite of its own, see `just test-snowctl`.
   snowctl: (a) => checkSnowctl(a),
+  seed: (a, b) => checkSeed(a, b),
   // Measured on a computer that does nothing else.
   "pace-browser": async (a, _, open) => checkPace(a, await open()),
 };
@@ -1971,7 +1973,7 @@ async function runAll() {
 
 await takeTurn(
   only
-    ? only === "snowctl"
+    ? ["snowctl", "seed"].includes(only)
       ? "test-snowctl"
       : "one instance journey"
     : { api: "test-instance", browser: "test-instance-browser", webkit: "test-instance-webkit" }[

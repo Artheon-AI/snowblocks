@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use crate::operations::{Field, Kind, Operation, Values};
 use crate::outcome::Problem;
-use crate::{follow, meaning};
+use crate::{doctor, follow, meaning, seed};
 
 /// Commands that do more than one operation are written by hand and join these here.
 pub(crate) fn command(operations: &[Operation]) -> Command {
@@ -17,6 +17,7 @@ pub(crate) fn command(operations: &[Operation]) -> Command {
         .after_help(
             "Sign in once with signIn, then add --as NAME to run a command as that person, and \
              --workspace NAME to say where.\n\
+             After just fresh the people that snowctl people lists need not sign in.\n\
              Blocks and people can be named too. What a client knows by itself is filled in, \
              and can be set by hand.\n\
              Every call is kept in .data/snowctl/record.jsonl, without secrets.\n\
@@ -30,7 +31,7 @@ pub(crate) fn command(operations: &[Operation]) -> Command {
                 .long("as")
                 .value_name("NAME")
                 .global(true)
-                .help("Run it as this person, who signed in here before"),
+                .help("Run it as this person, who is seeded or signed in here before"),
         )
         .arg(
             Arg::new("url")
@@ -39,7 +40,12 @@ pub(crate) fn command(operations: &[Operation]) -> Command {
                 .global(true)
                 .help("The instance, instead of the one in the settings of this checkout"),
         )
-        .subcommand(follow::command())
+        .subcommands([
+            doctor::command(),
+            seed::people::command(),
+            seed::command(),
+            follow::command(),
+        ])
         .subcommands(operations.iter().map(|operation| {
             let options = operation
                 .fields

@@ -2,14 +2,18 @@
 //! are written with this, such as one that fills an instance: `call` takes whatever serializes to
 //! the fields of the operation, also a request type of the server.
 use serde_json::Value;
+use snowblocks_server::api::SignIn;
 
+use crate::checkout::Checkout;
 use crate::instance::{Instance, Request, SessionChange};
 use crate::operations::{Operation, Values, plain};
 use crate::outcome::{Outcome, Problem};
+use crate::seed::people::{self, PASSWORD, Person};
 use crate::sessions::Sessions;
 use crate::{meaning, note};
 
 pub(crate) struct App {
+    pub(crate) checkout: Checkout,
     pub(crate) instance: Instance,
     pub(crate) sessions: Sessions,
     pub(crate) operations: Vec<Operation>,
@@ -32,7 +36,7 @@ impl App {
         person: Option<&str>,
         values: &mut Values,
     ) -> Result<Outcome, Problem> {
-        let cookie = person.map(|person| self.session(person)).transpose()?;
+        let cookie = self.cookie(person).await?;
         meaning::fill(self, operation, person, values).await?;
         let (outcome, change) = self.send(operation, values, cookie.as_deref()).await;
         if let Some(change) = change
@@ -64,13 +68,24 @@ impl App {
         self.instance.send(operation, &request, cookie).await
     }
 
-    /// The session of a person. The one place that knows how someone gets one, so whoever can be
-    /// signed in by name alone joins here.
-    pub(crate) fn session(&self, person: &str) -> Result<String, Problem> {
+    pub(crate) async fn cookie(&self, person: Option<&str>) -> Result<Option<String>, Problem> {
+        match person {
+            Some(person) => self.session(person).await.map(Some),
+            None => Ok(None),
+        }
+    }
+
+    /// The session of a person. The one place that knows how someone gets one.
+    pub(crate) async fn session(&self, person: &str) -> Result<String, Problem> {
         let next = format!("Run snowctl signIn --username {person} first, with the same address.");
         match self.sessions.find(person) {
             Ok(Some(cookie)) => Ok(cookie),
             Ok(None) => {
+                if let Some(seeded) = people::find(person)
+                    && let Some(cookie) = self.sign_in(seeded).await?
+                {
+                    return Ok(cookie);
+                }
                 let message = format!("{person} is not signed in from this checkout.");
                 Err(Problem::new("not_signed_in", message, next))
             }
@@ -79,6 +94,34 @@ impl App {
                 Err(Problem::new("not_signed_in", message, next))
             }
         }
+    }
+
+    /// Everyone in a seeded instance has the same password. Nobody tries it on another one.
+    async fn sign_in(&self, person: &Person) -> Result<Option<String>, Problem> {
+        let Some(instance_id) = self.checkout.seeded() else {
+            return Ok(None);
+        };
+        let (readiness, nothing) = (self.operation("getReadiness")?, Values::new());
+        match self.send(readiness, &nothing, None).await.0 {
+            Outcome::Done(answer) if answer["instance_id"] == instance_id.as_str() => {}
+            Outcome::NotRun(problem) => return Err(problem),
+            _ => return Ok(None),
+        }
+        let request = SignIn {
+            instance_id,
+            username: person.name.to_owned(),
+            password: PASSWORD.to_owned(),
+        };
+        let Ok(Value::Object(values)) = serde_json::to_value(request) else {
+            return Ok(None);
+        };
+        let (_, change) = self.send(self.operation("signIn")?, &values, None).await;
+        let Some(SessionChange::Began(cookie)) = change else {
+            return Ok(None);
+        };
+        // Without the file they only sign in again next time.
+        let _ = self.sessions.keep(person.name, &cookie);
+        Ok(Some(cookie))
     }
 
     /// Everyone else with a session here.

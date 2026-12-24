@@ -65,7 +65,7 @@ pub(crate) async fn run(
     let operation = app.operation("followBlocks")?;
     let seconds = values["seconds"].as_u64().unwrap_or_default();
     let most = values.get("changes").and_then(Value::as_u64);
-    let cookie = person.map(|person| app.session(person)).transpose()?;
+    let cookie = app.cookie(person).await?;
     meaning::fill(app, operation, person, values).await?;
 
     let until = Instant::now() + Duration::from_secs(seconds);

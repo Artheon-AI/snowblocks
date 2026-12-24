@@ -238,7 +238,7 @@ fn name_in(values: &Values, field: &str) -> Option<String> {
 }
 
 /// As a client draws it for one change or one form.
-fn once() -> Result<String, Problem> {
+pub(crate) fn once() -> Result<String, Problem> {
     let mut bytes = [0; 16];
     getrandom::fill(&mut bytes)
         .map_err(|error| Problem::new("no_random_numbers", error.to_string(), "Try again."))?;

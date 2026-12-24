@@ -144,7 +144,7 @@ impl<'a> Lookup<'a> {
                 "Say who does it with --as, after snowctl signIn.",
             )
         })?;
-        let seat = self.seat(person, self.app.session(person)?).await?;
+        let seat = self.seat(person, self.app.session(person).await?).await?;
         self.me = Some(seat.clone());
         Ok(seat)
     }
@@ -253,7 +253,7 @@ impl<'a> Lookup<'a> {
         let cookie = seat.map(|seat| seat.cookie.as_str());
         match self.app.send(operation, &values, cookie).await.0 {
             Outcome::Done(answer) => Ok(answer),
-            Outcome::NotRun(problem) => Err(problem),
+            Outcome::NotRun(problem) | Outcome::Wrong(problem) => Err(problem),
             Outcome::Unknown(problem) => Err(Problem::new(
                 "lookup_failed",
                 format!("Nothing was sent, because {id} failed. {}", problem.message),

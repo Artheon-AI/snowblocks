@@ -13,6 +13,8 @@ pub(crate) enum Outcome {
         /// What else is known, by name. Also in a `Problem`.
         more: Map<String, Value>,
     },
+    /// The app answers, and something about it is not as it should be.
+    Wrong(Problem),
     /// Nothing reached the app.
     NotRun(Problem),
     /// It was sent, and nobody can tell whether it was done.
@@ -48,7 +50,7 @@ impl Outcome {
     pub(crate) const fn exit_code(&self) -> u8 {
         match self {
             Self::Done(_) => 0,
-            Self::Refused { .. } => 1,
+            Self::Refused { .. } | Self::Wrong(_) => 1,
             Self::NotRun(_) | Self::Unknown(_) => 2,
         }
     }
@@ -60,7 +62,7 @@ impl Outcome {
             Self::Refused { more, .. } => {
                 more.insert(name.to_owned(), value);
             }
-            Self::NotRun(problem) | Self::Unknown(problem) => {
+            Self::Wrong(problem) | Self::NotRun(problem) | Self::Unknown(problem) => {
                 problem.more.insert(name.to_owned(), value);
             }
         }
@@ -81,6 +83,7 @@ impl Outcome {
                 json!({ "error": reason, "status": status, "next": next }),
                 more,
             ),
+            Self::Wrong(problem) => ("wrong", problem.output(), problem.more),
             Self::NotRun(problem) => ("not_run", problem.output(), problem.more),
             Self::Unknown(problem) => ("unknown", problem.output(), problem.more),
         };

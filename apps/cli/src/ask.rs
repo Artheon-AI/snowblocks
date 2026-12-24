@@ -305,7 +305,15 @@ mod tests {
             assert!(same(typed, "North Sea"), "{typed:?}");
         }
         // The last two can be other workspaces of the same person.
-        for typed in ["", " ", "North", "NorthSea", "yes", "north sea", "North  Sea"] {
+        for typed in [
+            "",
+            " ",
+            "North",
+            "NorthSea",
+            "yes",
+            "north sea",
+            "North  Sea",
+        ] {
             assert!(!same(typed, "North Sea"), "{typed:?}");
         }
         // Someone types what they see of it.

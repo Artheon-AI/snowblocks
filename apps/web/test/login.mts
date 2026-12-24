@@ -41,7 +41,7 @@ type Problem = {
 type Env = Record<string, string | undefined>;
 type Kept = {
   sign_ins: { address: string; username: string; token?: string }[];
-  waiting: { address: string; secret: string }[];
+  waiting: { address: string; secret: string; until: number }[];
 };
 type Ran = { code: number | null; output: string; notes: string };
 
@@ -447,6 +447,30 @@ export async function checkLogin(database: Postgres) {
         const gaps = asked.slice(1).map((time, i) => time - asked[i]!);
         assert(gaps.length === 2 && gaps[0]! > 1900 && gaps[1]! > 3900, gaps.join(" "));
         await slow.close();
+      },
+
+      async "something else answers"() {
+        const at = someone("odd");
+        // None of them is a sign-in, and none may keep a terminal waiting without an end.
+        const odd = [
+          {},
+          { status: "allowed", username: "alex" },
+          { status: "allowed", username: "alex", instance_id: "another", token: "ab".repeat(16) },
+          { username: "alex", instance_id, token: "ab".repeat(16) },
+          { status: "waiting", ask_again_in: 1 },
+        ];
+        for (const answer of odd) {
+          const place = await between((request) =>
+            request.url!.endsWith("/collect") ? answer : undefined,
+          );
+          const login = await at.ask(place.url);
+          const kept = at.kept();
+          for (const one of kept.waiting) one.until = Math.floor(Date.now() / 1000) - 60;
+          writeFileSync(at.file, JSON.stringify(kept));
+          await failed(login.wait().ended, 2, "no_answer");
+          assert.deepEqual(at.kept().sign_ins, []);
+          await place.close();
+        }
       },
 
       async "the answer with the session is lost"() {

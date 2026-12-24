@@ -93,20 +93,21 @@ pub(crate) async fn run(
     if !call.json {
         output::ask(&question(&request, app.is_local(), browser));
     }
-    let (outcome, session) = wait(&app, &request, waits, browser).await?;
-    if let (Outcome::Done(answer), Some(Session::Token(token))) = (&outcome, session) {
-        let username = answer["username"].as_str().unwrap_or_default();
-        let mut outcome = keep(&app, &store, &request, username, token).await;
-        let next = choice::instance(program, None);
-        if let Outcome::Done(answer) = &mut outcome
-            && next.is_err_and(|problem| problem.error == UNCLEAR_INSTANCE)
-        {
-            answer["needs_on"] = true.into();
+    let (username, token) = match wait(&app, &request, waits, browser).await? {
+        Ok(allowed) => allowed,
+        Err(outcome) => {
+            if matches!(outcome, Outcome::Refused { .. }) {
+                store.stop_waiting(&request)?;
+            }
+            return Ok(outcome);
         }
-        return Ok(outcome);
-    }
-    if matches!(outcome, Outcome::Refused { .. }) {
-        store.stop_waiting(&request)?;
+    };
+    let mut outcome = keep(&app, &store, &request, &username, token).await;
+    let next = choice::instance(program, None);
+    if let Outcome::Done(answer) = &mut outcome
+        && next.is_err_and(|problem| problem.error == UNCLEAR_INSTANCE)
+    {
+        answer["needs_on"] = true.into();
     }
     Ok(outcome)
 }
@@ -243,14 +244,15 @@ fn leads_there(app: &App<'_>, link: &str) -> bool {
         })
 }
 
-/// Collect the session once someone allowed it. Pressing Enter opens the link meanwhile. `at_once`
-/// is for someone who had time to answer already.
+/// Collect the session once someone allowed it, and say whose it is. Pressing Enter opens the link
+/// meanwhile. `at_once` is for someone who had time to answer already. Whatever comes back, this
+/// ends soon after the link does.
 async fn wait(
     app: &App<'_>,
     asked: &Waiting,
     at_once: bool,
     browser: bool,
-) -> Result<(Outcome, Option<Session>), Problem> {
+) -> Result<Result<(String, String), Outcome>, Problem> {
     let collect = app.operation("collectTerminalSession")?;
     let request = values(json!({ "instance_id": asked.instance_id, "secret": asked.secret }));
     let mut presses = browser.then(enter);
@@ -270,33 +272,53 @@ async fn wait(
         let (outcome, session) = app.send(collect, &request, None).await;
         match outcome {
             Outcome::Done(answer) if answer["status"] == "waiting" => pause = self::pause(&answer),
+            Outcome::Done(answer) => {
+                if let Some(allowed) = allowed(asked, &answer, session) {
+                    return Ok(Ok(allowed));
+                }
+            }
             Outcome::Refused { reason, .. }
                 if CROWDED.contains(&&*reason) && now() < asked.until =>
             {
                 pause = (pause * 2).min(60);
             }
+            Outcome::Refused { reason, status, .. } => {
+                return Ok(Err(refusal(app, reason, status)));
+            }
             Outcome::NotRun(problem) if problem.ends_waiting() => return Err(problem),
             // The answer may come the next time. If this one held the session, that ends it, and
             // the instance says so.
-            Outcome::NotRun(_) | Outcome::Unknown(_) if now() < asked.until + GRACE => {}
-            Outcome::NotRun(_) | Outcome::Unknown(_) => {
-                let problem = Problem::new(
-                    "no_answer",
-                    "The instance stopped answering, so nobody is signed in here.",
-                    format!(
-                        "Look for this terminal in the app, under Settings, You, and {}",
-                        again(app)
-                    ),
-                );
-                return Ok((Outcome::Unknown(problem), None));
-            }
-            Outcome::Refused { reason, status, .. } => {
-                return Ok((refusal(app, reason, status), None));
-            }
-            ended => return Ok((ended, session)),
+            Outcome::NotRun(_) | Outcome::Unknown(_) | Outcome::Wrong(_) => {}
+        }
+        if now() >= asked.until + GRACE {
+            return Ok(Err(no_answer(app)));
         }
         next = Instant::now() + Duration::from_secs(pause);
     }
+}
+
+/// Whose session it is, and the session. None if something other than this instance answered.
+fn allowed(asked: &Waiting, answer: &Value, session: Option<Session>) -> Option<(String, String)> {
+    let username = answer["username"].as_str()?;
+    match session? {
+        Session::Token(token)
+            if answer["status"] == "allowed" && answer["instance_id"] == asked.instance_id =>
+        {
+            Some((username.to_owned(), token))
+        }
+        _ => None,
+    }
+}
+
+fn no_answer(app: &App<'_>) -> Outcome {
+    Outcome::Unknown(Problem::new(
+        "no_answer",
+        "The instance gave no answer that says who signed in, so nobody is signed in here.",
+        format!(
+            "Look for this terminal in the app, under Settings, You, and {}",
+            again(app)
+        ),
+    ))
 }
 
 /// In seconds since 1970, because another command can go on with it.

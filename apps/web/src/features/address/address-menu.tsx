@@ -30,7 +30,7 @@ function Row({ address }: { address: string }) {
 
 /** Where people open this instance, to copy it. Whoever may change it gets there from here. */
 export function AddressMenu({
-  addresses: { hosts, domain },
+  addresses: { hosts, domain, ip },
   manage,
   className,
 }: {
@@ -64,7 +64,7 @@ export function AddressMenu({
             {hosts.map((address) => (
               <Row key={address} address={address} />
             ))}
-            {!!hosts.length && (connection || manage) && <MenuRule />}
+            {!!hosts.length && (connection || (manage && ip)) && <MenuRule />}
             {!!hosts.length && connection && (
               <MenuItem
                 closeOnClick={false}
@@ -77,7 +77,7 @@ export function AddressMenu({
                 </span>
               </MenuItem>
             )}
-            {!!hosts.length && manage && (
+            {manage && ip && (
               <MenuItem onClick={() => manage(trigger.current)}>
                 {domain ? <Settings2 aria-hidden /> : <Globe aria-hidden />}
                 {domain ? "Address settings" : "Use your own domain"}

@@ -27,7 +27,7 @@ use crate::platform::{
 async fn connect() -> Database {
     let socket = std::env::var("SNOWBLOCKS_TEST_DATABASE")
         .expect("Run just test-database, which starts a disposable PostgreSQL");
-    let db = Database::start(Some(socket.into()), |_| async {});
+    let db = Database::start(Some(socket.into()), |_| async {}, |_| async {});
     while db.starting() {
         sleep(Duration::from_millis(5)).await;
     }

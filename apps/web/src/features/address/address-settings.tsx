@@ -2,16 +2,17 @@ import { Menu } from "@base-ui/react/menu";
 import type { components, SnowblocksApiClient } from "@snowblocks/api-client";
 import { useQueryClient } from "@tanstack/react-query";
 import { LoaderCircle, MoreHorizontal } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { CopyButton } from "@/components/copy";
-import { Field } from "@/components/field";
+import { Field, heldUp } from "@/components/field";
 import { MenuItem, menuSurface } from "@/components/menu";
 import { LaunchFailure, useLaunch } from "@/components/outside";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { askRestAgain } from "@/features/instance/queries";
 import type { Problem } from "@/lib/api";
 import { host, useDesktop } from "@/lib/desktop";
-import { continueHere } from "@/lib/focus";
+import { continueHere, useHeldFocus } from "@/lib/focus";
 import { cn } from "@/lib/utils";
 import { useWhileShown } from "@/lib/while-shown";
 import { checkDomain, connectDomain, domainIn, recordName, removeDomain } from "./domain";
@@ -41,28 +42,46 @@ export function AddressSettings({ client, actor, admin, signedOut, recheck }: Pr
   const [changing, setChanging] = useState(false);
   /** It was added a moment ago. */
   const [added, setAdded] = useState(false);
-  const [removing, setRemoving] = useState<"asked" | "failed">();
+  const removing = useRef(false);
+  const [notRemoved, setNotRemoved] = useState<Problem>();
   const changeable = admin && !!ip;
+  const heading = useRef<HTMLHeadingElement>(null);
+  const onFocus = useHeldFocus(heading);
 
+  /** Also after someone closed the settings, because this tab may be at an address that is gone. */
   function changed(next: string | null) {
     const before = domain;
     cache.setQueryData<Addresses>(addressKey(actor), (old) => old && { ...old, domain: next });
     setChanging(false);
+    setNotRemoved(undefined);
     setAdded(!!next);
     // The instance does not answer at the address of this page any more.
     if (before === window.location.host && ip) window.location.assign(hereAt(next ?? ip));
+    // Other answers carry an address too, such as the one that links for new people begin with.
+    else void askRestAgain(cache);
   }
-  async function remove() {
-    if (removing === "asked") return;
-    setRemoving("asked");
-    const refused = await removeDomain(place);
-    if (refused === "forbidden") whileShown(recheck);
-    setRemoving(refused && "failed");
-    if (!refused) whileShown(() => changed(null));
+  /** Look at what counts now, which nobody knows after a lost answer. */
+  function failed(why: Problem) {
+    if (why === "forbidden") whileShown(recheck);
+    void askRestAgain(cache);
+  }
+  async function remove(domain: string) {
+    if (removing.current) return;
+    removing.current = true;
+    const why = await removeDomain(place, domain);
+    removing.current = false;
+    if (!why) return changed(null);
+    setNotRemoved(why);
+    failed(why);
   }
   return (
-    <section aria-labelledby="address" className="flex flex-col gap-(--space-3)">
-      <h2 id="address" className="type-title text-lg">
+    <section aria-labelledby="address" className="flex flex-col gap-(--space-3)" onFocus={onFocus}>
+      <h2
+        ref={heading}
+        id="address"
+        tabIndex={-1}
+        className="type-title w-fit text-lg outline-none"
+      >
         Address
       </h2>
       <ul
@@ -85,7 +104,7 @@ export function AddressSettings({ client, actor, admin, signedOut, recheck }: Pr
                   <Menu.Positioner align="end" sideOffset={4} collisionPadding={8} className="z-50">
                     <Menu.Popup className={cn(menuSurface, "w-40")}>
                       <MenuItem onClick={() => setChanging(true)}>Change</MenuItem>
-                      <MenuItem onClick={() => void remove()}>Remove</MenuItem>
+                      <MenuItem onClick={() => void remove(domain)}>Remove</MenuItem>
                     </Menu.Popup>
                   </Menu.Positioner>
                 </Menu.Portal>
@@ -109,9 +128,14 @@ export function AddressSettings({ client, actor, admin, signedOut, recheck }: Pr
       <p role="status" className="sr-only">
         {added && `Snowblocks is at ${domain} now.`}
       </p>
-      {removing === "failed" && (
+      {notRemoved && (
         <p role="alert" className="text-destructive">
-          Could not confirm that the domain was removed. Try again.
+          {heldUp[notRemoved] ??
+            (notRemoved === "unknown"
+              ? "Could not confirm that the domain was removed. Try again."
+              : notRemoved === "domain_changed"
+                ? "Someone set another domain meanwhile, so nothing was removed."
+                : "The domain was not removed.")}
         </p>
       )}
       {changeable && (!domain || changing || desktop) && (
@@ -120,11 +144,10 @@ export function AddressSettings({ client, actor, admin, signedOut, recheck }: Pr
             <InBrowser title={domain ? "Change your domain" : "Use your own domain"} />
           ) : (
             <AddDomain
-              {...{ place, ip }}
+              {...{ place, ip, heading, failed }}
               title={domain ? "Change your domain" : "Use your own domain"}
               cancel={domain ? () => setChanging(false) : undefined}
               added={changed}
-              refused={(why) => why === "forbidden" && whileShown(recheck)}
             />
           )}
         </div>
@@ -172,17 +195,21 @@ function AddDomain({
   title,
   ip,
   place,
+  heading,
   cancel,
   added,
-  refused,
+  failed,
 }: {
   title: string;
   ip: string;
+  /** Has the keyboard when the control that had it is gone. */
+  heading: RefObject<HTMLElement | null>;
   place: Parameters<typeof checkDomain>[0];
   cancel: (() => void) | undefined;
   added: (domain: string) => void;
-  refused: (why: Problem) => void;
+  failed: (why: Problem) => void;
 }) {
+  const onFocus = useHeldFocus(heading);
   const [typed, setTyped] = useState("");
   const [error, setError] = useState<string>();
   const [asking, setAsking] = useState(false);
@@ -196,10 +223,13 @@ function AddDomain({
     setAsking(true);
     const why = domain ? await checkDomain(place, domain) : "invalid_domain";
     setAsking(false);
-    if (why) refused(why);
-    if (!why) setDomain(domain);
-    else if (why === "invalid_domain") setError("Enter a domain, like snowblocks.yourcompany.com.");
-    else setError("Could not check this domain. Try again.");
+    if (!why) return setDomain(domain);
+    failed(why);
+    setError(
+      why === "invalid_domain"
+        ? "Enter a domain, like snowblocks.yourcompany.com."
+        : (heldUp[why] ?? "Could not check this domain. Try again."),
+    );
   }
   /** Ends the search, also when this goes away. */
   const stop = useRef<AbortController>(null);
@@ -210,20 +240,30 @@ function AddDomain({
     const { signal } = (stop.current = new AbortController());
     setLooking(true);
     setLong(false);
+    setError(undefined);
     const late = setTimeout(() => setLong(true), 20000);
     const why = await connectDomain(place, domain, signal);
     clearTimeout(late);
+    if (why === "cancelled") return;
+    if (!why) return added(domain);
+    failed(why);
     if (signal.aborted) return;
     setLooking(false);
-    if (why) refused(why);
-    else added(domain);
+    setError(
+      heldUp[why] ??
+        (why === "unknown"
+          ? "Could not confirm that this domain is used. Try again."
+          : "This domain is not used."),
+    );
   }
 
   if (domain)
     return (
-      <>
+      <div className="contents" onFocus={onFocus}>
         <div>
-          <h3 className="font-medium wrap-anywhere">Point {domain} to your server</h3>
+          <h3 ref={continueHere} tabIndex={-1} className="font-medium wrap-anywhere outline-none">
+            Point {domain} to your server
+          </h3>
           <p className="text-text-2">Add this record at your domain provider.</p>
         </div>
         <dl className="grid grid-cols-[auto_1fr] items-center gap-x-(--space-6) gap-y-(--space-2)">
@@ -231,6 +271,11 @@ function AddDomain({
           <Fact name="Name" copy={recordName(domain)} />
           <Fact name="Value" copy={ip} />
         </dl>
+        {error && (
+          <p role="alert" className="text-destructive">
+            {error}
+          </p>
+        )}
         <div className="flex flex-wrap items-center justify-end gap-2 border-t border-hair pt-(--space-4)">
           <p role="status" className="mr-auto flex items-center gap-2 text-text-2">
             {looking && (
@@ -246,6 +291,7 @@ function AddDomain({
             onClick={() => {
               stop.current?.abort();
               setLooking(false);
+              setError(undefined);
               setDomain(undefined);
               cancel?.();
             }}
@@ -261,11 +307,12 @@ function AddDomain({
             Use this domain
           </Button>
         </div>
-      </>
+      </div>
     );
   return (
     <form
       className="flex flex-col gap-(--space-3)"
+      onFocus={onFocus}
       onSubmit={(event) => {
         event.preventDefault();
         if (!asking) void next();
@@ -289,7 +336,13 @@ function AddDomain({
             Cancel
           </Button>
         )}
-        <Button type="submit" variant="outline" className="max-sm:h-11" disabled={asking}>
+        <Button
+          type="submit"
+          variant="outline"
+          className="max-sm:h-11"
+          disabled={asking}
+          focusableWhenDisabled
+        >
           Continue
         </Button>
       </div>

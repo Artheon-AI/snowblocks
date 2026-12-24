@@ -9,7 +9,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::time::{sleep, timeout};
 
 use super::{Guest, connect};
-use crate::address::{check, follow, remove, set};
+use crate::address::{check, follow, learn, remove, set};
 use crate::config::ServerConfig;
 use crate::origin::Origins;
 use crate::platform::{Database, Failure};
@@ -18,11 +18,15 @@ use crate::router::router;
 const IP: &str = "203.0.113.24";
 const DOMAIN: &str = "crm.example.com";
 
-/// A server at the address that its operator set.
-async fn serve(db: &Database) -> (Origins, SocketAddr) {
-    let set = |key: &str| (key == "SNOWBLOCKS_PUBLIC_ORIGIN").then(|| format!("https://{IP}"));
+/// A server at the address that its operator set, if any.
+async fn serve(db: &Database, address: Option<&str>) -> (Origins, SocketAddr) {
+    let set = |key: &str| {
+        let address = address.filter(|_| key == "SNOWBLOCKS_PUBLIC_ORIGIN")?;
+        Some(format!("https://{address}"))
+    };
     let config = ServerConfig::from_vars(set).unwrap();
     let origins = Origins::new(config.public_origin.clone(), None);
+    learn(db.pool().unwrap(), &origins).await.unwrap();
     tokio::spawn(follow(db.clone(), origins.clone()));
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
@@ -51,8 +55,8 @@ async fn get(addr: SocketAddr, host: &str, path: &str) -> (u16, String) {
 #[ignore = "needs PostgreSQL: just test-database"]
 async fn a_domain_counts_once_it_led_here_and_until_it_is_removed() {
     let db = connect().await;
-    let (origins, addr) = serve(&db).await;
-    let (other, _) = serve(&db).await;
+    let (origins, addr) = serve(&db, Some(IP)).await;
+    let (other, _) = serve(&db, Some(IP)).await;
     let (admin, guest) = (Guest::arrive(&db).await, Guest::arrive(&db).await);
     sqlx::query!(
         "UPDATE accounts SET instance_admin = true WHERE id = $1",
@@ -132,12 +136,29 @@ async fn a_domain_counts_once_it_led_here_and_until_it_is_removed() {
     };
     heard(true).await;
 
-    let actor = |who: &Guest| read(asks(who, &[])["actor"].clone());
-    let refused = remove(&db, &origins, &actor(&guest), &guest.token).await;
-    assert_eq!(refused, Err(Failure::Forbidden));
-    remove(&db, &origins, &actor(&admin), &admin.token)
-        .await
-        .unwrap();
+    // It is for an instance at an IP address. A copy of the database on a machine without one, or
+    // an operator who chose a name since, does not hand out links to it.
+    for address in [None, Some("blocks.example.com")] {
+        let (origins, addr) = serve(&db, address).await;
+        assert!(origins.domain().is_none(), "{address:?}");
+        assert_eq!(get(addr, DOMAIN, "/api/readiness").await.0, 421);
+        let body = read(asks(&admin, &[("domain", DOMAIN)]));
+        let refused = check(&db, &origins, &body, &admin.token).await;
+        assert_eq!(refused, Err(Failure::DomainNeedsIp), "{address:?}");
+    }
+
+    let removed = async |who: &Guest, domain: &str| {
+        let body = read(asks(who, &[("domain", domain)]));
+        remove(&db, &origins, &body, &who.token).await
+    };
+    assert_eq!(removed(&guest, DOMAIN).await, Err(Failure::Forbidden));
+    // Someone else chose this one after the administrator last looked.
+    let other_name = removed(&admin, "old.example.com").await;
+    assert_eq!(other_name, Err(Failure::DomainChanged));
+    assert_eq!(get(addr, DOMAIN, "/api/readiness").await.0, 200);
+    removed(&admin, DOMAIN).await.unwrap();
+    // The first answer may have got lost.
+    removed(&admin, DOMAIN).await.unwrap();
     assert_eq!(get(addr, DOMAIN, "/api/readiness").await.0, 421);
     assert_eq!(get(addr, IP, "/api/readiness").await.0, 200);
     // Nor may a proxy get a certificate for it, although it was checked a moment ago.

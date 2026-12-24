@@ -144,15 +144,16 @@ async fn sign_in(
         store.stop_waiting(&request)?;
     }
     if let Outcome::Done(answer) = &mut outcome {
-        if let Some(before) = address::moved(app, store).await {
-            answer["instead_of"] = before.into();
-        }
+        let before = address::moved(app, store).await;
         // What the next command finds by itself.
         match choice::instance(program, None) {
             Err(problem) if problem.error == UNCLEAR_INSTANCE => answer["needs_on"] = true.into(),
             Ok(next) if next.what == app.origin() => {
                 let instance = Choice::instance(&next.what, &next.because);
                 call.here = call.here.at(json!({ "instance": instance }));
+                if let Some(before) = before {
+                    answer["instead_of"] = before.into();
+                }
             }
             _ => call.here = call.here.at(app.place()),
         }

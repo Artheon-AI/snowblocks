@@ -268,8 +268,8 @@ impl<'a> App<'a> {
 
     /// Send exactly these values. Answers with the session too, if one began.
     ///
-    /// Everything that this program sends goes through here, but for `ask_at`. So nothing about a person, such as a
-    /// session or a password, reaches a server before it is known to fit.
+    /// Everything that this program sends goes through here, but for `ask_at`. So nothing about a
+    /// person, such as a session or a password, reaches a server before it is known to fit.
     pub async fn send(
         &self,
         operation: &Operation,

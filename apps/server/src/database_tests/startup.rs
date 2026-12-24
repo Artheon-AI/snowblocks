@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use sqlx::migrate::{Migration, MigrationType, Migrator};
 use sqlx::{AssertSqlSafe, PgPool, SqlStr};
+use tokio::sync::oneshot;
 use tokio::time::{Instant, sleep};
 
 use super::{Business, add, blocks, team};
@@ -340,4 +341,25 @@ async fn cut_connections_and_requests_use_up_no_place() {
         let connection = connections.acquire().await;
         held.push(connection.unwrap_or_else(|error| panic!("Place {place} is gone: {error}")));
     }
+}
+
+/// Someone who comes as soon as the instance says that it is ready finds it at its domain.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn is_ready_only_after_the_first_read() {
+    let socket = std::env::var("SNOWBLOCKS_TEST_DATABASE").unwrap();
+    let (begins, begun) = oneshot::channel();
+    let (goes_on, held) = oneshot::channel();
+    let first = |_| async move {
+        begins.send(()).unwrap();
+        held.await.unwrap();
+    };
+    let db = Database::start(Some(socket.into()), first, |_| async {});
+    begun.await.unwrap();
+    assert!(db.starting());
+    goes_on.send(()).unwrap();
+    while db.starting() {
+        sleep(Duration::from_millis(5)).await;
+    }
+    assert!(db.id().is_some());
 }

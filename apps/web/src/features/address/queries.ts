@@ -20,6 +20,7 @@ export function useAddresses(client: SnowblocksApiClient, actor: Actor, signedOu
     queryKey: addressKey(actor),
     networkMode: "always",
     refetchOnWindowFocus: true,
+    refetchInterval: 30000,
     queryFn: async ({ signal }) => {
       const { response, data } = await client.POST("/api/address", {
         ...privateRequest,

@@ -47,11 +47,17 @@ export async function checkAddressCommands(database: Postgres) {
     response.writeHead(200, { "content-type": "application/json" });
     response.end(JSON.stringify({ proof: "0123456789abcdef0123456789abcdef" }));
   });
+  /** And one that answers everything with something of its own. */
+  const parked = await stand((_, response) => {
+    response.writeHead(200, { "content-type": "application/json" }).end("{}");
+  });
   const proxy = await startHttpsProxy({
     "203.0.113.24": url,
     "crm.example.com": url,
+    "hub.example.com": url,
     "copy.example.com": relay.url,
     "other.example.com": other.url,
+    "parked.example.com": parked.url,
   });
   const names = await startNames(() => proxy.port);
   const { run, inTerminal, elsewhere } = shell(database, "");
@@ -102,12 +108,15 @@ export async function checkAddressCommands(database: Postgres) {
   await fails("domain_unproven", ["address", "use", "other.example.com"]);
   await login(ip, "bea");
   await fails("forbidden", ["address", "use", "crm.example.com"], "bea");
-  await fails("forbidden", ["address", "remove"], "bea");
-  const early = await fails("domain_not_ready", ["address", "use", "new.example.com"]);
-  assert.match(early.next, /A record for new\.example\.com with the value 203\.0\.113\.24/);
+  const early = await fails("domain_not_ready", ["address", "use", "parked.example.com"]);
+  assert.match(early.message, /Something other than Snowblocks answered/);
+  assert.match(early.next, /A record for parked\.example\.com with the value 203\.0\.113\.24/);
   assert.partialDeepStrictEqual(await show(), { address: ip, domain: null });
   await done(["address", "use", "https://CRM.example.com/"]);
   assert.partialDeepStrictEqual(await show(), { address: ip, domain: "crm.example.com" });
+  await fails("forbidden", ["address", "remove"], "bea");
+  // A terminal still signs in where it asked to.
+  await login(ip, "bea");
 
   // The instance that commands use says that the domain is its own. So they go on there, in the
   // workspace that was chosen, and nobody has to say which of the two addresses they mean.
@@ -128,15 +137,43 @@ export async function checkAddressCommands(database: Postgres) {
   assert.equal((await done(["block", "list"])).where.instance.address, domain);
   await done(["logout", copy]);
 
-  // A person who removes the domain there reads where to go on.
   const typed = { url: "", program: released, env: around("alex") };
+  /** What a person reads as the next command. */
+  async function next(args: string[]) {
+    const { text } = await inTerminal(args, typed);
+    return /Next: (.+)/.exec(text)?.[1] ?? assert.fail(text);
+  }
+  /** Commands that name no instance work there, in the workspace from before. */
+  async function goesOnAt(address: string) {
+    const { where } = await done<{ where: { instance: unknown; workspace: { name: string } } }>([
+      ...["block", "list"],
+    ]);
+    assert.deepEqual(where.instance, { address, because: "default" });
+    assert.equal(where.workspace.name, "North");
+  }
   const shown = await inTerminal(["address", "show"], typed);
   assert.match(shown.text, /Domain +https:\/\/crm\.example\.com\n +Server +https:\/\/203\.0/);
-  const removed = await inTerminal(["address", "remove"], typed);
-  assert.match(removed.text, /does not lead here any more[^]*Next: snowblocks login https:\/\/203/);
-  await fails("wrong_address", ["block", "list"]);
-  assert.partialDeepStrictEqual(await show("--on", ip), { address: ip, domain: null });
+
+  // Whoever changes the domain while they work there signs in at the new one and goes on.
+  const hub = "https://hub.example.com";
+  assert.equal(await next(["address", "use", "hub.example.com"]), `snowblocks login ${hub}`);
+  await login(hub);
+  await goesOnAt(hub);
+  // Whoever removes it goes on at the address of the server, where they are still signed in.
+  const look = await next(["address", "remove"]);
+  assert.equal(look, `snowblocks address show --on ${ip}`);
+  assert.partialDeepStrictEqual(await show(), { address: ip, domain: null });
+  await goesOnAt(ip);
+  assert.equal(await next(["address", "remove"]), "snowblocks address show");
+
+  // Or they sign in there first.
+  await done(["address", "use", "crm.example.com"]);
+  await login(domain);
+  await done(["logout", ip]);
+  assert.equal(await next(["address", "remove"]), `snowblocks login ${ip}`);
+  await login(ip);
+  await goesOnAt(ip);
 
   names.close();
-  await Promise.all([proxy.close(), relay.close(), other.close(), running.stop()]);
+  await Promise.all([proxy.close(), relay.close(), other.close(), parked.close(), running.stop()]);
 }

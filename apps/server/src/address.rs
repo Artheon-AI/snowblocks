@@ -8,6 +8,7 @@ use axum::response::IntoResponse;
 use axum::{Extension, Json};
 use http::{HeaderMap, StatusCode, Uri, header};
 use serde::{Deserialize, Serialize};
+use sqlx::PgPool;
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -37,7 +38,7 @@ pub(crate) struct Addresses {
     /// the instance can open it.
     address: Option<String>,
     /// The domain that an instance administrator set, such as `crm.example.com`. New links lead
-    /// there.
+    /// there. Only an instance at an IP address has one.
     domain: Option<String>,
 }
 
@@ -58,28 +59,38 @@ pub(crate) struct SetDomain {
     proof: String,
 }
 
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RemoveDomain {
+    actor: AccountContext,
+    /// The one that the administrator saw. Another one stays.
+    domain: String,
+}
+
 #[derive(Serialize, ToSchema)]
 pub(crate) struct DomainProof {
     proof: String,
 }
 
-/// Read the domain again, after a change or because there may have been one.
-async fn learn(db: &Database, origins: &Origins) -> Result<(), Failure> {
+/// Read the domain, before the first request and whenever there may be another one.
+pub(crate) async fn learn(db: &PgPool, origins: &Origins) -> Result<(), Failure> {
     let domain = sqlx::query_scalar!("SELECT domain FROM installation")
-        .fetch_one(db.pool()?)
+        .fetch_one(db)
         .await?;
     origins.set_domain(domain.as_deref().and_then(PublicOrigin::of_domain));
     Ok(())
 }
 
-/// Know the domain from the start, and hear of every change, until the server stops.
+/// Hear of every change of the domain, until the server stops.
 pub(crate) async fn follow(db: Database, origins: Origins) {
     let id = db.id().unwrap_or_default();
     let following = async {
         loop {
             let mut waiting = db.live.wait();
             // While the database does not answer, the one from before still counts.
-            let _ = learn(&db, &origins).await;
+            if let Ok(pool) = db.pool() {
+                let _ = learn(pool, &origins).await;
+            }
             waiting.hint([id, id]).await;
         }
     };
@@ -98,6 +109,9 @@ pub(crate) async fn check(
     if !person(db, &input.actor, token).await?.instance_admin {
         return Err(Failure::Forbidden);
     }
+    if !origins.can_have_domain() {
+        return Err(Failure::DomainNeedsIp);
+    }
     PublicOrigin::of_domain(&input.domain).ok_or(Failure::InvalidDomain)?;
     origins.check(&input.domain, secret().map_err(|_| Failure::Unavailable)?);
     Ok(())
@@ -112,44 +126,46 @@ async fn turn(db: &Database, actor: &AccountContext, token: &str) -> Result<Acco
         .ok_or(Failure::Forbidden)
 }
 
-/// Save the domain, or that there is none.
-async fn save(
-    db: &Database,
-    origins: &Origins,
-    mut turn: AccountTurn,
-    domain: Option<&str>,
-) -> Result<(), Failure> {
-    sqlx::query!("UPDATE installation SET domain = $1", domain)
-        .execute(turn.db())
-        .await?;
-    turn.commit().await?;
-    // Before the answer, because the person goes there next. `follow` hears of it as well.
-    let _ = learn(db, origins).await;
-    origins.end_checks();
-    Ok(())
-}
-
 pub(crate) async fn set(
     db: &Database,
     origins: &Origins,
     input: &SetDomain,
     token: &str,
 ) -> Result<(), Failure> {
-    let turn = turn(db, &input.actor, token).await?;
+    let mut turn = turn(db, &input.actor, token).await?;
     if origins.proof(&input.domain).as_ref() != Some(&input.proof) {
         return Err(Failure::DomainUnproven);
     }
-    save(db, origins, turn, Some(&input.domain)).await
+    sqlx::query!("UPDATE installation SET domain = $1", input.domain)
+        .execute(turn.db())
+        .await?;
+    turn.commit().await?;
+    // Before the answer, because the person goes there next.
+    origins.set_domain(PublicOrigin::of_domain(&input.domain));
+    origins.end_checks();
+    Ok(())
 }
 
 pub(crate) async fn remove(
     db: &Database,
     origins: &Origins,
-    actor: &AccountContext,
+    input: &RemoveDomain,
     token: &str,
 ) -> Result<(), Failure> {
-    let turn = turn(db, actor, token).await?;
-    save(db, origins, turn, None).await
+    let mut turn = turn(db, &input.actor, token).await?;
+    let removed = sqlx::query!(
+        "UPDATE installation SET domain = NULL WHERE domain = $1 OR domain IS NULL",
+        input.domain,
+    )
+    .execute(turn.db())
+    .await?;
+    if removed.rows_affected() == 0 {
+        return Err(Failure::DomainChanged);
+    }
+    turn.commit().await?;
+    origins.set_domain(None);
+    origins.end_checks();
+    Ok(())
 }
 
 /// Shows where people can open this instance.
@@ -197,6 +213,7 @@ async fn get_address(
         (status = 400, body = Failure),
         (status = 401, body = Failure),
         (status = 403, description = "Only for an instance administrator.", body = Failure),
+        (status = 409, description = "The operator set no IP address, so there can be no domain beside it.", body = Failure),
         (status = 422, description = "This is no domain.", body = Failure),
         (status = 503, body = Failure)
     )
@@ -255,12 +272,13 @@ async fn set_domain(
     path = "/api/address/domain/remove",
     operation_id = "removeDomain",
     tag = "address",
-    request_body = AccountContext,
+    request_body = RemoveDomain,
     responses(
         (status = 204, description = "There is no domain."),
         (status = 400, body = Failure),
         (status = 401, body = Failure),
         (status = 403, description = "Only for an instance administrator.", body = Failure),
+        (status = 409, description = "The instance has another domain by now, which stays.", body = Failure),
         (status = 503, body = Failure)
     )
 )]

@@ -583,6 +583,16 @@
               }
             }
           },
+          "409": {
+            "description": "The operator set no IP address, so there can be no domain beside it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
           "422": {
             "description": "This is no domain.",
             "content": {
@@ -687,7 +697,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AccountContext"
+                "$ref": "#/components/schemas/RemoveDomain"
               }
             }
           },
@@ -717,6 +727,16 @@
           },
           "403": {
             "description": "Only for an instance administrator.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The instance has another domain by now, which stays.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3934,7 +3954,7 @@
               "string",
               "null"
             ],
-            "description": "The domain that an instance administrator set, such as `crm.example.com`. New links lead\nthere."
+            "description": "The domain that an instance administrator set, such as `crm.example.com`. New links lead\nthere. Only an instance at an IP address has one."
           }
         }
       },
@@ -5343,6 +5363,34 @@
               "error": {
                 "type": "string",
                 "enum": [
+                  "domain_needs_ip"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "domain_changed"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
                   "rate_limited"
                 ]
               }
@@ -6183,6 +6231,23 @@
           },
           "workspace": {
             "$ref": "#/components/schemas/WorkspaceContext"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RemoveDomain": {
+        "type": "object",
+        "required": [
+          "actor",
+          "domain"
+        ],
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/AccountContext"
+          },
+          "domain": {
+            "type": "string",
+            "description": "The one that the administrator saw. Another one stays."
           }
         },
         "additionalProperties": false

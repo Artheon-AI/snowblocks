@@ -315,7 +315,6 @@ fn public_origin_accepts_only_what_a_browser_sends() {
         "https://north.localhost:8443",
         "https://xn--bcher-kva.example",
         "https://203.0.113.24",
-        "https://203.0.113.24:8443",
     ] {
         assert!(
             config_from(&[("SNOWBLOCKS_PUBLIC_ORIGIN", valid)]).is_ok(),
@@ -342,6 +341,8 @@ fn public_origin_accepts_only_what_a_browser_sends() {
         "https://a.private.example,https://b.private.example",
         "https://127.0.0.1",
         "https://0.0.0.0",
+        // No certificate authority gives one without port 80 or 443.
+        "https://203.0.113.24:8443",
         "https://203.0.113",
         "https://203.0.113.024",
         "https://3405803800",

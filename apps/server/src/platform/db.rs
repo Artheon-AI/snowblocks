@@ -79,12 +79,15 @@ impl Pool {
 }
 
 impl Database {
-    /// `chores` is what the features do in the background once the database is ready.
-    pub(crate) fn start<F>(
+    /// `first` is what the features read before anyone hears that the database is ready, and
+    /// `chores` is what they do in the background from then on.
+    pub(crate) fn start<R, F>(
         socket: Option<PathBuf>,
+        first: impl FnOnce(PgPool) -> R + Send + 'static,
         chores: impl FnOnce(Self) -> F + Send + 'static,
     ) -> Self
     where
+        R: Future<Output = ()> + Send,
         F: Future<Output = ()> + Send,
     {
         let Some(socket) = socket else {
@@ -100,6 +103,9 @@ impl Database {
             let pool = Pool::open(&place).await.map_err(report).ok();
             // A listener keeps its connection for good, so it has one that nobody else counts on.
             let announcements = pool.as_ref().map(|pool| checked_pool(&place, &pool.id, 1));
+            if let Some(pool) = &pool {
+                first(pool.checked.clone()).await;
+            }
             let _ = state.pool.set(pool);
             if let Some(announcements) = announcements {
                 tokio::join!(state.live.listen(announcements), chores(state.clone()));

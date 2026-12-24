@@ -31,6 +31,10 @@ export const askStatusAgain = (cache: QueryClient) =>
     predicate: ({ state }) => !!state.data && !stopped.includes((state.data as Status).status),
   });
 
+/** Read everything else again. While the status is asked for, the whole page makes room for it. */
+export const askRestAgain = (cache: QueryClient) =>
+  cache.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] !== statuses[0] });
+
 function sideOrThrow(error: unknown) {
   const side = tooOld(error);
   if (side) return side;

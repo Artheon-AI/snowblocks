@@ -147,13 +147,20 @@ pub async fn bind(config: &ServerConfig) -> Result<BoundServer, BindError> {
     // A server that includes the web client is where people open it.
     let web = config.web_dir.is_none().then(|| config.web_origin.clone());
     let origins = Origins::new(config.public_origin.clone(), web);
-    let known = origins.clone();
-    let database = Database::start(config.database_socket.clone(), |database| async move {
-        tokio::join!(
-            accounts::tidy(database.clone()),
-            address::follow(database, known)
-        );
-    });
+    let (known, followed) = (origins.clone(), origins.clone());
+    let database = Database::start(
+        config.database_socket.clone(),
+        |pool| async move {
+            // `follow` tries again.
+            let _ = address::learn(&pool, &known).await;
+        },
+        |database| async move {
+            tokio::join!(
+                accounts::tidy(database.clone()),
+                address::follow(database, followed)
+            );
+        },
+    );
     Ok(BoundServer {
         listener,
         local_addr,

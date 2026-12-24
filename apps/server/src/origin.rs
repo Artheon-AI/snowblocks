@@ -1,6 +1,7 @@
 //! Where browsers reach this instance. Loopback always works. An operator can
 //! add one HTTPS origin served by their own proxy, which must keep the Host
-//! header, and an instance administrator a domain beside it, see `address.rs`.
+//! header. If that is an IP address, an instance administrator can add a domain
+//! beside it, see `address.rs`.
 //! Forwarded headers never extend this. `docs/adr/0007-addresses.md` says why.
 use std::net::Ipv4Addr;
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
@@ -27,15 +28,19 @@ impl PublicOrigin {
         let canonical_port = number.is_none_or(|raw| {
             !raw.starts_with('0') && port("port", raw).is_ok_and(|value| value != 443)
         });
-        // Rust reads only the one way in which a browser writes it.
-        let ip = || {
-            host.parse::<Ipv4Addr>()
-                .is_ok_and(|ip| !ip.is_loopback() && !ip.is_unspecified())
-        };
-        if !canonical_port || !(is_name(host) || ip()) {
+        // Rust reads only the one way in which a browser writes it. It has no port, because
+        // nobody gets a certificate for it without 80 or 443.
+        let ip = authority
+            .parse::<Ipv4Addr>()
+            .is_ok_and(|ip| !ip.is_loopback() && !ip.is_unspecified());
+        if !(ip || canonical_port && is_name(host)) {
             return Err(invalid);
         }
         Ok(Self(raw.to_owned()))
+    }
+
+    fn is_ip(&self) -> bool {
+        self.authority().parse::<Ipv4Addr>().is_ok()
     }
 
     /// The address of a domain, if the text is one and nothing more.
@@ -139,9 +144,16 @@ impl Origins {
         domain.unwrap_or_else(PoisonError::into_inner).clone()
     }
 
+    /// Whether an administrator can add a domain. A name, or an instance that only its machine
+    /// opens, is what the operator decided.
+    pub(crate) fn can_have_domain(&self) -> bool {
+        self.0.public.as_ref().is_some_and(PublicOrigin::is_ip)
+    }
+
+    /// One that came with a copy of the database does not count where there can be none.
     pub(crate) fn set_domain(&self, domain: Option<PublicOrigin>) {
         let known = self.0.domain.write();
-        *known.unwrap_or_else(PoisonError::into_inner) = domain;
+        *known.unwrap_or_else(PoisonError::into_inner) = domain.filter(|_| self.can_have_domain());
     }
 
     /// Say the proof at this domain from now on, or for longer.

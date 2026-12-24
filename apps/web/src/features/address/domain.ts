@@ -37,13 +37,14 @@ export const checkDomain = ({ client, actor, signedOut }: Place, domain: string)
       }),
     signedOut,
   );
-export const removeDomain = ({ client, actor, signedOut }: Place) =>
+/** Another one that someone set meanwhile stays. */
+export const removeDomain = ({ client, actor, signedOut }: Place, domain: string) =>
   ask(
     () =>
       client.POST("/api/address/domain/remove", {
         ...privateRequest,
         signal: AbortSignal.timeout(15000),
-        body: actor,
+        body: { actor, domain },
       }),
     signedOut,
   );
@@ -69,15 +70,16 @@ async function proofAt(domain: string, signal: AbortSignal) {
 }
 
 /**
- * Try until the domain leads to this instance, then use it. Says nothing once it does, or if
- * nobody waits any more, and otherwise why it never will.
+ * Try until the domain leads to this instance, then use it. Says nothing once it is used, also if
+ * someone cancelled while it was saved, and otherwise why not.
  */
 export async function connectDomain(place: Place, domain: string, signal: AbortSignal) {
   while (!signal.aborted) {
-    let refused = await checkDomain(place, domain);
-    const proof = refused ? undefined : await proofAt(domain, signal);
+    const failed = await checkDomain(place, domain);
+    if (failed) return failed;
+    const proof = await proofAt(domain, signal);
     if (proof && !signal.aborted) {
-      refused = await ask(
+      const refused = await ask(
         () =>
           place.client.POST("/api/address/domain", {
             ...privateRequest,
@@ -86,11 +88,10 @@ export async function connectDomain(place: Place, domain: string, signal: AbortS
           }),
         place.signedOut,
       );
-      if (!refused) return undefined;
+      // The record can still lead somewhere else.
+      if (refused !== "domain_unproven") return refused;
     }
-    // The record can still lead somewhere else, and the instance may answer the next time.
-    if (refused && refused !== "unknown" && refused !== "domain_unproven") return refused;
     await new Promise((resolve) => setTimeout(resolve, 3000));
   }
-  return undefined;
+  return "cancelled";
 }

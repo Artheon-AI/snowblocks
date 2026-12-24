@@ -2,6 +2,7 @@
 //!
 //! The instance connects to nothing. This program fetches the proof at the domain, as everyone
 //! else will reach it, and brings it back.
+use std::net::Ipv4Addr;
 use std::time::Duration;
 
 use clap::Arg;
@@ -12,6 +13,7 @@ use crate::app::App;
 use crate::choice::Choice;
 use crate::instance;
 use crate::login;
+use crate::logout;
 use crate::outcome::{Outcome, Problem};
 use crate::output::{self, Here};
 use crate::session;
@@ -75,8 +77,19 @@ pub(crate) const GROUP: Group = Group {
         },
         Refusal {
             reason: "domain_unproven",
-            message: "This domain leads to another server, so nothing was changed.",
+            message: "This domain does not lead to this instance, so nothing was changed.",
             next: "Correct its record at your domain provider, then run it again.",
+        },
+        Refusal {
+            reason: "domain_needs_ip",
+            message: "Only an instance at an IP address can have a domain beside it, so nothing \
+                      was changed.",
+            next: "The operator chooses the address of this one, with SNOWBLOCKS_PUBLIC_ORIGIN.",
+        },
+        Refusal {
+            reason: "domain_changed",
+            message: "Someone set another domain meanwhile, so nothing was changed.",
+            next: "Run it again to remove that one.",
         },
     ],
 };
@@ -92,6 +105,7 @@ async fn show(work: &mut Work<'_>) -> Result<Value, Outcome> {
 }
 
 async fn use_domain(work: &mut Work<'_>) -> Result<Value, Outcome> {
+    let before = known(work).await?;
     let typed = work.text("domain").unwrap_or_default();
     // In every way to write it. The instance says what is no domain.
     let origin = instance::address(typed).map(|place| place.origin);
@@ -106,11 +120,44 @@ async fn use_domain(work: &mut Work<'_>) -> Result<Value, Outcome> {
     }
     let proof = match proof(work.app, domain).await? {
         Ok(proof) => proof,
-        Err(why) => return Err(not_ready(work, domain, &why).await.into()),
+        Err(why) => return Err(not_ready(&before, domain, &why).into()),
     };
     let values = json!({ "domain": domain, "proof": proof });
     work.call("setDomain", values).await?;
-    Ok(json!({ "domain": domain }))
+    let mut answer = json!({ "domain": domain });
+    if before["domain"] != domain {
+        leave(work, &before, &https(domain), &mut answer);
+    }
+    Ok(answer)
+}
+
+/// The addresses before a change.
+async fn known(work: &mut Work<'_>) -> Result<Value, Outcome> {
+    let actor = work.actor().await?;
+    work.look("getAddress", actor).await
+}
+
+/// The instance does not answer at its domain from before any more. If this command went there,
+/// the next ones go to `to`, which the instance has just named.
+fn leave(work: &Work<'_>, before: &Value, to: &str, answer: &mut Value) {
+    let (app, name) = (work.app, work.app.words().name);
+    if app.origin() != https(text(&before["domain"])) {
+        return;
+    }
+    let Ok(store) = app.store() else { return };
+    let signed_in = matches!(store.sign_in(to), Ok(Some(_)));
+    answer["next_command"] = if signed_in {
+        format!("{name} address show --on {to}").into()
+    } else {
+        format!("{name} {} {to}", login::NAME).into()
+    };
+    // The change is done, also when nothing can be saved here.
+    if let Ok(Some(old)) = store.sign_in(app.origin())
+        && store.go_on_at(&old, to).is_ok()
+        && let Ok(Some(entry)) = store.remove(&old)
+    {
+        answer[logout::LEFT] = entry.into();
+    }
 }
 
 /// What the instance says at this domain, or why nothing came from there.
@@ -118,7 +165,10 @@ async fn proof(app: &App<'_>, domain: &str) -> Result<Result<Value, String>, Pro
     let until = Instant::now() + PATIENCE;
     loop {
         let why = match app.ask_at(&https(domain), "proveDomain").await? {
-            Outcome::Done(mut answer) => return Ok(Ok(answer["proof"].take())),
+            Outcome::Done(mut answer) if answer["proof"].is_string() => {
+                return Ok(Ok(answer["proof"].take()));
+            }
+            Outcome::Done(_) => "Something other than Snowblocks answered.".to_owned(),
             Outcome::NotRun(problem) | Outcome::Unknown(problem) | Outcome::Wrong(problem) => {
                 problem.message
             }
@@ -131,29 +181,29 @@ async fn proof(app: &App<'_>, domain: &str) -> Result<Result<Value, String>, Pro
     }
 }
 
-async fn not_ready(work: &mut Work<'_>, domain: &str, why: &str) -> Problem {
-    let addresses = show(work).await.unwrap_or_default();
-    let host = text(&addresses["address"]).trim_start_matches("https://");
-    let to = if host.parse::<std::net::Ipv4Addr>().is_ok() {
-        format!("the value {host}")
-    } else {
-        "the IP address of the server".to_owned()
-    };
+fn not_ready(addresses: &Value, domain: &str, why: &str) -> Problem {
+    let ip = text(&addresses["address"]).trim_start_matches("https://");
     Problem::new(
         "domain_not_ready",
         format!("This instance does not answer at {domain} yet, so nothing was changed. {why}"),
         format!(
-            "Add an A record for {domain} with {to} at your domain provider, then run it again. A \
-             new record can take a while."
+            "Add an A record for {domain} with the value {ip} at your domain provider, then run it \
+             again. A new record can take a while."
         ),
     )
 }
 
 async fn remove(work: &mut Work<'_>) -> Result<Value, Outcome> {
-    let before = show(work).await?;
-    let actor = work.actor().await?;
-    work.call("removeDomain", actor).await?;
-    Ok(json!({ "domain": null, "was": before["domain"], "address": before["address"] }))
+    let before = known(work).await?;
+    let mut answer = json!({
+        "domain": null, "was": before["domain"], "address": before["address"],
+    });
+    if !before["domain"].is_null() {
+        let seen = json!({ "domain": before["domain"] });
+        work.call("removeDomain", seen).await?;
+        leave(work, &before, text(&before["address"]), &mut answer);
+    }
+    Ok(answer)
 }
 
 /// After a login at a second address of an instance: the first one, if commands used that until
@@ -182,7 +232,7 @@ pub(crate) async fn moved(app: &App<'_>, store: &Store) -> Option<String> {
     if domain.as_deref() != Some(&new.address) && known["address"] != new.address {
         return None;
     }
-    store.go_on_at(old, &new).ok()?;
+    store.go_on_at(old, &new.address).ok()?;
     Some(old.address.clone())
 }
 
@@ -203,7 +253,9 @@ fn shown(answer: &Value, here: &Here) -> Text {
         return title.line("Only the machine that runs this instance can open it.");
     }
     let text = title.rows(&rows);
-    if answer["domain"].is_null() {
+    let host = address.unwrap_or_default().trim_start_matches("https://");
+    let ip = host.parse::<Ipv4Addr>().is_ok();
+    if ip && answer["domain"].is_null() {
         text.next(&here.command("address use DOMAIN"))
     } else {
         text
@@ -212,10 +264,10 @@ fn shown(answer: &Value, here: &Here) -> Text {
 
 fn used(answer: &Value, here: &Here) -> Text {
     let address = https(text(&answer["domain"]));
-    Text::done("People can open this instance at its own domain now")
+    let done = Text::done("People can open this instance at its own domain now")
         .address(&address)
-        .line("The address from before still works. Sign in at the domain to use it here.")
-        .next(&here.elsewhere(&format!("{} {address}", login::NAME)))
+        .line("The address of the server still works. Sign in at the domain to use it here.");
+    logout::still_kept(done, answer).next(&here.elsewhere(&format!("{} {address}", login::NAME)))
 }
 
 fn removed(answer: &Value, here: &Here) -> Text {
@@ -224,11 +276,9 @@ fn removed(answer: &Value, here: &Here) -> Text {
             .next(&here.command("address show"));
     };
     let done = Text::done(&format!("{domain} does not lead here any more"));
-    match answer["address"].as_str() {
-        // Commands that went to the domain need the other address.
-        Some(address) if here.instance()["address"] == https(domain) => done
-            .line("Sign in at the address of the server:")
-            .next(&here.elsewhere(&format!("{} {address}", login::NAME))),
-        _ => done.next(&here.command("address show")),
+    let done = done.line(&format!("{} still works.", text(&answer["address"])));
+    match answer["next_command"].as_str() {
+        Some(next) => logout::still_kept(done, answer).next(next),
+        None => done.next(&here.command("address show")),
     }
 }

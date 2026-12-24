@@ -218,7 +218,8 @@ fn read(words: &Words, operation: &Operation, status: u16, body: &str, signed_in
         return Outcome::NotRun(Problem::new(
             "wrong_address",
             "The server says that this is not its address, so nothing was done.",
-            "Ask the person who runs the instance for the right one.",
+            "Ask the person who runs the instance for the right one, and sign in there. Then \
+             instance use chooses it for every command.",
         ));
     }
     let json = serde_json::from_str::<Value>(body).ok();

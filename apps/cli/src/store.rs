@@ -206,21 +206,25 @@ impl Store {
         })
     }
 
-    /// The same instance has a second address. What someone chose at the old one counts there too.
-    pub(crate) fn go_on_at(&self, old: &SignIn, new: &SignIn) -> Result<(), Problem> {
+    /// The same instance has another address. What someone chose at the old one counts there too,
+    /// unless they chose another default meanwhile.
+    pub(crate) fn go_on_at(&self, old: &SignIn, address: &str) -> Result<(), Problem> {
         self.change("Make it writable, then choose again.", |kept| {
-            kept.default_instance = Some(DefaultInstance {
-                address: new.address.clone(),
-                instance_id: new.instance_id.clone(),
+            let default = kept.default_instance.take();
+            let other = default.filter(|one| one.address != old.address);
+            kept.default_instance = other.or_else(|| {
+                Some(DefaultInstance {
+                    address: address.to_owned(),
+                    instance_id: old.instance_id.clone(),
+                })
             });
-            let chosen = |at: &SignIn| {
+            let chosen = |at: &str| {
                 let mut all = kept.workspaces.iter();
-                all.find(|one| one.is_of(&at.address, &at.username))
-                    .cloned()
+                all.find(|one| one.is_of(at, &old.username)).cloned()
             };
-            if let (None, Some(chosen)) = (chosen(new), chosen(old)) {
+            if let (None, Some(chosen)) = (chosen(address), chosen(&old.address)) {
                 kept.workspaces.push(ChosenWorkspace {
-                    address: new.address.clone(),
+                    address: address.to_owned(),
                     ..chosen
                 });
             }

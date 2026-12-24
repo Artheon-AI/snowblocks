@@ -55,6 +55,10 @@ pub(crate) enum Failure {
     InvalidDomain,
     /// Nobody has shown that the domain leads to this instance.
     DomainUnproven,
+    /// The operator of the instance did not open it at an IP address.
+    DomainNeedsIp,
+    /// Someone set another domain meanwhile.
+    DomainChanged,
     /// Too many attempts at this in the last minute.
     RateLimited,
     /// Too many attempts at this in the last day.
@@ -98,6 +102,8 @@ impl IntoResponse for Failure {
             | Self::UsernameTaken
             | Self::EmailTaken
             | Self::DomainUnproven
+            | Self::DomainNeedsIp
+            | Self::DomainChanged
             | Self::InvitationLimit => StatusCode::CONFLICT,
             Self::BlockUnavailable
             | Self::InvitationUnknown

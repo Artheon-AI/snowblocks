@@ -921,7 +921,7 @@ export interface components {
             address?: string | null;
             /**
              * @description The domain that an instance administrator set, such as `crm.example.com`. New links lead
-             *     there.
+             *     there. Only an instance at an IP address has one.
              */
             domain?: string | null;
         };
@@ -1329,6 +1329,12 @@ export interface components {
             error: "domain_unproven";
         } | {
             /** @enum {string} */
+            error: "domain_needs_ip";
+        } | {
+            /** @enum {string} */
+            error: "domain_changed";
+        } | {
+            /** @enum {string} */
             error: "rate_limited";
         } | {
             /** @enum {string} */
@@ -1594,6 +1600,11 @@ export interface components {
              */
             version: number;
             workspace: components["schemas"]["WorkspaceContext"];
+        };
+        RemoveDomain: {
+            actor: components["schemas"]["AccountContext"];
+            /** @description The one that the administrator saw. Another one stays. */
+            domain: string;
         };
         RemoveMember: {
             /** @description The member to remove, not the person asking. */
@@ -2237,6 +2248,15 @@ export interface operations {
                     "application/json": components["schemas"]["Failure"];
                 };
             };
+            /** @description The operator set no IP address, so there can be no domain beside it. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
             /** @description This is no domain. */
             422: {
                 headers: {
@@ -2329,7 +2349,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["AccountContext"];
+                "application/json": components["schemas"]["RemoveDomain"];
             };
         };
         responses: {
@@ -2358,6 +2378,15 @@ export interface operations {
             };
             /** @description Only for an instance administrator. */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The instance has another domain by now, which stays. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

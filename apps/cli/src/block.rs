@@ -229,7 +229,13 @@ fn arrange_options() -> Vec<Arg> {
 
 async fn list(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let place = work.workspace().await?;
-    let blocks = work.blocks(&place).await?;
+    // Not what the lookup read, because that can be what someone else may see.
+    let input = json!({
+        "workspace_id": place.context["workspace_id"],
+        "workspace": place.context,
+        "seen": [],
+    });
+    let blocks = work.call("listBlocks", input).await?;
     Ok(answer(&place, &Rail::of(&blocks), &blocks))
 }
 

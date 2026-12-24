@@ -193,6 +193,8 @@ export async function checkTeamCommands(database: Postgres) {
   const gone = await paste(await risky("operator", remove, "cam", /cam loses access to Annex/));
   assert.equal(gone.code, 0, gone.output);
   assert.equal("Annex" in (await places("cam")), false);
+  // Others are asked for IDs, but what they may read is no answer for someone who may not.
+  await fails(1, "forbidden", as("cam", "block", "list", "-w", "Annex"));
 
   const transfer = ["workspace", "transfer", "guest"];
   const about = /guest becomes the Owner of Annex, and you become an Admin/;

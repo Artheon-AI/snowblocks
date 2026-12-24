@@ -373,6 +373,8 @@ async fn answers_only_at_loopback_and_the_configured_host() {
                 "{host}: {raw}"
             );
             assert!(known || !raw.contains("north.example.com"), "{raw}");
+            // Strangers do not learn which version runs, and so which faults it has.
+            assert_eq!(raw.contains(CODE), known && !public, "{host}: {raw}");
         }
         let doubled = [("Host", own.as_str()), ("Host", "south.example.com")];
         let raw = send(addr, "GET", "/api/health", &doubled).await;

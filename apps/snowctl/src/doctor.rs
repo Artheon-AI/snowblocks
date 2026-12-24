@@ -138,6 +138,14 @@ pub(crate) async fn look(app: &App) -> Found {
     if let Err(problem) = app.checkout.only_for_development() {
         return Found::Unusable(Outcome::Wrong(problem).with("state", "real_instance".into()));
     }
+    if health["code"].is_null() {
+        return Found::Unusable(wrong(
+            "real_instance",
+            "The server does not say which code it runs, as one with a public address does. This \
+             may be a real instance.",
+            "Leave it as it is. Use another checkout for development.",
+        ));
+    }
     if health["code"] != CODE {
         return Found::Unusable(wrong(
             "old_code",

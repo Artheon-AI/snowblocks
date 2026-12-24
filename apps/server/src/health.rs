@@ -1,11 +1,12 @@
-use axum::Json;
 use axum::response::IntoResponse;
+use axum::{Extension, Json};
 use http::header;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
+use crate::origin::Site;
 use crate::platform::Database;
 
 pub(crate) fn routes() -> OpenApiRouter<Database> {
@@ -25,8 +26,11 @@ pub enum HealthStatus {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct HealthResponse {
     pub status: HealthStatus,
-    /// Names the source code of the server. The same code always has the same name.
-    pub code: String,
+    /// Names the source code of the server, for developers. It is missing on an instance with a
+    /// public address, where it would tell strangers which version runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = String, required = false)]
+    pub code: Option<String>,
 }
 
 /// Tells whether the server answers.
@@ -39,12 +43,12 @@ pub struct HealthResponse {
         (status = 200, description = "The running Snowblocks server answered.", body = HealthResponse)
     )
 )]
-async fn get_health() -> impl IntoResponse {
+async fn get_health(Extension(site): Extension<Site>) -> impl IntoResponse {
     (
         [(header::CACHE_CONTROL, "no-store")],
         Json(HealthResponse {
             status: HealthStatus::Ok,
-            code: crate::CODE.to_owned(),
+            code: (!site.has_public_address()).then(|| crate::CODE.to_owned()),
         }),
     )
 }

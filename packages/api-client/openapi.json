@@ -4638,13 +4638,12 @@
         "type": "object",
         "description": "JSON payload returned by `GET /api/health`.",
         "required": [
-          "status",
-          "code"
+          "status"
         ],
         "properties": {
           "code": {
             "type": "string",
-            "description": "Names the source code of the server. The same code always has the same name."
+            "description": "Names the source code of the server, for developers. It is missing on an instance with a\npublic address, where it would tell strangers which version runs."
           },
           "status": {
             "$ref": "#/components/schemas/HealthStatus"

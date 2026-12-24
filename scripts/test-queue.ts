@@ -22,6 +22,17 @@ import { identify, isAlive, processes, type Owner } from "./postgres.ts";
 
 const root = process.cwd();
 const temp = realpathSync(mkdtempSync("/tmp/snowblocks-queue-test-"));
+/** Hides the local instances of this computer, or a few of them would fail this for no reason. */
+const tools = path.join(temp, "tools");
+mkdirSync(tools);
+const ps = execFileSync("which", ["ps"], { encoding: "utf8" }).trim();
+writeFileSync(
+  path.join(tools, "ps"),
+  `#!/bin/sh
+${ps} "$@" | awk '!/postgres -D .*\\/\\.data\\/postgres -k / || /${path.basename(temp)}/'
+`,
+  { mode: 0o700 },
+);
 
 async function until(what: string, holds: () => boolean) {
   for (let i = 0; !holds(); i++) {
@@ -40,7 +51,11 @@ class Run {
   readonly closed: Promise<number | null>;
   constructor(folder: string, queue: string, args: string[]) {
     this.folder = folder;
-    const env: NodeJS.ProcessEnv = { ...process.env, SNOWBLOCKS_QUEUE: path.join(temp, queue) };
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      PATH: `${tools}:${process.env.PATH!}`,
+      SNOWBLOCKS_QUEUE: path.join(temp, queue),
+    };
     delete env.SNOWBLOCKS_PLACE;
     const child = spawn("bun", args, { cwd: folder, env });
     for (const stream of [child.stdout, child.stderr])

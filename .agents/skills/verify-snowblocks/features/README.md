@@ -1,0 +1,28 @@
+# Feature map
+
+| Feature | Covers |
+| --- | --- |
+| [Setup and accounts](setup-and-accounts.md) | The first account, everyone's accounts, links for a new password |
+| [Sign-in and sessions](sign-in-and-sessions.md) | Signing in and out, sessions, a person's own email address and password |
+| [Workspaces](workspaces.md) | Create, switch, rename, hand over, leave and delete |
+| [Invitations and members](invitations-and-members.md) | Inviting, joining, roles, removing someone |
+| [Blocks and personal layouts](blocks-and-layouts.md) | Adding, opening, editing and removing blocks, folders and order, live changes |
+| [Connecting the desktop app](desktop-connection.md) | Approving the app, its session, several instances |
+
+## Write a page
+
+Start with one sentence on what a person can do. Then use these four sections:
+
+1. **Sub-features**, one line each.
+2. **How to get to it**, every way a person reaches it in the app.
+3. **Driving it**, commands and browser steps with the result that proves each one. Put back what you change, or say what stays changed.
+4. **Gotchas**, only what misled someone.
+
+Write commands in full, with `just snowctl` in front. A test in `just verify` parses each one and looks for operations without a page. Run it alone with `cargo nextest run -p snowctl map`.
+
+## Operations without a page
+
+| Operation | Why |
+| --- | --- |
+| `getHealth` | `doctor` calls it, and people never see it. |
+| `followBlocks` | `follow` calls it for as long as you say and collects the answers. |

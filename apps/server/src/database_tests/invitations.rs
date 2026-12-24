@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 use serde_json::{Value, json};
+use tokio::sync::Notify;
 use tokio::time::{sleep, timeout};
 
 use super::{Business, Guest, connect, team};
@@ -10,6 +11,8 @@ use crate::platform::{Database, Failure, Turn, digest, secret};
 use crate::workspaces::{accept, invite, join};
 
 const PASSWORD: &str = "a long synthetic password";
+/// Whoever has not come by then never will.
+const LIMIT: Duration = Duration::from_secs(40);
 
 /// A link of the Admin, who can lose the right to invite. Returns its secret.
 async fn link(db: &Database, business: &Business) -> String {
@@ -80,7 +83,8 @@ async fn left(db: &Database, name: &str) -> [i64; 4] {
     [left.accounts, left.sessions, left.memberships, left.links]
 }
 
-/// Keep the workspace of a business, so that whoever comes now has to wait.
+/// Keep the workspace of a business, so that whoever comes now has to wait. A sign-up first works
+/// on its password, which takes long on a busy computer, so nothing ends this turn meanwhile.
 struct Kept {
     turn: Turn,
     process: i32,
@@ -92,11 +96,19 @@ impl Kept {
         let mut turn = Turn::take(db, &owner.context, &owner.token, |_| true)
             .await
             .unwrap();
-        let process = sqlx::query_scalar!(r#"SELECT pg_backend_pid() AS "pid!""#)
-            .fetch_one(turn.db())
-            .await
-            .unwrap();
-        Self { turn, process }
+        // The first of them is not there before PostgreSQL 17.
+        let kept = sqlx::query!(
+            r#"SELECT pg_backend_pid() AS "process!", array_agg(set_config(name, '0', true))
+            FROM pg_settings
+            WHERE name IN ('transaction_timeout', 'idle_in_transaction_session_timeout')"#
+        )
+        .fetch_one(turn.db())
+        .await
+        .unwrap();
+        Self {
+            turn,
+            process: kept.process,
+        }
     }
 
     /// Wait until this many others wait for it, each behind the one before.
@@ -119,9 +131,7 @@ impl Kept {
                 sleep(Duration::from_millis(5)).await;
             }
         };
-        timeout(Duration::from_millis(1800), everyone)
-            .await
-            .expect("Nobody came to wait");
+        timeout(LIMIT, everyone).await.expect("Nobody came to wait");
     }
 }
 
@@ -247,13 +257,20 @@ async fn a_link_that_ends_during_the_wait_lets_nobody_in() {
         let guest = Guest::arrive(&db).await;
         let (form, name) = (secret().unwrap(), name());
         let mut held = Kept::new(&side, &business).await;
+        // The one without a password comes last. The app does not let it wait for the other's.
+        let one_waits = Notify::new();
         let release = async {
+            held.awaited(&side, 1).await;
+            one_waits.notify_one();
             held.awaited(&side, 2).await;
             end(&mut held.turn, &business, how).await;
             held.turn.commit().await.unwrap();
         };
         let (accepted, joined, ()) = tokio::join!(
-            joins(&db, &guest, &link),
+            async {
+                one_waits.notified().await;
+                joins(&db, &guest, &link).await
+            },
             signs_up(&db, [&link, &form, &name], None),
             release,
         );

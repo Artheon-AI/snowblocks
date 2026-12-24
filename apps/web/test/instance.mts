@@ -42,6 +42,8 @@ import { checkRename } from "./rename.mts";
 import { browserReopen, browserReopenRestored, browserStores } from "./reopen.mts";
 import { browserWorkspaceName, checkWorkspaceName } from "./workspace-name.mts";
 import { browserFounder, browserTeammate } from "./start.mts";
+import { checkSeed } from "./seed.mts";
+import { checkSnowctl } from "./snowctl.mts";
 import { desktopStation, phoneStation } from "./station.mts";
 import { browserTeam, checkTeam, fits } from "./team.mts";
 import {
@@ -64,6 +66,7 @@ import {
   type Session,
 } from "./support.mts";
 import { Postgres } from "../../../scripts/postgres.ts";
+import { takeTurn } from "../../../scripts/queue.ts";
 
 async function interruptMigration(database: Postgres, port: number) {
   database.sql(readFileSync("apps/server/tests/fixtures/pause.sql", "utf8"));
@@ -1610,6 +1613,8 @@ const mode = process.argv.includes("--browser")
     ? "webkit"
     : "api";
 const only = process.argv.find((argument) => argument.startsWith("--only="))?.slice(7);
+/** The journeys named as arguments, or all of them. */
+const named = process.argv.slice(2).filter((argument) => !argument.startsWith("--"));
 
 async function recovery(a: Postgres, b: Postgres, browser?: Browser) {
   b.start();
@@ -1820,8 +1825,12 @@ const webkitJourneys: Record<string, Journey> = {
   "restore-browser": async (a, _, open) => browserRestore(a, await open()),
   "reconnect-browser": async (a, _, open) => browserReconnect(a, await open()),
 };
-/** Measured only when someone asks for it by name, on a computer that does nothing else. */
+/** Only when someone asks for it by name. */
 const onDemand: Record<string, Journey> = {
+  // A suite of its own, see `just test-snowctl`.
+  snowctl: (a) => checkSnowctl(a),
+  seed: (a, b) => checkSeed(a, b),
+  // Measured on a computer that does nothing else.
   "pace-browser": async (a, _, open) => checkPace(a, await open()),
 };
 const cookies: Journey = async (a, _, open) => checkBrowserCookies(a, await open());
@@ -1880,7 +1889,7 @@ const journeys: Record<string, Journey> = {
 const signals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 
 async function runJourney(name: string) {
-  const journey = journeys[name] ?? (mode === "browser" ? onDemand[name] : undefined);
+  const journey = journeys[name] ?? onDemand[name];
   assert(journey, `Choose one of ${Object.keys(journeys).join(", ")}`);
   const databases: Postgres[] = [];
   function cleanupDatabases() {
@@ -1925,7 +1934,7 @@ async function runJourney(name: string) {
 
 /** Run every journey, a few at a time, and show the output of any that fail. */
 async function runAll() {
-  const waiting = Object.keys(journeys);
+  const waiting = [...chosen];
   const running = new Set<ReturnType<typeof spawn>>();
   const failed: string[] = [];
   // Stay until every journey has cleaned up, however often this is repeated.
@@ -1938,11 +1947,9 @@ async function runAll() {
   async function next() {
     for (let name = waiting.shift(); name; name = waiting.shift()) {
       const started = performance.now();
-      const child = spawn(
-        process.execPath,
-        [process.argv[1]!, ...process.argv.slice(2), `--only=${name}`],
-        { stdio: ["ignore", "pipe", "pipe"] },
-      );
+      const child = spawn(process.execPath, [process.argv[1]!, `--${mode}`, `--only=${name}`], {
+        stdio: ["ignore", "pipe", "pipe"],
+      });
       running.add(child);
       let output = "";
       for (const stream of [child.stdout, child.stderr])
@@ -1964,9 +1971,25 @@ async function runAll() {
   assert(!failed.length, `Failed: ${failed.join(", ")}. Repeat one with --only=NAME.`);
 }
 
+if (process.argv.includes("--list")) {
+  console.log(Object.keys(journeys).join("\n"));
+  process.exit();
+}
+const unknown = named.filter((name) => !(name in journeys));
+assert(!unknown.length, `There is no journey ${unknown.join(", ")}. See them with --list.`);
+const chosen = Object.keys(journeys).filter((name) => !named.length || named.includes(name));
+await takeTurn(
+  only
+    ? ["snowctl", "seed"].includes(only)
+      ? "test-snowctl"
+      : "one instance journey"
+    : { api: "test-instance", browser: "test-instance-browser", webkit: "test-instance-webkit" }[
+        mode
+      ],
+);
 if (only) await runJourney(only);
 else {
   await runAll();
   const what = { api: "the API", browser: "the API and Chromium", webkit: "WebKit" }[mode];
-  console.log(`Instance checks passed with ${what}: ${Object.keys(journeys).join(", ")}.`);
+  console.log(`Instance checks passed with ${what}: ${chosen.join(", ")}.`);
 }

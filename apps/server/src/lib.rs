@@ -21,11 +21,29 @@ use tokio::net::TcpListener;
 
 use crate::platform::{Database, Live};
 
-pub use crate::accounts::{Readiness, issue_setup_code, recover_admin};
+/// Requests and answers of the API, for a client in this repository. Whoever builds a request from
+/// these no longer compiles once the operation takes something else.
+pub mod api {
+    pub use crate::accounts::{Claim, Readiness, SignIn};
+    pub use crate::blocks::{
+        AddBlock, ArrangeBlocks, Arrangement, Block, BlockChange, Effect, Folder, Glyph, Layout,
+        LayoutEntry, Paint, Point, WorkspaceName,
+    };
+    pub use crate::platform::{AccountContext, Role, WorkspaceContext};
+    pub use crate::workspaces::{
+        AcceptInvitation, CreateInvitation, CreateWorkspace, EndWorkspace, JoinWithInvitation,
+        Joined, TransferOwnership, Workspace,
+    };
+}
+
+pub use crate::accounts::{Readiness, installed, issue_setup_code, recover_admin};
 pub use crate::config::{DEFAULT_WEB_PORT, ServerConfig};
 pub use crate::health::{HealthResponse, HealthStatus};
 pub use crate::router::{openapi_document, openapi_json};
 pub use snowblocks_local::{ConfigError, DEFAULT_HOST, DEFAULT_PORT};
+
+/// Names the source code that this was built from, see `build.rs`.
+pub const CODE: &str = env!("SNOWBLOCKS_CODE");
 
 /// Errors returned when binding the server's TCP listener fails.
 #[derive(Debug, Error)]

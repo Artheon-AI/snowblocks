@@ -125,6 +125,7 @@ pub(crate) fn device(headers: &HeaderMap) -> String {
     browser.to_owned()
 }
 
+/// Shows which instance this is, whether it is set up and who is signed in.
 #[utoipa::path(
     get,
     path = "/api/readiness",
@@ -159,6 +160,7 @@ async fn get_readiness(State(database): State<Database>, headers: HeaderMap) -> 
     )
 }
 
+/// Creates the first account, the instance administrator, with a setup code.
 #[utoipa::path(
     post,
     path = "/api/claim",
@@ -186,6 +188,7 @@ async fn claim_instance(
     )
 }
 
+/// Signs a person in with their username or email address and their password.
 #[utoipa::path(
     post,
     path = "/api/sign-in",
@@ -218,6 +221,7 @@ async fn sign_in(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
+/// Lists where the person is signed in.
 #[utoipa::path(
     post,
     path = "/api/sessions",
@@ -245,6 +249,7 @@ async fn list_sessions(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
+/// Signs the person out in one of those places.
 #[utoipa::path(
     post,
     path = "/api/sessions/revoke",
@@ -283,6 +288,7 @@ async fn revoke_session(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
+/// Shows where someone approves the sign-in of a desktop app.
 #[utoipa::path(
     get,
     path = "/api/client-authorization",
@@ -309,6 +315,7 @@ async fn get_client_authorization(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
+/// Lets a desktop app sign in as the person.
 #[utoipa::path(
     post,
     path = "/api/client-authorization/approve",
@@ -337,6 +344,7 @@ async fn approve_client(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
+/// Gives a desktop app its own session for the code of an approval.
 #[utoipa::path(
     post,
     path = "/api/client-authorization/exchange",
@@ -369,6 +377,7 @@ async fn exchange_client_code(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
+/// Shows the person's email address and what lately happened to their ways to sign in.
 #[utoipa::path(
     post,
     path = "/api/account",
@@ -397,6 +406,7 @@ async fn get_account(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
+/// Changes the person's password and signs them out everywhere else.
 #[utoipa::path(
     post,
     path = "/api/account/password",
@@ -428,6 +438,7 @@ async fn change_password(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
+/// Changes the email address the person signs in with.
 #[utoipa::path(
     post,
     path = "/api/account/email",
@@ -459,6 +470,7 @@ async fn change_email(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
+/// Lists every account of the instance, for an instance administrator.
 #[utoipa::path(
     post,
     path = "/api/accounts",
@@ -492,6 +504,7 @@ async fn list_accounts(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
+/// Makes a link that sets a new password for someone, for an instance administrator.
 #[utoipa::path(
     post,
     path = "/api/accounts/reset",
@@ -525,6 +538,7 @@ async fn make_reset_link(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
+/// Stops the link that an instance administrator made for someone's new password.
 #[utoipa::path(
     post,
     path = "/api/accounts/reset/cancel",
@@ -554,6 +568,7 @@ async fn cancel_reset_link(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
+/// Shows whose password a link sets and until when it works.
 #[utoipa::path(
     post,
     path = "/api/password/link",
@@ -583,6 +598,7 @@ async fn preview_reset(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
+/// Sets a new password with a link and signs that person out everywhere.
 #[utoipa::path(
     post,
     path = "/api/password/reset",

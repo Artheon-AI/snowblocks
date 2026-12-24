@@ -26,6 +26,7 @@ pub(crate) fn routes() -> OpenApiRouter<Database> {
         )
 }
 
+/// Lists the blocks of a workspace and how the person arranged them.
 #[utoipa::path(
     post,
     path = "/api/workspaces/{workspace_id}/blocks",
@@ -58,6 +59,7 @@ async fn list_blocks(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
+/// Tells what changed in a workspace since a position, and can wait for it.
 #[utoipa::path(
     post,
     path = "/api/workspaces/{workspace_id}/blocks/changes",
@@ -109,6 +111,7 @@ async fn follow_blocks(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
+/// Adds a block for everyone in a workspace.
 #[utoipa::path(
     post,
     path = "/api/workspaces/{workspace_id}/blocks/add",
@@ -143,6 +146,7 @@ async fn add_block(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
+/// Changes the name, address or look of a block for everyone in a workspace.
 #[utoipa::path(
     post,
     path = "/api/workspaces/{workspace_id}/blocks/edit",
@@ -178,6 +182,7 @@ async fn edit_block(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
+/// Removes a block for everyone in a workspace.
 #[utoipa::path(
     post,
     path = "/api/workspaces/{workspace_id}/blocks/remove",
@@ -212,6 +217,7 @@ async fn remove_block(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
+/// Saves the person's own order and folders of blocks.
 #[utoipa::path(
     post,
     path = "/api/workspaces/{workspace_id}/layout",

@@ -47,6 +47,7 @@ pub(crate) fn routes() -> OpenApiRouter<Database> {
         .routes(routes!(accept_invitation))
 }
 
+/// Lists the workspaces the person belongs to, with their role in each.
 #[utoipa::path(
     post,
     path = "/api/workspaces",
@@ -74,6 +75,7 @@ async fn list_workspaces(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
+/// Shows the name of one workspace and the person's role in it.
 #[utoipa::path(
     post,
     path = "/api/workspaces/{workspace_id}/open",
@@ -105,6 +107,7 @@ async fn open_workspace(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
+/// Renames a workspace for everyone in it.
 #[utoipa::path(
     post,
     path = "/api/workspaces/{workspace_id}/rename",
@@ -139,6 +142,7 @@ async fn rename_workspace(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
+/// Lists who belongs to a workspace, for its Owner and Admins.
 #[utoipa::path(
     post,
     path = "/api/workspaces/{workspace_id}/members",
@@ -170,6 +174,7 @@ async fn list_members(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
+/// Gives a member of a workspace another role.
 #[utoipa::path(
     post,
     path = "/api/workspaces/{workspace_id}/members/role",
@@ -202,6 +207,7 @@ async fn change_member_role(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
+/// Removes a member from a workspace.
 #[utoipa::path(
     post,
     path = "/api/workspaces/{workspace_id}/members/remove",
@@ -234,6 +240,7 @@ async fn remove_member(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
+/// Makes another member the Owner of a workspace and the person an Admin.
 #[utoipa::path(
     post,
     path = "/api/workspaces/{workspace_id}/transfer",
@@ -266,6 +273,7 @@ async fn transfer_ownership(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
+/// Ends the person's own membership of a workspace.
 #[utoipa::path(
     post,
     path = "/api/workspaces/{workspace_id}/leave",
@@ -298,6 +306,7 @@ async fn leave_workspace(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
+/// Deletes a workspace and everything in it, for everyone.
 #[utoipa::path(
     post,
     path = "/api/workspaces/{workspace_id}/delete",
@@ -330,6 +339,7 @@ async fn delete_workspace(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
+/// Lists the open and lately ended invitations to a workspace, for its Owner and Admins.
 #[utoipa::path(
     post,
     path = "/api/workspaces/{workspace_id}/invitations",
@@ -365,6 +375,7 @@ async fn list_invitations(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
+/// Invites someone to a workspace with a role.
 #[utoipa::path(
     post,
     path = "/api/workspaces/{workspace_id}/invitations/create",
@@ -398,6 +409,7 @@ async fn create_invitation(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
+/// Gives an invitation a new link and a new expiry, and stops the link before.
 #[utoipa::path(
     post,
     path = "/api/workspaces/{workspace_id}/invitations/replace",
@@ -431,6 +443,7 @@ async fn replace_invitation(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
+/// Stops the link of an invitation.
 #[utoipa::path(
     post,
     path = "/api/workspaces/{workspace_id}/invitations/revoke",
@@ -463,6 +476,7 @@ async fn revoke_invitation(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
+/// Shows where an invitation leads, without using it.
 #[utoipa::path(
     post,
     path = "/api/invitations/preview",
@@ -495,6 +509,7 @@ async fn preview_invitation(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
+/// Joins a workspace with the account the person already has.
 #[utoipa::path(
     post,
     path = "/api/invitations/accept",
@@ -527,6 +542,7 @@ async fn accept_invitation(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
+/// Creates an account, joins a workspace with it and signs the person in.
 #[utoipa::path(
     post,
     path = "/api/invitations/join",
@@ -565,6 +581,7 @@ async fn join_with_invitation(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
+/// Creates a workspace with the person as its Owner.
 #[utoipa::path(
     post,
     path = "/api/workspaces/create",

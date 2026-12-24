@@ -13,6 +13,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Shows the person's email address and what lately happened to their ways to sign in. */
         post: operations["getAccount"];
         delete?: never;
         options?: never;
@@ -29,6 +30,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Changes the email address the person signs in with. */
         post: operations["changeEmail"];
         delete?: never;
         options?: never;
@@ -45,6 +47,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Changes the person's password and signs them out everywhere else. */
         post: operations["changePassword"];
         delete?: never;
         options?: never;
@@ -61,6 +64,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Lists every account of the instance, for an instance administrator. */
         post: operations["listAccounts"];
         delete?: never;
         options?: never;
@@ -77,6 +81,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Makes a link that sets a new password for someone, for an instance administrator. */
         post: operations["makeResetLink"];
         delete?: never;
         options?: never;
@@ -93,6 +98,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Stops the link that an instance administrator made for someone's new password. */
         post: operations["cancelResetLink"];
         delete?: never;
         options?: never;
@@ -109,6 +115,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Creates the first account, the instance administrator, with a setup code. */
         post: operations["claimInstance"];
         delete?: never;
         options?: never;
@@ -123,6 +130,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Shows where someone approves the sign-in of a desktop app. */
         get: operations["getClientAuthorization"];
         put?: never;
         post?: never;
@@ -141,6 +149,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Lets a desktop app sign in as the person. */
         post: operations["approveClient"];
         delete?: never;
         options?: never;
@@ -157,6 +166,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Gives a desktop app its own session for the code of an approval. */
         post: operations["exchangeClientCode"];
         delete?: never;
         options?: never;
@@ -171,6 +181,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Tells whether the server answers. */
         get: operations["getHealth"];
         put?: never;
         post?: never;
@@ -189,6 +200,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Joins a workspace with the account the person already has. */
         post: operations["acceptInvitation"];
         delete?: never;
         options?: never;
@@ -205,6 +217,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Creates an account, joins a workspace with it and signs the person in. */
         post: operations["joinWithInvitation"];
         delete?: never;
         options?: never;
@@ -221,6 +234,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Shows where an invitation leads, without using it. */
         post: operations["previewInvitation"];
         delete?: never;
         options?: never;
@@ -237,6 +251,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Shows whose password a link sets and until when it works. */
         post: operations["previewReset"];
         delete?: never;
         options?: never;
@@ -253,6 +268,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Sets a new password with a link and signs that person out everywhere. */
         post: operations["resetPassword"];
         delete?: never;
         options?: never;
@@ -267,6 +283,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Shows which instance this is, whether it is set up and who is signed in. */
         get: operations["getReadiness"];
         put?: never;
         post?: never;
@@ -285,6 +302,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Lists where the person is signed in. */
         post: operations["listSessions"];
         delete?: never;
         options?: never;
@@ -301,6 +319,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Signs the person out in one of those places. */
         post: operations["revokeSession"];
         delete?: never;
         options?: never;
@@ -317,6 +336,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Signs a person in with their username or email address and their password. */
         post: operations["signIn"];
         delete?: never;
         options?: never;
@@ -333,6 +353,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Lists the workspaces the person belongs to, with their role in each. */
         post: operations["listWorkspaces"];
         delete?: never;
         options?: never;
@@ -349,6 +370,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Creates a workspace with the person as its Owner. */
         post: operations["createWorkspace"];
         delete?: never;
         options?: never;
@@ -365,6 +387,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Lists the blocks of a workspace and how the person arranged them. */
         post: operations["listBlocks"];
         delete?: never;
         options?: never;
@@ -381,6 +404,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Adds a block for everyone in a workspace. */
         post: operations["addBlock"];
         delete?: never;
         options?: never;
@@ -397,6 +421,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Tells what changed in a workspace since a position, and can wait for it. */
         post: operations["followBlocks"];
         delete?: never;
         options?: never;
@@ -413,6 +438,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Changes the name, address or look of a block for everyone in a workspace. */
         post: operations["editBlock"];
         delete?: never;
         options?: never;
@@ -429,6 +455,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Removes a block for everyone in a workspace. */
         post: operations["removeBlock"];
         delete?: never;
         options?: never;
@@ -445,6 +472,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Deletes a workspace and everything in it, for everyone. */
         post: operations["deleteWorkspace"];
         delete?: never;
         options?: never;
@@ -461,6 +489,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Lists the open and lately ended invitations to a workspace, for its Owner and Admins. */
         post: operations["listInvitations"];
         delete?: never;
         options?: never;
@@ -477,6 +506,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Invites someone to a workspace with a role. */
         post: operations["createInvitation"];
         delete?: never;
         options?: never;
@@ -493,6 +523,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Gives an invitation a new link and a new expiry, and stops the link before. */
         post: operations["replaceInvitation"];
         delete?: never;
         options?: never;
@@ -509,6 +540,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Stops the link of an invitation. */
         post: operations["revokeInvitation"];
         delete?: never;
         options?: never;
@@ -525,6 +557,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Saves the person's own order and folders of blocks. */
         post: operations["arrangeBlocks"];
         delete?: never;
         options?: never;
@@ -541,6 +574,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Ends the person's own membership of a workspace. */
         post: operations["leaveWorkspace"];
         delete?: never;
         options?: never;
@@ -557,6 +591,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Lists who belongs to a workspace, for its Owner and Admins. */
         post: operations["listMembers"];
         delete?: never;
         options?: never;
@@ -573,6 +608,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Removes a member from a workspace. */
         post: operations["removeMember"];
         delete?: never;
         options?: never;
@@ -589,6 +625,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Gives a member of a workspace another role. */
         post: operations["changeMemberRole"];
         delete?: never;
         options?: never;
@@ -605,6 +642,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Shows the name of one workspace and the person's role in it. */
         post: operations["openWorkspace"];
         delete?: never;
         options?: never;
@@ -621,6 +659,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Renames a workspace for everyone in it. */
         post: operations["renameWorkspace"];
         delete?: never;
         options?: never;
@@ -637,6 +676,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Makes another member the Owner of a workspace and the person an Admin. */
         post: operations["transferOwnership"];
         delete?: never;
         options?: never;
@@ -1101,6 +1141,11 @@ export interface components {
         Happened: "password_changed" | "password_reset" | "password_recovered" | "email_changed" | "link_made" | "link_cancelled";
         /** @description JSON payload returned by `GET /api/health`. */
         HealthResponse: {
+            /**
+             * @description Names the source code of the server, for developers. It is missing on an instance with a
+             *     public address, where it would tell strangers which version runs.
+             */
+            code?: string;
             status: components["schemas"]["HealthStatus"];
         };
         /**

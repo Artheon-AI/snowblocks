@@ -67,9 +67,9 @@ const env = Object.fromEntries(
 
 /** Names the process a disposable cluster belongs to. A folder without it is never removed. */
 const ownerFile = "disposable-owner";
-type Owner = { pid: number; started: string };
+export type Owner = { pid: number; started: string };
 
-function processes() {
+export function processes() {
   const listed = execFileSync("ps", ["-Awwo", "pid=,lstart=,command="], {
     encoding: "utf8",
     env: { ...process.env, LC_ALL: "C", TZ: "UTC" },
@@ -140,6 +140,19 @@ function isRunning(pid: number) {
 }
 const sleep = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
+/** This process, or another one that runs, so that its ID is not mistaken for a later one. */
+export function identify(running: ReturnType<typeof processes>, id = process.pid) {
+  const found = running.find(({ pid }) => pid === id);
+  return found && { pid: found.pid, started: found.started };
+}
+
+/** Another process may have the same ID by now. Linux can be a second off. */
+export const isAlive = (owner: Owner, running: ReturnType<typeof processes>) =>
+  running.some(
+    ({ pid, started }) =>
+      pid === owner.pid && Math.abs(Date.parse(started) - Date.parse(owner.started)) < 5000,
+  );
+
 let self: Owner | undefined;
 /** Record this process as the owner. The first call also cleans up after runs that ended. */
 function claim(folder: string) {
@@ -147,16 +160,10 @@ function claim(folder: string) {
     // Read the records first. A run that starts in between is then missing here, not below.
     const recorded = recordedFolders();
     const running = processes();
-    const found = running.find(({ pid }) => pid === process.pid);
-    if (!found) throw new Error("ps does not list this process.");
-    self = { pid: found.pid, started: found.started };
+    self = identify(running);
+    if (!self) throw new Error("ps does not list this process.");
     for (const { folder: other, owner } of recorded) {
-      // Another process may have the same ID by now. Linux can be a second off.
-      const alive = running.some(
-        ({ pid, started }) =>
-          pid === owner.pid && Math.abs(Date.parse(started) - Date.parse(owner.started)) < 5000,
-      );
-      if (!alive)
+      if (!isAlive(owner, running))
         remove(other, running.find(({ command }) => command.includes(` -D ${other}/data `))?.pid);
     }
   }
@@ -176,7 +183,10 @@ export class Postgres {
     if (temporary) claim(this.#socket);
   }
 
+  /** The process takes its turn first, because macOS has few servers for all checkouts. */
   static disposable() {
+    if (!process.env.SNOWBLOCKS_PLACE)
+      throw new Error("Call takeTurn from scripts/queue.ts before using a disposable database.");
     return new Postgres(true);
   }
 

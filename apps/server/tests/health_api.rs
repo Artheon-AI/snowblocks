@@ -8,7 +8,9 @@ use std::fmt::Write as _;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
 use serde_json::Value;
-use snowblocks_server::{BindError, DEFAULT_HOST, DEFAULT_PORT, ServerConfig, bind, openapi_json};
+use snowblocks_server::{
+    BindError, CODE, DEFAULT_HOST, DEFAULT_PORT, ServerConfig, bind, openapi_json,
+};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::oneshot;
@@ -82,7 +84,7 @@ async fn health_endpoint_returns_ok_status_on_loopback() {
         "health response must disable HTTP caching, got headers:\n{headers}"
     );
     let parsed: Value = serde_json::from_str(body).expect("valid JSON health payload");
-    assert_eq!(parsed, serde_json::json!({ "status": "ok" }));
+    assert_eq!(parsed, serde_json::json!({ "status": "ok", "code": CODE }));
 
     let _ = shutdown_tx.send(());
     server_task
@@ -109,6 +111,29 @@ fn openapi_document_declares_get_health_with_required_status() {
     assert!(
         required.iter().any(|field| field == "status"),
         "HealthResponse must require `status`: {schema}"
+    );
+}
+
+/// The help of `snowctl` shows this line, and it is all that tells one operation from another.
+#[test]
+fn every_operation_says_in_one_line_what_it_does() {
+    let doc: Value = serde_json::from_str(&openapi_json().expect("render")).expect("parse");
+    let paths = doc["paths"].as_object().expect("paths");
+    let operations = paths
+        .values()
+        .flat_map(|methods| methods.as_object().expect("methods").values());
+    let missing: Vec<_> = operations
+        .filter(|operation| {
+            !operation["summary"]
+                .as_str()
+                .is_some_and(|line| line.ends_with('.') && !line.contains('\n'))
+        })
+        .map(|operation| operation["operationId"].as_str().expect("an ID"))
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "Say above the handler of each of these, in one line with a full stop, \
+         what it does for a person: {missing:?}"
     );
 }
 
@@ -257,7 +282,8 @@ async fn missing_database_keeps_health_available_but_blocks_setup() {
     );
     assert_eq!(body, r#"{"status":"needs_attention"}"#);
     let health = send_http_get(addr, "/api/health", None).await;
-    assert_eq!(split_http_response(&health).1, r#"{"status":"ok"}"#);
+    let health: Value = serde_json::from_str(split_http_response(&health).1).expect("JSON body");
+    assert_eq!(health, serde_json::json!({ "status": "ok", "code": CODE }));
     server.abort();
 }
 
@@ -347,6 +373,8 @@ async fn answers_only_at_loopback_and_the_configured_host() {
                 "{host}: {raw}"
             );
             assert!(known || !raw.contains("north.example.com"), "{raw}");
+            // Strangers do not learn which version runs, and so which faults it has.
+            assert_eq!(raw.contains(CODE), known && !public, "{host}: {raw}");
         }
         let doubled = [("Host", own.as_str()), ("Host", "south.example.com")];
         let raw = send(addr, "GET", "/api/health", &doubled).await;

@@ -153,6 +153,15 @@ pub(crate) async fn operator(place: &Place) -> Result<Database, Problem> {
     })
 }
 
+/// Only read which installation this is.
+pub(crate) async fn installation_at(place: &Place) -> Result<String, Problem> {
+    let read = async {
+        let mut db = connection(place).connect().await.map_err(|_| UNREACHABLE)?;
+        installation(&mut db).await
+    };
+    timeout(ANSWER, read).await.map_err(|_| TIMED_OUT)?
+}
+
 pub(crate) fn report(Problem(reason): Problem) {
     tracing::error!(reason, "Cannot use the PostgreSQL database.");
 }

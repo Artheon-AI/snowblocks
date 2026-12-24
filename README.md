@@ -26,7 +26,7 @@ The `eval` line works for one terminal. Repeat it in each new one, also before `
 
 You can also put compatible tools on `PATH` and run `SNOWBLOCKS_SKIP_MISE=1 just setup`. Use the pinned versions or newer patches in the same Rust and Cargo utility minor versions, and the same major version for Bun, Just and Node.
 
-`just setup` checks prerequisites, resolves the full Cargo workspace with the committed lockfile, installs frozen Bun dependencies and creates `.env` from [.env.example](.env.example). It preserves existing settings on repeat runs and leaves Mise trust and shell configuration to you.
+`just setup` checks prerequisites, resolves the full Cargo workspace with the committed lockfile, installs frozen Bun dependencies and creates `.env` from [.env.example](.env.example), with [free ports](#run-several-checkouts-side-by-side) in a Git worktree. It preserves existing settings on repeat runs and leaves Mise trust and shell configuration to you.
 
 Use the workspace TypeScript from `node_modules/typescript/lib` in your editor. In VS Code, open a TypeScript file, run **TypeScript: Select TypeScript Version** and choose **Use Workspace Version**.
 
@@ -46,11 +46,25 @@ For other Linux distributions, see [Tauri prerequisites](https://v2.tauri.app/st
 
 Install the server tools as a normal development prerequisite. On macOS use `brew install postgresql@17`. On Debian or Ubuntu use `sudo apt-get install postgresql`. The client library alone lacks `initdb` and `pg_ctl`. The launcher looks for a complete set of server tools in Homebrew PostgreSQL 17, `pg_config --bindir`, `PATH` and versioned directories under `/usr/lib/postgresql`. Existing clusters require the major version in `.data/postgres/PG_VERSION`. To select one version explicitly, run e.g. `SNOWBLOCKS_PG_BIN=/usr/lib/postgresql/16/bin just dev` with the installed version number. Run Snowblocks as a non-root user.
 
-`just dev` and `just server` start PostgreSQL for this checkout, create the `snowblocks` database on first use and stop PostgreSQL when Rust exits. No system service, password or database administration is needed. The cluster lives under `.data/postgres` and accepts connections only on a private Unix socket. Use one running server per checkout. Keep the same PostgreSQL major version for that data directory. After an unclean supervisor exit, check for a surviving cluster with `pg_ctl -D .data/postgres status` and stop it with `pg_ctl -D .data/postgres -m fast stop` before restarting.
+`just dev` and `just server` start PostgreSQL for this checkout, create the `snowblocks` database on first use and stop PostgreSQL when Rust exits. No system service, password or database administration is needed. The cluster lives under `.data/postgres` and accepts connections only on a private Unix socket. Use one running server per checkout. Keep the same PostgreSQL major version for that data directory. After an unclean supervisor exit, `just stop` ends whatever still runs in this checkout, also PostgreSQL. After a crash of the computer, `.data/postgres/postmaster.pid` can name a process that is another program by now, and then the database counts as running. `ps -p` with the number in its first line says which program that is. If it is not `postgres`, or there is none, delete the file.
 
-To start from scratch, stop `just dev` and run `just reset-db`. It asks once, then deletes every account and workspace in `.data/postgres`. It is only for development. It refuses while the database is running, and when `SNOWBLOCKS_DATABASE_SOCKET` or `SNOWBLOCKS_PUBLIC_ORIGIN` is set.
+To start with an empty database, stop `just dev` and run `just reset-db`. It asks once, then deletes every account and workspace in `.data/postgres`. It is only for development. It refuses while the database is running, and when the data may belong to a real instance: when `SNOWBLOCKS_DATABASE_SOCKET` or `SNOWBLOCKS_PUBLIC_ORIGIN` is set, or this database was ever started with a public address.
 
 For an independently managed local cluster, set `SNOWBLOCKS_DATABASE_SOCKET` to its absolute socket directory. The Rust binary uses that directory, port 5432, role and database `snowblocks`. Use a dedicated database per installation and grant the role schema creation and migration privileges. Running the binary directly without a socket leaves setup unavailable.
+
+### Start with example companies
+
+```sh
+just fresh
+```
+
+This deletes the development database of this checkout, starts the server and the web client and fills them with two small companies, all without a question. It prints **Snowblocks dev is ready** when it is done, and runs until **Ctrl-C** or until `just stop` in any terminal of the checkout. `just dev` starts the same instance again later with its data.
+
+Tidewell is a marketing agency with an Owner (`adam`), an Admin (`nora`), an Editor (`felix`) and a Viewer (`mia`). Oatfield Bakery belongs to `oscar`, and Nora is a Viewer there. Everyone has the same password, which is in [people.rs](apps/snowctl/src/seed/people.rs). It is public, so use it nowhere else. The people, workspaces, blocks and folders are the same each time, and only the IDs differ. `just snowctl people` lists who works where after the seed. It does not follow later changes.
+
+To start over in the background, run `just stop` first. `just snowctl doctor --wait 120` then returns as soon as the new instance is ready. Without `--wait` it says at once whether one runs, belongs to this checkout, runs the current code and is seeded, and what to run next. It changes nothing.
+
+The data comes from [apps/snowctl/src/seed.rs](apps/snowctl/src/seed.rs), through the API like everyone else's. A new feature adds a file of its own beside [blocks.rs](apps/snowctl/src/seed/blocks.rs). `just snowctl seed` fills an instance that is still empty. On one that is seeded it changes nothing, and with other data it points to `just fresh`. Both commands refuse what may be a real instance, as `just reset-db` does.
 
 ### Run the server and browser client together
 
@@ -60,7 +74,7 @@ Start both the standalone Rust server and the shared Vite web client on loopback
 just dev
 ```
 
-By default, `just dev` serves the browser client at `http://127.0.0.1:5173` and the Rust server at `http://127.0.0.1:3001`, prints both addresses and process IDs, and stops both cleanly on **Ctrl-C**. The supervisor also handles `SIGTERM` and `SIGHUP`.
+By default, `just dev` serves the browser client at `http://127.0.0.1:5173` and the Rust server at `http://127.0.0.1:3001`. A Git worktree has [ports of its own](#run-several-checkouts-side-by-side). The command prints both addresses and process IDs, and stops both cleanly on **Ctrl-C**. The supervisor also handles `SIGTERM` and `SIGHUP`.
 
 To test a server-only outage and recovery while the browser stays open, stop only the printed Rust server PID (`kill <server_pid>`). `just dev` keeps Vite running so you can reload the browser to see that the instance is unavailable, restart the server with `just server` in another terminal, and click **Retry** to recover.
 
@@ -70,7 +84,7 @@ Open the web client at the address printed by `just dev`. On the server, run `ju
 
 Open the printed file path privately. Enter its code in the browser, choose a username and a password, enter your email address, and select **Create account**. Nothing is ever sent to that address. It is another name to sign in with. Delete the file after use. A code expires after ten minutes. Running the command again replaces any unused code. Once an administrator exists, the command cannot reopen registration.
 
-This first account is the administrator, and the next page asks for the name of your workspace. Return in the same browser profile on the same host to resume setup. The session lasts 30 days. Use separate hostnames or separate browser profiles for independent instances. Cookies are shared across ports on the same host. Local setup requires a browser that accepts secure cookies on loopback. If the browser rejects them, use a supported browser such as Chromium. If an administrator was already created, sign in with that account. The browser remembers the public installation ID at this origin when storage is available and asks before using a replacement. This check cannot prevent the browser from sending cookies to the host.
+This first account is the administrator, and the next page asks for the name of your workspace. Return in the same browser profile on the same host to resume setup. The session lasts 30 days. Browsers share cookies across all ports of a host, so each instance names its session cookie after its installation ID, and one browser stays signed in to several of them. A browser still sends the cookies of all of them to each one. Use separate browser profiles for instances that should not trust each other. Local setup requires a browser that accepts secure cookies on loopback. If the browser rejects them, use a supported browser such as Chromium. If an administrator was already created, sign in with that account. The browser remembers the public installation ID at this origin when storage is available and asks before using a replacement. This check cannot prevent the browser from sending cookies to the host.
 
 ### Take the first steps
 
@@ -217,9 +231,37 @@ just check-health
 
 While the server is running, this prints `{"baseUrl":"http://127.0.0.1:3001","status":"ok"}`. If the server is stopped, hangs, returns an HTTP error, or another service answers with an invalid payload, it reports the failure and exits non-zero.
 
+### Run any operation as a person
+
+`just snowctl` does in the running instance of this checkout what a person can do there. It is for whoever develops Snowblocks and is not shipped. Every operation of the API is a command with the same name, built from the description in the server, so a new operation needs no change here.
+
+```sh
+just snowctl --help
+just snowctl getReadiness
+just snowctl people
+just snowctl listWorkspaces --as nora
+just snowctl editBlock --as adam --workspace Tidewell --block HubSpot --set '{"name":"Sales CRM"}'
+just snowctl follow --as mia --workspace Tidewell --seconds 30 --changes 1
+just snowctl signIn --username alex --password - < password-file
+```
+
+The people of a [seeded instance](#start-with-example-companies) can be named with `--as` right away. Anyone else signs in once with `signIn`.
+
+Simple fields are options, and nested values are given as JSON. A value of `-` is read from standard input, which keeps a password out of the list of processes. The session of each person stays in `.data/snowctl`, readable only by you. Neither passwords nor sessions are ever printed.
+
+Workspaces, blocks and people can be given by name or ID. A name that fits nothing or more than one thing stops the command and says what there is. What a client knows by itself is filled in, such as the IDs of the person, a new operation ID, the last position and the current version. Each of these is an option too, to repeat a request or send an old version. This goes by the name of a field, in `apps/snowctl/src/meaning.rs`, so a new operation with the same fields needs nothing.
+
+Someone who is not a member cannot look up the IDs of a workspace. They then come from someone else who signed in from this checkout, and the command is still sent as the person you named, so that the instance decides.
+
+`follow` prints the changes that a person is told about once the time is up or enough of them arrived, and `ended` says which. Start it before the change, or give `--after` a position from before it.
+
+Standard output holds JSON only, and help and notes go to standard error. The exit code is `0` if the app did it, `1` if it refused, with its reason in `error`, or if `doctor` found something wrong, and `2` if nothing was run or nobody knows what became of it. `next` then says what to do, and `repeat` is the command that sends exactly the same again, without the secrets, which you add. The command uses the same settings as the server, or the address given with `--url`, over HTTP on this computer. `just test-snowctl` runs it against a disposable instance.
+
+Every call is added as one line to `.data/snowctl/record.jsonl`: the time, the person, the command, what was given, what was filled in, the answer and the exit code. Passwords, sessions, codes and the secrets of links are left out. `just reset-db` keeps the record.
+
 ### Readiness and migration recovery
 
-`GET /api/health` confirms only process reachability. `GET /api/readiness` returns `200` with a public `instance_id` and one of `setup_required`, `claimed`, `session_ended`, `signed_in` or `resume_setup`. A valid session returns its own account details. Only an administrator receives `resume_setup`. An expired or revoked cookie yields `session_ended` until the browser discards or replaces it. During migration the server returns `503` with `starting` and the browser automatically checks again. An unavailable installation returns `503` with only `needs_attention`. The ID follows the database when changing ports. It grants no access. Each response has an `x-request-id` for matching the request to this process's logs.
+`GET /api/health` confirms only process reachability, and names the source code that the server was built from. `GET /api/readiness` returns `200` with a public `instance_id` and one of `setup_required`, `claimed`, `session_ended`, `signed_in` or `resume_setup`. A valid session returns its own account details. Only an administrator receives `resume_setup`. An expired or revoked cookie yields `session_ended` until the browser discards or replaces it. During migration the server returns `503` with `starting` and the browser automatically checks again. An unavailable installation returns `503` with only `needs_attention`. The ID follows the database when changing ports. It grants no access. Each response has an `x-request-id` for matching the request to this process's logs.
 
 If setup needs attention, check the PostgreSQL installation, socket and data directory, then restart the Rust server and select **Retry**. After a database restart the running server verifies the installation ID and migration history before accepting a new connection. Startup applies each pending SQL file in a transaction of its own, together with the row that says so. A file that fails or is cut off is undone, and the next start goes on with it.
 
@@ -300,15 +342,26 @@ The line starting with `{"check":"rename"` is the report, for scripts to read. T
 
 The report leaves out names, addresses, record IDs, tokens and cookies.
 
-### Choosing alternate ports (multiple checkouts or occupied ports)
+### Run several checkouts side by side
 
-`just dev` checks both ports. `just server` binds only the Rust port and uses the web port to set allowed browser origins. Neither command silently switches to another port. Use decimal ports from 1 to 65535, set per command or in `.env`. For a second checkout, run each command in its own terminal.
+`just setup` writes the ports of a checkout to its `.env`. The main checkout gets 3001 for the server and 5173 for the web client. Every Git worktree gets two free ports of its own, which no other checkout of the repository has in its settings. Each checkout also has its own database, so all of them can run at once. A `.env` that exists is never changed. A second clone is a main checkout too, so give it other ports by hand.
 
 ```sh
-SNOWBLOCKS_PORT=3101 SNOWBLOCKS_WEB_PORT=5183 just dev
-SNOWBLOCKS_PORT=3101 just check-health
-SNOWBLOCKS_PORT=3101 just desktop
+git worktree add ../snowblocks-try
+cd ../snowblocks-try
+just setup
+just fresh
 ```
+
+All commands in a checkout read its `.env`, also `just desktop`, `just check-health` and `just setup-code`. If another program has taken a port, `just dev` names it and the setting to change. It never switches to another port silently. Use decimal ports from 1 to 65535. A variable set for one command counts more than `.env`.
+
+```sh
+SNOWBLOCKS_PORT=3301 SNOWBLOCKS_WEB_PORT=5301 just dev
+SNOWBLOCKS_PORT=3301 just check-health
+SNOWBLOCKS_PORT=3301 just desktop
+```
+
+`just server` starts only the Rust server and uses the web port to set the allowed browser origins.
 
 Use `SNOWBLOCKS_HOST=127.0.0.1` for the server and both clients. The server, browser and command-line check also support `::1`. The desktop host rejects IPv6 literals.
 
@@ -349,9 +402,12 @@ just lint              # fast edit-time Clippy (warnings visible) + fast Oxlint
 just fmt               # format Rust and frontend files
 just typecheck         # strict TypeScript across api-client, web, and scripts
 just test              # focused portable Rust (nextest + doctests), typecheck, and Vitest
+just affected          # while building, only the checks that a change affects
 just test-all          # every suite before a hand-off, side by side, or only those you name
+just test-queue        # checkouts take turns with PostgreSQL, with stand-ins for the suites
 just test-instance     # live API, PostgreSQL and migration recovery
 just test-instance-browser  # same journey in the browser, requires Chromium
+just test-snowctl      # operations by name from the command line, refusals, lost answers, the record and the seed
 just test-rename       # one rename across clients and a restart, requires Chromium
 just test-shared-data  # clients agree and businesses stay apart, requires Chromium
 just test-pace         # how long changes take, on demand, requires Chromium
@@ -395,7 +451,7 @@ Snowblocks runs verification on standard GitHub-hosted runners with read-only pe
 - **PR verification** ([.github/workflows/ci.yml](.github/workflows/ci.yml)):
   - Skips ordinary branch pushes and draft PR updates (draft runs consume zero hosted runner time, and a skipped draft run never satisfies verification).
   - Triggers on `opened`, `reopened`, `ready_for_review`, and `synchronize` for non-draft PRs, canceling superseded runs for the same PR (`cancel-in-progress: true`).
-  - **`verify-linux`** (`ubuntu-latest`): runs `just verify` on a clean runner without desktop SDKs, then installs headless Chromium (`bun run --cwd apps/web playwright install --with-deps --only-shell chromium`) and runs `just test-instance-browser`, `just test-remote` and Vitest Browser Mode (`just test-browser`).
+  - **`verify-linux`** (`ubuntu-latest`): runs `just verify` on a clean runner without desktop SDKs, then installs headless Chromium (`bun run --cwd apps/web playwright install --with-deps --only-shell chromium`) and runs `just check-queries`, `just test-database`, `just test-snowctl`, `just test-instance-browser`, `just test-remote` and Vitest Browser Mode (`just test-browser`).
   - **`desktop-macos`** (`macos-latest`, conditional): runs `just check-locked` and `just desktop-check` after Linux passes if the PR affects desktop, web, shared packages, workspace settings, tools, or CI. The Linux job checks both sides of moves and selects macOS if the diff is unavailable ([scripts/ci-desktop-relevant.sh](scripts/ci-desktop-relevant.sh)).
 - **Trusted dependency cache refresh** ([.github/workflows/cache-refresh.yml](.github/workflows/cache-refresh.yml)):
   - Runs only on pushes to `main` when Rust/Cargo, toolchain, or Mise inputs change, avoiding full CI reruns on every merge.
@@ -406,6 +462,9 @@ To reproduce the Linux checks locally, install the PostgreSQL tools and run the 
 
 ```sh
 just verify
+just check-queries
+just test-database
+just test-snowctl
 bun run --cwd apps/web playwright install --only-shell chromium
 just test-instance-browser
 just test-remote
@@ -419,6 +478,7 @@ For desktop changes, also run `just desktop-check` with the native prerequisites
 Snowblocks uses a virtual Cargo workspace ([Cargo.toml](Cargo.toml), Rust 2024, resolver 3) and a Bun workspace ([package.json](package.json)) in one repository:
 
 - `apps/server` — standalone Rust HTTP server (`snowblocks-server`) and OpenAPI exporter (`export-openapi`). Each feature has a folder in `apps/server/src` with its routes in `http.rs`. `platform` holds what every feature needs and uses none of them.
+- `apps/snowctl` — command line for development that runs any operation of the API as a person. It depends on `apps/server` for the description.
 - `apps/web` — shared React 19 + Vite browser SPA (TanStack Router file routes, TanStack Query, Tailwind CSS v4, shadcn/ui with Base UI, Lucide).
 - `apps/desktop` — thin Tauri desktop host (`snowblocks-desktop`) bundling `apps/web/dist`. Portable checks verify its manifest and lockfile without compiling the native target.
 - `packages/api-client` — OpenAPI contract and shared typed TypeScript client (`@snowblocks/api-client`).

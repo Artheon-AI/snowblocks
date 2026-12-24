@@ -9,10 +9,10 @@ mod migrate;
 mod request;
 mod turn;
 
-pub(crate) use access::{AccountContext, Role, WorkspaceContext};
+pub use access::{AccountContext, Role, WorkspaceContext};
 #[cfg(test)]
 pub(crate) use db::Place;
-pub(crate) use db::{Database, operator};
+pub(crate) use db::{Database, installation_at, operator};
 pub(crate) use failure::Failure;
 pub(crate) use input::{digest, id, is_secret, secret, stored_name, valid_name, valid_operation};
 pub(crate) use live::Live;

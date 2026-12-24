@@ -1,0 +1,199 @@
+//! Who there is, where they work and as what: the first account, the workspaces and their
+//! members. Everyone but Adam is invented, and so are the companies.
+use clap::Command;
+use serde_json::{Value, json};
+use snowblocks_server::api::{
+    AcceptInvitation, Claim, CreateInvitation, CreateWorkspace, EndWorkspace, JoinWithInvitation,
+    Joined, Role, TransferOwnership,
+};
+
+use super::Seed;
+use crate::meaning::once;
+use crate::outcome::Outcome;
+
+pub(crate) const NAME: &str = "people";
+
+/// Everyone has the same one. This repository is public, so it protects nothing. Never use it
+/// anywhere but in an instance for development.
+pub(crate) const PASSWORD: &str = "snowblocks-local-dev";
+
+pub(crate) struct Person {
+    pub(crate) name: &'static str,
+    email: &'static str,
+}
+
+/// The first one sets up the instance and is its administrator.
+const PEOPLE: [Person; 5] = [
+    person("adam", "adam@artheon.ai"),
+    person("nora", "nora@tidewell.example"),
+    person("felix", "felix@tidewell.example"),
+    person("mia", "mia@tidewell.example"),
+    person("oscar", "oscar@oatfield.example"),
+];
+const ADAM: &str = PEOPLE[0].name;
+
+/// A marketing agency.
+pub(super) const TIDEWELL: &str = "Tidewell";
+/// One of its clients. Nora looks in to see how the work goes.
+pub(super) const OATFIELD: &str = "Oatfield Bakery";
+
+/// Who works where. Each workspace has one Owner.
+const TEAMS: [(&str, &[(&str, Role)]); 2] = [
+    (
+        TIDEWELL,
+        &[
+            ("adam", Role::Owner),
+            ("nora", Role::Admin),
+            ("felix", Role::Editor),
+            ("mia", Role::Viewer),
+        ],
+    ),
+    (OATFIELD, &[("oscar", Role::Owner), ("nora", Role::Viewer)]),
+];
+
+const fn person(name: &'static str, email: &'static str) -> Person {
+    Person { name, email }
+}
+
+/// The instance ignores the letter case of names.
+pub(crate) fn find(name: &str) -> Option<&'static Person> {
+    PEOPLE
+        .iter()
+        .find(|person| person.name.eq_ignore_ascii_case(name))
+}
+
+pub(crate) fn command() -> Command {
+    Command::new(NAME)
+        .about("Lists the people of the seed, with the workspaces and roles they start with.")
+        .after_help(
+            "Name one of them with --as. They need not sign in first.\n\
+             What changed since the seed is not in it. listWorkspaces --as NAME and listMembers \
+             read the instance.",
+        )
+}
+
+pub(crate) fn list() -> Value {
+    let all = PEOPLE.iter().map(|person| {
+        let places = TEAMS.iter().flat_map(|(workspace, team)| {
+            team.iter()
+                .filter(|(name, _)| *name == person.name)
+                .map(move |(_, role)| json!({ "name": workspace, "role": role }))
+        });
+        json!({
+            "name": person.name,
+            "email": person.email,
+            "instance_administrator": person.name == ADAM,
+            "workspaces": places.collect::<Vec<_>>(),
+        })
+    });
+    json!({
+        "people": all.collect::<Vec<_>>(),
+        "sign_in": "In a browser, everyone has the password in apps/snowctl/src/seed/people.rs.",
+    })
+}
+
+pub(super) async fn fill(seed: &mut Seed<'_>) -> Result<(), Outcome> {
+    let claim = Claim {
+        instance_id: seed.instance_id.clone(),
+        code: seed.setup_code().await?,
+        username: ADAM.to_owned(),
+        email: PEOPLE[0].email.to_owned(),
+        password: PASSWORD.to_owned(),
+    };
+    seed.call::<()>("claimInstance", None, &claim).await?;
+    for (workspace, team) in TEAMS {
+        found(seed, workspace).await?;
+        for (name, role) in team {
+            if *role != Role::Owner {
+                let owner = team.iter().find(|(_, role)| *role == Role::Owner);
+                invite(
+                    seed,
+                    workspace,
+                    owner.map_or(ADAM, |(name, _)| name),
+                    name,
+                    *role,
+                )
+                .await?;
+            } else if *name != ADAM {
+                hand_over(seed, workspace, name).await?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Only the administrator of the instance can make a workspace, whoever it is for.
+async fn found(seed: &mut Seed<'_>, workspace: &'static str) -> Result<(), Outcome> {
+    let create = CreateWorkspace {
+        actor: seed.actor(ADAM).await?,
+        creation_id: once().map_err(Outcome::NotRun)?,
+        name: workspace.to_owned(),
+        first_setup: seed.places.is_empty(),
+    };
+    let place = seed.call("createWorkspace", Some(ADAM), &create).await?;
+    seed.places.insert((ADAM, workspace), place);
+    Ok(())
+}
+
+/// Adam belongs only to his own company, although he made the other workspace too.
+async fn hand_over(
+    seed: &mut Seed<'_>,
+    workspace: &'static str,
+    owner: &'static str,
+) -> Result<(), Outcome> {
+    invite(seed, workspace, ADAM, owner, Role::Admin).await?;
+    let transfer = TransferOwnership {
+        membership_id: seed.within(owner, workspace).await?.membership_id,
+        workspace: seed.within(ADAM, workspace).await?,
+        operation_id: once().map_err(Outcome::NotRun)?,
+        from: Role::Admin,
+    };
+    seed.call::<()>("transferOwnership", Some(ADAM), &transfer)
+        .await?;
+    let leave = EndWorkspace {
+        workspace: seed.within(ADAM, workspace).await?,
+        operation_id: once().map_err(Outcome::NotRun)?,
+    };
+    seed.call::<()>("leaveWorkspace", Some(ADAM), &leave)
+        .await?;
+    seed.places.remove(&(ADAM, workspace));
+    Ok(())
+}
+
+/// Someone new makes an account with the link. Who has one accepts it.
+async fn invite(
+    seed: &mut Seed<'_>,
+    workspace: &'static str,
+    by: &'static str,
+    name: &'static str,
+    role: Role,
+) -> Result<(), Outcome> {
+    let secret = once().map_err(Outcome::NotRun)?;
+    let create = CreateInvitation {
+        workspace: seed.within(by, workspace).await?,
+        operation_id: once().map_err(Outcome::NotRun)?,
+        secret: secret.clone(),
+        role,
+    };
+    let _: Value = seed.call("createInvitation", Some(by), &create).await?;
+    let known = seed.places.keys().any(|(person, _)| *person == name);
+    let joined: Joined = if known {
+        let accept = AcceptInvitation {
+            actor: seed.actor(name).await?,
+            secret,
+        };
+        seed.call("acceptInvitation", Some(name), &accept).await?
+    } else {
+        let join = JoinWithInvitation {
+            instance_id: seed.instance_id.clone(),
+            secret,
+            form: once().map_err(Outcome::NotRun)?,
+            username: name.to_owned(),
+            email: find(name).map_or("", |person| person.email).to_owned(),
+            password: PASSWORD.to_owned(),
+        };
+        seed.call("joinWithInvitation", None, &join).await?
+    };
+    seed.places.insert((name, workspace), joined.workspace);
+    Ok(())
+}

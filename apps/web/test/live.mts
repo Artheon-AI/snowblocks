@@ -42,6 +42,23 @@ export const ask = (place: Place, after: number, wait = true, role?: string) =>
 export const batch = async (response: Response | Promise<Response>) =>
   unmarked(await expect(await response, 200));
 
+/** Asks again after each quiet wait or while PostgreSQL is away, as a client does. */
+async function hears(place: Place, after: number, limit = 60_000) {
+  const started = performance.now();
+  for (;;) {
+    const asked = performance.now();
+    const response = await ask(place, after);
+    if (response.status === 503 && asked - started < limit) {
+      await delay(200);
+      continue;
+    }
+    const answer = await batch(response);
+    if (answer.changes.length || performance.now() - started > limit) return answer;
+    // An empty answer before the end of the wait, which is 8 seconds, was caused by something else.
+    assert(performance.now() - asked > 7000, "The reader was answered with nothing to say");
+  }
+}
+
 /** Fails unless `work` finishes in time. Returns how long it took. */
 export async function promptly(work: Promise<unknown>, what: string, limit = prompt) {
   const started = performance.now();
@@ -134,7 +151,7 @@ export async function checkLive(database: Postgres) {
 
   // Bea waits in South while everything below happens in North.
   const beaSouth = await (await person("bea")).enter("South");
-  const elsewhere = batch(ask(beaSouth, (await read(beaSouth)).position));
+  const elsewhere = hears(beaSouth, (await read(beaSouth)).position);
 
   // Whoever waits hears of each commit, and only of that.
   const delays: number[] = [];
@@ -693,8 +710,20 @@ export async function browserLive(database: Postgres, browser: Browser) {
       return dev;
     },
   };
-  /** These end someone's access, so each runs alone. */
+  /** These change someone's access, so each runs alone. */
   const alone: typeof cases = {
+    // Whoever may only read is told of a removal all the same.
+    "a Viewer looks on": async () => {
+      const block = await create("Retired");
+      database.sql(`UPDATE memberships m SET role='viewer' FROM accounts a, workspaces w
+        WHERE a.id=m.account_id AND w.id=m.workspace_id AND w.name='North' AND a.username='cam'`);
+      const cam = await start(block);
+      await cam.tile("Retired").waitFor();
+      await expect(await remove(north, block), 200);
+      await promptly(cam.heading("Block unavailable"), "A removal for a Viewer");
+      await cam.tile("Retired").waitFor({ state: "detached" });
+      return cam;
+    },
     "access ends": async () => {
       const block = await create("Private");
       const cam = await start(block);

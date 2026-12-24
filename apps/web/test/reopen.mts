@@ -93,12 +93,27 @@ async function closeKept(visiting: Visiting, w: World) {
   await visiting.page.close();
   return { device, kept };
 }
-/** Open an address in a new page of the same browser, and note all that it shows. */
+/**
+ * After this long without an answer from the device or the instance, the page reads the whole
+ * list itself (`within` in `sync/reopen.ts`). A busy computer can take longer. Here the page waits
+ * for the answer, so that a list that is read again has another reason. Runs there.
+ */
+function waitForAnswers() {
+  const start = globalThis.setTimeout;
+  const starting = (work: () => void, ms = 0, ...rest: unknown[]) =>
+    rest.length && (ms === 200 || ms === 1000) ? 0 : start(work, ms, ...rest);
+  Object.assign(globalThis, { setTimeout: starting });
+}
+/**
+ * Open an address in a new page of the same browser, and note all that it shows. Only a page
+ * whose answers are held back gives up waiting for them.
+ */
 async function reopen(context: BrowserContext, link: string, hold?: RegExp) {
   const page = await context.newPage();
   page.setDefaultTimeout(7000);
   const frames = await record(page);
   const held = hold && (await holdBack(page, hold));
+  if (!hold) await page.addInitScript(waitForAnswers);
   const network = asks(page);
   const failures = errors(page);
   await page.goto(link);

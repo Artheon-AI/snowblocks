@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT pg_backend_pid() AS \"process!\", array_agg(set_config(name, '0', true))\n            FROM pg_settings\n            WHERE name IN ('transaction_timeout', 'idle_in_transaction_session_timeout')",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "process!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "array_agg",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "4c6bef78364b8aae8cae03fa341fe37f47ef4b30b86915f79837324cf9edeeb0"
+}

@@ -5,10 +5,16 @@ mod http;
 mod layouts;
 mod records;
 
+pub use external::AddBlock;
+pub use layouts::{ArrangeBlocks, Arrangement};
+pub use records::{
+    Block, BlockChange, Effect, Folder, Glyph, Layout, LayoutEntry, Paint, Point, WorkspaceName,
+};
+
 pub(crate) use self::{
     http::routes,
     // For the name of a workspace, which has its place in the same history.
-    records::{BlockChange, Effect, Point, WorkspaceName, few, points},
+    records::{few, points},
 };
 
 /// For the race test, which writes as people do.

@@ -33,6 +33,14 @@ check-ci:
 check-sql:
     bun run scripts/check-sql.ts
 
+# Check that no file kills programs by name, and that the hook for agents refuses it in the shell.
+check-kills:
+    bun run scripts/check-kills.ts
+
+# Prove that every checkout gets ports of its own and that a port in use is named.
+test-ports:
+    bun scripts/test-ports.ts
+
 # Save what SQLx knows about each query, after a change to a query or a migration (needs PostgreSQL).
 prepare-queries:
     exec bun run scripts/database.ts prepare
@@ -45,6 +53,14 @@ check-queries:
 dev:
     exec bun run scripts/dev.ts
 
+# Start over: delete this checkout's development database, start Snowblocks and fill it with example companies. Asks nothing.
+fresh:
+    exec bun run scripts/dev.ts --fresh
+
+# Stop what just fresh, just dev or just server started in this checkout, from any terminal.
+stop:
+    bun scripts/local.ts stop
+
 # Start the standalone Rust server on loopback (press Ctrl-C to stop).
 server:
     exec bun run scripts/dev.ts --server-only
@@ -52,18 +68,7 @@ server:
 # Delete the development database of this checkout, so that just dev starts from scratch.
 [confirm("Delete every account and workspace in the development database of this checkout? [y/N]")]
 reset-db:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    for name in SNOWBLOCKS_DATABASE_SOCKET SNOWBLOCKS_PUBLIC_ORIGIN; do
-        [[ -z "${!name:-}" ]] || { echo "$name is set, so this may be a real instance. Nothing was deleted." >&2; exit 1; }
-    done
-    pid="$(sed -n '1p' .data/postgres/postmaster.pid 2>/dev/null || true)"
-    if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
-        echo "The database is running. Stop just dev first. Nothing was deleted." >&2
-        exit 1
-    fi
-    rm -rf .data/postgres
-    echo "Development database deleted. Start just dev, then run just setup-code to create the first administrator."
+    bun scripts/local.ts reset
 
 # Launch the thin Tauri desktop host against the running standalone Rust server.
 desktop:
@@ -154,6 +159,14 @@ test-web:
 test-all *suites:
     exec bun run scripts/test-all.ts {{suites}}
 
+# While building, run the checks that your change affects, and say why. Options: --list (run nothing), --base REF (not main).
+affected *options:
+    exec bun run scripts/affected.ts {{options}}
+
+# Prove which checks a change runs, and that no suite or journey is missing from the rules.
+test-affected:
+    bun run scripts/test-affected.ts
+
 # Compile the database tests, so that test-all builds everything before it runs suites.
 build-database-tests:
     cargo test --locked --package snowblocks-server --lib --no-run
@@ -162,9 +175,24 @@ build-database-tests:
 test-database *names:
     exec bun run scripts/database.ts test {{names}}
 
+# Do in the running instance of this checkout what a person can do. Prints JSON, see just snowctl --help.
+[no-exit-message]
+[positional-arguments]
+@snowctl *args:
+    cargo run --locked --quiet --package snowctl -- "$@"
+
+# Run snowctl against a real instance: operations by name, refusals, lost answers, the record and the seed.
+test-snowctl: build-rust
+    node apps/web/test/instance.mts --only=snowctl
+    node apps/web/test/instance.mts --only=seed
+
 # Check server discovery, operator commands and interrupted local startup.
-test-launcher:
+test-launcher: build-rust
     bun scripts/test-postgres.ts
+
+# Prove that checkouts share the PostgreSQL servers of this computer, with stand-ins for the suites.
+test-queue:
+    bun run scripts/test-queue.ts
 
 # Interrupt the instance checks and prove that no database stays behind. On demand, after a change to how they start or stop.
 test-runner: build-rust
@@ -178,9 +206,9 @@ test-runner-desktop: build-rust web-build build-desktop-host
 test-instance: build-rust test-launcher
     node apps/web/test/instance.mts
 
-# Run the API checks and the browser journeys in Chromium.
-test-instance-browser: build-rust web-build test-launcher
-    node apps/web/test/instance.mts --browser
+# Run the API checks and the browser journeys in Chromium, or only the journeys you name.
+test-instance-browser *journeys: build-rust web-build test-launcher
+    node apps/web/test/instance.mts --browser {{journeys}}
 
 # Follow one rename to a second client, through a restart, and refuse an outsider. Prints one JSON report.
 test-rename: build-rust web-build

@@ -65,6 +65,13 @@ pub(crate) struct Site {
     pub(crate) shared: String,
 }
 
+impl Site {
+    /// Whether the operator opened this instance to others, wherever the request came from.
+    pub(crate) fn has_public_address(&self) -> bool {
+        self.shared.starts_with("https://")
+    }
+}
+
 impl Origins {
     pub(crate) fn new(public: Option<PublicOrigin>, web: Option<String>) -> Self {
         Self { public, web }

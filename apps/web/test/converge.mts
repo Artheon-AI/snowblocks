@@ -500,7 +500,9 @@ export async function converging(database: Postgres, browser: Browser) {
     async function client(who: Who) {
       const mine = random(seed * 31 + everyone.indexOf(who));
       const page = await contexts[who].newPage();
+      // Then a person gives up what they were doing. Loading the page is nothing they give up.
       page.setDefaultTimeout(2500);
+      page.setDefaultNavigationTimeout(30_000);
       const bodies: Promise<string>[] = [];
       page.on("response", (response) => {
         if (new URL(response.url()).pathname.startsWith("/api/"))

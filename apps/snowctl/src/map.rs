@@ -1,0 +1,290 @@
+//! Checks that the feature map in the skill `verify-snowblocks` and the commands still match.
+//! It needs no instance. It cannot tell whether a page is good, only that nothing is missing.
+use std::collections::BTreeSet;
+use std::path::Path;
+
+use crate::commands::{command, mistyped, values};
+use crate::operations::{Field, Operation, operations};
+
+const SKILL: &str = ".agents/skills/verify-snowblocks";
+/// Where operations that need no page are listed, each with a reason.
+const INDEX: &str = ".agents/skills/verify-snowblocks/features/README.md";
+const EXCLUDED: &str = "## Operations without a page";
+
+struct Page {
+    /// From the root of the repository.
+    file: String,
+    text: String,
+}
+
+/// What is wrong with the map, each with its file and what to do.
+fn problems(operations: &[Operation], pages: &[Page]) -> Vec<String> {
+    let mut problems = Vec::new();
+    let mut shown = BTreeSet::new();
+    for page in pages {
+        let feature = page.file.contains("/features/") && page.file != INDEX;
+        for (line, words) in commands(&page.text) {
+            match used(operations, &words) {
+                Ok(Some(id)) if feature => {
+                    shown.insert(id);
+                }
+                Ok(_) => {}
+                Err(problem) => problems.push(format!(
+                    "{}:{line}: `snowctl {}` does not work: {}. Correct the page.",
+                    page.file,
+                    words.join(" "),
+                    problem.trim_end_matches('.'),
+                )),
+            }
+        }
+    }
+    let mut excluded = BTreeSet::new();
+    let index = pages.iter().find(|page| page.file == INDEX);
+    for (id, reason) in index.map_or_else(Vec::new, |page| exclusions(&page.text)) {
+        if reason.is_empty() {
+            problems.push(format!("{INDEX}: Say why {id} needs no page."));
+        }
+        if !operations.iter().any(|operation| operation.id == id) || shown.contains(&id) {
+            problems.push(format!(
+                "{INDEX}: {id} is no operation any more, or a page uses it. Remove its line under \
+                 \"{EXCLUDED}\"."
+            ));
+        }
+        excluded.insert(id);
+    }
+    for Operation { id, summary, .. } in operations {
+        if !shown.contains(id) && !excluded.contains(id) {
+            problems.push(format!(
+                "{SKILL}/features: No page uses {id} ({summary}). Show `just snowctl {id}` on the \
+                 page of its feature, or add it with a reason under \"{EXCLUDED}\" in {INDEX}."
+            ));
+        }
+    }
+    problems
+}
+
+/// The operation that these words run, or none for help and commands written by hand.
+fn used(operations: &[Operation], words: &[String]) -> Result<Option<String>, String> {
+    let line = std::iter::once("snowctl").chain(words.iter().map(String::as_str));
+    let typed = match command(operations).try_get_matches_from(line) {
+        Ok(typed) => typed,
+        Err(help) if help.exit_code() == 0 => return Ok(None),
+        Err(error) => {
+            let message = mistyped(&error).message;
+            return Err(message.split_whitespace().collect::<Vec<_>>().join(" "));
+        }
+    };
+    let (name, typed) = typed.subcommand().expect("a command needs a name");
+    let Some(operation) = operations.iter().find(|operation| operation.id == name) else {
+        return Ok(None);
+    };
+    let given = values(operation, typed).map_err(|problem| problem.message)?;
+    // The command itself looks these up, and clap does not know that it cannot without a name.
+    if in_workspace(operation)
+        && !given.contains_key("workspace")
+        && !given.contains_key("workspace_id")
+    {
+        return Err("--workspace is missing".to_owned());
+    }
+    if by_someone(operation) && !typed.contains_id("as") {
+        return Err("--as is missing".to_owned());
+    }
+    Ok(Some(name.to_owned()))
+}
+
+fn in_workspace(operation: &Operation) -> bool {
+    operation.has("workspace_id")
+}
+
+/// Whether the instance refuses it without a session. An invitation can be read by anyone.
+fn by_someone(operation: &Operation) -> bool {
+    let acts = |field: &Field| field.required && ["actor", "account_id"].contains(&&*field.name);
+    in_workspace(operation) || operation.fields.iter().any(acts)
+}
+
+/// The lines of the table with the operations that need no page.
+fn exclusions(index: &str) -> Vec<(String, String)> {
+    let table = index.split_once(EXCLUDED).map_or("", |(_, rest)| rest);
+    let table = table.split("\n## ").next().unwrap_or_default();
+    let rows = table.lines().filter_map(|line| {
+        let (id, reason) = line.strip_prefix("| `")?.split_once("` |")?;
+        Some((id.to_owned(), reason.trim_matches([' ', '|']).to_owned()))
+    });
+    rows.collect()
+}
+
+/// Every use of `snowctl` in a page, in a block of code or between backticks, with its line.
+fn commands(text: &str) -> Vec<(usize, Vec<String>)> {
+    let mut found = Vec::new();
+    let mut in_block = false;
+    let mut lines = text.lines().enumerate();
+    while let Some((number, line)) = lines.next() {
+        let mut here = Vec::new();
+        if line.trim_start().starts_with("```") {
+            in_block = !in_block;
+        } else if in_block {
+            let mut whole = line.to_owned();
+            while whole.ends_with('\\') {
+                whole.pop();
+                whole.push_str(lines.next().map_or("", |(_, next)| next));
+            }
+            read(&mut whole.chars(), &mut here);
+        } else {
+            for code in line.split('`').skip(1).step_by(2) {
+                read(&mut code.chars(), &mut here);
+            }
+        }
+        found.extend(here.into_iter().map(|words| (number + 1, words)));
+    }
+    found
+}
+
+/// Read shell up to a closing bracket, or to the end. Whatever the shell would fill in is 1,
+/// which is a text, a number and JSON.
+fn read(line: &mut std::str::Chars<'_>, found: &mut Vec<Vec<String>>) {
+    let mut words: Vec<String> = Vec::new();
+    let mut word: Option<String> = None;
+    let mut quote = None;
+    while let Some(char) = line.next() {
+        let next = line.clone().next();
+        match char {
+            '\'' | '"' if quote.is_none() => {
+                quote = Some(char);
+                word.get_or_insert_default();
+            }
+            _ if quote == Some(char) => quote = None,
+            '$' if quote != Some('\'') => {
+                if next == Some('(') {
+                    line.next();
+                    read(line, found);
+                } else {
+                    let name = |c: char| c.is_alphanumeric() || "_{}".contains(c);
+                    while line.clone().next().is_some_and(name) {
+                        line.next();
+                    }
+                }
+                word.get_or_insert_default().push('1');
+            }
+            '\\' if quote != Some('\'') => word.get_or_insert_default().extend(line.next()),
+            _ if quote.is_some() => word.get_or_insert_default().push(char),
+            '#' if word.is_none() => break,
+            '|' | '&' | ';' | '<' | '>' | '(' | ')' => {
+                // As in 2>, which is no value.
+                if "<>".contains(char) {
+                    word = word.filter(|word| !word.chars().all(|c| c.is_ascii_digit()));
+                }
+                words.extend(word.take());
+                keep(&mut words, found);
+                match char {
+                    '(' => read(line, found),
+                    ')' => return,
+                    _ => {}
+                }
+            }
+            _ if char.is_whitespace() => words.extend(word.take()),
+            _ => word.get_or_insert_default().push(char),
+        }
+    }
+    words.extend(word);
+    keep(&mut words, found);
+}
+
+/// Just the name, as in a sentence about it, is no command. A value from standard input is 1 too.
+fn keep(words: &mut Vec<String>, found: &mut Vec<Vec<String>>) {
+    let words = std::mem::take(words);
+    // Otherwise it is the name of something, as in `cargo build -p snowctl`.
+    let at = words
+        .iter()
+        .position(|word| word == "just")
+        .map_or(0, |at| at + 1);
+    if words.get(at).is_none_or(|word| word != "snowctl") {
+        return;
+    }
+    let given = &words[at + 1..];
+    if !given.is_empty() {
+        let value = |word: &String| if word == "-" { "1" } else { word }.to_owned();
+        found.push(given.iter().map(value).collect());
+    }
+}
+
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn the_feature_map_matches_the_commands() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut pages = Vec::new();
+        for folder in [SKILL.to_owned(), format!("{SKILL}/features")] {
+            for entry in std::fs::read_dir(root.join(&folder)).unwrap() {
+                let name = entry.unwrap().file_name().into_string().unwrap();
+                if Path::new(&name).extension().is_some_and(|end| end == "md") {
+                    let file = format!("{folder}/{name}");
+                    let text = std::fs::read_to_string(root.join(&file)).unwrap();
+                    pages.push(Page { file, text });
+                }
+            }
+        }
+        let document = serde_json::to_value(snowblocks_server::openapi_document()).unwrap();
+        let problems = problems(&operations(&document), &pages);
+        assert!(problems.is_empty(), "\n{}\n", problems.join("\n"));
+    }
+
+    #[test]
+    fn a_map_that_fell_behind_says_where_and_what_to_do() {
+        let label = json!({ "content": { "application/json": { "schema": {
+            "type": "object", "required": ["label"],
+            "properties": { "label": { "type": "string" }, "size": { "type": "object" } }
+        } } } });
+        let operation = |id| json!({ "post": { "operationId": id, "requestBody": label } });
+        let document = json!({ "paths": {
+            "/a": operation("labelShelf"), "/b": operation("clearShelf"),
+            "/c": operation("sellShelf"), "/d": operation("getHealth"),
+            "/workspaces/{workspace_id}/shelves": { "post": {
+                "operationId": "moveShelf",
+                "parameters": [{ "name": "workspace_id", "in": "path", "required": true }],
+            } },
+        } });
+        let page = |file: &str, text: &str| Page {
+            file: format!("{SKILL}/{file}"),
+            text: text.to_owned(),
+        };
+        let shelves = r#"Run `just snowctl labelShelf --label new`, or `just snowctl --help`.
+```sh
+ID=$(just snowctl clearShelf --label "$NAME" --size '{"wide": 1}' 2>/dev/null | jq -r '.id')
+printf secret | just snowctl clearShelf --label - # just snowctl nothing
+just snowctl paintShelf --label new
+just snowctl labelShelf \
+  --colour red
+echo "$(just snowctl labelShelf --label a --size wide)"
+just snowctl moveShelf --as nora --workspace Tidewell
+just snowctl moveShelf --as nora
+just snowctl moveShelf --workspace Tidewell
+```"#;
+        let index = format!(
+            "{EXCLUDED}\n\n| Operation | Why |\n| --- | --- |\n| `getHealth` | |\n\
+             | `oldShelf` | It is old. |\n"
+        );
+        let pages = [
+            page("features/shelves.md", shelves),
+            page("features/README.md", &index),
+            page("SKILL.md", "`just snowctl sellShelf --label new`"),
+        ];
+        let found = problems(&operations(&document), &pages);
+        let expected = [
+            "features/shelves.md:5: `snowctl paintShelf --label new` does not work: ",
+            "features/shelves.md:6: `snowctl labelShelf --colour red` does not work: ",
+            "features/shelves.md:8: `snowctl labelShelf --label a --size wide` does not work: --size has to be JSON. Correct",
+            "features/shelves.md:10: `snowctl moveShelf --as nora` does not work: --workspace is missing. Correct",
+            "features/shelves.md:11: `snowctl moveShelf --workspace Tidewell` does not work: --as is missing. Correct",
+            "features/README.md: Say why getHealth needs no page.",
+            "features/README.md: oldShelf is no operation any more",
+            "features: No page uses sellShelf",
+        ];
+        assert_eq!(found.len(), expected.len(), "{found:#?}");
+        for (found, expected) in found.iter().zip(expected) {
+            assert!(found.contains(expected), "{found}\n{expected}");
+        }
+    }
+}

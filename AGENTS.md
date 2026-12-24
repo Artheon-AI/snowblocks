@@ -6,24 +6,27 @@ See [README.md](README.md) for the product idea. Keep internal planning in Notio
 
 - `just setup` — check prerequisites, install pinned dependencies and prepare safe local defaults.
 - `just dev` — start the standalone Rust server and browser client.
-- `just reset-db` — delete the development database of this checkout (asks first, needs `just dev` stopped).
+- `just fresh` — start over with a new database, the app and two seeded companies, without a question. Run `just stop` first, then this in the background, and wait with `just snowctl doctor --wait 120`.
+- `just stop` — stop what runs in this checkout.
 - `just desktop` — launch the Tauri desktop app against the server.
+- `just snowctl` — run any operation as a person and read the answer as JSON. Start with `--help`.
 - `just verify` — run the portable verification suite locally and in CI (requires no T3 credentials or provider subscriptions).
+- `just affected` — while building, run the checks that your change affects and say why. Compares with `main`. On a ticket branch, pass `--base` with the integration branch. `--list` runs nothing.
 - `just test-all` — run every local check side by side, or only the suites you name.
 - Run focused `cargo` and `bun` commands directly for fast feedback while editing.
 
-## Delivery and review workflow
+## From start to handoff
 
-- Open implementation PRs as drafts and iterate locally.
-- During `/implement-spec`, invoke [`snowblocks-review`](.agents/skills/snowblocks-review/SKILL.md) once on the integrated draft in place of the built-in `code-review` and fix step. It runs the parallel review, one agent that weighs all findings and then fixes, and sequential `/retro` then `/correct` subagents (with private session references).
-- Run `just verify` and affected checks locally, push, mark the PR ready as the final local step and wait for actual green CI on the latest revision (a skipped draft run never counts). See [handoff.md](docs/agents/handoff.md) for the full handoff checklist.
-- **Merge authority**: Leave a green PR open by default. Merge only when explicitly requested; if requested during implementation or later, verify the final revision and merge once green without asking again. An unchanged PR needs no second retrospective. Keep the spec open until merge.
+- **Start** in a checkout of your own with a fresh, seeded instance: `just setup` once, then `just fresh`.
+- **In each ticket**, use what you changed with `just snowctl` as the people it affects and run `just affected`. [`verify-snowblocks`](.agents/skills/verify-snowblocks/SKILL.md) explains how to drive the app. When a feature changes, update its seed data and its page in the feature map in the same ticket. Report what you ran and what remains unverified.
+- **The last ticket of a spec** verifies the integrated app. Run [`snowblocks-review`](.agents/skills/snowblocks-review/SKILL.md) in place of the built-in `code-review` and fix step of `/implement-spec`, then follow [handoff.md](docs/agents/handoff.md) to a green pull request.
+- **Pull requests** open as drafts. Leave a green one open by default. Merge only when explicitly requested. If requested during implementation or later, verify the final revision and merge once green without asking again. A PR unchanged since its review needs no second retrospective.
 
 ## Agent skills
 
-- **Repository-owned**: [`snowblocks-review`](.agents/skills/snowblocks-review/SKILL.md) (also exposed at `.claude/skills`).
-- **Design skills** (third-party, pinned in `skills-lock.json`): `shadcn`, `impeccable`, `frontend-design`. Use them for interface work. See [skills.md](docs/agents/skills.md).
-- **External workflow skills** (installed in your harness): `implement-spec`, `tdd`, `retro`, `correct`, `writing-for-agents`. Confirm the active harness can reach the required skills before starting.
+Repository skills live in `.agents/skills`, also exposed at `.claude/skills`. [skills.md](docs/agents/skills.md) says what each is for and how third-party ones are pinned. Use `shadcn`, `impeccable` and `frontend-design` for interface work.
+
+`implement-spec`, `tdd`, `retro` and `writing-for-agents` are installed in your harness. Confirm it can reach the required skills before starting.
 
 ### Issue tracker
 
@@ -36,9 +39,9 @@ Before designing a native block, study real user journeys in one to three releva
 ### Engineering
 
 - Start with a failing example of what a user or caller can observe. Use synthetic data and expected results independent of the implementation. Keep exact model versions, personal account choices, private plans and records, credentials and agent transcripts out of Git.
-- Verify the affected behavior during development and report what you ran and what remains unverified.
 - When a correction repeats, prevent it through the design, types or an automated check. Show that the check catches the original mistake. Reserve written rules for judgment calls.
 - Before delegating, verify the repository, base commit, worktree state and required skills. Confirm integrated commits are preserved on the integration branch before removing a worktree.
+- Stop only processes you started, by the ID you recorded.
 
 ### Rules and what enforces them
 
@@ -53,18 +56,17 @@ When a correction repeats, add its rule here with a check. Drop a rule once its 
 | Test databases never outlive their run for long. The next run removes those of a killed one. | `scripts/postgres.ts`, `just test-runner` on demand |
 | Every write takes a turn, every query is checked, and only the turn writes the history. | Clippy with `clippy.toml`, `just check-sql` |
 | The saved queries fit the migrations. | `just check-queries`, also in CI |
+| The feature map names every operation, and its commands work. | A test in `apps/snowctl/src/map.rs`, in `just verify` |
 | Nothing is saved after access ended. | `just test-database` |
-| Suites share one build and stay below the PostgreSQL limit of macOS. | `just test-all` |
+| Suites share one build. | `just test-all` |
+| All checkouts together stay below the PostgreSQL limit of macOS. A suite takes its turn before it starts a database. | `scripts/queue.ts`, `Postgres.disposable()`, `just test-queue` |
+| Suites pass beside a running instance and touch nothing of it. | `just test-all` while it runs, see [handoff.md](docs/agents/handoff.md) |
+| Every suite and journey belongs to a change that runs it. A path without a rule runs everything. | `scripts/affected.ts`, `just test-affected` |
+| Nothing is killed by name or pattern, which also ends the user's own programs. | `just check-kills` for files, a hook in `.claude/settings.json` for the shell of one agent program, otherwise review |
 | A failure keeps its log, and passing alone does not explain it. | `just test-all` for the log, review for the cause |
 | The desktop app allows exactly the operations it needs. | `apps/desktop/tests/sign_in.rs` |
 | Commits and pull requests carry no generated trailers. | `.claude/settings.json` for one agent program, otherwise review |
-| Tests fail for the right reason. | Review, with [CODING_STANDARDS.md](CODING_STANDARDS.md) |
-| One agent weighs all review findings together before it fixes any, and gives a reason for each decision. | Judgment, with [`snowblocks-review`](.agents/skills/snowblocks-review/SKILL.md) |
-
-### UI checks
-
-- When a visual or manual check would help, use your browser tools against the local app. Focus on layout, styling and key interactions. When asked to test a full journey, follow the main happy path.
-- Have a Codex subagent use Computer Use only when the user requests it or the spec changes Tauri-specific behavior. Test that behavior in the running desktop app.
+| Tests fail for the right reason, not because the computer is busy. | Review, with [CODING_STANDARDS.md](CODING_STANDARDS.md) |
 
 ### Triage labels
 

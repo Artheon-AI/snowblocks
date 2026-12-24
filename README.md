@@ -267,9 +267,22 @@ In a terminal the commands for people answer with text of at most 80 columns. An
 
 Every call is added as one line to `.data/snowblocks/record.jsonl`: the time, the person, the command, what was given, what was filled in, the answer and the exit code. Passwords, sessions, codes and the secrets of links are left out. `just reset-db` keeps the record.
 
+### When the app or the command line does not fit the server
+
+The server, the desktop app and the command line can be updated at different times. So a server says in `GET /api/health` its `api_level` and the `oldest_client_level` that it accepts. A server that says neither counts as level 0. The app and the command line compare that with their own level before they send anything about a person, also while they are connected. A browser gets its page from the server, so it always fits.
+
+| Situation | What happens |
+| --- | --- |
+| Both fit | It works, and nothing is said. |
+| The server does not know one thing yet | Only that says that it needs a newer server. |
+| The app or the command line is too old | It stops and says to update it on this machine. |
+| The server is too old | It stops and says that an administrator has to update it. |
+
+The numbers and rules are in `crates/local/src/levels.rs`, one set for all of them. Its comments say when to raise which number. A new operation or field that a client sends goes into the list `ADDED` there, with the level it came with.
+
 ### Readiness and migration recovery
 
-`GET /api/health` confirms only process reachability, and names the source code that the server was built from. `GET /api/readiness` returns `200` with a public `instance_id` and one of `setup_required`, `claimed`, `session_ended`, `signed_in` or `resume_setup`. A valid session returns its own account details. Only an administrator receives `resume_setup`. An expired or revoked cookie yields `session_ended` until the browser discards or replaces it. During migration the server returns `503` with `starting` and the browser automatically checks again. An unavailable installation returns `503` with only `needs_attention`. The ID follows the database when changing ports. It grants no access. Each response has an `x-request-id` for matching the request to this process's logs.
+`GET /api/health` confirms only process reachability, names the source code that the server was built from, and says two [levels](#when-the-app-or-the-command-line-does-not-fit-the-server). `GET /api/readiness` returns `200` with a public `instance_id` and one of `setup_required`, `claimed`, `session_ended`, `signed_in` or `resume_setup`. A valid session returns its own account details. Only an administrator receives `resume_setup`. An expired or revoked cookie yields `session_ended` until the browser discards or replaces it. During migration the server returns `503` with `starting` and the browser automatically checks again. An unavailable installation returns `503` with only `needs_attention`. The ID follows the database when changing ports. It grants no access. Each response has an `x-request-id` for matching the request to this process's logs.
 
 If setup needs attention, check the PostgreSQL installation, socket and data directory, then restart the Rust server and select **Retry**. After a database restart the running server verifies the installation ID and migration history before accepting a new connection. Startup applies each pending SQL file in a transaction of its own, together with the row that says so. A file that fails or is cut off is undone, and the next start goes on with it.
 

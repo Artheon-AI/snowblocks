@@ -46,7 +46,6 @@ pub(crate) fn command() -> Command {
         .args([
             Arg::new("address")
                 .value_name("ADDRESS")
-                .conflicts_with("on")
                 .help("The address of the instance, such as https://blocks.example.com"),
             Arg::new("wait")
                 .long("wait")
@@ -70,7 +69,7 @@ pub(crate) async fn run(
     let store = program.store()?;
     let waits = options.get_flag("wait");
     let code = options.get_one::<String>("code").map(String::as_str);
-    let given = given_address(options);
+    let given = given_address(options)?;
     let picked = if waits && given.is_none() {
         pick(store.waiting()?, code)?
     } else {
@@ -224,10 +223,18 @@ fn goes_on(program: &str, request: &Waiting) -> String {
     format!("{program} {NAME} --wait {address} --code {code}")
 }
 
-/// The address that someone typed, in either way.
-pub(crate) fn given_address(options: &ArgMatches) -> Option<String> {
-    let given = ["address", "on"].map(|name| options.get_one::<String>(name).cloned());
-    given.into_iter().flatten().next()
+/// The address that someone typed, in either way. The option can stand before the command, where
+/// clap does not see that they conflict.
+pub(crate) fn given_address(options: &ArgMatches) -> Result<Option<String>, Problem> {
+    let given = |name| options.get_one::<String>(name).cloned();
+    match (given("address"), given("on")) {
+        (Some(_), Some(_)) => Err(Problem::new(
+            "usage",
+            "There are two addresses, so nothing was done.",
+            "Give one of them, either behind the command or with --on.",
+        )),
+        (address, on) => Ok(address.or(on)),
+    }
 }
 
 /// What an agent needs to hand the link to its person and go on after they answered.

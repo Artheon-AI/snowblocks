@@ -281,6 +281,14 @@ export async function checkInstanceCommands(a: Postgres, b: Postgres) {
   ]);
   assert.match(raw.notes, new RegExp(`At ${host(own.url)} \\(your default\\)\\.`));
 
+  // Two addresses are never one command, wherever the option stands.
+  for (const command of [["login"], ["logout"], ["instance", "use"]])
+    for (const args of [
+      ["--on", own.url, ...command, client.url],
+      [...command, client.url, "--on", own.url],
+    ])
+      await fails("usage", args);
+
   // Something nearer than the default is named when someone chooses one.
   const hidden = await done(["instance", "use", own.url], { cwd: inside });
   assert.partialDeepStrictEqual(hidden.now, { address: client.url, because: "folder" });

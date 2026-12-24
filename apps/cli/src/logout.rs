@@ -23,7 +23,6 @@ pub(crate) fn command() -> Command {
         .arg(
             Arg::new("address")
                 .value_name("ADDRESS")
-                .conflicts_with("on")
                 .help("The address of the instance, if it is not the one that commands use"),
         )
 }
@@ -35,7 +34,7 @@ pub(crate) async fn run(
     call: &mut Call,
 ) -> Result<Outcome, Problem> {
     let (_, options) = chosen(typed);
-    let choice = choice::instance(program, given_address(options).as_deref())?;
+    let choice = choice::instance(program, given_address(options)?.as_deref())?;
     let app = App::at(program, operations, choice, call)?;
     let outcome = leave(&app).await;
     let place = app.place();

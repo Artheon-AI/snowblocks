@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 use crate::app::NOT_SIGNED_IN;
 use crate::choice::{self, Because, Choice, NO_ADDRESS, UNCLEAR_INSTANCE, said};
 use crate::instance::address;
+use crate::login::given_address;
 use crate::outcome::{Outcome, Problem};
 use crate::output::Here;
 use crate::program::Program;
@@ -35,7 +36,6 @@ pub(crate) fn command(program: &str) -> Command {
                     Arg::new("address")
                         .value_name("ADDRESS")
                         .required(true)
-                        .conflicts_with("on")
                         .help("The address of an instance that you are signed in to"),
                 ),
         )
@@ -51,8 +51,8 @@ pub(crate) fn run(program: &dyn Program, typed: &ArgMatches) -> Result<Outcome, 
             "Name another one with --on.",
         ));
     }
-    let typed = typed.get_one::<String>("address");
-    let address = address(typed.map_or("", String::as_str))?.origin;
+    let typed = given_address(typed)?.unwrap_or_default();
+    let address = address(&typed)?.origin;
     // Where something stops every command, it stops this one before anything is saved.
     match choice::instance(program, None) {
         Err(problem) if ![UNCLEAR_INSTANCE, NO_ADDRESS].contains(&problem.error) => {

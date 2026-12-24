@@ -56,7 +56,8 @@ impl InstanceAddress {
         if !matches!(scheme, "http" | "https")
             || host.is_empty()
             || full.contains(['@', '?', '#', '\\', '%'])
-            || (!local && full.contains('['))
+            // Nothing that a shell would read as more than a name.
+            || (!local && !host.chars().all(|c| c.is_ascii_alphanumeric() || ".-_".contains(c)))
             || full.contains(|c: char| c.is_whitespace() || c.is_control())
             || url.path() != "/"
             || !host.eq_ignore_ascii_case(url.host_str().unwrap_or_default())
@@ -130,6 +131,10 @@ mod tests {
                 AddressError::Invalid,
             ),
             ("https://bl\u{1b}ocks.example.com", AddressError::Invalid),
+            // It is printed as a part of commands.
+            ("https://$(id).example.com", AddressError::Invalid),
+            ("https://blocks.example.com;id", AddressError::Invalid),
+            ("https://blöcke.example.com", AddressError::Invalid),
             ("http://127.1:3001", AddressError::Invalid),
             ("https://[::2]", AddressError::Invalid),
             ("ftp://blocks.example.com", AddressError::Invalid),

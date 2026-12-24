@@ -56,7 +56,7 @@ it("shows what asks and answers only when someone chooses", async () => {
   );
   expect(answers).toEqual([]);
   await press("Allow");
-  expect(await screen.findByText("You’re signed in there")).toBeTruthy();
+  expect(await screen.findByText("You allowed it")).toBeTruthy();
   expect(answers).toEqual([{ actor, request, allow: true }]);
 });
 
@@ -72,7 +72,7 @@ it("keeps the question when nobody knows whether the answer arrived", async () =
   await press("Allow");
   expect(await screen.findByText(/Could not confirm your answer/)).toBeTruthy();
   await press("Allow");
-  expect(await screen.findByText("You’re signed in there")).toBeTruthy();
+  expect(await screen.findByText("You allowed it")).toBeTruthy();
   expect(answers).toHaveLength(2);
 });
 

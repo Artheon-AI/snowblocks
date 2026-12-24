@@ -116,7 +116,7 @@ pub(crate) async fn lost(
 ) -> Result<String, Problem> {
     fill(app, operation, caller, values).await?;
     let mut lookup = Lookup::new(app, caller);
-    let id = |field: &str| values.get(field).map(plain).unwrap_or_default();
+    let id = |field: &str| values.get(field).map_or_default(plain);
     let workspace = id("workspace_id");
     if operation.id == "removeMember" {
         let member = lookup.member(&workspace, &id("membership_id")).await?;

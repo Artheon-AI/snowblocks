@@ -288,7 +288,7 @@ export async function browserTerminals(database: Postgres, browser: Browser) {
   assert.equal(await status(first.secret), "waiting");
   await allow.focus();
   await page.keyboard.press("Enter");
-  await says("You’re signed in there");
+  await says("You allowed it");
   assert.equal(await status(first.secret), "allowed");
   await page.reload();
   await says("This link was already used");
@@ -308,7 +308,7 @@ export async function browserTerminals(database: Postgres, browser: Browser) {
   await allow.tap();
   await page.getByText("Could not confirm your answer").waitFor();
   await allow.tap();
-  await says("You’re signed in there");
+  await says("You allowed it");
   const { token } = (await (await collect(lost.secret)).json()) as { token: string };
   const works = async () =>
     (await native(running.url, "sessions", person.actor, token)).status === 200;

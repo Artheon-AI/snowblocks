@@ -39,8 +39,9 @@ const refusals: Partial<Record<Problem, { title: string; text: string }>> = {
 
 const answers = {
   allowed: {
-    title: "You’re signed in there",
-    text: "Go back to the terminal. You can end this session in Settings.",
+    // Only the terminal knows whether it still waits.
+    title: "You allowed it",
+    text: "Go back to the terminal, which now signs in by itself. You can end its session in Settings.",
   },
   refused: {
     title: "Nobody was signed in",

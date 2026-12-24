@@ -22,7 +22,7 @@ A person, or an agent for them, does in a terminal what the app can do. The comm
 just snowblocks login
 ```
 
-It prints a link and a code. Open the link in a browser and sign in as `felix`. You come back to **Sign in to the command line?**, which names this machine, the instance and Felix, and shows the code from the terminal. So far nothing happened. Select **Allow**. The page says **You’re signed in there**. Without `--as`, commands now act as him:
+It prints a link and a code. Open the link in a browser and sign in as `felix`. You come back to **Sign in to the command line?**, which names this machine, the instance and Felix, and shows the code from the terminal. So far nothing happened. Select **Allow**. The page says **You allowed it**. Without `--as`, commands now act as him:
 
 ```sh
 just snowblocks login --wait

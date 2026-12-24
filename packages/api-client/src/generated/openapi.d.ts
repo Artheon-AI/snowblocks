@@ -1248,10 +1248,20 @@ export interface components {
         /** @description JSON payload returned by `GET /api/health`. */
         HealthResponse: {
             /**
+             * Format: int32
+             * @description What this server can do, as a whole number. It names no version of the product.
+             */
+            api_level: number;
+            /**
              * @description Names the source code of the server, for developers. It is missing on an instance with a
              *     public address, where it would tell strangers which version runs.
              */
             code?: string;
+            /**
+             * Format: int32
+             * @description Clients below this level have to be updated before they can go on here.
+             */
+            oldest_client_level: number;
             status: components["schemas"]["HealthStatus"];
         };
         /**

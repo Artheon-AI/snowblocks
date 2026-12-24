@@ -84,7 +84,11 @@ async fn health_endpoint_returns_ok_status_on_loopback() {
         "health response must disable HTTP caching, got headers:\n{headers}"
     );
     let parsed: Value = serde_json::from_str(body).expect("valid JSON health payload");
-    assert_eq!(parsed, serde_json::json!({ "status": "ok", "code": CODE }));
+    // Both levels start at 1. Whoever raises one changes it here too, and the clients follow.
+    let expected = serde_json::json!({
+        "status": "ok", "api_level": 1, "oldest_client_level": 1, "code": CODE,
+    });
+    assert_eq!(parsed, expected);
 
     let _ = shutdown_tx.send(());
     server_task
@@ -108,10 +112,12 @@ fn openapi_document_declares_get_health_with_required_status() {
     let required = schema["required"]
         .as_array()
         .expect("HealthResponse.required should be an array");
-    assert!(
-        required.iter().any(|field| field == "status"),
-        "HealthResponse must require `status`: {schema}"
-    );
+    for field in ["status", "api_level", "oldest_client_level"] {
+        assert!(
+            required.iter().any(|known| known == field),
+            "HealthResponse must require `{field}`: {schema}"
+        );
+    }
 }
 
 /// The help of `snowblocks api` shows this line, and it is all that tells one operation from another.
@@ -283,7 +289,8 @@ async fn missing_database_keeps_health_available_but_blocks_setup() {
     assert_eq!(body, r#"{"status":"needs_attention"}"#);
     let health = send_http_get(addr, "/api/health", None).await;
     let health: Value = serde_json::from_str(split_http_response(&health).1).expect("JSON body");
-    assert_eq!(health, serde_json::json!({ "status": "ok", "code": CODE }));
+    assert_eq!(health["status"], "ok");
+    assert_eq!(health["api_level"], 1, "Also without a database");
     server.abort();
 }
 
@@ -375,6 +382,8 @@ async fn answers_only_at_loopback_and_the_configured_host() {
             assert!(known || !raw.contains("north.example.com"), "{raw}");
             // Strangers do not learn which version runs, and so which faults it has.
             assert_eq!(raw.contains(CODE), known && !public, "{host}: {raw}");
+            // Their clients still have to know whether they fit.
+            assert_eq!(raw.contains(r#""api_level":1"#), known, "{host}: {raw}");
         }
         let doubled = [("Host", own.as_str()), ("Host", "south.example.com")];
         let raw = send(addr, "GET", "/api/health", &doubled).await;

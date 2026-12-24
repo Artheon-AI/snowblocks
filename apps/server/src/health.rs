@@ -2,6 +2,7 @@ use axum::response::IntoResponse;
 use axum::{Extension, Json};
 use http::header;
 use serde::{Deserialize, Serialize};
+use snowblocks_local::levels::{API_LEVEL, OLDEST_CLIENT};
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -26,6 +27,10 @@ pub enum HealthStatus {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct HealthResponse {
     pub status: HealthStatus,
+    /// What this server can do, as a whole number. It names no version of the product.
+    pub api_level: u32,
+    /// Clients below this level have to be updated before they can go on here.
+    pub oldest_client_level: u32,
     /// Names the source code of the server, for developers. It is missing on an instance with a
     /// public address, where it would tell strangers which version runs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -48,6 +53,8 @@ async fn get_health(Extension(site): Extension<Site>) -> impl IntoResponse {
         [(header::CACHE_CONTROL, "no-store")],
         Json(HealthResponse {
             status: HealthStatus::Ok,
+            api_level: API_LEVEL,
+            oldest_client_level: OLDEST_CLIENT,
             code: (!site.has_public_address()).then(|| crate::CODE.to_owned()),
         }),
     )

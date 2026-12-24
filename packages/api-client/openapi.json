@@ -5130,12 +5130,26 @@
         "type": "object",
         "description": "JSON payload returned by `GET /api/health`.",
         "required": [
-          "status"
+          "status",
+          "api_level",
+          "oldest_client_level"
         ],
         "properties": {
+          "api_level": {
+            "type": "integer",
+            "format": "int32",
+            "description": "What this server can do, as a whole number. It names no version of the product.",
+            "minimum": 0
+          },
           "code": {
             "type": "string",
             "description": "Names the source code of the server, for developers. It is missing on an instance with a\npublic address, where it would tell strangers which version runs."
+          },
+          "oldest_client_level": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Clients below this level have to be updated before they can go on here.",
+            "minimum": 0
           },
           "status": {
             "$ref": "#/components/schemas/HealthStatus"

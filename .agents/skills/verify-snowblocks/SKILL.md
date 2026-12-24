@@ -13,7 +13,7 @@ Run `just fresh` in the background with its output in a file, then `just snowctl
 
 `just fresh` deletes this checkout's development database. When someone's data in it matters, use `just dev`, which keeps it.
 
-Ready is `"state": "ready"`. Any other answer names the next command. The answer also has `web`, the address for a browser. Ask `just snowctl doctor` again whenever something surprises you, and after each change to the server, which needs `just stop` and then `just dev` (keeps the data) or `just fresh`.
+Ready is `"state": "ready"`. Any other answer names the next command. The answer also has `web`, the address for a browser, or null when no web client runs. Ask `just snowctl doctor` again whenever something surprises you, and after each change to the server, which needs `just stop` and then `just dev` (keeps the data) or `just fresh`.
 
 ## 2. Find the page
 

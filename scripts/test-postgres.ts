@@ -169,7 +169,7 @@ try {
       env: local,
       encoding: "utf8",
     });
-    return JSON.parse(stdout) as { state?: string; error?: string };
+    return JSON.parse(stdout) as { state?: string; error?: string; web?: string | null };
   };
   /** Run it in the background, as an agent does, until the instance answers. */
   async function begin(command: string, extra = {}) {
@@ -213,6 +213,7 @@ try {
     assert(!existsSync(marker), "The old database is still there");
     const before = await installation();
     assert(await answers(webPort));
+    assert.equal(snowctl("doctor").web, `http://127.0.0.1:${webPort!}`);
     // Whoever does it twice loses nothing.
     assert.match(just("fresh").stderr, /just stop.*Nothing was deleted/);
     assert.equal(await installation(), before);

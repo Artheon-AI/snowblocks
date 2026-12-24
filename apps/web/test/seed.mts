@@ -10,7 +10,13 @@ import type { Snapshot } from "./blocks.mts";
 import { claim, debugDir, freePort, issueCode, launch, post, sessionCookie } from "./support.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
-type Answer = { error?: string; state?: string; next?: string; changed?: boolean };
+type Answer = {
+  error?: string;
+  state?: string;
+  next?: string;
+  changed?: boolean;
+  web?: string | null;
+};
 type Entry = { block: string } | { folder: { name: string; paint: string; blocks: string[] } };
 type Directory = { workspaces: { name: string; role: string }[] };
 
@@ -150,7 +156,15 @@ export async function checkSeed(a: Postgres, b: Postgres) {
   }
 
   await says(0, { changed: true }, ["seed"]);
-  await says(0, { state: "ready" }, ["doctor"]);
+  // It names the web client only where one answers.
+  const web = await freePort();
+  const beside = { SNOWBLOCKS_WEB_PORT: String(web) };
+  const without = await says(0, { state: "ready", web: null }, ["doctor"], beside);
+  assert.match(without.next!, /just dev/);
+  const client = createServer().listen(web, "127.0.0.1");
+  await once(client, "listening");
+  await says(0, { state: "ready", web: `http://127.0.0.1:${web}` }, ["doctor"], beside);
+  client.close();
   const first = await seen();
   const roles = first.map(({ name, workspace, role }) => [name, workspace, role]);
   const expected = Object.entries(people).flatMap(([name, places]) =>
@@ -227,6 +241,11 @@ export async function checkSeed(a: Postgres, b: Postgres) {
     ...["editBlock", "--as", "adam", "--workspace", "Tidewell", "--block", "Slack"],
     ...["--set", '{"name":"Changed"}'],
   ]);
+  // While the database is away nothing says to delete it.
+  a.stop();
+  const away = await says(2, { state: "no_database" }, ["doctor"]);
+  assert.doesNotMatch(away.next!, /fresh/);
+  a.start();
   await running.stop();
   a.reset();
   running = await launch(a, port);

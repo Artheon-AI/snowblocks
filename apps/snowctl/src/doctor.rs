@@ -1,4 +1,5 @@
 //! Says whether the instance of this checkout is worth using. It only reads.
+use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 use std::time::Duration;
 
 use clap::{Arg, ArgMatches, Command, value_parser};
@@ -19,8 +20,8 @@ pub(crate) fn command() -> Command {
     Command::new(NAME)
         .about("Says whether the instance of this checkout is ready to use, and what to do if not.")
         .after_help(
-            "The state is ready (exit code 0), not_running (2), or one of other_checkout, \
-             real_instance, old_code and not_seeded (1).",
+            "The state is ready (exit code 0), not_running or no_database (2), or one of \
+             other_checkout, real_instance, old_code and not_seeded (1).",
         )
         .arg(
             Arg::new("wait")
@@ -57,20 +58,34 @@ fn say(app: &App, found: Found) -> Outcome {
     let not_seeded = |message, next| wrong("not_seeded", message, next);
     match found {
         Found::Ready => {
-            let port = snowblocks_local::env("SNOWBLOCKS_WEB_PORT")
-                .unwrap_or_else(|| DEFAULT_WEB_PORT.to_string());
+            let web = web();
+            let mut next = "just snowctl people lists who you can act as.".to_owned();
+            if web.is_none() {
+                next.push_str(
+                    " The web client does not run. Start it with just stop, then just dev.",
+                );
+            }
             Outcome::Done(json!({
                 "state": "ready",
                 "checkout": app.checkout.root(),
                 "server": format!("http://{}", app.instance.authority()),
-                "web": format!("http://127.0.0.1:{port}"),
-                "next": "just snowctl people lists who you can act as.",
+                "web": web,
+                "next": next,
             }))
         }
         Found::Empty(_) => not_seeded("The instance is empty.", "Run just snowctl seed."),
         Found::Filled => not_seeded("The instance holds other data than the seed.", AFRESH),
         Found::Unusable(outcome) => outcome,
     }
+}
+
+/// Where the web client is, if something answers there. `just server` runs without it.
+fn web() -> Option<String> {
+    let port = snowblocks_local::env("SNOWBLOCKS_WEB_PORT");
+    let port = port.map_or(Some(DEFAULT_WEB_PORT), |port| port.parse().ok())?;
+    let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
+    TcpStream::connect_timeout(&address, Duration::from_secs(1)).ok()?;
+    Some(format!("http://{address}"))
 }
 
 pub(crate) async fn look(app: &App) -> Found {
@@ -95,11 +110,13 @@ pub(crate) async fn look(app: &App) -> Found {
         | Readiness::SignedIn { instance_id, .. }
         | Readiness::ResumeSetup { instance_id, .. } => (instance_id, false),
         Readiness::Starting | Readiness::NeedsAttention => {
-            return Found::Unusable(Outcome::Unknown(Problem::new(
+            let problem = Problem::new(
                 "no_database",
                 "The server runs without its database. It is starting, or needs attention.",
-                format!("Try again in a moment, then read its log. {AFRESH}"),
-            )));
+                "Look again with just snowctl doctor --wait 60. If it stays like this, read the \
+                 log of the server, then run just stop and just dev, which keep the data.",
+            );
+            return Found::Unusable(Outcome::Unknown(problem).with("state", "no_database".into()));
         }
     };
     let own = match app.checkout.socket() {

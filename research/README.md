@@ -9,3 +9,5 @@ Each numbered directory holds one study. Start with its overview, then follow th
 | [003 · Independent blocks](003-blocks/README.md) | 13 December 2026 | Moving selections, using existing CRMs and handling changes after a transfer. |
 | [004 · Market intelligence](004-market-intelligence/README.md) | 13 December 2026 | What monitoring and specialist data add to agent research, and how to test the need for a dedicated block. |
 | [005 · Agent-maintained knowledge](005-agent-knowledge/README.md) | 13 December 2026 | How note properties, independent records and source evidence differ, with a test of conflicting edits in Git. |
+| [006 · Go-to-market landscape](006-gtm-landscape/README.md) | 16 December 2026 | From demand and prospecting to payment and renewal, with cross-app automation, workspace comparisons and a shortlist for hands-on study. |
+| [007 · Product mapping](007-product-mapping/README.md) | 17 December 2026 | How to map a product so that it can still be studied after access ends, and which existing tools help. |

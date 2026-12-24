@@ -4,18 +4,22 @@ use std::io::{IsTerminal, Read};
 use clap::builder::PossibleValuesParser;
 use clap::error::{ContextKind, ContextValue, ErrorKind};
 use clap::{Arg, ArgMatches, Command};
-use serde_json::{Map, Value};
+use serde_json::Value;
 
-use crate::instance::Request;
-use crate::operations::{Field, Kind, Operation, Place};
+use crate::operations::{Field, Kind, Operation, Values};
 use crate::outcome::Problem;
+use crate::{follow, meaning};
 
 /// Commands that do more than one operation are written by hand and join these here.
 pub(crate) fn command(operations: &[Operation]) -> Command {
     Command::new("snowctl")
         .about("Does anything in a running Snowblocks that a person can do.")
         .after_help(
-            "Sign in once with signIn, then add --as NAME to run a command as that person.\n\
+            "Sign in once with signIn, then add --as NAME to run a command as that person, and \
+             --workspace NAME to say where.\n\
+             Blocks and people can be named too. What a client knows by itself is filled in, \
+             and can be set by hand.\n\
+             Every call is kept in .data/snowctl/record.jsonl, without secrets.\n\
              Standard output holds JSON only. The exit code is 0 if the app did it, 1 if it \
              refused, and 2 if nothing was run or nobody knows.",
         )
@@ -35,39 +39,68 @@ pub(crate) fn command(operations: &[Operation]) -> Command {
                 .global(true)
                 .help("The instance, instead of the one in the settings of this checkout"),
         )
+        .subcommand(follow::command())
         .subcommands(operations.iter().map(|operation| {
+            let options = operation
+                .fields
+                .iter()
+                .map(|field| option(operation, field));
             Command::new(&operation.id)
                 .about(&operation.summary)
                 .after_help("Give a value as - to read it from standard input, such as a password.")
-                .args(operation.fields.iter().map(option))
+                .args(options)
+                .args(
+                    (operation.has("workspace_id") && !operation.has("workspace"))
+                        .then(workspace_option),
+                )
         }))
 }
 
-fn option(field: &Field) -> Arg {
-    let arg = Arg::new(&field.name)
-        .long(field.name.replace('_', "-"))
-        .required(field.required);
-    match &field.kind {
-        Kind::Text => arg.value_name("TEXT").help(&field.about),
-        Kind::Choice(choices) => arg
-            .value_name("CHOICE")
-            .value_parser(PossibleValuesParser::new(choices))
-            .help(&field.about),
-        Kind::Number => arg.value_name("NUMBER").help(&field.about),
-        Kind::Flag => arg
-            .value_name("CHOICE")
-            .value_parser(["true", "false"])
-            .help(&field.about),
-        Kind::Json(sketch) => arg
-            .value_name("JSON")
-            .help(format!("{} {sketch}", field.about).trim().to_owned()),
-    }
+/// The same everywhere, also where the API takes the parts of a context one by one.
+pub(crate) fn workspace_option() -> Arg {
+    Arg::new("workspace")
+        .long("workspace")
+        .value_name("NAME")
+        .help("The workspace, by its name or ID")
 }
 
-/// What was typed, each value where the operation expects it.
-pub(crate) fn request(operation: &Operation, typed: &ArgMatches) -> Result<Request, Problem> {
-    let mut request = Request::default();
-    let mut body = Map::new();
+fn option(operation: &Operation, field: &Field) -> Arg {
+    let filled = meaning::fills(operation, field);
+    let mut arg = Arg::new(&field.name)
+        .long(field.name.replace('_', "-"))
+        .required(field.required && !filled);
+    if let Some(short) = meaning::named(operation, field).filter(|short| !operation.has(short)) {
+        arg = arg.visible_alias(short);
+    }
+    let (arg, sketch) = match &field.kind {
+        Kind::Text => (arg.value_name("TEXT"), ""),
+        Kind::Choice(choices) => (
+            arg.value_name("CHOICE")
+                .value_parser(PossibleValuesParser::new(choices)),
+            "",
+        ),
+        Kind::Number => (arg.value_name("NUMBER"), ""),
+        Kind::Flag => (arg.value_name("CHOICE").value_parser(["true", "false"]), ""),
+        Kind::Json(sketch) => (arg.value_name("JSON"), sketch.as_str()),
+    };
+    let help = [
+        field.about.as_str(),
+        meaning::about(operation, field),
+        sketch,
+        // Only the parts of a workspace are. Somebody has to say which one.
+        if filled && field.name != "workspace" {
+            "[filled in]"
+        } else {
+            ""
+        },
+    ];
+    let help: Vec<_> = help.into_iter().filter(|part| !part.is_empty()).collect();
+    arg.help(help.join(" "))
+}
+
+/// What was typed, each value under the name of its field.
+pub(crate) fn values(operation: &Operation, typed: &ArgMatches) -> Result<Values, Problem> {
+    let mut values = Values::new();
     let mut input_is_read = false;
     for field in &operation.fields {
         let Some(raw) = typed.get_one::<String>(&field.name) else {
@@ -84,23 +117,21 @@ pub(crate) fn request(operation: &Operation, typed: &ArgMatches) -> Result<Reque
         } else {
             raw.clone()
         };
-        for place in &field.places {
-            let raw = raw.clone();
-            match place {
-                Place::Path => request.path.push((field.name.clone(), raw)),
-                Place::Query => request.query.push((field.name.clone(), raw)),
-                Place::Body => {
-                    body.insert(field.name.clone(), value(operation, field, raw)?);
-                }
-                Place::WholeBody => request.body = Some(value(operation, field, raw)?),
-            }
-        }
+        // A workspace is a name, unless someone gives all or a part of its context.
+        let value = if field.name == "workspace" && !raw.trim_start().starts_with('{') {
+            Value::String(raw)
+        } else {
+            value(operation, field, raw)?
+        };
+        values.insert(field.name.clone(), value);
     }
-    let has_fields = |field: &Field| field.places.contains(&Place::Body);
-    if operation.fields.iter().any(has_fields) {
-        request.body = Some(Value::Object(body));
+    if operation.has("workspace_id")
+        && !operation.has("workspace")
+        && let Some(name) = typed.get_one::<String>("workspace")
+    {
+        values.insert("workspace".to_owned(), name.clone().into());
     }
-    Ok(request)
+    Ok(values)
 }
 
 fn value(operation: &Operation, field: &Field, raw: String) -> Result<Value, Problem> {
@@ -164,6 +195,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::instance::Request;
     use crate::operations::operations;
 
     fn run(document: &Value, line: &[&str]) -> Result<Request, Problem> {
@@ -172,7 +204,8 @@ mod tests {
             .try_get_matches_from(line)
             .map_err(|error| mistyped(&error))?;
         let (name, typed) = typed.subcommand().unwrap();
-        request(operations.iter().find(|o| o.id == name).unwrap(), typed)
+        let operation = operations.iter().find(|o| o.id == name).unwrap();
+        Ok(operation.request(&values(operation, typed)?))
     }
 
     /// Also when two of its options would have the same name, or it takes something new.
@@ -251,5 +284,36 @@ mod tests {
         ] {
             assert_eq!(run(&document, wrong).unwrap_err().error, "usage");
         }
+    }
+    /// By the meaning of its fields. Only what nobody but the person knows is asked for.
+    #[test]
+    fn a_new_operation_asks_for_no_value_that_a_client_knows() {
+        let text = json!({ "type": "string" });
+        let document = json!({ "paths": { "/api/workspaces/{workspace_id}/label": { "post": {
+            "operationId": "labelBlock",
+            "parameters": [{ "name": "workspace_id", "in": "path", "required": true,
+                "schema": text }],
+            "requestBody": { "content": { "application/json": { "schema": {
+                "type": "object",
+                "required": ["workspace", "operation_id", "seen", "block_id", "version", "label"],
+                "properties": {
+                    "workspace": { "type": "object" }, "operation_id": text,
+                    "seen": { "type": "array", "items": {} }, "block_id": text,
+                    "version": { "type": "integer" }, "label": text
+                } } } } }
+        } } } });
+        let named = ["snowctl", "labelBlock", "--workspace", "North", "--block"];
+        run(
+            &document,
+            &[&named[..], &["CRM", "--label", "new"]].concat(),
+        )
+        .unwrap();
+        let problem = run(&document, &[&named[..], &["CRM"]].concat()).unwrap_err();
+        assert!(problem.message.contains("--label"), "{}", problem.message);
+        assert!(
+            !problem.message.contains("--version"),
+            "{}",
+            problem.message
+        );
     }
 }

@@ -24,6 +24,24 @@ impl Sessions {
         }
     }
 
+    /// The name and cookie of everyone who signed in here, except one person.
+    pub(crate) fn all_but(&self, person: Option<&str>) -> io::Result<Vec<(String, String)>> {
+        let except = person.map(file_name);
+        let mut all = Vec::new();
+        for entry in fs::read_dir(&self.folder)? {
+            let name = entry?.file_name().to_string_lossy().into_owned();
+            // One with a dot is a draft of `keep`.
+            if name.starts_with('.') || except.as_ref() == Some(&name) {
+                continue;
+            }
+            let cookie = fs::read_to_string(self.folder.join(&name))?;
+            all.push((name, cookie));
+        }
+        // The order in a folder is not the same everywhere.
+        all.sort();
+        Ok(all)
+    }
+
     pub(crate) fn keep(&self, person: &str, cookie: &str) -> io::Result<()> {
         fs::create_dir_all(&self.folder)?;
         // Another command may read it at this moment, so it appears in one piece.

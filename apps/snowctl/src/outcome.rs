@@ -1,5 +1,5 @@
 //! What became of a command: the JSON on standard output and the exit code.
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 #[derive(Debug)]
 pub(crate) enum Outcome {
@@ -10,6 +10,8 @@ pub(crate) enum Outcome {
         reason: String,
         status: u16,
         next: String,
+        /// What else is known, by name. Also in a `Problem`.
+        more: Map<String, Value>,
     },
     /// Nothing reached the app.
     NotRun(Problem),
@@ -24,6 +26,7 @@ pub(crate) struct Problem {
     pub(crate) message: String,
     /// What to do about it.
     pub(crate) next: String,
+    more: Map<String, Value>,
 }
 
 impl Problem {
@@ -36,6 +39,7 @@ impl Problem {
             error,
             message: message.into(),
             next: next.into(),
+            more: Map::new(),
         }
     }
 }
@@ -49,30 +53,49 @@ impl Outcome {
         }
     }
 
+    /// Say one more thing about a failure.
+    pub(crate) fn with(mut self, name: &str, value: Value) -> Self {
+        match &mut self {
+            Self::Done(_) => {}
+            Self::Refused { more, .. } => {
+                more.insert(name.to_owned(), value);
+            }
+            Self::NotRun(problem) | Self::Unknown(problem) => {
+                problem.more.insert(name.to_owned(), value);
+            }
+        }
+        self
+    }
+
     /// `person` ran `command`, as far as both are known.
     pub(crate) fn output(self, command: Option<&str>, person: Option<&str>) -> Value {
-        let (outcome, mut output) = match self {
+        let (outcome, mut output, more) = match self {
             Self::Done(answer) => return answer,
             Self::Refused {
                 reason,
                 status,
                 next,
+                more,
             } => (
                 "refused",
                 json!({ "error": reason, "status": status, "next": next }),
+                more,
             ),
-            Self::NotRun(problem) => ("not_run", problem.output()),
-            Self::Unknown(problem) => ("unknown", problem.output()),
+            Self::NotRun(problem) => ("not_run", problem.output(), problem.more),
+            Self::Unknown(problem) => ("unknown", problem.output(), problem.more),
         };
         output["outcome"] = outcome.into();
         output["command"] = command.into();
         output["as"] = person.into();
+        for (name, value) in more {
+            output[name] = value;
+        }
         output
     }
 }
 
 impl Problem {
-    fn output(self) -> Value {
+    fn output(&self) -> Value {
         json!({ "error": self.error, "message": self.message, "next": self.next })
     }
 }

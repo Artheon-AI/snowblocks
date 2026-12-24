@@ -172,7 +172,7 @@ test-database *names:
 @snowctl *args:
     cargo run --locked --quiet --package snowctl -- "$@"
 
-# Run snowctl against a real instance: every kind of operation, refusals and lost answers.
+# Run snowctl against a real instance: operations by name, refusals, lost answers and the record.
 test-snowctl: build-rust
     node apps/web/test/instance.mts --only=snowctl
 

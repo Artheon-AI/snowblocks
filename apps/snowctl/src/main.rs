@@ -1,8 +1,13 @@
 //! Runs any operation of the Snowblocks API as a person, for whoever develops Snowblocks.
+mod app;
 mod commands;
+mod follow;
 mod instance;
+mod lookup;
+mod meaning;
 mod operations;
 mod outcome;
+mod record;
 mod sessions;
 
 use std::io::Write;
@@ -12,18 +17,21 @@ use std::process::ExitCode;
 use clap::ArgMatches;
 use serde_json::Value;
 
-use crate::instance::{Instance, Request, SessionChange};
+use crate::app::App;
+use crate::instance::Instance;
 use crate::operations::Operation;
 use crate::outcome::{Outcome, Problem};
+use crate::record::Call;
 use crate::sessions::Sessions;
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
+    let mut call = Call::default();
     let document = match serde_json::to_value(snowblocks_server::openapi_document()) {
         Ok(document) => document,
         Err(error) => {
             let problem = Problem::new("no_description", error.to_string(), "Run just check-api.");
-            return finish(Outcome::NotRun(problem), None, None);
+            return finish(Outcome::NotRun(problem), &call);
         }
     };
     let operations = operations::operations(&document);
@@ -33,86 +41,48 @@ async fn main() -> ExitCode {
             note(&help.to_string());
             return ExitCode::SUCCESS;
         }
-        Err(error) => return finish(Outcome::NotRun(commands::mistyped(&error)), None, None),
+        Err(error) => {
+            call.mistyped = true;
+            call.command = std::env::args()
+                .skip(1)
+                .find(|word| operations.iter().any(|operation| operation.id == *word));
+            return finish(Outcome::NotRun(commands::mistyped(&error)), &call);
+        }
     };
     let Some((name, typed)) = typed.subcommand() else {
         // Every command needs a name, which clap has already checked.
         return ExitCode::from(2);
     };
-    let person = typed.get_one::<String>("as").map(String::as_str);
-    let outcome = match operations.iter().find(|operation| operation.id == name) {
-        Some(operation) => run(operation, typed, person)
-            .await
-            .unwrap_or_else(Outcome::NotRun),
-        None => return ExitCode::from(2),
-    };
-    finish(outcome, Some(name), person)
+    call.command = Some(name.to_owned());
+    call.person = typed.get_one::<String>("as").cloned();
+    let outcome = run(operations, name, typed, &mut call).await;
+    finish(outcome.unwrap_or_else(Outcome::NotRun), &call)
 }
 
-/// Run one operation. A problem here means that nothing was sent.
+/// Run one command. A problem here means that nothing was sent.
 async fn run(
-    operation: &Operation,
+    operations: Vec<Operation>,
+    name: &str,
     typed: &ArgMatches,
-    person: Option<&str>,
+    call: &mut Call,
 ) -> Result<Outcome, Problem> {
-    let request = commands::request(operation, typed)?;
     let instance = Instance::at(&address(typed)?)?;
-    let sessions = Sessions::at(&folder()?, instance.authority());
-    let cookie = match person {
-        Some(person) => Some(session(&sessions, person)?),
-        None => None,
+    call.instance = Some(instance.authority().to_owned());
+    let app = App {
+        sessions: Sessions::at(&folder()?, instance.authority()),
+        instance,
+        operations,
     };
-    let (outcome, change) = instance.send(operation, &request, cookie.as_deref()).await;
-    let Some(change) = change else {
-        return Ok(outcome);
-    };
-    Ok(match remember(&sessions, change, &request, person) {
-        Ok(()) => outcome,
-        Err(error) => Outcome::Unknown(Problem::new(
-            "session_not_saved",
-            format!("The app answered, but the session could not be saved: {error}."),
-            "Make the folder .data/snowctl of this checkout writable, then sign in again.",
-        )),
-    })
-}
-
-fn session(sessions: &Sessions, person: &str) -> Result<String, Problem> {
-    let next = format!("Run snowctl signIn --username {person} first, with the same address.");
-    match sessions.find(person) {
-        Ok(Some(cookie)) => Ok(cookie),
-        Ok(None) => {
-            let message = format!("{person} is not signed in from this checkout.");
-            Err(Problem::new("not_signed_in", message, next))
-        }
-        Err(error) => {
-            let message = format!("The session of {person} cannot be read: {error}.");
-            Err(Problem::new("not_signed_in", message, next))
-        }
+    let person = call.person.as_deref();
+    if name == follow::NAME {
+        call.given = follow::values(typed);
+        call.sent = call.given.clone();
+        return follow::run(&app, person, &mut call.sent).await;
     }
-}
-
-/// Keep a session under the name that signed in, and drop the one that ended.
-fn remember(
-    sessions: &Sessions,
-    change: SessionChange,
-    request: &Request,
-    person: Option<&str>,
-) -> std::io::Result<()> {
-    let signed_in = request
-        .body
-        .as_ref()
-        .and_then(|body| body["username"].as_str());
-    match (change, signed_in.or(person)) {
-        (SessionChange::Began(cookie), Some(name)) => {
-            sessions.keep(name, &cookie)?;
-            note(&format!(
-                "Signed in. Add --as {name} to run commands as this person.\n"
-            ));
-            Ok(())
-        }
-        (SessionChange::Ended, Some(name)) => sessions.forget(name),
-        (_, None) => Ok(()),
-    }
+    let operation = app.operation(name)?;
+    call.given = commands::values(operation, typed)?;
+    call.sent = call.given.clone();
+    app.call(operation, person, &mut call.sent).await
 }
 
 /// The instance of this checkout, from the settings that the server uses too.
@@ -150,9 +120,15 @@ fn folder() -> Result<PathBuf, Problem> {
         })
 }
 
-fn finish(outcome: Outcome, command: Option<&str>, person: Option<&str>) -> ExitCode {
+fn finish(outcome: Outcome, call: &Call) -> ExitCode {
     let code = outcome.exit_code();
-    let output: Value = outcome.output(command, person);
+    let output: Value = outcome.output(call.command.as_deref(), call.person.as_deref());
+    // Outside a checkout there is no record, and the output says so.
+    if let Ok(folder) = folder()
+        && let Err(error) = call.keep(&folder, &output, code)
+    {
+        note(&format!("This call is missing in the record: {error}.\n"));
+    }
     match writeln!(std::io::stdout(), "{output:#}") {
         Ok(()) => ExitCode::from(code),
         // Whoever reads this got no answer.
@@ -161,6 +137,6 @@ fn finish(outcome: Outcome, command: Option<&str>, person: Option<&str>) -> Exit
 }
 
 /// For people. Programs read standard output.
-fn note(text: &str) {
+pub(crate) fn note(text: &str) {
     let _ = write!(std::io::stderr(), "{text}");
 }

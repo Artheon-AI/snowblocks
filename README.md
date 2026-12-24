@@ -224,13 +224,23 @@ While the server is running, this prints `{"baseUrl":"http://127.0.0.1:3001","st
 ```sh
 just snowctl --help
 just snowctl getReadiness
-just snowctl signIn --instance-id ID --username alex --password - < password-file
-just snowctl listWorkspaces --as alex --instance-id ID --account-id ID
+just snowctl signIn --username alex --password - < password-file
+just snowctl listWorkspaces --as alex
+just snowctl editBlock --as alex --workspace North --block CRM --set '{"name":"Sales CRM"}'
+just snowctl follow --as cam --workspace North --seconds 30 --changes 1
 ```
 
 Simple fields are options, and nested values are given as JSON. A value of `-` is read from standard input, which keeps a password out of the list of processes. The session of each person stays in `.data/snowctl`, readable only by you. Neither passwords nor sessions are ever printed.
 
-Standard output holds JSON only, and help and notes go to standard error. The exit code is `0` if the app did it, `1` if it refused, with its reason in `error`, and `2` if nothing was run or nobody knows what became of it. `next` then says what to do. The command uses the same settings as the server, or the address given with `--url`, over HTTP on this computer. `just test-snowctl` runs it against a disposable instance.
+Workspaces, blocks and people can be given by name or ID. A name that fits nothing or more than one thing stops the command and says what there is. What a client knows by itself is filled in, such as the IDs of the person, a new operation ID, the last position and the current version. Each of these is an option too, to repeat a request or send an old version. This goes by the name of a field, in `apps/snowctl/src/meaning.rs`, so a new operation with the same fields needs nothing.
+
+Someone who is not a member cannot look up the IDs of a workspace. They then come from someone else who signed in from this checkout, and the command is still sent as the person you named, so that the instance decides.
+
+`follow` prints the changes that a person is told about once the time is up or enough of them arrived, and `ended` says which. Start it before the change, or give `--after` a position from before it.
+
+Standard output holds JSON only, and help and notes go to standard error. The exit code is `0` if the app did it, `1` if it refused, with its reason in `error`, and `2` if nothing was run or nobody knows what became of it. `next` then says what to do, and `repeat` is the command that sends exactly the same again. The command uses the same settings as the server, or the address given with `--url`, over HTTP on this computer. `just test-snowctl` runs it against a disposable instance.
+
+Every call is added as one line to `.data/snowctl/record.jsonl`: the time, the person, the command, what was given, what was filled in, the answer and the exit code. Passwords, sessions, codes and the secrets of links are left out. `just reset-db` keeps the record.
 
 ### Readiness and migration recovery
 
@@ -378,7 +388,7 @@ just test              # focused portable Rust (nextest + doctests), typecheck, 
 just test-all          # every suite before a hand-off, side by side, or only those you name
 just test-instance     # live API, PostgreSQL and migration recovery
 just test-instance-browser  # same journey in the browser, requires Chromium
-just test-snowctl      # every kind of operation from the command line, refusals and lost answers
+just test-snowctl      # operations by name from the command line, refusals, lost answers and the record
 just test-rename       # one rename across clients and a restart, requires Chromium
 just test-shared-data  # clients agree and businesses stay apart, requires Chromium
 just test-pace         # how long changes take, on demand, requires Chromium

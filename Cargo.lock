@@ -3480,11 +3480,13 @@ name = "snowctl"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "getrandom 0.4.4",
  "reqwest",
  "serde_json",
  "snowblocks-local",
  "snowblocks-server",
  "tokio",
+ "tracing-subscriber",
 ]
 
 [[package]]

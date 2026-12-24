@@ -1,7 +1,13 @@
 //! What the API description says about every operation. There is no list of our own.
 use std::collections::BTreeMap;
 
-use serde_json::Value;
+use serde_json::{Map, Value};
+
+use crate::instance::Request;
+use crate::meaning::ONCE;
+
+/// The values of one command, each under the name of its field.
+pub(crate) type Values = Map<String, Value>;
 
 /// One operation of the API, and the command with its name.
 pub(crate) struct Operation {
@@ -52,16 +58,52 @@ pub(crate) enum Kind {
 }
 
 impl Operation {
+    pub(crate) fn has(&self, name: &str) -> bool {
+        self.fields.iter().any(|field| field.name == name)
+    }
+
+    /// The values where the operation expects them. Others are ignored.
+    pub(crate) fn request(&self, values: &Values) -> Request {
+        let mut request = Request::default();
+        let mut body = Map::new();
+        for field in &self.fields {
+            let Some(value) = values.get(&field.name) else {
+                continue;
+            };
+            for place in &field.places {
+                let named = || (field.name.clone(), plain(value));
+                match place {
+                    Place::Path => request.path.push(named()),
+                    Place::Query => request.query.push(named()),
+                    Place::Body => {
+                        body.insert(field.name.clone(), value.clone());
+                    }
+                    Place::WholeBody => request.body = Some(value.clone()),
+                }
+            }
+        }
+        let in_body = |field: &Field| field.places.contains(&Place::Body);
+        if self.fields.iter().any(in_body) {
+            request.body = Some(Value::Object(body));
+        }
+        request
+    }
+
     /// Whether the client names this one change, so that sending it again never does it twice.
     pub(crate) fn repeatable(&self) -> bool {
-        self.fields
-            .iter()
-            .any(|field| ["operation_id", "creation_id", "form"].contains(&field.name.as_str()))
+        ONCE.iter().any(|name| self.has(name))
     }
 
     pub(crate) fn reads(&self) -> bool {
         self.method == "GET"
     }
+}
+
+/// A value as someone types it: text without quotes, and anything else as JSON.
+pub(crate) fn plain(value: &Value) -> String {
+    value
+        .as_str()
+        .map_or_else(|| value.to_string(), str::to_owned)
 }
 
 /// Every operation in an `OpenAPI` document, those of one part of the app together.

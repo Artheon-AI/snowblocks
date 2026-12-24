@@ -8,11 +8,13 @@ version.workspace = true
 
 [dependencies]
 clap.workspace = true
+getrandom.workspace = true
 reqwest.workspace = true
 serde_json.workspace = true
 snowblocks-local.workspace = true
 snowblocks-server.workspace = true
 tokio.workspace = true
+tracing-subscriber.workspace = true
 
 [lints]
 workspace = true

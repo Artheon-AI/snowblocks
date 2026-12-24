@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use reqwest::header::{CONTENT_TYPE, COOKIE, SET_COOKIE};
 use reqwest::{Client, Method, Url, redirect};
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use crate::operations::Operation;
 use crate::outcome::{Outcome, Problem};
@@ -145,6 +145,7 @@ fn read(operation: &Operation, status: u16, body: &str, signed_in: bool) -> Outc
             reason: reason.to_owned(),
             status,
             next: after_refusal(operation, reason, status, signed_in),
+            more: Map::new(),
         },
         _ => {
             let said = reason.map(|reason| format!(", with the reason {reason}"));
@@ -166,8 +167,8 @@ fn unknown(operation: &Operation, message: &str) -> Outcome {
     let next = if operation.reads() {
         "Run it again. It changes nothing."
     } else if operation.repeatable() {
-        "Run the same command again with exactly the same values. It is never done twice, and \
-         the answer says what became of it."
+        "Run the command in repeat. It sends exactly the same again, which is never done twice, \
+         and the answer says what became of it."
     } else {
         "It may have been done. Read the current state before you run it again."
     };

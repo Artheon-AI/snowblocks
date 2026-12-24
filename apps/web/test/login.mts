@@ -206,6 +206,19 @@ export async function checkLogin(database: Postgres) {
       refuse: async (request: string) => {
         await expect(await answer(request, false), 204);
       },
+      /** What they see in their browser. */
+      blocks: async (name: string) => {
+        const mine = await expect(await post(url, "workspaces", actor, cookie), 200);
+        const { workspaces } = JSON.parse(mine) as {
+          workspaces: { name: string; workspace_id: string; membership_id: string }[];
+        };
+        const { workspace_id, membership_id } = workspaces.find((one) => one.name === name)!;
+        const workspace = { actor, workspace_id, membership_id };
+        const seen = { workspace, seen: [] };
+        const list = await post(url, `workspaces/${workspace_id}/blocks`, seen, cookie);
+        const { blocks } = JSON.parse(await expect(list, 200)) as { blocks: { name: string }[] };
+        return blocks.map(({ name }) => name);
+      },
       /** Their sessions from a terminal. */
       terminals: async () =>
         (
@@ -305,6 +318,9 @@ export async function checkLogin(database: Postgres) {
         assert.equal(blocks.code, 0, blocks.output);
         const { workspace } = JSON.parse(blocks.output) as { workspace: { role: string } };
         assert.equal(workspace.role, "owner");
+        const added = await at.run(["block", "add", "Wiki", "wiki.example", "-w", "North"]).ended;
+        assert.equal(added.code, 0, added.output);
+        assert.deepEqual(await (await person("dev")).blocks("North"), ["Wiki"]);
         const [session, ...more] = await alex.terminals();
         assert(session && !more.length);
         const status = at.type(["status"], { NO_COLOR: "1" });

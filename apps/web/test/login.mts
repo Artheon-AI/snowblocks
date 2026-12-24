@@ -498,7 +498,7 @@ export async function checkLogin(database: Postgres) {
         await Promise.all(waits.map((one) => one.says(new RegExp(twice.code))));
         await ivan.allow(twice.request);
         const codes = (await Promise.all(waits.map(({ ended }) => ended))).map(({ code }) => code);
-        assert.deepEqual(codes.toSorted(), [0, 2]);
+        assert.deepEqual(new Set(codes), new Set([0, 2]));
         assert.equal((await at.run(["account", "show"]).ended).code, 0);
 
         // Whoever signs out does not get a session back from one that still waits.

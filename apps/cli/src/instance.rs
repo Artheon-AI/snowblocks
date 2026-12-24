@@ -212,7 +212,9 @@ fn more_certificates() -> Result<Vec<Certificate>, Problem> {
 /// Only a reason from the instance is a refusal. A server error or an answer that this operation
 /// never gives says nothing about what was done.
 fn read(words: &Words, operation: &Operation, status: u16, body: &str, signed_in: bool) -> Outcome {
-    if status == 421 {
+    // The first question of every command is one that only reads. After a change was sent this says
+    // nothing about it, because something in between can answer too.
+    if status == 421 && operation.reads() {
         return Outcome::NotRun(Problem::new(
             "wrong_address",
             "The server says that this is not its address, so nothing was done.",
@@ -293,6 +295,24 @@ fn new_session(header: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Whatever stands between the two can answer that too, after the instance did it.
+    #[test]
+    fn a_wrong_address_proves_nothing_once_a_change_was_sent() {
+        let operations = crate::operations(&crate::document().unwrap());
+        let answered = |id: &str| {
+            let operation = operations.iter().find(|one| one.id == id).unwrap();
+            read(
+                crate::Program::words(&crate::Released),
+                operation,
+                421,
+                "",
+                true,
+            )
+        };
+        assert!(matches!(answered("getHealth"), Outcome::NotRun(_)));
+        assert!(matches!(answered("renameWorkspace"), Outcome::Unknown(_)));
+    }
 
     #[test]
     fn a_certificate_is_refused_in_plain_words() {

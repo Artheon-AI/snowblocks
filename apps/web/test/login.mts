@@ -120,7 +120,9 @@ function user(folder: string, settings: Env = {}) {
       assert.equal(notes, "");
       const asked = JSON.parse(output) as { link: string; code: string; next_command: string };
       const command = asked.next_command.split(" ");
-      assert.deepEqual(command, ["snowblocks", "login", "--wait", address]);
+      assert.deepEqual(command, [
+        ...["snowblocks", "login", "--wait", address, "--code", asked.code],
+      ]);
       return {
         ...asked,
         request: asked.link.split("/").pop()!,
@@ -183,7 +185,7 @@ export async function checkLogin(database: Postgres) {
   // Everyone who signs in from a terminal here, each in one case.
   database.sql(`INSERT INTO accounts (username, email, password_hash)
     SELECT person, person || '@example.com', a.password_hash
-    FROM accounts a CROSS JOIN unnest(ARRAY['erin','finn','gwen']) person
+    FROM accounts a CROSS JOIN unnest(ARRAY['erin','finn','gwen','hana','ivan']) person
     WHERE a.username = 'alex'`);
   const users = path.join(database.socket, "users");
   mkdirSync(users);
@@ -336,7 +338,10 @@ export async function checkLogin(database: Postgres) {
         const cut = asked.wait();
         await new Promise((resolve) => setTimeout(resolve, 1000));
         cut.stop();
-        assert.deepEqual(await cut.ended, { code: null, output: "", notes: "" });
+        // It says what it waits for, because it can take minutes.
+        const { notes, ...silent } = await cut.ended;
+        assert.deepEqual(silent, { code: null, output: "" });
+        assert(notes.includes(asked.code), notes);
         await cam.allow(asked.request);
         const signedIn = await asked.wait().ended;
         assert.equal(signedIn.code, 0, signedIn.output);
@@ -447,6 +452,55 @@ export async function checkLogin(database: Postgres) {
         const gaps = asked.slice(1).map((time, i) => time - asked[i]!);
         assert(gaps.length === 2 && gaps[0]! > 1900 && gaps[1]! > 3900, gaps.join(" "));
         await slow.close();
+      },
+
+      async "two logins side by side"() {
+        const [hana, ivan] = [await person("hana"), await person("ivan")];
+        const at = someone("shared");
+        type Waits = { waiting: { code: string; next_command: string }[]; next_command: string };
+        const status = async () => (await at.run(["status"]).ended).output;
+        // Two agents of one user ask at the same address. Each goes on with its own.
+        const [first, second] = [await at.ask(url), await at.ask(url)];
+        const both = await failed(at.run(["login", "--wait"]).ended, 2, "unclear_login");
+        for (const { code } of [first, second]) assert(JSON.stringify(both).includes(code));
+        await ivan.allow(second.request);
+        await hana.allow(first.request);
+        const mine = await first.wait().ended;
+        assert.equal((JSON.parse(mine.output) as { username: string }).username, "hana");
+        const { waiting } = JSON.parse(await status()) as Waits;
+        assert.deepEqual(
+          waiting.map(({ code }) => code),
+          [second.code],
+        );
+        const theirs = await second.wait().ended;
+        assert.equal((JSON.parse(theirs.output) as { username: string }).username, "ivan");
+
+        // Two processes wait for the same one. One of them signs in, and the session stays.
+        const twice = await at.ask(url);
+        const waits = [twice.wait(), twice.wait()];
+        await Promise.all(waits.map((one) => one.says(new RegExp(twice.code))));
+        await ivan.allow(twice.request);
+        const codes = (await Promise.all(waits.map(({ ended }) => ended))).map(({ code }) => code);
+        assert.deepEqual(codes.toSorted(), [0, 2]);
+        assert.equal((await at.run(["account", "show"]).ended).code, 0);
+
+        // Whoever signs out does not get a session back from one that still waits.
+        const late = await at.ask(url);
+        const goesOn = late.wait();
+        await goesOn.says(new RegExp(late.code));
+        assert.equal((await at.run(["logout"]).ended).code, 0);
+        await ivan.allow(late.request);
+        await failed(goesOn.ended, 2, "nothing_to_wait_for");
+        assert.deepEqual(at.kept(), { sign_ins: [], waiting: [] });
+        assert.deepEqual(await ivan.terminals(), []);
+
+        // Someone who only knows that nobody is signed in finds the one that waits.
+        const forgotten = await at.ask(url);
+        const nobody = await at.run(["status"]).ended;
+        assert.equal(nobody.code, 2);
+        assert.equal((JSON.parse(nobody.output) as Waits).next_command, forgotten.next_command);
+        const start = await at.run([]).ended;
+        assert.equal((JSON.parse(start.output) as Waits).next_command, forgotten.next_command);
       },
 
       async "something else answers"() {

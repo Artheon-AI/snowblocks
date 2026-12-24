@@ -32,7 +32,9 @@ Another machine is only reached over HTTPS, and its certificate is always checke
 
 ### Without a terminal
 
-For a program, such as an agent, `login` prints the link, the code and the next command as JSON and ends at once. It does the same in a terminal with `--json`. `snowblocks login --wait` then waits for the answer. It can be stopped and run again while the link works.
+For a program, such as an agent, `login` prints the link, the code and the next command as JSON and ends at once. It does the same in a terminal with `--json`. That next command waits for the answer. It can be stopped and run again while the link works, and `snowblocks status` shows it until then.
+
+Several agents of one user can ask at the same time. Each goes on with its own `next_command`, which names its code. They share one sign-in for each instance, though, and whoever signs in last takes the place of the one before. To let them work as different people, give each a folder of its own with `SNOWBLOCKS_CONFIG_DIR`.
 
 | What happened | Exit code | `error` |
 | --- | --- | --- |
@@ -40,6 +42,10 @@ For a program, such as an agent, `login` prints the link, the code and the next 
 | Someone chose **Don’t allow** | 1 | `sign_in_refused` |
 | Nobody answered in time | 1 | `sign_in_expired` |
 | The browser that allowed it was logged out, or its password changed, before the terminal collected the session | 1 | `sign_in_unknown` |
+| The session was collected a second time, so it ended | 1 | `sign_in_used` |
+| Several logins wait, and none was named | 2 | `unclear_login` |
+| Another command finished this login, or someone signed out | 2 | `nothing_to_wait_for` |
+| The instance stopped answering | 2 | `no_answer` |
 
 ### Work at several instances
 

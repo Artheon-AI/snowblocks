@@ -28,6 +28,33 @@ pub(crate) async fn run(
     typed: &ArgMatches,
     call: &mut Call,
 ) -> Result<Outcome, Problem> {
+    let outcome = find_out(program, operations, typed, call).await;
+    let waiting = login::waiting(program)?;
+    let Some(last) = waiting.last().cloned() else {
+        return outcome;
+    };
+    match outcome {
+        Ok(Outcome::Done(mut answer)) => {
+            answer["waiting"] = waiting.into();
+            Ok(Outcome::Done(answer))
+        }
+        Err(mut problem) if [NO_ADDRESS, NOT_SIGNED_IN].contains(&problem.error) => {
+            let code = last["code"].as_str().unwrap_or_default();
+            problem.next = format!("{} Go on with it.", login::still_waits(code));
+            Err(problem
+                .with("next_command", last["next_command"].clone())
+                .with("waiting", waiting.into()))
+        }
+        failed => failed,
+    }
+}
+
+async fn find_out(
+    program: &dyn Program,
+    operations: Vec<Operation>,
+    typed: &ArgMatches,
+    call: &mut Call,
+) -> Result<Outcome, Problem> {
     let app = match App::connect(program, operations, typed, call) {
         // It is there to find out about this.
         Err(problem) if problem.error == UNCLEAR_INSTANCE => {
@@ -72,7 +99,12 @@ pub(crate) async fn home(
             if program.own_address()?.is_none() {
                 command.push_str(" ADDRESS");
             }
-            let answer = json!({ "signed_in": false, "next_command": command });
+            let mut answer = json!({ "signed_in": false, "next_command": command });
+            let waiting = login::waiting(program)?;
+            if let Some(last) = waiting.last() {
+                answer["next_command"] = last["next_command"].clone();
+                answer["waiting"] = waiting.into();
+            }
             return Ok(Outcome::Done(answer));
         }
         failed => return failed,
@@ -148,6 +180,10 @@ fn instances(program: &dyn Program) -> Result<Vec<Value>, Problem> {
 }
 
 pub(crate) fn shown(answer: &Value, here: &Here) -> Text {
+    login::still_waiting(signed_in(answer, here), answer)
+}
+
+fn signed_in(answer: &Value, here: &Here) -> Text {
     let said_in = |field: &str| answer[field].as_str().unwrap_or_default();
     let all = answer["instances"]
         .as_array()
@@ -192,7 +228,11 @@ pub(crate) fn shown(answer: &Value, here: &Here) -> Text {
 
 pub(crate) fn near(answer: &Value, here: &Here) -> Text {
     if let Some(login) = answer["next_command"].as_str() {
-        return Text::title("Nobody is signed in here yet", "")
+        let nobody = Text::title("Nobody is signed in here yet", "");
+        if answer["waiting"].is_array() {
+            return login::still_waiting(nobody, answer);
+        }
+        return nobody
             .line("Sign in with a link that you allow in a browser, on any device:")
             .command(login);
     }

@@ -47,9 +47,7 @@ pub(crate) async fn run(
 /// End the session that this terminal has there, and forget it here. Whoever calls this says where.
 pub(crate) async fn leave(app: &App<'_>) -> Result<Outcome, Problem> {
     let store = app.store()?;
-    if let Some(request) = store.waiting(Some(app.origin()))? {
-        store.stop_waiting(&request)?;
-    }
+    store.stop_waiting_at(app.origin())?;
     let Some(kept) = store.sign_in(app.origin())? else {
         return Err(app.not_signed_in());
     };

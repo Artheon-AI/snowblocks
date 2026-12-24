@@ -21,11 +21,11 @@ use crate::commands::chosen;
 use crate::meaning::once;
 use crate::operations::{Operation, Values};
 use crate::outcome::{Outcome, Problem};
-use crate::output::{self, Here};
+use crate::output::{self, Here, note_text};
 use crate::program::Program;
 use crate::session::{self, Ended, Session, same_instance};
-use crate::store::{Store, Waiting};
-use crate::text::{Row, Text};
+use crate::store::{New, Store, Waiting};
+use crate::text::{Row, Text, counted};
 
 pub(crate) const NAME: &str = "login";
 
@@ -41,7 +41,7 @@ pub(crate) fn command() -> Command {
             "In a terminal it waits for the answer. Elsewhere, or with --json, it gives a link, a \
              code and next_command, and ends. Hand the link and the code to your person, then run \
              next_command. It waits until they answered, for at most 10 minutes, and can be run \
-             again if it was cut off.",
+             again if it was cut off. Several logins can wait side by side.",
         )
         .args([
             Arg::new("address")
@@ -51,7 +51,12 @@ pub(crate) fn command() -> Command {
             Arg::new("wait")
                 .long("wait")
                 .action(ArgAction::SetTrue)
-                .help("Wait for the answer to the last login"),
+                .help("Wait for the answer to a login"),
+            Arg::new("code")
+                .long("code")
+                .value_name("CODE")
+                .requires("wait")
+                .help("Which login to wait for, if there are several"),
         ])
 }
 
@@ -64,14 +69,28 @@ pub(crate) async fn run(
     let (_, options) = chosen(typed);
     let store = program.store()?;
     let waits = options.get_flag("wait");
-    let last = if waits { store.waiting(None)? } else { None };
-    let choice = match (given_address(options), last) {
-        (None, Some(request)) => Choice::named(&request.address),
-        (given, _) => choice::instance(program, given.as_deref())?,
+    let code = options.get_one::<String>("code").map(String::as_str);
+    let given = given_address(options);
+    let picked = if waits && given.is_none() {
+        pick(store.waiting()?, code)?
+    } else {
+        None
+    };
+    let choice = match &picked {
+        Some(request) => Choice::named(&request.address),
+        None => choice::instance(program, given.as_deref())?,
     };
     let app = App::at(program, operations, choice, call)?;
     let request = if waits {
-        let Some(request) = store.waiting(Some(app.origin()))? else {
+        let picked = picked.map_or_else(
+            || {
+                let mut waiting = store.waiting()?;
+                waiting.retain(|one| one.address == app.origin());
+                pick(waiting, code)
+            },
+            |request| Ok(Some(request)),
+        );
+        let Some(request) = picked? else {
             return Err(nothing(&app));
         };
         same_instance(&app, &request.instance_id).await?;
@@ -82,7 +101,7 @@ pub(crate) async fn run(
             Ok(request) => request,
             Err(refused) => return Ok(refused),
         };
-        store.wait_for(&request)?;
+        store.wait_for(&request, now())?;
         if call.json {
             return Ok(Outcome::Done(handed_over(&app, &request)));
         }
@@ -93,16 +112,10 @@ pub(crate) async fn run(
     if !call.json {
         output::ask(&question(&request, app.is_local(), browser));
     }
-    let (username, token) = match wait(&app, &request, waits, browser).await? {
-        Ok(allowed) => allowed,
-        Err(outcome) => {
-            if matches!(outcome, Outcome::Refused { .. }) {
-                store.stop_waiting(&request)?;
-            }
-            return Ok(outcome);
-        }
-    };
-    let mut outcome = keep(&app, &store, &request, &username, token).await;
+    let mut outcome = wait(&app, &store, &request, waits, browser, call.json).await?;
+    if matches!(outcome, Outcome::Refused { .. }) {
+        store.stop_waiting(&request)?;
+    }
     let next = choice::instance(program, None);
     if let Outcome::Done(answer) = &mut outcome
         && next.is_err_and(|problem| problem.error == UNCLEAR_INSTANCE)
@@ -119,10 +132,18 @@ async fn keep(
     request: &Waiting,
     username: &str,
     token: String,
-) -> Outcome {
-    let (sign_in, earlier) = match store.keep(request, username, token) {
+) -> Result<Outcome, Problem> {
+    let (sign_in, new) = match store.keep(request, username, token) {
         Ok(kept) => kept,
-        Err(problem) => return Outcome::Unknown(problem),
+        Err(problem) => return Ok(Outcome::Unknown(problem)),
+    };
+    let earlier = match new {
+        New::Kept(earlier) => earlier,
+        New::Unwanted => {
+            session::end(app, store, &sign_in).await;
+            store.forget(&sign_in);
+            return Err(nothing(app));
+        }
     };
     let mut answer = json!({
         "address": sign_in.address,
@@ -136,7 +157,66 @@ async fn keep(
         }
         store.forget(&earlier);
     }
-    Outcome::Done(answer)
+    Ok(Outcome::Done(answer))
+}
+
+/// The one request that someone means. Nobody guesses between several, because each can belong to
+/// another person.
+fn pick(mut waiting: Vec<Waiting>, code: Option<&str>) -> Result<Option<Waiting>, Problem> {
+    waiting.retain(|one| code.is_none_or(|code| one.code.eq_ignore_ascii_case(code)));
+    // One that is over is only good for hearing how it ended.
+    if waiting.iter().any(|one| one.until > now()) {
+        waiting.retain(|one| one.until > now());
+    }
+    if waiting.len() < 2 {
+        return Ok(waiting.pop());
+    }
+    let one = |one: &Waiting| json!({ "id": one.code, "name": one.code, "about": one.address });
+    Err(Problem::new(
+        "unclear_login",
+        "It is not clear which login you mean, because several wait for an answer.",
+        "Name it with --code, as the next_command of each login does.",
+    )
+    .with("choices", waiting.iter().map(one).collect()))
+}
+
+/// The logins that someone can still allow, each with the command that goes on with it.
+pub(crate) fn waiting(program: &dyn Program) -> Result<Vec<Value>, Problem> {
+    let name = program.words().name;
+    let all = program
+        .store()
+        .map_or_else(|_| Ok(Vec::new()), |s| s.waiting())?;
+    let live = all.iter().filter(|one| one.until > now());
+    Ok(live
+        .map(|one| {
+            json!({
+                "address": one.address,
+                "code": one.code,
+                "expires_in": one.until - now(),
+                "next_command": goes_on(name, one),
+            })
+        })
+        .collect())
+}
+
+/// The logins that wait, for a person.
+pub(crate) fn still_waiting(text: Text, answer: &Value) -> Text {
+    let waiting = answer["waiting"].as_array().into_iter().flatten();
+    waiting.fold(text, |text, one| {
+        let said = |field: &str| one[field].as_str().unwrap_or_default();
+        text.line(&still_waits(said("code")))
+            .command(said("next_command"))
+    })
+}
+
+pub(crate) fn still_waits(code: &str) -> String {
+    format!("A login with the code {code} still waits for an answer.")
+}
+
+/// The command that waits for this request and for no other.
+fn goes_on(program: &str, request: &Waiting) -> String {
+    let Waiting { address, code, .. } = request;
+    format!("{program} {NAME} --wait {address} --code {code}")
 }
 
 /// The address that someone typed, in either way.
@@ -155,7 +235,7 @@ fn handed_over(app: &App<'_>, request: &Waiting) -> Value {
         "expires_in": request.until.saturating_sub(now()),
         "next": "Give the link and the code to your person. They compare the code and allow it in \
                  a browser. Then run next_command, which waits for their answer.",
-        "next_command": format!("{} {NAME} --wait {}", app.words().name, request.address),
+        "next_command": goes_on(app.words().name, request),
     })
 }
 
@@ -163,8 +243,11 @@ fn nothing(app: &App<'_>) -> Problem {
     let (name, origin) = (app.words().name, app.origin());
     Problem::new(
         "nothing_to_wait_for",
-        format!("No login at {origin} waits for an answer."),
-        format!("{name} status shows who is signed in. Start with {name} {NAME} {origin}."),
+        format!(
+            "No login at {origin} waits here. If there was one, another command finished it, or \
+             someone signed out."
+        ),
+        format!("{name} status shows who is signed in. Start again with {name} {NAME} {origin}."),
     )
 }
 
@@ -244,17 +327,21 @@ fn leads_there(app: &App<'_>, link: &str) -> bool {
         })
 }
 
-/// Collect the session once someone allowed it, and say whose it is. Pressing Enter opens the link
+/// Collect the session once someone allowed it, and keep it. Pressing Enter opens the link
 /// meanwhile. `at_once` is for someone who had time to answer already. Whatever comes back, this
-/// ends soon after the link does.
+/// ends soon after the link does. A program did not see the question, so `for_program` says what
+/// this waits for once it has to.
 async fn wait(
     app: &App<'_>,
+    store: &Store,
     asked: &Waiting,
     at_once: bool,
     browser: bool,
-) -> Result<Result<(String, String), Outcome>, Problem> {
+    for_program: bool,
+) -> Result<Outcome, Problem> {
     let collect = app.operation("collectTerminalSession")?;
     let request = values(json!({ "instance_id": asked.instance_id, "secret": asked.secret }));
+    let mut unsaid = for_program;
     let mut presses = browser.then(enter);
     let mut pause = asked.pause;
     let mut next = Instant::now() + Duration::from_secs(if at_once { 0 } else { pause });
@@ -269,12 +356,34 @@ async fn wait(
                 continue;
             }
         }
+        // Held until the session is kept.
+        let turn = store.collecting()?;
+        if turn.is_none() && now() < asked.until + GRACE {
+            next = Instant::now() + Duration::from_secs(1);
+            continue;
+        }
+        if turn.is_none() {
+            return Ok(no_answer(app));
+        }
+        if !store.still_waits(asked)? {
+            return Err(nothing(app));
+        }
         let (outcome, session) = app.send(collect, &request, None).await;
         match outcome {
-            Outcome::Done(answer) if answer["status"] == "waiting" => pause = self::pause(&answer),
+            Outcome::Done(answer) if answer["status"] == "waiting" => {
+                pause = self::pause(&answer);
+                if std::mem::take(&mut unsaid) {
+                    let minutes = asked.until.saturating_sub(now()).div_ceil(60);
+                    let minutes = counted(usize::try_from(minutes).unwrap_or_default(), "minute");
+                    note_text(&Text::default().line(&format!(
+                        "Waiting for someone to allow {}, for {minutes} at most.",
+                        asked.code
+                    )));
+                }
+            }
             Outcome::Done(answer) => {
-                if let Some(allowed) = allowed(asked, &answer, session) {
-                    return Ok(Ok(allowed));
+                if let Some((username, token)) = allowed(asked, &answer, session) {
+                    return keep(app, store, asked, &username, token).await;
                 }
             }
             Outcome::Refused { reason, .. }
@@ -283,7 +392,7 @@ async fn wait(
                 pause = (pause * 2).min(60);
             }
             Outcome::Refused { reason, status, .. } => {
-                return Ok(Err(refusal(app, reason, status)));
+                return Ok(refusal(app, reason, status));
             }
             Outcome::NotRun(problem) if problem.ends_waiting() => return Err(problem),
             // The answer may come the next time. If this one held the session, that ends it, and
@@ -291,7 +400,7 @@ async fn wait(
             Outcome::NotRun(_) | Outcome::Unknown(_) | Outcome::Wrong(_) => {}
         }
         if now() >= asked.until + GRACE {
-            return Ok(Err(no_answer(app)));
+            return Ok(no_answer(app));
         }
         next = Instant::now() + Duration::from_secs(pause);
     }

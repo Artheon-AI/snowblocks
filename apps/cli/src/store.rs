@@ -3,7 +3,7 @@
 //!
 //! All of it is in one file that only this user can read. The session itself is in the keychain
 //! of the system if there is one, and the file then only names its entry there.
-use std::fs::{self, File};
+use std::fs::{self, File, TryLockError};
 use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
@@ -71,7 +71,7 @@ pub(crate) struct ChosenWorkspace {
     pub(crate) name: String,
 }
 
-/// One sign-in and one request for each address. The last one is the newest.
+/// One sign-in for each address, and every request that someone can still allow.
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 struct Kept {
@@ -103,6 +103,13 @@ impl Saved {
             |one: &SignIn| json!({ "id": one.address, "name": one.address, "about": one.username });
         self.sign_ins.iter().map(one).collect()
     }
+}
+
+/// What became of a session that was just collected.
+pub(crate) enum New {
+    /// It is kept, in place of this one.
+    Kept(Option<SignIn>),
+    Unwanted,
 }
 
 /// Where a session is, for whoever wants to know.
@@ -218,10 +225,27 @@ impl Store {
         })
     }
 
-    /// What collects the session of a request at this address, or of the last one.
-    pub(crate) fn waiting(&self, address: Option<&str>) -> Result<Option<Waiting>, Problem> {
-        let mut kept = self.read()?.waiting.into_iter().rev();
-        Ok(kept.find(|one| address.is_none_or(|address| one.address == address)))
+    /// The requests of this terminal, at every address.
+    pub(crate) fn waiting(&self) -> Result<Vec<Waiting>, Problem> {
+        Ok(self.read()?.waiting)
+    }
+
+    /// Whether nobody finished or dropped this request since.
+    pub(crate) fn still_waits(&self, request: &Waiting) -> Result<bool, Problem> {
+        let mut waiting = self.waiting()?.into_iter();
+        Ok(waiting.any(|one| one.secret == request.secret))
+    }
+
+    /// The right to collect a session, as long as it is held. None while another command has it.
+    /// The instance takes two that collect the same one for a thief and ends the session.
+    pub(crate) fn collecting(&self) -> Result<Option<File>, Problem> {
+        let file = private(&self.folder.join(".collecting"));
+        let held = file.and_then(|file| match file.try_lock() {
+            Ok(()) => Ok(Some(file)),
+            Err(TryLockError::WouldBlock) => Ok(None),
+            Err(TryLockError::Error(error)) => Err(error),
+        });
+        held.map_err(|error| self.not_saved(&error, "Make it writable, then sign in."))
     }
 
     pub(crate) fn kept_in(&self, sign_in: &SignIn) -> KeptIn {
@@ -260,28 +284,37 @@ impl Store {
         self.change("Make it writable, then sign in.", |_| {})
     }
 
-    /// Remember a request in place of an earlier one at the same address.
-    pub(crate) fn wait_for(&self, request: &Waiting) -> Result<(), Problem> {
+    /// Remember a request beside the others, which can belong to another agent of the same user.
+    /// `now` is in seconds since 1970.
+    pub(crate) fn wait_for(&self, request: &Waiting, now: u64) -> Result<(), Problem> {
         self.change("Make it writable, then sign in.", |kept| {
-            kept.waiting.retain(|one| one.address != request.address);
+            kept.waiting.retain(|one| one.until > now);
             kept.waiting.push(request.clone());
         })
     }
 
-    /// A request is over. A newer one at the same address stays.
+    /// Nobody at this address gets a session for a request from before.
+    pub(crate) fn stop_waiting_at(&self, address: &str) -> Result<(), Problem> {
+        self.change("Make it writable.", |kept| {
+            kept.waiting.retain(|one| one.address != address);
+        })
+    }
+
+    /// A request is over. The others stay.
     pub(crate) fn stop_waiting(&self, request: &Waiting) -> Result<(), Problem> {
         self.change("Make it writable.", |kept| {
             kept.waiting.retain(|one| one.secret != request.secret);
         })
     }
 
-    /// Keep the session of a request that someone allowed. Gives the sign-in that it replaces.
+    /// Keep the session of a request that someone allowed. It is not kept if the request is gone,
+    /// because someone signed out meanwhile.
     pub(crate) fn keep(
         &self,
         request: &Waiting,
         username: &str,
         token: String,
-    ) -> Result<(SignIn, Option<SignIn>), Problem> {
+    ) -> Result<(SignIn, New), Problem> {
         // A name of its own, so that nothing else ever has to change this entry. Only the program
         // that made one may do that without a question of the system.
         let name = format!("{} {}", request.address, &once()?[..8]);
@@ -302,6 +335,9 @@ impl Store {
         let next = "The session began. End it in the app, under Settings, You, and sign in again \
                     when the folder is writable.";
         let saved = self.change(next, |kept| {
+            if !kept.waiting.iter().any(|one| one.secret == request.secret) {
+                return New::Unwanted;
+            }
             let mut all = kept.sign_ins.iter();
             let earlier = all.position(|one| one.address == sign_in.address);
             let replaced = earlier.map(|at| kept.sign_ins.remove(at));
@@ -315,10 +351,10 @@ impl Store {
                 .retain(|one| same(&one.address, &one.instance_id));
             let default = kept.default_instance.take();
             kept.default_instance = default.filter(|one| same(&one.address, &one.instance_id));
-            replaced
+            New::Kept(replaced)
         });
         match saved {
-            Ok(replaced) => Ok((sign_in, replaced)),
+            Ok(new) => Ok((sign_in, new)),
             Err(problem) => {
                 self.forget(&sign_in);
                 Err(problem)
@@ -370,11 +406,7 @@ impl Store {
     /// Change what is kept, one command after the other. `next` is for whoever reads that it did
     /// not work.
     fn change<T>(&self, next: &str, change: impl FnOnce(&mut Kept) -> T) -> Result<T, Problem> {
-        let not_saved = |error: &io::Error| {
-            let folder = self.folder.display();
-            let message = format!("Nothing can be saved in {folder}: {error}.");
-            Problem::new("session_not_saved", message, next)
-        };
+        let not_saved = |error: &io::Error| self.not_saved(error, next);
         // Held until the end of this function.
         let _turn = self.turn().map_err(|error| not_saved(&error))?;
         let mut kept = self.read()?;
@@ -389,6 +421,12 @@ impl Store {
         });
         written.map_err(|error| not_saved(&error))?;
         Ok(changed)
+    }
+
+    fn not_saved(&self, error: &io::Error, next: &str) -> Problem {
+        let folder = self.folder.display();
+        let message = format!("Nothing can be saved in {folder}: {error}.");
+        Problem::new("session_not_saved", message, next)
     }
 
     fn turn(&self) -> io::Result<File> {

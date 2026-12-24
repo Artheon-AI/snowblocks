@@ -84,13 +84,16 @@ export async function checkInstanceCommands(a: Postgres, b: Postgres) {
     const cookie = sessionCookie(
       await post(url, "sign-in", { instance_id, username, password: workspacePassword }),
     );
-    const { link } = await done<{ link: string }>(["login", place.url], at);
+    const { link, next_command } = await done<{ link: string; next_command: string }>(
+      ["login", place.url],
+      at,
+    );
     const answer = { actor: await currentActor(url, cookie), request: link.slice(-32) };
     await expect(
       await post(url, "terminal-sign-in/answer", { ...answer, allow: true }, cookie),
       204,
     );
-    return done(["login", "--wait", place.url], at);
+    return done(next_command.split(" ").slice(1), at);
   }
 
   // Without any sign-in it says how to get one, also to a person.
@@ -335,11 +338,13 @@ export async function checkInstanceCommands(a: Postgres, b: Postgres) {
   await fails("chosen_workspace_gone", ["block", "list"], cam);
 
   // Several commands save something at the same time, and all of it is there afterwards.
-  for (const [address, there] of [
-    [client.url, "South"],
-    [own.url, "Harbour"],
-    [client.url, "South"],
-  ] as const) {
+  for (const [round, [address, there]] of (
+    [
+      [client.url, "South"],
+      [own.url, "Harbour"],
+      [client.url, "South"],
+    ] as const
+  ).entries()) {
     const all = [
       ["instance", "use", address],
       ["workspace", "use", there, "--on", own.url],
@@ -354,10 +359,8 @@ export async function checkInstanceCommands(a: Postgres, b: Postgres) {
     const { waiting } = JSON.parse(
       readFileSync(path.join(elsewhere, "settings/sign-ins.json"), "utf8"),
     ) as { waiting: { address: string }[] };
-    assert.deepEqual(
-      waiting.map((one) => one.address).toSorted(),
-      [own.url, client.url].toSorted(),
-    );
+    const waits = (url: string) => waiting.filter(({ address }) => address === url).length;
+    assert.deepEqual([waits(own.url), waits(client.url)], [round + 1, round + 1]);
   }
 
   // The browser opens what a command would use. Without one there is the address.

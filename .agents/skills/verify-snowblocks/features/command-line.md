@@ -22,7 +22,7 @@ A person, or an agent for them, does in a terminal what the app can do. The comm
 just snowblocks login
 ```
 
-It prints a link and a code and ends. Open the link in a browser and sign in as `felix`. You come back to **Sign in to the command line?**, which names this machine, the instance and Felix, and shows the code from the terminal. So far nothing happened. Select **Allow**. The page says **You’re signed in there**. Without `--as`, commands now act as him:
+It prints a link and a code. Open the link in a browser and sign in as `felix`. You come back to **Sign in to the command line?**, which names this machine, the instance and Felix, and shows the code from the terminal. So far nothing happened. Select **Allow**. The page says **You’re signed in there**. Without `--as`, commands now act as him:
 
 ```sh
 just snowblocks login --wait
@@ -31,6 +31,8 @@ just snowblocks workspace list
 just snowblocks logout
 just snowblocks workspace list
 ```
+
+In a terminal `login` waits for the answer itself. Elsewhere it ends, and `status` shows what still waits. Two logins wait side by side. `--wait` alone then answers `unclear_login`, and `--code` with a code names one.
 
 `status` calls the session **CLI on** and the name of the machine. After `logout` the last command answers `not_signed_in`. Sign in once more and end that session in the browser, under **You → Active sessions**. `status` then answers `unauthorized`.
 
@@ -46,7 +48,7 @@ BROWSER=true just snowblocks open
 
 The first answers with JSON. The second has a terminal, so it answers with text of at most 80 columns, and names the workspace. `open` says `"opened": true` and gives the address. `BROWSER=true` keeps it from opening a window.
 
-In a terminal `login` opens the link on Enter and waits by itself.
+In a terminal `login` opens the link on Enter.
 
 ### Several instances
 

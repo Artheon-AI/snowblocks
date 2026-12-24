@@ -66,4 +66,4 @@ Run `just stop`, close the browser sessions you opened, and end other processes 
 - Six wrong passwords in a minute lock an account for a minute.
 - After a workspace, block or person was renamed, only the new name works.
 
-When a page is wrong or misses something that cost you time, correct the page.
+When a page is wrong or misses something that cost you time, correct the page, unless you were asked to leave the fixing to someone else.

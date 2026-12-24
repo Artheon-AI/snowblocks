@@ -11,7 +11,7 @@ See [README.md](README.md) for the product idea. Keep internal planning in Notio
 - `just desktop` — launch the Tauri desktop app against the server.
 - `just snowctl` — run any operation as a person and read the answer as JSON. Start with `--help`.
 - `just verify` — run the portable verification suite locally and in CI (requires no T3 credentials or provider subscriptions).
-- `just affected` — while building, run the checks that your change affects and say why. Compares with `main`, or with `--base REF` on a branch of a larger change. `--list` runs nothing.
+- `just affected` — while building, run the checks that your change affects and say why. Compares with `main`. On a ticket branch, pass `--base` with the integration branch. `--list` runs nothing.
 - `just test-all` — run every local check side by side, or only the suites you name.
 - Run focused `cargo` and `bun` commands directly for fast feedback while editing.
 
@@ -20,7 +20,7 @@ See [README.md](README.md) for the product idea. Keep internal planning in Notio
 - **Start** in a checkout of your own with a fresh, seeded instance: `just setup` once, then `just fresh`.
 - **In each ticket**, use what you changed with `just snowctl` as the people it affects and run `just affected`. [`verify-snowblocks`](.agents/skills/verify-snowblocks/SKILL.md) explains how to drive the app. When a feature changes, update its seed data and its page in the feature map in the same ticket. Report what you ran and what remains unverified.
 - **The last ticket of a spec** verifies the integrated app. Run [`snowblocks-review`](.agents/skills/snowblocks-review/SKILL.md) in place of the built-in `code-review` and fix step of `/implement-spec`, then follow [handoff.md](docs/agents/handoff.md) to a green pull request.
-- **Pull requests** open as drafts. Leave a green one open by default. Merge only when explicitly requested. If requested during implementation or later, verify the final revision and merge once green without asking again. An unchanged PR needs no second retrospective.
+- **Pull requests** open as drafts. Leave a green one open by default. Merge only when explicitly requested. If requested during implementation or later, verify the final revision and merge once green without asking again. A PR unchanged since its review needs no second retrospective.
 
 ## Agent skills
 

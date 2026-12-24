@@ -1,6 +1,6 @@
 # Delivery and handoff procedure
 
-Use this in the last ticket of a spec, once all others are integrated on the integration branch. The pull request is still a draft, so pushes use no hosted runner time.
+Use this in the last ticket of a spec, once all others are integrated on the integration branch. A change without a spec, such as a bug fix, starts at step 2. The pull request is still a draft, so pushes use no hosted runner time.
 
 ## 1. Review and verify the integrated app
 

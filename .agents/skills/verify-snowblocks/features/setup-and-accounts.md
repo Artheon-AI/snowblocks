@@ -9,6 +9,8 @@ Whoever installs Snowblocks creates the first account and looks after the accoun
 - **Link for a new password:** the administrator makes one for someone who forgot theirs. It works once, for 24 hours.
 - **Address:** everyone sees and copies where the instance opens, and the administrator gives it a domain.
 
+- **Without its database:** the instance says that it is starting for as long as PostgreSQL is away, and goes on by itself. It needs attention only when waiting does not help.
+
 ## How to get to it
 
 - First account: open the web address of an empty instance.
@@ -59,6 +61,25 @@ A checkout opens only on this machine, so `address` and `domain` are null, and t
 
 A real domain needs HTTPS. `just test-instance-browser domain-browser` follows an administrator from the IP address through the record to the domain and back, with names of its own. Set `SNOWBLOCKS_PICTURES` to a folder and it leaves a picture of each step there.
 
+### Without its database
+
+PostgreSQL goes away under the running instance and comes back. Nothing is lost, and nobody is signed out.
+
+```sh
+PID=.data/postgres/postmaster.pid
+SOCKET=$(sed -n 5p $PID)
+BIN=$(dirname "$(ps -o command= -p "$(head -1 $PID)" | awk '{print $1}')")
+"$BIN/pg_ctl" -D .data/postgres -m fast stop
+just snowblocks dev doctor
+just snowblocks block add Lost https://lost.example -w Tidewell --as adam
+"$BIN/pg_ctl" -D .data/postgres -w -l .data/postgres/server.log -o "-k $SOCKET -h '' -p 5432" start
+just snowblocks block list -w Tidewell --as adam
+```
+
+While it is away both commands answer `starting`, a page that you open says **Starting instance**, and an open page says that it is out of date. Afterwards the list has no `Lost`, and both pages are as before without **Retry**. The log of the server has one line for each.
+
+`just test-instance-browser recovery restarts-browser` does this in a browser, and `node apps/web/test/instance.mts --only=waiting-commands` in the command line, also in the middle of a save.
+
 ### The first account
 
 This needs an empty instance, so do it last. `just --yes reset-db` deletes the development database.
@@ -86,6 +107,7 @@ In a browser, the page **Set up Snowblocks** asks for **Setup code**, **Username
 
 ## Gotchas
 
+- `needs_attention` stays until someone does what the log says and restarts the server. `starting` never needs a restart of Snowblocks.
 - `doctor` says `not_seeded` on an empty instance and on one you set up by hand. That is right here.
 - A password needs 15 characters, also in tests.
 - The page takes the secret out of the address of a link at once, so a reload shows the page without a link.

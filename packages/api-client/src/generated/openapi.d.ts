@@ -3138,7 +3138,7 @@ export interface operations {
                     "application/json": components["schemas"]["Readiness"];
                 };
             };
-            /** @description Setup is unavailable. */
+            /** @description Not ready. `starting` waits for the database and goes on by itself. `needs_attention` needs someone, and the log of the server says why. */
             503: {
                 headers: {
                     [name: string]: unknown;

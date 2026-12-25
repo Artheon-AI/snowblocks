@@ -24,7 +24,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { chromium, type Browser, type BrowserContext } from "playwright";
 
 import { edit, remove } from "./block-edits.mts";
-import { add, added, crm, site } from "./blocks.mts";
+import { add, added, crm, hold, site } from "./blocks.mts";
 import { checkConnections, type Tools } from "./connections.mts";
 import { checkElsewhere } from "./elsewhere.mts";
 import { inviter } from "./invitations.mts";
@@ -382,6 +382,28 @@ async function checkOpening(
   database.sql("ALTER TABLE unreadable RENAME TO installation");
   await page.getByRole("button", { name: "Try again", exact: true }).press("Enter");
   await heading("Customers");
+
+  // PostgreSQL ends in the middle of a save. Nothing says that it was saved, and once PostgreSQL
+  // is back the app goes on where it was, still signed in.
+  database.sql(hold("NEW.block->>'name' = 'Clients'"));
+  await page.getByRole("button", { name: "Edit", exact: true }).press("Enter");
+  await field.fill("Clients");
+  await field.press("Enter");
+  while (!database.sql("SELECT 1 FROM pg_stat_activity WHERE wait_event = 'PgSleep'"))
+    await delay(20);
+  database.stop("immediate");
+  await page.getByText(/Could not confirm that your changes were saved/).waitFor();
+  assert.equal(await field.inputValue(), "Clients");
+  const [here] = (await host().known()).connections;
+  assert.equal(await host().status(here!.id), "starting");
+  database.start();
+  assert.equal(
+    database.sql("SELECT name FROM blocks WHERE name IN ('Customers', 'Clients')"),
+    "Customers",
+  );
+  await page.getByRole("button", { name: "Try again", exact: true }).press("Enter");
+  await heading("Clients");
+  assert.equal(database.sql("SELECT count(*) FROM changes WHERE block->>'name' = 'Clients'"), "1");
 
   // The workspace gets another name in the app, and then from a browser elsewhere.
   const press = (name: string) =>

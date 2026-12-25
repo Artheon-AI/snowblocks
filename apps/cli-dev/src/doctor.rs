@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use clap::{Arg, ArgMatches, Command, value_parser};
 use serde_json::{Value, json};
-use snowblocks_cli::{App, Outcome, Problem, Values};
+use snowblocks_cli::{App, NEEDS_ATTENTION, Outcome, Problem, STARTING, Values};
 use snowblocks_server::api::Readiness;
 use snowblocks_server::{CODE, DEFAULT_WEB_PORT};
 use tokio::time::{Instant, sleep};
@@ -22,8 +22,8 @@ pub(crate) fn command() -> Command {
     Command::new(NAME)
         .about("Says whether the instance of this checkout is ready to use, and what to do if not.")
         .after_help(
-            "The state is ready (exit code 0), not_running or no_database (2), or one of \
-             other_checkout, real_instance, old_code and not_seeded (1).",
+            "The state is ready (exit code 0), not_running, starting or needs_attention \
+             (2), or one of other_checkout, real_instance, old_code and not_seeded (1).",
         )
         .arg(
             Arg::new("wait")
@@ -107,6 +107,7 @@ pub(crate) async fn look(app: &App<'_>, checkout: &Checkout) -> Found {
         Err(Outcome::NotRun(problem)) if problem.error.ends_with("_too_old") => {
             return Found::Unusable(wrong("old_code", problem.message, RESTART));
         }
+        Err(Outcome::NotRun(problem)) if problem.error == STARTING => Readiness::Starting,
         Err(_) => Readiness::NeedsAttention,
     };
     let (instance, empty) = match readiness {
@@ -115,14 +116,20 @@ pub(crate) async fn look(app: &App<'_>, checkout: &Checkout) -> Found {
         | Readiness::SessionEnded { instance_id }
         | Readiness::SignedIn { instance_id, .. }
         | Readiness::ResumeSetup { instance_id, .. } => (instance_id, false),
-        Readiness::Starting | Readiness::NeedsAttention => {
-            let problem = Problem::new(
-                "no_database",
-                "The server runs without its database. It is starting, or needs attention.",
-                "Look again with just snowblocks dev doctor --wait 60. If it stays like this, read the \
-                 log of the server, then run just stop and just dev, which keep the data.",
-            );
-            return Found::Unusable(Outcome::Unknown(problem).with("state", "no_database".into()));
+        Readiness::Starting => {
+            return Found::Unusable(without_database(
+                STARTING,
+                "The server is starting. It waits for its database.",
+                "It goes on by itself, so look again with just snowblocks dev doctor --wait 60. If \
+                 it stays like this, run just stop and just dev, which keep the data.",
+            ));
+        }
+        Readiness::NeedsAttention => {
+            return Found::Unusable(without_database(
+                NEEDS_ATTENTION,
+                "The server needs attention. It cannot use its database.",
+                "The log of the server says why and what to do. Waiting does not help.",
+            ));
         }
     };
     if health["code"].is_null() {
@@ -170,6 +177,10 @@ async fn ask(app: &App<'_>, id: &str) -> Result<Value, Outcome> {
         Outcome::Done(answer) => Ok(answer),
         other => Err(other),
     }
+}
+
+fn without_database(state: &'static str, message: &str, next: &str) -> Outcome {
+    Outcome::Unknown(Problem::new(state, message, next)).with("state", state.into())
 }
 
 fn wrong(state: &'static str, message: impl Into<String>, next: impl Into<String>) -> Outcome {

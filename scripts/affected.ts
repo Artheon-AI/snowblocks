@@ -104,6 +104,7 @@ export const rules: Rule[] = [
   { name: "Separate businesses", paths: ["apps/web/test/apart.mts"], run: ["apart-browser"] },
   { name: "Email addresses", paths: ["apps/web/test/addresses.mts"], run: ["addresses"] },
   { name: "Sign-in of a terminal", paths: ["apps/web/test/{terminals,login}.mts"], run: ["terminals", "terminals-browser", "test-snowblocks"] },
+  { name: "Late database", paths: ["apps/web/test/waiting.mts"], run: ["late-database"] },
   { name: "Password limits", paths: ["apps/web/test/password-limits.mts"], run: ["password-flood", "password-attempts", "password-tidying"] },
   { name: "Interrupted runs", paths: ["apps/web/test/runner.mts"], run: ["test-runner", "test-runner-desktop"] },
   { name: "Quick checks", paths: ["scripts/{check,ci}-*", "scripts/{lint-rules,refuse-kills,test-ports,test-queue,affected,test-affected}.ts", "scripts/verify.sh", ".github/**", ".ox*rc.json"], run: [] },
@@ -115,7 +116,7 @@ export const rules: Rule[] = [
 /** Journeys that prove what everything shares, such as the server. They only run with everything. */
 // prettier-ignore
 export const withEverything = [
-  "sign-in", "terminals", "stops-while-starting", "memberships", "team", "invitations",
+  "sign-in", "terminals", "stops-while-starting", "late-database", "memberships", "team", "invitations",
   "invitations-interrupted", "live-people", "ownership", "ownership-interrupted", "live-endings",
   "passwords", "passwords-interrupted", "passwords-restored", "blocks", "block-edits", "live",
   "layout", "personal-blocks", "workspace-name", "histories",

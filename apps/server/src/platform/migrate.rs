@@ -16,6 +16,13 @@ pub(crate) static MIGRATOR: Migrator = sqlx::migrate!();
 #[error("{0}")]
 pub(crate) struct Problem(pub(crate) &'static str);
 
+impl Problem {
+    /// Whether it can be over by itself, so that trying again is worth it.
+    pub(super) fn passes(&self) -> bool {
+        [UNREACHABLE, TIMED_OUT, LOST].contains(self)
+    }
+}
+
 pub(crate) const EARLIER: Problem = Problem(
     "This database is from an earlier version of Snowblocks and cannot be carried over. \
      Nothing in it was changed. In a development checkout stop Snowblocks, then run \
@@ -43,11 +50,15 @@ pub(crate) const BEHIND: Problem = Problem(
      Restart Snowblocks to bring it up to date",
 );
 pub(super) const UNREACHABLE: Problem = Problem(
-    "Could not connect. Check that PostgreSQL runs and that SNOWBLOCKS_DATABASE_SOCKET is the \
-     folder of its socket, then restart Snowblocks",
+    "Could not connect. Check that PostgreSQL runs, that SNOWBLOCKS_DATABASE_SOCKET is the \
+     folder of its socket, and that it has a user and a database called snowblocks",
 );
 pub(super) const TIMED_OUT: Problem =
-    Problem("PostgreSQL did not answer in time. Check that it works, then restart Snowblocks");
+    Problem("PostgreSQL did not answer in time. Check that it works");
+pub(crate) const LOST: Problem = Problem(
+    "The connection to PostgreSQL ended. A migration that was under way is undone. Check that \
+     PostgreSQL keeps running",
+);
 const UNREADABLE: Problem =
     Problem("Could not read the database. Check that PostgreSQL works, then restart Snowblocks");
 pub(crate) const INTERRUPTED: Problem = Problem(
@@ -58,11 +69,29 @@ pub(crate) const INTERRUPTED: Problem = Problem(
 /// PostgreSQL ends a statement that takes longer than the connection allows.
 const CANCELED: &str = "57014";
 
+/// Whether PostgreSQL went away, or has no room at the moment. It says nothing about what was
+/// asked.
+fn lost(error: &sqlx::Error) -> bool {
+    match error {
+        sqlx::Error::Io(_) | sqlx::Error::Protocol(_) => true,
+        // Connections, resources, and whoever runs PostgreSQL. The last also has `CANCELED`.
+        sqlx::Error::Database(error) => error.code().is_some_and(|code| {
+            code != CANCELED
+                && ["08", "53", "57"]
+                    .iter()
+                    .any(|class| code.starts_with(class))
+        }),
+        _ => false,
+    }
+}
+
 impl From<sqlx::Error> for Problem {
     fn from(error: sqlx::Error) -> Self {
         let code = error.as_database_error().and_then(DatabaseError::code);
         if code.is_some_and(|code| code == CANCELED) {
             TIMED_OUT
+        } else if lost(&error) {
+            LOST
         } else {
             UNREADABLE
         }
@@ -132,6 +161,9 @@ pub(super) async fn migrate(db: &mut PgConnection, ours: &Migrator) -> Result<()
     applied.map_err(|error| match error {
         MigrateError::VersionMissing(_) => NEWER,
         MigrateError::VersionMismatch(_) => OTHER_SCRIPTS,
+        MigrateError::Execute(error) | MigrateError::ExecuteMigration(error, _) if lost(&error) => {
+            LOST
+        }
         MigrateError::ExecuteMigration(error, version) => {
             let error = error.as_database_error();
             let code = error.and_then(DatabaseError::code).unwrap_or_default();

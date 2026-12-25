@@ -60,6 +60,7 @@ use serde_json::Value;
 pub use crate::api::values;
 pub use crate::app::{App, Call};
 pub use crate::commands::{EVERYWHERE, chosen, command, read, run};
+pub use crate::instance::{NEEDS_ATTENTION, STARTING};
 pub use crate::meaning::{is_secret, new_id, once};
 pub use crate::operations::{Field, Operation, Values, operations};
 pub use crate::outcome::{Outcome, Problem};

@@ -397,7 +397,7 @@ export function InstanceGate({
             <p className="pl-3.5 text-text-2">
               {query.data === null
                 ? "The server answered with something unexpected. Ask your operator to check its version, then retry."
-                : "Ask your operator to check PostgreSQL and restart the server, then retry."}
+                : "Its database cannot be used. Ask your operator to read the log of the server, which says why, then retry."}
             </p>
           </div>
         )}

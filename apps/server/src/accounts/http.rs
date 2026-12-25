@@ -141,11 +141,10 @@ pub(crate) fn device(headers: &HeaderMap) -> String {
     tag = "system",
     responses(
         (status = 200, description = "Installation and current setup session.", body = Readiness),
-        (status = 503, description = "Setup is unavailable.", body = Readiness)
+        (status = 503, description = "Not ready. `starting` waits for the database and goes on by itself. `needs_attention` needs someone, and the log of the server says why.", body = Readiness)
     )
 )]
 async fn get_readiness(State(database): State<Database>, headers: HeaderMap) -> impl IntoResponse {
-    let starting = database.starting();
     let token = database.id().and_then(|id| session_token(id, &headers));
     let asked = setup::readiness(&database, token);
     let result = tokio::time::timeout(std::time::Duration::from_secs(2), asked)
@@ -160,7 +159,7 @@ async fn get_readiness(State(database): State<Database>, headers: HeaderMap) -> 
     (
         status,
         [(header::CACHE_CONTROL, "no-store")],
-        Json(result.unwrap_or(if starting {
+        Json(result.unwrap_or(if database.waits() {
             Readiness::Starting
         } else {
             Readiness::NeedsAttention

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT w.sync_position AS \"position?\", l.version AS \"version?\",\n            l.entries AS \"entries?: Json<Vec<LayoutEntry>>\", l.off AS \"off?: Json<Vec<String>>\",\n            l.changed AS \"changed?: Json<BTreeMap<String, String>>\",\n            ARRAY(SELECT block_record(b) FROM blocks b\n                WHERE b.workspace_id = w.id ORDER BY b.added_at) AS \"blocks!: Vec<Json<Block>>\",\n            mark_at(w.id, w.sync_position) AS \"mark?\", NOT holds(w.id, $6, 0) AS \"restored!\",\n            people_mark(w.id, actor.membership_id, actor.role) AS \"people!\",\n            w.name AS \"name?\", w.named_at AS \"named_at?\"\n        FROM active_membership($1,$2,$3,$4,$5) actor\n        LEFT JOIN workspaces w ON w.id = actor.workspace_id\n        LEFT JOIN layouts l ON l.membership_id = actor.membership_id",
+  "query": "SELECT w.sync_position AS \"position?\", l.version AS \"version?\",\n            l.entries AS \"entries?: Json<Vec<LayoutEntry>>\", l.off AS \"off?: Json<Vec<String>>\",\n            l.changed AS \"changed?: Json<BTreeMap<String, String>>\",\n            ARRAY(SELECT block_record(b) FROM blocks b\n                WHERE b.workspace_id = w.id\n                    AND (b.membership_id IS NULL OR b.membership_id = actor.membership_id)\n                ORDER BY b.added_at) AS \"blocks!: Vec<Json<Block>>\",\n            mark_at(w.id, w.sync_position) AS \"mark?\", NOT holds(w.id, $6, 0) AS \"restored!\",\n            people_mark(w.id, actor.membership_id, actor.role) AS \"people!\",\n            w.name AS \"name?\", w.named_at AS \"named_at?\"\n        FROM active_membership($1,$2,$3,$4,$5) actor\n        LEFT JOIN workspaces w ON w.id = actor.workspace_id\n        LEFT JOIN layouts l ON l.membership_id = actor.membership_id",
   "describe": {
     "columns": [
       {
@@ -129,5 +129,5 @@
       false
     ]
   },
-  "hash": "11bb0b5bf7477b0305e74da001fc51d1c2509e2189339d61914cb41b9c529ddf"
+  "hash": "7506cf7bde3666a11db8dc9b3b07767faa1e84f46ee8fb09a6eb0afc6982231a"
 }

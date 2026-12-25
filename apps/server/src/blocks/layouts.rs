@@ -159,6 +159,7 @@ pub(crate) async fn arrange(
     let operation = Operation {
         id: &operation_id,
         request: &fingerprint(&workspace.membership_id, version, &arrangement),
+        outline: None,
         seen: &points(&seen),
         version,
     };

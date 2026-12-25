@@ -41,6 +41,7 @@ import {
   checkOwnership,
 } from "./ownership.mts";
 import { browserHelper, browserPasswords, browserReset } from "./passwords-browser.mts";
+import { checkPersonalBlocks } from "./personal.mts";
 import { checkAttempts, checkFlood, checkTidying } from "./password-limits.mts";
 import { checkInterruptedPasswords, checkPasswords, checkRestoredPasswords } from "./passwords.mts";
 import { checkRename } from "./rename.mts";
@@ -1898,6 +1899,7 @@ const apiJourneys: Record<string, Journey> = {
   "block-edits": (a) => checkBlockEdits(a),
   live: (a) => checkLive(a),
   layout: (a) => checkLayout(a),
+  "personal-blocks": (a) => checkPersonalBlocks(a),
   "workspace-name": (a) => checkWorkspaceName(a),
   histories: (a, b) => checkHistories(a, b),
 };

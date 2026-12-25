@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) FILTER (WHERE NOT ($3 AND own)) AS \"ended!\",\n            count(*) FILTER (WHERE $3 AND own) AS \"allowed!\"\n        FROM (SELECT arranged IS NOT NULL OR personal IS NOT NULL AS own FROM changes\n            WHERE workspace_id = $1 AND account_id = $2) saved",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "ended!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "allowed!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "6e49cc1cdbf911c48544df0c2cd2ccab9c49856b9e367de49e1caaba6048fe8f"
+}

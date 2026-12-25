@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "WITH counted AS (UPDATE workspaces SET sync_position = $2 WHERE id = $1)\n            INSERT INTO changes (workspace_id, position, operation_id, account_id, request,\n                block, removed, arranged, named)\n            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING mark",
+  "query": "WITH counted AS (UPDATE workspaces SET sync_position = $2 WHERE id = $1)\n            INSERT INTO changes (workspace_id, position, operation_id, account_id, request,\n                block, removed, arranged, named, personal, personal_block)\n            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING mark",
   "describe": {
     "columns": [
       {
@@ -25,12 +25,14 @@
         "Jsonb",
         "Uuid",
         "Uuid",
-        "Text"
+        "Text",
+        "Uuid",
+        "Uuid"
       ]
     },
     "nullable": [
       false
     ]
   },
-  "hash": "18d1724e89546ea5e882e5b9bad41d5e90689ea026f35b4e1b134184ae94ee02"
+  "hash": "130aa84741d4ca463db84d5670882dafb1a8f00cc03d7b6b3055d1cada69d267"
 }

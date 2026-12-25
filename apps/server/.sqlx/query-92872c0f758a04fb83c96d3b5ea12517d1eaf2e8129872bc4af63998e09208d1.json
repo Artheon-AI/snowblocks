@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT b.id, block_record(b) AS \"saved!: Json<Block>\",\n            (SELECT c.block FROM changes c WHERE c.workspace_id = b.workspace_id\n                AND c.position = $3 AND c.block->>'block_id' = b.id::text) AS \"seen: Json<Block>\"\n        FROM blocks b WHERE b.workspace_id = $1 AND b.id = $2 FOR UPDATE",
+  "query": "SELECT b.id, block_record(b) AS \"saved!: Json<Block>\",\n            (SELECT c.block FROM changes c WHERE c.workspace_id = b.workspace_id\n                AND c.position = $3 AND c.block->>'block_id' = b.id::text) AS \"seen: Json<Block>\"\n        FROM blocks b WHERE b.workspace_id = $1 AND b.id = $2\n            AND (b.membership_id IS NULL OR b.membership_id = $4) FOR UPDATE",
   "describe": {
     "columns": [
       {
@@ -31,7 +31,8 @@
       "Left": [
         "Uuid",
         "Uuid",
-        "Int8"
+        "Int8",
+        "Uuid"
       ]
     },
     "nullable": [
@@ -40,5 +41,5 @@
       null
     ]
   },
-  "hash": "5f13e0c7bc9813daf84d052e25fd01babb68d155cd5db9dd9101ba0be257c180"
+  "hash": "92872c0f758a04fb83c96d3b5ea12517d1eaf2e8129872bc4af63998e09208d1"
 }

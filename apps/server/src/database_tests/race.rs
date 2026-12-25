@@ -50,16 +50,30 @@ enum Kind {
     Arrange,
     /// Another name for the workspace. No two of these fit together either.
     Rename,
+    /// The same with a block that only the writer has. Every edit of one fits only the last.
+    OwnAdd,
+    OwnEdit,
+    OwnRemove,
+}
+impl Kind {
+    fn own(self) -> bool {
+        matches!(self, Self::OwnAdd | Self::OwnEdit | Self::OwnRemove)
+    }
 }
 /// More is added than removed, so that there is always something to change.
-const KINDS: [Kind; 7] = [
+const KINDS: [Kind; 12] = [
     Kind::Add,
+    Kind::OwnAdd,
     Kind::Edit,
     Kind::Arrange,
+    Kind::OwnEdit,
     Kind::Add,
     Kind::Remove,
+    Kind::OwnAdd,
     Kind::Edit,
+    Kind::OwnRemove,
     Kind::Rename,
+    Kind::OwnEdit,
 ];
 
 /// One operation, as often as it is sent.
@@ -80,7 +94,8 @@ impl Asked {
         kind: Kind,
         id: String,
     ) -> Self {
-        // Everyone works on the oldest block, and the oldest one is removed.
+        // Everyone works on the oldest block, and the oldest one is removed. So it is with their
+        // own blocks, which the same person writes to from several places.
         let now = sqlx::query!(
             r#"SELECT b.id AS "block?", b.version AS "version?",
                 mark_at(w.id, b.version) AS "mark?", l.version AS "layout?",
@@ -88,22 +103,24 @@ impl Asked {
                 mark_at(w.id, w.named_at) AS "name_mark?"
             FROM workspaces w
             LEFT JOIN LATERAL (SELECT * FROM blocks o WHERE o.workspace_id = w.id
+                AND CASE WHEN $3 THEN o.membership_id = $2 ELSE o.membership_id IS NULL END
                 ORDER BY o.added_at LIMIT 1) b ON true
             LEFT JOIN layouts l ON l.membership_id = $2
             WHERE w.id = $1"#,
             business.workspace,
             who.membership,
+            kind.own(),
         )
         .fetch_one(db.pool().unwrap())
         .await
         .unwrap();
         let block = now.block.map(|block| block.to_string());
         let (kind, version, mark, change) = match (kind, block) {
-            (Kind::Edit, Some(block)) => {
+            (Kind::Edit | Kind::OwnEdit, Some(block)) => {
                 let change = json!({ "block_id": block, "set": { "name": id } });
                 (kind, now.version, now.mark, change)
             }
-            (Kind::Remove, Some(block)) => {
+            (Kind::Remove | Kind::OwnRemove, Some(block)) => {
                 (kind, now.version, now.mark, json!({ "block_id": block }))
             }
             (Kind::Arrange, block) => {
@@ -128,8 +145,10 @@ impl Asked {
                     "destination": "https://app.example/",
                     "paint": "red",
                     "glyph": null,
+                    "personal": kind.own(),
                 });
-                (Kind::Add, None, None, change)
+                let add = if kind.own() { Kind::OwnAdd } else { Kind::Add };
+                (add, None, None, change)
             }
         };
         let mut body: Value = who.asks(change);
@@ -138,7 +157,7 @@ impl Asked {
             json!([]),
             |mark| json!([{ "position": version, "mark": mark }]),
         );
-        if kind != Kind::Add {
+        if !matches!(kind, Kind::Add | Kind::OwnAdd) {
             body["version"] = json!(version.unwrap_or(0));
         }
         Self {
@@ -152,9 +171,9 @@ impl Asked {
     async fn send(&self, db: &Database, who: &Person) -> Result<BlockChange, Failure> {
         let (body, token, route) = (self.body.clone(), &*who.token, &*who.context.workspace_id);
         match self.kind {
-            Kind::Add => blocks::add(db, read_as(body), token, route).await,
-            Kind::Edit => blocks::edit(db, read_as(body), token, route).await,
-            Kind::Remove => blocks::remove(db, read_as(body), token, route).await,
+            Kind::Add | Kind::OwnAdd => blocks::add(db, read_as(body), token, route).await,
+            Kind::Edit | Kind::OwnEdit => blocks::edit(db, read_as(body), token, route).await,
+            Kind::Remove | Kind::OwnRemove => blocks::remove(db, read_as(body), token, route).await,
             Kind::Arrange => blocks::arrange(db, read_as(body), token, route).await,
             Kind::Rename => rename(db, read_as(body), token, route).await,
         }
@@ -166,19 +185,28 @@ fn read_as<T: serde::de::DeserializeOwned>(body: Value) -> T {
     serde_json::from_value(body).unwrap()
 }
 
-/// How much this person saved. Whoever lost only the role still arranges their own rail.
-async fn saved_by(db: &Database, business: &Business, who: &Person, how: Ending) -> i64 {
-    let still_arranges = matches!(how, Ending::Demoted | Ending::DemotedByHand);
-    sqlx::query_scalar!(
-        r#"SELECT count(*) AS "count!" FROM changes
-        WHERE workspace_id = $1 AND account_id = $2 AND NOT ($3 AND arranged IS NOT NULL)"#,
+/// How much this person saved. Whoever lost only the role still arranges their own rail and
+/// changes their own blocks, which is the other number.
+async fn saved_by(
+    db: &Database,
+    business: &Business,
+    who: &Person,
+    how: Option<Ending>,
+) -> (i64, i64) {
+    let still_member = matches!(how, Some(Ending::Demoted | Ending::DemotedByHand));
+    let saved = sqlx::query!(
+        r#"SELECT count(*) FILTER (WHERE NOT ($3 AND own)) AS "ended!",
+            count(*) FILTER (WHERE $3 AND own) AS "allowed!"
+        FROM (SELECT arranged IS NOT NULL OR personal IS NOT NULL AS own FROM changes
+            WHERE workspace_id = $1 AND account_id = $2) saved"#,
         business.workspace,
         who.account,
-        still_arranges,
+        still_member,
     )
     .fetch_one(db.pool().unwrap())
     .await
-    .unwrap()
+    .unwrap();
+    (saved.ended, saved.allowed)
 }
 
 async fn end(db: &Database, business: &Business, how: Ending) {
@@ -298,17 +326,24 @@ async fn read(db: Database, business: Arc<Business>, stop: Arc<AtomicBool>) -> u
         let seen = sqlx::query!(
             r#"WITH told AS (SELECT * FROM changes c WHERE c.workspace_id = $1),
                 -- The last change to each block, to each layout and to the name.
-                last AS (SELECT DISTINCT ON (record) position, block, arranged, named
-                    FROM (SELECT *, coalesce(arranged, removed, (block->>'block_id')::uuid,
-                        workspace_id) AS record FROM told) each
+                last AS (SELECT DISTINCT ON (record) *
+                    FROM (SELECT *, coalesce(arranged, removed, personal_block,
+                        (block->>'block_id')::uuid, workspace_id) AS record FROM told) each
                     ORDER BY record, position DESC)
             SELECT w.sync_position AS position,
                 (SELECT count(*) FROM told) AS "changes!",
                 (SELECT coalesce(max(position), 0) FROM told) AS "last!",
                 ARRAY(SELECT block_record(b) FROM blocks b WHERE b.workspace_id = w.id
-                    ORDER BY b.id) AS "blocks!",
+                    AND b.membership_id IS NULL ORDER BY b.id) AS "blocks!",
                 ARRAY(SELECT block FROM last WHERE block IS NOT NULL
                     ORDER BY (block->>'block_id')::uuid) AS "told_blocks!",
+                -- Whose and which, and since when it is as it is. Nothing says more.
+                ARRAY(SELECT concat_ws(' ', b.membership_id, b.id, b.version) FROM blocks b
+                    WHERE b.workspace_id = w.id AND b.membership_id IS NOT NULL
+                    ORDER BY b.id) AS "own!",
+                ARRAY(SELECT concat_ws(' ', personal, personal_block, position) FROM last
+                    WHERE personal IS NOT NULL AND NOT request ? 'remove'
+                    ORDER BY personal_block) AS "told_own!",
                 ARRAY(SELECT l.version FROM layouts l JOIN memberships m ON m.id = l.membership_id
                     WHERE m.workspace_id = w.id ORDER BY l.version) AS "layouts!",
                 ARRAY(SELECT position FROM last WHERE arranged IS NOT NULL
@@ -328,6 +363,7 @@ async fn read(db: Database, business: Arc<Business>, stop: Arc<AtomicBool>) -> u
             "The history does not match its position"
         );
         assert_eq!(seen.blocks, seen.told_blocks, "Blocks at {}", seen.position);
+        assert_eq!(seen.own, seen.told_own, "Own at {}", seen.position);
         assert_eq!(
             seen.layouts, seen.told_layouts,
             "Layouts at {}",
@@ -364,14 +400,16 @@ async fn nothing_is_saved_twice_or_after_access_ended() {
     let reader = tokio::spawn(read(side.clone(), business.clone(), stop.clone()));
 
     let mut late: HashMap<Ending, i64> = HashMap::new();
+    let mut still_allowed = 0;
     for how in ENDINGS.into_iter().cycle().take(ROUNDS) {
         sleep(Duration::from_millis(15)).await;
         end(&side, &business, how).await;
-        let saved = saved_by(&side, &business, &business.admin, how).await;
+        let (saved, own) = saved_by(&side, &business, &business.admin, Some(how)).await;
         // Long enough for everything that was on its way.
         sleep(Duration::from_millis(12)).await;
-        let later = saved_by(&side, &business, &business.admin, how).await;
+        let (later, more_own) = saved_by(&side, &business, &business.admin, Some(how)).await;
         *late.entry(how).or_default() += later - saved;
+        still_allowed += more_own - own;
         let_back_in(&side, &business.admin).await;
     }
     stop.store(true, Relaxed);
@@ -389,11 +427,16 @@ async fn nothing_is_saved_twice_or_after_access_ended() {
     late.retain(|_, count| *count != 0);
     assert!(late.is_empty(), "Saved after access ended: {late:?}");
 
+    assert!(
+        still_allowed > 0,
+        "A Viewer could not change what is only theirs"
+    );
+
     // Each change with the one before it to the same block or layout, or to the name.
     let history = sqlx::query!(
         r#"SELECT operation_id, position, lag(position, 1, 0::bigint) OVER (
-                PARTITION BY coalesce(arranged, removed, (block->>'block_id')::uuid,
-                    workspace_id)
+                PARTITION BY coalesce(arranged, removed, personal_block,
+                    (block->>'block_id')::uuid, workspace_id)
                 ORDER BY position) AS "before!"
         FROM changes WHERE workspace_id = $1"#,
         business.workspace,
@@ -414,13 +457,13 @@ async fn nothing_is_saved_twice_or_after_access_ended() {
         saved.insert(change.operation_id, change.position);
     }
     // Every answer was true, and both answers to one operation were the same. Only of a layout
-    // it is the newest one, which may be from a later change.
+    // and of one's own block it is the newest one, which may be from a later change.
     for (id, kind, position) in &told {
         let at = saved
             .get(id)
             .unwrap_or_else(|| panic!("{id} was not saved"));
         assert!(
-            position == at || (*kind == Kind::Arrange && position > at),
+            position == at || ((*kind == Kind::Arrange || kind.own()) && position > at),
             "{id} was saved at {at}, and the answer said {position}"
         );
     }
@@ -437,4 +480,58 @@ async fn nothing_is_saved_twice_or_after_access_ended() {
             .all(|kind| kinds.get(kind).is_some_and(|n| *n > ROUNDS / 4))
     );
     assert!(saved.len() > ROUNDS && told.len() > saved.len() && cut_off > WRITERS);
+}
+
+/// Whoever is removed loses their own blocks, whatever was on its way. Nobody lets them back in
+/// here, so each round has a business of its own.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn nothing_of_a_member_is_saved_or_kept_after_they_are_removed() {
+    let (db, side) = tokio::join!(connect(), connect());
+    let mut kept = 0;
+    for _ in 0..ROUNDS / 4 {
+        let business = Arc::new(Business::start(&side).await);
+        let admin = &business.admin;
+        let stop = Arc::new(AtomicBool::new(false));
+        let mut writers = JoinSet::new();
+        for writer in 0..WRITERS {
+            let cut_off = Arc::new(AtomicUsize::new(0));
+            writers.spawn(write(
+                writer,
+                business.clone(),
+                db.clone(),
+                stop.clone(),
+                cut_off,
+            ));
+        }
+        sleep(Duration::from_millis(40)).await;
+        // By hand, so it waits only for whoever holds on to this membership.
+        let gone = sqlx::query_scalar!(
+            r#"WITH gone AS (DELETE FROM memberships WHERE id = $1)
+            SELECT count(*) AS "own!" FROM blocks WHERE membership_id = $1"#,
+            admin.membership,
+        )
+        .fetch_one(side.pool().unwrap())
+        .await
+        .unwrap();
+        kept += gone;
+        let (saved, _) = saved_by(&side, &business, admin, None).await;
+        sleep(Duration::from_millis(15)).await;
+        stop.store(true, Relaxed);
+        writers.join_all().await;
+        let (later, _) = saved_by(&side, &business, admin, None).await;
+        assert_eq!(later, saved, "Saved after they were removed");
+        let left = sqlx::query_scalar!(
+            r#"SELECT count(*) AS "left!" FROM blocks b
+            WHERE b.workspace_id = $1 AND b.membership_id IS NOT NULL
+                AND b.membership_id <> $2"#,
+            business.workspace,
+            business.owner.membership,
+        )
+        .fetch_one(side.pool().unwrap())
+        .await
+        .unwrap();
+        assert_eq!(left, 0, "Their own blocks are still there");
+    }
+    assert!(kept > 0, "They had none");
 }

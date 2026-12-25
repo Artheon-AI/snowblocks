@@ -19,6 +19,7 @@ export type Block = {
   app: string | null;
   paint: string;
   glyph: string | null;
+  personal: boolean;
 };
 export type Snapshot = { position: number; blocks: Block[] };
 type Numbered = { position: number; mark: string; operation_id: string };
@@ -32,7 +33,7 @@ export type Place = Awaited<ReturnType<Awaited<ReturnType<typeof signIn>>["enter
 export const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 export const crm = {
   ...{ name: "CRM", destination: "https://crm.example/" },
-  ...{ app: null, paint: "blue", glyph: null },
+  ...{ app: null, paint: "blue", glyph: null, personal: false },
 };
 
 /** The layout of someone who never arranged anything. */
@@ -262,6 +263,7 @@ export async function checkBlocks(database: Postgres) {
     app: null,
     paint: "green",
     glyph: "book",
+    personal: false,
   });
 
   // The same operation arrives several times at once and has one effect.

@@ -117,7 +117,7 @@ export const withEverything = [
   "sign-in", "terminals", "stops-while-starting", "memberships", "team", "invitations",
   "invitations-interrupted", "live-people", "ownership", "ownership-interrupted", "live-endings",
   "passwords", "passwords-interrupted", "passwords-restored", "blocks", "block-edits", "live",
-  "layout", "workspace-name", "histories",
+  "layout", "personal-blocks", "workspace-name", "histories",
 ];
 
 const matches = (paths: string[], file: string) =>

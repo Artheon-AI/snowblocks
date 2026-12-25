@@ -204,6 +204,7 @@ async fn add(db: &Database, who: &Person, id: &str) -> Result<Recorded, Failure>
     let operation = Operation {
         id,
         request: &request,
+        outline: None,
         seen: &seen,
         version: 0,
     };

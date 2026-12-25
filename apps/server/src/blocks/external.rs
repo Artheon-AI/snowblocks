@@ -1,6 +1,6 @@
 //! The external apps saved in one workspace: add one, edit it or remove it.
 use serde::{Deserialize, Deserializer, Serialize};
-use serde_json::json;
+use serde_json::{Value, json};
 use snowblocks_local::catalog::Catalog;
 use sqlx::types::Json;
 use url::Url;
@@ -31,6 +31,10 @@ pub struct AddBlock {
     pub app: Option<String>,
     pub paint: Paint,
     pub glyph: Option<Glyph>,
+    /// Whether only the person who adds it gets it. Any member may do that, and nobody else is
+    /// told. Otherwise everyone gets it, and only the Owner and Admins may.
+    #[serde(default)]
+    pub personal: bool,
 }
 
 /// An ordinary web address, written the way a browser would open it.
@@ -64,6 +68,7 @@ pub(crate) async fn add(
             app: input.app,
             paint: input.paint,
             glyph: input.glyph,
+            personal: input.personal,
         })
     });
     change(
@@ -72,6 +77,7 @@ pub(crate) async fn add(
         token,
         input.operation_id,
         &input.seen,
+        input.personal,
         act,
     )
     .await
@@ -165,6 +171,8 @@ pub(crate) async fn edit(
     token: &str,
     route: &str,
 ) -> Result<BlockChange, Failure> {
+    let workspace = input.workspace.at(route)?;
+    let own = owns(db, &workspace, &input.block_id).await?;
     let act = target(input.block_id).and_then(|block_id| {
         Ok(Act::Edit {
             block_id,
@@ -174,10 +182,11 @@ pub(crate) async fn edit(
     });
     change(
         db,
-        &input.workspace.at(route)?,
+        &workspace,
         token,
         input.operation_id,
         &input.seen,
+        own,
         act,
     )
     .await
@@ -198,29 +207,53 @@ pub(crate) struct RemoveBlock {
     version: i64,
 }
 
-/// Remove the block from the workspace. The app it opens is never contacted.
+/// Remove the block from the workspace, or a personal one from its member. The app it opens is
+/// never contacted.
 pub(crate) async fn remove(
     db: &Database,
     input: RemoveBlock,
     token: &str,
     route: &str,
 ) -> Result<BlockChange, Failure> {
+    let workspace = input.workspace.at(route)?;
+    let own = owns(db, &workspace, &input.block_id).await?;
     let act = target(input.block_id).map(|block_id| Act::Remove {
         block_id,
         version: input.version,
     });
     change(
         db,
-        &input.workspace.at(route)?,
+        &workspace,
         token,
         input.operation_id,
         &input.seen,
+        own,
         act,
     )
     .await
 }
 
-/// What someone asks for. The history keeps it in this form, to recognise a retry.
+/// Whether the block is this member's own, or was. Every role may ask about one of those, also
+/// again after it is gone. About any other block the Owner and Admins may ask, so an Editor hears
+/// the same whether there is one or not.
+async fn owns(
+    db: &Database,
+    workspace: &WorkspaceContext,
+    block_id: &str,
+) -> Result<bool, Failure> {
+    let found = sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT FROM changes WHERE personal_block = $1 AND personal = $2)
+            AS "own!""#,
+        id(block_id),
+        id(&workspace.membership_id),
+    )
+    .fetch_one(db.pool()?)
+    .await?;
+    Ok(found)
+}
+
+/// What someone asks for. The history keeps it in this form, to recognise a retry, but not of a
+/// personal block. Of that it keeps the `outline`.
 #[derive(Serialize)]
 #[serde(rename_all = "lowercase")]
 enum Act {
@@ -232,6 +265,9 @@ enum Act {
         app: Option<String>,
         paint: Paint,
         glyph: Option<Glyph>,
+        /// Left out of what everyone gets, as before there was anything else.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        personal: bool,
     },
     Edit {
         block_id: String,
@@ -243,6 +279,58 @@ enum Act {
         block_id: String,
         version: i64,
     },
+}
+
+impl Act {
+    /// All that the history keeps of a change to a personal block. It never has the name, the
+    /// address, the app or the picture, and no digest of them either, because whoever has a copy
+    /// of the history could try `Gmail`. So another request with the same ID is not always found
+    /// out, see `says`.
+    fn outline(&self, membership: &str) -> Value {
+        match self {
+            Self::Add { .. } => json!({ "personal": membership, "add": true }),
+            Self::Edit {
+                block_id, version, ..
+            } => json!({ "personal": membership, "edit": block_id, "version": version }),
+            Self::Remove { block_id, version } => {
+                json!({ "personal": membership, "remove": block_id, "version": version })
+            }
+        }
+    }
+
+    /// Whether this is what left the block as it is.
+    fn says(&self, block: &Block) -> bool {
+        match self {
+            Self::Add {
+                name,
+                destination,
+                app,
+                paint,
+                glyph,
+                personal,
+            } => {
+                (name, destination, app, paint, glyph, personal)
+                    == (
+                        &block.name,
+                        &block.destination,
+                        &block.app,
+                        &block.paint,
+                        &block.glyph,
+                        &block.personal,
+                    )
+            }
+            Self::Edit { set, .. } => {
+                set.name.as_ref().is_none_or(|name| *name == block.name)
+                    && set
+                        .destination
+                        .as_ref()
+                        .is_none_or(|address| *address == block.destination)
+                    && set.paint.is_none_or(|paint| paint == block.paint)
+                    && set.glyph.is_none_or(|glyph| glyph == block.glyph)
+            }
+            Self::Remove { .. } => false,
+        }
+    }
 }
 
 /// Whether `new` would replace a value that the person has not seen. A field that only one
@@ -302,36 +390,40 @@ fn drawable(app: Option<&str>, glyph: Option<Glyph>) -> Result<(), Failure> {
     drawable.then_some(()).ok_or(Failure::NoLogo)
 }
 
-/// Save one change, or find what this operation did before.
+/// Save one change, or find what this operation did before. `own` says that it is about a block of
+/// the person's own, for which every role will do.
 async fn change(
     db: &Database,
     workspace: &WorkspaceContext,
     token: &str,
     operation_id: String,
     seen: &[Point],
+    own: bool,
     act: Result<Act, Failure>,
 ) -> Result<BlockChange, Failure> {
+    let who = if own { |_| true } else { Role::manages };
     let act = match act {
         Ok(act) if valid_operation(&operation_id) => act,
         refused => {
             // Invalid fields must not mask an ended session or a lost role.
-            workspace.allows(db, token, Role::manages).await?;
+            workspace.allows(db, token, who).await?;
             return Err(refused.err().unwrap_or(Failure::InvalidRequest));
         }
     };
     let operation = Operation {
         id: &operation_id,
         request: &json!(act),
+        outline: Some(&act.outline(&workspace.membership_id)),
         seen: &points(seen),
         version: match act {
             Act::Add { .. } => 0,
             Act::Edit { version, .. } | Act::Remove { version, .. } => version,
         },
     };
-    let turn = Turn::take_for(db, workspace, token, Role::manages, &operation).await?;
+    let turn = Turn::take_for(db, workspace, token, who, &operation).await?;
     let (recorded, effect) = match turn {
         Taken::New(turn) => apply(turn, &operation, &act).await?,
-        Taken::Repeated(turn, recorded) => (recorded, earlier(turn, recorded).await?),
+        Taken::Repeated(turn, recorded) => earlier(turn, recorded, &act).await?,
     };
     Ok(BlockChange {
         position: recorded.position,
@@ -354,15 +446,18 @@ async fn apply(
             app,
             paint,
             glyph,
+            personal,
         } => {
             // Only of a new block. A retry is answered also when the list changed since.
             addable(Catalog::today(), app.as_deref())?;
             drawable(app.as_deref(), *glyph)?;
             let workspace = turn.workspace;
+            let member = personal.then_some(turn.membership);
             sqlx::query_scalar!(
                 r#"INSERT INTO blocks AS b
-                    (workspace_id, added_at, version, name, destination, app, paint, glyph)
-                VALUES ($1,$2,$2,$3,$4,$5,$6,$7) RETURNING block_record(b) AS "block!""#,
+                    (workspace_id, added_at, version, name, destination, app, paint, glyph,
+                        membership_id)
+                VALUES ($1,$2,$2,$3,$4,$5,$6,$7,$8) RETURNING block_record(b) AS "block!""#,
                 workspace,
                 next,
                 name,
@@ -370,6 +465,7 @@ async fn apply(
                 app.as_deref(),
                 *paint as Paint,
                 *glyph as Option<Glyph>,
+                member,
             )
             .fetch_one(turn.db())
             .await?
@@ -402,51 +498,96 @@ async fn apply(
             sqlx::query!("DELETE FROM blocks WHERE id = $1", id)
                 .execute(turn.db())
                 .await?;
-            let recorded = turn.record(operation, Change::Removed(id)).await?;
+            let change = if saved.personal {
+                Change::Personal(id)
+            } else {
+                Change::Removed(id)
+            };
+            let recorded = turn.record(operation, change).await?;
             return Ok((recorded, Effect::Removed(id.to_string())));
         }
     };
-    let effect = Effect::Block(block(&record)?);
-    let recorded = turn.record(operation, Change::Block(&record)).await?;
-    Ok((recorded, effect))
+    let block = block(&record)?;
+    let change = if block.personal {
+        Change::Personal(id(&block.id).ok_or(Failure::Unavailable)?)
+    } else {
+        Change::Block(&record)
+    };
+    let recorded = turn.record(operation, change).await?;
+    Ok((recorded, Effect::Block(block)))
 }
 
-/// The block as it is saved, and as `version` left it if it had that one.
+/// Refuse whoever may not change what everyone has. Whose block it is now is only certain within
+/// the turn.
+fn managed(turn: &Turn) -> Result<(), Failure> {
+    turn.role.manages().then_some(()).ok_or(Failure::Forbidden)
+}
+
+/// The block as it is saved, and as `version` left it if it had that one. The history does not
+/// have that of a personal block, so an edit from an older version always conflicts. Someone
+/// else's personal block is not there at all.
 async fn find(
     turn: &mut Turn,
     block_id: &str,
     version: i64,
 ) -> Result<(Uuid, Block, Option<Block>), Failure> {
-    let workspace = turn.workspace;
+    let (workspace, member) = (turn.workspace, turn.membership);
     let found = sqlx::query!(
         r#"SELECT b.id, block_record(b) AS "saved!: Json<Block>",
             (SELECT c.block FROM changes c WHERE c.workspace_id = b.workspace_id
                 AND c.position = $3 AND c.block->>'block_id' = b.id::text) AS "seen: Json<Block>"
-        FROM blocks b WHERE b.workspace_id = $1 AND b.id = $2 FOR UPDATE"#,
+        FROM blocks b WHERE b.workspace_id = $1 AND b.id = $2
+            AND (b.membership_id IS NULL OR b.membership_id = $4) FOR UPDATE"#,
         workspace,
         id(block_id),
         version,
+        member,
     )
     .fetch_optional(turn.db())
     .await?
     .ok_or(Failure::BlockUnavailable)?;
+    if !found.saved.personal {
+        managed(turn)?;
+    }
     Ok((found.id, found.saved.0, found.seen.map(|seen| seen.0)))
 }
 
-/// What the operation did when it was saved.
-async fn earlier(mut turn: Turn, recorded: Recorded) -> Result<Effect, Failure> {
+/// What the operation did when it was saved. Of a personal block nobody kept that, so the answer is
+/// the block as it is now, with the change that left it so, or that it is gone.
+async fn earlier(
+    mut turn: Turn,
+    recorded: Recorded,
+    act: &Act,
+) -> Result<(Recorded, Effect), Failure> {
     let workspace = turn.workspace;
     let change = sqlx::query!(
-        "SELECT block, removed FROM changes WHERE workspace_id = $1 AND position = $2",
+        r#"SELECT c.block, c.removed, c.personal_block, now.version AS "version?",
+            CASE WHEN now.id IS NOT NULL THEN block_record(now) END AS "now?",
+            at.mark AS "mark?"
+        FROM changes c LEFT JOIN blocks now ON now.id = c.personal_block
+        LEFT JOIN changes at ON at.workspace_id = c.workspace_id AND at.position = now.version
+        WHERE c.workspace_id = $1 AND c.position = $2"#,
         workspace,
         recorded.position,
     )
     .fetch_one(turn.db())
     .await?;
-    match change.removed {
-        Some(id) => Ok(Effect::Removed(id.to_string())),
-        None => block(&change.block.unwrap_or_default()).map(Effect::Block),
+    let Some(personal) = change.personal_block else {
+        managed(&turn)?;
+        let effect = match change.removed {
+            Some(id) => Effect::Removed(id.to_string()),
+            None => Effect::Block(block(&change.block.unwrap_or_default())?),
+        };
+        return Ok((recorded, effect));
+    };
+    let (Some(now), Some(position), Some(mark)) = (change.now, change.version, change.mark) else {
+        return Ok((recorded, Effect::Removed(personal.to_string())));
+    };
+    let now = block(&now)?;
+    if position == recorded.position && !act.says(&now) {
+        return Err(Failure::OperationReused);
     }
+    Ok((Recorded { position, mark }, Effect::Block(now)))
 }
 
 #[cfg(test)]
@@ -464,6 +605,7 @@ mod tests {
             app: None,
             paint: Paint::Blue,
             glyph: Some(Glyph::Contacts),
+            personal: false,
         }
     }
 

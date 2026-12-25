@@ -36,6 +36,7 @@ async fn a_client_from_another_history_changes_nothing() {
     let operation = Operation {
         id: "lost",
         request: &request,
+        outline: None,
         seen: &seen,
         version: 0,
     };
@@ -281,11 +282,13 @@ async fn each_kind_of_change_is_recorded_at_the_next_position() {
         ("removed", Change::Removed(block)),
         ("arranged", Change::Arranged),
         ("named", Change::Named("Other")),
+        ("private", Change::Personal(block)),
     ] {
-        let (request, seen) = (json!(id), json!([]));
+        let (request, outline, seen) = (json!(id), json!("something"), json!([]));
         let operation = Operation {
             id,
             request: &request,
+            outline: Some(&outline),
             seen: &seen,
             version: 0,
         };
@@ -296,13 +299,22 @@ async fn each_kind_of_change_is_recorded_at_the_next_position() {
         turn.record(&operation, change).await.unwrap();
     }
     let history = sqlx::query!(
-        "SELECT c.position, c.operation_id, c.removed, c.arranged, c.named
+        "SELECT c.position, c.operation_id, c.removed, c.arranged, c.named, c.personal,
+            c.personal_block, c.request
         FROM changes c WHERE c.workspace_id = $1 ORDER BY c.position",
         business.workspace
     )
     .fetch_all(db.pool().unwrap())
     .await
     .unwrap();
+    // Of someone's own block only the outline is kept.
+    let private = history.last().unwrap();
+    assert_eq!(private.request, json!("something"));
+    assert_eq!(history[3].request, json!("named"));
+    assert_eq!(
+        (private.personal, private.personal_block),
+        (Some(owner.membership), Some(block))
+    );
     let history: Vec<_> = history
         .iter()
         .map(|c| {
@@ -317,6 +329,7 @@ async fn each_kind_of_change_is_recorded_at_the_next_position() {
             (2, "removed", Some(block), None, None),
             (3, "arranged", None, Some(owner.membership), None),
             (4, "named", None, None, Some("Other")),
+            (5, "private", None, None, None),
         ]
     );
 }

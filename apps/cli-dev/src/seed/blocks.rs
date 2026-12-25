@@ -66,6 +66,16 @@ const APPS: [(&str, &[App]); 2] = [
     ]),
 ];
 
+/// What people added only for themselves. Everyone in Tidewell has the workspace's Gmail beside it.
+#[rustfmt::skip]
+const PERSONAL: [(&str, &[App]); 1] = [
+    (TIDEWELL, &[
+        app("felix", "My Gmail", Ready("gmail"), Paint::Red),
+        app("felix", "Canva", Ready("canva"), Paint::Teal),
+        app("mia", "Travel", Own("https://travel.example/", Glyph::Globe), Paint::Green),
+    ]),
+];
+
 /// The app that a block stands for, its address and its picture.
 fn details(app: &App) -> Option<(Option<&'static str>, String, Glyph)> {
     let ready = |id| Catalog::today().app(id);
@@ -132,7 +142,8 @@ pub(super) async fn fill(seed: &mut Seed<'_>) -> Result<(), Outcome> {
     // By the names of the workspace and of the block.
     let mut ids = BTreeMap::new();
     let mut last = BTreeMap::new();
-    for (workspace, apps) in &APPS {
+    let all = APPS.iter().map(|one| (one, false));
+    for ((workspace, apps), personal) in all.chain(PERSONAL.iter().map(|one| (one, true))) {
         for app in *apps {
             let (from, destination, glyph) = details(app)
                 .ok_or_else(|| broken(format!("The app of {} is not in the list.", app.name)))?;
@@ -145,6 +156,7 @@ pub(super) async fn fill(seed: &mut Seed<'_>) -> Result<(), Outcome> {
                 app: from.map(str::to_owned),
                 paint: app.paint,
                 glyph: Some(glyph),
+                personal,
             };
             let change: BlockChange = seed.call("addBlock", Some(app.by), &add).await?;
             if let Effect::Block(block) = change.effect {

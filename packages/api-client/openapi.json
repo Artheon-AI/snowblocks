@@ -3932,6 +3932,10 @@
           "paint": {
             "$ref": "#/components/schemas/Paint"
           },
+          "personal": {
+            "type": "boolean",
+            "description": "Whether only the person who adds it gets it. Any member may do that, and nobody else is\ntold. Otherwise everyone gets it, and only the Owner and Admins may."
+          },
           "seen": {
             "type": "array",
             "items": {
@@ -4089,7 +4093,8 @@
           "version",
           "name",
           "destination",
-          "paint"
+          "paint",
+          "personal"
         ],
         "properties": {
           "app": {
@@ -4121,6 +4126,10 @@
           },
           "paint": {
             "$ref": "#/components/schemas/Paint"
+          },
+          "personal": {
+            "type": "boolean",
+            "description": "Whether the reader added it only for themselves. Nobody else is told that there is such a\nblock. Otherwise it is the workspace's, and everyone has it."
           },
           "version": {
             "type": "integer",
@@ -4156,7 +4165,7 @@
             }
           }
         ],
-        "description": "What one operation did. A retry returns the original, so a client that has\nalready covered this position must keep what it has. Only of a layout it returns the\nnewest one, with the position and the mark of the change that saved that."
+        "description": "What one operation did. A retry returns the original, so a client that has\nalready covered this position must keep what it has. Only of a layout and of a personal\nblock it returns the newest one, with the position and the mark of the change that saved that."
       },
       "BlockChanges": {
         "type": "object",
@@ -4228,7 +4237,7 @@
       },
       "Blocks": {
         "type": "object",
-        "description": "Every block in one workspace at one moment, in the order they were added, and\nhow the member who asks arranged them.",
+        "description": "Every block in one workspace at one moment, with those that the member who asks added only for\nthemselves, in the order they were added, and how that member arranged them.",
         "required": [
           "position",
           "mark",
@@ -4810,7 +4819,7 @@
             }
           }
         ],
-        "description": "The block as the change left it, the ID of the one it removed, the new name of the\nworkspace, or the reader's own layout. Of that they always get the newest, which may be from a later change. In\nan answer with several, only the last one has it and the others are null."
+        "description": "The block as the change left it, the ID of the one it removed, the new name of the\nworkspace, or the reader's own layout. Of that they always get the newest, which may be from a\nlater change. In an answer with several, only the last one has it and the others are null.\nOf a personal block they also get the newest, or that it was removed, with each change to it."
       },
       "EndWorkspace": {
         "type": "object",

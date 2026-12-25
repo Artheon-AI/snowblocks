@@ -914,6 +914,11 @@ export interface components {
             /** @description Chosen by the client for this one addition and repeated on every retry. */
             operation_id: string;
             paint: components["schemas"]["Paint"];
+            /**
+             * @description Whether only the person who adds it gets it. Any member may do that, and nobody else is
+             *     told. Otherwise everyone gets it, and only the Owner and Admins may.
+             */
+            personal?: boolean;
             /** @description Every point that what the person saw relies on. */
             seen: components["schemas"]["Point"][];
             workspace: components["schemas"]["WorkspaceContext"];
@@ -996,6 +1001,11 @@ export interface components {
             name: string;
             paint: components["schemas"]["Paint"];
             /**
+             * @description Whether the reader added it only for themselves. Nobody else is told that there is such a
+             *     block. Otherwise it is the workspace's, and everyone has it.
+             */
+            personal: boolean;
+            /**
              * Format: int64
              * @description The position of the change that last wrote this block.
              */
@@ -1003,8 +1013,8 @@ export interface components {
         };
         /**
          * @description What one operation did. A retry returns the original, so a client that has
-         *     already covered this position must keep what it has. Only of a layout it returns the
-         *     newest one, with the position and the mark of the change that saved that.
+         *     already covered this position must keep what it has. Only of a layout and of a personal
+         *     block it returns the newest one, with the position and the mark of the change that saved that.
          */
         BlockChange: components["schemas"]["Effect"] & {
             /** @description Names this position in this history, for `seen`. */
@@ -1044,8 +1054,8 @@ export interface components {
             paint?: components["schemas"]["Paint"];
         };
         /**
-         * @description Every block in one workspace at one moment, in the order they were added, and
-         *     how the member who asks arranged them.
+         * @description Every block in one workspace at one moment, with those that the member who asks added only for
+         *     themselves, in the order they were added, and how that member arranged them.
          */
         Blocks: {
             blocks: components["schemas"]["Block"][];
@@ -1207,8 +1217,9 @@ export interface components {
         };
         /**
          * @description The block as the change left it, the ID of the one it removed, the new name of the
-         *     workspace, or the reader's own layout. Of that they always get the newest, which may be from a later change. In
-         *     an answer with several, only the last one has it and the others are null.
+         *     workspace, or the reader's own layout. Of that they always get the newest, which may be from a
+         *     later change. In an answer with several, only the last one has it and the others are null.
+         *     Of a personal block they also get the newest, or that it was removed, with each change to it.
          */
         Effect: {
             block: components["schemas"]["Block"];

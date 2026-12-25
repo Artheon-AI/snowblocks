@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "WITH live AS (SELECT s.account_id FROM sessions s\n                    WHERE s.id = $2 AND s.expires_at > clock_timestamp() FOR SHARE),\n                member AS (SELECT m.role FROM memberships m WHERE m.id = $3 FOR SHARE)\n            SELECT live.account_id AS \"account?\", member.role AS \"role?: Role\",\n                earlier.position AS \"position?\", earlier.mark AS \"mark?\",\n                coalesce(earlier.account_id = live.account_id AND earlier.request = $5, false)\n                    AS \"same!\",\n                holds($1, $6, $7) AS \"holds!\"\n            FROM (SELECT) one LEFT JOIN live ON true LEFT JOIN member ON true\n            LEFT JOIN changes earlier ON earlier.workspace_id = $1 AND earlier.operation_id = $4",
+  "query": "WITH live AS (SELECT s.account_id FROM sessions s\n                    WHERE s.id = $2 AND s.expires_at > clock_timestamp() FOR SHARE),\n                member AS (SELECT m.role FROM memberships m WHERE m.id = $3 FOR SHARE)\n            SELECT live.account_id AS \"account?\", member.role AS \"role?: Role\",\n                earlier.position AS \"position?\", earlier.mark AS \"mark?\",\n                coalesce(earlier.account_id = live.account_id AND earlier.request =\n                    CASE WHEN earlier.personal IS NULL THEN $5::jsonb ELSE $8::jsonb END, false) AS \"same!\",\n                holds($1, $6, $7) AS \"holds!\"\n            FROM (SELECT) one LEFT JOIN live ON true LEFT JOIN member ON true\n            LEFT JOIN changes earlier ON earlier.workspace_id = $1 AND earlier.operation_id = $4",
   "describe": {
     "columns": [
       {
@@ -68,7 +68,8 @@
         "Text",
         "Jsonb",
         "Jsonb",
-        "Int8"
+        "Int8",
+        "Jsonb"
       ]
     },
     "nullable": [
@@ -80,5 +81,5 @@
       null
     ]
   },
-  "hash": "7c974b8546b70aef15472bffead590e521de3d3d987cfe4537c90c2bdede2d17"
+  "hash": "bc8a0ff8f63610afdbf7d5553f8b4718549642cfa93af9c9b8c1d3b7aa768de1"
 }

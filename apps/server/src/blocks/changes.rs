@@ -20,8 +20,8 @@ const MOST_CHANGES: i64 = 200;
 /// takes a few milliseconds.
 const MOST_POSITIONS: i64 = 10_000;
 
-/// Every block in one workspace at one moment, in the order they were added, and
-/// how the member who asks arranged them.
+/// Every block in one workspace at one moment, with those that the member who asks added only for
+/// themselves, in the order they were added, and how that member arranged them.
 #[derive(Serialize, ToSchema)]
 pub(crate) struct Blocks {
     /// All of it contains exactly the changes up to and including this one.
@@ -63,7 +63,9 @@ pub(crate) async fn list(
             l.entries AS "entries?: Json<Vec<LayoutEntry>>", l.off AS "off?: Json<Vec<String>>",
             l.changed AS "changed?: Json<BTreeMap<String, String>>",
             ARRAY(SELECT block_record(b) FROM blocks b
-                WHERE b.workspace_id = w.id ORDER BY b.added_at) AS "blocks!: Vec<Json<Block>>",
+                WHERE b.workspace_id = w.id
+                    AND (b.membership_id IS NULL OR b.membership_id = actor.membership_id)
+                ORDER BY b.added_at) AS "blocks!: Vec<Json<Block>>",
             mark_at(w.id, w.sync_position) AS "mark?", NOT holds(w.id, $6, 0) AS "restored!",
             people_mark(w.id, actor.membership_id, actor.role) AS "people!",
             w.name AS "name?", w.named_at AS "named_at?"
@@ -164,8 +166,11 @@ pub(crate) async fn changes(
     // One statement, so access, the position and the changes come from one snapshot.
     let rows = sqlx::query!(
         r#"SELECT w.sync_position AS "latest?", c.position AS "position?",
-            c.operation_id AS "operation_id?", c.block AS "block?: Json<Block>",
-            c.removed AS "removed?", c.named AS "named?", actor.role AS "role?: Role",
+            c.operation_id AS "operation_id?",
+            -- Of a personal block the history has nothing but its ID.
+            CASE WHEN own.id IS NULL THEN c.block ELSE block_record(own) END
+                AS "block?: Json<Block>",
+            CASE WHEN own.id IS NULL THEN coalesce(c.removed, c.personal_block) END AS "removed?", c.named AS "named?", actor.role AS "role?: Role",
             c.arranged IS NOT NULL AS "arranged!", l.version AS "version?",
             l.entries AS "entries?: Json<Vec<LayoutEntry>>", l.off AS "off?: Json<Vec<String>>",
             l.changed AS "changed?: Json<BTreeMap<String, String>>", c.mark AS "mark?",
@@ -180,14 +185,18 @@ pub(crate) async fn changes(
             (SELECT count(*) FROM changes r WHERE r.workspace_id = w.id
                 AND r.position > $6 AND r.position <= $6 + $9) AS recorded
             OFFSET 0) history
-        -- Someone else's layout is only counted, and nothing about it is told.
+        -- Someone else's layout and personal blocks are only counted, and nothing about them is told.
         LEFT JOIN LATERAL (
             (SELECT * FROM changes b WHERE b.workspace_id = w.id AND b.arranged IS NULL
-                AND b.position > $6 ORDER BY b.position LIMIT $8)
+                AND b.personal IS NULL AND b.position > $6 ORDER BY b.position LIMIT $8)
             UNION ALL
             (SELECT * FROM changes o WHERE o.arranged = actor.membership_id
                 AND o.position > $6 ORDER BY o.position LIMIT $8)
+            UNION ALL
+            (SELECT * FROM changes p WHERE p.personal = actor.membership_id
+                AND p.position > $6 ORDER BY p.position LIMIT $8)
         ) c ON true
+        LEFT JOIN blocks own ON own.id = c.personal_block
         LEFT JOIN layouts l ON l.membership_id = c.arranged AND l.version = c.position
         ORDER BY c.position"#,
         digest(token),

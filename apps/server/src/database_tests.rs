@@ -5,6 +5,7 @@
 mod accounts;
 mod actions;
 mod address;
+mod administrators;
 mod invitations;
 mod overlap;
 mod ownership;

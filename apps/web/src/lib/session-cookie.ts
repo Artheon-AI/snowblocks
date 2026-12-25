@@ -1,7 +1,6 @@
 import { desktopPlatform } from "./desktop";
 
-export const cookieHelp =
-  "Allow cookies for this page, or open it in another browser.";
+export const cookieHelp = "Allow cookies for this page, or open it in another browser.";
 
 // A short-lived, non-secret probe avoids spending a setup code on browsers
 // that keep no cookie here. It is like the one that the server sets, see `request.rs`.

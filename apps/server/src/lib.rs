@@ -12,6 +12,7 @@ mod origin;
 mod pictures;
 mod platform;
 mod router;
+mod versions;
 mod web;
 mod workspaces;
 
@@ -26,6 +27,7 @@ use tokio::net::TcpListener;
 
 use crate::origin::Origins;
 use crate::platform::{Database, Live};
+use crate::versions::Versions;
 
 /// Requests and answers of the API, for a client in this repository. Whoever builds a request from
 /// these no longer compiles once the operation takes something else.
@@ -159,6 +161,8 @@ pub async fn bind(config: &ServerConfig) -> Result<BoundServer, BindError> {
     let web = config.web_dir.is_none().then(|| config.web_origin.clone());
     let origins = Origins::new(config.public_origin.clone(), web);
     let (known, followed) = (origins.clone(), origins.clone());
+    let versions = Versions::new(config);
+    let looks = versions.clone();
     let database = Database::start(
         config.database_socket.clone(),
         |pool| async move {
@@ -168,7 +172,8 @@ pub async fn bind(config: &ServerConfig) -> Result<BoundServer, BindError> {
         |database| async move {
             tokio::join!(
                 accounts::tidy(database.clone()),
-                address::follow(database, followed)
+                address::follow(database.clone(), followed),
+                versions::look_daily(database, looks)
             );
         },
     );
@@ -176,6 +181,6 @@ pub async fn bind(config: &ServerConfig) -> Result<BoundServer, BindError> {
         listener,
         local_addr,
         live: database.live.clone(),
-        router: router::router(config, origins, database),
+        router: router::router(config, origins, versions, database),
     })
 }

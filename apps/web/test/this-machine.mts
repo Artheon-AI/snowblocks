@@ -1,5 +1,5 @@
-// A founder with only the desktop app sets up Snowblocks on this machine, looks after it and removes
-// it. The server is the real one, with services of the person who runs this, in a folder and with a
+// A founder with only the desktop app sets up Snowblocks on this machine, looks after it, updates it
+// and removes it. The server is the real one, with services of the person who runs this, in a folder and with a
 // name of its own.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -9,6 +9,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   realpathSync,
   rmSync,
   writeFileSync,
@@ -51,10 +52,13 @@ export function removeMachines() {
 async function releases(work: string) {
   const files = await serve(work, "127.0.0.1");
   let how: "away" | "cut" | "slow" | "good" = "away";
+  let newest = "good";
   const server = createHttpServer((request, response) => {
     if (how === "away") return request.socket.destroy();
     void (async () => {
-      const answer = await fetch(`http://127.0.0.1:${String(files.port)}${request.url!}`);
+      const answer = await fetch(
+        `http://127.0.0.1:${String(files.port)}${request.url!.replace("/good/", `/${newest}/`)}`,
+      );
       const content = Buffer.from(await answer.arrayBuffer());
       response.writeHead(answer.status, { "content-length": content.length });
       const large = content.length > 10_000_000;
@@ -73,6 +77,8 @@ async function releases(work: string) {
   return {
     url: `http://127.0.0.1:${String((server.address() as AddressInfo).port)}/good`,
     are: (next: typeof how) => void (how = next),
+    /** From now on a newer version is there, which may be one that does not start. */
+    have: (next: "update" | "update-broken") => void (newest = next),
   };
 }
 
@@ -103,6 +109,13 @@ function home() {
     ...{ top, own, agents, folder, server },
     env: { SNOWBLOCKS_OWN_SERVER: name, SNOWBLOCKS_DESKTOP_HOME: own },
     files: () => readdirSync(own, { recursive: true, encoding: "utf8" }).toSorted(),
+    /** The version that is installed there. */
+    version: () =>
+      (
+        JSON.parse(readFileSync(path.join(folder, "programs/current/release.json"), "utf8")) as {
+          version: string;
+        }
+      ).version,
     services: () =>
       execFileSync("launchctl", ["list"], { encoding: "utf8" })
         .split("\n")
@@ -268,7 +281,7 @@ export async function checkThisMachine({ browser, openApp, start, vault }: Tools
     await page.getByRole("heading", { name: "On this machine" }).waitFor();
     assert(await login.isChecked());
     await login.click();
-    await page.getByRole("switch", { checked: false }).waitFor();
+    await page.getByRole("switch", { name: "Start when I log in", checked: false }).waitFor();
     for (const end = performance.now() + 5000; (await look()).starts_at_login; await delay(50))
       assert(performance.now() < end, "It still starts at login");
     await place.logInAgain();
@@ -278,10 +291,10 @@ export async function checkThisMachine({ browser, openApp, start, vault }: Tools
     await button("Start").click();
     await button(/^Harbour.*Switch workspace$/).waitFor(patience);
     await openSettings();
-    await page.getByRole("switch", { checked: false }).waitFor();
+    await page.getByRole("switch", { name: "Start when I log in", checked: false }).waitFor();
     assert.equal(place.server("autostart").starts_with_machine, false);
     await login.click();
-    await page.getByRole("switch", { checked: true }).waitFor();
+    await page.getByRole("switch", { name: "Start when I log in", checked: true }).waitFor();
     for (const end = performance.now() + 5000; !(await look()).starts_at_login; await delay(50))
       assert(performance.now() < end, "It does not start at login");
     await place.logInAgain();
@@ -329,6 +342,33 @@ export async function checkThisMachine({ browser, openApp, start, vault }: Tools
     await page.getByLabel("Password", { exact: true }).fill(password);
     await button("Sign in").click();
     await button(/^Harbour.*Switch workspace$/).waitFor();
+
+    // A newer version comes out. The first one does not start, so the old one runs again.
+    from.have("update-broken");
+    const running = place.version();
+    await openSettings();
+    await button("Check now").click();
+    await page.getByText(/^\d+\.\d+\.\d+ is available$/).waitFor();
+    const updates = async (press: string) => {
+      await button(press).click();
+      await asked.getByRole("button", { name: "Update", exact: true }).click();
+      await page.getByText("Snowblocks is being updated").first().waitFor(patience);
+    };
+    await updates("Update");
+    await page
+      .getByText(`so ${running} runs again. Nothing was lost.`)
+      .waitFor({ timeout: 90_000 });
+    assert.equal(place.version(), running);
+    assert.equal(place.server("status").error, undefined);
+    // The next one does. They stay where they are, and stay signed in.
+    from.have("update");
+    await updates("Try again");
+    await page.getByText("Snowblocks is back").waitFor({ timeout: 90_000 });
+    await page.getByText("Up to date", { exact: true }).waitFor();
+    assert.notEqual(place.version(), running);
+    await page.getByText(`Snowblocks ${place.version()}`, { exact: true }).waitFor();
+    await relaunch();
+    await button(/^Harbour.*Switch workspace$/).waitFor(patience);
 
     // With its data, nothing of it is left.
     await remove(true);

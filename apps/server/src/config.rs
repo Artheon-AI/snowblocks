@@ -28,6 +28,10 @@ pub struct ServerConfig {
     pub(crate) web_dir: Option<std::path::PathBuf>,
     /// Where an update says how far it is. There can be none yet.
     pub(crate) update: Option<std::path::PathBuf>,
+    /// Where to leave a request for an update. Only a server that a service updates has this.
+    pub(crate) ask_for_update: Option<std::path::PathBuf>,
+    /// Another place with releases than ours. They have to be signed just the same.
+    pub(crate) releases: Option<String>,
 }
 
 impl ServerConfig {
@@ -100,6 +104,8 @@ impl ServerConfig {
                 .transpose()?,
             web_dir: get("SNOWBLOCKS_WEB_DIR").map(Into::into),
             update: get("SNOWBLOCKS_UPDATE").map(Into::into),
+            ask_for_update: get("SNOWBLOCKS_ASK_FOR_UPDATE").map(Into::into),
+            releases: get("SNOWBLOCKS_RELEASES"),
         })
     }
 

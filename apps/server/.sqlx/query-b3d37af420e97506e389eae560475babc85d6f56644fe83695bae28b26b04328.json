@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE installation SET looked_at = clock_timestamp(), newest_version = $1,\n            newest_notes = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b3d37af420e97506e389eae560475babc85d6f56644fe83695bae28b26b04328"
+}

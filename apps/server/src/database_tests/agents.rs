@@ -31,6 +31,7 @@ use crate::platform::{
     session_name,
 };
 use crate::router::{inside, openapi_document, router};
+use crate::versions::Versions;
 
 const HERE: &str = "127.0.0.1:4010";
 const CALLBACK: &str = "http://127.0.0.1:49321/callback";
@@ -82,8 +83,8 @@ impl Door {
         let public = public.map(|origin| PublicOrigin::parse(origin).unwrap());
         let origins = Origins::new(public, None);
         Self {
-            router: router(&config, origins.clone(), db.clone()),
-            inside: inside(&config, origins.clone(), db.clone()).0,
+            router: router(&config, origins.clone(), Versions::new(&config), db.clone()),
+            inside: inside(&config, origins.clone(), Versions::new(&config), db.clone()).0,
             db,
             origins,
         }

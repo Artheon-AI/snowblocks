@@ -61,6 +61,10 @@ pub(crate) async fn run(
     let operation = app.operation(name)?;
     call.given = values(app.words().name, operation, typed, input)?;
     call.sent.clone_from(&call.given);
+    // Whoever asks how the instance is hears it now, also while it is being updated.
+    if ["getHealth", "getReadiness"].contains(&operation.id.as_str()) {
+        app.hurry();
+    }
     let caller = app.caller().await?;
     if cannot_be_undone(&operation.id)
         && let Some(lost) = lost(app, operation, caller.as_ref(), &mut call.sent).await?

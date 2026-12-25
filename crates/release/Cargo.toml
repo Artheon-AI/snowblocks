@@ -6,6 +6,10 @@ publish.workspace = true
 rust-version.workspace = true
 version.workspace = true
 
+[features]
+# With an OpenSSL inside, for a program that must not need the one of the system.
+vendored = ["reqwest/native-tls-vendored"]
+
 [dependencies]
 flate2.workspace = true
 minisign-verify.workspace = true

@@ -583,7 +583,7 @@ async fn an_update_keeps_everybody_out() {
         ] {
             let raw = ask(path).await;
             assert!(raw.starts_with("HTTP/1.1 503 "), "{path}: {raw}");
-            assert!(raw.ends_with(r#"{"error":"unavailable"}"#), "{path}: {raw}");
+            assert!(raw.ends_with(r#"{"error":"updating"}"#), "{path}: {raw}");
         }
         let raw = ask("/api/health").await;
         assert!(raw.starts_with("HTTP/1.1 200 "), "{raw}");

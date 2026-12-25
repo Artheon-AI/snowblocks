@@ -53,6 +53,8 @@ pub const ENDED: &str = "This sign-in does not work any more.";
 pub const STARTING: &str = "starting";
 /// Its database cannot be used, and no waiting changes that.
 pub const NEEDS_ATTENTION: &str = "needs_attention";
+/// It is being updated, and goes on by itself with this version or another.
+pub const UPDATING: &str = "updating";
 
 /// One operation that was sent, and what is known about whoever sent it.
 pub struct Asked<'a> {
@@ -88,6 +90,8 @@ impl Asked<'_> {
         }
         let reason = json.as_ref().and_then(|answer| answer["error"].as_str());
         match reason {
+            // It says so before it looks at anything else, so this try did nothing.
+            Some(UPDATING) if status == 503 => Outcome::NotRun(updating()),
             Some(reason) if (400..500).contains(&status) => {
                 let (message, next) = self.explained(reason, status);
                 Outcome::Refused {
@@ -178,11 +182,7 @@ fn not_ready(readiness: &Value) -> Option<Problem> {
             "Try again in a moment. It goes on by itself once PostgreSQL answers. If it stays like \
              this, check on the server that PostgreSQL runs.",
         )),
-        "updating" => Some(Problem::new(
-            "updating",
-            "Snowblocks is being updated, so nothing was done.",
-            "Try again in a minute. It goes on by itself.",
-        )),
+        UPDATING => Some(updating()),
         NEEDS_ATTENTION => Some(Problem::new(
             NEEDS_ATTENTION,
             "Snowblocks needs attention. It cannot use its database, so nothing was done.",
@@ -191,4 +191,13 @@ fn not_ready(readiness: &Value) -> Option<Problem> {
         )),
         _ => None,
     }
+}
+
+/// Nothing was done, because the instance is being updated.
+pub fn updating() -> Problem {
+    Problem::new(
+        UPDATING,
+        "Snowblocks is being updated, so nothing was done.",
+        "Try again in a minute. It goes on by itself.",
+    )
 }

@@ -19,6 +19,7 @@ use crate::config::ServerConfig;
 use crate::door::{self, Door};
 use crate::origin::{self, Origins};
 use crate::platform::{Database, Failure};
+use crate::versions::{self, Versions};
 use crate::{address, agents, blocks, health, pictures, web, workspaces};
 
 async fn trace_request(request: Request, next: Next) -> Response {
@@ -81,6 +82,7 @@ fn api() -> OpenApiRouter<Database> {
         .merge(accounts::routes())
         .merge(agents::routes())
         .merge(address::routes())
+        .merge(versions::routes())
         .merge(workspaces::routes())
         .merge(blocks::routes())
         .merge(pictures::routes())
@@ -99,6 +101,7 @@ fn api() -> OpenApiRouter<Database> {
 pub(crate) fn inside(
     config: &ServerConfig,
     origins: Origins,
+    versions: Versions,
     instance: Database,
 ) -> (Router, Arc<[Operation]>) {
     let cors = CorsLayer::new()
@@ -112,6 +115,7 @@ pub(crate) fn inside(
         .layer(middleware::from_fn_with_state(origins, origin::known_host))
         .layer(cors)
         .layer(Extension(door.clone()))
+        .layer(Extension(versions))
         .layer(middleware::from_fn_with_state(door, door::keep_out));
 
     let (router, document) = api().split_for_parts();
@@ -129,8 +133,13 @@ pub(crate) fn inside(
 }
 
 /// Builds the Axum router with structured request tracing and explicit origin policy.
-pub(crate) fn router(config: &ServerConfig, origins: Origins, instance: Database) -> Router {
-    let (inside, operations) = inside(config, origins.clone(), instance.clone());
+pub(crate) fn router(
+    config: &ServerConfig,
+    origins: Origins,
+    versions: Versions,
+    instance: Database,
+) -> Router {
+    let (inside, operations) = inside(config, origins.clone(), versions, instance.clone());
     let door = Door::new(config.update.clone());
     // An agent works inside, on the same routes with the same guards as everyone else.
     agents::mcp(instance.clone(), inside.clone(), operations)

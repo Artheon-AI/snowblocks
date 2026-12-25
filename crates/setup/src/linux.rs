@@ -517,10 +517,12 @@ impl System for Linux {
     }
 
     fn stop(&self, who: Who) -> Result<(), Problem> {
-        // One that is ending counts as running, because it still writes its files. Systemd waits.
-        if ["inactive", "failed"].contains(&value(&shown(who, "ActiveState"), "ActiveState")) {
+        // Also one that does not run. While the machine starts, it may only be waiting for the
+        // database, and would start in the middle of what has to happen without it.
+        if value(&shown(who, "LoadState"), "LoadState") == "not-found" {
             return Ok(());
         }
+        // One that is ending still writes its files. Systemd waits for that.
         systemctl(&["stop", &unit(who)])
     }
 

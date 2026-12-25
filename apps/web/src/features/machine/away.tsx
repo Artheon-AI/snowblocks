@@ -19,6 +19,7 @@ export function Away({ desktop, connection }: { desktop: Desktop; connection: Co
   const [asking, setAsking] = useState(false);
   const [late, setLate] = useState(false);
   const starting = pending || machine.condition === "starting";
+  const updating = !pending && machine.condition === "updating";
   useEffect(() => {
     if (!starting) return;
     const timer = setTimeout(() => setLate(true), PATIENCE);
@@ -35,12 +36,14 @@ export function Away({ desktop, connection }: { desktop: Desktop; connection: Co
     await work().catch(() => undefined);
     setPending(false);
   }
-  const waits = starting && !(late && !pending);
+  const waits = updating || (starting && !(late && !pending));
   const stopped = machine.condition === "stopped" && !failure;
   const unfinished = machine.condition === "unfinished" && !failure;
   const trouble = failure ?? (stopped || unfinished ? undefined : machine.trouble);
   const title = waits
-    ? "Starting Snowblocks"
+    ? updating
+      ? "Snowblocks is being updated"
+      : "Starting Snowblocks"
     : stopped
       ? "Snowblocks is stopped"
       : unfinished
@@ -62,7 +65,7 @@ export function Away({ desktop, connection }: { desktop: Desktop; connection: Co
       {waits ? (
         <p role="status" className="flex items-center gap-2 text-text-2">
           <LoaderCircle aria-hidden className="size-4 animate-spin" />
-          This takes a moment.
+          {updating ? "It is back in about a minute." : "This takes a moment."}
         </p>
       ) : (
         <>

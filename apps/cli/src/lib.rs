@@ -58,6 +58,7 @@ mod status;
 mod store;
 mod terminal;
 mod text;
+mod version;
 mod watch;
 mod work;
 mod workspace;

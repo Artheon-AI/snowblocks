@@ -19,6 +19,7 @@ use crate::config::ServerConfig;
 use crate::origin::Origins;
 use crate::platform::{Database, secret};
 use crate::router::{openapi_document, router};
+use crate::versions::Versions;
 
 mod groups;
 
@@ -38,7 +39,7 @@ impl Server {
             .unwrap();
         let config = ServerConfig::from_vars(|_| None).unwrap();
         let origins = Origins::new(None, None);
-        let router = router(&config, origins, db.clone());
+        let router = router(&config, origins, Versions::new(&config), db.clone());
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap().to_string();
         let served = router.clone();

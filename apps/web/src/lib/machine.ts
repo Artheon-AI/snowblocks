@@ -8,9 +8,13 @@ export type Condition =
   | "setting_up"
   | "unfinished"
   | "starting"
+  | "updating"
   | "running"
   | "stopped"
   | "failing";
+/** Whether it is there in a moment without anybody doing something. */
+export const comesBack = ({ condition }: Machine) =>
+  condition === "starting" || condition === "updating";
 /** The server that this app set up on this machine, for the person who uses it. */
 export type Machine = {
   condition: Condition;

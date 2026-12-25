@@ -219,13 +219,14 @@ fn way(method: &Method, path: &str, body: Option<&str>) -> Option<Way> {
         // take a browser.
         // The address can only be read too, because a browser finds out what others reach at it.
         // An agent is only allowed in a browser, and disconnected anywhere.
-        ["sessions" | "workspaces" | "account" | "address" | "agents"]
+        ["sessions" | "workspaces" | "account" | "address" | "agents" | "version"]
         | ["sessions", "revoke"]
         | ["agents", "disconnect"]
         | ["account", "name" | "photo"]
         | ["account", "photo", "remove"]
         | ["workspaces", "create"]
-        | ["invitations", "accept"] => true,
+        | ["invitations", "accept"]
+        | ["version", "check" | "daily" | "update" | "dismiss"] => true,
         [
             "workspaces",
             id,

@@ -688,6 +688,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/version": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Shows an instance administrator which version runs, a newer one, and how the last update went. */
+        post: operations["getVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/version/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Looks for a newer version now, for an instance administrator, also when the daily look is off. */
+        post: operations["checkVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/version/daily": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Turns the daily look for a newer version on or off, for an instance administrator. */
+        post: operations["setDailyCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/version/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Dismisses a notice about a version for an instance administrator, on all their devices. */
+        post: operations["dismissVersionNotice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/version/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Asks the service on the machine to update to the newest version, for an instance administrator. */
+        post: operations["startUpdate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces": {
         parameters: {
             query?: never;
@@ -1083,6 +1168,9 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AboutVersion: {
+            actor: components["schemas"]["AccountContext"];
+        };
         AcceptInvitation: {
             actor: components["schemas"]["AccountContext"];
             secret: string;
@@ -1490,6 +1578,11 @@ export interface components {
             actor: components["schemas"]["AccountContext"];
             agent_id: string;
         };
+        DismissVersionNotice: {
+            actor: components["schemas"]["AccountContext"];
+            /** @description The one that they saw. Another one stays. */
+            notice: string;
+        };
         DomainProof: {
             proof: string;
         };
@@ -1682,6 +1775,15 @@ export interface components {
             error: "picture_unavailable";
         } | {
             /** @enum {string} */
+            error: "no_updater";
+        } | {
+            /** @enum {string} */
+            error: "no_releases";
+        } | {
+            /** @enum {string} */
+            error: "release_refused";
+        } | {
+            /** @enum {string} */
             error: "rate_limited";
         } | {
             /** @enum {string} */
@@ -1689,6 +1791,9 @@ export interface components {
         } | {
             /** @enum {string} */
             error: "busy";
+        } | {
+            /** @enum {string} */
+            error: "updating";
         } | {
             /** @enum {string} */
             error: "unavailable";
@@ -1815,6 +1920,22 @@ export interface components {
             joined: boolean;
             workspace: components["schemas"]["Workspace"];
         };
+        /** @description How an update went that is over. */
+        LastUpdate: {
+            /**
+             * Format: int64
+             * @description In seconds since 1970.
+             */
+            began: number;
+            /**
+             * @description `updated`, or `current` if there was no newer version. After `returned` the version from
+             *     before runs again with all data, and after `failed` it ran all the time.
+             */
+            ended: string;
+            from: string;
+            problem?: components["schemas"]["UpdateProblem"] | null;
+            to?: string | null;
+        };
         /** @description An arrangement as it is saved. */
         Layout: {
             changed: {
@@ -1880,6 +2001,14 @@ export interface components {
         MemberReset: {
             at: string;
             by?: components["schemas"]["Person"] | null;
+        };
+        /** @description A version that somebody could update to. All of it is from a list that we signed. */
+        NewerVersion: {
+            /** @description What is new, a sentence of plain text for each thing. */
+            notes: string[];
+            /** @description Where we say more about it. */
+            page: string;
+            version: string;
         };
         OpenAgent: {
             actor: components["schemas"]["AccountContext"];
@@ -2057,6 +2186,10 @@ export interface components {
             device: string;
             id: string;
         };
+        SetDailyCheck: {
+            actor: components["schemas"]["AccountContext"];
+            daily: boolean;
+        };
         SetDomain: {
             actor: components["schemas"]["AccountContext"];
             domain: string;
@@ -2149,6 +2282,35 @@ export interface components {
          * @enum {string}
          */
         Underneath: "ready" | "starting" | "needs_attention";
+        /** @description Why an update did not work, in the words of the program that updates. */
+        UpdateProblem: {
+            /** @description A word for programs. */
+            error: string;
+            message: string;
+            /** @description What helps, for whoever looks after the machine. */
+            next: string;
+        };
+        /**
+         * @description Who replaces this instance with a newer version.
+         * @enum {string}
+         */
+        UpdatedBy: "service" | "compose" | "nobody";
+        VersionState: {
+            /** @description Whether the server looks for a newer version once a day. */
+            daily: boolean;
+            last?: components["schemas"]["LastUpdate"] | null;
+            newest?: components["schemas"]["NewerVersion"] | null;
+            /**
+             * @description What to tell this administrator, once: `available` and the version, or `failed` and when that
+             *     update began. Missing once they dismissed it.
+             */
+            notice?: string | null;
+            /** @description The version that runs, such as `0.1.0`. */
+            running: string;
+            updated_by: components["schemas"]["UpdatedBy"];
+            /** @description Whether someone asked for an update that is not over. */
+            updating: boolean;
+        };
         Workspace: {
             /** @description The account's current stay in this workspace. Rejoining issues another. */
             membership_id: string;
@@ -4636,6 +4798,310 @@ export interface operations {
                 };
             };
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    getVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AboutVersion"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionState"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Only for an instance administrator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    checkVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AboutVersion"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionState"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Only for an instance administrator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Nothing answered where the releases are, or it was not signed by us, or this server has no releases. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The server is looking already. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    setDailyCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetDailyCheck"];
+            };
+        };
+        responses: {
+            /** @description The server looks once a day, or not. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Only for an instance administrator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    dismissVersionNotice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DismissVersionNotice"];
+            };
+        };
+        responses: {
+            /** @description It does not come back. If there is another one by now, that stays. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Only for an instance administrator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    startUpdate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AboutVersion"];
+            };
+        };
+        responses: {
+            /** @description The service was asked. `getVersion` says how it goes. Nobody can use the instance for about a minute, and `getReadiness` says `updating` meanwhile. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Only for an instance administrator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description No service updates this instance. With Docker Compose its owner does. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

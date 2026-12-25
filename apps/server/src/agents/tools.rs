@@ -184,6 +184,8 @@ mod tests {
             "admin_add",
             "admin_remove",
             "address_use",
+            "version_daily",
+            "version_update",
         ] {
             let name = tool.replacen('_', " ", 1);
             assert!(snowblocks_actions::action::find(&name).is_some(), "{name}");
@@ -216,6 +218,8 @@ mod tests {
                 "admin_list",
                 "address_show",
                 "address_remove",
+                "version_show",
+                "version_check",
             ]
         );
     }
@@ -318,6 +322,8 @@ mod tests {
                 ("admin_list", true, None, false),
                 ("address_show", true, None, false),
                 ("address_remove", false, Some(true), false),
+                ("version_show", true, None, false),
+                ("version_check", false, Some(false), false),
             ]
         );
         for tool in tools {

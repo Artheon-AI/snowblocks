@@ -5,6 +5,10 @@
       "version": "0.2.0",
       "commit": "0000000000000000000000000000000000000000",
       "date": "2026-12-25",
+      "notes": [
+        "Accounts have <b>names</b> and photos.",
+        "Snowblocks updates itself with one command."
+      ],
       "files": [
         {
           "part": "server",

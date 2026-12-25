@@ -18,7 +18,7 @@ use crate::output::Here;
 use crate::program::Words;
 use crate::text::Text;
 use crate::work::Work;
-use crate::{account, address, admin, agent, block, invite, member, workspace};
+use crate::{account, address, admin, agent, block, invite, member, version, workspace};
 
 /// In the order of help, which is the one of the table.
 const GROUPS: &[&Group] = &[
@@ -30,6 +30,7 @@ const GROUPS: &[&Group] = &[
     &agent::GROUP,
     &admin::GROUP,
     &address::GROUP,
+    &version::GROUP,
 ];
 
 pub(crate) struct Group {

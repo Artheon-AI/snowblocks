@@ -3806,6 +3806,7 @@ dependencies = [
  "snowblocks-actions",
  "snowblocks-cli",
  "snowblocks-local",
+ "snowblocks-release",
  "sqlx",
  "thiserror 2.0.21",
  "tokio",

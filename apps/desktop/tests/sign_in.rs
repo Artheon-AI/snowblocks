@@ -828,11 +828,9 @@ async fn only_the_chosen_instance_and_its_own_browser_address_are_used() {
     assert!(!desk.instance.paths().contains(&"/api/stolen".into()));
 }
 
-/// The description of the API names every operation, so a new one is noticed here.
-#[tokio::test]
-async fn every_operation_is_either_forwarded_or_kept_from_the_page() {
-    let desk = desk().await;
-    desk.signed_in().await;
+/// The paths that a page can ask the native side for, and those that it cannot. The description of
+/// the API names every operation, so a new one is noticed.
+async fn forwarded_and_kept(desk: &Desk) -> (Vec<String>, Vec<String>) {
     let described = include_str!("../../../packages/api-client/openapi.json");
     let described: Value = serde_json::from_str(described).expect("JSON");
     let (mut forwarded, mut kept) = (Vec::new(), Vec::new());
@@ -849,12 +847,23 @@ async fn every_operation_is_either_forwarded_or_kept_from_the_page() {
             match reply {
                 // Revoking a session on the way signs this device out.
                 Ok(_) | Err(HostError::Unavailable) => forwarded.push(path.clone()),
-                Err(HostError::Blocked) => kept.push(path.clone()),
-                Err(error) => panic!("{path}: {error}"),
+                Err(error) => {
+                    assert!(matches!(error, HostError::Blocked), "{path}: {error}");
+                    kept.push(path.clone());
+                }
             }
         }
     }
     forwarded.sort();
+    kept.sort();
+    (forwarded, kept)
+}
+
+#[tokio::test]
+async fn every_operation_is_either_forwarded_or_kept_from_the_page() {
+    let desk = desk().await;
+    desk.signed_in().await;
+    let (forwarded, kept) = forwarded_and_kept(&desk).await;
     // Whoever adds one says here what a page can do with it.
     assert_eq!(
         forwarded,
@@ -881,6 +890,12 @@ async fn every_operation_is_either_forwarded_or_kept_from_the_page() {
             "/api/sessions",
             "/api/sessions/revoke",
             "/api/sign-in",
+            // An administrator may update the instance from here, whichever it is.
+            "/api/version",
+            "/api/version/check",
+            "/api/version/daily",
+            "/api/version/dismiss",
+            "/api/version/update",
             "/api/workspaces",
             "/api/workspaces/create",
             "/api/workspaces/{workspace_id}/blocks",
@@ -906,7 +921,6 @@ async fn every_operation_is_either_forwarded_or_kept_from_the_page() {
             "/api/workspaces/{workspace_id}/transfer",
         ]
     );
-    kept.sort();
     assert_eq!(
         kept,
         [

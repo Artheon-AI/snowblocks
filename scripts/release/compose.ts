@@ -68,8 +68,32 @@ async function prepares({ machine, from }: Place) {
     mkdir -p /srv/snowblocks; cd /srv/snowblocks
     curl -fsSLO ${from("good")}/latest/download/compose.yaml
     # Caddy in its container knows neither the Let's Encrypt of the tests nor who vouches for it.
+    # The other one stands in for GitHub, where a newer version is out. Our image has the certificates
+    # of the real internet, and finds those of the tests at the same place.
+    id=$(docker create ${ours})
+    docker cp "$id:/etc/ssl/certs/ca-certificates.crt" - | tar -xO | grep -c 'BEGIN CERT' | grep '...' || exit 1
+    docker rm "$id"
+    host=$(getent ahostsv4 ${machine.host} | head -n 1 | cut -d ' ' -f 1)
+    openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 30 \\
+      -subj "/CN=For tests" -keyout releases.key -out releases.crt \\
+      -addext "subjectAltName=DNS:releases.test" 2>/dev/null
+    cat >Releases <<END
+releases.test {
+  tls /releases.crt /releases.key
+  reverse_proxy $host:${new URL(from("update")).port}
+}
+END
     cat >compose.override.yaml <<'END'
 services:
+  releases.test:
+    image: ${others.find((name) => name.startsWith("caddy"))!}
+    volumes:
+      - ./Releases:/etc/caddy/Caddyfile:ro
+      - ./releases.crt:/releases.crt:ro
+      - ./releases.key:/releases.key:ro
+  snowblocks:
+    environment: { SNOWBLOCKS_RELEASES: "https://releases.test/update" }
+    volumes: ["./releases.crt:/etc/ssl/certs/ca-certificates.crt:ro"]
   web:
     extra_hosts: ["acme-v02.api.letsencrypt.org:203.0.113.1"]
     volumes: ["/etc/ssl/certs/ca-certificates.crt:/etc/ssl/certs/ca-certificates.crt:ro"]
@@ -159,6 +183,20 @@ async function keepsItsData(machine: Machine, ines: Account) {
   await signIn(machine, ines);
 }
 
+/** An administrator hears of a newer version. The commands for it are theirs, not the server's. */
+async function saysWhatIsNew(machine: Machine, ines: Account) {
+  const { cookie } = await signIn(machine, ines);
+  const me = (await visit(machine, "/api/readiness", { cookie })).json();
+  const body = { actor: { instance_id: ines.instance_id, account_id: me["account_id"] } };
+  const looked = await visit(machine, "/api/version/check", { cookie, body });
+  assert.equal(looked.status, 200, looked.text);
+  const { updated_by, newest, notice } = looked.json();
+  const { version } = newest as { version: string };
+  assert.deepEqual([updated_by, notice], ["compose", `available ${version}`]);
+  const update = await visit(machine, "/api/version/update", { cookie, body });
+  assert.deepEqual([update.status, update.json()["error"]], [409, "no_updater"], update.text);
+}
+
 const crm = "crm.example.test";
 /** The proxies of docs/compose.md: one on the machine, and one in a container of its own. */
 async function behindAProxy(machine: Machine) {
@@ -217,6 +255,7 @@ export async function runsWithCompose(place: Place) {
   assert.equal(own.status, 0, own.output);
   assert.match((await caddyAsks(crm)).output, /404 Not Found/);
   assert.equal((await visit(machine, question(address))).status, 404);
+  await saysWhatIsNew(machine, ines);
   await keepsItsData(machine, ines);
   await behindAProxy(machine);
 }

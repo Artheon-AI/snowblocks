@@ -83,9 +83,17 @@ fn short(value: Value) -> Value {
         Value::Object(fields) => {
             // A workspace is named by its own ID. A membership is the ID of a member.
             let workspace = fields.contains_key("workspace_id");
-            let useless = |name: &str| name == "version" || (workspace && name == "membership_id");
+            // Only a program that sends a change back needs the count of changes. A version of
+            // Snowblocks, such as 0.2.0, is something else.
+            let counts = |value: &Value| {
+                let digits = |text: &str| text.bytes().all(|byte| byte.is_ascii_digit());
+                value.as_str().map_or(value.is_number(), digits)
+            };
+            let useless = |name: &str, value: &Value| {
+                (name == "version" && counts(value)) || (workspace && name == "membership_id")
+            };
             let fields = fields.into_iter();
-            let fields = fields.filter(|(name, value)| !useless(name) && !is_nothing(value));
+            let fields = fields.filter(|(name, value)| !useless(name, value) && !is_nothing(value));
             let fields: Map<_, _> = fields.map(|(name, value)| within(name, value)).collect();
             fields.into()
         }
@@ -153,6 +161,16 @@ mod tests {
                 "link": "https://blocks.example/instances/i1/workspaces/w1?page=block-b1",
             })
         );
+    }
+
+    #[test]
+    fn a_newer_version_is_named() {
+        let said = json!({
+            "running": "0.1.0", "updated_by": "service", "daily": true, "updating": false,
+            "last": null, "notice": null,
+            "newest": { "version": "0.2.0", "notes": ["It is faster."], "page": "https://r.example/" },
+        });
+        assert_eq!(answer(said, None)["newest"]["version"], "0.2.0");
     }
 
     #[test]

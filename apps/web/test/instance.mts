@@ -67,6 +67,8 @@ import { checkTeamCommands } from "./team-commands.mts";
 import { desktopStation, phoneStation } from "./station.mts";
 import { browserTeam, checkTeam, fits } from "./team.mts";
 import { browserTerminals, checkTerminals } from "./terminals.mts";
+import { browserUpdating } from "./being-updated.mts";
+import { checkVersionCommands } from "./version-commands.mts";
 import { checkCommandsWithoutDatabase } from "./waiting-commands.mts";
 import { checkLateDatabase } from "./waiting.mts";
 import {
@@ -1904,6 +1906,7 @@ const browserJourneys: Record<string, Journey> = {
   "terminals-browser": async (a, _, open) => browserTerminals(a, await open()),
   "logos-browser": async (a, _, open) => browserLogos(a, await open()),
   "block-edits-browser": async (a, _, open) => browserBlockEdits(a, await open()),
+  "updating-browser": async (a, _, open) => browserUpdating(a, await open()),
   "workspace-name-browser": async (a, _, open) => browserWorkspaceName(a, await open()),
 };
 /** Those about coming back, where each browser has its own ways to sleep and to store. */
@@ -1925,6 +1928,7 @@ const onDemand: Record<string, Journey> = {
   "agent-commands": (a) => checkAgentCommands(a),
   "agent-tools": (a) => checkAgentTools(a),
   "picture-commands": (a) => checkPictures(a),
+  "version-commands": (a) => checkVersionCommands(a),
   levels: (a) => checkLevels(a),
   "waiting-commands": (a) => checkCommandsWithoutDatabase(a),
   seed: (a, b) => checkSeed(a, b),
@@ -2085,7 +2089,7 @@ await takeTurn(
     ? [
         ...["snowblocks", "block-commands", "login", "team-commands", "instance-commands"],
         ...["account-commands", "agent-commands", "picture-commands", "address-commands"],
-        ...["agent-tools", "levels", "seed"],
+        ...["version-commands", "agent-tools", "levels", "seed"],
       ].includes(only)
       ? "test-snowblocks"
       : "one instance journey"

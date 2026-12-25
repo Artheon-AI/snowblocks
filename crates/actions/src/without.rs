@@ -80,6 +80,10 @@ pub const WITHOUT: &[(&str, &str)] = &[
         "Only the proxy on the machine of the instance does it.",
     ),
     (
+        "dismissVersionNotice",
+        "It hides a notice that only the app shows. `version show` says the same at any time.",
+    ),
+    (
         "previewReset",
         "Only the page that a link for a new password opens does it.",
     ),

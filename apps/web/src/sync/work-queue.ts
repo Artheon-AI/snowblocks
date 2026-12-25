@@ -320,6 +320,11 @@ export function workQueue({ work, update, snapshot, send, arrange, reread }: Pag
       return id;
     },
     retry: queue.retry,
+    /** Repeat everything whose outcome is unknown. Each is saved once at most. */
+    askAgain() {
+      queue.askAgain();
+      layouts.askAgain();
+    },
     discard: queue.discard,
     /** The person removed the block, and with it whatever they still wanted for it. */
     removed: (id: string) =>

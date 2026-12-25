@@ -15,6 +15,7 @@ mod pictures;
 mod race;
 mod startup;
 mod turn;
+mod versions;
 
 use std::time::Duration;
 

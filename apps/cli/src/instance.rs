@@ -22,6 +22,11 @@ const PICTURE_PATIENCE: Duration = Duration::from_secs(65);
 /// No other request is longer than this.
 const TEXT: usize = 8 * 1024;
 
+/// Something in front of the instance answers, and the instance does not. It may be starting anew.
+pub(crate) const AWAY: &str = "away";
+/// Nobody answers at the address at all.
+pub(crate) const NOBODY: &str = "no_instance";
+
 pub(crate) struct Instance {
     pub(crate) address: InstanceAddress,
     url: Url,
@@ -127,7 +132,7 @@ impl Instance {
             );
         }
         Problem::new(
-            "no_instance",
+            NOBODY,
             format!("Nobody answers at {origin}, so nothing was sent."),
             self.words.nothing_answers,
         )
@@ -214,6 +219,14 @@ fn read(asked: &Asked<'_>, status: u16, body: &str) -> Outcome {
             "The server says that this is not its address, so nothing was done.",
             "Ask the person who runs the instance for the right one, and sign in there. Then \
              instance use chooses it for every command.",
+        ));
+    }
+    if asked.operation.path == "/api/health" && [502, 504].contains(&status) {
+        return Outcome::NotRun(Problem::new(
+            AWAY,
+            "Snowblocks does not answer behind its address, so nothing was done.",
+            "Try again in a minute, because it may be starting. If it stays like this, ask the \
+             person who runs the instance.",
         ));
     }
     asked.answered(status, body)

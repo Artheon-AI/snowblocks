@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO dismissed_notices (account_id, kind, about) VALUES ($1, $2, $3)\n                ON CONFLICT (account_id, kind) DO UPDATE SET about = excluded.about",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6cd588f0de6f8a4495ff6a61f29bb79ed1bf72dd0e2e61953b55a93ab90d7dd6"
+}

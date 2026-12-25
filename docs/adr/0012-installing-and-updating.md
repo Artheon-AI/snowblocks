@@ -56,6 +56,23 @@ One file, `update.json`, says at which step it is and whether anybody may come i
 | A snapshot of the disk | Only some systems have it, and it would also take back what others keep on that disk |
 | Let the old and the new version run side by side | Both would need to understand the database of the other. For a pause of some seconds that is too much |
 
+### The server looks, and an administrator decides
+
+Somebody who runs a server for five people does not follow our releases. So the server looks for them, and they decide when nobody can work for a minute.
+
+- **Looking gives nothing away.** It fetches the list that `install.sh` and the update service use, with no version, name or number in the request. Only the address of the server and the time are left, which GitHub sees of everyone. That is why it can be on from the start, and why the documentation says it and how to turn it off.
+- **Nothing from the internet is believed without our signature**, not even the text that says what is new. The app shows that text as text, and the page it leads to is made from the version, not taken from the list.
+- **Only administrators of the instance know of it.** The server refuses everybody else, also when they ask it without the app. A version tells a stranger which holes are open, and a member could do nothing about it.
+- **Each version is said once to each administrator.** That they dismissed it is in the database, so another device of theirs stays quiet too. A failed update is a notice of its own.
+- **The button leaves the request that the command leaves.** It names no version, so nobody can be made to install another one.
+- **What is open goes on by itself.** The server answers what it cannot do with `updating` until it closes, so an app knows why it is alone and need not guess. A page in a browser loads anew afterwards, because it is of the old version, but only once nobody is in the middle of something in it.
+
+| Alternative | Why not |
+| --- | --- |
+| Ask a service of ours | We would learn who runs Snowblocks and which version. We do not want to know |
+| Let each browser look | Every person would show GitHub their own address, for something that only administrators need |
+| Tell every member | They cannot do anything about it, and hear of it when it happens |
+
 ### The link for the first account
 
 The one who set it up gets a link instead of a page that is open to whoever finds it first. It has a secret behind the `#`, which a browser sends to nobody. The server knows only a digest of it. It ends after 30 minutes, when there is a newer one, or with the first account. Opening it does not use it up, because chats and mail programs open links to show a preview.

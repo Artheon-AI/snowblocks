@@ -81,3 +81,15 @@ export function useOpenForm(open: boolean) {
     };
   }, [cache, open]);
 }
+/**
+ * Whether anybody would lose something if this page went now: a window that is open, a change that
+ * may not be saved, or a text in any field.
+ */
+export function isInUse(cache: QueryClient) {
+  const fields = document.querySelectorAll<HTMLInputElement>("input, textarea");
+  return (
+    formsOf(cache).open > 0 ||
+    worksIn(cache).some(([, work]) => work && count(work) > 0) ||
+    [...fields].some(({ type, value }) => !["checkbox", "radio"].includes(type) && value !== "")
+  );
+}

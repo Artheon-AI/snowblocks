@@ -298,23 +298,6 @@ pub(crate) fn same(typed: &str, name: &str) -> bool {
     !plain(typed).is_empty() && plain(typed) == plain(name)
 }
 
-/// A few names as a sentence has them.
-pub(crate) fn names<T: ToString>(all: &[T]) -> String {
-    const FEW: usize = 5;
-    let (shown, more) = all.split_at(all.len().min(FEW));
-    let mut shown: Vec<_> = shown.iter().map(ToString::to_string).collect();
-    match more.len() {
-        0 => {}
-        1 => shown.push("one more".to_owned()),
-        more => shown.push(format!("{more} more")),
-    }
-    match shown.split_last() {
-        Some((last, [])) => last.clone(),
-        Some((last, before)) => format!("{} and {last}", before.join(", ")),
-        None => "nobody".to_owned(),
-    }
-}
-
 /// The text of a field, or nothing.
 pub(crate) fn text(value: &Value) -> &str {
     value.as_str().unwrap_or_default()
@@ -344,15 +327,5 @@ mod tests {
         // Someone types what they see of it.
         assert!(same("Sea", "\u{202e}Sea"));
         assert!(!same("", "\u{202e}"));
-    }
-
-    #[test]
-    fn a_sentence_names_a_few_people() {
-        assert_eq!(names::<&str>(&[]), "nobody");
-        assert_eq!(names(&["cam"]), "cam");
-        assert_eq!(names(&["bea", "cam", "dev"]), "bea, cam and dev");
-        let many = ["a", "b", "c", "d", "e", "f", "g"];
-        assert_eq!(names(&many[..6]), "a, b, c, d, e and one more");
-        assert_eq!(names(&many), "a, b, c, d, e and 2 more");
     }
 }

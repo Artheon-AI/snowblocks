@@ -1,74 +1,44 @@
-//! The group `member`: who belongs to a workspace, and what they may do there.
+//! The group `member` in a terminal.
 use clap::Arg;
 use clap::builder::PossibleValuesParser;
-use serde_json::{Value, json};
+use serde_json::Value;
+use snowblocks_actions::member as shared;
 
-use crate::ask::{Risk, text};
+use crate::ask::text;
+use crate::client::options;
 use crate::lookup::one;
-use crate::outcome::{Outcome, Problem};
+use crate::outcome::Problem;
 use crate::output::Here;
 use crate::person::{about, called};
-use crate::table::{Entry, Group, Refusal};
-use crate::text::{Row, Text, counted, time};
-use crate::work::{Work, role_name, with_article};
-
-const MANAGERS: &str = "The Owner can change and remove everyone else in a workspace. Admins can \
-                        do that with Editors and Viewers.";
-/// Those that someone can be given. A workspace is handed over to make someone its Owner.
-pub(crate) const ROLES: [&str; 3] = ["admin", "editor", "viewer"];
-
-pub(crate) const CHANGED: Refusal = Refusal {
-    reason: "access_changed",
-    message: "This member left or has another role by now, so nothing was changed.",
-    next: "Look at the members again, then decide.",
-};
+use crate::table::{Entry, Group};
+use crate::text::{Row, Text, counted};
+use crate::words::{role_name, time, with_article};
 
 pub(crate) const GROUP: Group = Group {
-    name: "member",
-    about: "Lists the members of a workspace, changes their roles and removes them.",
+    name: shared::GROUP.name,
+    about: shared::GROUP.about,
     commands: &[
-        Entry {
-            action: None,
-            name: "list",
-            about: "Lists who belongs to a workspace.",
-            help: "",
-            operations: &["listMembers"],
-            who: "Only the Owner and Admins of a workspace can see who is in it.",
-            look: None,
-            options: Vec::new,
-            run: |work| Box::pin(list(work)),
-            text: listed,
-        },
-        Entry {
-            action: None,
-            name: "role",
-            about: "Gives a member another role.",
-            help: "It counts at once. An Admin manages blocks, invitations, Editors and Viewers.\n\n\
-                   Example:\n  NAME member role nora admin",
-            operations: &["changeMemberRole"],
-            who: MANAGERS,
-            look: Some("member list"),
-            options: || vec![which(), role("Their new role")],
-            run: |work| Box::pin(change(work)),
-            text: changed,
-        },
-        Entry {
-            action: None,
-            name: "remove",
-            about: "Removes a member from a workspace.",
-            help: "In a terminal it asks for the name of the member. Elsewhere, give the \
-                   name with --confirm:\n  \
-                   NAME member remove nora --confirm nora",
-            operations: &["removeMember"],
-            who: MANAGERS,
-            look: Some("member list"),
-            options: || vec![which()],
-            run: |work| Box::pin(remove(work)),
-            text: removed,
-        },
+        Entry::of(&shared::LIST, "", Vec::new, listed),
+        Entry::of(
+            &shared::ROLE,
+            "Example:\n  NAME member role nora admin",
+            || options(&shared::ROLE, &["member", "role"]),
+            changed,
+        ),
+        Entry::of(
+            &shared::REMOVE,
+            "In a terminal it asks for the name of the member. Elsewhere, give the \
+             name with --confirm:\n  \
+             NAME member remove nora --confirm nora",
+            || options(&shared::REMOVE, &["member"]),
+            removed,
+        ),
     ],
-    refusals: &[CHANGED],
+    refusals: shared::GROUP.refusals,
 };
+
+// Until invitations and workspaces have moved as well.
+pub(crate) use shared::{CHANGED, ROLES};
 
 pub(crate) fn which() -> Arg {
     let arg = Arg::new("member").value_name("MEMBER").required(true);
@@ -93,68 +63,6 @@ pub(crate) fn others(team: &Value) -> Vec<String> {
     all.filter(|member| member["current"] != true)
         .map(called)
         .collect()
-}
-
-async fn list(work: &mut Work<'_>) -> Result<Value, Outcome> {
-    let place = work.workspace().await?;
-    let team = work.find("listMembers", &place).await?;
-    Ok(json!({ "workspace": place.shown, "members": team }))
-}
-
-/// Someone as an answer shows them.
-fn shown(member: &Value, role: &Value) -> Value {
-    json!({
-        "membership_id": member["membership_id"], "username": member["username"],
-        "name": member["name"], "role": role,
-    })
-}
-
-async fn change(work: &mut Work<'_>) -> Result<Value, Outcome> {
-    let place = work.workspace().await?;
-    let team = work.find("listMembers", &place).await?;
-    let member = find(&team, work.text("member").unwrap_or_default())?;
-    let to = Value::from(work.text("role"));
-    let values = json!({
-        "workspace": place.context, "membership_id": member["membership_id"],
-        "from": member["role"], "to": to,
-    });
-    work.call("changeMemberRole", values).await?;
-    Ok(json!({
-        "workspace": place.shown,
-        "member": shown(&member, &to),
-        "was": { "role": member["role"] },
-    }))
-}
-
-async fn remove(work: &mut Work<'_>) -> Result<Value, Outcome> {
-    let place = work.workspace().await?;
-    let team = work.find("listMembers", &place).await?;
-    let member = find(&team, work.text("member").unwrap_or_default())?;
-    let name = text(&member["username"]);
-    if !work.confirms(name) {
-        // The instance says whom this person manages.
-        if member["assignable_roles"]
-            .as_array()
-            .is_none_or(Vec::is_empty)
-        {
-            work.only(&[], &place, MANAGERS)?;
-        }
-        work.ask(&Risk {
-            happens: format!(
-                "{} loses access to {} at once. Their account stays, and they need a new \
-                 invitation to come back.",
-                called(&member),
-                text(&place.shown["name"])
-            ),
-            name,
-            command: format!("member remove {name}"),
-        })?;
-    }
-    let values = json!({
-        "workspace": place.context, "membership_id": member["membership_id"],
-    });
-    work.call("removeMember", values).await?;
-    Ok(json!({ "workspace": place.shown, "removed": shown(&member, &member["role"]) }))
 }
 
 fn listed(answer: &Value, here: &Here) -> Text {

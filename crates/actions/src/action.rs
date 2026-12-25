@@ -5,14 +5,14 @@
 //! puts in what the client calls them.
 use serde_json::Value;
 
-use crate::block;
 use crate::client::{Pending, Voice};
 use crate::operations::Values;
 use crate::outcome::{Outcome, Problem};
 use crate::work::Work;
+use crate::{block, member};
 
 /// In the order in which they are listed.
-pub const GROUPS: &[&Group] = &[&block::GROUP];
+pub const GROUPS: &[&Group] = &[&block::GROUP, &member::GROUP];
 
 /// The workspace that an action is about, which every action takes.
 pub const WORKSPACE: &str = "workspace";

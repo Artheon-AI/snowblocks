@@ -5,13 +5,14 @@
 //! here. This crate depends on neither of them.
 //!
 //! - `action` is the table: what an action takes, what it does and what a refusal means.
-//! - `block` is the first group in it. To add an action, write it in the file of its group and name
-//!   it in `GROUP` there. A new group is also named in `action::GROUPS`.
+//! - Each group in it has a file, such as `block`. To add an action, write it there and name it in
+//!   `GROUP`. A new group is also named in `action::GROUPS`.
 //! - `client` is what whoever runs an action has to provide.
 //! - `work` is what an action works with: what it was given, the workspace and the API.
 //! - `lookup` finds what belongs to a name, and `meaning` fills in what a client knows by itself.
 //! - `operations` reads the description of the API, and `refusal` its answers.
 //! - `rail` is one person's order of the blocks.
+//! - `person` and `words` say who somebody is, and a time, a role or a few names in a sentence.
 //!
 //! `docs/adr/0010-one-table-of-actions.md` says why.
 pub mod action;
@@ -19,11 +20,13 @@ pub mod block;
 pub mod client;
 pub mod lookup;
 pub mod meaning;
+pub mod member;
 pub mod operations;
 pub mod outcome;
 pub mod person;
 mod rail;
 pub mod refusal;
+pub mod words;
 pub mod work;
 
 use serde_json::Value;

@@ -18,7 +18,7 @@ use crate::store::ChosenWorkspace;
 use crate::table::Entry;
 use crate::text::Text;
 
-pub(crate) use snowblocks_actions::work::{Place, with_article};
+pub(crate) use snowblocks_actions::work::Place;
 
 pub(crate) struct Work<'a> {
     pub(crate) app: &'a App<'a>,
@@ -177,11 +177,4 @@ impl<'a> Work<'a> {
         };
         self.shared.explained(entry.who, look, outcome)
     }
-}
-
-/// A role as the app writes it in a list.
-pub(crate) fn role_name(role: &str) -> &str {
-    with_article(role)
-        .split_once(' ')
-        .map_or(role, |(_, name)| name)
 }

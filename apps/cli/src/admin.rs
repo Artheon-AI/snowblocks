@@ -14,7 +14,8 @@ use crate::outcome::{Outcome, Problem};
 use crate::output::Here;
 use crate::person::{about, called};
 use crate::table::{Entry, Group, Refusal};
-use crate::text::{Row, Text, counted, time};
+use crate::text::{Row, Text, counted};
+use crate::words::time;
 use crate::work::Work;
 
 const WHO: &str = "Only an instance administrator can do this.";

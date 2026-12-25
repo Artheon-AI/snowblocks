@@ -2,7 +2,7 @@
 use clap::Arg;
 use serde_json::{Value, json};
 
-use crate::ask::{Risk, names, text};
+use crate::ask::{Risk, text};
 use crate::instances::instead;
 use crate::lookup::one;
 use crate::member::{self, others};
@@ -12,7 +12,8 @@ use crate::person::{self, called};
 use crate::picture;
 use crate::table::{Entry, Group, Refusal};
 use crate::text::{Row, Text};
-use crate::work::{Place, Work, role_name};
+use crate::words::{names, role_name};
+use crate::work::{Place, Work};
 
 const OWNER: &str = "Only the Owner of a workspace can hand it over or delete it.";
 const STAYS: &str = "The Owner cannot leave, because a workspace needs one.";

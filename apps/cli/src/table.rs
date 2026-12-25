@@ -37,12 +37,7 @@ const GROUPS: &[&Group] = &[
 
 /// Whoever does this has to confirm the name of what they lose or give away, in its command and by
 /// its operation. Of a shared action, its effect says so.
-const CANNOT_BE_UNDONE: [&str; 4] = [
-    "deleteWorkspace",
-    "leaveWorkspace",
-    "transferOwnership",
-    "removeMember",
-];
+const CANNOT_BE_UNDONE: [&str; 3] = ["deleteWorkspace", "leaveWorkspace", "transferOwnership"];
 
 pub(crate) fn cannot_be_undone(operation: &str) -> bool {
     let action = shared::about(operation).map(|(_, action)| action);

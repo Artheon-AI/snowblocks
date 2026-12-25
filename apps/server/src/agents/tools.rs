@@ -157,6 +157,9 @@ mod tests {
                 ("block_share", false, Some(true), true),
                 ("block_remove", false, Some(true), false),
                 ("block_arrange", false, Some(false), false),
+                ("member_list", true, None, false),
+                ("member_role", false, Some(false), false),
+                ("member_remove", false, Some(true), true),
             ]
         );
         for tool in tools {

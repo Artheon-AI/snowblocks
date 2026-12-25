@@ -11,7 +11,8 @@ use crate::output::{self, Here};
 use crate::person::{self, called};
 use crate::picture;
 use crate::table::{Entry, Group, Refusal};
-use crate::text::{Row, Text, counted, time};
+use crate::text::{Row, Text, counted};
+use crate::words::time;
 use crate::work::Work;
 
 const WHO: &str = "Only the person themselves can do this with their account.";

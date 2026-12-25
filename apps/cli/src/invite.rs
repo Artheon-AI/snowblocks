@@ -13,8 +13,9 @@ use crate::outcome::{Outcome, Problem};
 use crate::output::Here;
 use crate::person::called;
 use crate::table::{Entry, Group, Refusal};
-use crate::text::{Row, Text, counted, time};
-use crate::work::{Place, Work, role_name, with_article};
+use crate::text::{Row, Text, counted};
+use crate::words::{role_name, time, with_article};
+use crate::work::{Place, Work};
 
 const MANAGERS: &str = "Admins can invite Editors and Viewers, and only the Owner can invite \
                         Admins.";

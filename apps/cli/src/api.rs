@@ -10,12 +10,12 @@ use crate::app::{App, Call, quoted};
 use crate::choice::{Because, Choice};
 use crate::client::Person;
 use crate::lookup::Lookup;
-use crate::member::ROLES;
 use crate::operations::{Field, Kind, Operation, Values, plain};
 use crate::outcome::{Outcome, Problem};
 use crate::output::Here;
 use crate::program::Caller;
 use crate::{ask, meaning, table};
+use snowblocks_actions::member::ROLES;
 
 pub(crate) const NAME: &str = "api";
 

@@ -266,9 +266,14 @@ impl<'a> Work<'a> {
                 };
                 let said = &problem.message;
                 problem.message = format!("Nobody knows whether this was done. {said}");
-                problem.next = format!("{LOOK_FIRST} with next_command. {}", problem.next);
                 let look = self.client.command(look, true);
-                Outcome::Unknown(problem.with("next_command", look.into()))
+                if self.client.voice().has_next_command() {
+                    problem.next = format!("{LOOK_FIRST} with next_command. {}", problem.next);
+                    Outcome::Unknown(problem.with("next_command", look.into()))
+                } else {
+                    problem.next = format!("{LOOK_FIRST} with {look}. {}", problem.next);
+                    Outcome::Unknown(problem)
+                }
             }
             other => other,
         }

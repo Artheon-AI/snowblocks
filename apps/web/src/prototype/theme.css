@@ -301,6 +301,7 @@ html.proto-doc {
 
   --field-focus: var(--card);
   --scrim: oklch(0% 0 0 / 0.2);
+  --scrim-over: oklch(0% 0 0 / 0.45);
   --sh-card: 0 1px 2px oklch(0% 0 0 / 0.05);
   --sh-pop:
     0 12px 32px oklch(0% 0 0 / 0.12), 0 3px 8px oklch(0% 0 0 / 0.06), 0 1px 1px oklch(0% 0 0 / 0.04);
@@ -339,6 +340,7 @@ html.proto-doc.dark {
 
   --field-focus: var(--wash-on);
   --scrim: oklch(0% 0 0 / 0.5);
+  --scrim-over: oklch(0% 0 0 / 0.6);
   --sh-card: 0 1px 2px oklch(0% 0 0 / 0.18);
   --sh-pop:
     0 16px 40px oklch(0% 0 0 / 0.38), 0 3px 8px oklch(0% 0 0 / 0.18), 0 1px 1px oklch(0% 0 0 / 0.13);

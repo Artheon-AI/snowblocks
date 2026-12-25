@@ -43,7 +43,8 @@ function AlertDialogContent({
 }) {
   return (
     <AlertDialogPortal>
-      <AlertDialogOverlay forceRender={over} />
+      {/* Twice as dark, because the window under it is as light as the question. */}
+      <AlertDialogOverlay forceRender={over} className={over ? "bg-(--scrim-over)" : undefined} />
       <AlertDialogPrimitive.Popup
         data-slot="alert-dialog-content"
         data-size={size}

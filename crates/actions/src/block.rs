@@ -534,13 +534,18 @@ async fn share(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let block = block(&blocks, wanted)?;
     let (name, workspace) = (text(&block["name"]), text(&place.shown["name"]));
     if block["personal"] != true {
-        let message = format!("Everyone in {workspace} has {name} already.");
+        let message = format!(
+            "Everyone in {} has {} already.",
+            work.written(workspace, "this workspace"),
+            work.written(name, "this block"),
+        );
         let next = work.said("Name a personal block, as {block list} shows them.");
         return Err(Problem::new("not_personal", message, next).into());
     }
     let managers = ["owner", "admin"];
     if !work.confirms(name) {
         work.only(&managers, &place, SHARERS)?;
+        let (name, workspace) = (name, work.written(workspace, "this workspace"));
         work.ask(&Risk {
             happens: format!(
                 "Everyone in {workspace} gets {name} at the end of their rail, and it belongs to \
@@ -680,7 +685,8 @@ fn moved(work: &Work<'_>, rail: Rail, blocks: &Value) -> Result<(Rail, Vec<Strin
             block["personal"] == true && things.iter().any(|id| block["block_id"] == **id)
         };
         if let Some(own) = all.find(own) {
-            let message = format!("{} is a personal block.", text(&own["name"]));
+            let name = work.written(text(&own["name"]), "One of these");
+            let message = format!("{name} is a personal block.");
             let next = "It is only on your rail. Remove it with {block remove}, or move it.";
             let next = work.said(next);
             return Err(Problem::new("wrong_place", message, next).into());

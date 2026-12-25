@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH expired AS (\n            DELETE FROM sessions WHERE agent_id = $1 AND expires_at <= clock_timestamp())\n        INSERT INTO sessions (account_id, token_hash, expires_at, device, kind, agent_id)\n        SELECT account_id, $2, clock_timestamp() + make_interval(secs => $3), 'Agent', 'agent', id\n        FROM agents WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea",
+        "Float8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7546ddd35f3e94414c7650f6e2513762c5cc0eb148705ce16765b68aa184e8d4"
+}

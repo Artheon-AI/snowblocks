@@ -68,6 +68,11 @@ impl<'a> Work<'a> {
         said(text, self.client.voice())
     }
 
+    /// The name of something in one of our sentences. See `Voice::written`.
+    pub fn written<'b>(&self, name: &'b str, ours: &'b str) -> &'b str {
+        self.client.voice().written(name, ours)
+    }
+
     /// Who acts, as the API takes it.
     ///
     /// # Errors
@@ -185,7 +190,11 @@ impl<'a> Work<'a> {
     /// Who the person is in this workspace, before what they can do about it.
     fn standing(&self, next: &str) -> String {
         let place = self.lookup.known().filter(|_| self.lookup.is_theirs());
-        match place.and_then(|place| Some((place["role"].as_str()?, place["name"].as_str()?))) {
+        let known = place.and_then(|place| {
+            let name = self.written(place["name"].as_str()?, "this workspace");
+            Some((place["role"].as_str()?, name))
+        });
+        match known {
             // Nobody else may either.
             Some(("owner", name)) => format!(
                 "You are the Owner in {name}. {} hands that over to someone else.",

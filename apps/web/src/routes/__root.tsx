@@ -20,6 +20,7 @@ function RootLayout() {
   if (
     page.routeId === "/authorize" ||
     page.routeId === "/connect/$request" ||
+    page.routeId === "/agent/$request" ||
     page.routeId === "__root__"
   )
     return <Outlet />;

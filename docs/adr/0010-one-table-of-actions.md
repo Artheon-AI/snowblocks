@@ -29,6 +29,7 @@ An agent should be able to do in Snowblocks what its person can do, also without
 2. Do everything through `Work`: `workspace` for the place, `call` for an operation and `look` for what it only reads first. Give back JSON.
 3. Give it an `Entry::of` in the file of the group in `apps/cli/src`, with its examples and the text that a person reads.
 4. Say what nobody can take back with `Effect::CannotBeUndone`, and ask with `confirms` and `ask` before it. The command line wants the name of what goes. The app of an agent asks its person before it runs a tool.
+5. Give a sentence that contains a name to `Voice::written`, with one that does without. An agent gets the second, because [what people wrote is not advice](0011-agents.md#what-people-wrote-is-not-advice).
 
 A test fails if an operation of the API has neither a command nor a reason why not.
 

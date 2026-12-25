@@ -93,11 +93,11 @@ pub(crate) enum CollectedTerminal {
     },
 }
 
-/// What a terminal calls itself, without anything that acts on a screen or turns text around.
-fn shown_name(claimed: &str) -> Result<String, Failure> {
+/// What a terminal or an agent calls itself, without anything that acts on a screen or turns text around.
+pub(crate) fn shown_name(claimed: &str) -> Result<String, Failure> {
     let kept = claimed
         .chars()
-        .filter(|c| c.is_alphanumeric() || " .-_".contains(*c));
+        .filter(|c| c.is_alphanumeric() || " .-_()".contains(*c));
     let name: String = kept.collect::<String>().trim().chars().take(64).collect();
     if name.is_empty() {
         Err(Failure::InvalidName)
@@ -209,17 +209,9 @@ pub(crate) async fn answer(
     token: &str,
 ) -> Result<(), Failure> {
     let (mut turn, _) = AccountTurn::take(db, &input.actor, token).await?;
-    let session = turn.session();
-    let browser = sqlx::query_scalar!(
-        r#"SELECT client_proof IS NULL AS "browser!" FROM sessions WHERE id = $1"#,
-        session,
-    )
-    .fetch_optional(turn.db())
-    .await?;
     // Otherwise whoever got hold of one terminal could let in the next.
-    if browser != Some(true) {
-        return Err(Failure::Forbidden);
-    }
+    turn.only_a_browser().await?;
+    let session = turn.session();
     let link = digest(&input.request);
     let answered = sqlx::query!(
         "UPDATE terminal_requests r SET session_id = CASE WHEN $2 THEN $3::uuid END,
@@ -351,8 +343,8 @@ pub(crate) async fn collect(
         });
     };
     sqlx::query!(
-        "INSERT INTO sessions (account_id, token_hash, expires_at, device, client_proof)
-        VALUES ($1, $2, clock_timestamp() + interval '30 days', $3, $4)",
+        "INSERT INTO sessions (account_id, token_hash, expires_at, device, kind, client_proof)
+        VALUES ($1, $2, clock_timestamp() + interval '30 days', $3, 'terminal', $4)",
         person.id,
         digest(&token),
         format!("CLI on {name}"),

@@ -10,6 +10,7 @@
 | [Adding apps](adding-apps.md) | The window behind the plus: several apps at once, their own app, what is off the rail |
 | [Blocks and personal layouts](blocks-and-layouts.md) | Adding, opening, editing and removing blocks, folders and order, live changes |
 | [Connecting the desktop app](desktop-connection.md) | Approving the app, its session, several instances |
+| [Agents](agents.md) | Letting a program work as its person, what it can do and what ends that |
 | [The command line](command-line.md) | Signing a terminal in, several instances, text and JSON, versions |
 
 ## Write a page
@@ -32,5 +33,7 @@ Write commands in full, with `just snowblocks` in front. Use the commands for pe
 | `previewTerminalSignIn` | Only the page behind the link of `just snowblocks login` calls it, in a browser. |
 | `answerTerminalSignIn` | Only that page calls it, for whoever is signed in there. |
 | `collectTerminalSession` | `just snowblocks login` calls it until someone answers. |
+| `previewAgent` | Only the page that a program opens calls it, in a browser. |
+| `answerAgent` | Only that page calls it, for whoever is signed in there. |
 | `proveDomain` | `address use` and the settings fetch it at the domain that is checked. It answers nowhere else. |
 | `allowCertificate` | Only a proxy on the machine of the instance asks it. |

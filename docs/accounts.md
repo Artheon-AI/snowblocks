@@ -103,6 +103,29 @@ macOS gives an entry without a question only to the program that made it. A prog
 
 When the keychain does not let go of an old entry, `login` and `logout` say so, and `left_in_keychain` names it. Delete it there yourself.
 
+## Let an agent work for you
+
+An agent such as Claude Code or Codex can do in Snowblocks what you can. Give it the address of your instance with `/mcp` at the end, and let it sign in:
+
+```sh
+claude mcp add --scope user --transport http snowblocks https://snowblocks.example.com/mcp
+claude mcp login snowblocks
+```
+
+```sh
+codex mcp add snowblocks --url https://snowblocks.example.com/mcp
+```
+
+It opens a page in your browser. That page shows what the agent calls itself, the instance, the account it will use and where the access goes. Nobody has checked the name, so select **Allow** only if you just started this. If you select **Don’t allow** or close the page, nothing is connected. The page works for 10 minutes and one answer.
+
+The agent can then do everything you can, in every workspace of yours, except change your password or sign in anyone else. What you may not do, it may not do either. Its access ends when you change your password, or when it was not used for 90 days. Logging out the browser that allowed it does not end it.
+
+An agent also reads what others wrote in Snowblocks. Let it ask you before it deletes something or shares it with everyone, as Claude Code and Codex do unless you tell them otherwise.
+
+An instance with [a domain beside its IP address](../README.md#use-your-own-domain) is two addresses for an agent. It works at the one that you gave it. Connect it again if you want it to use the other one. A chat that runs in the cloud can only reach an instance with a public address.
+
+[ADR 11](adr/0011-agents.md) says why it works like this.
+
 ## Someone forgot their password
 
 | Who | What to do |
@@ -118,11 +141,13 @@ Send a link only to the person it is for, in a way you already use with them. Ca
 
 | What happened | What ends |
 | --- | --- |
-| Someone changes their password | Every other session of theirs, in browsers, desktop apps and terminals, and every link to set a new one. A terminal that was allowed and did not collect its session yet gets none. The browser, app or terminal they used stays signed in |
-| A new password is set with a link | Every session of theirs |
-| `just recover-admin` | Every session of that administrator |
+| Someone changes their password | Every other session of theirs, in browsers, desktop apps and terminals, the access of every agent of theirs, and every link to set a new one. A terminal or an agent that was allowed and did not collect its access yet gets none. The browser, app or terminal they used stays signed in |
+| A new password is set with a link | Every session of theirs, and the access of every agent |
+| `just recover-admin` | Every session of that administrator, and the access of every agent |
 | Someone logs out a browser | That session, and a terminal's request that it allowed, if the terminal did not collect its session yet |
 | A terminal's session is collected a second time | That session |
+| An agent collects its access a second time, or renews it twice with the same secret | The access of that agent |
+| An agent does nothing for 90 days | Its access |
 | Someone changes their email address | Nothing |
 | An administrator makes or cancels a link | Nothing |
 | Someone becomes an instance administrator | Nothing |
@@ -173,10 +198,14 @@ These are counted in the database, so a restart forgets none of them.
 | Signing up with one invitation | 6 failed attempts in a minute, 20 in a day. A new invitation works at once |
 | Links that are not real, and secrets of terminals that never asked | 30 in a minute for the whole instance |
 | Terminals that ask for a sign-in | 300 in a minute for the whole instance |
+| Agents that say who they are for the first time | 60 in a minute for the whole instance |
+| Agents that ask for access | 60 in a minute for the whole instance |
 
 A stranger can therefore keep someone from signing in for as long as they keep trying the name. Someone who changes to the other name after six failed attempts reads that the entries are wrong, also when they are right. Saying more would tell strangers which names belong together. It is over after a minute. Sessions that are open go on working, and an administrator can still make a link. Put a [limit by network address](#limit-strangers-in-the-proxy) into your HTTPS proxy if that happens.
 
 A stranger who asks for 300 links in a minute keeps other terminals from starting a sign-in for as long as they go on. Nobody else notices: these requests wait in a line of their own, open sessions go on working, people sign in with their password, and a terminal that already has its link still gets its answer. The same limit in the proxy stops a single stranger long before that. Requests are deleted within two hours after they expire.
+
+It is the same with agents. A stranger who uses up their limits keeps new agents from connecting for that long, and those that are connected go on. What an agent said about itself is deleted after a day if nobody allowed it.
 
 Checking a password takes memory and processor time on purpose, so only four are checked at once: two for sign-ins, and two for people who have shown a session, a link, an invitation or a setup code that works. In each group up to 64 wait, for at most four seconds. Whoever does not get their turn reads that the instance is busy, nothing happened, and the attempt does not count. Many sign-ins cannot keep someone from changing a password or using a link.
 
@@ -192,7 +221,7 @@ With nginx, the first line goes beside the `server` block and the rest into it:
 limit_req_zone $binary_remote_addr zone=snowblocks:10m rate=20r/m;
 
 proxy_set_header Host $http_host;
-location ~ ^/api/(claim|sign-in|password/|invitations/|terminal-sign-in/start) {
+location ~ ^/(api/(claim|sign-in|password/|invitations/|terminal-sign-in/start)|oauth/(register|authorize)) {
     limit_req zone=snowblocks burst=20 nodelay;
     limit_req_status 429;
     error_page 429 = @limited;
@@ -207,7 +236,7 @@ location @limited {
 Caddy needs a build with the [caddy-ratelimit](https://github.com/mholt/caddy-ratelimit) module. Add this to the block of the site. It allows 20 attempts in any minute:
 
 ```caddyfile
-@strangers path /api/claim /api/sign-in /api/password/* /api/invitations/* /api/terminal-sign-in/start
+@strangers path /api/claim /api/sign-in /api/password/* /api/invitations/* /api/terminal-sign-in/start /oauth/register /oauth/authorize
 rate_limit @strangers {
     zone snowblocks {
         key {remote_host}

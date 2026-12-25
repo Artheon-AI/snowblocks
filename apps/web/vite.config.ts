@@ -54,6 +54,14 @@ function routes(build: boolean) {
 export default defineConfig(({ mode, command }) => {
   const { resolvedApiUrl, webPort } = readTargetEnv(mode);
 
+  // An agent that gets the address of this client finds the server there as well.
+  const proxy = Object.fromEntries(
+    ["/api", "/mcp", "/oauth", "/.well-known"].map((at) => [
+      at,
+      { target: resolvedApiUrl, changeOrigin: false },
+    ]),
+  );
+
   return {
     plugins: [routes(command === "build"), react(), tailwindcss()],
     resolve: {
@@ -63,13 +71,13 @@ export default defineConfig(({ mode, command }) => {
       },
     },
     server: {
-      proxy: { "/api": { target: resolvedApiUrl, changeOrigin: false } },
+      proxy,
       host: "127.0.0.1",
       port: webPort,
       strictPort: true,
     },
     preview: {
-      proxy: { "/api": { target: resolvedApiUrl, changeOrigin: false } },
+      proxy,
       host: "127.0.0.1",
       port: webPort,
       strictPort: true,

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE agent_requests SET expires_at = expires_at - interval '2 hours'\n        WHERE link_hash <> $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2677bcd2ca858967ab3418b2b455b1e30c61cd9f975f864099fbe71c74c750a9"
+}

@@ -4,11 +4,14 @@ use std::io::Error;
 use std::os::unix::process::CommandExt;
 use std::process::{Command as Process, Stdio};
 
+use snowblocks_setup::System;
+
 use crate::app::quoted;
 use crate::outcome::Problem;
 
 /// How this program gets to change the system.
 pub(crate) enum Administrator {
+    /// This one is, or everything here belongs to them.
     Already,
     WithoutPassword,
     WithPassword,
@@ -17,8 +20,8 @@ pub(crate) enum Administrator {
 }
 
 impl Administrator {
-    pub(crate) fn find() -> Self {
-        if rustix::process::geteuid().is_root() {
+    pub(crate) fn find(system: &dyn System) -> Self {
+        if !system.needs_administrator() || rustix::process::geteuid().is_root() {
             return Self::Already;
         }
         let mut asks = Process::new("sudo");

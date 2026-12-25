@@ -5,14 +5,14 @@ use crate::ask::{Unseen, answer};
 use crate::output;
 use crate::text::{Row, Text};
 
-/// Ask, and give the place of the answer. None if whoever is asked ends the input.
-pub(crate) fn select(question: &str, answers: &[&str]) -> Option<usize> {
+/// Ask, and give the place of the answer. The one at `chosen` is marked at first. None if whoever
+/// is asked ends the input.
+pub(crate) fn select(question: &str, answers: &[&str], mut chosen: usize) -> Option<usize> {
     if !output::can_move(&io::stderr()) {
         return by_number(question, answers);
     }
     let keys = Unseen::keys().ok()?;
     output::ask(&Text::default().line(question));
-    let mut chosen = 0;
     let mut out = io::stderr();
     write!(out, "{}", shown(answers, chosen)).ok()?;
     loop {

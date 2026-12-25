@@ -36,6 +36,7 @@ apple-native-keyring-store.workspace = true
 dbus-secret-service-keyring-store.workspace = true
 
 [build-dependencies]
+serde_json.workspace = true
 tauri-build.workspace = true
 
 [lints]

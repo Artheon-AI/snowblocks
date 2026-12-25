@@ -1,0 +1,351 @@
+name: Release
+
+# A tag like v0.2.0 makes a release. Everything else is a rehearsal: it builds and tries the same
+# files with the key for tests, and the two jobs that need a protected environment do not run.
+# docs/release.md says how to release and what to do when it stops halfway.
+on:
+  push:
+    tags:
+      - v*
+  # A rehearsal. Also when somebody chooses a tag here, because only a pushed tag publishes.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Never two at once, and never one that is stopped while it publishes.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  # What a run keeps can be downloaded by everybody. A rehearsal trusts the key for tests.
+  KIND: ${{ github.event_name == 'push' && github.ref_type == 'tag' && 'release' || 'rehearsal-not-for-use' }}
+
+jobs:
+  plan:
+    name: Say what this makes
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      key: ${{ steps.plan.outputs.key }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Whether the tag is on main.
+          fetch-depth: 0
+
+      - name: Set up pinned Mise tools
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          cache: false
+          cache_save: false
+          minimum_release_age: 3d
+          persist_github_token: false
+
+      - name: Refuse a tag that cannot become a release
+        id: plan
+        run: bun scripts/release/plan.ts
+
+  checks:
+    name: Checks of a pull request
+    needs: plan
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    name: Build (${{ matrix.system }})
+    needs: plan
+    strategy:
+      matrix:
+        include:
+          - { system: linux-x86_64, runner: ubuntu-latest }
+          - { system: linux-arm64, runner: ubuntu-24.04-arm }
+          - { system: macos-arm64, runner: macos-latest }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    env:
+      SNOWBLOCKS_RELEASE_KEY: ${{ needs.plan.outputs.key }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Activate pinned Rust toolchain
+        run: |
+          rustup show active-toolchain
+          rustc --version
+          cargo --version
+
+      # Nothing here comes from a cache, so nobody can put something into a release that way.
+      - name: Set up pinned Mise tools
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          cache: false
+          cache_save: false
+          minimum_release_age: 3d
+          persist_github_token: false
+
+      - name: Install locked workspace dependencies
+        run: just check-locked
+
+      - name: Build the files for this system
+        run: just release-files ${{ matrix.system }}
+
+      - name: Hand them to the next jobs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ env.KIND }}-${{ matrix.system }}
+          path: |
+            target/release-files/out/*.tar.gz
+            target/release-files/made/*.json
+            target/release-files/images/*.tar
+          if-no-files-found: error
+          overwrite: true
+          retention-days: ${{ env.KIND == 'release' && 5 || 1 }}
+          compression-level: 0
+
+  join:
+    name: Join the files and list them
+    needs: [plan, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SNOWBLOCKS_RELEASE_KEY: ${{ needs.plan.outputs.key }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pinned Mise tools
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          cache: false
+          cache_save: false
+          minimum_release_age: 3d
+          persist_github_token: false
+
+      - name: Get the files of every system
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: ${{ env.KIND }}-*
+          path: target/release-files
+          merge-multiple: true
+
+      - name: Write the list of versions, the script and the Compose file
+        run: bun scripts/release/finish.ts
+
+      - name: Refuse what may not be signed
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        run: just check-publishable --unsigned
+
+      - name: Show that a rehearsal is refused
+        if: ${{ !(github.event_name == 'push' && github.ref_type == 'tag') }}
+        run: |
+          if just check-publishable; then
+            echo "These files trust the key for tests and may not count as publishable." >&2
+            exit 1
+          fi
+
+      - name: Hand the list to the next jobs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ env.KIND }}-list
+          path: |
+            target/release-files/out/versions.json
+            target/release-files/out/versions.json.minisig
+            target/release-files/out/install.sh
+            target/release-files/out/compose.yaml
+          if-no-files-found: error
+          overwrite: true
+          retention-days: ${{ env.KIND == 'release' && 5 || 1 }}
+
+  # The only job that can read the key. It runs no code of ours and nothing that we compiled, and
+  # somebody has to allow it first.
+  sign:
+    name: Sign the list
+    needs: [plan, checks, join]
+    if: >-
+      !cancelled() && github.event_name == 'push' && github.ref_type == 'tag' &&
+      needs.plan.result == 'success' && needs.checks.result == 'success' &&
+      needs.join.result == 'success'
+    environment: release-key
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Install Minisign
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends minisign
+
+      - name: Get the list
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-list
+          path: list
+
+      - name: Sign the list
+        env:
+          KEY: ${{ secrets.SNOWBLOCKS_SIGNING_KEY }}
+          PASSWORD: ${{ secrets.SNOWBLOCKS_SIGNING_PASSWORD }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          umask 077
+          key="$(mktemp)"
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$KEY" >"$key"
+          printf '%s\n' "$PASSWORD" | minisign -S -s "$key" -m list/versions.json -t "Snowblocks $TAG"
+
+      - name: Check that programs will take it
+        env:
+          PUBLIC: ${{ needs.plan.outputs.key }}
+        run: minisign -V -P "$PUBLIC" -m list/versions.json
+
+      - name: Hand the signature to the next jobs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-signature
+          path: list/versions.json.minisig
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 5
+
+  # Exactly the files that go out, signed as they go out.
+  try:
+    name: Try the files (${{ matrix.system }})
+    needs: [plan, checks, join, sign]
+    # A rehearsal has no signature by the key, so there the job before is skipped.
+    if: >-
+      !cancelled() && needs.checks.result == 'success' && needs.join.result == 'success' &&
+      (needs.sign.result == 'success' ||
+      (needs.sign.result == 'skipped' && !(github.event_name == 'push' && github.ref_type == 'tag')))
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: linux-x86_64, runner: ubuntu-latest }
+          - { system: linux-arm64, runner: ubuntu-24.04-arm }
+          # A Mac there has no Docker.
+          - { system: macos-arm64, runner: macos-latest, machines: mac }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    env:
+      SNOWBLOCKS_RELEASE_KEY: ${{ needs.plan.outputs.key }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Activate pinned Rust toolchain
+        run: |
+          rustup show active-toolchain
+          rustc --version
+          cargo --version
+
+      - name: Set up pinned Mise tools
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          cache: false
+          cache_save: false
+          minimum_release_age: 3d
+          persist_github_token: false
+
+      - name: Install locked workspace dependencies
+        run: just check-locked
+
+      - name: Get the files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: ${{ env.KIND }}-*
+          path: target/release-files
+          merge-multiple: true
+
+      - name: Put the list beside the packages
+        run: |
+          cd target/release-files
+          mv versions.json versions.json.minisig install.sh compose.yaml out/
+
+      - name: Install and run them on clean machines
+        run: bun scripts/release/test.ts ${{ matrix.machines }}
+
+      - name: Install, update and remove them with Homebrew
+        if: runner.os == 'macOS'
+        run: just test-homebrew
+
+  publish:
+    name: Publish
+    needs: [plan, checks, join, sign, try]
+    # Each by name, because one skipped job further up would skip this one without a word.
+    if: >-
+      !cancelled() && github.event_name == 'push' && github.ref_type == 'tag' &&
+      needs.plan.result == 'success' && needs.checks.result == 'success' &&
+      needs.join.result == 'success' && needs.sign.result == 'success' &&
+      needs.try.result == 'success'
+    environment: release
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+      attestations: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SNOWBLOCKS_RELEASE_KEY: ${{ needs.plan.outputs.key }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pinned Mise tools
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          cache: false
+          cache_save: false
+          minimum_release_age: 3d
+          persist_github_token: false
+
+      - name: Get the files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-*
+          path: target/release-files
+          merge-multiple: true
+
+      - name: Put the list beside the packages
+        run: |
+          cd target/release-files
+          mv versions.json versions.json.minisig install.sh compose.yaml out/
+
+      - name: Sign in to the registry
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+
+      - name: Push the images and make a draft with every file
+        id: draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bun scripts/release/publish.ts draft
+
+      - name: Attest where the files come from
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: target/release-files/out/*
+
+      - name: Attest where the images come from
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ steps.draft.outputs.image }}
+          subject-digest: ${{ steps.draft.outputs.digest }}
+          push-to-registry: true
+
+      - name: Open the release to everybody and update the tap
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SNOWBLOCKS_TAP_KEY: ${{ secrets.SNOWBLOCKS_TAP_KEY }}
+        run: bun scripts/release/publish.ts open

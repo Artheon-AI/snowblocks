@@ -30,7 +30,7 @@ import type { Navigation } from "@/features/tabs/use-navigation";
 import type { Switcher } from "@/features/workspace/workspace-switcher";
 import { useDesktop, useInstanceHost } from "@/lib/desktop";
 import { blockPlace, type Place } from "@/lib/place";
-import { managesTeam } from "@/lib/roles";
+import { addTitle, managesTeam } from "@/lib/roles";
 import type { Shown } from "@/sync/edits";
 import { placeLook } from "./place-look";
 import { help, places } from "./places";
@@ -142,7 +142,7 @@ export function SearchWindow({
             },
           ],
     ),
-    ...(list.blocks ? [command("Add a block", "Put an app on the rail", Plus, add)] : []),
+    ...(list.blocks ? [command(addTitle(current.role), "Put apps on the rail", Plus, add)] : []),
     ...(["You", "Workspace", "Snowblocks instance"] as const).map((scope) =>
       command(
         scope === "You" ? "Personal settings" : scope + " settings",

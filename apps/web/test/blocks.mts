@@ -539,6 +539,20 @@ export async function visit(
 }
 export type Visitor = Awaited<ReturnType<typeof visit>>;
 
+/** In the window that adds apps, tick one that is not in the list. */
+export async function fillOwn(page: Page, name: string, web: string) {
+  await page.getByRole("button", { name: "Add your own app" }).press("Enter");
+  await page.getByLabel("Name", { exact: true }).fill(name);
+  await page.getByLabel("Web address").fill(web);
+  await page.getByRole("button", { name: "Continue" }).press("Enter");
+  await page.getByRole("dialog").getByRole("checkbox", { name, exact: true }).waitFor();
+}
+/** Add one app by its address, with the window open. */
+export async function addOwn(page: Page, name: string, web: string) {
+  await fillOwn(page, name, web);
+  await page.getByRole("button", { name: "Add 1 app" }).press("Enter");
+}
+
 const reads = /\/blocks(\/changes)?$/;
 /** What the instance says when a page cannot go on from where it is. It then reads a list. */
 export const startOver = { status: 409, json: { error: "history_unavailable" } };
@@ -600,12 +614,11 @@ export async function browserBlocks(database: Postgres, browser: Browser) {
   const dialog = page.getByRole("dialog", { name: "Add a block" });
   const name = page.getByLabel("Name", { exact: true });
   const web = page.getByLabel("Web address");
-  const submit = dialog.getByRole("button", { name: /^(Add block|Try again)$/ });
 
   // An Editor can add one only for themselves, and is not asked.
   await cam.menu();
-  await cam.button("Add a block").tap();
-  await cam.page.getByRole("dialog", { name: "Add a block" }).waitFor();
+  await cam.button("Add to your rail").tap();
+  await cam.page.getByRole("dialog", { name: "Add to your rail" }).waitFor();
   assert.equal(await cam.page.getByRole("radio", { name: "Everyone" }).count(), 0);
   await cam.button("Cancel").tap();
 
@@ -613,6 +626,7 @@ export async function browserBlocks(database: Postgres, browser: Browser) {
   await addButton.press("Enter");
   await dialog.waitFor();
   await inTheMiddle(page);
+  await alex.button("Add your own app").press("Enter");
   await name.and(page.locator(":focus")).waitFor();
   await name.fill("CRM");
   for (const wrong of ["javascript:alert(1)", "https://me:secret@crm.example"]) {
@@ -627,6 +641,7 @@ export async function browserBlocks(database: Postgres, browser: Browser) {
   assert(await page.getByRole("radio", { name: "Contacts" }).isChecked());
   await page.getByRole("radio", { name: "Teal" }).check({ force: true });
   await web.fill(outside.url);
+  await web.press("Enter");
 
   // The reply is lost after the commit. Trying again finds the same block.
   const operations: string[] = [];
@@ -639,14 +654,16 @@ export async function browserBlocks(database: Postgres, browser: Browser) {
     },
     { times: 1 },
   );
-  await submit.click();
+  await alex.button("Add 1 app").click();
   await alex.says(/Could not confirm that CRM was added/);
-  assert.equal(await name.getAttribute("readonly"), "", "Different details would be a new block");
   const retried = page.waitForRequest("**/blocks/add");
-  await submit.click();
+  await alex.button("Try again").click();
   operations.push(((await retried).postDataJSON() as Saved).operation_id);
-  await alex.heading("CRM");
   await dialog.waitFor({ state: "hidden" });
+  // They stay where they were, with the new block on the rail.
+  await alex.heading("Welcome back, alex");
+  await alex.tile("CRM").press("Enter");
+  await alex.heading("CRM");
   assert.equal(new Set(operations).size, 1, "Trying again started another operation");
   const [saved] = (await read(north)).blocks;
   assert(saved && (await read(north)).blocks.length === 1);
@@ -690,10 +707,8 @@ export async function browserBlocks(database: Postgres, browser: Browser) {
     { times: 1 },
   );
   await addButton.press("Enter");
-  await name.fill("Docs");
-  await web.fill(outside.url + "docs");
-  await web.press("Enter");
-  await alex.heading("Docs");
+  await addOwn(page, "Docs", outside.url + "docs");
+  await alex.tile("Docs").waitFor();
   await alex.tile("Mail").waitFor();
   const labels = await page.getByRole("button", { name: /outside Snowblocks$/ }).allInnerTexts();
   assert.equal(labels.length, 3);
@@ -716,14 +731,13 @@ export async function browserBlocks(database: Postgres, browser: Browser) {
   await alex.button("Go Home").press("Enter");
   await alex.heading("Welcome back, alex");
 
-  // Dev loses the right to add while the form is open, and learns of it by adding.
+  // Dev loses the right to add while the window is open, and learns of it by adding.
   const dev = await open("dev", { width: 430, height: 800 });
   await dev.page.route("**/blocks/changes", () => {});
   await dev.page.reload();
   await dev.menu();
   await dev.button("Add a block").tap();
-  await dev.page.getByLabel("Name", { exact: true }).fill("Late");
-  await dev.page.getByLabel("Web address").fill(outside.url);
+  await fillOwn(dev.page, "Late", outside.url);
   const list = JSON.parse(await expect(await north.list(), 200)) as Parameters<
     typeof north.change
   >[0][];
@@ -734,13 +748,11 @@ export async function browserBlocks(database: Postgres, browser: Browser) {
     ),
     204,
   );
-  await dev.button("Add block").tap();
-  await dev.says("Only the Owner and Admins can add blocks to North.");
-  // What Dev typed stays, to copy elsewhere.
-  await dev.says("This block was not added. You can still copy it.");
-  assert.equal(await dev.page.getByLabel("Name", { exact: true }).inputValue(), "Late");
-  assert.equal(await dev.page.getByLabel("Web address").getAttribute("readonly"), "");
-  assert.equal(await dev.button("Add block").count(), 0);
+  await dev.button("Add 1 app").tap();
+  await dev.says("Only the Owner and Admins can add apps for everyone in North.");
+  // What Dev made stays ticked, and could still be added for Dev alone.
+  await dev.page.getByRole("checkbox", { name: "Late", checked: true }).waitFor();
+  assert.equal(await dev.button("Add 1 app").isDisabled(), true);
   assert.equal((await read(north)).blocks.length, 3);
 
   // The reply arrives after Alex has moved to another workspace. It changes nothing there.
@@ -756,10 +768,8 @@ export async function browserBlocks(database: Postgres, browser: Browser) {
     { times: 1 },
   );
   await addButton.press("Enter");
-  await name.fill("Chat");
-  await web.fill(outside.url);
   const sent = page.waitForRequest("**/blocks/add");
-  await web.press("Enter");
+  await addOwn(page, "Chat", outside.url);
   await sent;
   const south = address.replace(
     north.context.workspace_id,

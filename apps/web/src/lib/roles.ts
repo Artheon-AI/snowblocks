@@ -18,3 +18,6 @@ export function managesTeam(role: Role) {
 /** Whether they may change and remove a block: their own, or as Owner or Admin any that they see. */
 export const managesBlock = (role: Role, block: { personal?: boolean }) =>
   !!block.personal || managesTeam(role);
+
+/** What the window that adds apps is called, and every way to it. */
+export const addTitle = (role: Role) => (managesTeam(role) ? "Add a block" : "Add to your rail");

@@ -6,6 +6,7 @@ import path from "node:path";
 
 import type { Browser, Page } from "playwright";
 
+import { addOwn } from "./blocks.mts";
 import { stand, startNames, workspacePassword } from "./support.mts";
 import { seedTeam } from "./team.mts";
 import { startHttpsProxy } from "../../../scripts/https-proxy.ts";
@@ -115,9 +116,7 @@ export async function browserDomain(database: Postgres, browser: Browser) {
 
   // A change at one address shows at the other.
   await button(still, "Add a block").first().tap();
-  await still.getByLabel("Name", { exact: true }).fill("Wiki");
-  await still.getByLabel("Web address").fill("wiki.example");
-  await button(still, "Add block").tap();
+  await addOwn(still, "Wiki", "wiki.example");
   await button(alex, /^Wiki, opens/).waitFor();
 
   // What is sent to others from now on leads to the domain, also from the IP address.

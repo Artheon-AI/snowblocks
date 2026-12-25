@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import type { Browser, BrowserContext, Page, Request, Route } from "playwright";
 
-import { add, added, crm, visit, type Block, type Place } from "./blocks.mts";
+import { add, added, addOwn, crm, visit, type Block, type Place } from "./blocks.mts";
 import { deviceOf, type Device } from "./device.mts";
 import { invitee, inviter } from "./invitations.mts";
 import type { Layout } from "./layout.mts";
@@ -644,17 +644,14 @@ export async function converging(database: Postgres, browser: Browser) {
         },
         add: async () => {
           await drawer();
-          await button("Add a block").press("Enter");
-          const added = page.getByRole("dialog", { name: "Add a block" });
+          const title = manages ? "Add a block" : "Add to your rail";
+          await button(title).press("Enter");
+          const added = page.getByRole("dialog", { name: title });
           await added.waitFor();
           const personal = !manages || mine.upTo(3) === 0;
           const next = `A${String(++made)}${personal ? of : ""}`;
           if (manages && personal) await added.getByText("Just me", { exact: true }).click();
-          await added.getByLabel("Name", { exact: true }).fill(next);
-          await added
-            .getByLabel("Address")
-            .fill(`https://${next.toLowerCase().replaceAll(" ", "-")}.example/`);
-          await added.getByRole("button", { name: "Add block" }).press("Enter");
+          await addOwn(page, next, `https://${next.toLowerCase().replaceAll(" ", "-")}.example/`);
           count(tally, personal ? "personal blocks added" : "blocks added");
         },
         remove: async () => {

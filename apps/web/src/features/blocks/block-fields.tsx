@@ -2,6 +2,7 @@ import { Input } from "@base-ui/react/input";
 import type { ReactNode } from "react";
 
 import { Choices, field, option } from "@/components/form-window";
+import { cn } from "@/lib/utils";
 import type { Block, Details, Problem } from "@/sync/types";
 import { appOf } from "./apps";
 import { BlockMark, Logo } from "./block-mark";
@@ -15,6 +16,19 @@ export function address(typed: string) {
   const value = typed.trim();
   const scheme = /^(?!(localhost|[^:]*\.[^:]*):\d)[a-z][a-z\d+.-]*:/i;
   return !value || scheme.test(value) ? value : "https://" + value;
+}
+
+/** Whether the instance would take it as it is. The same rule as in `external.rs`. */
+export function isAddress(value: string) {
+  const url = URL.parse(value);
+  return (
+    !!url &&
+    /^https?:$/.test(url.protocol) &&
+    !!url.hostname &&
+    !url.username &&
+    !url.password &&
+    url.href.length <= 2048
+  );
 }
 
 /** Go to the field the instance refused, or to the choice in it. */
@@ -35,6 +49,8 @@ export function BlockFields({
   invalid,
   conflicts,
   personal = false,
+  wide = false,
+  taken = false,
 }: {
   details: Details;
   /** The app the block stands for, whose logo is the first picture to choose. */
@@ -43,67 +59,85 @@ export function BlockFields({
   readOnly: boolean;
   invalid?: Problem | undefined;
   personal?: boolean;
+  /** Name and address stand side by side where there is room. */
+  wide?: boolean;
+  /** They have another block with this name. */
+  taken?: boolean;
   /** Shown under the field each belongs to. */
   conflicts?: Partial<Record<keyof Details, ReactNode>>;
 }) {
   const app = appOf(id);
   return (
     <>
-      <div className="flex items-end gap-3">
-        <BlockMark
-          block={{ name: name.trim() || "A", app: id, paint, glyph }}
-          className="size-11 rounded-panel text-base sm:size-10 [--plate-zoom:1] [&_svg]:size-[1.125rem]"
-        />
-        <label className="flex min-w-0 flex-1 flex-col gap-(--space-1-5) font-medium">
-          Name
-          <Input
-            name="name"
-            autoComplete="off"
-            placeholder="CRM"
-            value={name}
-            readOnly={readOnly}
-            aria-invalid={invalid === "invalid_name"}
-            aria-describedby={invalid === "invalid_name" ? "block-name-error" : undefined}
-            className={field}
-            onChange={(event) => change("name", event.target.value)}
-          />
-        </label>
+      <div className={cn("grid gap-(--space-4)", wide && "sm:grid-cols-2")}>
+        <div className="flex min-w-0 flex-col gap-(--space-4)">
+          <div className="flex items-end gap-3">
+            <BlockMark
+              block={{ name: name.trim() || "A", app: id, paint, glyph }}
+              className={cn(
+                "size-11 rounded-panel text-base sm:size-10 [--plate-zoom:1] [&_svg]:size-[1.125rem]",
+                wide && "sm:size-(--ctl) sm:rounded-lg",
+              )}
+            />
+            <label className="flex min-w-0 flex-1 flex-col gap-(--space-1-5) font-medium">
+              Name
+              <Input
+                name="name"
+                autoComplete="off"
+                placeholder="CRM"
+                value={name}
+                readOnly={readOnly}
+                aria-invalid={invalid === "invalid_name" || taken}
+                aria-describedby={
+                  invalid === "invalid_name" || taken ? "block-name-error" : undefined
+                }
+                className={field}
+                onChange={(event) => change("name", event.target.value)}
+              />
+            </label>
+          </div>
+          {(invalid === "invalid_name" || taken) && (
+            <p id="block-name-error" role="alert" className="-mt-(--space-2) text-destructive">
+              {taken
+                ? `You already have “${name.trim()}”. Use another name.`
+                : "Use 1 to 100 characters."}
+            </p>
+          )}
+          {conflicts?.name}
+        </div>
+        <div className="flex min-w-0 flex-col gap-(--space-4)">
+          <label className="flex flex-col gap-(--space-1-5) font-medium">
+            Web address
+            <Input
+              name="destination"
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              inputMode="url"
+              placeholder="https://crm.example.com"
+              value={destination}
+              readOnly={readOnly}
+              aria-invalid={invalid === "invalid_destination"}
+              aria-describedby="block-address-hint"
+              className={field}
+              onChange={(event) => change("destination", event.target.value)}
+            />
+          </label>
+          <p id="block-address-hint" className="-mt-(--space-2) text-pretty text-text-2">
+            {invalid === "invalid_destination" ? (
+              <span role="alert" className="text-destructive">
+                Use a web address that starts with http:// or https://, without a username or
+                password.
+              </span>
+            ) : personal ? (
+              "You sign in there as usual."
+            ) : (
+              "Everyone signs in there with their own account."
+            )}
+          </p>
+          {conflicts?.destination}
+        </div>
       </div>
-      {invalid === "invalid_name" && (
-        <p id="block-name-error" role="alert" className="-mt-(--space-2) text-destructive">
-          Use 1 to 100 characters.
-        </p>
-      )}
-      {conflicts?.name}
-      <label className="flex flex-col gap-(--space-1-5) font-medium">
-        Web address
-        <Input
-          name="destination"
-          autoComplete="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          inputMode="url"
-          placeholder="https://crm.example.com"
-          value={destination}
-          readOnly={readOnly}
-          aria-invalid={invalid === "invalid_destination"}
-          aria-describedby="block-address-hint"
-          className={field}
-          onChange={(event) => change("destination", event.target.value)}
-        />
-      </label>
-      <p id="block-address-hint" className="-mt-(--space-2) text-pretty text-text-2">
-        {invalid === "invalid_destination" ? (
-          <span role="alert" className="text-destructive">
-            Use a web address that starts with http:// or https://, without a username or password.
-          </span>
-        ) : personal ? (
-          "You sign in there as usual."
-        ) : (
-          "Everyone signs in there with their own account."
-        )}
-      </p>
-      {conflicts?.destination}
       <Choices legend="Icon" readOnly={readOnly}>
         {app && (
           <label className={option} title={`${app.name} logo`}>

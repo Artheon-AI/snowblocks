@@ -78,6 +78,7 @@ export function RailBlocks({
   list,
   arrange,
   add,
+  addTitle,
   scroller,
 }: {
   nav: Navigation;
@@ -87,6 +88,7 @@ export function RailBlocks({
   list: WorkspaceBlocks;
   arrange: Arrange;
   add: () => void;
+  addTitle: string;
   scroller: RefObject<HTMLElement | null>;
 }) {
   const { blocks, failed, checking, refresh, arranging } = list;
@@ -429,8 +431,8 @@ export function RailBlocks({
       {blocks && (
         <button
           type="button"
-          title="Add a block"
-          aria-label="Add a block"
+          title={addTitle}
+          aria-label={addTitle}
           onClick={add}
           className={cn(
             tile,

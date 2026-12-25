@@ -328,7 +328,7 @@ export async function browserFind(database: Postgres, browser: Browser) {
       await dev.option("Team settings").waitFor({ state: "detached" });
       // Everyone can add one, if only for themselves.
       await dev.input.fill("add");
-      await dev.option("Add a block").waitFor();
+      await dev.option("Add to your rail").waitFor();
       role("dev", "admin");
       await dev.context.close();
       const cam = await start("cam");

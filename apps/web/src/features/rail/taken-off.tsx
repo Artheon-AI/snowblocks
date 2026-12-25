@@ -36,7 +36,7 @@ export function TakenOffNotice({ taken: { id, name, undo, forget } }: { taken: T
       <div className="flex flex-col gap-0.5">
         <p className="font-medium wrap-anywhere">{name} is off your rail</p>
         <p className="text-pretty text-text-2">
-          Search still finds it, and its page can put it back.
+          Search still finds it, and the plus on your rail puts it back.
         </p>
       </div>
       <div className="flex justify-end gap-2">

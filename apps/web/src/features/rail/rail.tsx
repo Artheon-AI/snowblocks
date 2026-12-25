@@ -14,6 +14,7 @@ export function Rail({
   list,
   arrange,
   add,
+  addTitle,
   oneTab = false,
   help,
   start,
@@ -25,8 +26,8 @@ export function Rail({
   settings: (opener: Element | null) => void;
   list: WorkspaceBlocks;
   arrange: Arrange;
-  /** Missing for people who cannot add blocks. */
   add: () => void;
+  addTitle: string;
   /** Nothing in it opens a new tab. */
   oneTab?: boolean;
   /** Where the title bar has no room for it. */
@@ -59,7 +60,7 @@ export function Rail({
         ref={scroller}
         className="relative flex w-full min-h-0 flex-1 flex-col items-center gap-(--rail-gap) overflow-x-hidden overflow-y-auto py-1 [scrollbar-width:var(--rail-scrollbar)] max-sm:pb-5 max-sm:[mask-image:linear-gradient(to_top,transparent,#000_1.25rem)]"
       >
-        <RailBlocks {...{ nav, pick, oneTab, list, arrange, add, scroller }} />
+        <RailBlocks {...{ nav, pick, oneTab, list, arrange, add, addTitle, scroller }} />
       </div>
       <div className="flex shrink-0 flex-col items-center gap-0.5">
         <span aria-hidden className="mb-1 h-px w-(--rail-rule) bg-hair-2" />

@@ -402,6 +402,7 @@ html {
   --space-2-5: 10px;
   --space-3: 12px;
   --space-4: 16px;
+  --space-5: 20px;
   --space-6: 24px;
   --space-7: 28px;
   --space-10: 40px;
@@ -442,6 +443,20 @@ html {
   --pick-mark: 32px;
   --pick-letter: 1em;
   --pick-way: 44px;
+
+  /* The window that adds apps: a logo with its corner and letter, the width of its cell, the
+   * space above and below it, to its name and to the next one, the mark on it with how far that
+   * stands out, and the height of the window. */
+  --shelf-logo: 40px;
+  --shelf-r: 6px;
+  --shelf-letter: 1rem;
+  --shelf-cell: 104px;
+  --shelf-y: 8px;
+  --shelf-stack: 8px;
+  --shelf-gap: 4px;
+  --shelf-mark: 17px;
+  --shelf-out: 6px;
+  --shelf-tall: 47.5rem;
 }
 /* For a finger, in every look. */
 @media (width < 40rem) {
@@ -473,6 +488,7 @@ html {
     --space-2-5: 6px;
     --space-3: 8px;
     --space-4: 12px;
+    --space-5: 14px;
     --space-6: 16px;
     --space-7: 20px;
     --space-10: 28px;
@@ -508,6 +524,15 @@ html {
     --pick-mark: 24px;
     --pick-letter: 0.75rem;
     --pick-way: 32px;
+    --shelf-logo: 32px;
+    --shelf-r: 5px;
+    --shelf-letter: 0.875rem;
+    --shelf-cell: 96px;
+    --shelf-y: 6px;
+    --shelf-stack: 5px;
+    --shelf-gap: 2px;
+    --shelf-mark: 15px;
+    --shelf-tall: 40rem;
   }
   /* macOS puts the window's buttons at one height, and that is the middle of the bar in Default.
    * The tabs move down to them. */

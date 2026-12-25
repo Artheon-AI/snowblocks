@@ -15,6 +15,8 @@ import {
   overlap,
   reader,
   site,
+  fillOwn,
+  addOwn,
   visit,
   startOver,
   type Block,
@@ -611,7 +613,7 @@ export async function browserBlockRecovery(database: Postgres, browser: Browser)
     const link = block ? address + "?page=block-" + block.block_id : address;
     const dev = await visit(browser, link, "North", "dev", viewport);
     const { page, button } = dev;
-    await button("Add a block").waitFor();
+    await button(/^Add (a block|to your rail)$/).waitFor();
     if (block) await dev.heading(block.name);
     const operations: string[] = [];
     page.on("request", (request) => {
@@ -645,24 +647,24 @@ export async function browserBlockRecovery(database: Postgres, browser: Browser)
     "add, refused retry": async () => {
       const dev = await start();
       await dev.button("Add a block").press("Enter");
-      await dev.name.fill("Once");
-      await dev.page.getByLabel("Web address").fill("once.example");
+      await fillOwn(dev.page, "Once", "once.example");
       // The feed would tell the page about the role first.
       await cutOff(dev.page);
       await dev.lose("add", true);
-      await dev.button("Add block").click();
+      await dev.button("Add 1 app").click();
       await dev.says(/Could not confirm that Once was added/);
       // They still believe that they may. A check on its way would tell them.
       await dev.checked();
       role("viewer");
       await dev.button("Try again").click();
-      await dev.says("Only the Owner and Admins can add blocks to North.");
+      await dev.says("Only the Owner and Admins can add apps for everyone in North.");
       await dev.says(/Could not confirm that Once was added/);
       assert.equal(await dev.page.getByText(/was not added/).count(), 0);
+      assert.equal(await dev.button("Try again").isDisabled(), true);
       role("admin");
       await dev.recheck();
       await dev.button("Try again").click();
-      await dev.heading("Once");
+      await dev.tile("Once").waitFor();
       assert.equal(dev.operations.length, 3);
       assert.equal(new Set(dev.operations).size, 1, "Trying again started another operation");
       const names = (await read(north)).blocks.map((b) => b.name);
@@ -758,10 +760,8 @@ export async function browserBlockRecovery(database: Postgres, browser: Browser)
       await dev.name.press("Enter");
       await dev.heading("After");
       await dev.button("Add a block").press("Enter");
-      await dev.name.fill("Extra");
-      await dev.page.getByLabel("Web address").fill("extra.example");
-      await dev.name.press("Enter");
-      await dev.heading("Extra");
+      await addOwn(dev.page, "Extra", "extra.example");
+      await dev.tile("Extra").waitFor();
       await dev.recheck();
       await dev.page.waitForResponse((r) => r.url().endsWith("/blocks"));
       await delay(100);

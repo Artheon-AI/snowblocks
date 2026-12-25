@@ -5,7 +5,15 @@ import { Pencil, Share2, Trash2, UserRound } from "lucide-react";
 import { useId } from "react";
 
 import type { Block } from "../data";
-import { addressOf, handOff, openOverlay, useDevice, useManages } from "../nav";
+import {
+  addressOf,
+  everyoneHas,
+  handOff,
+  openOverlay,
+  useBlocks,
+  useDevice,
+  useManages,
+} from "../nav";
 import { ShellHeader } from "../shared/content";
 import { BlockIcon, OpensOutside } from "../shared/identity";
 import { useTweak } from "../tweaks";
@@ -13,6 +21,7 @@ import { Button } from "../ui/button";
 
 export default function ExternalPage({ block }: { block: Block }) {
   const manages = useManages();
+  const blocks = useBlocks();
   const desktop = useTweak("host") === "app";
   // At the top of a phone it is the title already.
   const Name = useDevice() === "phone" ? "p" : "h2";
@@ -77,7 +86,7 @@ export default function ExternalPage({ block }: { block: Block }) {
                   <UserRound className="size-3.5 shrink-0 text-icon" aria-hidden />
                   Only you see this block
                 </p>
-                {manages && (
+                {manages && !everyoneHas(block, blocks) && (
                   <Button
                     variant="ghost"
                     size="sm"

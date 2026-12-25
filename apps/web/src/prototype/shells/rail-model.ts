@@ -4,7 +4,7 @@
 import { useMemo } from "react";
 
 import type { Block, Section } from "../data";
-import { putOnRail, useRailBlocks } from "../nav";
+import { putOnRail, restoreRail, useBlocks, useRailBlocks } from "../nav";
 import { store, useProto, type RailEntry } from "../state";
 import { useTweak } from "../tweaks";
 
@@ -36,10 +36,13 @@ function reconcile(entries: RailEntry[], blocks: Block[]): RailEntry[] {
 export function useRail(): {
   key: string;
   entries: RailEntry[];
-  /** Whether this person has an arrangement of their own. */
+  /** The rail a new member gets, with this member's personal blocks after it. */
+  fresh: RailEntry[];
+  /** Whether this rail differs from that one. */
   arranged: boolean;
 } {
-  const blocks = useRailBlocks().on;
+  const { on: blocks, off } = useRailBlocks();
+  const all = useBlocks();
   const ws = useProto((s) => s.ws);
   const scenario = useTweak("scenario");
   const key = `${ws}|${scenario}`;
@@ -53,7 +56,15 @@ export function useRail(): {
       ),
     [stored, blocks],
   );
-  return { key, entries, arranged: stored !== undefined };
+  const fresh = useMemo(
+    () =>
+      [...all.filter((block) => !block.personal), ...all.filter((block) => block.personal)].map(
+        ({ id }): RailEntry => ({ kind: "block", id }),
+      ),
+    [all],
+  );
+  const arranged = off.length > 0 || JSON.stringify(entries) !== JSON.stringify(fresh);
+  return { key, entries, fresh, arranged };
 }
 
 export function saveRail(key: string, entries: RailEntry[]): void {
@@ -66,12 +77,13 @@ export function returnToRail(key: string, entries: RailEntry[], id: string): voi
   putOnRail(id);
 }
 
-/** Forget the arrangement: no folders, and the order the blocks were added in. */
-export function resetRail(key: string): void {
-  store.set((s) => {
-    const { [key]: _, ...rest } = s.railOrder;
-    return { railOrder: rest };
-  });
+/**
+ * Back to the rail a new member gets: every workspace block in the order it was added, without
+ * folders. Personal blocks stay, at the end.
+ */
+export function resetRail(key: string, fresh: RailEntry[]): void {
+  restoreRail();
+  saveRail(key, fresh);
 }
 
 export type Drop = { target: string; zone: "before" | "after" | "into" };

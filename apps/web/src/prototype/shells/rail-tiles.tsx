@@ -49,6 +49,7 @@ import { cn } from "@/lib/utils";
 import { appOf } from "../apps";
 import type { Block } from "../data";
 import {
+  everyoneHas,
   go,
   openBlock,
   openOverlay,
@@ -56,6 +57,7 @@ import {
   openTab,
   putOnRail,
   takeOffRail,
+  useBlocks,
   useDevice,
   useInbox,
   useManages,
@@ -136,7 +138,7 @@ function Glyph({ block, small = false }: { block: Block; small?: boolean }) {
 const RailContext = createContext<{
   entries: RailEntry[];
   save: (next: RailEntry[]) => void;
-  /** Ask whether to forget the arrangement. Missing while there is none. */
+  /** Ask whether to go back to the rail of a new member. Missing on a rail that is like it. */
   reset: (() => void) | undefined;
 }>({ entries: [], save: () => undefined, reset: undefined });
 
@@ -371,6 +373,7 @@ function BlockTile({ block, nested = false }: { block: Block; nested?: boolean }
   const place = usePlace();
   const manages = useManages();
   const phone = useDevice() === "phone";
+  const blocks = useBlocks();
   const { entries } = useContext(RailContext);
   const home = entries.filter(isFolder).find((entry) => entry.blocks.includes(block.id));
   const [editing, setEditing] = useState(false);
@@ -447,7 +450,7 @@ function BlockTile({ block, nested = false }: { block: Block; nested?: boolean }
                 Edit…
               </ContextMenuItem>
             )}
-            {personal && manages && (
+            {personal && manages && !everyoneHas(block, blocks) && (
               <ContextMenuItem onClick={() => openOverlay(`share-block:${block.id}`)}>
                 <Share2 />
                 Share with everyone…
@@ -764,7 +767,7 @@ export function Rail({
   className?: string;
 }) {
   const { on: blocks, off } = useRailBlocks();
-  const { key, entries, arranged } = useRail();
+  const { key, entries, fresh, arranged } = useRail();
   const manages = useManages();
   const plus = manages ? "Add a block" : "Add to your rail";
   const [resetting, setResetting] = useState(false);
@@ -896,12 +899,16 @@ export function Rail({
           {resetting && (
             <Question
               title="Reset your rail?"
-              text="Your folders go, and the blocks return to the order they were added in. This only changes your own rail, on all your devices."
+              text={
+                blocks.some((block) => block.personal)
+                  ? "Blocks you took off come back and your folders go, as on the rail of a new member. Your personal blocks stay, at the end."
+                  : "Blocks you took off come back and your folders go, as on the rail of a new member."
+              }
               action="Reset"
               destructive
               close={() => setResetting(false)}
               onConfirm={() => {
-                resetRail(key);
+                resetRail(key, fresh);
                 setResetting(false);
               }}
             />

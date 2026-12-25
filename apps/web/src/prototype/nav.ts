@@ -155,11 +155,16 @@ const showsRail = (s: Pick<ProtoState, "ws" | "tweaks">, what: "off" | "own") =>
   s.ws === "labs" &&
   s.tweaks.scenario !== "first" &&
   (s.tweaks.rail === what || s.tweaks.rail === "both");
+/** A personal block has an id of its own, so it can stand beside the workspace's for one app. */
+const personalId = (app: string) => `my-${app}`;
 const NONE: never[] = [];
 const OFF: string[] = ["content"];
-const OWN: AddedBlock[] = [{ id: "gmail", app: "gmail", personal: true }];
+const OWN: AddedBlock[] = [{ id: personalId("gmail"), app: "gmail", personal: true }];
+/** Gmail for yourself, and then an Admin added it for everyone. */
+const TWICE: AddedBlock[] = [...OWN, { id: "gmail", app: "gmail" }];
 const addedIn = (s: Pick<ProtoState, "ws" | "tweaks" | "addedBlocks">): AddedBlock[] =>
-  s.addedBlocks[s.ws] ?? (showsRail(s, "own") ? OWN : NONE);
+  s.addedBlocks[s.ws] ??
+  (showsRail(s, "own") ? OWN : s.ws === "labs" && s.tweaks.rail === "twice" ? TWICE : NONE);
 const offIn = (s: RailSource): string[] => s.offRail[s.ws] ?? (showsRail(s, "off") ? OFF : NONE);
 
 /** For the panel: the rail as one of its states has it, without what was done to it since. */
@@ -574,8 +579,9 @@ export function stepPage(by: -1 | 1): void {
 
 /**
  * What lies over the app: "palette", "add" (the plus, with "add:<search>" to start with something
- * typed and "add:apps" for the apps alone), "add-app" (your own, or "add-app:<app>" for one whose
- * address differs per customer), "choose-blocks", "edit-block:<id>", "remove-block:<id>",
+ * typed), "add-app" (your own, or "add-app:<app>" for one whose address differs per customer),
+ * "choose-blocks" and "choose-apps" (the windows of Get started), "edit-block:<id>",
+ * "remove-block:<id>",
  * "share-block:<id>", "setup", "end-setup", "invite", "new-workspace", "move-server",
  * "sign-in:<instance>", and the screens before the app as "entry/<screen>".
  */
@@ -622,7 +628,7 @@ export const addBlock = (id: string): string => add({ id });
 export function addApp(app: App, options: { personal: boolean; address?: string }): string {
   const { personal, address } = options;
   return add({
-    id: app.id,
+    id: personal ? personalId(app.id) : app.id,
     app: app.id,
     ...(address ? { details: { name: app.name, address, hue: 0, glyph: null } } : {}),
     ...(personal ? { personal } : {}),
@@ -638,6 +644,11 @@ export function addOwnApp(details: BlockDetails, personal: boolean): string {
 export function editBlock(id: string, details: BlockDetails): void {
   store.set((s) => ({ blockEdits: { ...s.blockEdits, [`${s.ws}:${id}`]: details } }));
 }
+
+/** Whether everyone has the app of a personal block already. Then there is nothing to share. */
+export const everyoneHas = (block: Block, blocks: Block[]): boolean =>
+  block.app !== undefined &&
+  blocks.some((entry) => entry.app === block.app && !entry.personal && entry.id !== block.id);
 
 /** Give a personal block to the whole workspace. There is no way back. */
 export function shareBlock(id: string): void {
@@ -674,6 +685,11 @@ export function leaveBlock(id: string): void {
 /** Take a workspace block off this member's own rail. It stays off until they put it back. */
 export function takeOffRail(id: string): void {
   store.set((s) => ({ offRail: { ...s.offRail, [s.ws]: [...offIn(s), id] } }));
+}
+
+/** Put back every workspace block this member took off. */
+export function restoreRail(): void {
+  store.set((s) => ({ offRail: { ...s.offRail, [s.ws]: [] } }));
 }
 
 export function putOnRail(id: string): void {

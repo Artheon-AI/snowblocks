@@ -4,6 +4,59 @@ Snowblocks is a workspace for solo founders, small teams and go-to-market (GTM) 
 
 It runs on your own machine or on a server of your own. Built-in apps, automation and AI are planned, and not here yet.
 
+There is no release yet, so nothing can be downloaded today. Until the first one, [start from a checkout](#getting-started-macos-and-linux).
+
+## Join a team
+
+Open the invitation link that somebody sent you and create your account. A browser is all you need, also on a phone.
+
+On a Mac with Apple silicon and macOS 15 or newer you can also use the desktop app:
+
+```sh
+brew install --cask artheon-ai/tap/snowblocks-app
+```
+
+Apple has not checked this app, so macOS stops it the first time. Allow it once:
+
+1. Open Snowblocks and choose **Done**.
+2. Open **System Settings → Privacy & Security** and scroll down to **Security**.
+3. Choose **Open Anyway** beside Snowblocks and confirm it.
+
+Then paste your invitation link into the app.
+
+## Try it on this Mac
+
+On a Mac with Apple silicon and macOS 15 or newer, this sets up Snowblocks for you alone. It asks for your password, because it installs services. It ends with a link for your account, and nobody else can open it:
+
+```sh
+brew install artheon-ai/tap/snowblocks
+snowblocks setup --connect local
+```
+
+`snowblocks server uninstall` removes it again and says what happens to your data. From a checkout, `just fresh` starts it with two example companies and installs nothing.
+
+## Run it for a team
+
+On a server with Debian 12, Ubuntu 24.04 or newer, or on a Mac that stays where it is, one command installs everything and ends with a link for the first account. You need no domain.
+
+```sh
+curl -fsSL https://github.com/Artheon-AI/snowblocks/releases/latest/download/install.sh | sh
+```
+
+[Set up a server](docs/server.md) says what it does and what it asks. If you run your other services with Docker, [use Docker Compose](docs/compose.md).
+
+## Use it from a terminal or an agent
+
+`snowblocks` does in a terminal what people do in the app. People read text, and an agent or a script gets JSON. Install it on a Mac with the first line, and on Linux with the script above:
+
+```sh
+brew install artheon-ai/tap/snowblocks
+snowblocks login https://crm.example.com
+snowblocks --help
+```
+
+It asks you to allow the sign-in in your browser. [Sign in from a terminal](docs/accounts.md#sign-in-from-a-terminal) explains it, also for agents.
+
 ## Getting started (macOS and Linux)
 
 The portable suite needs no database, native desktop SDKs, release credentials or agent accounts. To run an instance, install PostgreSQL server tools locally. Snowblocks manages its own development database.
@@ -472,6 +525,9 @@ just test-runner       # the checks clean up after themselves, on demand
 just test-converge     # only the random edits, SNOWBLOCKS_SEEDS=100-200 for others
 just test-instance-webkit   # coming back and recovery, requires Playwright WebKit
 just test-release      # the released packages on clean machines, requires Docker
+just test-homebrew     # the command line and the desktop app with the Homebrew of this Mac, on demand
+just test-publish      # publish a small release to stand-ins, also with every step interrupted
+just check-notes       # the sentences for users in the notes of the next release
 just test-remote       # phone journey through an HTTPS proxy, requires Chromium
 just test-remote-webkit     # same journey in WebKit
 just test-browser      # Vitest Browser Mode in headless Chromium (after `bun run --cwd apps/web playwright install --only-shell chromium`)
@@ -513,6 +569,7 @@ This builds what a release would publish into `target/release-files/out`, for Li
 - **`snowblocks-VERSION-SYSTEM.tar.gz`**: the command line. On Linux it is one file that needs nothing of the system.
 - **`snowblocks-server-VERSION-SYSTEM.tar.gz`**: the server, the web app, the command line, PostgreSQL and Caddy. It needs glibc 2.36, as in Debian 12 and Ubuntu 24.04, or macOS 15.
 - **`versions.json`** and its signature **`versions.json.minisig`**: the checksum of every file. Programs take a file only if it is in a list signed with the key they have built in, and never go back to an older version. See [crates/release](crates/release/src/lib.rs).
+- **`snowblocks-app-VERSION-macos-arm64.tar.gz`**: the desktop app for a Mac. Only a Mac can build it. Apple has not checked it.
 - **`install.sh`**: installs the command line for the user who runs it, without administrator rights.
 - **`compose.yaml`**: runs the server with Docker Compose. The images it uses for x86-64 and ARM are in `target/release-files/images`, each as a file for `docker load`. They have the same server and web app as the package.
 
@@ -520,22 +577,25 @@ This builds what a release would publish into `target/release-files/out`, for Li
 
 Without `SNOWBLOCKS_RELEASE_KEY`, programs trust a [key for tests](scripts/release/sign.ts) that everybody has, so these files must never be published. `just check-publishable` says so. `just test-release` installs and runs the packages on clean Debian and Ubuntu servers in containers, sets up a server there and restarts it, does the same with Docker Compose in a Docker of its own, and installs the command line on a Mac in a folder of its own. Name a machine to try only that one, such as `just test-release debian-12`.
 
+[Make a release](docs/release.md) says how a tag becomes a release and what to do when that stops halfway.
+
 ### Continuous integration (GitHub Actions)
 
-Snowblocks runs verification on standard GitHub-hosted runners with read-only permissions (`contents: read`), no repository secrets, no deployment environments, and third-party actions pinned to full commit SHAs:
+Everything except a release runs on standard GitHub-hosted runners with read-only permissions (`contents: read`), no secrets and no deployment environments. All third-party actions are pinned to full commit SHAs. `just check-ci` checks this for every workflow:
 
 - **PR verification** ([.github/workflows/ci.yml](.github/workflows/ci.yml)):
   - Skips ordinary branch pushes and draft PR updates (draft runs consume zero hosted runner time, and a skipped draft run never satisfies verification).
   - Triggers on `opened`, `reopened`, `ready_for_review`, and `synchronize` for non-draft PRs, canceling superseded runs for the same PR (`cancel-in-progress: true`).
   - These jobs run side by side on Ubuntu, and all must pass before a merge.
-  - **`verify-linux`**: runs `just verify` on a clean runner without desktop SDKs.
+  - **`verify-linux`**: runs `just verify` on a clean runner without desktop SDKs, and asks for [a sentence for users](releases/next/README.md) if the change reaches them.
   - **`journeys-linux`**: runs `just check-queries`, `just test-database`, `just test-snowblocks`, `just test-remote`, `just test-browser` and the key browser journeys: signing in, inviting and joining, live changes, keeping companies apart and coming back after a restart. All journeys run with `just test-all` before a pull request is ready.
   - **`release-linux`**: runs `just test-release` on x86-64 and on ARM.
 - **Desktop check** ([.github/workflows/desktop.yml](.github/workflows/desktop.yml)): runs `just desktop-check` on `macos-latest` after a merge to `main` that changes the desktop app or something it is built from. A pull request does not wait for it.
 - **Trusted dependency cache refresh** ([.github/workflows/cache-refresh.yml](.github/workflows/cache-refresh.yml)):
   - Runs only on pushes to `main` when Rust/Cargo, toolchain, or Mise inputs change, avoiding full CI reruns on every merge.
   - Warms Cargo registry/git dependencies (`cargo fetch --locked` via `Swatinem/rust-cache` with `cache-targets: "false"` and `cache-bin: "false"` — never `target/` build trees) and Mise tools on `ubuntu-latest` and `macos-latest`. PR jobs restore from this trusted `main` cache read-only (`save-if: "false"`, `cache_save: false`).
-- Publishing, code signing and deployment are separate from PR checks.
+- **Release** ([.github/workflows/release.yml](.github/workflows/release.yml)): builds, tries, signs and publishes a version when somebody pushes its tag. Started by hand, it rehearses that without publishing. It is the only workflow with secrets, one job each, in environments that no pull request reaches. See [Make a release](docs/release.md).
+- **New versions** ([.github/workflows/notice.yml](.github/workflows/notice.yml)): fails once a day while PostgreSQL 17 or Caddy has a newer version than our packages.
 
 To reproduce the Linux checks locally, install the PostgreSQL tools and run the portable suite and the browser suites. This runs every journey, and [ci.yml](.github/workflows/ci.yml) names the key ones. On Linux, add `--with-deps` to the install command if the browser system libraries are missing.
 

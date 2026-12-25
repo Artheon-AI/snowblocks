@@ -375,7 +375,9 @@ async function keepsSecrets(place: Place, account: Account, secrets: string[]) {
   const body = { ...account };
   for (const stopped of ["snowblocks", "snowblocks-database"]) {
     await ruled(machine, `systemctl stop ${stopped}`);
-    const { status } = await visit(machine, "/api/sign-in", { body, cookie });
+    // Nobody reads what is sent then, and now and then curl loses such an early answer over HTTP/2.
+    const options = "--http1.1";
+    const { status } = await visit(machine, "/api/sign-in", { body, cookie, options });
     assert(status >= 500, String(status));
     await server(place, "start");
   }

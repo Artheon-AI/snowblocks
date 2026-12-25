@@ -5,11 +5,12 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { takeTurn } from "../queue.ts";
-import { type List, output } from "./finish.ts";
+import { type Entry, type List, output } from "./finish.ts";
 import { type Machine, machines, open, reachable, say, tooOld, withDocker } from "./machine.ts";
 import { runsWithCompose } from "./compose.ts";
 import { runsOnThisMac, servesFromThisMac } from "./mac.ts";
 import { done, installed, line, type Place } from "./on-machine.ts";
+import { hasNotes } from "./notes.ts";
 import { type SystemName, systemNames } from "./pins.ts";
 import { problems } from "./publishable.ts";
 import { serve } from "./serve.ts";
@@ -38,11 +39,14 @@ if (unknown.length || systems.length > 1) {
   process.exit(1);
 }
 
+// Empty for a rehearsal in the workflow, which a program would take as it is.
+if (!process.env["SNOWBLOCKS_RELEASE_KEY"]) delete process.env["SNOWBLOCKS_RELEASE_KEY"];
+
 const list = JSON.parse(readFileSync(path.join(output, "versions.json"), "utf8")) as List;
 const [release] = list.versions;
 assert(release, "Run just release-files first");
 const { version } = release;
-const fileFor = (system: SystemName, part: "cli" | "server") => {
+const fileFor = (system: SystemName, part: Entry["part"]) => {
   const file = release.files.find((one) => one.system === system && one.part === part);
   assert(file, `There is no package for ${system}. Run just release-files ${system}`);
   return file;
@@ -186,6 +190,26 @@ async function serverRuns(place: Place) {
   const said2 = `${machine.name}: ${String(kilobytes)} KB, and the list says ${String(unpacked)} bytes`;
   assert(Math.abs(kilobytes * 1024 - unpacked) < unpacked * 0.1, said2);
 }
+
+/** Neither damaged nor changed on the way, and for the version that it says. */
+async function appIsWhole({ machine, from }: Place) {
+  const { name } = fileFor(machine.system, "app");
+  const said = await done(
+    machine,
+    `set -e; cd ${machine.work}; mkdir app; curl -fsSL ${from("good")}/download/v${version}/${name} | tar -xzf - -C app
+    ls app; cd app/Snowblocks.app/Contents
+    codesign --verify --strict --deep ../../Snowblocks.app
+    ls Resources/LICENSE Resources/licenses/README.txt Resources/licenses/rust.txt Resources/licenses/web.md
+    for key in CFBundleShortVersionString CFBundleIdentifier LSMinimumSystemVersion CFBundleIconFile; do
+      plutil -extract $key raw Info.plist
+    done; ls Resources/icon.icns`,
+  );
+  assert.match(said, /^Snowblocks\.app\n/);
+  assert.match(
+    said,
+    new RegExp(`\\n${version}\\nai\\.artheon\\.snowblocks\\n15\\.0\\nicon\\.icns\\n`),
+  );
+}
 /** Unlikely to be taken on the Mac. A container has all its ports for itself. */
 const port = 20_000 + (process.pid % 20_000);
 
@@ -234,18 +258,25 @@ async function programsRefuse(address: string) {
   }
 }
 
+const key = process.env["SNOWBLOCKS_RELEASE_KEY"];
 /** Nothing that trusts the key for tests may be published. But for that, these files could be. */
 function notForPublishing() {
   const trusts = /(is|trusts) the key for tests/;
-  assert(problems(output, testKey).some((one) => trusts.test(one)));
   const built = new Set(release!.files.map(({ system }) => system));
   const expected = (one: string) =>
     trusts.test(one) ||
     (release!.commit.endsWith("-changed") && /in no commit/.test(one)) ||
+    // Which stay in releases/next until somebody prepares the version.
+    (!hasNotes(version) && /what is new/.test(one)) ||
     systemNames.some((system) => !built.has(system) && one.endsWith(` for ${system}.`));
   assert.deepEqual(
-    problems(output, testKey).filter((one) => !expected(one)),
+    problems(output, key || testKey).filter((one) => !expected(one)),
     [],
+  );
+  // Those that go out trust the real key.
+  assert.equal(
+    problems(output, key || testKey).some((one) => trusts.test(one)),
+    !key,
   );
   const another = Buffer.from(testKey, "base64");
   another[another.length - 1]! ^= 1;
@@ -297,13 +328,14 @@ async function on(name: string, what: string, checks: Check[]) {
 /** Each on a clean machine of its own, side by side. */
 function onMachine(name: string) {
   if (name === withDocker) return [on(name, "Compose", [runsWithCompose])];
-  const files = on(name, "files", [nothingForThisSystem, installs, continuesWithSetup, serverRuns]);
+  const checks = [nothingForThisSystem, installs, continuesWithSetup, serverRuns];
   if (name === "mac")
     return [
-      files,
+      on(name, "files", [...checks, appIsWhole]),
       on(name, "a server", [runsOnThisMac]),
       on(name, "Tailscale", [servesFromThisMac]),
     ];
+  const files = on(name, "files", checks);
   // The two systems that have nothing but wget are also those where somebody types.
   const how = ["debian-13", "ubuntu-26.04"].includes(name) ? "talks" : "asks nobody";
   const all = [

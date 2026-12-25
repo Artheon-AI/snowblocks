@@ -50,6 +50,16 @@ One file starts Snowblocks from our image, with the official images of PostgreSQ
 - **The server knows that it runs like this**, from a setting that is part of the image. It then listens at every address of its container, because Docker cannot lead anyone to the loopback there. The Compose file decides who comes: only the machine itself, until somebody puts a proxy in front. It also cannot replace its own programs, so it never offers to.
 - **The tag `latest`** is what the file names, so that updating is two commands and no change of a file. Nothing pulls it by itself.
 
+### A tag makes a release, and one job can sign
+
+[A workflow](../release.md) builds, tries, signs and publishes. Without a pushed tag it does the same with the key for tests and publishes nothing.
+
+- **Only one step reads the key.** Its job checks out no code of ours, runs nothing that we compiled and waits until a person allows it. So neither a pull request nor a package that we depend on gets near the key. A key on somebody's own machine would be safer from GitHub, but then only that person could close a hole in PostgreSQL.
+- **It signs before the last tests.** Programs for people refuse everything that this key did not sign. To test exactly what goes out, it has to be signed.
+- **A public release never changes.** Every step looks at what is there, so the job can run again after a failure. A mistake gets a higher version.
+- **Homebrew gets the same files** from a tap that the release writes anew each time.
+- **The desktop app has only a signature without a name**, because Apple's costs an account with them. People allow it once by hand.
+
 ### The systems are apart from the steps
 
 The steps are the same everywhere: programs, database, server, web server, link. What differs is behind one interface, `System`: folders, accounts, services and logs. There is one for Linux with systemd and one for a Mac with launchd. [crates/setup](../../crates/setup/src/lib.rs) explains it.

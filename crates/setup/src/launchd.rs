@@ -98,10 +98,13 @@ impl Launchd {
         }
     }
 
-    /// When the program that runs now started, or a little later. None if none runs.
+    /// When we last started it. The program that runs may have started later. None if none runs.
     pub(crate) fn started(&self, name: &str) -> Option<SystemTime> {
-        let runs = runs_for(value(&self.shown(name)?, "pid"))?;
-        SystemTime::now().checked_sub(runs)
+        if value(&self.shown(name)?, "pid").is_empty() {
+            return None;
+        }
+        // `start` left it here, because `ps` knows only whole seconds.
+        self.definition(name)?.metadata().ok()?.modified().ok()
     }
 
     /// Make the definition this one, and say whether it was another. A service that runs with
@@ -144,6 +147,13 @@ impl Launchd {
         let what = format!("Starting {}", self.label(name));
         let missing = || Problem::failed(&what, "its definition is missing");
         let file = self.definition(name).ok_or_else(missing)?;
+        let now = |file| {
+            fs::File::options()
+                .append(true)
+                .open(file)?
+                .set_modified(SystemTime::now())
+        };
+        now(&file).map_err(|error| Problem::failed(&what, error))?;
         let file = file.display().to_string();
         finish(&what, launchctl(&["bootstrap", &self.domain, &file])).map(|_| ())
     }

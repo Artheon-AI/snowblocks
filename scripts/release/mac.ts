@@ -47,8 +47,18 @@ const well = async (place: Place) => {
 async function repairs(place: Place, again: () => Promise<unknown>) {
   const { machine } = place;
   const running = await pids(machine);
+  // For more than a second, because some clocks of the system know only whole ones.
+  for (let times = 0; times < 10; times++) {
+    await again();
+    assert.equal(await pids(machine), running, "It restarted what was right");
+  }
+  // A setup that was stopped wrote this, and did not come to the start.
+  await done(machine, `touch ${top}/settings/postgres-access.conf`);
   await again();
-  assert.equal(await pids(machine), running, "It restarted what was right");
+  const now = await pids(machine);
+  assert.notEqual(now, running, "What runs does not know its settings");
+  await again();
+  assert.equal(await pids(machine), now);
   const database = `stat -f %i ${top}/data/postgres`;
   const before = await done(machine, database);
   const wrong = async (state: string, error: string, next: string) => {

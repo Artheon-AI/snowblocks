@@ -162,6 +162,12 @@ impl<'a> App<'a> {
         self.waits.set(false);
     }
 
+    /// This command knows that the instance is being updated. If nobody answers from now on, that
+    /// is why, also if it never says so to this command.
+    pub(crate) fn knows_of_update(&self) {
+        self.updating.set(Some(Instant::now()));
+    }
+
     /// Send it, and once more if an update was in the way. What the instance did not look at can be
     /// sent again, so a command says what happens and goes on with it afterwards.
     async fn reach(

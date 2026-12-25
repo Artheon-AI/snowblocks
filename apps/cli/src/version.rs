@@ -149,6 +149,8 @@ async fn update(work: &mut Work<'_>) -> Result<Value, Outcome> {
     }
     let began = Instant::now();
     let after = loop {
+        // Each time, because it can take a while to download before nobody answers.
+        work.app.knows_of_update();
         let now = known(work, "getVersion").await?;
         if now["updating"] != true {
             break now;

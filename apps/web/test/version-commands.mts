@@ -1,6 +1,7 @@
 // The command line at an instance that is updated: who may ask for it, and what every other command
 // does meanwhile.
 import assert from "node:assert/strict";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { released, shell, type Problem } from "./shell.mts";
 import { currentActor, post, sessionCookie, stand, workspacePassword } from "./support.mts";
@@ -128,11 +129,12 @@ export async function checkVersionCommands(database: Postgres) {
     ["Before", "Meanwhile"],
   );
 
-  // One that does not work says so, and why.
+  // One that does not work says so, and why. The server is gone before the command asks again, so
+  // it never hears that this is the update that it started itself.
   const second = run(["version", "update", "--yes"], as("alex"));
   await service.noticed();
   const problem = { error: "no_space", message: "The disk is full.", next: "Make room on it." };
-  running = await service.update(running, { problem });
+  running = await service.update(running, { problem, meanwhile: () => delay(1500) });
   const failed = await second;
   assert.equal(failed.code, 1, failed.output);
   const why = JSON.parse(failed.output) as Problem & { reason: string; version: string };

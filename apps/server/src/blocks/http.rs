@@ -125,7 +125,7 @@ async fn follow_blocks(
         (status = 401, body = Failure),
         (status = 403, body = Failure),
         (status = 409, description = "This operation ID already stands for something else, or `seen` is not in this history and nothing was saved. Read the blocks again.", body = Failure),
-        (status = 422, description = "Check the name and the destination.", body = Failure),
+        (status = 422, description = "Check the name, the destination, the app and the picture.", body = Failure),
         (status = 503, description = "The outcome is unknown. Repeat the same operation.", body = Failure)
     )
 )]
@@ -161,7 +161,7 @@ async fn add_block(
         (status = 403, body = Failure),
         (status = 404, description = "This workspace has no such block.", body = Failure),
         (status = 409, description = "Someone saved another value for the same field, the operation ID already stands for something else, or `seen` is not in this history. Read the blocks again.", body = Failure),
-        (status = 422, description = "Check the name and the destination.", body = Failure),
+        (status = 422, description = "Check the name, the destination, the app and the picture.", body = Failure),
         (status = 503, description = "The outcome is unknown. Repeat the same operation.", body = Failure)
     )
 )]

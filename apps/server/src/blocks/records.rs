@@ -58,11 +58,14 @@ pub enum Paint {
     Slate,
 }
 
-/// The picture on a block's tile. Without one it shows the name's first letter.
+/// The picture on a block's tile. Without one it shows the name's first letter. A client does the
+/// same for a picture or an app that it does not know.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "lowercase")]
 #[sqlx(type_name = "text", rename_all = "lowercase")]
 pub enum Glyph {
+    /// The logo of the app that the block stands for. Only a block with an app has it.
+    Logo,
     Contacts,
     Building,
     Mail,
@@ -91,6 +94,9 @@ pub struct Block {
     pub name: String,
     /// Where the app lives. Saving it grants nobody access there.
     pub destination: String,
+    /// The ready-made app it stands for, by its ID in `catalog/apps.json`. It never changes, also
+    /// not with the name or the address, and the app may no longer be offered.
+    pub app: Option<String>,
     pub paint: Paint,
     pub glyph: Option<Glyph>,
 }

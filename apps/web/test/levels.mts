@@ -20,7 +20,7 @@ import type { Postgres } from "../../../scripts/postgres.ts";
 type Levels = { api_level?: number; oldest_client_level?: number };
 type Seen = { path: string; proof: boolean };
 
-const level = 1;
+const level = 2;
 const today: Levels = { api_level: level, oldest_client_level: 1 };
 /** A server that takes no client of today any more. */
 const demanding: Levels = { api_level: 9, oldest_client_level: level + 1 };

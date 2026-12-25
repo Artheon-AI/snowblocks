@@ -2356,7 +2356,7 @@
             }
           },
           "422": {
-            "description": "Check the name and the destination.",
+            "description": "Check the name, the destination, the app and the picture.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2551,7 +2551,7 @@
             }
           },
           "422": {
-            "description": "Check the name and the destination.",
+            "description": "Check the name, the destination, the app and the picture.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3902,6 +3902,13 @@
           "paint"
         ],
         "properties": {
+          "app": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The ready-made app the block stands for, by its ID in `catalog/apps.json`. None for any\nother app. The name and the address are free all the same."
+          },
           "destination": {
             "type": "string"
           },
@@ -4077,6 +4084,13 @@
           "paint"
         ],
         "properties": {
+          "app": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The ready-made app it stands for, by its ID in `catalog/apps.json`. It never changes, also\nnot with the name or the address, and the app may no longer be offered."
+          },
           "block_id": {
             "type": "string"
           },
@@ -4887,6 +4901,34 @@
               "error": {
                 "type": "string",
                 "enum": [
+                  "app_unavailable"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "no_logo"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
                   "forbidden"
                 ]
               }
@@ -5527,8 +5569,9 @@
       },
       "Glyph": {
         "type": "string",
-        "description": "The picture on a block's tile. Without one it shows the name's first letter.",
+        "description": "The picture on a block's tile. Without one it shows the name's first letter. A client does the\nsame for a picture or an app that it does not know.",
         "enum": [
+          "logo",
           "contacts",
           "building",
           "mail",

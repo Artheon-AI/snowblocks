@@ -1,6 +1,7 @@
 //! The external apps saved in one workspace: add one, edit it or remove it.
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::json;
+use snowblocks_local::catalog::Catalog;
 use sqlx::types::Json;
 use url::Url;
 use utoipa::ToSchema;
@@ -24,6 +25,10 @@ pub struct AddBlock {
     pub seen: Vec<Point>,
     pub name: String,
     pub destination: String,
+    /// The ready-made app the block stands for, by its ID in `catalog/apps.json`. None for any
+    /// other app. The name and the address are free all the same.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
     pub paint: Paint,
     pub glyph: Option<Glyph>,
 }
@@ -56,6 +61,7 @@ pub(crate) async fn add(
         Ok(Act::Add {
             name,
             destination,
+            app: input.app,
             paint: input.paint,
             glyph: input.glyph,
         })
@@ -221,6 +227,9 @@ enum Act {
     Add {
         name: String,
         destination: String,
+        /// Left out without one, as before there were any.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        app: Option<String>,
         paint: Paint,
         glyph: Option<Glyph>,
     },
@@ -280,6 +289,19 @@ fn removable(saved: &Block, version: i64) -> Result<(), Failure> {
     same.then_some(()).ok_or(Failure::BlockChanged)
 }
 
+/// Whether a new block can stand for this app. A block that is there keeps its app, whatever
+/// becomes of that in the list.
+fn addable(catalog: &Catalog, app: Option<&str>) -> Result<(), Failure> {
+    let offered = app.is_none_or(|app| catalog.app(app).is_some());
+    offered.then_some(()).ok_or(Failure::AppUnavailable)
+}
+
+/// Only a block that stands for an app has a logo.
+fn drawable(app: Option<&str>, glyph: Option<Glyph>) -> Result<(), Failure> {
+    let drawable = glyph != Some(Glyph::Logo) || app.is_some();
+    drawable.then_some(()).ok_or(Failure::NoLogo)
+}
+
 /// Save one change, or find what this operation did before.
 async fn change(
     db: &Database,
@@ -329,18 +351,23 @@ async fn apply(
         Act::Add {
             name,
             destination,
+            app,
             paint,
             glyph,
         } => {
+            // Only of a new block. A retry is answered also when the list changed since.
+            addable(Catalog::today(), app.as_deref())?;
+            drawable(app.as_deref(), *glyph)?;
             let workspace = turn.workspace;
             sqlx::query_scalar!(
                 r#"INSERT INTO blocks AS b
-                    (workspace_id, added_at, version, name, destination, paint, glyph)
-                VALUES ($1,$2,$2,$3,$4,$5,$6) RETURNING block_record(b) AS "block!""#,
+                    (workspace_id, added_at, version, name, destination, app, paint, glyph)
+                VALUES ($1,$2,$2,$3,$4,$5,$6,$7) RETURNING block_record(b) AS "block!""#,
                 workspace,
                 next,
                 name,
                 destination,
+                app.as_deref(),
                 *paint as Paint,
                 *glyph as Option<Glyph>,
             )
@@ -354,6 +381,7 @@ async fn apply(
         } => {
             let (id, saved, seen) = find(&mut turn, block_id, *version).await?;
             let block = edited(saved, *version, seen.as_ref(), set)?;
+            drawable(block.app.as_deref(), block.glyph)?;
             sqlx::query_scalar!(
                 r#"UPDATE blocks b SET version = $2, name = $3, destination = $4, paint = $5,
                     glyph = $6
@@ -423,7 +451,7 @@ async fn earlier(mut turn: Turn, recorded: Recorded) -> Result<Effect, Failure> 
 
 #[cfg(test)]
 mod tests {
-    use super::{Block, BlockFields, Glyph, Paint, edited, removable};
+    use super::{Block, BlockFields, Catalog, Glyph, Paint, addable, drawable, edited, removable};
     use crate::platform::Failure;
 
     /// As it was added by the first change of its workspace.
@@ -433,6 +461,7 @@ mod tests {
             version: 1,
             name: "CRM".into(),
             destination: "https://crm.example/".into(),
+            app: None,
             paint: Paint::Blue,
             glyph: Some(Glyph::Contacts),
         }
@@ -567,6 +596,33 @@ mod tests {
     fn a_version_the_block_never_had_always_conflicts() {
         let refused = edited(added(), 5, None, &renamed("Sales"));
         assert_eq!(refused, Err(Failure::BlockChanged));
+    }
+
+    #[test]
+    fn only_an_app_that_is_offered_can_be_added() {
+        let catalog = r#"{ "jobs": [], "apps": [{ "id": "past", "name": "Past", "job": "crm",
+            "about": "Gone", "address": "https://past.example", "logo": "past.svg", "fit": 1,
+            "offered": false }] }"#;
+        let catalog: Catalog = serde_json::from_str(catalog).unwrap();
+        assert_eq!(
+            addable(&catalog, Some("past")),
+            Err(Failure::AppUnavailable)
+        );
+        assert_eq!(
+            addable(&catalog, Some("hubspot")),
+            Err(Failure::AppUnavailable)
+        );
+        assert_eq!(addable(&catalog, None), Ok(()));
+        assert_eq!(addable(Catalog::today(), Some("hubspot")), Ok(()));
+        // Its blocks stay as they are.
+        assert_eq!(drawable(Some("past"), Some(Glyph::Logo)), Ok(()));
+    }
+
+    #[test]
+    fn a_logo_needs_an_app() {
+        assert_eq!(drawable(None, Some(Glyph::Logo)), Err(Failure::NoLogo));
+        assert_eq!(drawable(None, Some(Glyph::Mail)), Ok(()));
+        assert_eq!(drawable(Some("hubspot"), None), Ok(()));
     }
 
     #[test]

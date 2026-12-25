@@ -903,6 +903,11 @@ export interface components {
             reset_address: string;
         };
         AddBlock: {
+            /**
+             * @description The ready-made app the block stands for, by its ID in `catalog/apps.json`. None for any
+             *     other app. The name and the address are free all the same.
+             */
+            app?: string | null;
             destination: string;
             glyph?: components["schemas"]["Glyph"] | null;
             name: string;
@@ -973,6 +978,11 @@ export interface components {
             entries: components["schemas"]["LayoutEntry"][];
         };
         Block: {
+            /**
+             * @description The ready-made app it stands for, by its ID in `catalog/apps.json`. It never changes, also
+             *     not with the name or the address, and the app may no longer be offered.
+             */
+            app?: string | null;
             block_id: string;
             /** @description Where the app lives. Saving it grants nobody access there. */
             destination: string;
@@ -1227,6 +1237,12 @@ export interface components {
             error: "invalid_destination";
         } | {
             /** @enum {string} */
+            error: "app_unavailable";
+        } | {
+            /** @enum {string} */
+            error: "no_logo";
+        } | {
+            /** @enum {string} */
             error: "forbidden";
         } | {
             /** @enum {string} */
@@ -1370,10 +1386,11 @@ export interface components {
             workspace: components["schemas"]["WorkspaceContext"];
         };
         /**
-         * @description The picture on a block's tile. Without one it shows the name's first letter.
+         * @description The picture on a block's tile. Without one it shows the name's first letter. A client does the
+         *     same for a picture or an app that it does not know.
          * @enum {string}
          */
-        Glyph: "contacts" | "building" | "mail" | "chat" | "phone" | "calendar" | "megaphone" | "chart" | "money" | "cart" | "document" | "folder" | "book" | "tasks" | "code" | "support" | "globe";
+        Glyph: "logo" | "contacts" | "building" | "mail" | "chat" | "phone" | "calendar" | "megaphone" | "chart" | "money" | "cart" | "document" | "folder" | "book" | "tasks" | "code" | "support" | "globe";
         /**
          * @description What happened to the ways into an account.
          * @enum {string}
@@ -3774,7 +3791,7 @@ export interface operations {
                     "application/json": components["schemas"]["Failure"];
                 };
             };
-            /** @description Check the name and the destination. */
+            /** @description Check the name, the destination, the app and the picture. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3927,7 +3944,7 @@ export interface operations {
                     "application/json": components["schemas"]["Failure"];
                 };
             };
-            /** @description Check the name and the destination. */
+            /** @description Check the name, the destination, the app and the picture. */
             422: {
                 headers: {
                     [name: string]: unknown;

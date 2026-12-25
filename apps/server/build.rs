@@ -5,12 +5,13 @@ use std::path::Path;
 use std::{fs, io};
 
 /// Everything that decides what the server does.
-const PARTS: [&str; 6] = [
+const PARTS: [&str; 7] = [
     "src",
     "migrations",
     "build.rs",
     "Cargo.toml",
     "../../crates/local",
+    "../../catalog/apps.json",
     "../../Cargo.lock",
 ];
 

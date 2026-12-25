@@ -16,6 +16,7 @@ export type Block = {
   version: number;
   name: string;
   destination: string;
+  app: string | null;
   paint: string;
   glyph: string | null;
 };
@@ -29,7 +30,10 @@ export type Change = Saved | Removed | Renamed;
 export type Place = Awaited<ReturnType<Awaited<ReturnType<typeof signIn>>["enter"]>>;
 
 export const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-export const crm = { name: "CRM", destination: "https://crm.example/", paint: "blue", glyph: null };
+export const crm = {
+  ...{ name: "CRM", destination: "https://crm.example/" },
+  ...{ app: null, paint: "blue", glyph: null },
+};
 
 /** The layout of someone who never arranged anything. */
 export const unarranged = { version: 0, entries: [], changed: {} };
@@ -183,6 +187,7 @@ export async function checkBlocks(database: Postgres) {
     { ...crm, destination: "https://crm.example/two" },
     { ...crm, paint: "red" },
     { ...crm, glyph: "contacts" },
+    { ...crm, app: "hubspot" },
   ])
     await expect(await add(north, input, operation), 409, reused);
   await expect(await add(devNorth, crm, operation), 409, reused);
@@ -234,6 +239,12 @@ export async function checkBlocks(database: Postgres) {
     }),
     400,
   );
+  // A block stands for an app in the list or for none, and only one with an app has its logo.
+  const hubspot = { ...crm, app: "hubspot", glyph: "logo" };
+  for (const app of ["", "HubSpot", "unheard-of"])
+    await expect(await add(north, { ...hubspot, app }), 422, { error: "app_unavailable" });
+  await expect(await add(north, { ...crm, glyph: "logo" }), 422, { error: "no_logo" });
+  await expect(await add(camNorth, { ...hubspot, app: "unheard-of" }), 403);
   assert.deepEqual(await read(north), one, "A refused request changed the list");
   const wiki = await added(
     await add(devNorth, {
@@ -248,6 +259,7 @@ export async function checkBlocks(database: Postgres) {
     version: wiki.block.version,
     name: "Wiki",
     destination: "http://wiki.example/a%20b?q=1#top",
+    app: null,
     paint: "green",
     glyph: "book",
   });

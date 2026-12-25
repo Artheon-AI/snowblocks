@@ -10,6 +10,10 @@ pub(crate) enum Failure {
     InvalidRequest,
     InvalidName,
     InvalidDestination,
+    /// No app in the list has this ID, or it is no longer offered.
+    AppUnavailable,
+    /// The block stands for no app, so it has no logo to show.
+    NoLogo,
     Forbidden,
     Unauthorized,
     InvalidCredentials,
@@ -84,6 +88,8 @@ impl IntoResponse for Failure {
             Self::InvalidCredentials | Self::Unauthorized => StatusCode::UNAUTHORIZED,
             Self::InvalidName
             | Self::InvalidDestination
+            | Self::AppUnavailable
+            | Self::NoLogo
             | Self::InvalidUsername
             | Self::InvalidEmail
             | Self::InvalidPassword

@@ -281,6 +281,30 @@ export async function checkBlockEdits(database: Postgres) {
     reapplied,
   );
 
+  // A block keeps its app and its logo with another name and address. The logo can go and come
+  // back. Nothing gives a block another app, and one without an app has no logo.
+  const notion = { ...crm, name: "Notion", app: "notion", glyph: "logo" };
+  let app = (await added(await add(north, notion))).block;
+  for (const set of [
+    { name: "Client wiki", destination: "https://wiki.example/" },
+    { glyph: null },
+    { glyph: "book", paint: "red" },
+    { glyph: "logo" },
+  ]) {
+    const { block } = await added(await edit(north, app, set));
+    assert.deepEqual(block, { ...app, ...set, version: block.version });
+    app = block;
+  }
+  assert.equal(app.app, "notion");
+  await expect(await edit(north, app, { app: "slack" }), 400);
+  await expect(await edit(north, wiki.block, { glyph: "logo" }), 422, { error: "no_logo" });
+  // An app that left the list takes nothing from its blocks.
+  database.sql(`UPDATE blocks SET app = 'left-the-list' WHERE id = '${app.block_id}'`);
+  for (const set of [{ name: "Still here" }, { glyph: null }, { glyph: "logo" }])
+    app = (await added(await edit(north, app, set))).block;
+  assert.deepEqual([app.app, app.name, app.glyph], ["left-the-list", "Still here", "logo"]);
+  await removed(await remove(north, app));
+
   // What the person saw is what is saved, so no history is needed to know it.
   database.sql(`CREATE TABLE aside AS SELECT * FROM changes;
     DELETE FROM changes WHERE position = ${String(wiki.position)}`);

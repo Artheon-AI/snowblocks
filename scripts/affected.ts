@@ -54,7 +54,7 @@ const features: Rule[] = [
   },
   {
     name: "This machine",
-    paths: [`${web}/machine/**`, "apps/web/test/this-machine.mts"],
+    paths: [`${web}/machine/**`],
     run: ["test-machine-desktop"],
   },
   {
@@ -93,7 +93,7 @@ export const rules: Rule[] = [
   },
   { name: "Desktop app", paths: ["apps/desktop/**", "scripts/desktop*.sh"], run: ["desktop-check", "test-desktop", "test-machine-desktop"] },
   { name: "snowblocks, the command line", paths: ["apps/cli/**", "apps/cli-dev/**", "apps/web/test/{snowblocks,shell,seed,levels,*-commands}.mts"], run: ["test-snowblocks", "test-launcher", "test-release"] },
-  { name: "Release files", paths: ["scripts/release/**", "crates/release/**"], run: ["test-release", "test-machine-desktop"] },
+  { name: "Release files", paths: ["scripts/release/**", "crates/release/**"], run: ["test-release", "test-desktop", "test-machine-desktop"] },
   { name: "Setting up a server", paths: ["crates/setup/**"], run: ["test-release", "test-machine-desktop"] },
   { name: "Ready-made apps", paths: ["catalog/*.json", "catalog/logos/**", "crates/local/src/catalog.rs", "apps/web/test/logos.mts"], run: ["adding-browser", "logos-browser", "blocks", "block-edits", "test-snowblocks", "test-launcher", "desktop-check"] },
   { name: "Local instance", paths: ["scripts/{dev,local,test-postgres}.ts"], run: ["test-launcher", "test-snowblocks"] },
@@ -101,7 +101,7 @@ export const rules: Rule[] = [
   // Checks that nothing else uses.
   { name: "Unit tests", paths: ["apps/web/test/*[a-z].test.{ts,tsx}", "apps/web/test/viewport.ts"], run: ["test-browser"] },
   { name: "Database tests", paths: ["apps/server/src/database_tests/**", "scripts/database.ts"], run: ["test-database", "check-queries"] },
-  { name: "Desktop journeys", paths: ["apps/web/test/{desktop,connections,elsewhere,entering,too-old}.mts"], run: ["test-desktop"] },
+  { name: "Desktop journeys", paths: ["apps/web/test/{desktop,connections,elsewhere,entering,this-machine,too-old}.mts"], run: ["test-desktop", "test-machine-desktop"] },
   { name: "Phone journey", paths: ["apps/web/test/remote.mts"], run: ["test-remote", "test-remote-webkit"] },
   { name: "Adding apps", paths: ["apps/web/test/adding.mts"], run: ["adding-browser"] },
   { name: "Search journey", paths: ["apps/web/test/find.mts"], run: ["find-browser"] },

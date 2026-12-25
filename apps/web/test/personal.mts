@@ -220,7 +220,10 @@ export async function checkPersonalBlocks(database: Postgres) {
     edit(camNorth, now, { name: "Kept one" }),
     edit(camPhone, now, { name: "Kept two" }),
   ]);
-  assert.deepEqual(together.map(({ status }) => status).toSorted(), [200, 409]);
+  assert.deepEqual(
+    together.map(({ status }) => status).toSorted((a, b) => a - b),
+    [200, 409],
+  );
 
   // Someone who loses the Admin role keeps theirs, and can still change it.
   const asDev = await added(await add(devNorth, { ...secret, name: "Kept to Dev" }));

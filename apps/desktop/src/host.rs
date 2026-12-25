@@ -253,7 +253,9 @@ fn way(method: &Method, path: &str, body: Option<&str>) -> Option<Way> {
 /// Which installation this readiness answer names, if it is ready to say so.
 fn installation(readiness: &Reply) -> Result<String, HostError> {
     match field(readiness, "status").as_deref() {
-        Some("starting" | "needs_attention") if readiness.status == 503 => Err(HostError::NotReady),
+        Some("starting" | "updating" | "needs_attention") if readiness.status == 503 => {
+            Err(HostError::NotReady)
+        }
         Some(_) => field(readiness, "instance_id")
             .filter(|id| is_uuid(id))
             .ok_or(HostError::NotSnowblocks),

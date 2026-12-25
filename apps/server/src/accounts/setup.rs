@@ -162,6 +162,19 @@ pub enum Readiness {
     },
     Starting,
     NeedsAttention,
+    /// A new version takes over, or the one from before comes back. Nobody can use it meanwhile.
+    Updating {
+        database: Underneath,
+    },
+}
+
+/// How it is behind the door that an update keeps closed.
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Underneath {
+    Ready,
+    Starting,
+    NeedsAttention,
 }
 
 pub(crate) async fn readiness(db: &Database, token: Option<&str>) -> Result<Readiness, Failure> {

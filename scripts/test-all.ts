@@ -150,26 +150,33 @@ function start(name: string, place?: number) {
   );
   active.add(suite);
 }
+/** Rebuilds the programs that the others run. Each is gone for a moment then, also if nothing changed. */
+const alone = "test-launcher";
 const places = new Map<number, string>();
-for (const name of waiting) {
-  // A journey uses one or two, so a few need less than the suite.
-  const some = journeys.get(name)?.length ?? Infinity;
-  const needs = Math.min(needed[name]!, 2 * some);
-  if (needs) places.set(enter(name, needs), name);
-  else start(name);
-}
-while (places.size || active.size) {
-  if (stopping) {
-    for (const place of places.keys()) leave(place);
-    places.clear();
-    if (!active.size) break;
+for (const together of [
+  waiting.filter((name) => name === alone),
+  waiting.filter((name) => name !== alone),
+]) {
+  for (const name of together) {
+    // A journey uses one or two, so a few need less than the suite.
+    const some = journeys.get(name)?.length ?? Infinity;
+    const needs = Math.min(needed[name]!, 2 * some);
+    if (needs) places.set(enter(name, needs), name);
+    else start(name);
   }
-  for (const place of begin([...places.keys()])) {
-    start(places.get(place)!, place);
-    places.delete(place);
+  while (places.size || active.size) {
+    if (stopping) {
+      for (const place of places.keys()) leave(place);
+      places.clear();
+      if (!active.size) break;
+    }
+    for (const place of begin([...places.keys()])) {
+      start(places.get(place)!, place);
+      places.delete(place);
+    }
+    // A suite of this run that ends makes room at once. Look now and then for those of others.
+    await Promise.race([...active, ...(places.size ? [delay(1000)] : [])]);
   }
-  // A suite of this run that ends makes room at once. Look now and then for those of others.
-  await Promise.race([...active, ...(places.size ? [delay(1000)] : [])]);
 }
 finish();
 const now = state();

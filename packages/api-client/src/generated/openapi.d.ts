@@ -1129,6 +1129,8 @@ export interface components {
             domain: string;
         };
         Claim: {
+            /** @description As in `SignIn`. */
+            app_proof?: string | null;
             code: string;
             /** @description Together with the username one of two names for the account. Nobody confirms it. */
             email: string;
@@ -1499,6 +1501,8 @@ export interface components {
             roles: components["schemas"]["Role"][];
         };
         JoinWithInvitation: {
+            /** @description As in `SignIn`. */
+            app_proof?: string | null;
             /** @description As in `Claim`. */
             email: string;
             /**
@@ -1738,6 +1742,13 @@ export interface components {
             workspace: components["schemas"]["WorkspaceContext"];
         };
         SignIn: {
+            /**
+             * @description Only from an app that keeps its session itself: 128 random bits in lowercase hexadecimal,
+             *     drawn for this sign-in and repeated when it is sent again. The session is then the one of
+             *     an app, which lets no other app and no terminal in. The same bits again end the session
+             *     that they began before, because its answer got lost.
+             */
+            app_proof?: string | null;
             instance_id: string;
             password: string;
             /** @description The username or the email address of the account. */

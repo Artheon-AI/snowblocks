@@ -98,6 +98,7 @@ pub(super) async fn fill(seed: &mut Seed<'_>) -> Result<(), Outcome> {
         username: ADAM.to_owned(),
         email: PEOPLE[0].email.to_owned(),
         password: PASSWORD.to_owned(),
+        app_proof: None,
     };
     seed.call::<()>("claimInstance", None, &claim).await?;
     for (workspace, team) in TEAMS {
@@ -190,6 +191,7 @@ async fn invite(
             username: name.to_owned(),
             email: find(name).map_or("", |person| person.email).to_owned(),
             password: PASSWORD.to_owned(),
+            app_proof: None,
         };
         seed.call("joinWithInvitation", None, &join).await?
     };

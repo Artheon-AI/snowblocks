@@ -9,6 +9,7 @@ use utoipa::ToSchema;
 use super::credentials::{valid_email, valid_password, valid_username};
 use super::hashing::KNOWN;
 use super::passwords::Happened;
+use super::sessions::app;
 use super::turn::AccountTurn;
 use crate::config::ServerConfig;
 use crate::platform::{Database, Failure, Write, digest, installation_at, operator, secret};
@@ -86,6 +87,9 @@ pub struct Claim {
     /// Together with the username one of two names for the account. Nobody confirms it.
     pub email: String,
     pub password: String,
+    /// As in `SignIn`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app_proof: Option<String>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -112,6 +116,7 @@ impl From<Failure> for ClaimError {
     fn from(failure: Failure) -> Self {
         match failure {
             Failure::Busy => Self::Busy,
+            Failure::InvalidRequest => Self::InvalidRequest,
             _ => Self::Unavailable,
         }
     }
@@ -213,6 +218,7 @@ pub(crate) async fn claim(db: &Database, input: Claim, device: &str) -> Result<S
         return Err(InvalidCode);
     }
     input.validate()?;
+    let app = app(input.app_proof.as_deref())?;
     let place = KNOWN.enter()?;
     let password_hash = place.hash(input.password).await?;
     drop(place);
@@ -228,6 +234,7 @@ pub(crate) async fn claim(db: &Database, input: Claim, device: &str) -> Result<S
         input.email,
         digest(&token),
         device,
+        app,
     )
     .execute(db.pool()?)
     .await?;

@@ -13,7 +13,8 @@ const WHO: &str = "Only an instance administrator can do this.";
 
 pub const GROUP: Group = Group {
     name: "admin",
-    about: "Lists all accounts, helps someone who is locked out, and says who administers the instance.",
+    about: "Lists all accounts, helps someone who is locked out, and says who administers the \
+            instance.",
     actions: &[LIST, LINK, UNLINK, ADD, REMOVE],
     refusals: &[
         WRONG_PASSWORD,
@@ -25,7 +26,7 @@ pub const GROUP: Group = Group {
         Refusal {
             reason: "access_changed",
             message: "Your password or this link changed meanwhile, so nothing was changed.",
-            next: "Look at the accounts again, then decide.",
+            next: "Look at the accounts again with {admin list}, then decide.",
         },
     ],
 };
@@ -33,7 +34,8 @@ pub const GROUP: Group = Group {
 pub const LIST: Action = Action {
     name: "list",
     about: "Lists every account of the instance.",
-    more: "",
+    more: "It says who administers the instance, and until when a link for a new password works \
+           that someone was given.",
     arguments: &[],
     in_workspace: false,
     operations: &["listAccounts"],

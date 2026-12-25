@@ -39,7 +39,7 @@ pub const GROUP: Group = Group {
         Refusal {
             reason: "name_changed",
             message: "Your name was changed meanwhile, so nothing was changed.",
-            next: "Look at your account again, then decide.",
+            next: "Look at your account again with {account show}, then decide.",
         },
         Refusal {
             reason: "invalid_password",
@@ -60,7 +60,7 @@ pub const GROUP: Group = Group {
         Refusal {
             reason: "access_changed",
             message: "Your email address was changed meanwhile, so nothing was changed.",
-            next: "Look at your account again, then decide.",
+            next: "Look at your account again with {account show}, then decide.",
         },
     ],
 };
@@ -68,7 +68,7 @@ pub const GROUP: Group = Group {
 pub const SHOW: Action = Action {
     name: "show",
     about: "Shows your name, your email address and the recent changes to your account.",
-    more: "",
+    more: "It says who made a change if that was an instance administrator.",
     arguments: &[],
     in_workspace: false,
     operations: &["getAccount"],
@@ -138,7 +138,7 @@ pub const PASSWORD: Action = Action {
 pub const SESSIONS: Action = Action {
     name: "sessions",
     about: "Lists your sessions, which are the places where you are signed in.",
-    more: "",
+    more: "They are browsers, desktop apps and terminals. {agent list} has the agents.",
     arguments: &[],
     in_workspace: false,
     operations: &["listSessions"],
@@ -151,7 +151,7 @@ pub const SESSIONS: Action = Action {
 pub const END: Action = Action {
     name: "end",
     about: "Ends one of your sessions.",
-    more: "",
+    more: "Whoever uses it has to sign in again there.",
     arguments: &[Argument::text(
         "session",
         "SESSION",

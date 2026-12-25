@@ -39,7 +39,7 @@ pub const GROUP: Group = Group {
 pub const SHOW: Action = Action {
     name: "show",
     about: "Shows the address of the server and the domain.",
-    more: "",
+    more: "If there is no address, only the machine that runs the instance can open it.",
     arguments: &[],
     in_workspace: false,
     operations: &["getAddress"],
@@ -71,7 +71,8 @@ pub const USE: Action = Action {
 pub const REMOVE: Action = Action {
     name: "remove",
     about: "Stops using the domain. The address of the server still works.",
-    more: "",
+    more: "Whoever comes through the domain, person or agent, has to use the address of the \
+           server from then on, and to sign in or connect there.",
     arguments: &[],
     in_workspace: false,
     operations: &["removeDomain"],

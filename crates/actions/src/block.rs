@@ -45,12 +45,12 @@ pub const GROUP: Group = Group {
         Refusal {
             reason: "block_changed",
             message: "This block was changed meanwhile, so nothing was saved.",
-            next: "Look at it again, then decide.",
+            next: "Look at it again with {block list}, then decide.",
         },
         Refusal {
             reason: "block_unavailable",
             message: "This block is not there any more.",
-            next: "Look at the blocks that there are.",
+            next: "{block list} shows those that there are.",
         },
         Refusal {
             reason: "layout_changed",

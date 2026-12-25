@@ -147,7 +147,7 @@ impl Voice for Tools {
             nobody_acts: "Connect your app to Snowblocks first.",
             session_ended: "The access ended or the account is another one. Connect your app to \
                             Snowblocks again.",
-            someone_else: "Ask someone who may.",
+            someone_else: "Tell the person, who can ask someone who may.",
         }
     }
 

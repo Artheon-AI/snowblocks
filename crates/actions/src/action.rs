@@ -304,6 +304,7 @@ mod tests {
     use super::*;
     use crate::client::Advice;
     use crate::meaning::is_secret;
+    use crate::refusal::EVERYWHERE;
 
     struct Plain;
 
@@ -352,6 +353,33 @@ mod tests {
         assert_eq!(said(text, &Plain), "Look with block_list or give part.");
     }
 
+    fn is_sentence(text: &str) -> bool {
+        text.contains(' ') && text.ends_with('.')
+    }
+
+    /// Someone who is refused reads both, and an agent does what the second one says.
+    #[test]
+    fn a_refusal_says_what_happened_and_what_to_do() {
+        let own = GROUPS.iter().flat_map(|group| group.refusals);
+        for refusal in own.chain(EVERYWHERE) {
+            for text in [refusal.message, refusal.next] {
+                assert!(is_sentence(text), "{}: {text}", refusal.reason);
+            }
+        }
+        for action in GROUPS.iter().flat_map(|group| group.actions) {
+            assert!(is_sentence(action.who), "{}: {}", action.name, action.who);
+        }
+    }
+
+    /// A terminal says it when it asks. An agent and its person read only this.
+    #[test]
+    fn what_nobody_can_undo_says_what_is_lost() {
+        let all = GROUPS.iter().flat_map(|group| group.actions);
+        for action in all.filter(|action| action.effect == Effect::CannotBeUndone) {
+            assert!(is_sentence(action.more), "{} does not say it", action.name);
+        }
+    }
+
     /// Whoever adds one that no agent has says so for others to read.
     #[test]
     fn what_no_agent_has_says_why() {
@@ -359,7 +387,7 @@ mod tests {
         let reasons: Vec<_> = all.filter_map(Action::without_tool).collect();
         assert_ne!(reasons.len(), 0);
         for why in reasons {
-            let sentence = why.len() > 20 && why.ends_with('.') && !why.contains('{');
+            let sentence = is_sentence(why) && !why.contains('{');
             assert!(sentence, "This is no reason that someone can read: {why}");
         }
     }

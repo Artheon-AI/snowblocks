@@ -24,7 +24,7 @@ pub const GROUP: Group = Group {
         Refusal {
             reason: "name_changed",
             message: "Someone else renamed the workspace meanwhile, so nothing was saved.",
-            next: "Look at its name again, then decide.",
+            next: "Look at its name again with {workspace list}, then decide.",
         },
         member::CHANGED,
         picture::CHANGED,
@@ -111,7 +111,8 @@ pub const PICTURE: Action = Action {
 pub const TRANSFER: Action = Action {
     name: "transfer",
     about: "Hands a workspace over to another member.",
-    more: "They become the Owner and you become an Admin. Only they can give it back.",
+    more: "They become the Owner and you become an Admin. Only they can give it back. Open \
+           invitations for an Admin that you made stop working until they renew them.",
     arguments: &[MEMBER],
     in_workspace: true,
     operations: &["transferOwnership"],
@@ -124,7 +125,9 @@ pub const TRANSFER: Action = Action {
 pub const LEAVE: Action = Action {
     name: "leave",
     about: "Ends your own membership of a workspace.",
-    more: "",
+    more: "You lose access at once, and need a new invitation to come back. Your rail and your \
+           personal blocks are deleted. Blocks that you added for everyone stay. Open invitations \
+           that you made stop working until someone renews them.",
     arguments: &[],
     in_workspace: true,
     operations: &["leaveWorkspace"],
@@ -137,7 +140,8 @@ pub const LEAVE: Action = Action {
 pub const DELETE: Action = Action {
     name: "delete",
     about: "Deletes a workspace and everything in it, for everyone.",
-    more: "",
+    more: "Its blocks and open invitations go with it, for good, and every member loses it at \
+           once. The apps themselves and everyone's accounts stay.",
     arguments: &[],
     in_workspace: true,
     operations: &["deleteWorkspace"],

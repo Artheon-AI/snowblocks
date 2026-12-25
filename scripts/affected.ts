@@ -74,7 +74,7 @@ const features: Rule[] = [
   },
   {
     name: "Rail",
-    paths: [`${web}/rail/**`, "apps/web/test/arrange.mts"],
+    paths: [`${web}/rail/**`, "apps/web/test/arrange.mts", "apps/web/test/share.mts"],
     run: ["adding-browser", "logos-browser", "arrange-browser", "find-browser", "blocks-browser", "block-edits-browser", "personal-browser", "share-browser", "reopen-browser", "founder-browser", "teammate-browser", "workspaces-browser", ...everywhere],
   },
 ];

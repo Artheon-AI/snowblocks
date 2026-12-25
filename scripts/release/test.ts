@@ -136,10 +136,9 @@ async function continuesWithSetup({ machine, from }: Place) {
   await done(machine, "rm -rf ~/.local");
   const quiet = await done(machine, line(from, "with-setup"));
   assert.match(quiet, /set up a server on this machine:\n {4}\S+\/snowblocks setup$/, machine.name);
-  const { status, output: said } = await machine.terminal(
-    line(from, "with-setup"),
-    "crm.example.test\n",
-  );
+  const { status, output: said } = await machine.terminal(line(from, "with-setup"), [
+    ["Which address? ", "crm.example.test"],
+  ]);
   assert.equal(status, 0, `${machine.name}: ${said}`);
   assert.match(said, /Which address\? [^]*It will be at crm\.example\.test/, machine.name);
   assert.equal(await done(machine, "ls -A .local/share/snowblocks/versions"), version);
@@ -208,7 +207,7 @@ async function programsRefuse(address: string) {
   const versions = path.join(work, "versions");
   // Not one that blocks, because this process serves the files.
   const get = (place: string, running = version) =>
-    say(program, [running, versions], "", {
+    say(program, [running, versions], {
       ...process.env,
       SNOWBLOCKS_RELEASES: `${address}/${place}`,
     });

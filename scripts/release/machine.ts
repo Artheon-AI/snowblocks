@@ -1,6 +1,7 @@
 import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { claim, identify, isAlive, processes } from "../postgres.ts";
 import { ownSystem, type SystemName, systems } from "./pins.ts";
@@ -9,6 +10,8 @@ import { ownSystem, type SystemName, systems } from "./pins.ts";
 // own on a Mac. Whoever tests on one gets the same few ways to use it, whichever it is.
 
 export type Said = { status: number | null; output: string };
+/** The end of a question, and what is typed then. */
+export type Answer = [string, string];
 export type Machine = {
   /** Such as debian-12, or mac. */
   name: string;
@@ -19,8 +22,8 @@ export type Machine = {
   work: string;
   /** Run a shell script as an ordinary user, without a terminal. */
   run: (script: string) => Promise<Said>;
-  /** The same in a terminal. These lines are typed. */
-  terminal: (script: string, typed?: string) => Promise<Said>;
+  /** The same in a terminal, where each question gets its answer. */
+  terminal: (script: string, answers?: Answer[]) => Promise<Said>;
   /** The same as the administrator. A Mac refuses, because this one belongs to somebody. */
   root: (script: string) => Promise<Said>;
   /** Turn it off and on again. */
@@ -38,18 +41,43 @@ const mac = process.platform === "darwin";
 export const machines = [...linuxes.map(({ name }) => name), ...(mac ? ["mac"] : [])];
 
 /** Whatever it says, in the order it says it. It gets a minute, or as long as it is given. */
-export function say(command: string, args: string[], input = "", env = process.env, minutes = 1) {
+export function say(command: string, args: string[], env = process.env, minutes = 1) {
   return new Promise<Said>((resolve, reject) => {
-    const child = spawn(command, args, { env, timeout: minutes * 60_000 });
+    const child = spawn(command, args, {
+      env,
+      stdio: ["ignore", "pipe", "pipe"],
+      timeout: minutes * 60_000,
+    });
     let output = "";
     for (const stream of [child.stdout, child.stderr])
       stream.on("data", (data: Buffer) => (output += data.toString()));
     child.once("error", reject);
     child.once("close", (status) => resolve({ status, output }));
-    // Someone who types waits until they are asked.
-    if (input) setTimeout(() => child.stdin.end(input), 1500);
-    else child.stdin.end();
   });
+}
+/** The same in a terminal, where a person waits for each question and types the answer. */
+async function talk(command: string[], answers: Answer[], env = process.env): Promise<Said> {
+  const waiting = [...answers];
+  let output = "";
+  let seen = 0;
+  const child = Bun.spawn(command, {
+    env,
+    timeout: 60_000,
+    terminal: {
+      cols: 120,
+      rows: 40,
+      data(terminal, data) {
+        output += Buffer.from(data).toString();
+        const [question, answer] = waiting[0] ?? [];
+        const at = question === undefined ? -1 : output.indexOf(question, seen);
+        if (at < 0) return;
+        waiting.shift();
+        seen = output.length;
+        terminal.write(`${answer!}\r`);
+      },
+    },
+  });
+  return { status: await child.exited, output };
 }
 const docker = (...args: string[]) =>
   execFileSync("docker", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
@@ -97,7 +125,6 @@ async function container(name: string, system: SystemName): Promise<Machine> {
         "scripts/release",
       ],
     ],
-    "",
     process.env,
     5,
   );
@@ -111,19 +138,19 @@ async function container(name: string, system: SystemName): Promise<Machine> {
     ...["--label", `${label}=${String(self.pid)} ${self.started}`, tag],
   );
   const as = (user: string, ...args: string[]) => [
-    ...[
-      "exec",
-      "--interactive",
-      "--user",
-      user,
-      "--workdir",
-      user === "root" ? "/root" : `/home/${user}`,
-    ],
+    ...["exec", "--user", user, "--workdir", user === "root" ? "/root" : `/home/${user}`],
     ...["--env", `HOME=${user === "root" ? "/root" : `/home/${user}`}`, id, ...args],
   ];
+  /** At first there is nobody to ask, and then it tells when everything has started. */
   const started = async () => {
-    const { output } = await say("docker", as("root", "systemctl", "is-system-running", "--wait"));
-    if (!/running|degraded/.test(output)) throw new Error(`${name} did not start: ${output}`);
+    for (const end = performance.now() + 60_000; ; await delay(200)) {
+      const { output } = await say(
+        "docker",
+        as("root", "systemctl", "is-system-running", "--wait"),
+      );
+      if (/^(running|degraded)$/m.test(output)) return;
+      if (performance.now() > end) throw new Error(`${name} did not start: ${output}`);
+    }
   };
   const machine: Machine = {
     name,
@@ -132,12 +159,10 @@ async function container(name: string, system: SystemName): Promise<Machine> {
     work: "/var/tmp/work",
     run: (script) => say("docker", as("person", "sh", "-c", script)),
     root: (script) => say("docker", as("root", "sh", "-c", script)),
-    terminal: (script, typed) =>
-      say(
-        "docker",
-        as("person", "script", "--quiet", "--return", "--command", script, "/dev/null"),
-        typed,
-      ),
+    terminal: (script, answers = []) => {
+      const [first = "", ...rest] = as("person", "sh", "-c", script);
+      return talk(["docker", first, "--interactive", "--tty", ...rest], answers);
+    },
     restart: async () => {
       docker("restart", id);
       await started();
@@ -178,15 +203,8 @@ function folder(): Machine {
     system: ownSystem(),
     host: "127.0.0.1",
     work,
-    run: (script) => say("/bin/sh", at(script), "", env),
-    // Its script takes what is typed from a pipe, but not from what Node.js connects.
-    terminal: (script, typed) =>
-      say(
-        "/bin/sh",
-        ["-c", 'cat | script -q /dev/null "$@"', "sh", "/bin/sh", ...at(script)],
-        typed,
-        env,
-      ),
+    run: (script) => say("/bin/sh", at(script), env),
+    terminal: (script, answers = []) => talk(["/bin/sh", ...at(script)], answers, env),
     root: () => Promise.reject(new Error("No test changes this Mac.")),
     restart: () => Promise.reject(new Error("No test restarts this Mac.")),
     close: () => rmSync(top, { recursive: true, force: true }),

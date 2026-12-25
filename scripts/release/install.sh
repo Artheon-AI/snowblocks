@@ -103,7 +103,8 @@ main() {
       "It is deleted, and nothing was changed."
   fi
   mkdir "$work/files"
-  tar -xzf "$work/package" -C "$work/files"
+  tar -xzf "$work/package" -C "$work/files" ||
+    stop "The download could not be unpacked. Is the disk full?" "Nothing was changed."
   # Try it before anything leads to it.
   "$work/files/snowblocks" --version >/dev/null 2>&1 ||
     stop "Snowblocks does not start on this system." "Nothing was changed."

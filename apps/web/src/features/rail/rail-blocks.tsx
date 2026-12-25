@@ -1,10 +1,12 @@
 import { ContextMenu } from "@base-ui/react/context-menu";
 import {
   ArrowRight,
+  CircleMinus,
   Ellipsis,
   Folder as FolderIcon,
   Plus,
   RotateCw,
+  Trash2,
   TriangleAlert,
 } from "lucide-react";
 import {
@@ -27,7 +29,7 @@ import type { Navigation } from "@/features/tabs/use-navigation";
 import { blockIn, blockPlace } from "@/lib/place";
 import { cn } from "@/lib/utils";
 import type { Shown } from "@/sync/edits";
-import { dropped, folderOf, foldersIn, idOf, perform, type Folder } from "@/sync/layout";
+import { blocksIn, dropped, folderOf, foldersIn, idOf, perform, type Folder } from "@/sync/layout";
 import {
   countOf,
   FolderItems,
@@ -86,7 +88,8 @@ export function RailBlocks({
   scroller: RefObject<HTMLElement | null>;
 }) {
   const { blocks, failed, checking, refresh, arranging } = list;
-  const { rail, isOpen, show } = arrange;
+  const { isOpen, show } = arrange;
+  const { entries: rail } = arrange.rail;
   const progressId = useId();
   const place = blockIn(nav.tab.place);
   const byId = new Map(blocks?.map((b) => [b.block_id, b]));
@@ -95,7 +98,8 @@ export function RailBlocks({
     scroller,
     rail: list.rail,
     open: folders.filter((f) => isOpen(f.folder_id)).map((f) => f.folder_id),
-    moves: (id, to) => !!blocks && perform(rail, dropped(rail, id, to), blocks) !== rail,
+    moves: (id, to) =>
+      !!blocks && perform(arrange.rail, dropped(rail, id, to), blocks) !== arrange.rail,
     drop: arrange.drop,
   });
 
@@ -106,10 +110,19 @@ export function RailBlocks({
     tileIn(scroller.current, id) ??
     tileIn(scroller.current, folderOf(rail, id)?.folder_id ?? id) ??
     null;
+  /** The blocks beside one that was just taken off, nearest first. They get its keyboard. */
+  const beside = useRef<string[]>([]);
+  const nextTo = () => beside.current.map(tileFor).find(Boolean) ?? null;
   useLayoutEffect(() => {
     if (used.current?.element.isConnected === false && document.activeElement === document.body)
-      tileFor(used.current.id)?.focus();
+      (tileFor(used.current.id) ?? nextTo())?.focus();
   });
+  function takeOff(id: string) {
+    const all = blocksIn(rail);
+    const at = all.indexOf(id);
+    beside.current = [...all.slice(at + 1), ...all.slice(0, at).toReversed()];
+    arrange.takeOff(id);
+  }
 
   // One menu for all tiles, so that it stays while what it is about changes place.
   const [menu, setMenu] = useState<{ id: string | undefined; open: boolean }>({
@@ -134,7 +147,8 @@ export function RailBlocks({
       ({ act }) =>
         ("place" in act && act.place === id) ||
         ("group" in act && [act.group, act.folder].includes(id)) ||
-        ("dress" in act && act.dress === id),
+        ("dress" in act && act.dress === id) ||
+        ("back" in act && act.back === id),
     );
     if (own.some((a) => a.state === "unknown")) return "unconfirmed";
     return own.some((a) => a.slow && a.state === "sending") ? "saving" : undefined;
@@ -263,7 +277,7 @@ export function RailBlocks({
   function finalFocus() {
     const now = document.activeElement;
     if (now && now !== document.body && !now.closest('[role="menu"]')) return false;
-    return (menu.id && tileFor(menu.id)) || true;
+    return (menu.id && tileFor(menu.id)) || nextTo() || true;
   }
   let items: ReactNode = null;
   if (block) {
@@ -285,6 +299,19 @@ export function RailBlocks({
         <MenuRule />
         <MoveSubmenu id={id} arrange={here} />
         {home && <FolderSubmenu folder={home} arrange={here} />}
+        <MenuRule />
+        <ContextMenu.Group aria-label="Remove">
+          <MenuItem onClick={() => takeOff(id)}>
+            <CircleMinus />
+            Remove from my rail
+          </MenuItem>
+          {arrange.remove && (
+            <MenuItem onClick={() => arrange.remove!(id, tileFor(id))}>
+              <Trash2 />
+              Remove from workspace…
+            </MenuItem>
+          )}
+        </ContextMenu.Group>
         <MenuRule />
       </>
     );

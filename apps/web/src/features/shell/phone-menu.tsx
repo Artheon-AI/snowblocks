@@ -14,6 +14,7 @@ export function PhoneMenu({
   shown,
   show,
   pages,
+  notice,
   finalFocus,
 }: {
   rail: ComponentProps<typeof Rail>;
@@ -23,6 +24,8 @@ export function PhoneMenu({
   shown: boolean;
   show: (shown: boolean) => void;
   pages: ReactNode;
+  /** About what they just did to the rail, which would be behind this otherwise. */
+  notice: ReactNode;
   finalFocus: () => HTMLElement | null;
 }) {
   return (
@@ -50,6 +53,7 @@ export function PhoneMenu({
         />
       </div>
       {shown && <div className="flex w-60 min-w-0">{pages}</div>}
+      {notice && <div className="fixed inset-x-2 bottom-2 flex flex-col">{notice}</div>}
     </Dialog.Popup>
   );
 }

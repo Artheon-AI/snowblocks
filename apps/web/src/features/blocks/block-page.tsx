@@ -1,4 +1,4 @@
-import { Pencil, Trash2 } from "lucide-react";
+import { CirclePlus, Pencil, Trash2 } from "lucide-react";
 import { useId } from "react";
 
 import { Centred } from "@/components/centred";
@@ -23,12 +23,15 @@ export function BlockPage({
   id,
   list,
   home,
+  back,
   edit,
   remove,
 }: {
   id: string;
   list: WorkspaceBlocks;
   home: () => void;
+  /** Put it back on this person's rail. */
+  back: () => void;
   /** Missing for people who cannot change blocks. */
   edit: (() => void) | undefined;
   remove: (() => void) | undefined;
@@ -117,23 +120,36 @@ export function BlockPage({
               <Button {...tool} aria-label="Edit" title="Edit" onClick={edit}>
                 <Pencil aria-hidden />
               </Button>
-              <Button {...tool} aria-label="Remove" title="Remove" onClick={remove}>
+              <Button
+                {...tool}
+                aria-label="Remove from workspace"
+                title="Remove from workspace"
+                onClick={remove}
+              >
                 <Trash2 aria-hidden />
               </Button>
             </>
           )}
         </div>
-        {/* The button has a sign for where it opens. The other sentence stands below the card, so
-            that nothing moves when it comes and goes. */}
-        {block.unsavedAddress ? (
-          <p id={help} className="absolute inset-x-0 top-full pt-2 text-center text-xs text-text-2">
-            You can open it once the new address is saved.
-          </p>
-        ) : (
-          <p id={help} className="sr-only">
-            Opens {desktop ? "in your browser" : "in a new tab"}.
-          </p>
-        )}
+        {/* Below the card, so that nothing moves when it comes and goes. */}
+        <div className="absolute inset-x-0 top-full flex flex-col items-center gap-2 pt-2">
+          {/* The button has a sign for where it opens. */}
+          {block.unsavedAddress ? (
+            <p id={help} className="text-center text-xs text-text-2">
+              You can open it once the new address is saved.
+            </p>
+          ) : (
+            <p id={help} className="sr-only">
+              Opens {desktop ? "in your browser" : "in a new tab"}.
+            </p>
+          )}
+          {list.rail?.off.includes(id) && (
+            <Button variant="ghost" className="text-text-2 max-sm:h-11" onClick={back}>
+              <CirclePlus aria-hidden />
+              Put back on my rail
+            </Button>
+          )}
+        </div>
       </div>
     </Centred>
   );

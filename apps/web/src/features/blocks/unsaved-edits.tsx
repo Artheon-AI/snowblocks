@@ -1,4 +1,5 @@
 import type { components } from "@snowblocks/api-client";
+import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { managesTeam } from "@/lib/roles";
@@ -17,6 +18,7 @@ export function UnsavedEdits({
   workspace,
   review,
   reviewed,
+  children,
 }: {
   list: WorkspaceBlocks;
   workspace: components["schemas"]["Workspace"];
@@ -24,6 +26,8 @@ export function UnsavedEdits({
   review: (edit: Edit) => void;
   /** Already in the form. */
   reviewed: Edit | undefined;
+  /** Another notice, which is announced elsewhere. */
+  children?: ReactNode;
 }) {
   const allowed = managesTeam(workspace.role);
   const nameOf = ({ block_id, before }: Edit) =>
@@ -49,7 +53,7 @@ export function UnsavedEdits({
   );
   const slow = list.arranging.find((a) => a.slow && a.state === "sending" && !a.retried);
   // About no tile in particular, so none of them shows it.
-  const whole = !!slow && ("reset" in slow.act || "ungroup" in slow.act);
+  const whole = !!slow && ["reset", "ungroup", "takeOff"].some((what) => what in slow.act);
   return (
     <>
       <p role="status" className="sr-only">
@@ -60,153 +64,155 @@ export function UnsavedEdits({
           : slow && !whole && "Saving your rail…"}
       </p>
       <div
-        role="status"
         data-notices=""
         className="pointer-events-none fixed inset-x-2 bottom-2 z-10 flex max-h-[50dvh] flex-col gap-2 overflow-y-auto sm:left-auto sm:right-[calc(var(--inset)+1rem)] sm:bottom-[calc(var(--inset)+1rem)] sm:w-88"
       >
-        {list.restored && (
-          <section
-            aria-label="Restored workspace"
-            className="pointer-events-auto flex flex-col gap-2 rounded-xl border border-hair-2 bg-popover p-3 shadow-(--sh-toast)"
-          >
-            <div className="flex flex-col gap-0.5">
-              <p className="font-medium wrap-anywhere">{workspace.name} was restored</p>
-              <p className="text-pretty text-text-2">
-                It is back at an earlier state, so some of the latest changes are gone.
-              </p>
-              {list.undone.map(({ block_id, name, was }) => (
-                <p key={block_id} className="wrap-anywhere text-text-2">
-                  {was === "added"
-                    ? `${name}, which you added, is not there any more.`
-                    : `${name}, which you removed, is back.`}
-                </p>
-              ))}
-            </div>
-            <div className="flex justify-end">
-              <Button variant="ghost" className="max-sm:h-11" onClick={list.noted}>
-                Dismiss
-              </Button>
-            </div>
-          </section>
-        )}
-        {whole && (
-          <p className="pointer-events-auto rounded-xl border border-hair-2 bg-popover p-3 shadow-(--sh-toast)">
-            Saving your rail…
-          </p>
-        )}
-        {move && (
-          <section
-            aria-label="Changes to your rail"
-            className="pointer-events-auto flex flex-col gap-2 rounded-xl border border-hair-2 bg-popover p-3 shadow-(--sh-toast)"
-          >
-            <div className="flex flex-col gap-0.5">
-              <p className="font-medium">
-                {move.state === "refused"
-                  ? "Your last change to your rail was not saved"
-                  : "Could not confirm your changes to your rail"}
-              </p>
-              <p className="text-pretty text-text-2">
-                {move.state !== "refused"
-                  ? "Try again. It won’t undo anything newer."
-                  : move.problem === "restored"
-                    ? `${workspace.name} was restored. You can arrange your rail again.`
-                    : move.problem === "target_gone"
-                      ? "Something it needs was removed meanwhile. You can arrange your rail again."
-                      : move.problem === "changed_elsewhere"
-                        ? "You changed the same thing on another device, and that is what was kept."
-                        : "It is back as it was. You can arrange it again."}
-              </p>
-            </div>
-            <div className="flex justify-end gap-2">
-              <Button
-                variant="ghost"
-                className="max-sm:h-11"
-                disabled={isAsked(move)}
-                onClick={() => list.arrange.discard(move.id)}
-              >
-                Dismiss
-              </Button>
-              {move.state !== "refused" && (
-                <Button
-                  variant="outline"
-                  className="max-sm:h-11"
-                  disabled={isAsked(move)}
-                  focusableWhenDisabled
-                  onClick={() => list.arrange.retry(move.id)}
-                >
-                  {isAsked(move) ? "Trying again…" : "Try again"}
-                </Button>
-              )}
-            </div>
-          </section>
-        )}
-        {stuck.map((edit) => {
-          const renames = isName(edit);
-          const removed =
-            !renames && !!list.blocks && !list.blocks.some((b) => b.block_id === edit.block_id);
-          const refused = isRefused(edit);
-          const name = renames ? "the workspace name" : nameOf(edit);
-          return (
+        <div role="status" className="contents">
+          {list.restored && (
             <section
-              key={edit.block_id + String(refused)}
-              aria-label={`Changes to ${name}`}
+              aria-label="Restored workspace"
               className="pointer-events-auto flex flex-col gap-2 rounded-xl border border-hair-2 bg-popover p-3 shadow-(--sh-toast)"
             >
               <div className="flex flex-col gap-0.5">
-                <p className="font-medium wrap-anywhere">
-                  {removed
-                    ? `${name} was removed`
-                    : refused
-                      ? `Your changes to ${name} were not saved`
-                      : `Could not confirm your changes to ${name}`}
+                <p className="font-medium wrap-anywhere">{workspace.name} was restored</p>
+                <p className="text-pretty text-text-2">
+                  It is back at an earlier state, so some of the latest changes are gone.
+                </p>
+                {list.undone.map(({ block_id, name, was }) => (
+                  <p key={block_id} className="wrap-anywhere text-text-2">
+                    {was === "added"
+                      ? `${name}, which you added, is not there any more.`
+                      : `${name}, which you removed, is back.`}
+                  </p>
+                ))}
+              </div>
+              <div className="flex justify-end">
+                <Button variant="ghost" className="max-sm:h-11" onClick={list.noted}>
+                  Dismiss
+                </Button>
+              </div>
+            </section>
+          )}
+          {whole && (
+            <p className="pointer-events-auto rounded-xl border border-hair-2 bg-popover p-3 shadow-(--sh-toast)">
+              Saving your rail…
+            </p>
+          )}
+          {move && (
+            <section
+              aria-label="Changes to your rail"
+              className="pointer-events-auto flex flex-col gap-2 rounded-xl border border-hair-2 bg-popover p-3 shadow-(--sh-toast)"
+            >
+              <div className="flex flex-col gap-0.5">
+                <p className="font-medium">
+                  {move.state === "refused"
+                    ? "Your last change to your rail was not saved"
+                    : "Could not confirm your changes to your rail"}
                 </p>
                 <p className="text-pretty text-text-2">
-                  {removed
-                    ? "You can still copy your changes."
-                    : !allowed
-                      ? `Only the Owner and Admins can ${renames ? "rename the workspace" : "edit blocks"}.`
-                      : !refused
-                        ? "Try again. It won’t undo anything newer."
-                        : edit.problem === "block_changed"
-                          ? "The block changed before this was saved."
-                          : edit.problem === "name_changed"
-                            ? "Someone else renamed it before this was saved."
-                            : edit.problem === "restored"
-                              ? `${workspace.name} was restored. What you typed is still here.`
-                              : "What you typed is still here."}
+                  {move.state !== "refused"
+                    ? "Try again. It won’t undo anything newer."
+                    : move.problem === "restored"
+                      ? `${workspace.name} was restored. You can arrange your rail again.`
+                      : move.problem === "target_gone"
+                        ? "Something it needs was removed meanwhile. You can arrange your rail again."
+                        : move.problem === "changed_elsewhere"
+                          ? "You changed the same thing on another device, and that is what was kept."
+                          : "It is back as it was. You can arrange it again."}
                 </p>
               </div>
               <div className="flex justify-end gap-2">
                 <Button
                   variant="ghost"
                   className="max-sm:h-11"
-                  disabled={isAsked(edit)}
-                  onClick={() => list.discard(edit.id)}
+                  disabled={isAsked(move)}
+                  onClick={() => list.arrange.discard(move.id)}
                 >
-                  {refused ? "Discard" : "Dismiss"}
+                  Dismiss
                 </Button>
-                {refused ? (
-                  <Button variant="outline" className="max-sm:h-11" onClick={() => review(edit)}>
-                    Review
+                {move.state !== "refused" && (
+                  <Button
+                    variant="outline"
+                    className="max-sm:h-11"
+                    disabled={isAsked(move)}
+                    focusableWhenDisabled
+                    onClick={() => list.arrange.retry(move.id)}
+                  >
+                    {isAsked(move) ? "Trying again…" : "Try again"}
                   </Button>
-                ) : (
-                  allowed &&
-                  !removed && (
-                    <Button
-                      variant="outline"
-                      className="max-sm:h-11"
-                      disabled={isAsked(edit)}
-                      focusableWhenDisabled
-                      onClick={() => list.retry(edit.id)}
-                    >
-                      {isAsked(edit) ? "Trying again…" : "Try again"}
-                    </Button>
-                  )
                 )}
               </div>
             </section>
-          );
-        })}
+          )}
+          {stuck.map((edit) => {
+            const renames = isName(edit);
+            const removed =
+              !renames && !!list.blocks && !list.blocks.some((b) => b.block_id === edit.block_id);
+            const refused = isRefused(edit);
+            const name = renames ? "the workspace name" : nameOf(edit);
+            return (
+              <section
+                key={edit.block_id + String(refused)}
+                aria-label={`Changes to ${name}`}
+                className="pointer-events-auto flex flex-col gap-2 rounded-xl border border-hair-2 bg-popover p-3 shadow-(--sh-toast)"
+              >
+                <div className="flex flex-col gap-0.5">
+                  <p className="font-medium wrap-anywhere">
+                    {removed
+                      ? `${name} was removed`
+                      : refused
+                        ? `Your changes to ${name} were not saved`
+                        : `Could not confirm your changes to ${name}`}
+                  </p>
+                  <p className="text-pretty text-text-2">
+                    {removed
+                      ? "You can still copy your changes."
+                      : !allowed
+                        ? `Only the Owner and Admins can ${renames ? "rename the workspace" : "edit blocks"}.`
+                        : !refused
+                          ? "Try again. It won’t undo anything newer."
+                          : edit.problem === "block_changed"
+                            ? "The block changed before this was saved."
+                            : edit.problem === "name_changed"
+                              ? "Someone else renamed it before this was saved."
+                              : edit.problem === "restored"
+                                ? `${workspace.name} was restored. What you typed is still here.`
+                                : "What you typed is still here."}
+                  </p>
+                </div>
+                <div className="flex justify-end gap-2">
+                  <Button
+                    variant="ghost"
+                    className="max-sm:h-11"
+                    disabled={isAsked(edit)}
+                    onClick={() => list.discard(edit.id)}
+                  >
+                    {refused ? "Discard" : "Dismiss"}
+                  </Button>
+                  {refused ? (
+                    <Button variant="outline" className="max-sm:h-11" onClick={() => review(edit)}>
+                      Review
+                    </Button>
+                  ) : (
+                    allowed &&
+                    !removed && (
+                      <Button
+                        variant="outline"
+                        className="max-sm:h-11"
+                        disabled={isAsked(edit)}
+                        focusableWhenDisabled
+                        onClick={() => list.retry(edit.id)}
+                      >
+                        {isAsked(edit) ? "Trying again…" : "Try again"}
+                      </Button>
+                    )
+                  )}
+                </div>
+              </section>
+            );
+          })}
+        </div>
+        {children}
       </div>
     </>
   );

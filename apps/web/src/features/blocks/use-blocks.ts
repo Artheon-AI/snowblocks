@@ -256,7 +256,10 @@ export function useBlocks({
      * place in the history, so where there is one it says this and not `workspace`.
      */
     name,
-    /** How this person arranged them, with what they did last. Every block is there once. */
+    /**
+     * How this person arranged them, with what they did last. Every block is there once, on
+     * the rail or off it.
+     */
     rail,
     /** What they did to it that is not known to be saved, oldest first. */
     arranging: work.rail.acts,

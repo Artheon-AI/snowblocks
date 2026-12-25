@@ -205,7 +205,15 @@ function tidy() {
   };
   const asking = document.querySelector('[role="alertdialog"]');
   if (asking) {
-    press(asking, "Try changes again", "Try again", "Remove anyway", "Cancel", "Close");
+    press(
+      asking,
+      "Try changes again",
+      "Try again",
+      "Remove anyway",
+      "Share anyway",
+      "Cancel",
+      "Close",
+    );
     return "a question";
   }
   const form = document.querySelector('[role="dialog"] form');
@@ -325,7 +333,7 @@ async function network(
     heard.push({ operation: operation_id, mark: (JSON.parse(text) as { mark: string }).mark });
   }
   await page.route(
-    /\/blocks(\/changes|\/add|\/edit|\/remove)?$|\/(layout|rename)$/,
+    /\/blocks(\/changes|\/add|\/edit|\/share|\/remove)?$|\/(layout|rename)$/,
     async (route) => {
       const { pathname } = new URL(route.request().url());
       const kind = pathname.endsWith("/changes")
@@ -341,7 +349,9 @@ async function network(
   const open = new Set<Request>();
   page.on("request", (request) => {
     if (
-      /\/blocks(\/add|\/edit|\/remove)?$|\/(layout|rename)$/.test(new URL(request.url()).pathname)
+      /\/blocks(\/add|\/edit|\/share|\/remove)?$|\/(layout|rename)$/.test(
+        new URL(request.url()).pathname,
+      )
     )
       open.add(request);
   });
@@ -447,6 +457,9 @@ export async function converging(database: Postgres, browser: Browser) {
       SELECT w.id, a.id, r.role FROM w, accounts a JOIN (VALUES ${roles}) AS r(person, role)
         ON r.person = a.username`);
   }
+
+  /** What personal blocks were called once they were shared. A browser keeps that of earlier runs. */
+  const forEveryone = new Set<string>();
 
   async function run(
     seed: number,
@@ -621,8 +634,22 @@ export async function converging(database: Postgres, browser: Browser) {
       }
       const manages = who !== "cam";
       const mayChange = ({ personal }: { personal: boolean }) => manages || personal;
-      /** What only one person may ever read is named after them. */
-      const of = ` of ${people[who].username}`;
+      /** What only one person may read is named after them, and after this run. */
+      const of = ` of ${people[who].username} in ${String(seed)}`;
+      async function addOne(personal: boolean) {
+        await drawer();
+        await button("Add a block").press("Enter");
+        const added = page.getByRole("dialog", { name: "Add a block" });
+        await added.waitFor();
+        const next = `A${String(++made)}${personal ? of : ""}`;
+        if (manages && personal) await added.getByText("Just me", { exact: true }).click();
+        await added.getByLabel("Name", { exact: true }).fill(next);
+        await added
+          .getByLabel("Address")
+          .fill(`https://${next.toLowerCase().replaceAll(" ", "-")}.example/`);
+        await added.getByRole("button", { name: "Add block" }).press("Enter");
+        count(tally, personal ? "personal blocks added" : "blocks added");
+      }
       const acts: Record<string, () => Promise<void>> = {
         rename: async () => {
           const id = await anyBlock(mayChange);
@@ -642,20 +669,15 @@ export async function converging(database: Postgres, browser: Browser) {
             await rename(id)
           )();
         },
-        add: async () => {
-          await drawer();
-          await button("Add a block").press("Enter");
-          const added = page.getByRole("dialog", { name: "Add a block" });
-          await added.waitFor();
-          const personal = !manages || mine.upTo(3) === 0;
-          const next = `A${String(++made)}${personal ? of : ""}`;
-          if (manages && personal) await added.getByText("Just me", { exact: true }).click();
-          await added.getByLabel("Name", { exact: true }).fill(next);
-          await added
-            .getByLabel("Address")
-            .fill(`https://${next.toLowerCase().replaceAll(" ", "-")}.example/`);
-          await added.getByRole("button", { name: "Add block" }).press("Enter");
-          count(tally, personal ? "personal blocks added" : "blocks added");
+        add: () => addOne(!manages || mine.upTo(3) === 0),
+        share: async () => {
+          const id = await anyBlock(({ personal }) => personal);
+          if (id) await show(id);
+          else await addOne(true);
+          await button("Share with everyone").press("Enter");
+          const asks = page.getByRole("alertdialog");
+          await asks.getByRole("button", { name: "Share" }).press("Enter");
+          count(tally, "blocks shared");
         },
         remove: async () => {
           const id = await anyBlock(mayChange);
@@ -750,7 +772,17 @@ export async function converging(database: Postgres, browser: Browser) {
               ? ["rename", "rename twice", "add", "rename the workspace"]
               : [
                   ...["rename", "rename", "rename twice", "rename the workspace"],
-                  ...["add", "remove", "move", "move", "group", "take off", "put back"],
+                  ...[
+                    "add",
+                    "share",
+                    "share",
+                    "remove",
+                    "move",
+                    "move",
+                    "group",
+                    "take off",
+                    "put back",
+                  ],
                 ];
           const what = manages
             ? mine.pick(usual)
@@ -1125,7 +1157,10 @@ export async function converging(database: Postgres, browser: Browser) {
           else if (change.block) {
             const { block } = change;
             const at = then.findIndex((b) => b.block_id === block.block_id);
-            then = at < 0 ? [...then, block] : then.with(at, block);
+            // One that everyone got just now is new, also in the place of its former owner.
+            const shared = then[at]?.personal && !block.personal;
+            if (shared) then = then.toSpliced(at, 1);
+            then = at < 0 || shared ? [...then, block] : then.with(at, block);
           }
         const plain = (blocks: Block[]) =>
           JSON.stringify(blocks.map((b) => [b.block_id, b.version, b.name, b.destination]));
@@ -1214,6 +1249,14 @@ export async function converging(database: Postgres, browser: Browser) {
         }
     }
 
+    // Everyone was told what a personal block is from when it was shared, and nothing it was before.
+    const shared = ["changes", ...(restored ? [`${table}_lost`] : [])].map((changes) =>
+      database.sql(`SELECT coalesce(json_agg(json_build_array(block->>'name', block->>'destination')), '[]')
+        FROM ${changes} WHERE workspace_id='${workspace_id}' AND block IS NOT NULL`),
+    );
+    for (const [name, at] of shared.flatMap((text) => JSON.parse(text) as [string, string][]))
+      forEveryone.add(name).add(new URL(at).host);
+
     for (const c of Object.values(clients)) {
       const all = [...c.past, await c.watched()];
       const mine = wanted.filter((w) => w.who === c.who);
@@ -1278,9 +1321,16 @@ export async function converging(database: Postgres, browser: Browser) {
       if (account === "cam" && text.includes(secret)) problems.push(`Cam was told of ${other}`);
       // Nor does anyone hear of what somebody else has only for themselves, or keep it.
       const kept = await devices[c.who].everything();
-      for (const { username } of Object.values(people).filter((p) => p.username !== account))
-        for (const what of [` of ${username}`, `-of-${username}.example`])
-          if ((text + kept).includes(what)) problems.push(`${c.who} was told of something${what}`);
+      for (const username of new Set(Object.values(people).map((p) => p.username)))
+        if (username !== account)
+          for (const [what] of (text + kept).matchAll(
+            new RegExp(
+              `\\w+(?: of ${username}(?: in \\d+)?|-of-${username}[-\\w]*\\.example)`,
+              "g",
+            ),
+          ))
+            if (forEveryone.has(what)) count(tally, "shared blocks told");
+            else problems.push(`${c.who} was told of ${what}, which was never for everyone`);
     }
     problems.push(...crashes);
     for (const { page } of Object.values(clients)) await page.close();
@@ -1334,7 +1384,7 @@ export async function browserConverge(databases: Postgres[], browser: Browser, p
       ...events,
       ...faults,
       ...["workspace names saved", "blocks taken off", "blocks put back"],
-      ...["personal blocks added", "personal names saved"],
+      ...["personal blocks added", "personal names saved", "blocks shared", "shared blocks told"],
     ])
       assert(total[what], `There was never ${what}`);
 }

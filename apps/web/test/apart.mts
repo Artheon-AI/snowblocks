@@ -28,6 +28,7 @@ const steps = [
   "new name",
   "own rail",
   "own blocks",
+  "shared block",
   "switch",
   "revoke",
   "rejoin",
@@ -371,6 +372,24 @@ export async function apart(
       await expect(await edit(alexsOwn.place, block, { name: "Taken" }), 404, unknown);
       await expect(await remove(alexsOwn.place, block), 404, unknown);
     }
+    await verify();
+
+    // Alex gives everyone in the workspace theirs. Cam has it from then on, and hears nothing of
+    // what it was called before. The other businesses still do not know that there is one.
+    await enter("shared block");
+    const { block_id } = alexsOwn.block;
+    const open = sides.here.blocks["North"]![0]!.block_id;
+    await desk.open(block_id);
+    await desk.button("Share with everyone").press("Enter");
+    const question = desk.page.getByRole("alertdialog", {
+      name: "Share Alex’s post with everyone?",
+    });
+    await question.getByRole("button", { name: "Share", exact: true }).press("Enter");
+    await question.waitFor({ state: "detached" });
+    cam.never = cam.never.filter((one) => !["Alex’s post", "for-alex", block_id].includes(one));
+    assert(cam.never.includes("Alex’s letters"));
+    await cam.tileOf(block_id).waitFor();
+    await desk.open(open);
     await verify();
 
     // Alex goes to South and back while South changes. Bea learns of that, and Cam does not.

@@ -25,7 +25,7 @@ const looks = [
  * The rail as a person reads it: "CRM [Sales: Mail Docs] Wiki", or "[Sales+2]" for a
  * folder that is closed. Runs in the page.
  */
-function readRail() {
+export function readRail() {
   const name = (at: Element, end: RegExp) => at.getAttribute("aria-label")!.replace(end, "");
   const rail: string[] = [];
   let open = false;
@@ -49,7 +49,7 @@ function readRail() {
 }
 
 /** Everything the rail showed from now on: after each change to it and in each frame. */
-async function watch(page: Page) {
+export async function watchRails(page: Page) {
   await page.evaluate(`{
     ${readRail.toString()}
     const rails = [readRail()];
@@ -181,9 +181,9 @@ export async function browserArrange(database: Postgres, browser: Browser) {
       await phone.menu();
       for (const one of [cam, phone, alex]) await one.shows("CRM Tasks Docs Mail");
       const [frames, others, small] = [
-        await watch(cam.page),
-        await watch(alex.page),
-        await watch(phone.page),
+        await watchRails(cam.page),
+        await watchRails(alex.page),
+        await watchRails(phone.page),
       ];
       cam.net.hold("layout");
       await drag(cam, cam.tile("Mail"), cam.tile("CRM"), 0.5);
@@ -524,7 +524,7 @@ export async function browserArrange(database: Postgres, browser: Browser) {
       const { page, item } = bea;
       const heard: Promise<string>[] = [];
       alex.page.on("response", (r) => heard.push(r.text().catch(() => "")));
-      const alexSaw = await watch(alex.page);
+      const alexSaw = await watchRails(alex.page);
       await phone.menu();
       const put = page.getByRole("button", { name: "Put back on my rail" });
       const undo = (device: Device) => device.page.getByRole("button", { name: "Undo" });

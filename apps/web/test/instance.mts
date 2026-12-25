@@ -52,6 +52,7 @@ import { checkSeed } from "./seed.mts";
 import { checkBlockCommands } from "./block-commands.mts";
 import { browserDomain } from "./domain.mts";
 import { checkInstanceCommands } from "./instance-commands.mts";
+import { browserShare } from "./share.mts";
 import { checkSnowblocks } from "./snowblocks.mts";
 import { checkTeamCommands } from "./team-commands.mts";
 import { desktopStation, phoneStation } from "./station.mts";
@@ -1829,6 +1830,7 @@ const browserJourneys: Record<string, Journey> = {
     await browserSessions(a, browser);
   },
   "personal-browser": async (a, _, open) => browserPersonal(a, await open()),
+  "share-browser": async (a, _, open) => browserShare(a, await open()),
   "terminals-browser": async (a, _, open) => browserTerminals(a, await open()),
   "logos-browser": async (a, _, open) => browserLogos(a, await open()),
   "block-edits-browser": async (a, _, open) => browserBlockEdits(a, await open()),

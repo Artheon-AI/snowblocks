@@ -213,6 +213,21 @@ function goesOut() {
     /^image=ghcr\.io\/artheon-ai\/snowblocks\ndigest=sha256:[0-9a-f]{64}\n$/,
   );
   assert(!now().images[`${image}:latest`], "People already get the image");
+  // Somebody changes a file of the draft before it opens.
+  const draft = now();
+  const [one, ...others] = draft.release!.assets;
+  start({
+    ...draft,
+    release: {
+      ...draft.release!,
+      assets: [{ ...one!, digest: `sha256:${"0".repeat(64)}` }, ...others],
+    },
+  });
+  const changed = publish("open");
+  assert.equal(changed.status, 1, changed.said);
+  assert.match(changed.said, /The draft has other files than those that were checked/);
+  assert(now().release!.isDraft, "The changed draft was opened");
+  writeFileSync(world, JSON.stringify(draft));
   const second = publish("open");
   assert.equal(second.status, 0, second.said);
   assert.deepEqual(now().done, inOrder);

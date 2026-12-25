@@ -12,6 +12,7 @@ import {
 import { availableParallelism, homedir } from "node:os";
 import path from "node:path";
 
+import { makeApp, signApp } from "./app.ts";
 import { filesIn, pack } from "./archive.ts";
 import { caddyLicenses } from "./licenses-of-caddy.ts";
 import { download, sha256 } from "./download.ts";
@@ -27,7 +28,7 @@ import { testKey } from "./sign.ts";
 
 /** The oldest systems our programs start on. PostgreSQL decides both for the server. */
 const glibc = "2.36";
-const macos = { cli: "11.0", server: "15.0" };
+const macos = { cli: "11.0", server: "15.0", app: "15.0" };
 
 const root = path.resolve(import.meta.dirname, "../..");
 process.chdir(root);
@@ -118,16 +119,26 @@ const programs = {
     bin: "snowblocks",
     features: ["native-tls/vendored"],
   },
+  // Only for a Mac.
+  app: {
+    crate: "snowblocks-desktop",
+    manifest: "apps/desktop/Cargo.toml",
+    bin: "snowblocks-desktop",
+    features: [] as string[],
+  },
 };
 type Program = keyof typeof programs;
 
 const image = (system: SystemName) => `snowblocks-release:${system}`;
 const key = process.env["SNOWBLOCKS_RELEASE_KEY"];
 
-/** Compile one of our programs and return where it is. */
-async function compiled(system: SystemName, program: Program) {
-  const { crate, bin, features } = programs[program];
-  const target = systems[system][program];
+const targetOf = (system: SystemName, program: Program) =>
+  systems[system][program === "server" ? "server" : "cli"];
+
+/** Compile one of our programs and return where it is. The app has the web app inside. */
+async function compiled(system: SystemName, program: Program, page?: string) {
+  const { crate, manifest, bin, features } = programs[program];
+  const target = targetOf(system, program);
   const { platform } = systems[system] as { platform?: string };
   // Of their own, because two that share a folder wait for each other.
   const folder = path.join(place, "build", `${system}-${program}`);
@@ -149,7 +160,13 @@ async function compiled(system: SystemName, program: Program) {
         ])
       : run("cargo", [...cargo, "--jobs", share], {
           CARGO_TARGET_DIR: folder,
-          MACOSX_DEPLOYMENT_TARGET: macos.cli,
+          MACOSX_DEPLOYMENT_TARGET: program === "app" ? macos.app : macos.cli,
+          ...(page && {
+            // Seen from there, because the program keeps this too.
+            TAURI_CONFIG: JSON.stringify({
+              build: { frontendDist: path.relative(path.dirname(manifest), page) },
+            }),
+          }),
           // A program names the files it was made from. Nobody has to know whose folders they are in.
           RUSTFLAGS: [`${cargoHome}=/cargo`, `${root}=/src`]
             .map((pair) => `--remap-path-prefix=${pair}`)
@@ -208,14 +225,18 @@ async function build(system: SystemName, web: Promise<string>): Promise<Made> {
       ...["build", "--quiet", "--platform", platform, "--tag", image(system)],
       ...["--file", "scripts/release/linux.Dockerfile", "scripts/release"],
     ]);
-  const [server, cli, postgres, caddy, page] = await Promise.all([
+  const [server, cli, postgres, caddy, page, app] = await Promise.all([
     compiled(system, "server"),
     compiled(system, "cli"),
     download(path.join(place, "downloads"), pinned.postgres),
     download(path.join(place, "downloads"), pinned.caddy),
     web,
+    platform ? "" : web.then((page) => compiled(system, "app", page)),
   ]);
-  const crates = (program: Program) => ({ ...programs[program], target: pinned[program] });
+  const crates = (program: Program) => ({
+    ...programs[program],
+    target: targetOf(system, program),
+  });
   const work = mkdtempSync(path.join(place, `.${system}-`));
   const put = (from: string, to: string) => {
     mkdirSync(path.dirname(to), { recursive: true });
@@ -226,7 +247,7 @@ async function build(system: SystemName, web: Promise<string>): Promise<Made> {
     platform ? (part === "server" ? { glibc } : {}) : { macos: macos[part] };
   const entry = (part: Program, folder: string): Entry => {
     check(system, folder, part);
-    const name = `snowblocks${part === "server" ? "-server" : ""}-${version!}-${system}.tar.gz`;
+    const name = `snowblocks${part === "cli" ? "" : `-${part}`}-${version!}-${system}.tar.gz`;
     const file = path.join(output, name);
     const unpacked = pack(folder, file, time);
     const content = readFileSync(file);
@@ -308,6 +329,16 @@ async function build(system: SystemName, web: Promise<string>): Promise<Made> {
       writeFileSync(path.join(notes, "web.md"), texts["web.md"]);
       check(system, folder, "server");
       await buildImage({ system, platform, folder, version: version!, commit, time }, run);
+    } else {
+      const folder = path.join(work, "app");
+      const notes = licenses(
+        makeApp(folder, { program: app, version: version!, macos: macos.app }),
+        aboutApp,
+      );
+      writeFileSync(path.join(notes, "rust.txt"), rustLicenses([crates("app")]));
+      writeFileSync(path.join(notes, "web.md"), texts["web.md"]);
+      signApp(folder);
+      files.push(entry("app", folder));
     }
     return {
       version: version!,
@@ -321,6 +352,11 @@ async function build(system: SystemName, web: Promise<string>): Promise<Made> {
   }
 }
 
+const aboutApp = `rust.txt    what is compiled into the app
+web.md      what is in the web app
+
+The source of each crate is at https://crates.io, under its name and version.
+`;
 const aboutImage = `rust.txt    what is compiled into snowblocks-server
 web.md      what is in the web app
 

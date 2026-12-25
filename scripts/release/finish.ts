@@ -15,7 +15,7 @@ export const output = path.resolve(import.meta.dirname, "../../target/release-fi
 
 /** A file as crates/release/src/list.rs reads it. */
 export type Entry = {
-  part: "cli" | "server";
+  part: "cli" | "server" | "app";
   system: SystemName;
   name: string;
   size: number;

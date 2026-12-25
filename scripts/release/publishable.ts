@@ -42,7 +42,9 @@ export function problems(folder: string, key: string | undefined, built = images
     )
       found.push(`There is no image for ${system}.`);
   for (const system of systemNames)
-    for (const part of ["cli", "server"] as const) {
+    for (const part of ["cli", "server", "app"] as const) {
+      // The app is only for a Mac.
+      if (part === "app" && "platform" in systems[system]) continue;
       const file = release.files.find((one) => one.system === system && one.part === part);
       if (!file || !existsSync(path.join(folder, file.name))) {
         found.push(`There is no ${part} for ${system}.`);

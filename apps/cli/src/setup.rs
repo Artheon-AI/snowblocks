@@ -3,8 +3,10 @@
 //! It looks first, asks how people will connect, says what it will do, and only then becomes an
 //! administrator: it runs itself again with sudo and every answer as an option. The work is done
 //! by the crate `snowblocks-setup`, which never talks to anybody.
+use std::fs;
 use std::net::Ipv4Addr;
 use std::os::unix::process::CommandExt;
+use std::path::PathBuf;
 use std::process::{Command as Process, Stdio};
 
 use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
@@ -98,11 +100,8 @@ pub(crate) async fn run(
     let running = running.map_err(|error| Problem::new("no_version", error.to_string(), ""))?;
     let found = look(system, &running).await?;
     // Each version knows how to set up itself, and setup never updates.
-    if let Some(installed) = found
-        .version
-        .as_ref()
-        .filter(|version| **version != running)
-    {
+    let other = found.version.as_ref();
+    if let Some(installed) = other.filter(|version| **version != running && !is_installed(system)) {
         return Err(use_installed(system, installed));
     }
     let asks = someone_answers(call.json);
@@ -148,6 +147,13 @@ pub(crate) async fn run(
         Err(problem) if problem.begun => Outcome::Wrong(problem.into()),
         Err(problem) => Outcome::NotRun(problem.into()),
     })
+}
+
+/// Whether this is the program of the installation, which would hand over to itself forever.
+fn is_installed(system: &dyn System) -> bool {
+    let whole = |path: std::io::Result<PathBuf>| path.and_then(fs::canonicalize).ok();
+    let own = whole(Ok(system.layout().program("bin/snowblocks")));
+    own.is_some() && own == whole(std::env::current_exe())
 }
 
 /// Only comes back if that program does not start.
@@ -480,6 +486,10 @@ fn answer(plan: &Plan, done: &Done) -> Value {
         "reachable": done.reachable,
         "port": plan.port,
     });
+    if let Connect::Proxy { .. } = plan.connect {
+        answer["leads_to"] = plan.own_address().into();
+        answer["guide"] = GUIDE.into();
+    }
     if let Some(link) = &done.link {
         answer["link"] = link.as_str().into();
         answer["link_minutes"] = (LINK_WORKS_FOR.as_secs() / 60).into();
@@ -496,12 +506,12 @@ pub(crate) fn is_set_up(answer: &Value, here: &Here) -> Text {
             .line(&format!(
                 "Your proxy has to lead {address} to this address on the same machine:"
             ))
-            .address(&format!("http://127.0.0.1:{port}"))
+            .address(said("leads_to"))
             .line(
                 "It keeps the header Host, names the visitor in X-Forwarded-For, and waits at \
                  least 15 seconds for an answer. Examples for Caddy and nginx:",
             )
-            .address(GUIDE);
+            .address(said("guide"));
     }
     let Some(link) = answer["link"].as_str() else {
         return text

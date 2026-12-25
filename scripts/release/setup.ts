@@ -77,6 +77,11 @@ export async function refusesFirst(place: Place) {
     );
   await refuses(place, "--connect direct --ip 10.0.0.5 --yes", "no_public_address", /10\.0\.0\.5/);
 
+  const newer = { ...place, from: () => place.from("newer") };
+  await refuses(newer, local, "newer_version", /99\.0\.0 is out/);
+  const nowhere = { ...place, from: () => "http://127.0.0.1:1" };
+  await refuses(nowhere, local, "no_releases", /can open github\.com/);
+
   const listen = (port: number) => `systemd-run --quiet --unit taken -- openssl s_server \\
       -accept ${String(port)} -cert /usr/local/lib/internet/tls.crt -key /usr/local/lib/internet/tls.key
     until ss -Hltn "sport = :${String(port)}" | grep -q .; do sleep 0.1; done`;
@@ -237,6 +242,19 @@ async function repairs(place: Place, instance: string) {
   await works(place, "--yes");
   assert.equal(await ruled(machine, inode), before, "It made another database");
   await signsIn(machine, instance);
+  // Each version sets up itself, so a program of another one lets the installed one do it.
+  const current = "/opt/snowblocks/current";
+  await whileThere(
+    machine,
+    `cd ${current}; mkdir /root/aside; cp -p release.json bin/snowblocks /root/aside/; rm bin/snowblocks
+      sed -i 's/"version": "[^"]*"/"version": "0.0.9"/' release.json
+      printf '#!/bin/sh\\necho "0.0.9 was asked: $*"\\n' >bin/snowblocks; chmod 755 bin/snowblocks`,
+    `cd ${current}; mv /root/aside/release.json .; mv /root/aside/snowblocks bin/; rmdir /root/aside`,
+    async () => {
+      const said = await done(machine, setup(place.from, "--yes"), "script");
+      assert.equal(said, "0.0.9 was asked: setup --yes");
+    },
+  );
   // What somebody turned off stays off, and runs until the next start.
   await ruled(machine, "systemctl disable --quiet snowblocks-web");
   await works(place, "--yes");

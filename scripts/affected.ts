@@ -35,7 +35,7 @@ const features: Rule[] = [
   {
     name: "Accounts",
     paths: [`${web}/account/**`, "apps/web/test/{passwords,administrators}-browser.mts"],
-    run: ["sign-in-browser", "terminals-browser", "cookies", "recovery", "passwords-browser", "reset-browser", "helper-browser", "administrators-browser", "founder-browser", "teammate-browser", "invitations-browser", "joining-browser", "workspace-name-browser", "workspaces-browser", "test-browser", ...everywhere],
+    run: ["sign-in-browser", "terminals-browser", "agents-browser", "cookies", "recovery", "passwords-browser", "reset-browser", "helper-browser", "administrators-browser", "founder-browser", "teammate-browser", "invitations-browser", "joining-browser", "workspace-name-browser", "workspaces-browser", "test-browser", ...everywhere],
   },
   {
     name: "Address",
@@ -45,7 +45,7 @@ const features: Rule[] = [
   {
     name: "Setting up an instance",
     paths: [`${web}/instance/**`],
-    run: ["sign-in-browser", "terminals-browser", "cookies", "recovery", "founder-browser", "reconnect-browser", "reopen-browser", "test-browser", ...everywhere],
+    run: ["sign-in-browser", "terminals-browser", "agents-browser", "cookies", "recovery", "founder-browser", "reconnect-browser", "reopen-browser", "test-browser", ...everywhere],
   },
   {
     name: "Connections",
@@ -105,6 +105,7 @@ export const rules: Rule[] = [
   { name: "Separate businesses", paths: ["apps/web/test/apart.mts"], run: ["apart-browser"] },
   { name: "Email addresses", paths: ["apps/web/test/addresses.mts"], run: ["addresses"] },
   { name: "Sign-in of a terminal", paths: ["apps/web/test/{terminals,login,app-sign-in}.mts"], run: ["terminals", "app-sign-in", "terminals-browser", "test-snowblocks"] },
+  { name: "Access of an agent", paths: ["apps/web/test/agents.mts"], run: ["agents-browser"] },
   { name: "Late database", paths: ["apps/web/test/waiting.mts"], run: ["late-database"] },
   { name: "Password limits", paths: ["apps/web/test/password-limits.mts"], run: ["password-flood", "password-attempts", "password-tidying"] },
   { name: "Interrupted runs", paths: ["apps/web/test/runner.mts"], run: ["test-runner", "test-runner-desktop"] },

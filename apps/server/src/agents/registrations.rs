@@ -137,8 +137,8 @@ pub(super) async fn register(
 mod tests {
     use super::{Place, registered};
 
-    fn website(host: &str) -> Option<Place> {
-        Some(Place::Website(host.to_owned()))
+    fn website(host: &str) -> Place {
+        Place::Website(host.to_owned())
     }
 
     #[test]
@@ -190,7 +190,7 @@ mod tests {
             (
                 "https://chat.example/back",
                 "https://chat.example/back",
-                website("chat.example"),
+                Some(website("chat.example")),
             ),
             (
                 "https://chat.example/back",
@@ -243,13 +243,13 @@ mod tests {
         let asked = "https://CHAT.example:8443/back";
         assert_eq!(
             registered(&[asked.to_owned()], asked),
-            website("chat.example:8443")
+            Some(website("chat.example:8443"))
         );
         // Letters that look like others do not pass for them.
         let asked = "https://xn--chat-7qa.example/back";
         assert_eq!(
             registered(&[asked.to_owned()], asked),
-            website("xn--chat-7qa.example")
+            Some(website("xn--chat-7qa.example"))
         );
     }
 }

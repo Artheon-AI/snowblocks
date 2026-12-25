@@ -84,7 +84,7 @@ pub(super) async fn ask(
     site: &Site,
     asked: &HashMap<String, String>,
 ) -> Result<Option<String>, Failure> {
-    let get = |name: &str| asked.get(name).map(String::as_str).unwrap_or_default();
+    let get = |name: &str| asked.get(name).map_or_default(String::as_str);
     let (challenge, state) = (get("code_challenge"), asked.get("state"));
     let is_digest = challenge.len() == 43
         && challenge

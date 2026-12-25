@@ -4,6 +4,7 @@
 //! `rmcp` knows the protocol. The address, the page a request came from and the access are checked
 //! here before it sees anything, because a domain can be added while the server runs.
 use std::borrow::Cow;
+use std::future::ready;
 use std::io;
 use std::sync::Arc;
 
@@ -183,12 +184,12 @@ impl ServerHandler for Agent {
         Cow::Borrowed(VERSIONS)
     }
 
-    async fn list_tools(
+    fn list_tools(
         &self,
         _: Option<PaginatedRequestParams>,
         _: RequestContext<RoleServer>,
-    ) -> Result<ListToolsResult, ErrorData> {
-        Ok(ListToolsResult::with_all_items(self.tools.to_vec()))
+    ) -> impl Future<Output = Result<ListToolsResult, ErrorData>> {
+        ready(Ok(ListToolsResult::with_all_items(self.tools.to_vec())))
     }
 
     fn get_tool(&self, name: &str) -> Option<Tool> {

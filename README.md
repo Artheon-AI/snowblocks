@@ -296,6 +296,17 @@ The commands for people are in [one table](apps/cli/src/table.rs), written by ha
 
 `just snowblocks` adds each call as a line to `.data/snowblocks/record.jsonl`, without passwords, sessions, codes and the secrets of links. `just reset-db` keeps this file. `just test-snowblocks` runs both programs against disposable instances.
 
+### Connect an agent
+
+An agent such as Claude Code or Codex works in Snowblocks as you, once you allow it in your browser. It needs only the address of the instance with `/mcp` at the end. In a checkout that is the address that `just dev` prints:
+
+```sh
+claude mcp add --transport http snowblocks http://127.0.0.1:5173/mcp
+claude mcp login snowblocks
+```
+
+For now it can work with blocks. [Let an agent work for you](docs/accounts.md#let-an-agent-work-for-you) says what it may do and what ends that, and [ADR 11](docs/adr/0011-agents.md) why it works like this. The code is in [agents](apps/server/src/agents.rs), and its tools are the actions in [crates/actions](crates/actions/src/lib.rs).
+
 ### When the app or the command line does not fit the server
 
 The server, the desktop app and the command line can be updated at different times. So a server says in `GET /api/health` its `api_level` and the `oldest_client_level` that it accepts. A server that says neither counts as level 0. The app and the command line compare that with their own level before they send anything about a person, also while they are connected. A browser gets its page from the server. A page that stays open while the server is updated says its own level with every private request.

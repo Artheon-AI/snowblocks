@@ -83,6 +83,14 @@ const WITHOUT: &[(&str, &str)] = &[
         "Only a browser may allow a terminal to sign in.",
     ),
     (
+        "previewAgent",
+        "Only the page that an agent opens does it, in a browser.",
+    ),
+    (
+        "answerAgent",
+        "Only a browser may let an agent work as someone.",
+    ),
+    (
         "collectTerminalSession",
         "A terminal that signs in does it, with a secret of its own.",
     ),

@@ -92,7 +92,7 @@ async fn an_agent_adds_a_block_that_the_others_see() {
     assert_eq!(changed["was"], json!({ "name": "Customers" }));
     let (gone, _) = call(&door, &mine, "block_remove", json!({ "block": id })).await;
     assert_eq!(gone["removed"]["name"], "Leads");
-    assert!(blocks(&door.db, &business).await.is_empty());
+    assert_eq!(blocks(&door.db, &business).await.len(), 0);
 }
 
 /// Both versions of the protocol find the same tools, without a session of the protocol.

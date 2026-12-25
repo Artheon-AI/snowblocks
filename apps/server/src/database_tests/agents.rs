@@ -936,7 +936,7 @@ async fn registrations_and_requests_have_limits_and_old_ones_go() {
     let mut made = 3;
     let limited = loop {
         let answer = door.register(HERE, &about).await;
-        if answer.status != StatusCode::CREATED {
+        if answer.status != StatusCode::CREATED || made > 60 {
             break answer;
         }
         made += 1;
@@ -947,7 +947,7 @@ async fn registrations_and_requests_have_limits_and_old_ones_go() {
     let mut made = 2;
     let limited = loop {
         let answer = door.get(HERE, &idle.asks(&[])).await;
-        if answer.status != StatusCode::SEE_OTHER {
+        if answer.status != StatusCode::SEE_OTHER || made > 60 {
             break answer;
         }
         made += 1;

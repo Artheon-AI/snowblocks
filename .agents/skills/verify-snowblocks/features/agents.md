@@ -1,0 +1,68 @@
+# Agents
+
+A person lets a program such as Claude Code or Codex work as them, and it does what they can do.
+
+## Sub-features
+
+- **Connecting:** the program registers itself, opens a page in the browser, and gets an access for an hour that it renews.
+- **The page** names the program as its own claim, the instance, the account and where the access goes. **Allow** and **Don’t allow**.
+- **Tools** at `/mcp`, made from the actions in `crates/actions`: those about blocks.
+- **What ends it:** a new password, 90 days without use, a code or a renewal that is used twice.
+- **What it can never do:** change a password, sign anyone in, or use its access anywhere but at `/mcp`.
+
+## How to get to it
+
+- Only the program opens the page, `/agent/REQUEST`. Nobody finds it in the app.
+- The address for the program is that of the instance with `/mcp` at the end.
+
+## Driving it
+
+### With the official client
+
+`node apps/web/test/instance.mts --browser --only=agents-browser` connects one on an instance of its own, allows it in a browser, adds a block that a second member sees, and refuses. It needs `just web-build` and a built server.
+
+### By hand, without a program
+
+Register, and open the address that this prints in a browser where someone is signed in:
+
+```sh
+WEB=$(just snowblocks api getClientAuthorization | jq -r .authorize_url | sed 's|/authorize$||')
+BACK=http://127.0.0.1:45999/callback
+CLIENT=$(curl -s $WEB/oauth/register -H 'content-type: application/json' \
+  -d "{\"client_name\":\"A trial\",\"redirect_uris\":[\"$BACK\"]}" | jq -r .client_id)
+VERIFIER=$(openssl rand -hex 32)
+CHALLENGE=$(printf %s $VERIFIER | openssl dgst -sha256 -binary | openssl base64 | tr '+/' '-_' | tr -d '=')
+echo "$WEB/oauth/authorize?response_type=code&client_id=$CLIENT&redirect_uri=$BACK&code_challenge=$CHALLENGE&code_challenge_method=S256&state=1"
+```
+
+**Allow** leads to `$BACK` with a `code`. Nothing listens there, so the browser shows an error page, and the code is in its address. Within a minute:
+
+```sh
+CODE=
+ACCESS=$(curl -s $WEB/oauth/token -d grant_type=authorization_code -d client_id=$CLIENT \
+  -d redirect_uri=$BACK -d code=$CODE -d code_verifier=$VERIFIER | jq -r .access_token)
+curl -s $WEB/mcp -H "authorization: Bearer $ACCESS" -H 'content-type: application/json' \
+  -H 'accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"block_list","arguments":{}}}'
+curl -s -o /dev/null -w '%{http_code}\n' $WEB/api/sessions -H "authorization: Bearer $ACCESS"
+```
+
+The list holds the blocks, each with a link into the app. The last call is refused.
+
+### With a real program
+
+Give it a folder of its own, so that nothing of yours changes. Delete the folder afterwards:
+
+```sh
+export CLAUDE_CONFIG_DIR=$(mktemp -d)
+claude mcp add --scope user --transport http snowblocks $WEB/mcp
+claude mcp login snowblocks
+```
+
+Codex takes `CODEX_HOME` and `codex mcp add snowblocks --url $WEB/mcp`.
+
+## Gotchas
+
+- Behind `just dev` the browser client passes `/mcp`, `/oauth` and `/.well-known` on to the server. Use its address, as `$WEB` does, because the server refuses others.
+- A wrong request leads to `/agent/invalid`, which never says what was wrong. The log of the server does not either.
+- A sentence in an answer for an agent never holds a name that someone typed. If one does, that is a bug.

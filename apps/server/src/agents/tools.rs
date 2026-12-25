@@ -91,14 +91,14 @@ fn property(argument: &Argument) -> Value {
         Kind::Choice(all) => json!({ "type": "string", "enum": all }),
         Kind::Flag => json!({ "type": "boolean" }),
     };
-    let mut about = argument.about.to_owned();
+    let mut about = vec![argument.about.to_owned()];
     if let Need::Without(other) = argument.need {
-        about += &format!(". Required without {other}");
+        about.push(format!("Required without {other}"));
     }
     if !argument.not_with.is_empty() {
-        about += &format!(". Not with {}", argument.not_with.join(", "));
+        about.push(format!("Not with {}", argument.not_with.join(", ")));
     }
-    property["description"] = about.into();
+    property["description"] = about.join(". ").into();
     property
 }
 

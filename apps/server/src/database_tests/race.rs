@@ -107,12 +107,13 @@ impl Asked {
                 (kind, now.version, now.mark, json!({ "block_id": block }))
             }
             (Kind::Arrange, block) => {
-                let entries: Vec<_> = block
-                    .iter()
-                    .map(|block| json!({ "block": block }))
-                    .collect();
-                let change =
-                    json!({ "layout": { "entries": entries, "changed": { "reset": id } } });
+                // On the rail or off it, by turns.
+                let (off, on): (Vec<_>, Vec<_>) =
+                    block.iter().partition(|_| now.layout.unwrap_or(0) % 2 == 0);
+                let entries: Vec<_> = on.iter().map(|block| json!({ "block": block })).collect();
+                let change = json!({ "layout": {
+                    "entries": entries, "off": off, "changed": { "reset": id },
+                } });
                 (kind, now.layout, now.layout_mark, change)
             }
             (Kind::Rename, _) => (

@@ -958,7 +958,8 @@ export interface components {
         /**
          * @description One member's arrangement, as they ask for it. It may name blocks that
          *     were removed since, and lack others that were added. Leave out the first and
-         *     show the others at the end, in the order they were added.
+         *     show the others at the end, in the order they were added. A block in `off` is not on the
+         *     rail, and stays that way until the member brings it back.
          */
         Arrangement: {
             /**
@@ -971,6 +972,11 @@ export interface components {
             };
             /** @description None means that every block is in the order it was added. */
             entries: components["schemas"]["LayoutEntry"][];
+            /**
+             * @description The IDs of the blocks that the member took off their rail. None of them is in `entries`.
+             *     It has to be there, so that a client that knows nothing of it cannot empty it unnoticed.
+             */
+            off: string[];
         };
         Block: {
             block_id: string;
@@ -1471,6 +1477,8 @@ export interface components {
                 [key: string]: string;
             };
             entries: components["schemas"]["LayoutEntry"][];
+            /** @description The IDs of the blocks that the member took off their rail. */
+            off: string[];
             /**
              * Format: int64
              * @description The position of the change that saved it. 0 if none did.

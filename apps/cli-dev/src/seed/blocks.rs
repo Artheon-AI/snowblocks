@@ -66,8 +66,9 @@ enum Spot {
 }
 use Spot::{Block, Folder as Group};
 
-/// Everyone else sees the blocks in the order they were added.
-const LAYOUTS: [(&str, &str, &[Spot]); 2] = [
+/// Everyone else sees the blocks in the order they were added. The last list is what someone
+/// took off their rail.
+const LAYOUTS: [(&str, &str, &[Spot], &[&str]); 2] = [
     (
         "adam",
         TIDEWELL,
@@ -82,6 +83,7 @@ const LAYOUTS: [(&str, &str, &[Spot]); 2] = [
             Block("Drive"),
             Block("Handbook"),
         ],
+        &[],
     ),
     (
         "felix",
@@ -95,6 +97,7 @@ const LAYOUTS: [(&str, &str, &[Spot]); 2] = [
                 &["Meta Ads", "Analytics", "Drive"],
             ),
         ],
+        &["Stripe", "Xero"],
     ),
 ];
 
@@ -120,7 +123,7 @@ pub(super) async fn fill(seed: &mut Seed<'_>) -> Result<(), Outcome> {
             last.insert(*workspace, (change.position, change.mark));
         }
     }
-    for (person, workspace, spots) in &LAYOUTS {
+    for (person, workspace, spots, off) in &LAYOUTS {
         let operation_id = once().map_err(Outcome::NotRun)?;
         let id = |name: &&'static str| {
             ids.get(&(*workspace, *name)).cloned().ok_or_else(|| {
@@ -151,6 +154,8 @@ pub(super) async fn fill(seed: &mut Seed<'_>) -> Result<(), Outcome> {
                 }
             });
         }
+        let off = off.iter().map(id).collect::<Result<Vec<_>, _>>()?;
+        placed.extend(off.iter().cloned());
         let point = last.get(workspace).map(|(position, mark)| Point {
             position: *position,
             mark: mark.clone(),
@@ -161,6 +166,7 @@ pub(super) async fn fill(seed: &mut Seed<'_>) -> Result<(), Outcome> {
             version: 0,
             layout: Arrangement {
                 entries,
+                off,
                 changed: placed
                     .into_iter()
                     .map(|id| (id, operation_id.clone()))

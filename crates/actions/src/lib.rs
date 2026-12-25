@@ -6,7 +6,7 @@
 //!
 //! - `action` is the table: what an action takes, what it does and what a refusal means.
 //! - `block` is the first group in it. To add an action, write it in the file of its group and name
-//!   it in `ACTIONS` there. A new group is also named in `action::GROUPS`.
+//!   it in `GROUP` there. A new group is also named in `action::GROUPS`.
 //! - `client` is what whoever runs an action has to provide.
 //! - `work` is what an action works with: what it was given, the workspace and the API.
 //! - `lookup` finds what belongs to a name, and `meaning` fills in what a client knows by itself.

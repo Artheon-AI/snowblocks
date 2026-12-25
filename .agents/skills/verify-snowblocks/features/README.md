@@ -2,7 +2,7 @@
 
 | Feature | Covers |
 | --- | --- |
-| [Set up a server](setup-a-server.md) | Installing Snowblocks on a machine for others, repairs, an own proxy |
+| [Set up a server](setup-a-server.md) | Installing Snowblocks on a machine for others, repairs, an own proxy, Docker Compose |
 | [Look after a server](look-after-a-server.md) | Whether it runs, its logs, starting with the machine, a lost password, removing it |
 | [Setup and accounts](setup-and-accounts.md) | The first account, everyone's accounts, links for a new password, the address and the domain |
 | [Administrators](administrators.md) | Several people who look after the instance and help each other back in |

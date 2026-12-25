@@ -135,12 +135,11 @@ export async function refusesOldSystem(place: Place) {
   await refuses(place, "--connect local --yes", "system_too_old", /2\.36 .* 2\.35/);
 }
 
-const instanceStatus = async (machine: Machine) =>
+export const instanceStatus = async (machine: Machine) =>
   (await visit(machine, "/api/readiness")).json()["status"];
 
 /** The link leads to the first account, once, and opening it is not using it. */
-async function createsTheAccount(place: Place, link: string) {
-  const { machine } = place;
+export async function createsTheAccount(machine: Machine, link: string) {
   const { page, link: secret } = readPasted(link) ?? {};
   assert(page === "/setup" && secret?.address === origin, link);
   for (let opened = 0; opened < 2; opened++) {
@@ -157,11 +156,9 @@ async function createsTheAccount(place: Place, link: string) {
   const created = await claim(account);
   assert.equal(created.status, 204, created.text);
   assert.equal(await instanceStatus(machine), "claimed");
-  // Setup is closed: for the link, and for whoever is administrator and asks for another.
+  // Setup is closed for the link.
   const again = await claim({ ...account, username: "noor", email: "noor@fern.example" });
   assert(again.status >= 400 && again.status < 500, again.text);
-  const { link: another, address: at } = await works(place, "--yes");
-  assert.deepEqual([another, at], [undefined, origin]);
   return { instance_id: secret.instance, username: "ines", password };
 }
 /** Another user of the same machine, and somebody on the internet, get only what is for all. */
@@ -338,7 +335,10 @@ export async function setsUp(
     ({ link } = answer);
   }
   link = await givesAnotherLink(place, link!);
-  const ines = await createsTheAccount(place, link);
+  const ines = await createsTheAccount(machine, link);
+  // Also for whoever is administrator of the machine and asks for another.
+  const { link: another, address: at } = await works(place, "--yes");
+  assert.deepEqual([another, at], [undefined, origin]);
   await keepsOthersOut(machine);
   await repairs(place, ines);
   await outlivesItsDatabase(machine);

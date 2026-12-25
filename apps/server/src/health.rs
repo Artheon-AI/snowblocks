@@ -1,12 +1,16 @@
+use anyhow::{Context, Result, ensure};
 use axum::response::IntoResponse;
 use axum::{Extension, Json};
 use http::header;
 use serde::{Deserialize, Serialize};
 use snowblocks_local::levels::{API_LEVEL, OLDEST_CLIENT};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpStream;
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
+use crate::config::ServerConfig;
 use crate::origin::Site;
 use crate::platform::Database;
 
@@ -58,4 +62,27 @@ async fn get_health(Extension(site): Extension<Site>) -> impl IntoResponse {
             code: (!site.has_public_address()).then(|| crate::CODE.to_owned()),
         }),
     )
+}
+
+/// Ask the server that runs beside this program with the same settings whether it is ready. The
+/// image has no other program that could.
+///
+/// # Errors
+/// Fails if it does not answer, or with what it says while it is not ready.
+pub async fn ready(config: &ServerConfig) -> Result<()> {
+    let addr = config.beside();
+    let mut server = TcpStream::connect(addr)
+        .await
+        .context("Snowblocks does not answer")?;
+    let request =
+        format!("GET /api/readiness HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n");
+    server.write_all(request.as_bytes()).await?;
+    let mut answer = String::new();
+    server.read_to_string(&mut answer).await?;
+    let body = answer.split_once("\r\n\r\n").map_or("", |(_, body)| body);
+    ensure!(
+        answer.starts_with("HTTP/1.1 200 "),
+        "Snowblocks is not ready: {body}"
+    );
+    Ok(())
 }

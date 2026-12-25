@@ -63,7 +63,7 @@ An instance with one administrator depends on one person, and on the host when t
 - **Links end with the powers of whoever made them.** Otherwise a removed administrator could still use a link that they made for a colleague, and be that colleague.
 - **Nobody makes a link for themselves.** They know their password and change it in Settings, which keeps this device signed in.
 
-The cost is that any administrator can remove all the others. It is written down for each of them, and the operator of the host can still set the password of whoever is left with these commands.
+The cost is that any administrator can remove all the others. It is written down for each of them, and the operator of the host can still set the password of whoever is left, with the same commands.
 
 ### An administrator is seen, not stopped
 

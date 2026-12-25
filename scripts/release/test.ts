@@ -6,7 +6,8 @@ import path from "node:path";
 
 import { takeTurn } from "../queue.ts";
 import { type List, output } from "./finish.ts";
-import { type Machine, machines, open, reachable, say, tooOld } from "./machine.ts";
+import { type Machine, machines, open, reachable, say, tooOld, withDocker } from "./machine.ts";
+import { runsWithCompose } from "./compose.ts";
 import { done, installed, line, type Place } from "./on-machine.ts";
 import { type SystemName, systemNames } from "./pins.ts";
 import { problems } from "./publishable.ts";
@@ -296,6 +297,7 @@ async function on(name: string, what: string, checks: Check[]) {
 }
 /** Each on a clean machine of its own, side by side. */
 function onMachine(name: string) {
+  if (name === withDocker) return [on(name, "Compose", [runsWithCompose])];
   const files = on(name, "files", [nothingForThisSystem, installs, continuesWithSetup, serverRuns]);
   if (name === "mac") return [files];
   // The two systems that have nothing but wget are also those where somebody types.
@@ -324,7 +326,7 @@ try {
       ? wrong[0]!
       : new AggregateError(wrong, wrong.map(String).join("\n\n"));
   console.log(
-    `Release checks passed on ${chosen.join(", ")}. The script, its refusals, the packages, their licenses and setting up a server verified.`,
+    `Release checks passed on ${chosen.join(", ")}. The script, its refusals, the packages, their licenses, setting up a server and Docker Compose verified.`,
   );
 } finally {
   cleanUp();

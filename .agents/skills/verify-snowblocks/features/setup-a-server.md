@@ -8,11 +8,13 @@ Whoever has a machine that is always on installs Snowblocks there with one comma
 - **It looks first:** an old system, a taken port, too little space or memory and a missing option are named before anything changes.
 - **Again and again:** the same command goes on after an interruption, repairs, and gives a new link as long as there is no account.
 - **An own proxy:** it says what the proxy needs.
+- **Docker Compose:** the second way, with one file, for whoever runs other services like that.
 
 ## How to get to it
 
 - `snowblocks setup`, on a machine with Debian 12, Ubuntu 24.04 or newer. `install.sh` starts it by itself in a terminal.
-- For people: [Set up a server](../../../../docs/server.md).
+- `compose.yaml` of a release, with `docker compose up`.
+- For people: [Set up a server](../../../../docs/server.md) and [Run Snowblocks with Docker Compose](../../../../docs/compose.md).
 
 **Never try it on your own computer or on a rented one.** Setup installs services as an administrator. The containers of the suite are there for that.
 
@@ -32,6 +34,8 @@ just test-release
 ```
 
 The first line takes about two minutes, most of it for building. It proves on this machine that a script installs without a question, that each refusal changes nothing, that the link works once and only by creating the account, that others are kept out, and that somebody signs in again after a restart. Then it [looks after that server](look-after-a-server.md) and removes it. On Debian 13 and Ubuntu 26.04 somebody types the answers in a terminal, and the whole dialog is compared word by word. Another container is stopped at growing times until setup is through.
+
+`just test-release docker` does the same with the Compose file and the built image. It uses a Debian that has a Docker of its own, so it neither sees nor touches the containers, ports and volumes of your computer. It proves that the database has no way in but its socket, that data stays when the containers are replaced and the machine restarts, and that a proxy works on the machine and in a container.
 
 Inside each container is a small internet with [Pebble](https://github.com/letsencrypt/pebble) in place of Let's Encrypt, so nobody outside is asked.
 

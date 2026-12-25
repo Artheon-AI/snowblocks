@@ -1,0 +1,139 @@
+# Run Snowblocks with Docker Compose
+
+If you run your other services with Docker, Snowblocks can run beside them, from one file. If you do not use Docker yet, [`snowblocks setup`](server.md) is less work and looks after more for you.
+
+There is no release to download yet. Until the first one, this runs only in `just test-release docker`.
+
+## What you need
+
+- Docker with Compose 2.26 or newer, on x86-64 or ARM (64 bit). `docker compose version` says which one you have.
+- For people who connect over the internet: a public IPv4 address, with the ports 80 and 443 open in the firewall of your provider. You need no domain.
+
+## Start it
+
+```sh
+mkdir snowblocks && cd snowblocks
+curl -fsSLO https://github.com/Artheon-AI/snowblocks/releases/latest/download/compose.yaml
+```
+
+Decide now how people will connect, because the link for the first account leads there. Without a file `.env`, only this machine can open Snowblocks, at `http://127.0.0.1:3001`. The next two parts say what to put into that file for others. Then start it and wait until it is ready:
+
+```sh
+docker compose up --detach --wait
+```
+
+This shows the link for the first account:
+
+```sh
+docker compose exec snowblocks snowblocks-server --setup-link
+```
+
+Whoever opens it first and creates an account looks after this Snowblocks, so give it to nobody. It works once, for 30 minutes, and the same command makes a new one. Once there is an account, there are no more links.
+
+## Directly to this machine
+
+Put the public address of the machine into `.env`, beside `compose.yaml`:
+
+```sh
+SNOWBLOCKS_PUBLIC_ORIGIN=https://203.0.113.24
+COMPOSE_PROFILES=direct
+```
+
+The second line also starts a Caddy at the ports 80 and 443. Let's Encrypt confirms the address and gives a certificate for it, mostly within seconds. `docker compose logs web` says why if it does not. A domain that leads to this machine works in place of the IP address. With the IP address you can also [add a domain later](../README.md#use-your-own-domain), in the app.
+
+Docker opens these two ports past the firewall of the machine itself.
+
+## Behind your own proxy
+
+Put the address that people will open into `.env`, and nothing else:
+
+```sh
+SNOWBLOCKS_PUBLIC_ORIGIN=https://crm.example.com
+```
+
+If the proxy runs **on the machine itself**, it leads that address to `http://127.0.0.1:3001`. [What it has to do](server.md#behind-your-own-proxy) and the examples for Caddy and nginx are the same as without Docker.
+
+If the proxy runs **in a container**, it leads that address to `http://snowblocks:3001`, and has to be in the network of Snowblocks. Add this to its own Compose file:
+
+```yaml
+services:
+  proxy: # as your proxy is called there
+    networks: [default, snowblocks]
+
+networks:
+  snowblocks:
+    name: snowblocks_default
+    external: true
+```
+
+Such a proxy has to keep the header `Host` and name the visitor in `X-Forwarded-For` as well.
+
+## Change it
+
+Stop it before you change `.env`, and start it again afterwards. Accounts and data stay. When the address is another one, people sign in again there.
+
+```sh
+docker compose down
+docker compose up --detach --wait
+```
+
+`SNOWBLOCKS_PORT` in `.env` chooses another port than 3001 on this machine. What else you want to change belongs into a file `compose.override.yaml` beside the other one, which Compose reads by itself. So you can replace `compose.yaml` with a newer one.
+
+## Update it
+
+First make a copy of the database, because an older version cannot use it once a newer one has started. Keep it to yourself, everything is in it:
+
+```sh
+docker compose exec --user postgres database pg_dump --format custom snowblocks >snowblocks.dump
+```
+
+Then get the newest version and start it:
+
+```sh
+docker compose pull
+docker compose up --detach --wait
+```
+
+This also brings security fixes of PostgreSQL 17 and Caddy. Nothing updates by itself. To stay at one version, name it in `.env`, such as `SNOWBLOCKS_VERSION=0.2.0`.
+
+To go back, name the earlier version in `.env` and put the copy in place of the database. [Go back to a copy](restore.md) says what else to do before you start Snowblocks again:
+
+```sh
+docker compose stop snowblocks
+docker compose exec --user postgres database dropdb snowblocks
+docker compose exec --user postgres database createdb --owner snowblocks snowblocks
+docker compose exec -T --user postgres database pg_restore --exit-on-error --dbname snowblocks <snowblocks.dump
+docker compose up --detach --wait
+```
+
+## What runs
+
+| Service | What it is | Reached at |
+| --- | --- | --- |
+| `snowblocks` | Snowblocks, as a user without any rights, in an image that it cannot change | `127.0.0.1:3001` on this machine |
+| `database` | The official image of PostgreSQL 17 | A socket that it shares with Snowblocks |
+| `web` | The official image of Caddy, only with `COMPOSE_PROFILES=direct` | The ports 80 and 443 |
+
+They start with Docker, unless you stopped them.
+
+The database has no network, so nothing can connect to it but Snowblocks. It has no password either: the socket is in a volume that only the two of them have. Do not give the volume `snowblocks_socket` to another container.
+
+Everything that has to last is in the volumes `snowblocks_database` and `snowblocks_certificates`. They stay when you replace or remove the containers. **`docker compose down --volumes` deletes them, with every account and all data.**
+
+## When something is wrong
+
+| What you see | What to do |
+| --- | --- |
+| `up` says that `snowblocks` is unhealthy | `docker compose logs snowblocks` says why |
+| `SNOWBLOCKS_PUBLIC_ORIGIN must be one HTTPS origin` in the log | Write the address in `.env` as a browser shows it, with `https://` and nothing behind it |
+| It waits for the database, and the first start was interrupted | The database is only half made. If there is no account yet, delete it with `docker compose down --volumes` and start again |
+| "Snowblocks isn't set up for this address" in the browser | The address is not the one in `.env`, or your proxy does not keep the header `Host` |
+
+An administrator who has lost their password sets a new one here. This asks for it without showing it:
+
+```sh
+read -rs password
+printf '%s\n' "$password" | docker compose exec -T snowblocks snowblocks-server --recover-admin USERNAME
+```
+
+[ADR 12](adr/0012-installing-and-updating.md) says why it works like this.

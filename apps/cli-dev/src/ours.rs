@@ -65,7 +65,7 @@ impl Program for Ours {
     fn system(&self) -> Result<Box<dyn System>, Problem> {
         Err(Problem::new(
             "only_released",
-            "This program is for development and never sets up a server.",
+            "This program is for development and never sets up or looks after a server.",
             "Try setup on a clean machine with just test-release. People run it as snowblocks \
              setup, from a release.",
         ))

@@ -46,6 +46,59 @@ pub(crate) enum Given {
     Typed(Unseen),
 }
 
+/// Go on only with whoever typed the name, now or in the command. `place` says where it happens, and
+/// `whole` makes a command that can be run from what is typed after its name.
+pub(crate) fn confirm(
+    risk: &Risk<'_>,
+    given: Option<&str>,
+    asks: bool,
+    place: Option<String>,
+    whole: impl Fn(&str) -> String,
+) -> Result<(), Problem> {
+    let Risk {
+        happens,
+        name,
+        command,
+        what,
+    } = risk;
+    let what = match *what {
+        "" => String::new(),
+        what => format!(" {}", quoted(what)),
+    };
+    let command = whole(&format!("{command}{what} --confirm {}", quoted(name)));
+    let stop = |message: &str, next: &str| {
+        let message = format!("Nothing was changed, because {message}.");
+        let problem = Problem::new("not_confirmed", message, next);
+        Err(problem.with("next_command", command.into()))
+    };
+    let wrong = format!("that is not the name {name}");
+    if let Some(given) = given {
+        if same(given, name) {
+            return Ok(());
+        }
+        return stop(
+            &wrong,
+            &format!("{happens} To go ahead, confirm it by name."),
+        );
+    }
+    if !asks {
+        let next = format!("{happens} To go ahead, confirm it by name.");
+        return stop("nobody confirmed it", &next);
+    }
+    let mut question = Text::default().line(happens);
+    // The same name can be at another instance too.
+    if let Some(place) = place {
+        question = question.line(&place);
+    }
+    output::ask(&question.waiting(&format!("Type {name} to go ahead.")));
+    let next = "Run it again and type the name, or confirm it in the command.";
+    match answer() {
+        Ok(Some(typed)) if same(&typed, name) => Ok(()),
+        Ok(Some(typed)) if !typed.trim().is_empty() => stop(&wrong, next),
+        _ => stop("nobody confirmed it", next),
+    }
+}
+
 impl Person<'_> {
     /// Whether `--confirm` has this name.
     pub(crate) fn has_confirmed(&self, name: &str) -> bool {
@@ -58,49 +111,14 @@ impl Person<'_> {
 
     /// Say what happens and ask for the name. Fails unless someone types it.
     pub(crate) fn ask_for_name(&self, risk: &Risk<'_>) -> Result<(), Outcome> {
-        let Risk {
-            happens,
-            name,
-            command,
-            what,
-        } = risk;
         let here = self.here();
-        let what = match *what {
-            "" => String::new(),
-            what => format!(" {}", quoted(what)),
-        };
-        let command = here.exactly(&format!("{command}{what} --confirm {}", quoted(name)));
-        let stop = |message: &str, next: &str| {
-            let message = format!("Nothing was changed, because {message}.");
-            let problem = Problem::new("not_confirmed", message, next);
-            Err(problem.with("next_command", command.into()).into())
-        };
-        let wrong = format!("that is not the name {name}");
-        if self.confirm.is_some() {
-            return stop(
-                &wrong,
-                &format!("{happens} To go ahead, confirm it by name."),
-            );
-        }
-        if !self.someone_answers() {
-            let next = format!("{happens} To go ahead, confirm it by name.");
-            return stop("nobody confirmed it", &next);
-        }
-        let mut question = Text::default().line(happens);
-        // The same name can be at another instance too.
-        if let Some(place) = here.sentence() {
-            question = question.line(&place);
-        }
-        output::ask(&question.waiting(&format!("Type {name} to go ahead.")));
-        let next = "Run it again and type the name, or confirm it in the command.";
-        match answer() {
-            Ok(Some(typed)) if same(&typed, name) => {
-                self.app().confirmed(name);
-                Ok(())
-            }
-            Ok(Some(typed)) if !typed.trim().is_empty() => stop(&wrong, next),
-            _ => stop("nobody confirmed it", next),
-        }
+        let place = here.sentence();
+        let asks = self.someone_answers();
+        confirm(risk, self.confirm, asks, place, |command| {
+            here.exactly(command)
+        })?;
+        self.app().confirmed(risk.name);
+        Ok(())
     }
 
     /// Something that is no secret and that a command lacks. None if nobody can be asked.
@@ -252,7 +270,7 @@ impl Hidden {
 }
 
 impl Unseen {
-    fn start() -> io::Result<Self> {
+    pub(crate) fn start() -> io::Result<Self> {
         Self::with(false)
     }
 

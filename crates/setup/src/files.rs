@@ -7,13 +7,19 @@ use std::path::Path;
 use crate::plan::{Connect, Plan};
 use crate::system::{System, Who};
 
-const OURS: &str = "# Written by snowblocks setup, which replaces what you change here.\n";
+/// Their names in the folder of the settings.
+pub(crate) const OURS: [&str; 3] = [CADDY, RULES, MAP];
+pub(crate) const CADDY: &str = "Caddyfile";
+pub(crate) const RULES: &str = "postgres-access.conf";
+pub(crate) const MAP: &str = "postgres-accounts.conf";
+
+const HEAD: &str = "# Written by snowblocks setup, which replaces what you change here.\n";
 
 /// Who may connect to PostgreSQL. It asks the system who somebody is, so there is no password. The
 /// map is there because an account of the system can have another name than the one in PostgreSQL.
 pub(crate) fn sign_in_rules() -> String {
     format!(
-        "{OURS}\
+        "{HEAD}\
          local snowblocks snowblocks peer map=snowblocks\n\
          local all postgres peer map=snowblocks\n"
     )
@@ -21,7 +27,7 @@ pub(crate) fn sign_in_rules() -> String {
 
 pub(crate) fn sign_in_map(system: &dyn System) -> String {
     format!(
-        "{OURS}\
+        "{HEAD}\
          snowblocks \"{}\" snowblocks\n\
          snowblocks \"{}\" postgres\n",
         system.account(Who::Server),
@@ -36,7 +42,7 @@ pub(crate) fn caddyfile(plan: &Plan) -> Option<String> {
     };
     let port = plan.port;
     Some(format!(
-        "{OURS}{{
+        "{HEAD}{{
 	admin off
 	default_sni {address}
 	on_demand_tls {{

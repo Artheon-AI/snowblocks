@@ -10,7 +10,8 @@ import { address, connect } from "./internet.ts";
 import { type Machine, say } from "./machine.ts";
 import { done, type Place, ruled } from "./on-machine.ts";
 import { POSTGRES, systems } from "./pins.ts";
-import { createsTheAccount, instanceStatus, origin, signsIn, until, visit } from "./setup.ts";
+import { createsTheAccount, instanceStatus } from "./setup.ts";
+import { type Account, origin, signIn, until, visit } from "./visit.ts";
 
 // Snowblocks with Docker Compose, on a machine with a Docker of its own that has nothing in it. It
 // uses the file as people download it and the commands of docs/compose.md.
@@ -138,11 +139,11 @@ async function keepsTheDatabasePrivate(machine: Machine) {
 }
 
 /** It answers again after its containers, its database and the whole machine were away. */
-async function keepsItsData(machine: Machine, instance: string) {
+async function keepsItsData(machine: Machine, ines: Account) {
   await compose(machine, "stop database");
   assert.equal(await instanceStatus(machine), "starting");
   await compose(machine, "up --detach --wait");
-  await signsIn(machine, instance);
+  await signIn(machine, ines);
 
   const ids = () => compose(machine, "ps --quiet --no-trunc");
   const before = await ids();
@@ -150,12 +151,12 @@ async function keepsItsData(machine: Machine, instance: string) {
   await compose(machine, "up --detach --wait");
   const replaced = (await ids()).split("\n");
   assert(!replaced.some((id) => before.includes(id)), "It kept a container");
-  await signsIn(machine, instance);
+  await signIn(machine, ines);
 
   await machine.restart();
   const answers = `[ "$(${asks("/api/readiness")} 2>/dev/null | grep -c claimed)" = 1 ]`;
   await ruled(machine, until(answers));
-  await signsIn(machine, instance);
+  await signIn(machine, ines);
 }
 
 const crm = "crm.example.test";
@@ -203,7 +204,7 @@ export async function runsWithCompose(place: Place) {
   await compose(machine, "up --detach --wait");
   const reached = `ip netns exec internet curl -sS --max-time 10 ${origin}/api/health 2>/dev/null`;
   await ruled(machine, until(`${reached} | grep -q ok`));
-  const instance = await createsTheAccount(machine, await compose(machine, linkCommand));
+  const ines = await createsTheAccount(machine, await compose(machine, linkCommand));
   const closed = await machine.root(`cd /srv/snowblocks && docker compose ${linkCommand} 2>&1`);
   assert.match(closed.output, /already been claimed/);
   // Caddy asks about each domain that somebody adds in the app, and nobody else gets an answer.
@@ -216,6 +217,6 @@ export async function runsWithCompose(place: Place) {
   assert.equal(own.status, 0, own.output);
   assert.match((await caddyAsks(crm)).output, /404 Not Found/);
   assert.equal((await visit(machine, question(address))).status, 404);
-  await keepsItsData(machine, instance);
+  await keepsItsData(machine, ines);
   await behindAProxy(machine);
 }

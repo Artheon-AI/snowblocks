@@ -19,6 +19,34 @@ pub enum Who {
     Web,
 }
 
+impl Who {
+    /// In the order in which they start. Each needs the ones before it.
+    pub(crate) const ALL: [Self; 3] = [Self::Database, Self::Server, Self::Web];
+
+    /// What a person types and a program reads.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Database => "database",
+            Self::Server => "snowblocks",
+            Self::Web => "web",
+        }
+    }
+}
+
+/// How one of them is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum State {
+    Runs,
+    /// Not yet, and nobody has to do anything.
+    Starts,
+    /// Nothing tries to start it.
+    Stopped,
+    /// The system starts it again and again, and it ends each time.
+    Fails,
+    /// The system does not know it.
+    Missing,
+}
+
 /// A program that runs all the time and starts with the machine.
 #[derive(Debug, Clone)]
 pub struct Service {
@@ -26,6 +54,8 @@ pub struct Service {
     pub program: PathBuf,
     pub arguments: Vec<String>,
     pub environment: Vec<(&'static str, String)>,
+    /// Settings that it reads only when it starts.
+    pub reads: Vec<PathBuf>,
 }
 
 /// Where everything is.
@@ -129,7 +159,8 @@ pub trait System {
     /// The account that it runs as.
     fn account(&self, who: Who) -> String;
 
-    /// Make the accounts, and give each its folder in the data.
+    /// Make the accounts, and give each its folder in the data. Whoever did this before may have
+    /// been stopped at any moment, also in the middle of one account.
     ///
     /// # Errors
     /// Says what the system refused.
@@ -146,7 +177,7 @@ pub trait System {
 
     /// Make this service what it should be, and start it with the machine from now on. It runs
     /// afterwards. One that ran as it should goes on, unless `anew` says that something it reads
-    /// is another.
+    /// is another, or it runs since before that was written.
     ///
     /// # Errors
     /// Says what the system refused.
@@ -158,8 +189,46 @@ pub trait System {
     /// Says what the system refused.
     fn end(&self, who: Who) -> Result<(), Problem>;
 
-    fn runs(&self, who: Who) -> bool;
+    fn state(&self, who: Who) -> State;
 
-    /// How a person reads what the service says.
-    fn log(&self, who: Who) -> String;
+    fn runs(&self, who: Who) -> bool {
+        self.state(who) == State::Runs
+    }
+
+    /// Start a service that is there. One that runs goes on, unless it should start `anew`.
+    ///
+    /// # Errors
+    /// Says what the system refused. It says nothing about one that ends right afterwards.
+    fn start(&self, who: Who, anew: bool) -> Result<(), Problem>;
+
+    /// Stop it until somebody starts it, or the machine does. It may be stopped already.
+    ///
+    /// # Errors
+    /// Says what the system refused.
+    fn stop(&self, who: Who) -> Result<(), Problem>;
+
+    /// Whether it starts with the machine.
+    fn starts_by_itself(&self, who: Who) -> bool;
+
+    /// Let it start with the machine from now on, or not. It runs or rests as before.
+    ///
+    /// # Errors
+    /// Says what the system refused.
+    fn let_start(&self, who: Who, by_itself: bool) -> Result<(), Problem>;
+
+    /// A command that prints the last lines of what the service says, as text with the time in
+    /// each. With `follow` it goes on until somebody ends it.
+    fn log(&self, who: Who, lines: u32, follow: bool) -> Command;
+
+    /// Undo `prepare`: remove the accounts, and leave what is still in the data to the
+    /// administrator alone. The services have ended before. Files that somebody else put beside
+    /// ours stay as they are.
+    ///
+    /// # Errors
+    /// Says what the system refused.
+    fn forget(&self) -> Result<(), Problem>;
+
+    /// What people wrote about our services in places of the system, which stays when the services
+    /// go.
+    fn additions(&self) -> Vec<PathBuf>;
 }

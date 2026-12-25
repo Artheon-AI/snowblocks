@@ -2,11 +2,11 @@ import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { CheckCode } from "@/components/check-code";
 import { heldUp } from "@/components/field";
 import { Page } from "@/components/landing";
 import { StatusPanel, Waiting } from "@/components/status-panel";
 import { Button } from "@/components/ui/button";
-import { CheckCode } from "@/features/account/browser-sign-in";
 import { SignedInAs } from "@/features/account/signed-in-as";
 import { privateRequest } from "@/lib/api";
 import { useWhileShown } from "@/lib/while-shown";

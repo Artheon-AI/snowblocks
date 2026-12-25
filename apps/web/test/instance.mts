@@ -23,6 +23,7 @@ import {
 } from "./invitations.mts";
 import { checkAddresses } from "./addresses.mts";
 import { browserAdding } from "./adding.mts";
+import { checkAppSignIn } from "./app-sign-in.mts";
 import { browserArrange } from "./arrange.mts";
 import { browserConverge } from "./converge.mts";
 import { checkPace } from "./pace.mts";
@@ -1888,6 +1889,7 @@ const apiJourneys: Record<string, Journey> = {
     await businesses.server.stop();
   },
   terminals: (a) => checkTerminals(a),
+  "app-sign-in": (a) => checkAppSignIn(a),
   team: (a) => checkTeam(a),
   invitations: (a) => checkInvitations(a),
   "invitations-interrupted": (a) => checkInterruptedInvitations(a),

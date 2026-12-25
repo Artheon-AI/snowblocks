@@ -14,7 +14,8 @@ import {
   type Destination,
   type Session,
 } from "@/lib/desktop";
-import { heldInvitation, hold, type Invitation } from "@/lib/invitation";
+import { carriedTo, holdOnly } from "@/lib/held-link";
+import type { Invitation, SecretPage } from "@/lib/invitation";
 import { newCache } from "@/lib/query-cache";
 import { Address } from "./address";
 import { Connect } from "./connect-form";
@@ -73,12 +74,12 @@ export function DesktopApp({
       }
       return session;
     }
-    function open(connection: Connection, { path = "/", state, invitation }: Destination = {}) {
+    function open(connection: Connection, { path = "/", state, carried }: Destination = {}) {
       if (on && on.id !== connection.id && known.some((c) => c.id === on!.id))
         leave(on, sessionOf(on));
       enter(connection);
-      // An invitation or a page of the previous instance means nothing at the next one.
-      hold(invitation);
+      // A link or a page of the previous instance means nothing at the next one.
+      holdOnly(carried);
       const history = createMemoryHistory({ initialEntries: [path] });
       if (state) history.replace(path, state);
       on = connection;
@@ -116,7 +117,7 @@ export function DesktopApp({
           const successor = next ?? same;
           if (successor) open(successor);
           else {
-            hold(undefined);
+            holdOnly();
             setVisit(undefined);
             setPage("connections");
           }
@@ -137,7 +138,7 @@ export function DesktopApp({
       const { connections, current } = await refresh();
       const named = connections.find((c) => c.instance && pathname.includes(c.instance));
       const first = named ?? connections.find((c) => c.id === current) ?? connections[0];
-      if (first) open(first, { path: pathname + search, invitation: heldInvitation() });
+      if (first) open(first, { path: pathname + search, carried: carriedTo(pathname) });
       else setPage("add");
     }
     /** Go on in one that was just added, moved or found. */
@@ -152,12 +153,12 @@ export function DesktopApp({
         setNotice("");
         setPage("connections");
       },
-      async join(invitation: Invitation) {
-        const to = { path: "/join", invitation };
-        const own = known.find((c) => c.instance === invitation.instance);
+      async follow(page: SecretPage, link: Invitation) {
+        const to = { path: page, carried: { page, link } };
+        const own = known.find((c) => c.instance === link.instance);
         if (own) return () => open(own, to);
         // Only the address goes to the host. The page there compares the instance first.
-        const chosen = await host.connect(invitation.address ?? "");
+        const chosen = await host.connect(link.address ?? "");
         // Like the host's own plain error codes.
         // oxlint-disable-next-line typescript/only-throw-error
         if (chosen.result === "known") throw "replaced";
@@ -217,7 +218,7 @@ export function DesktopApp({
     return (
       <Address
         {...{ connections: context.connections, app, moved: moving }}
-        way="open"
+        way="existing"
         back={list}
       />
     );

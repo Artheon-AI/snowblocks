@@ -27,9 +27,8 @@ export function describeLaunch(error: unknown) {
       return "Snowblocks can’t open this address.";
     case "client_too_old":
     case "server_too_old":
-      return describeConnection(error);
     case "moved":
-      return "This sign-in ended. Start a new one.";
+      return describeConnection(error);
     default:
       return "Could not reach the instance. Check that it is running, then try again.";
   }

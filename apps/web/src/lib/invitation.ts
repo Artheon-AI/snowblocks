@@ -1,5 +1,3 @@
-import { useSyncExternalStore } from "react";
-
 /**
  * An invitation link is `https://…/join#INSTANCE.SECRET`. A browser keeps what follows
  * `#` to itself, so the secret reaches no server, proxy, log or link preview by being
@@ -24,14 +22,18 @@ export type Invitation = {
 let count = 0;
 
 /**
- * The invitation in an address or in a message that someone pasted. The code has a fixed
+ * The pages that a link with a secret leads to: an invitation, a new password, and the first
+ * account of an instance. What is said above about an invitation goes for all of them.
+ */
+export const secretPages = ["/join", "/reset", "/setup"] as const;
+export type SecretPage = (typeof secretPages)[number];
+
+/**
+ * The link to this page in an address or in a message that someone pasted. The code has a fixed
  * length, so whatever follows is left out: a full stop, a bracket, or the name under a
  * message, when the line break between them got lost on the way.
  */
-export const readLink = (text: string) => readSecret("/join", text);
-
-/** The same for any page that a link with a secret leads to. */
-export function readSecret(page: "/join" | "/reset", text: string): Invitation | undefined {
+export function readSecret(page: SecretPage, text: string): Invitation | undefined {
   const shape = new RegExp(
     `(https?://[^\\s/?#]+)?${page}#([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\\.([0-9a-f]{32})`,
     "i",
@@ -46,6 +48,24 @@ export function readSecret(page: "/join" | "/reset", text: string): Invitation |
     },
     address: originOf(address),
   };
+}
+
+/**
+ * The link in what someone pasted, whichever of them it is. Without `link` part of it is missing,
+ * and without `page` nobody can tell what it was. An address has nothing after a `#`, so whatever
+ * has goes nowhere, because it may be a secret.
+ */
+export function readPasted(text: string): { page?: SecretPage; link?: Invitation } | undefined {
+  for (const page of secretPages) {
+    const link = readSecret(page, text);
+    if (link) return link.address ? { page, link } : { page };
+  }
+  if (readPlace(text)) return undefined;
+  const page = secretPages.find((page) =>
+    new RegExp(`(^|[\\s/])${page.slice(1)}(#|/?\\s*$)`, "i").test(text),
+  );
+  if (page) return { page };
+  return /#|[0-9a-f]{32}/i.test(text) ? {} : undefined;
 }
 
 /** A link to a workspace, as someone copies it from a browser. */
@@ -75,37 +95,3 @@ export const drawSecret = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
     byte.toString(16).padStart(2, "0"),
   ).join("");
-
-let held: Invitation | "broken" | undefined;
-const listeners = new Set<() => void>();
-
-/** Remember one invitation while someone decides about it, on the page that shows it. */
-export function hold(invitation: typeof held) {
-  held = invitation;
-  for (const changed of listeners) changed();
-}
-
-/** What a page starts with. One that is incomplete is explained there again. */
-export const heldInvitation = () => held;
-
-function subscribe(changed: () => void) {
-  listeners.add(changed);
-  return () => listeners.delete(changed);
-}
-export const useHeldInvitation = () => useSyncExternalStore(subscribe, () => held);
-
-/** Take the invitation out of the address, before anything else can see it there. */
-function take() {
-  const { pathname, hash, href } = window.location;
-  if (pathname !== "/join" || !hash) return;
-  history.replaceState(history.state, "", pathname);
-  hold(readLink(href) ?? "broken");
-}
-
-/** Also notices a second link that is opened in the same tab, which loads no new page. */
-export function takeInvitations() {
-  take();
-  window.addEventListener("hashchange", take);
-  // A browser may keep the whole page for its Back button.
-  window.addEventListener("pagehide", () => hold(undefined));
-}

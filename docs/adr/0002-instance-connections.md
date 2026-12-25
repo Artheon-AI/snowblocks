@@ -6,4 +6,10 @@ The command line keeps a list of its own and acts at one instance at a time, whi
 
 A client remembers an instance connection independently of the active account. It uses one account at a time per instance. Switching workspaces selects the account already signed in there.
 
+The desktop client is an app of its own. People create an account, sign in, join and set a new password inside it, and no browser opens. The native part sends the password, to the instance on screen only and after that instance confirmed its identity. It keeps the session in the vault of the system. The page never gets it, and nothing saves or logs the password. The first version signed in through the browser, which made people type an address and then leave the app. That way stays in the native part for sign-in that lives on another website, which is the only reason to open a browser.
+
+A session of the desktop client lets nobody else in. It cannot approve an app, a terminal or an agent, so that stays in the browser.
+
+One field takes an address, an invitation, a setup link or a link for a new password, and the client finds out which it is. The secret of a link stays on the device until the instance that the link names has answered at that address. Links are pasted. The browser does not hand them to the app.
+
 An instance keeps its identity when it moves, and can have [two addresses at once](0007-addresses.md). A fresh installation at a reused address has a new identity. Neither a familiar address nor a matching instance identifier alone authorizes a client to send saved credentials to a new destination.

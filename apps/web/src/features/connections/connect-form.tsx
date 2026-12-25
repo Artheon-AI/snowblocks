@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { continueHere } from "@/lib/focus";
 import { Address, ways, type ConnectProps, type Way } from "./address";
 
-/** Says first what someone wants, then where. */
+/** Asks first where Snowblocks is, then for the way there. */
 export function Connect({ back, notice, ...props }: ConnectProps) {
   const [way, setWay] = useState<Way>();
   const [last, setLast] = useState<Way>();
@@ -30,11 +30,9 @@ export function Connect({ back, notice, ...props }: ConnectProps) {
             tabIndex={-1}
             className="type-title text-xl outline-none"
           >
-            {back ? "Connect another Snowblocks" : "Welcome to Snowblocks"}
+            {back ? "Connect another Snowblocks" : "Where should Snowblocks run?"}
           </h1>
-          <p className="text-pretty text-text-2">
-            {back ? "It stays separate from the others." : "What do you want to do?"}
-          </p>
+          {back && <p className="text-pretty text-text-2">It stays separate from the others.</p>}
         </header>
       }
     >
@@ -51,8 +49,8 @@ export function Connect({ back, notice, ...props }: ConnectProps) {
             onClick={() => setWay(name)}
           >
             <span className="flex min-w-0 flex-1 flex-col">
-              <span className="font-medium">{ways[name].title}</span>
-              <span className="text-text-2">{ways[name].text}</span>
+              <span className="font-medium">{ways[name].choice}</span>
+              <span className="text-text-2">{ways[name].about}</span>
             </span>
             <ChevronRight aria-hidden className="size-4 shrink-0 text-icon" />
           </button>

@@ -474,15 +474,9 @@ async fn add(work: &mut Work<'_>) -> Result<Value, Outcome> {
         }
     };
     let blocks = work.blocks(&place).await?;
-    let used = |colour: &&str| {
-        let all = blocks["blocks"].as_array();
-        all.is_some_and(|all| all.iter().any(|block| block["paint"] == *colour))
-    };
-    let colour = work.text("colour").unwrap_or_else(|| {
-        // As the app suggests it, so that new blocks look different.
-        let free = COLOURS.iter().find(|colour| !used(colour));
-        free.unwrap_or(&COLOURS[0])
-    });
+    let personal = work.typed.get_flag("personal");
+    let colour = work.text("colour");
+    let colour = colour.unwrap_or_else(|| free_colour(&blocks, personal));
     let icon = work.text("icon").or(app.map(|_| LOGO));
     let saved = work
         .call(
@@ -495,11 +489,24 @@ async fn add(work: &mut Work<'_>) -> Result<Value, Outcome> {
                 "app": app.map(|app| &app.id),
                 "paint": colour,
                 "glyph": icon.filter(|icon| *icon != NO_ICON),
-                "personal": work.typed.get_flag("personal"),
+                "personal": personal,
             }),
         )
         .await?;
     Ok(changed(&place, &saved))
+}
+
+/// The first colour that no block has yet, as the app suggests it, so that new blocks look different.
+/// One for everyone says nothing about those that are only this person's.
+fn free_colour(blocks: &Value, personal: bool) -> &'static str {
+    let used = |colour: &&&str| {
+        let mut all = blocks["blocks"].as_array().into_iter().flatten();
+        all.any(|block| block["paint"] == **colour && (personal || block["personal"] != true))
+    };
+    COLOURS
+        .iter()
+        .find(|colour| !used(colour))
+        .unwrap_or(&COLOURS[0])
 }
 
 /// The answer about a block that was added or edited. One that is personal can be gone when the
@@ -961,6 +968,15 @@ mod tests {
         let place = json!({ "workspace": { "name": "North Sea", "because": "option" } });
         let here = Here::new("snowblocks", &caller, typed).at(place);
         text(answer, &here).render(false)
+    }
+
+    #[test]
+    fn a_colour_for_everyone_says_nothing_about_ones_own_blocks() {
+        let blocks = json!({ "blocks": [
+            { "paint": COLOURS[0], "personal": false }, { "paint": COLOURS[1], "personal": true },
+        ] });
+        assert_eq!(free_colour(&blocks, false), COLOURS[1]);
+        assert_eq!(free_colour(&blocks, true), COLOURS[2]);
     }
 
     fn block(name: &str, folder: &Value) -> Value {

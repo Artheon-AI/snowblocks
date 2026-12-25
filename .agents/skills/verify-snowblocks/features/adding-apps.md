@@ -70,3 +70,5 @@ just snowblocks block remove Folk -w Tidewell --as adam
 - An app stands in the list by its short name. **Google Calendar** is **Calendar** there, and search finds both.
 - The seed has two blocks for Notion, **Wiki** and **Client wiki**. Neither is called Notion, so the next one is.
 - After two requests in a row without an answer the rest is not asked for. The window says which, and they stay ticked.
+- An app without an answer stays ticked, and who gets the apps cannot be changed until it has one.
+- A suggested name or colour for everyone comes only from what everyone has. For **Just me** the person's own blocks count too, so the name in a form and in the list can change with that choice. A suggested address is never one of their own blocks.

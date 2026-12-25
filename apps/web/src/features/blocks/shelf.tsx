@@ -293,7 +293,9 @@ export function ShelfPage({
         ref={scroller}
         data-scroll
         className={cn(
-          "min-h-0 flex-1 overflow-y-auto",
+          "flex-1 overflow-y-auto",
+          // In a low window two rows stay in sight, and everything scrolls.
+          top ? "min-h-44" : "min-h-0",
           edge,
           // Room for the ring of the first field.
           top ? "py-(--space-3)" : "-mt-1.5 pt-1.5 pb-(--space-4)",
@@ -311,7 +313,7 @@ export function ShelfPage({
       </footer>
     </>
   );
-  const box = "flex min-h-0 flex-1 flex-col";
+  const box = "flex min-h-0 flex-1 flex-col overflow-y-auto";
   if (!submit) return <div className={box}>{inside}</div>;
   return (
     <form

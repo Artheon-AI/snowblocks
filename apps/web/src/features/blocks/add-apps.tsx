@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import type { Problem } from "@/sync/types";
 import { useAdding, type Adding, type Offer } from "./adding";
 import { AddressForm, AppForm } from "./app-forms";
-import { nextName, type App } from "./apps";
+import type { App } from "./apps";
 import { BlockMark } from "./block-mark";
 import { Grid, HereTile, SearchField, ShelfPage, ShelfWindow, Tile, usePlace } from "./shelf";
 import type { WorkspaceBlocks } from "./use-blocks";
@@ -19,7 +19,7 @@ import type { WorkspaceBlocks } from "./use-blocks";
 type Form =
   | { kind: "own"; name: string }
   | { kind: "address"; app: App }
-  | { kind: "another"; app: App; address: string };
+  | { kind: "another"; app: App };
 
 const pick = (id: string) => `[data-scroll] [data-pick="${id}"]`;
 
@@ -63,11 +63,8 @@ export function AddApps({
   function press(offer: Offer) {
     const { id, app, state } = offer;
     if (pending) return;
-    if (app && state === "again") {
-      const first = list.blocks?.find((block) => block.app === app.id);
-      const address = app.address ?? first?.destination ?? "";
-      show({ kind: "another", app, address }, pick(id));
-    } else if (app && adding.asks(offer)) show({ kind: "address", app }, pick(id));
+    if (app && state === "again") show({ kind: "another", app }, pick(id));
+    else if (app && adding.asks(offer)) show({ kind: "address", app }, pick(id));
     else adding.toggle(id);
   }
 
@@ -85,11 +82,11 @@ export function AddApps({
         />
       );
     if (form?.kind === "another") {
-      const { app, address } = form;
+      const { app } = form;
       return (
         <AppForm
           title={`Add another ${app.name}`}
-          start={{ name: nextName(app, names), destination: address, paint, glyph: "logo" }}
+          start={{ ...adding.suggestion(app), glyph: "logo" }}
           app={app}
           personal={personal}
           taken={names}
@@ -188,7 +185,7 @@ function OfferTile({ offer, adding, press, pending }: Pressing & { offer: Offer 
     <Tile
       {...face}
       data-pick={id}
-      aria-disabled={pending || undefined}
+      aria-disabled={pending || adding.problems[id] === "unknown" || undefined}
       onClick={() => press(offer)}
       {...(state === "again"
         ? { mark: "again", title: again, "aria-label": again }
@@ -260,23 +257,30 @@ function Foot({
   pending,
   workspace: { name },
 }: Pick<Pressing, "adding" | "pending"> & { workspace: { name: string } }) {
-  const { chosen, personal, setPersonal, problems, lost, added, skipped, forbidden } = adding;
+  const { chosen, personal, setPersonal, problems, lost, already, added, skipped, forbidden } =
+    adding;
   // Whoever was asked when the window opened stays asked, so that they can still decide.
   const [asked, setAsked] = useState(adding.manages);
   if (adding.manages && !asked) setAsked(true);
   const unlucky = chosen.filter(({ id }) => problems[id] && problems[id] !== "unknown");
   const refused = unlucky.filter(({ id }) => problems[id] !== "forbidden");
-  const waiting = chosen.filter(({ id }) => skipped.includes(id));
+  const waiting = chosen.filter((one) => skipped.includes(one.id) && !lost.includes(one));
   const noRole = forbidden || (!personal && unlucky.length > refused.length);
   const namesOf = (offers: Offer[]) => listed.format(offers.map((offer) => offer.name));
   const wasNot = (offers: Offer[]) => `${namesOf(offers)} ${offers.length > 1 ? "were" : "was"}`;
   const things = chosen.some((offer) => "back" in offer) ? "block" : "app";
   const { length: count } = chosen;
+  const says = noRole || [added, already, unlucky, lost, waiting].some(({ length }) => length);
   return (
     <>
-      {!pending && (added.length > 0 || noRole || unlucky.length > 0 || lost.length > 0) && (
+      {!pending && says && (
         <div className="flex max-h-[30dvh] w-full flex-col gap-1 overflow-y-auto pb-1">
           {added.length > 0 && <p role="status">Added {listed.format(added)}.</p>}
+          {already.length > 0 && (
+            <p role="status">
+              {namesOf(already)} {already.length > 1 ? "are" : "is"} here already.
+            </p>
+          )}
           {noRole && <Alert>Only the Owner and Admins can add apps for everyone in {name}.</Alert>}
           {refused.map((offer) => {
             const problem = problems[offer.id]!;

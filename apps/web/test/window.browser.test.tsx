@@ -6,6 +6,7 @@ import { render } from "vitest-browser-react";
 import { FormWindow } from "@/components/form-window";
 import { AlertDialog, AlertDialogContent, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Scrim, Window } from "@/components/window";
+import { ShelfPage, ShelfWindow } from "@/features/blocks/shelf";
 import "@/styles/globals.css";
 
 const root = document.documentElement;
@@ -87,6 +88,48 @@ describe.each([
       expect(window.scrollHeight).toBeGreaterThan(window.clientHeight);
     }
   });
+});
+
+// What stands over and under the list takes most of a low window: what is off the rail, and what
+// became of the last press.
+it.each([
+  [900, 360, "30dvh"],
+  [390, 420, "30dvh"],
+  [900, 700, "3rem"],
+])("keeps the apps and the button in reach at %i by %i", async (width, height, taken) => {
+  await page.viewport(width, height);
+  await render(
+    <Dialog.Root open>
+      <Dialog.Portal>
+        <ShelfWindow isForm={false}>
+          <ShelfPage
+            title="Add a block"
+            top={<div style={{ height: `calc(${taken} + 3rem)` }} />}
+            foot={
+              <>
+                <div className="w-full" style={{ height: taken }} />
+                <button type="button">Add 2 apps</button>
+              </>
+            }
+          >
+            <div style={{ height: 900 }} />
+          </ShelfPage>
+        </ShelfWindow>
+      </Dialog.Portal>
+    </Dialog.Root>,
+  );
+  const window = place("dialog", "Add a block");
+  const list = document.querySelector("[data-scroll]")!;
+  expect(list.clientHeight).toBeGreaterThan(90);
+  for (const element of [list, page.getByRole("button", { name: "Add 2 apps" }).element()]) {
+    element.scrollIntoView({ block: "nearest" });
+    const { top, bottom } = element.getBoundingClientRect();
+    expect(top).toBeGreaterThanOrEqual(window.top - 1);
+    expect(bottom).toBeLessThanOrEqual(window.bottom + 1);
+  }
+  // With room for all of it, only the list scrolls.
+  const box = list.parentElement!;
+  expect(box.scrollHeight > box.clientHeight).toBe(height < 700);
 });
 
 it("fills a phone from edge to edge", async () => {

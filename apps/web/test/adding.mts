@@ -348,9 +348,10 @@ export async function browserAdding(database: Postgres, browser: Browser) {
         operations.map(([name]) => name),
         ["Canva", "Webflow"],
       );
-      // Unticked and ticked again it is still the same one.
-      await tile("Canva").click();
-      await tile("Canva").click();
+      // It may be there, so it can neither be left out nor go to anyone else.
+      await tile("Canva").press("Space");
+      await dev.ticked("Canva").waitFor();
+      assert.equal(await page.getByRole("radio", { name: "Just me" }).isDisabled(), true);
       await page.unroute("**/blocks/add");
       await button("Try again").click();
       await dev.closed();

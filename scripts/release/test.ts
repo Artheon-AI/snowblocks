@@ -8,6 +8,7 @@ import { takeTurn } from "../queue.ts";
 import { type Entry, type List, output } from "./finish.ts";
 import { type Machine, machines, open, reachable, say, tooOld, withDocker } from "./machine.ts";
 import { runsWithCompose } from "./compose.ts";
+import { runsOnThisMac, servesFromThisMac } from "./mac.ts";
 import { done, installed, line, type Place } from "./on-machine.ts";
 import { hasNotes } from "./notes.ts";
 import { type SystemName, systemNames } from "./pins.ts";
@@ -21,6 +22,7 @@ import {
   takesAProxy,
 } from "./setup.ts";
 import { testKey } from "./sign.ts";
+import { reachesThroughTailscale } from "./tailscale.ts";
 
 // The released package on a clean machine: what people do with a release, with its real files and
 // its real script. It serves the files itself. Run it for some machines with their names, and for
@@ -88,9 +90,7 @@ async function installs(place: Place) {
   const said = await done(machine, line(from, "good"));
   assert.match(said, new RegExp(`Installed snowblocks ${version}`), machine.name);
   assert.match(said, /export PATH="\$HOME\/\.local\/bin:\$PATH"/, "It has to say how to find it");
-  // A server runs on Linux.
-  const next = machine.name === "mac" ? "--help" : "setup";
-  assert.match(said, new RegExp(`\\.local/bin/snowblocks ${next}$`), "It has to say what is next");
+  assert.match(said, /\.local\/bin\/snowblocks setup$/, "It has to say what is next");
   assert.equal(await done(machine, `${installed} --version`), `snowblocks ${version}`);
   await done(machine, `${installed} --help`);
   const after = await done(machine, home);
@@ -104,7 +104,7 @@ async function installs(place: Place) {
   // Again, now that the shell finds it.
   const again = await done(machine, `PATH="$HOME/.local/bin:$PATH"; ${line(from, "good")}`);
   assert.doesNotMatch(again, /export PATH/);
-  assert.match(again, new RegExp(`\\n {4}snowblocks ${next}$`));
+  assert.match(again, /\n {4}snowblocks setup$/);
   assert.equal(
     await done(machine, home),
     after,
@@ -133,7 +133,6 @@ async function installs(place: Place) {
 
 /** Setup starts by itself for a person, and never for a script. */
 async function continuesWithSetup({ machine, from }: Place) {
-  if (machine.name === "mac") return;
   await done(machine, "rm -rf ~/.local");
   const quiet = await done(machine, line(from, "with-setup"));
   assert.match(quiet, /set up a server on this machine:\n {4}\S+\/snowblocks setup$/, machine.name);
@@ -330,7 +329,12 @@ async function on(name: string, what: string, checks: Check[]) {
 function onMachine(name: string) {
   if (name === withDocker) return [on(name, "Compose", [runsWithCompose])];
   const checks = [nothingForThisSystem, installs, continuesWithSetup, serverRuns];
-  if (name === "mac") return [on(name, "files", [...checks, appIsWhole])];
+  if (name === "mac")
+    return [
+      on(name, "files", [...checks, appIsWhole]),
+      on(name, "a server", [runsOnThisMac]),
+      on(name, "Tailscale", [servesFromThisMac]),
+    ];
   const files = on(name, "files", checks);
   // The two systems that have nothing but wget are also those where somebody types.
   const how = ["debian-13", "ubuntu-26.04"].includes(name) ? "talks" : "asks nobody";
@@ -340,7 +344,10 @@ function onMachine(name: string) {
   ];
   if (name === "debian-12")
     all.push(on(name, "setup interrupted", [survivesInterruptions, takesAProxy, finishesHalves]));
-  if (name === "ubuntu-24.04") all.push(on(tooOld, "setup", [refusesOldSystem]));
+  if (name === "ubuntu-24.04") {
+    all.push(on(name, "Tailscale", [reachesThroughTailscale]));
+    all.push(on(tooOld, "setup", [refusesOldSystem]));
+  }
   return all;
 }
 

@@ -39,6 +39,8 @@ just test-release debian-12 debian-13
 
 It stops, breaks and removes each service and follows what `status` advises, restarts the machine with `autostart off` and `on`, reads all logs for passwords, links and sessions, and compares the other accounts before and after `recover`. Before setup it puts another PostgreSQL, another Caddy and files with similar names on the machine. After `uninstall` the whole system has to look as it did then, and the neighbours answer without having been restarted.
 
+`just test-release mac` does the same on a Mac, where a start of the machine is a new login: it ends the services, and launchd starts whatever is in their folder.
+
 ## Gotchas
 
 - `recover` takes no password as an argument. `sudo` would write it to its log.

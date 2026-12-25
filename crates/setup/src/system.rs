@@ -47,6 +47,17 @@ pub enum State {
     Missing,
 }
 
+/// What a machine is used for, as far as it can tell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// It has a battery, so it goes away and sleeps.
+    Laptop,
+    /// It stays where it is, such as a Mac mini at home.
+    Desktop,
+    /// Somebody rents it, or it stands with others.
+    Server,
+}
+
 /// A program that runs all the time and starts with the machine.
 #[derive(Debug, Clone)]
 pub struct Service {
@@ -68,6 +79,8 @@ pub struct Layout {
     pub settings: PathBuf,
     /// Where PostgreSQL has its socket.
     pub socket: PathBuf,
+    /// The folder around all of these, if they have one that is only ours.
+    pub whole: Option<PathBuf>,
 }
 
 /// What a package of the server says about itself, as far as it matters here.
@@ -140,6 +153,14 @@ pub(crate) const SERVER: &str = "bin/snowblocks-server";
 /// What differs between systems.
 pub trait System {
     fn layout(&self) -> &Layout;
+
+    fn kind(&self) -> Kind;
+
+    /// Whether only an administrator can change what is ours here. Not if all of it belongs to the
+    /// person who runs this.
+    fn needs_administrator(&self) -> bool {
+        true
+    }
 
     /// Whether a server can run here at all, whatever it needs. Changes nothing.
     ///
@@ -228,7 +249,42 @@ pub trait System {
     /// Says what the system refused.
     fn forget(&self) -> Result<(), Problem>;
 
+    /// The command line of Tailscale, if it is installed.
+    fn tailscale(&self) -> Option<PathBuf>;
+
+    /// Whether Tailscale is an app here, which starts only once somebody logs in.
+    fn tailscale_is_an_app(&self) -> bool {
+        false
+    }
+
     /// What people wrote about our services in places of the system, which stays when the services
     /// go.
     fn additions(&self) -> Vec<PathBuf>;
+}
+
+/// Whether something was there. It is no failure if not.
+pub(crate) fn gone(removed: io::Result<()>) -> io::Result<bool> {
+    match removed {
+        Ok(()) => Ok(true),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
+/// The numbers of a version, such as 2.36.
+pub(crate) fn parts(version: &str) -> Vec<u32> {
+    let numbers = version.split('.').map(|part| part.parse().unwrap_or(0));
+    numbers.collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn versions_are_numbers() {
+        assert!(parts("2.36") > parts("2.9"));
+        assert!(parts("2.36") >= parts("2.36"));
+        assert!(parts("2.35") < parts("2.36"));
+    }
 }

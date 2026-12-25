@@ -62,7 +62,19 @@ One file starts Snowblocks from our image, with the official images of PostgreSQ
 
 ### The systems are apart from the steps
 
-The steps are the same everywhere: programs, database, server, web server, link. What differs is behind one interface, `System`: folders, accounts, services and logs. Linux with systemd is the first. [crates/setup](../../crates/setup/src/lib.rs) explains it.
+The steps are the same everywhere: programs, database, server, web server, link. What differs is behind one interface, `System`: folders, accounts, services and logs. There is one for Linux with systemd and one for a Mac with launchd. [crates/setup](../../crates/setup/src/lib.rs) explains it.
+
+On a Mac a server is a service of the machine, not of the person who installed it, because nobody is logged in after a power cut. Whether it starts by itself is said by where its definition lies: in the folder that launchd reads, or in one of ours. `launchctl disable` would say the same, and keeps a line about each service for good, also after it was removed.
+
+The same code can set up a server that belongs to one person, without an administrator, under a name that `SNOWBLOCKS_OWN_SERVER` gives. The suite uses it, so that it can try all of this on a computer that belongs to somebody.
+
+### Tailscale only leads inside its own network
+
+A machine at home has no public address, and we do not want to ask its owner to open a port. Whoever has Tailscale has a name and a certificate for it already, so we let `tailscale serve` lead there and install no Caddy.
+
+- **Never Funnel.** It would open the machine to the internet, where a person who chose Tailscale does not expect it. Setup also refuses a port that somebody opened with it before.
+- **Never over something else.** `tailscale serve` replaces what is there without asking. So setup takes a port only if there is nothing at all at it, writes down which route is ours before it makes it, and removes only that one.
+- **It is not suggested to everybody.** The question marks it only on a machine that stays where it is and has a Tailscale that works. It is not for a laptop, and the desktop app does not offer it.
 
 ## Consequences
 
@@ -71,4 +83,6 @@ The steps are the same everywhere: programs, database, server, web server, link.
 - The program that runs as administrator lies in the home folder of whoever installed it. Somebody who can change it there can already do whatever that person can, also their `sudo`.
 - A machine that does not know its public address asks one service of a third party. Setup says so before, and `--ip` avoids it.
 - Let's Encrypt has to reach the machine. Setup waits 90 seconds for it, and a firewall in between is the most likely reason for a failure at the end. Everything before stays done.
+- On a Mac, FileVault can hold the start after a power cut, and the Tailscale app waits until somebody logs in. We say both and can change neither.
+- Tailscale keeps a route under the name that a machine had. After a new name the old route stays in its list, where it leads nobody anywhere.
 - Setup writes its files again each time. Whoever wants another setting uses the way of systemd to add to a service.

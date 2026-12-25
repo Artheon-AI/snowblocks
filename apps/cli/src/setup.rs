@@ -12,8 +12,9 @@ use std::process::Command as Process;
 use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
 use serde_json::{Value, json};
 use snowblocks_setup::{
-    ADDRESS_SERVICE, Connect, DEFAULT_PORT, Done, Found, LINK_WORKS_FOR, Plan, Step, System,
-    Version, ask_for_address, check_ports, install, is_public, look,
+    ADDRESS_SERVICE, Connect, DEFAULT_PORT, Done, Found, HTTPS, How, LINK_WORKS_FOR, Plan, Step,
+    System, Version, ask_for_address, check_ports, install, is_public, look, suggested,
+    tailscale_address,
 };
 
 use crate::administrator::Administrator;
@@ -29,7 +30,17 @@ pub(crate) const NAME: &str = "setup";
 
 const QUESTION: &str = "How will people connect to this Snowblocks?";
 const DIRECT: &str = "Directly to this server";
+const TAILSCALE: &str = "Through Tailscale";
 const LOCAL: &str = "Only from this machine";
+/// In the order in which they are asked.
+const ANSWERS: [(How, &str); 3] = [
+    (How::Direct, DIRECT),
+    (How::Tailscale, TAILSCALE),
+    (How::Local, LOCAL),
+];
+/// What setup says before, and a program at the end.
+const AFTER_LOGIN: &str = "On a Mac, the Tailscale app starts only after somebody logs in. Until \
+                           then, nobody reaches Snowblocks through it.";
 /// What whoever has a proxy of their own reads.
 const GUIDE: &str =
     "https://github.com/Artheon-AI/snowblocks/blob/main/docs/server.md#behind-your-own-proxy";
@@ -42,6 +53,8 @@ pub(crate) fn command() -> Command {
              has an option, so that nothing asks where there is no terminal.\n\n\
              With --connect direct, a server that does not know its public address asks \
              {ADDRESS_SERVICE} for it, unless --ip names it. Let's Encrypt confirms the address.\n\n\
+             With --connect tailscale, only devices in your Tailscale network reach it. Setup never \
+             replaces what Tailscale serves already.\n\n\
              Run it again at any time: it goes on where it was stopped, repairs what is broken, \
              keeps all data and never updates. As long as nobody has an account, it gives a new \
              link for the first one."
@@ -50,10 +63,11 @@ pub(crate) fn command() -> Command {
             Arg::new("connect")
                 .long("connect")
                 .value_name("HOW")
-                .value_parser(["direct", "local"])
+                .value_parser(["direct", "tailscale", "local"])
                 .help(
-                    "How people connect: direct is straight to this server over the internet, and \
-                     local is only from this machine",
+                    "How people connect: direct is straight to this server over the internet, \
+                     tailscale is from devices in your Tailscale network, and local is only from \
+                     this machine",
                 ),
             Arg::new("proxy")
                 .long("proxy")
@@ -69,6 +83,14 @@ pub(crate) fn command() -> Command {
                 .value_parser(value_parser!(Ipv4Addr))
                 .conflicts_with("proxy")
                 .help("The public IPv4 address of this server, with --connect direct"),
+            Arg::new("tailscale-port")
+                .long("tailscale-port")
+                .value_name("PORT")
+                .value_parser(value_parser!(u16).range(1..))
+                .conflicts_with_all(["proxy", "ip"])
+                .help(format!(
+                    "Where Tailscale answers, with --connect tailscale, if not at {HTTPS}"
+                )),
             Arg::new("port")
                 .long("port")
                 .value_name("PORT")
@@ -106,23 +128,30 @@ pub(crate) async fn run(
         return Err(use_installed(system, installed));
     }
     let asks = someone_answers(call.json);
-    let connect = connect(typed, &found, asks, &call.here).await?;
     let before = found.plan.as_ref();
     let port = typed.get_one::<u16>("port").copied();
     let port = port.or(before.map(|before| before.port));
-    let plan = Plan {
-        connect,
-        port: port.unwrap_or(DEFAULT_PORT),
+    let port = port.unwrap_or(DEFAULT_PORT);
+    let suggested = || suggested(system, &found, port);
+    let connect = match how(typed, &found, asks, &call.here, suggested)? {
+        Answer::Known(connect) => connect,
+        Answer::How(How::Local) => Connect::Local,
+        Answer::How(How::Direct) => direct(typed, &found).await?,
+        Answer::How(How::Tailscale) => Connect::Tailscale {
+            address: tailscale_address(system, tailscale_port(typed, before))?,
+        },
     };
+    let plan = Plan { connect, port };
     check_ports(system, &plan, before)?;
 
-    let administrator = Administrator::find();
+    let administrator = Administrator::find(system);
     let mut words = options(&plan);
     words.insert(0, NAME.to_owned());
     let why = "Setup installs services, which only an administrator of this machine can.";
     administrator.check(asks, why, &words)?;
     if !typed.get_flag("yes") {
-        let intends = intends(&found, &plan, &administrator);
+        let waits = system.tailscale_is_an_app();
+        let intends = intends(&found, &plan, &administrator, waits);
         agree(&intends, asks, &call.here, &plan)?;
     }
     administrator.take_over(&words, call.json)?;
@@ -132,7 +161,7 @@ pub(crate) async fn run(
     let done = install(system, &plan, found.release.as_ref(), &mut step).await;
     said.ends();
     Ok(match done {
-        Ok(done) => Outcome::Done(answer(&plan, &done)),
+        Ok(done) => Outcome::Done(answer(&plan, &done, system.tailscale_is_an_app())),
         Err(problem) if problem.begun => Outcome::Wrong(problem.into()),
         Err(problem) => Outcome::NotRun(problem.into()),
     })
@@ -158,13 +187,21 @@ pub(crate) fn use_installed(system: &dyn System, installed: &Version) -> Problem
     )
 }
 
-/// How people connect: what someone typed, or said before, or says now.
-async fn connect(
+/// How people connect.
+enum Answer {
+    /// With everything that belongs to it.
+    Known(Connect),
+    How(How),
+}
+
+/// What someone typed, or said before, or says now.
+fn how(
     typed: &ArgMatches,
     found: &Found,
     asks: bool,
     here: &Here,
-) -> Result<Connect, Problem> {
+    suggested: impl Fn() -> How,
+) -> Result<Answer, Problem> {
     if let Some(address) = typed.get_one::<String>("proxy") {
         let address = address.trim_end_matches('/');
         // Its own error is about the settings of a server.
@@ -176,37 +213,63 @@ async fn connect(
                  letters, without a path, such as https://crm.example.com.",
             ));
         };
-        return Ok(Connect::Proxy {
+        return Ok(Answer::Known(Connect::Proxy {
             address: address.to_owned(),
-        });
+        }));
     }
-    let ip = typed.get_one::<Ipv4Addr>("ip").copied();
-    let before = found.plan.as_ref().map(|plan| &plan.connect);
-    let direct = match typed.get_one::<String>("connect").map(String::as_str) {
-        Some(how) => how == "direct",
-        None if ip.is_some() => true,
-        None => match before {
-            Some(Connect::Direct { .. }) => true,
-            Some(before) => return Ok(before.clone()),
-            None if asks => match select(QUESTION, &[DIRECT, LOCAL]) {
-                Some(chosen) => chosen == 0,
-                None => return Err(stopped()),
-            },
-            None => return Err(no_answer(here)),
+    let (ip, port) = (typed.contains_id("ip"), typed.contains_id("tailscale-port"));
+    let how = match typed.get_one::<String>("connect").map(String::as_str) {
+        Some("direct") => How::Direct,
+        Some("tailscale") => How::Tailscale,
+        Some(_) => How::Local,
+        None if ip => How::Direct,
+        None if port => How::Tailscale,
+        None => match found.plan.as_ref().map(|plan| &plan.connect) {
+            Some(Connect::Direct { .. }) => How::Direct,
+            // Its name can be another one by now.
+            Some(Connect::Tailscale { .. }) => How::Tailscale,
+            Some(before) => return Ok(Answer::Known(before.clone())),
+            None if asks => {
+                let first = suggested();
+                let first = ANSWERS.iter().position(|(how, _)| *how == first);
+                let chosen = select(
+                    QUESTION,
+                    &ANSWERS.map(|(_, words)| words),
+                    first.unwrap_or_default(),
+                );
+                ANSWERS[chosen.ok_or_else(stopped)?].0
+            }
+            None => return Err(no_answer(here, suggested())),
         },
     };
-    if !direct {
-        return if ip.is_some() {
-            Err(Problem::new(
-                "usage",
-                "Nobody else connects with --connect local, so --ip has no meaning.",
-                "Leave out one of them.",
-            ))
-        } else {
-            Ok(Connect::Local)
-        };
+    let unused = [
+        (ip && how != How::Direct, "--ip", "direct"),
+        (
+            port && how != How::Tailscale,
+            "--tailscale-port",
+            "tailscale",
+        ),
+    ];
+    if let Some((_, option, only)) = unused.iter().find(|(unused, ..)| *unused) {
+        return Err(Problem::new(
+            "usage",
+            format!("{option} has a meaning only with --connect {only}."),
+            "Leave out one of them.",
+        ));
     }
-    let known = match before {
+    Ok(Answer::How(how))
+}
+
+/// Where Tailscale answers: what someone typed, or where it was before.
+fn tailscale_port(typed: &ArgMatches, before: Option<&Plan>) -> u16 {
+    let before = before.and_then(Plan::tailscale_port);
+    let typed = typed.get_one::<u16>("tailscale-port").copied();
+    typed.or(before).unwrap_or(HTTPS)
+}
+
+async fn direct(typed: &ArgMatches, found: &Found) -> Result<Connect, Problem> {
+    let ip = typed.get_one::<Ipv4Addr>("ip").copied();
+    let known = match found.plan.as_ref().map(|plan| &plan.connect) {
         Some(Connect::Direct { address }) => Some(*address),
         _ => found.public_address,
     };
@@ -239,8 +302,13 @@ pub(crate) fn stopped() -> Problem {
 }
 
 /// Nobody can be asked here.
-fn no_answer(here: &Here) -> Problem {
-    let example = here.elsewhere("setup --connect direct --yes");
+fn no_answer(here: &Here, suggested: How) -> Problem {
+    let example = match suggested {
+        How::Direct => "setup --connect direct --yes",
+        How::Tailscale => "setup --connect tailscale --yes",
+        How::Local => "setup --connect local --yes",
+    };
+    let example = here.elsewhere(example);
     Problem::new(
         "missing_option",
         "Nothing was changed, because it is not clear how people will connect.",
@@ -250,6 +318,7 @@ fn no_answer(here: &Here) -> Problem {
         "choices",
         json!([
             { "name": "--connect direct", "about": DIRECT },
+            { "name": "--connect tailscale", "about": TAILSCALE },
             { "name": "--connect local", "about": LOCAL },
             { "name": "--proxy ADDRESS", "about": "Through a proxy of your own on this machine" },
         ]),
@@ -277,7 +346,12 @@ fn agree(intends: &Text, asks: bool, here: &Here, plan: &Plan) -> Result<(), Pro
 }
 
 /// What will be done, in the words of the plan.
-fn intends(found: &Found, plan: &Plan, administrator: &Administrator) -> Text {
+fn intends(
+    found: &Found,
+    plan: &Plan,
+    administrator: &Administrator,
+    tailscale_waits: bool,
+) -> Text {
     let machine = match plan.connect {
         Connect::Direct { .. } => "server",
         _ => "machine",
@@ -318,6 +392,15 @@ fn intends(found: &Found, plan: &Plan, administrator: &Administrator) -> Text {
     if matches!(administrator, Administrator::WithPassword) {
         text = text.and("Your password is needed once.");
     }
+    if let Connect::Tailscale { address } = &plan.connect {
+        text = text.line(&format!(
+            "Tailscale will lead {address} to it. Only devices in your Tailscale network can open \
+             that."
+        ));
+        if tailscale_waits {
+            text = text.line(AFTER_LOGIN);
+        }
+    }
     text
 }
 
@@ -338,6 +421,13 @@ fn options(plan: &Plan) -> Vec<String> {
             ]
         }
         Connect::Local => vec!["--connect".into(), "local".into()],
+        Connect::Tailscale { .. } => {
+            let mut words = vec!["--connect".into(), "tailscale".into()];
+            if let Some(port) = plan.tailscale_port().filter(|port| *port != HTTPS) {
+                words.extend(["--tailscale-port".into(), port.to_string()]);
+            }
+            words
+        }
         Connect::Proxy { address } => vec!["--proxy".into(), address.clone()],
     };
     if plan.port != DEFAULT_PORT {
@@ -400,12 +490,15 @@ impl Said {
             Step::Server if matches!(plan.connect, Connect::Direct { .. }) => {
                 "Waiting for Let's Encrypt to confirm the address, for up to 90 seconds"
             }
+            Step::Server if matches!(plan.connect, Connect::Tailscale { .. }) => {
+                "Waiting for Tailscale to answer"
+            }
             Step::Server | Step::Reachable(_) => "",
         }
     }
 }
 
-fn answer(plan: &Plan, done: &Done) -> Value {
+fn answer(plan: &Plan, done: &Done, tailscale_waits: bool) -> Value {
     let mut answer = json!({
         "address": plan.address(),
         "connect": connects(plan),
@@ -417,6 +510,9 @@ fn answer(plan: &Plan, done: &Done) -> Value {
         answer["leads_to"] = plan.own_address().into();
         answer["guide"] = GUIDE.into();
     }
+    if let Connect::Tailscale { .. } = plan.connect {
+        answer["tailscale_starts_after_login"] = tailscale_waits.into();
+    }
     if let Some(link) = &done.link {
         give_link(&mut answer, link);
     }
@@ -427,6 +523,7 @@ pub(crate) const fn connects(plan: &Plan) -> &'static str {
     match plan.connect {
         Connect::Direct { .. } => "direct",
         Connect::Local => "local",
+        Connect::Tailscale { .. } => "tailscale",
         Connect::Proxy { .. } => "proxy",
     }
 }
@@ -452,6 +549,13 @@ pub(crate) fn is_set_up(answer: &Value, here: &Here) -> Text {
             )
             .address(said("guide"));
     }
+    if said("connect") == "tailscale" && answer["reachable"] == false {
+        text = text.line(&format!(
+            "This machine cannot open {address} itself yet. The first time can take a minute, and \
+             some machines never reach their own name. Try it from another device in your Tailscale \
+             network."
+        ));
+    }
     let Some(link) = answer["link"].as_str() else {
         return text
             .line(&format!(
@@ -472,6 +576,9 @@ pub(crate) fn open_link(text: Text, link: &str, answer: &Value) -> Text {
             "It works once, for {} minutes.",
             answer["link_minutes"]
         ));
+    if answer["connect"] == "tailscale" {
+        return text.line("It opens only on devices in your Tailscale network.");
+    }
     if answer["connect"] != "local" {
         return text;
     }
@@ -512,6 +619,7 @@ mod tests {
             &found(None, None, false),
             &direct,
             &Administrator::WithPassword,
+            false,
         );
         assert_eq!(
             text.render(false),
@@ -523,8 +631,9 @@ mod tests {
 "
         );
         let text = |found, administrator| {
-            let text = intends(&found, &plan(Connect::Local), &administrator).words();
+            let text = intends(&found, &plan(Connect::Local), &administrator, true).words();
             assert!(!text.contains("web server"), "{text}");
+            assert!(!text.contains("Tailscale"), "{text}");
             text
         };
         assert!(!text(found(None, None, false), Administrator::Already).contains("password"));
@@ -543,6 +652,36 @@ mod tests {
             again.contains("People will connect at http://127.0.0.1:3001"),
             "{again}"
         );
+    }
+
+    fn tailscale(port: &str) -> Plan {
+        plan(Connect::Tailscale {
+            address: format!("https://mini.fern-otter.ts.net{port}"),
+        })
+    }
+
+    #[test]
+    fn it_says_who_can_open_it_through_tailscale() {
+        let text = |waits| {
+            let found = found(None, None, false);
+            intends(&found, &tailscale(""), &Administrator::WithPassword, waits).render(false)
+        };
+        assert_eq!(
+            text(true),
+            "
+  This installs Snowblocks and its database as system services. They start by
+  themselves when this machine starts.
+  Your password is needed once.
+
+  Tailscale will lead https://mini.fern-otter.ts.net to it. Only devices in your
+  Tailscale network can open that.
+
+  On a Mac, the Tailscale app starts only after somebody logs in. Until then,
+  nobody reaches Snowblocks through it.
+
+"
+        );
+        assert!(!text(false).contains("Mac"));
     }
 
     #[test]
@@ -579,6 +718,12 @@ mod tests {
             line(&here, &proxy),
             "snowblocks setup --proxy https://crm.example.com --port 3080 --yes"
         );
+        for (port, option) in [("", ""), (":8443", " --tailscale-port 8443")] {
+            assert_eq!(
+                line(&here, &tailscale(port)),
+                format!("snowblocks setup --connect tailscale{option} --yes")
+            );
+        }
         let direct = plan(Connect::Direct {
             address: Ipv4Addr::new(203, 0, 113, 24),
         });

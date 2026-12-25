@@ -149,6 +149,8 @@ mod tests {
                 ("block_share", false, Some(true), true),
                 ("block_remove", false, Some(true), false),
                 ("block_arrange", false, Some(false), false),
+                ("agent_list", true, None, false),
+                ("agent_disconnect", false, Some(true), false),
             ]
         );
         for tool in tools {

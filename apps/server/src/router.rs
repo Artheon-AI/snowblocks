@@ -73,6 +73,7 @@ fn api() -> OpenApiRouter<Database> {
         }))
         .merge(accounts::password_routes().route_layer(middleware::from_fn(origin::no_agent)))
         .merge(accounts::routes())
+        .merge(agents::routes())
         .merge(address::routes())
         .merge(workspaces::routes())
         .merge(blocks::routes())

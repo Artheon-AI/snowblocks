@@ -19,6 +19,7 @@ use snowblocks_local::levels::API_LEVEL;
 use tower::Service;
 use url::{Url, form_urlencoded};
 
+use super::names::mark;
 use super::startup::empty;
 use super::{Business, Person, accounts};
 use crate::accounts::tidy;
@@ -917,6 +918,95 @@ async fn a_new_password_and_time_end_an_access() {
     let refused = program.renew(&renewed.renewal).await;
     assert_eq!(refusal(&refused), "invalid_grant");
     assert!(!works(&door, HERE, &renewed.token).await);
+}
+
+/// Someone sees what works for them and ends it at once, and nobody else sees or ends it.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn only_the_person_sees_and_disconnects_their_agents() {
+    let door = Door::open().await;
+    let Business { owner, admin, .. } = Business::start(&door.db).await;
+    // Whoever runs the instance is told no more than anyone else.
+    sqlx::query!(
+        "UPDATE accounts SET instance_admin = true WHERE id = $1",
+        admin.account
+    )
+    .execute(door.db.pool().unwrap())
+    .await
+    .unwrap();
+    let list = async |who: &Person| {
+        let answer = door
+            .page(HERE, "/api/agents", &who.token, &actor(who))
+            .await;
+        assert_eq!(answer.status, StatusCode::OK, "{}", answer.body);
+        answer.json().as_array().unwrap().clone()
+    };
+    let disconnect = async |who: &Person, id: &str| {
+        let body = json!({ "actor": actor(who), "agent_id": id });
+        let answer = door
+            .page(HERE, "/api/agents/disconnect", &who.token, &body)
+            .await;
+        assert_eq!(answer.status, StatusCode::NO_CONTENT, "{}", answer.body);
+    };
+    assert_eq!(list(&owner).await, [] as [Value; 0]);
+    let marks = async || (mark(&door.db, &owner).await, mark(&door.db, &admin).await);
+    let before = marks().await;
+
+    let code = Program::start(&door).await;
+    let chat = "https://chat.example/back";
+    let chat = Program::with(&door, HERE, "Chat", chat).await;
+    let (first, second) = (code.connect(&owner).await, chat.connect(&owner).await);
+    // A page of theirs reads the list again, and one of somebody else hears nothing.
+    let connected = marks().await;
+    assert_ne!(connected.0, before.0);
+    assert_eq!(connected.1, before.1);
+    let theirs = code.connect(&admin).await;
+
+    // The latest comes first.
+    let mine = list(&owner).await;
+    let shown = |agent: &Value| [agent["name"].clone(), agent["goes_to"].clone()];
+    assert_eq!(
+        mine.iter().map(shown).collect::<Vec<_>>(),
+        [
+            [json!("Chat"), json!("chat.example")],
+            [json!("Claude Code (snowblocks)"), Value::Null],
+        ]
+    );
+    for agent in &mine {
+        for time in ["created_at", "used_at"] {
+            assert!(agent[time].as_str().unwrap().ends_with('Z'), "{agent}");
+        }
+        assert_eq!(agent["current"], false, "A browser asks");
+    }
+    let others = list(&admin).await;
+    assert_eq!(others.len(), 1, "{others:?}");
+
+    let id = mine[1]["id"].as_str().unwrap();
+    for (who, id) in [
+        (&admin, id),
+        (&owner, others[0]["id"].as_str().unwrap()),
+        (&owner, "none"),
+    ] {
+        disconnect(who, id).await;
+    }
+    for access in [&first, &second, &theirs] {
+        assert!(works(&door, HERE, &access.token).await);
+    }
+
+    // Its access is new, and good for an hour.
+    let fresh = access(&code.renew(&first.renewal).await);
+    disconnect(&owner, id).await;
+    for access in [&first, &fresh] {
+        assert!(!works(&door, HERE, &access.token).await);
+    }
+    let refused = code.renew(&fresh.renewal).await;
+    assert_eq!(refusal(&refused), "invalid_grant");
+    assert_eq!(list(&owner).await.len(), 1);
+    assert_ne!(marks().await.0, connected.0);
+    disconnect(&owner, id).await;
+    for access in [&second, &theirs] {
+        assert!(works(&door, HERE, &access.token).await);
+    }
 }
 
 /// Strangers can register and ask as often as they like, and leave nothing behind.

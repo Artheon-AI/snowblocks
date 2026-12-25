@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT CASE WHEN g.id IS NOT NULL THEN jsonb_build_object(\n                'id', g.id, 'name', c.name, 'goes_to', g.goes_to,\n                'created_at', to_char(g.created_at AT TIME ZONE 'UTC',\n                    'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'),\n                'used_at', to_char(g.used_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'),\n                'current', s.agent_id IS NOT DISTINCT FROM g.id\n            ) END AS \"agent: Json<Agent>\"\n        FROM active_session($1,$2,$3) actor JOIN sessions s ON s.id = actor.id\n        LEFT JOIN agents g ON g.account_id = actor.account_id\n            AND g.used_at > statement_timestamp() - interval '90 days'\n        LEFT JOIN agent_clients c ON c.id = g.client_id\n        ORDER BY g.created_at DESC, g.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "agent: Json<Agent>",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "386cd8a91b265115151610cc7068c6b9aadc7dea25cd21783381df475ba60c2e"
+}

@@ -5,7 +5,7 @@
 //! here. This crate depends on neither of them.
 //!
 //! - `action` is the table: what an action takes, what it does and what a refusal means.
-//! - `block` is the first group in it. To add an action, write it in the file of its group and name
+//! - `block` and `agent` are the groups in it. To add an action, write it in the file of its group and name
 //!   it in `GROUP` there. A new group is also named in `action::GROUPS`.
 //! - `client` is what whoever runs an action has to provide.
 //! - `work` is what an action works with: what it was given, the workspace and the API.
@@ -15,6 +15,7 @@
 //!
 //! `docs/adr/0010-one-table-of-actions.md` says why.
 pub mod action;
+pub mod agent;
 pub mod block;
 pub mod client;
 pub mod lookup;
@@ -44,6 +45,14 @@ pub async fn run(client: &dyn Client, action: &Action, given: &Values) -> Outcom
     match (action.run)(&mut work).await {
         Ok(answer) => Outcome::Done(answer),
         Err(outcome) => work.explained(action.who, action.look, outcome),
+    }
+}
+
+/// `2030-01-31T09:30:00.000Z` for people.
+pub fn time(at: &str) -> String {
+    match (at.get(..10), at.get(11..16)) {
+        (Some(day), Some(time)) => format!("{day} {time} UTC"),
+        _ => at.to_owned(),
     }
 }
 

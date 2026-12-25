@@ -19,7 +19,7 @@ use crate::output::Here;
 use crate::program::Words;
 use crate::text::Text;
 use crate::work::Work;
-use crate::{account, address, admin, block, invite, member, watch, workspace};
+use crate::{account, address, admin, agent, block, invite, member, watch, workspace};
 
 pub(crate) use snowblocks_actions::Refusal;
 
@@ -30,6 +30,7 @@ const GROUPS: &[&Group] = &[
     &member::GROUP,
     &invite::GROUP,
     &account::GROUP,
+    &agent::GROUP,
     &admin::GROUP,
     &address::GROUP,
 ];

@@ -71,7 +71,7 @@ async fn an_agent_adds_a_block_that_the_others_see() {
     assert!(!failed, "{added}");
     let id = &added["block"]["block_id"];
     assert_eq!(added["block"]["name"], "Customers");
-    assert_eq!(added["block"]["destination"], "https://crm.example/");
+    assert_eq!(added["block"]["address"], "https://crm.example/");
     let page = format!(
         "http://{HERE}/instances/{}/workspaces/{}",
         door.db.id().unwrap(),
@@ -231,10 +231,8 @@ async fn an_agent_lists_and_disconnects_the_agents_of_its_person() {
     let [other, own] = &list["agents"].as_array().unwrap()[..] else {
         panic!("{list}");
     };
-    assert_eq!(
-        (&other["current"], &own["current"]),
-        (&json!(false), &json!(true))
-    );
+    assert!(other["current"].is_null(), "{other}");
+    assert_eq!(own["current"], true);
 
     // Both have the same name, so nobody guesses.
     let name = json!({ "agent": other["name"] });

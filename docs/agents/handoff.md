@@ -15,7 +15,7 @@ Run [`snowblocks-review`](../../.agents/skills/snowblocks-review/SKILL.md) to it
    - Phone sign-in behind your own HTTPS proxy, with `just remote-trial`, when addresses, origins, cookies or the proxy setup changed.
    - How the checks start, stop and clean up, with `just test-runner` and `just test-runner-desktop`, when `runner.mts`, `scripts/postgres.ts` or the start of a suite changed.
    - How fast changes arrive, with `just test-pace`, when the way they are told changed.
-3. Push the verified integration branch to the draft PR.
+3. Add one sentence for the people who use Snowblocks to [releases/next](../../releases/next/README.md), and run `just check-notes BASE` with the base of the pull request. Then push the verified integration branch to the draft PR.
 4. Now that everything is built, tested, verified and reviewed, write the text of the pull request with the `visual-pr` skill. It waits to be asked for by name, and this asks for it. The repository is public, so save the draft in `.scratch/` and leave out links to tickets and plans.
 5. Mark the real PR ready for review as the final local step.
 

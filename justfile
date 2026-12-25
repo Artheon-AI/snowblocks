@@ -211,14 +211,17 @@ release-files *systems:
 release-files-here:
     exec bun scripts/release/build.ts --native
 
+# The same, and the made-up version after it, which the suite updates to.
+release-files-newer:
+    exec bun scripts/release/build.ts --native --newer
+
 # Say whether the files that were built may be published, and if not, why.
 [no-exit-message]
 check-publishable:
     @bun scripts/release/publishable.ts
 
 # Install and run the released packages on clean Linux servers in containers, and on a Mac in a folder of its own. Takes names of machines (needs Docker).
-test-release *machines:
-    bun scripts/release/build.ts --native --newer
+test-release *machines: release-files-newer
     exec bun scripts/release/test.ts {{machines}}
 
 # Prove that checkouts share the PostgreSQL servers of this computer, with stand-ins for the suites.

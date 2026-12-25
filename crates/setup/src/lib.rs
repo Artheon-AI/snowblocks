@@ -12,6 +12,7 @@
 //! - `plan` is what a person decided, which is saved beside the settings.
 //! - `files` is what goes into the settings of PostgreSQL and Caddy, and `reach` asks whether the
 //!   result answers. `tailscale` lets the network of somebody's own devices reach it.
+//! - `remnant` starts the database of one person, also after a power cut.
 //!
 //! It says nothing to anybody itself. A [`Problem`] and a [`Step`] are for whoever does.
 mod care;
@@ -25,6 +26,7 @@ mod mac_accounts;
 mod plan;
 mod progress;
 mod reach;
+mod remnant;
 mod steps;
 mod system;
 mod tailscale;
@@ -43,6 +45,7 @@ pub use mac::Mac;
 pub use plan::{Connect, DEFAULT_PORT, Plan};
 pub use progress::{Reason, Stage, Update};
 pub use reach::{ADDRESS_SERVICE, ask_for_address, is_public, own_address};
+pub use remnant::started_by_launchd;
 pub use snowblocks_release::Version;
 pub use steps::{Done, LINK_WORKS_FOR, Step, install, link};
 pub use system::{Kind, Layout, Service, State, System, Updater, Who};

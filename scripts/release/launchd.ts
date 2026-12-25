@@ -22,6 +22,8 @@ export function ownName() {
   return `snowblocks.test.${String(self.pid)}-${String(count++)}${started}`;
 }
 
+/** Also in Node.js, which runs the journeys of the desktop app. */
+const pause = () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
 const launchctl = (...args: string[]) => spawnSync("launchctl", args, { stdio: "ignore" }).status;
 const knows = (target: string) => launchctl("print", target) === 0;
 /** Stop all of them, and come back when their programs have ended. */
@@ -31,7 +33,7 @@ export function endServices(name: string) {
     if (!knows(target)) continue;
     if (service === "database") launchctl("kill", "SIGINT", target);
     launchctl("bootout", target);
-    for (const end = performance.now() + 30_000; knows(target); Bun.sleepSync(50))
+    for (const end = performance.now() + 30_000; knows(target); pause())
       if (performance.now() > end) throw new Error(`${target} does not end.`);
   }
 }

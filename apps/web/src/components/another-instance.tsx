@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 
-import { describeConnection, hostOf, useDesktop, useInstanceHost } from "@/lib/desktop";
+import { describeConnection, hostOf, inText, useDesktop, useInstanceHost } from "@/lib/desktop";
 import type { Invitation, SecretPage } from "@/lib/invitation";
 import { useWhileShown } from "@/lib/while-shown";
 import { Page } from "./landing";
@@ -22,14 +22,15 @@ export function AnotherInstance({
   other: (state: { main: boolean; busy: boolean }) => ReactNode;
 }) {
   const { address } = link;
-  const instanceHost = useInstanceHost();
+  const instanceHost = inText(useInstanceHost());
   const desktop = useDesktop();
   const whileShown = useWhileShown();
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState("");
   // The app may know that instance already, wherever the link says it is.
   const known = desktop?.connections.find((c) => c.instance === link.instance);
-  const host = known ? hostOf(known) : address && new URL(address).host;
+  const at = known?.address ?? address;
+  const host = at && inText(hostOf({ address: at }));
   // Where the link leads is here, but the Snowblocks that made it is gone.
   const replaced = !known && host === instanceHost;
   async function connect() {

@@ -56,7 +56,9 @@ The steps are the same everywhere: programs, database, server, web server, link.
 
 On a Mac a server is a service of the machine, not of the person who installed it, because nobody is logged in after a power cut. Whether it starts by itself is said by where its definition lies: in the folder that launchd reads, or in one of ours. `launchctl disable` would say the same, and keeps a line about each service for good, also after it was removed.
 
-The same code can set up a server that belongs to one person, without an administrator, under a name that `SNOWBLOCKS_OWN_SERVER` gives. The suite uses it, so that it can try all of this on a computer that belongs to somebody.
+The same code can set up a server that belongs to one person, without an administrator, under a name that `SNOWBLOCKS_OWN_SERVER` gives. The desktop app does that for [Snowblocks on this machine](0002-instance-connections.md), and the suites do it so that they can try all of this on a Mac that belongs to somebody.
+
+A server of one person can lose the power like any other machine, and PostgreSQL then finds the files of the one that ran before, with the number of a process. That number can belong to any program that the person has open since, and PostgreSQL would wait for it to end. So launchd starts our program first. It takes a lock on the folder of the data, which every process of that server holds until it ends, and marks the files as left over only if the program with that number works in another folder. In doubt they stay as they are, and PostgreSQL refuses to start. It never gets two servers on one database.
 
 ### Tailscale only leads inside its own network
 

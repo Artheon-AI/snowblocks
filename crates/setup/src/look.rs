@@ -126,7 +126,7 @@ pub(crate) fn check_space(needed: &[(&Path, u64)]) -> Result<(), Problem> {
             return Err(Problem::new(
                 "too_little_space",
                 format!(
-                    "Snowblocks needs {} of free space, and {} has {}.",
+                    "Snowblocks needs {} of space, and {} has {} left.",
                     amount(needed),
                     folder.display(),
                     amount(left)

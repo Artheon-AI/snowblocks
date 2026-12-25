@@ -7,6 +7,9 @@ use snowblocks_cli::{
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
+    if let Some(ended) = snowblocks_setup::started_by_launchd() {
+        return ended;
+    }
     let mut call = Call::default();
     match start(&mut call).await {
         Ok(None) => ExitCode::SUCCESS,

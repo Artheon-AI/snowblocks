@@ -82,9 +82,15 @@ import {
 import { Postgres } from "../../../scripts/postgres.ts";
 import { takeTurn } from "../../../scripts/queue.ts";
 
-async function interruptMigration(database: Postgres, port: number) {
+/** The database ends in the middle of the first start. `meanwhile` is what happens until it is back. */
+async function interruptMigration(
+  database: Postgres,
+  port: number,
+  meanwhile: (url: string) => Promise<void>,
+) {
   database.sql(readFileSync("apps/server/tests/fixtures/pause.sql", "utf8"));
-  return launch(database, port, async (url) => {
+  let kept = "";
+  const running = await launch(database, port, async (url) => {
     for (let i = 0; i < 60; i++) {
       if (
         database.sql(
@@ -99,13 +105,17 @@ async function interruptMigration(database: Postgres, port: number) {
         assert.equal(readiness.status, 503);
         assert.deepEqual(await readiness.json(), { status: "starting" });
         assert.equal((await claim(url, {})).status, 503);
+        kept = database.sql("SELECT id FROM installation");
         database.stop("immediate");
+        await meanwhile(url);
+        database.start();
         return;
       }
       await delay(50);
     }
     assert.fail("Server never reached the migration commit");
   });
+  return { running, kept };
 }
 
 async function identity(url: string) {
@@ -1663,8 +1673,8 @@ async function recovery(a: Postgres, b: Postgres, browser?: Browser) {
   }
   await fresh.stop();
   a.reset();
-  const failed = await interruptMigration(a, original.port);
-  const blocked = await fetch(failed.url + "/api/readiness");
+  const unusable = await launch({ socket: "relative" }, original.port);
+  const blocked = await fetch(unusable.url + "/api/readiness");
   assert.equal(blocked.status, 503);
   assert(blocked.headers.get("x-request-id"));
   assert.deepEqual(await blocked.json(), { status: "needs_attention" });
@@ -1679,16 +1689,20 @@ async function recovery(a: Postgres, b: Postgres, browser?: Browser) {
     assert.equal(await pageA.getByText("Set up Snowblocks").count(), 0);
     await recheck(pageB, "Set up Snowblocks");
   }
-  a.start();
-  assert.equal(a.sql("SELECT max(version) FROM _sqlx_migrations"), "2");
-  assert.equal(a.sql("SELECT to_regclass('blocks') IS NULL"), "t", "Half of a file was saved");
-  const kept = a.sql("SELECT id FROM installation");
-  a.sql("DROP FUNCTION pause_migration CASCADE");
-  assert.equal((await fetch(failed.url + "/api/readiness")).status, 503);
-  await failed.stop();
-  const recovered = await launch(a, original.port);
+  await unusable.stop();
+  // The server goes on by itself where it was cut off, and so does a page.
+  const { running: recovered, kept } = await interruptMigration(a, original.port, async (url) => {
+    for (let i = 0; i < 10; i++) {
+      const waiting = await fetch(url + "/api/readiness");
+      assert.equal(waiting.status, 503);
+      assert.deepEqual(await waiting.json(), { status: "starting" });
+      await delay(100);
+    }
+    if (pageA) await recheck(pageA, "Starting instance");
+  });
   assert.equal(await identity(recovered.url), kept);
   assert.equal(a.sql("SELECT count(*) FROM blocks"), "0");
+  await pageA?.getByText("This address now serves a different instance").waitFor();
   if (pageA) {
     const instance_id = await identity(recovered.url);
     sessionCookie(
@@ -1705,18 +1719,18 @@ async function recovery(a: Postgres, b: Postgres, browser?: Browser) {
     await pageA.getByRole("button", { name: "Sign in" }).waitFor();
   }
   a.stop();
-  assert.equal((await fetch(recovered.url + "/api/readiness")).status, 503);
-
+  const readiness = async () => (await fetch(recovered.url + "/api/readiness")).json();
+  assert.deepEqual(await readiness(), { status: "starting" });
   a.start();
-  const same = await fetch(recovered.url + "/api/readiness");
-  assert.deepEqual(await same.json(), {
+  assert.deepEqual(await readiness(), {
     status: pageA ? "claimed" : "setup_required",
     instance_id: kept,
   });
   a.reset();
   const next = await launch(a);
   await identity(next.url);
-  assert.equal((await fetch(recovered.url + "/api/readiness")).status, 503);
+  // Another installation is there now, which no waiting changes.
+  assert.deepEqual(await readiness(), { status: "needs_attention" });
   await next.stop();
   await recovered.stop();
   await other.stop();
@@ -1748,7 +1762,6 @@ async function recovery(a: Postgres, b: Postgres, browser?: Browser) {
   // A command on the host says the same.
   assert.throws(() => issueCode(b, "earlier"), /earlier version.*just reset-db/s);
   assert.equal(b.dump(), earlier);
-  await refuses({ socket: b.socket + "/missing" }, /Could not connect.*PostgreSQL runs/);
   await refuses({ socket: "relative" }, /absolute path/);
 }
 

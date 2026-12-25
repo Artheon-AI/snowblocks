@@ -4,7 +4,7 @@
 use serde_json::{Value, json};
 
 use crate::action::{Action, Argument, Effect, Group, Kind, Need, Refusal, Run};
-use crate::link::{Link, link, unseen};
+use crate::link::{Link, link, only_here, unseen};
 use crate::lookup::{one, short};
 use crate::meaning::once;
 use crate::member::role;
@@ -172,7 +172,11 @@ async fn made(
     let invitation = invitation.map_err(|outcome| unseen(outcome, &work.said(next)))?;
     let instance_id = &place.context["actor"]["instance_id"];
     let link = link(&known["join_address"], instance_id, &secret);
-    Ok(json!({ "workspace": place.shown, "invitation": invitation, "link": link }))
+    let mut answer = json!({ "workspace": place.shown, "invitation": invitation, "link": link });
+    if let Some(next) = only_here(&link) {
+        answer["next"] = next.into();
+    }
+    Ok(answer)
 }
 
 async fn list(work: &mut Work<'_>) -> Result<Value, Outcome> {

@@ -15,6 +15,7 @@ use crate::output::{Here, listed};
 use crate::person::called;
 use crate::program::Program;
 use crate::session::current;
+use crate::setup;
 use crate::text::{Row, Text};
 
 pub(crate) const NAME: &str = "status";
@@ -40,15 +41,29 @@ pub(crate) async fn run(
             answer["waiting"] = waiting.into();
             Ok(Outcome::Done(answer))
         }
-        Err(mut problem) if [NO_ADDRESS, NOT_SIGNED_IN].contains(&problem.error) => {
-            if let Some(last) = last_at(&waiting, call) {
-                let code = last["code"].as_str().unwrap_or_default();
-                problem.next = format!("{} Go on with it.", login::still_waits(code));
-                problem = problem.with("next_command", last["next_command"].clone());
-            }
+        Err(problem) if [NO_ADDRESS, NOT_SIGNED_IN].contains(&problem.error) => {
+            let problem = goes_on(problem, &waiting, call);
             Err(problem.with("waiting", waiting.into()))
         }
         failed => failed,
+    }
+}
+
+/// Nobody is signed in, but a login waits, so that is what to go on with.
+fn goes_on(mut problem: Problem, waiting: &[Value], call: &Call) -> Problem {
+    let Some(last) = last_at(waiting, call) else {
+        return problem;
+    };
+    let code = last["code"].as_str().unwrap_or_default();
+    problem.next = format!("{} Go on with it.", login::still_waits(code));
+    problem.with("next_command", last["next_command"].clone())
+}
+
+/// The same for a command that found no instance to go to.
+pub(crate) fn no_instance(program: &dyn Program, problem: Problem, call: &Call) -> Problem {
+    match waiting(program, call) {
+        Ok(waiting) if problem.error == NO_ADDRESS => goes_on(problem, &waiting, call),
+        _ => problem,
     }
 }
 
@@ -122,6 +137,14 @@ pub(crate) async fn home(
             let waiting = waiting(program, call)?;
             if let Some(last) = last_at(&waiting, call) {
                 answer["next_command"] = last["next_command"].clone();
+            } else {
+                answer["next"] = format!(
+                    "Sign in to a Snowblocks that runs already, or install one on this machine \
+                     with {} {}.",
+                    program.words().name,
+                    setup::NAME
+                )
+                .into();
             }
             if !waiting.is_empty() {
                 answer["waiting"] = waiting.into();
@@ -266,7 +289,9 @@ pub(crate) fn near(answer: &Value, here: &Here) -> Text {
         }
         return nobody
             .line("Sign in with a link that you allow in a browser, on any device:")
-            .command(login);
+            .command(login)
+            .line("Or install a Snowblocks on this machine, for you or for others too:")
+            .command(&here.elsewhere(setup::NAME));
     }
     let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
     let near = answer["near"].as_array().into_iter().flatten();

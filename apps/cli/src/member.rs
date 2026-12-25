@@ -11,6 +11,7 @@ use crate::words::{role_name, time, with_article};
 
 pub(crate) const GROUP: Group = Group {
     of: &shared::GROUP,
+    help: "NAME invite create brings in somebody new.",
     commands: &[
         Entry::of(&shared::LIST, "", &[], listed),
         Entry::of(

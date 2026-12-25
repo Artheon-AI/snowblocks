@@ -13,6 +13,7 @@ use crate::watch;
 
 pub(crate) const GROUP: Group = Group {
     of: &shared::GROUP,
+    help: "",
     commands: &[
         Entry::of(
             &shared::LIST,

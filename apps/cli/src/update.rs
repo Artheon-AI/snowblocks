@@ -15,7 +15,7 @@ use rustix::fs::{Access, access};
 use serde_json::{Value, json};
 use snowblocks_release::{ADDRESS, Part, Refusal, Release, Releases, Version};
 
-use crate::app::Call;
+use crate::app::{Call, quoted};
 use crate::outcome::{Outcome, Problem};
 use crate::output::{self, Here};
 use crate::program::Program;
@@ -122,6 +122,26 @@ impl Copy {
             Self::Unknown => None,
         }
     }
+}
+
+/// The command that removes this program, if it is known how it got here.
+pub(crate) fn removes_it() -> Option<String> {
+    let own = std::env::current_exe().and_then(fs::canonicalize).ok()?;
+    removes(&own)
+}
+
+/// By its place alone, because an administrator who removes the server has another home folder.
+fn removes(own: &Path) -> Option<String> {
+    if matches!(Copy::of(own, None), Copy::Homebrew) {
+        return Some("brew uninstall snowblocks".to_owned());
+    }
+    let folder = own.ancestors().nth(3)?;
+    if !folder.ends_with(".local/share/snowblocks") || !own.starts_with(folder.join("versions")) {
+        return None;
+    }
+    let link = folder.ancestors().nth(2)?.join("bin/snowblocks");
+    let [link, folder] = [link.as_path(), folder].map(|one| quoted(&one.display().to_string()));
+    Some(format!("rm -r {link} {folder}"))
 }
 
 /// Tell whoever needs a newer version how this copy gets it. `then` is what to do afterwards.
@@ -417,4 +437,27 @@ fn is_due(folder: &Path) -> bool {
     is_due
         && fs::create_dir_all(folder).is_ok()
         && fs::write(&file, json!({ "asked": now }).to_string()).is_ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_program_knows_what_removes_it() {
+        let removes = |own: &str| removes(Path::new(own));
+        assert_eq!(
+            removes("/home/nora/.local/share/snowblocks/versions/1.2.0/snowblocks").as_deref(),
+            Some("rm -r /home/nora/.local/bin/snowblocks /home/nora/.local/share/snowblocks")
+        );
+        assert_eq!(
+            removes("/opt/homebrew/Cellar/snowblocks/1.2.0/bin/snowblocks").as_deref(),
+            Some("brew uninstall snowblocks")
+        );
+        assert_eq!(
+            removes("/home/nora/snowblocks/target/debug/snowblocks"),
+            None
+        );
+        assert_eq!(removes("/opt/snowblocks/versions/1.2.0/snowblocks"), None);
+    }
 }

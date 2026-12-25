@@ -460,7 +460,13 @@ pub fn one(
         .collect();
     close.sort_by(|(a, _), (b, _)| b.total_cmp(a));
     let close: Vec<_> = close.into_iter().take(3).map(|(_, entry)| entry).collect();
-    let (next, choices) = if !close.is_empty() {
+    let is_called = |entry: &&Value| {
+        called(entry, name).is_some_and(|called| called.to_lowercase() == wanted.to_lowercase())
+    };
+    let (next, choices) = if close.iter().any(is_called) {
+        let next = "Several people can be called the same, so give the username. Is it this one?";
+        (next, choices(&close, id, name))
+    } else if !close.is_empty() {
         ("Did you mean this?", choices(&close, id, name))
     } else if known.is_empty() || known.len() > FEW {
         ("Check the name.", Value::Null)
@@ -545,7 +551,11 @@ mod tests {
                 { "id": "b2", "name": "nberg", "about": "Nora Berg, editor" },
             ])
         );
+        // It says why a name that is right does not do.
+        let why = both["next"].as_str().unwrap();
+        assert!(why.contains("give the username"), "{why}");
         let plain = Outcome::from(find("mira").unwrap_err()).output(None);
+        assert_eq!(plain["next"], "Did you mean this?");
         assert_eq!(plain["choices"][0]["about"], "editor");
     }
 

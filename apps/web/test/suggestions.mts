@@ -13,9 +13,12 @@ type Placed = {
   near?: string[];
 };
 
-/** A command in an answer, also inside a sentence. Help and `login ADDRESS` are the same everywhere. */
+/**
+ * A command in an answer, also inside a sentence. Help and `login ADDRESS` are the same everywhere,
+ * and `server` and `setup` are about the machine and not about an instance somewhere.
+ */
 const suggested =
-  /snowblocks (?!program |\S.* --help|login(?! --wait))(?:'[^']*'|[^.\n]|\.(?=\S))+/g;
+  /snowblocks (?!program |server |setup\b|\S.* --help|login(?! --wait))(?:'[^']*'|[^.\n]|\.(?=\S))+/g;
 /** Those that are in no workspace. Every other one, also a new one, has to name it. */
 const inNone =
   /snowblocks (login|status|open|logout|account|admin|instance|version|invite accept|workspace (list|use|create))\b/;

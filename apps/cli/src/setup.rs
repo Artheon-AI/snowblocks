@@ -535,6 +535,22 @@ pub(crate) const fn connects(plan: &Plan) -> &'static str {
 pub(crate) fn give_link(answer: &mut Value, link: &str) {
     answer["link"] = link.into();
     answer["link_minutes"] = (LINK_WORKS_FOR.as_secs() / 60).into();
+    let first = if answer["connect"] == "proxy" {
+        "First let the proxy lead the address to Snowblocks. "
+    } else {
+        ""
+    };
+    let place = match answer["connect"].as_str() {
+        Some("local") => " It opens only on this machine.",
+        Some("tailscale") => " It opens only on devices in your Tailscale network.",
+        _ => "",
+    };
+    answer["next"] = format!(
+        "{first}Give the link to the person who looks after this Snowblocks. They open it in a \
+         browser and create the first account. Then they sign this terminal in, if they want \
+         to use it.{place}"
+    )
+    .into();
 }
 
 pub(crate) fn is_set_up(answer: &Value, here: &Here) -> Text {

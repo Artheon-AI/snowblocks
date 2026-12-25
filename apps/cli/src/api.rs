@@ -311,9 +311,10 @@ mod tests {
 
     fn run(document: &Value, line: &[&str]) -> Result<Request, Problem> {
         let operations = operations(document);
-        let typed = command("snowblocks", &operations)
-            .try_get_matches_from(line)
-            .map_err(|error| crate::commands::mistyped("snowblocks", None, &[], &error))?;
+        let mut command = command("snowblocks", &operations);
+        let typed = command.try_get_matches_from_mut(line).map_err(|error| {
+            crate::commands::mistyped("snowblocks", None, &command, &[], &error)
+        })?;
         let (name, typed) = typed.subcommand().unwrap();
         let operation = operations.iter().find(|o| o.id == name).unwrap();
         Ok(operation.request(&values("snowblocks", operation, typed, input)?))

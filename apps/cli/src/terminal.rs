@@ -35,6 +35,8 @@ const GROUPS: &[&Group] = &[
 
 pub(crate) struct Group {
     pub(crate) of: &'static actions::Group,
+    /// What someone may look for here and finds elsewhere. NAME stands for the program.
+    pub(crate) help: &'static str,
     pub(crate) commands: &'static [Entry],
 }
 
@@ -114,10 +116,15 @@ pub(crate) fn commands(words: &'static Words) -> impl Iterator<Item = Command> {
         });
         Command::new(group.of.name)
             .about(group.of.about)
-            .after_help(format!(
-                "{name} {} COMMAND --help shows what one takes.",
-                group.of.name
-            ))
+            .after_help(
+                format!(
+                    "{}\n\n{name} {} COMMAND --help shows what one takes.",
+                    group.help.replace("NAME", name),
+                    group.of.name
+                )
+                .trim_start()
+                .to_owned(),
+            )
             .subcommand_required(true)
             .disable_help_subcommand(true)
             .subcommands(commands)

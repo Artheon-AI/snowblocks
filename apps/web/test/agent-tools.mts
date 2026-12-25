@@ -72,6 +72,9 @@ export async function checkAgentTools(database: Postgres) {
   const without = await alex.refused("block_add", { app: "Jira", workspace });
   assert.equal(without.error, "part_missing");
   assert.match(without.next, /Give it with part, such as acme/);
+  const name = await alex.refused("block_add", { app: "Slack", address: "Gmail", workspace });
+  assert.equal(name.error, "no_address_of_app");
+  assert.match(name.next, /one app at a time/);
   await alex.use("block_add", { app: "Jira", part: "harbour", workspace });
   await alex.use("block_add", { app: "Notion", workspace });
   const own = { app: "Tide tables", address: "tides.example", colour: "teal", workspace };
@@ -89,7 +92,9 @@ export async function checkAgentTools(database: Postgres) {
   ]);
 
   // It hands on a link, with which the agent of Bea joins.
-  const invited = await alex.use<{ link: string }>("invite_create", { role: "editor", workspace });
+  type Made = { link: string; next: string };
+  const invited = await alex.use<Made>("invite_create", { role: "editor", workspace });
+  assert.match(invited.next, /Only the machine that runs this Snowblocks can open the link/);
   const joined = await bea.use<Place>("invite_accept", { link: invited.link });
   assert.partialDeepStrictEqual(joined.workspace, { name: workspace, role: "editor" });
   assert.equal(joined.link, link);

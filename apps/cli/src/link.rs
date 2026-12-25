@@ -1,13 +1,7 @@
 //! What a person is told about a link that hands someone access. `crates/actions` makes them.
-use crate::text::Text;
+pub(crate) use snowblocks_actions::link::is_local;
 
-/// Whether nobody else can open it.
-pub(crate) fn is_local(link: &str) -> bool {
-    link.split_once("://").is_some_and(|(scheme, rest)| {
-        let authority = rest.split('/').next().unwrap_or_default();
-        snowblocks_local::is_local_authority(scheme, authority)
-    })
-}
+use crate::text::Text;
 
 /// Say so if nobody else can open it.
 pub(crate) fn for_whom(made: Text, link: &str) -> Text {

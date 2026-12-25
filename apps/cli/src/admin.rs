@@ -18,6 +18,7 @@ use crate::work::Work;
 
 pub(crate) const GROUP: Group = Group {
     of: &shared::GROUP,
+    help: "",
     commands: &[
         Entry::of(&shared::LIST, "", &[], listed),
         Entry::of(
@@ -96,10 +97,14 @@ async fn link(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let made = made.map_err(|outcome| unseen(outcome, next))?;
     let instance_id = work.actor().await?["instance_id"].take();
     let link = link::link(&accounts["reset_address"], &instance_id, &secret);
-    Ok(json!({
+    let mut answer = json!({
         "account": shown(&person), "link": link, "link_id": made["link_id"],
         "replaced": person["link_until"].is_string(),
-    }))
+    });
+    if let Some(next) = link::only_here(&link) {
+        answer["next"] = next.into();
+    }
+    Ok(answer)
 }
 
 async fn unlink(work: &mut Work<'_>) -> Result<Value, Outcome> {

@@ -11,6 +11,9 @@ use crate::text::{Row, Text};
 
 pub(crate) const GROUP: Group = Group {
     of: &shared::GROUP,
+    help: "To connect one, give it the address of the instance with /mcp at the end, such as \
+           https://crm.example.com/mcp. It opens a page in your browser, where you allow it. In the \
+           app, Agents under You in the settings has the command for Claude Code and Codex.",
     commands: &[
         Entry::of(
             &shared::LIST,

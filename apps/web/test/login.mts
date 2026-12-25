@@ -645,6 +645,19 @@ export async function checkLogin(database: Postgres) {
         await place.close();
       },
 
+      async "nobody has an account there yet"() {
+        const at = someone("early");
+        const place = await between((request) =>
+          request.url === "/api/readiness"
+            ? { status: "setup_required", instance_id: crypto.randomUUID() }
+            : undefined,
+        );
+        const none = await failed(at.run(["login", place.url]).ended, 2, "no_account_yet");
+        assert.match(none.next, /first account in a browser[^]*server setup-code/);
+        assert.deepEqual(at.kept().waiting, []);
+        await place.close();
+      },
+
       async "signing out while nobody answers"() {
         const finn = await person("finn");
         const at = someone("finn");

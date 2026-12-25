@@ -38,7 +38,8 @@ pub const GROUP: Group = Group {
 pub const SHOW: Action = Action {
     name: "show",
     about: "Shows the version, a newer one, and how the last update went.",
-    more: "",
+    more: "In the app, Snowblocks instance in the settings says how an administrator gets a newer \
+           one.",
     arguments: &[],
     in_workspace: false,
     operations: &["getVersion"],

@@ -12,6 +12,22 @@ pub fn link(page: &Value, instance_id: &Value, secret: &str) -> String {
     format!("{}#{}.{secret}", text(page), text(instance_id))
 }
 
+/// What whoever hands it over has to know, if nobody else can open it.
+pub fn only_here(link: &str) -> Option<&'static str> {
+    is_local(link).then_some(
+        "Only the machine that runs this Snowblocks can open the link, because the instance has no \
+         other address.",
+    )
+}
+
+/// Whether nobody else can open it.
+pub fn is_local(link: &str) -> bool {
+    link.split_once("://").is_some_and(|(scheme, rest)| {
+        let authority = rest.split('/').next().unwrap_or_default();
+        snowblocks_local::is_local_authority(scheme, authority)
+    })
+}
+
 /// The answer to making one got lost. Sending the same again needs the secret, which nobody has
 /// seen, so `next` says what to do in its place.
 pub fn unseen(outcome: Outcome, next: &str) -> Outcome {
@@ -60,6 +76,12 @@ impl Link {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_link_to_this_machine_says_so() {
+        assert!(only_here("http://127.0.0.1:3001/join#x").is_some());
+        assert_eq!(only_here("https://blocks.example.com/join#x"), None);
+    }
 
     #[test]
     fn a_link_is_found_in_a_message() {

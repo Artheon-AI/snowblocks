@@ -172,6 +172,7 @@ As Mia, open the menu of **Calendar**, then **Move to** and **Create a folder**.
 - What a change relies on is read right before each command. A conflict appears only with an old `--version` under `api`.
 - `block watch` goes on until you stop it, so give it `--changes` or `--seconds`. Without `--after` it hears only what happens after it started. Take the position before the change.
 - With `--after`, a block can be `saved` instead of `added` or `edited`, because nobody can tell whether it was there.
+- An address that is a single word, such as `Gmail`, is refused with `no_address_of_app`, because it is mostly a second app. A name in someone's own network needs `http://` before it.
 - A personal block is removed, never taken off the rail, so `--off` refuses it.
 - A block that was shared cannot be made personal again. Remove it and add a personal one.
 - An operator with access to the database can read personal blocks. No member can.

@@ -8,7 +8,7 @@ use std::io::{IsTerminal, stdin};
 use std::time::{Duration, SystemTime};
 
 use clap::{Arg, ArgAction, ArgMatches, Command};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use snowblocks_local::InstanceAddress;
 use tokio::sync::mpsc::{Receiver, channel};
@@ -324,6 +324,11 @@ async fn ask(app: &App<'_>) -> Result<Result<Waiting, Outcome>, Problem> {
     let request = values(json!({
         "instance_id": instance_id, "challenge": challenge, "name": machine(),
     }));
+    let readiness = app.operation("getReadiness")?;
+    let readiness = app.send(readiness, &Map::new(), None).await.0;
+    if matches!(&readiness, Outcome::Done(answer) if answer["status"] == "setup_required") {
+        return Err(nobody_can_allow_it(app));
+    }
     let asked_at = now();
     let start = app.operation("startTerminalSignIn")?;
     let answer = match app.send(start, &request, None).await.0 {
@@ -366,6 +371,18 @@ async fn ask(app: &App<'_>) -> Result<Result<Waiting, Outcome>, Problem> {
         until: asked_at + answer["expires_in"].as_u64().unwrap_or_default().min(3600),
         pause: pause(&answer),
     }))
+}
+
+fn nobody_can_allow_it(app: &App<'_>) -> Problem {
+    Problem::new(
+        "no_account_yet",
+        format!(
+            "Nobody has an account at {} yet, so nobody could allow this terminal.",
+            app.origin()
+        ),
+        "Create the first account in a browser, with the link that setup gave. On the machine \
+         where Snowblocks runs, snowblocks server setup-code gives a new one.",
+    )
 }
 
 fn no_link(app: &App<'_>, why: &str) -> Problem {

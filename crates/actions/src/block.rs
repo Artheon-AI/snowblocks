@@ -393,7 +393,7 @@ fn ready_made(work: &Work<'_>, wanted: &str) -> Result<&'static App, Problem> {
             Ok(_) => Problem::new("unknown_name", "Nothing has this name.", "Check the name."),
         }
     };
-    problem.next += &work.said(" Any other app needs its {address} after its name.");
+    problem.next += &work.said(" Any other app needs its {address} too.");
     Err(problem)
 }
 
@@ -439,7 +439,7 @@ fn own_address(work: &Work<'_>, app: &App, ask: &Ask) -> Result<String, Outcome>
 
 async fn add(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let wanted = work.text("app").unwrap_or_default();
-    let own = work.text("address").map(address);
+    let own = own(work)?;
     let personal = work.flag("personal");
     let app = own
         .is_none()
@@ -521,10 +521,7 @@ async fn edit(work: &mut Work<'_>) -> Result<Value, Outcome> {
         set.extend(value.map(|value| (field.to_owned(), value)));
     };
     change("name", work.text("name").map(Value::from));
-    change(
-        "destination",
-        work.text("address").map(address).map(Value::from),
-    );
+    change("destination", own(work)?.map(Value::from));
     change("paint", work.text("colour").map(Value::from));
     let icon = |icon: &str| Some(icon).filter(|icon| *icon != NO_ICON).into();
     change("glyph", work.text("icon").map(icon));
@@ -767,6 +764,32 @@ pub fn seen(blocks: &Value) -> Value {
     json!([{ "position": blocks["position"], "mark": blocks["mark"] }])
 }
 
+/// The address that someone gave. A single word is mostly the name of another app, and nobody would
+/// notice before they open the block.
+fn own(work: &Work<'_>) -> Result<Option<String>, Problem> {
+    let Some(typed) = work.text("address") else {
+        return Ok(None);
+    };
+    let whole = address(typed);
+    if !is_one_word(typed) {
+        return Ok(Some(whole));
+    }
+    let next = "Give it as a browser shows it, such as crm.example.com. For a name in your own \
+                network, write http:// or https:// before it. Apps are added one app at a time.";
+    let message = format!("{} is no address, so nothing was changed.", typed.trim());
+    Err(Problem::new("no_address_of_app", message, next))
+}
+
+/// Whether it is neither a whole address nor the name of a host with a dot or a port.
+fn is_one_word(typed: &str) -> bool {
+    let host = typed
+        .trim()
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or_default();
+    !host.is_empty() && !host.contains(['.', ':']) && !host.eq_ignore_ascii_case("localhost")
+}
+
 /// People type `crm.example`. Anything that names a scheme goes to the instance as it is. A
 /// number after the colon is a port only when the name of a host comes before it.
 fn address(typed: &str) -> String {
@@ -810,6 +833,23 @@ mod tests {
             ("mailto:nora@crm.example", "mailto:nora@crm.example"),
         ] {
             assert_eq!(address(typed), whole);
+        }
+    }
+
+    #[test]
+    fn the_name_of_an_app_is_no_address() {
+        for word in ["Gmail", " gmail ", "crm/start"] {
+            assert!(is_one_word(word), "{word}");
+        }
+        for whole in [
+            "crm.example",
+            "localhost",
+            "localhost:3000",
+            "http://intranet",
+            "[::1]:80",
+            "",
+        ] {
+            assert!(!is_one_word(whole), "{whole}");
         }
     }
 

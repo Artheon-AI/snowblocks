@@ -27,6 +27,7 @@ const PATIENCE: Duration = Duration::from_secs(20);
 
 pub(crate) const GROUP: Group = Group {
     of: &shared::GROUP,
+    help: "",
     commands: &[
         Entry::of(&shared::SHOW, "", &[], shown),
         Entry::of(

@@ -99,6 +99,9 @@ export async function checkBlockCommands(database: Postgres) {
     const before = await rail("alex");
     const stopped = async (error: string, ...args: string[]) =>
       fails(2, { outcome: "not_run", error }, as("alex", ["add", ...args]));
+    // Someone names two apps at once, and the second one is no address.
+    const two = await stopped("no_address_of_app", "Slack", "Gmail");
+    assert.match(two.next, /crm\.example\.com[^]*one app at a time/);
     const missing = await stopped("part_missing", "Salesforce");
     assert.match(missing.next, /--part[^]*acme\.my\.salesforce\.com/);
     await stopped("wrong_part", "Salesforce", "--part", "https://acme.example");

@@ -12,6 +12,7 @@ use crate::words::{time, with_article};
 
 pub(crate) const GROUP: Group = Group {
     of: &shared::GROUP,
+    help: "",
     commands: &[
         Entry::of(
             &shared::CREATE,

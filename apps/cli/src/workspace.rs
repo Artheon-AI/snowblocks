@@ -17,6 +17,7 @@ use crate::work::{Place, Work};
 
 pub(crate) const GROUP: Group = Group {
     of: &shared::GROUP,
+    help: "",
     commands: &[
         Entry::of(&shared::LIST, "", &[], listed),
         Entry::of(

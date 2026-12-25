@@ -429,6 +429,7 @@ async function removes(
   if (how === "read") {
     const gone = await server(place, "uninstall --yes");
     assert.deepEqual([gone.data, gone.left], ["kept", []], gone.said);
+    assert.match(gone.next!, /To remove it too, run (rm -r|brew uninstall) /);
   } else {
     const declined = await terminal("uninstall", [["[Y/n]", "n"]]);
     assert.match(shown(declined.output), /Nothing was changed/);
@@ -552,6 +553,7 @@ export async function hasNoWebServer(place: Place) {
   const answer = await server(place, "status", { user: "person" });
   assert.deepEqual(states(answer), { database: "runs", snowblocks: "runs" }, answer.said);
   assert.equal(answer.has_account, false);
+  assert.equal(answer.next_command, "snowblocks server setup-code");
   await refuses(place, "logs web", "no_such_service", "another way");
 }
 

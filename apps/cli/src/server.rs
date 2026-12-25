@@ -142,7 +142,7 @@ fn final_ones(name: &str) -> [Command; 2] {
             "uninstall",
             "Removes Snowblocks from this machine and keeps its data.",
             "NAME setup uses the data again. The command NAME stays, because it also works \
-                 with a Snowblocks elsewhere.\n\n\
+                 with a Snowblocks elsewhere. The answer says how to remove it too.\n\n\
                  With --delete-data, a terminal asks for the address of this Snowblocks. \
                  Elsewhere, confirm it:\n  \
                  NAME server uninstall --delete-data --confirm crm.example.com",
@@ -312,6 +312,13 @@ impl Server<'_> {
             "services": services,
         });
         let Some(trouble) = &status.trouble else {
+            let mut answer = answer;
+            if status.has_account == Some(false) {
+                answer["next"] = "Nobody has an account yet. This gives the link for the first \
+                                  one."
+                    .into();
+                answer["next_command"] = self.call.here.elsewhere("server setup-code").into();
+            }
             return Outcome::Done(answer);
         };
         let mut problem = self.wrong(trouble);
@@ -681,13 +688,21 @@ fn remove(
         .iter()
         .map(|path| path.display().to_string())
         .collect();
-    Ok(Outcome::Done(json!({
+    let mut answer = json!({
         "removed": true,
         "data": if left.data { "kept" } else { "none" },
         "folder": folder,
         "left": others,
         "left_route": left.route,
-    })))
+    });
+    if let Some(command) = crate::update::removes_it() {
+        answer["next"] = format!(
+            "The command snowblocks is still here, because it also works with a Snowblocks \
+             elsewhere. To remove it too, run {command}"
+        )
+        .into();
+    }
+    Ok(Outcome::Done(answer))
 }
 
 fn agree(intends: &Text, asks: bool, here: &Here) -> Result<(), Problem> {
@@ -840,11 +855,14 @@ fn removed(answer: &Value, here: &Here) -> Text {
     }
     if kept {
         let folder = said(answer, "folder");
-        return text
+        text = text
             .line(&format!("Its data is in {folder}. This uses it again:"))
             .command(&here.elsewhere(setup::NAME));
     }
-    text
+    match answer["next"].as_str() {
+        Some(next) => text.line(next),
+        None => text,
+    }
 }
 
 #[cfg(test)]

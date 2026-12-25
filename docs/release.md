@@ -4,7 +4,7 @@ A tag makes a release. [release.yml](../.github/workflows/release.yml) builds ev
 
 ## Release a version
 
-1. **Prepare it.** On a new branch from `main`, run `just prepare-release 0.2.0`. It gives the source the new number and joins the waiting sentences of [releases/next](../releases/next/README.md) into `releases/0.2.0.md`. Read them as someone who has never seen the code, and correct them there. Merge this as a pull request like any other.
+1. **Prepare it.** On a new branch from `main`, run `just prepare-release 0.2.0`. The very first one can be `0.1.0`, which the source says already. It gives the source the new number and joins the waiting sentences of [releases/next](../releases/next/README.md) into `releases/0.2.0.md`. Read them as someone who has never seen the code, and correct them there. Merge this as a pull request like any other.
 2. **Rehearse it, if you changed how releases are made.** On GitHub, open **Actions → Release → Run workflow** on `main`. That does everything except signing and publishing, with a key for tests.
 3. **Tag it.**
 
@@ -38,7 +38,7 @@ Look at which job failed. Until the step **Open the release to everybody and upd
 
 | What failed | What to do |
 | --- | --- |
-| The network, a download or GitHub itself | **Re-run failed jobs**. The files of the jobs that passed are used again |
+| The network, a download or GitHub itself, also when no Mac was free there | **Re-run failed jobs**. The files of the jobs that passed are used again |
 | The first job, because the tag does not fit | Correct it on `main`. Then delete the tag with `git push origin --delete v0.2.0` and `git tag --delete v0.2.0`, and tag again |
 | A check, a build or a try, because of a mistake of ours | The same. The number can stay, because nobody has seen it |
 | **Publish**, before the release was open | **Re-run failed jobs**. It throws an unfinished draft away and makes it again |

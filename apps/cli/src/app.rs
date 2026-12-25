@@ -72,8 +72,8 @@ const HEALTH: &str = "getHealth";
 const FITS: Duration = Duration::from_secs(2);
 /// How long a command waits for an update to be over. It mostly takes less than a minute.
 const UPDATE: Duration = Duration::from_mins(5);
-/// The same for an instance that does not answer behind its proxy, which an update does too.
-const RESTART: Duration = Duration::from_secs(20);
+/// The same behind a proxy that only says that nothing answers. That can be an update as well.
+const RESTART: Duration = Duration::from_mins(1);
 const PAUSE: Duration = Duration::from_millis(500);
 
 impl<'a> App<'a> {

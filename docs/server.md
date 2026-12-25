@@ -1,6 +1,6 @@
 # Set up a server
 
-`snowblocks setup` installs Snowblocks on a machine that is always on, so that others can open it. It asks one question and ends with a link that creates the first account. You need no domain.
+`snowblocks setup` installs Snowblocks on a machine that is always on, so that others can open it. It asks one question and ends with a link that creates the first account. You need no domain. If you run your other services with Docker, see [Run Snowblocks with Docker Compose](compose.md).
 
 There is no release to download yet. Until the first one, setup runs only in the containers of `just test-release`.
 

@@ -55,6 +55,8 @@ It stops, breaks and removes each service and follows what `status` advises, res
 
 `just test-release mac` does the same on a Mac, where a start of the machine is a new login: it ends the services, and launchd starts whatever is in their folder.
 
+The one that the desktop app sets up for a person is looked after in [the app](this-machine.md).
+
 ## Gotchas
 
 - `recover` takes no password as an argument. `sudo` would write it to its log.

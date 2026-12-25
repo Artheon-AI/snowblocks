@@ -711,18 +711,18 @@ it("invites in one window that turns into the link, and says once how long it wo
   await user.click(dialog.getByRole("button", { name: "Copy link" }));
   await dialog.findByText(/Copied/);
   expect(await navigator.clipboard.readText()).toBe(link.value);
-  expect(dialog.queryByText(/only.*this computer|this computer/i)).toBeNull();
+  expect(dialog.queryByText(/only.*this machine|this machine/i)).toBeNull();
   await user.click(dialog.getByRole("button", { name: "Done" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   await button("Invite someone else");
 });
 
-it("tells whoever invites, and nobody else, that only this computer can open the link", async () => {
+it("tells whoever invites, and nobody else, that only this machine can open the link", async () => {
   joinAddress = `${address}/join`;
   const user = open("start");
   await user.click(await button("Invite a teammate"));
   const dialog = await inviting();
-  await dialog.findByText(/Only this computer can open links to 127\.0\.0\.1:4123/);
+  await dialog.findByText(/Only this machine can open links to 127\.0\.0\.1:4123/);
   await user.click(dialog.getByRole("button", { name: "Inviting people on other devices" }));
   await screen.findByText(/HTTPS address/);
   await user.click(dialog.getByRole("button", { name: "Cancel" }));
@@ -730,7 +730,7 @@ it("tells whoever invites, and nobody else, that only this computer can open the
   await user.click(await button("Workspace"));
   await title("Invitations");
   await settled();
-  expect(screen.queryByText(/this computer/i)).toBeNull();
+  expect(screen.queryByText(/this machine can/i)).toBeNull();
 });
 
 it("makes a link to the address that the instance has by then", async () => {

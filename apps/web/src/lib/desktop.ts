@@ -5,6 +5,7 @@ import { createContext, use } from "react";
 
 import type { Carried } from "./held-link";
 import type { Invitation, SecretPage } from "./invitation";
+import { isOwn, type Machine, type Trouble } from "./machine";
 
 /** One instance that this device knows. The host decides about it, the page only names it. */
 export type Connection = {
@@ -67,6 +68,8 @@ export function createDesktopClient(
     stopped: () => void;
     /** The server is too old for this one request, which was not sent. */
     lacking: () => void;
+    /** Nobody answered. */
+    silent: () => void;
   },
 ): SnowblocksApiClient {
   return createClientWith(address, async (request) => {
@@ -86,6 +89,7 @@ export function createDesktopClient(
       if (error === "moved") heard.gone();
       if (error === "replaced" || tooOld(error)) heard.stopped();
       if (error === "needs_newer_server") heard.lacking();
+      if (error === "unreachable") heard.silent();
     });
     const reply = await Promise.race([asked, interrupted]);
     const headers = new Headers();
@@ -125,19 +129,44 @@ export type Desktop = {
   settle: (connection: Connection, instance: string) => Promise<Connection>;
   /** Use another installation at the same address. It starts with nothing. */
   replace: (connection: Connection, instance: string) => Promise<void>;
+  /** The server that this app set up on this machine, if there is one. */
+  own: OwnServer;
+};
+/** All but `link` leave the page as the server is then, and fail with a `Trouble`. */
+export type OwnServer = {
+  machine: Machine;
+  /** What went wrong the last time, until somebody tries something again. */
+  failure: Trouble | undefined;
+  start: () => Promise<void>;
+  /** Put back what is missing, and start it. */
+  repair: () => Promise<void>;
+  stop: () => Promise<void>;
+  startAtLogin: (start: boolean) => Promise<void>;
+  /** Also forgets the connection. */
+  remove: (data: boolean) => Promise<void>;
+  /** Another link for the first account. */
+  link: () => Promise<Invitation | undefined>;
 };
 export const DesktopContext = createContext<Desktop | null>(null);
 export const useDesktop = () => use(DesktopContext);
 
+const here = "This machine";
 /** What people call an instance: where it is. A name of its own could claim to be another one. */
-export const hostOf = ({ address }: Pick<Connection, "address">) => new URL(address).host;
+export const hostOf = ({ address }: Pick<Connection, "address">) =>
+  isOwn(address) ? here : new URL(address).host;
+/** The same inside a sentence. */
+export const inText = (host: string) => (host === here ? "this machine" : host);
 
-/** The instance this client uses, whose address is not this page's own on desktop. */
+/** The address of the instance this client uses, which is not this page's own on desktop. */
 export function useInstanceOrigin() {
   const desktop = useDesktop();
   return desktop?.connection ? new URL(desktop.connection.address).origin : window.location.origin;
 }
-export const useInstanceHost = () => new URL(useInstanceOrigin()).host;
+/** What people call that instance. */
+export function useInstanceHost() {
+  const desktop = useDesktop();
+  return desktop?.connection ? hostOf(desktop.connection) : window.location.host;
+}
 
 /** Why the app could not finish a request that begins a session, if the host said so. */
 export function describeSend(error: unknown) {

@@ -347,7 +347,7 @@ With the standalone Rust server running (`just dev` or `just server`), open the 
 just desktop
 ```
 
-`just desktop` builds the shared production web bundle (`apps/web/dist`), embeds it in `snowblocks-desktop` and opens it on the instance set by your `.env`. Pass the same variables as for `just dev` or `just server` to target another port, e.g. `SNOWBLOCKS_PORT=3101 just desktop`. Without `SNOWBLOCKS_HOST`, `SNOWBLOCKS_PORT` or `SNOWBLOCKS_API_URL`, the app asks where Snowblocks should run, then for the address, an invitation or a setup link, and remembers the instance. An instance on this machine may use HTTP. Any other address needs HTTPS.
+`just desktop` builds the shared production web bundle (`apps/web/dist`), embeds it in `snowblocks-desktop` and opens it on the instance set by your `.env`. Pass the same variables as for `just dev` or `just server` to target another port, e.g. `SNOWBLOCKS_PORT=3101 just desktop`. Without `SNOWBLOCKS_HOST`, `SNOWBLOCKS_PORT` or `SNOWBLOCKS_API_URL`, the app asks where Snowblocks should run, then for the address, an invitation or a setup link, and remembers the instance. **On this machine** sets up a real server with services of your own user, so use the suite below to try that. An instance on this machine may use HTTP. Any other address needs HTTPS.
 
 Create the first account, sign in, join or set a new password in the app. No browser opens. The native host sends the password to that instance and saves it nowhere. The app has its own session, listed as "Snowblocks desktop on Mac" or "Snowblocks desktop on Linux" under **You → Active sessions**. Sign it out there or in the app. That session can’t allow a terminal or an agent, and it can’t change the address or password of the account. Do that in a browser.
 
@@ -370,6 +370,12 @@ One app can connect to several independent instances, for example one for each b
 The host keeps the list in `connections.json` in the app's settings folder, with only addresses, installation IDs and which one was used last. The connection of an earlier version moves there on the first start, with its session.
 
 The app can also get a session through the browser. No screen uses that today. It is there for sign-in on another website. It follows [RFC 8252](https://www.rfc-editor.org/rfc/rfc8252) with PKCE. `GET /api/client-authorization` names the approval page. `POST /api/client-authorization/approve` issues a code to a signed-in browser. `POST /api/client-authorization/exchange` trades it for a session and rejects browser requests. A code works once, for one minute, for the client and port that asked.
+
+#### Snowblocks on this machine
+
+On a Mac with Apple silicon the app can set up Snowblocks for whoever uses it. It downloads the release of its own version, checks it and starts it as services of that person, in `~/Library/Application Support/ai.artheon.snowblocks.own`. It needs no password, goes on when the app is closed and starts at login. **Settings → Snowblocks instance → On this machine** turns that off, stops it or removes it. Nobody else can open it.
+
+`just test-machine-desktop` tries all of that with the real server, under another name and in a home of its own. It needs macOS on Apple silicon, and builds the release files first.
 
 ### Run the repeatable native desktop check
 
@@ -494,6 +500,7 @@ just test-database     # race writes against access that ends, requires PostgreS
 just check-ci          # check workflow triggers, permissions, action pins and cache writes
 just deny-rust         # cargo-deny advisories, licenses, bans, and sources
 just test-desktop      # live desktop sign-in with the macOS Keychain and Chromium
+just test-machine-desktop # set up, stop, start and remove a server on this machine from the desktop app (macOS)
 just desktop-check     # native Tauri desktop build, Clippy, and tests (requires desktop SDK)
 
 # Direct ecosystem commands:

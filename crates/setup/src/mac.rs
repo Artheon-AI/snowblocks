@@ -14,13 +14,14 @@ use snowblocks_release::Needs;
 use crate::Problem;
 use crate::launchd::{Definition, Launchd, is_behind, tool};
 use crate::mac_accounts::{self, NAMES, name, user};
+use crate::remnant;
 use crate::steps::finish;
 use crate::system::{Kind, Layout, Service, State, System, Who, gone, parts};
 
 /// A path to a socket is not longer than this, which the system decides.
 const LONGEST_SOCKET: usize = 103;
 /// What PostgreSQL calls its socket.
-const SOCKET: &str = ".s.PGSQL.5432";
+pub(crate) const SOCKET: &str = ".s.PGSQL.5432";
 /// The service that keeps the logs small.
 const LOGS: &str = "logs";
 /// Launchd adds to a log forever. This keeps the last part of a large one and what comes after it.
@@ -299,8 +300,14 @@ impl System for Mac {
         let log = log.map_err(|error| Problem::failed("Making the log", error))?;
         // Without it PostgreSQL asks the system for a language, and refuses to start after that.
         environment.push(("LC_ALL", "C".to_owned()));
+        let mut command = [&[program][..], &service.arguments].concat();
+        if who == Who::Database && !self.is_shared() {
+            let layout = &self.layout;
+            let ours = layout.program("bin/snowblocks");
+            command = remnant::command(&ours, &layout.database(), &layout.socket, &command);
+        }
         let definition = Definition {
-            command: [&[program][..], &service.arguments].concat(),
+            command,
             environment,
             account: self.is_shared().then(|| name(who)),
             log,

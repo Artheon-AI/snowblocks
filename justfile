@@ -283,6 +283,10 @@ build-desktop-host:
 test-desktop: build-rust web-build build-desktop-host
     node apps/web/test/desktop.mts
 
+# Let the desktop app set up a server on this machine, in a folder of its own, and remove it (macOS with Apple silicon).
+test-machine-desktop: build-rust web-build build-desktop-host release-files-here
+    node apps/web/test/desktop.mts --machine
+
 # Open the real desktop app on synthetic data in its own profile. Ctrl-C removes everything it created.
 desktop-trial *args: build-rust web-build
     cargo build --locked --package snowblocks-desktop --bin snowblocks-desktop

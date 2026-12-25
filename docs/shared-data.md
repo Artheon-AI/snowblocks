@@ -7,7 +7,7 @@ What a block has to do so that everyone sees the same and no business sees anoth
 1. **PostgreSQL decides.** A page shows its own change at once, but only the instance says that it is saved. Nothing on a device counts as saved, and there is no work offline.
 2. **Every answer is one statement.** The session, the membership, the role, the position and the data come from the same snapshot. A check in one query and a read in the next can disagree.
 3. **A position has a place in one history.** Each change to a workspace takes the next position and gets a random mark. A page names the points it relies on, so it can tell a gap from a silence and a restored database from its own.
-4. **What a reader may not see is counted and never described.** Someone else's rail takes a position, and the reader learns only that nothing there is for them.
+4. **What a reader may not see is counted and never described.** Someone else's rail takes a position, and the reader learns only that nothing there is for them. So does a change to someone else's personal block.
 5. **An access that ended takes everything with it:** what is on screen, in memory, in unfinished work and on the device. Someone who comes back is a new member and starts with nothing.
 
 ## Read
@@ -26,16 +26,29 @@ On the server, a change [takes a turn](#write-through-a-turn). A client that giv
 
 Decide for each kind of record:
 
-| Question | Blocks | Name of the workspace | Personal rail |
-| --- | --- | --- | --- |
-| Who may change it? | The Owner and Admins | The Owner and Admins | The member it belongs to |
-| Who is told? | Everyone in the workspace | Everyone in the workspace, also while they have another one open | That member |
-| What if two people change it? | Different fields merge. The same field is refused with both values | The second name is refused with both values | Only one person can. Each act is applied to the newest rail |
-| What if it was removed meanwhile? | The typed text stays, to copy | It cannot be | The act has nothing left to do |
+| Question | Workspace blocks | Personal blocks | Name of the workspace | Personal rail |
+| --- | --- | --- | --- | --- |
+| Who may change it? | The Owner and Admins | The member it belongs to | The Owner and Admins | The member it belongs to |
+| Who is told? | Everyone in the workspace | That member | Everyone in the workspace, also while they have another one open | That member |
+| What if two people change it? | Different fields merge. The same field is refused with both values | The same, between two devices of that member | The second name is refused with both values | Only one person can. Each act is applied to the newest rail |
+| What if it was removed meanwhile? | The typed text stays, to copy | The same | It cannot be | The act has nothing left to do |
 
 A rail is saved whole, in two parts: `entries` with the order and the folders, and `off` with the blocks its owner took off. A block in neither part is new and shown at the end, so a block somebody adds reaches every rail. A client must send both parts, and one that does not know `off` is refused instead of emptying it. If two devices change the place of the same block, what was saved first stays and the other device is told. Taking a block off is a change of its place.
 
 A page never drops what someone typed without telling them, and never overwrites a value they have not seen.
+
+### What only one member may see
+
+A personal block is the example, and [ADR 9](adr/0009-personal-blocks.md) says why it works this way. Four things make it one:
+
+- **The record says whose it is.** `blocks.membership_id` is empty for a workspace block. Every query that reads blocks compares it with the member who asks, and leaves out the block of anyone else. Leaving deletes it.
+- **The history never says what it is.** It is kept for good, so it has only the member and the block's random ID. `Change::Personal` writes such a row, and an operation keeps only an outline of itself, also no digest. The feed reads what the block is now from `blocks`.
+- **Nobody learns that it exists.** Whoever asks for the ID of someone else's gets the answer for an ID that was never used. Compare with that answer in the test, not with a code you expect.
+- **An operator with access to the database can read it**, in `blocks` and in every backup. Nothing in the app hides it from them.
+
+A change is told as the block is now, so an older state of it is never told. An edit from an older version is refused, and the page reads the block again, merges what does not conflict and sends it once more.
+
+[personal.mts](../apps/web/test/personal.mts) searches every answer, every table and every index entry for the name and the address. `converge.mts` does the same for blocks that people add at random.
 
 ### Write through a turn
 

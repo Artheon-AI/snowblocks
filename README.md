@@ -118,6 +118,8 @@ The secret is in the part of the link that a browser does not send, so it reache
 
 The Owner and Admins can add a block to a workspace: a name, a colour, an icon or first letter, and the HTTP or HTTPS address of an app the team already uses. Everyone in the workspace sees the block and its full address. Choosing a block shows where it leads. Only its **Open** button goes there, in a new tab or, from the desktop app, in your browser. A block grants no access to the app it opens.
 
+Every member can also add blocks only for themselves, whatever their role. Nobody else in the workspace is told of a personal block, also not the Owner, and only its member can edit or remove it. It is not secret from whoever runs the instance: [an operator with access to the database can read it](docs/adr/0009-personal-blocks.md).
+
 Adding is safe to repeat. If the reply is lost, **Try again** repeats the same operation and finds the block already saved. [003_blocks.sql](apps/server/migrations/003_blocks.sql) records how changes are ordered.
 
 ### Transfer, leave or delete a workspace
@@ -126,7 +128,7 @@ Everyone finds this at the end of **Settings → Workspace**. A workspace always
 
 The Owner can **transfer ownership** to any other member. In one step that member becomes the Owner and the former Owner an Admin. Only the new Owner can give it back. They are told so on each device they already used for this workspace, until they confirm it. Open invitations for Admins from the former Owner stop working until the new Owner replaces them.
 
-Everyone but the Owner can **leave**. They lose access at once, their own rail is deleted, and coming back takes a new invitation. Blocks they added stay. The Owner transfers ownership first, or deletes the workspace.
+Everyone but the Owner can **leave**. They lose access at once, their own rail and personal blocks are deleted, and coming back takes a new invitation. Blocks they added for everyone stay. The Owner transfers ownership first, or deletes the workspace.
 
 The Owner can **delete** the workspace after typing its name. Its blocks, everyone's rails, memberships and invitations are deleted for good. Accounts, other workspaces and the apps that blocks open stay as they are. Old links behave as if the workspace had never existed. A [copy of the database](docs/restore.md) made earlier still has the workspace.
 
@@ -134,7 +136,7 @@ Repeating any of the three after a lost reply does nothing twice, even for someo
 
 ### Edit or remove a block
 
-The Owner and Admins find **Edit** and **Remove** on the block's page. A block keeps its link and its place when it is renamed. If two people change different fields, both changes are saved. If they change the same field, the second person sees the saved value beside their own and chooses which to keep. What they typed also stays when the block is removed, their role changes or the connection drops while the form is open. A change whose answer never arrived is shown as unconfirmed until the instance settles it, and trying again never makes it twice. Later changes to that block wait behind it and are saved once it is settled, and so does removing the block.
+The Owner and Admins find **Edit** and **Remove** on the page of each block of the workspace, and any member on those of their personal ones. A block keeps its link and its place when it is renamed. If two people change different fields, both changes are saved. If they change the same field, the second person sees the saved value beside their own and chooses which to keep. What they typed also stays when the block is removed, their role changes or the connection drops while the form is open. A change whose answer never arrived is shown as unconfirmed until the instance settles it, and trying again never makes it twice. Later changes to that block wait behind it and are saved once it is settled, and so does removing the block.
 
 The Owner and Admins rename the workspace in **Settings → Workspace**. Everyone sees the new name at once, and a rename that fails or competes with another one is handled like that of a block.
 

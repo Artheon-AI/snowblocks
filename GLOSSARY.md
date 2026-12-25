@@ -59,6 +59,14 @@ _Avoid_: Third-party block
 A third-party app that Snowblocks knows by name, with its logo and its address. An **external block** made from one remembers which it is. Any other app is a team's own, with a name and an address that they type.
 _Avoid_: Template, integration, catalog app
 
+**Workspace block**:
+A **block** that everyone in the **workspace** has, added by the Owner or an Admin.
+_Avoid_: Shared block, team block
+
+**Personal block**:
+An **external block** that one member added for themselves. Only they see it in Snowblocks, and it goes when their **membership** ends. A member can have a personal block and a **workspace block** for the same app. An operator with access to the database can read it.
+_Avoid_: Private block
+
 **Custom block**:
 A **block** that someone other than Snowblocks builds for Snowblocks, for their own **workspace** or for others.
 
@@ -69,10 +77,10 @@ A **custom block** that its author has published as a **plugin** for other peopl
 A collection of **blocks** a member groups together in their **personal layout**. A folder changes where that member finds a block and has no effect on access.
 
 **Personal layout**:
-One member's arrangement of the **blocks** installed in a **workspace**. It has two parts: the order and **folders** of the blocks on their rail, and the blocks that are **off the rail**. It follows that member across **clients** and leaves other members' layouts unchanged.
+One member's arrangement of the **blocks** they have in a **workspace**. It has two parts: the order and **folders** of the blocks on their rail, and the blocks that are **off the rail**. It follows that member across **clients** and leaves other members' layouts unchanged.
 
 **Off the rail**:
-A **block** that one member took off their own rail stays off it until they put it back. It stays in the **workspace**, and search, links and access to it are as before. A block that the **personal layout** does not mention is new, and stands at the end of the rail.
+A **workspace block** that one member took off their own rail stays off it until they put it back. It stays in the **workspace**, and search, links and access to it are as before. A block that the **personal layout** does not mention is new, and stands at the end of the rail, a **personal block** after the others. A personal block is removed and never taken off the rail.
 _Avoid_: Hidden, removed
 
 **Plugin**:

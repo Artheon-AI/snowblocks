@@ -24,6 +24,23 @@
     inset 0 1px 0 var(--hl),
     var(--sh-pop);
 }
+/* Every window stands in the middle, whatever it is for: see section 8. */
+@utility window-middle {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  height: fit-content;
+}
+/* What a window dims. The one under a question is as light as the question, so over a window it
+ * takes more. */
+@utility scrim {
+  position: fixed;
+  inset: 0;
+  background: var(--scrim);
+  &:has(~ [data-nested]) {
+    background: var(--scrim-over);
+  }
+}
 /* A menu or popover arriving. */
 @utility pop-in {
   animation: sb-pop-in var(--dur-fast) var(--ease-enter) both;
@@ -121,6 +138,7 @@ html {
 
   --field-focus: var(--card);
   --scrim: oklch(0% 0 0 / 0.2);
+  --scrim-over: oklch(0% 0 0 / 0.45);
   --sh-card: 0 1px 2px oklch(0% 0 0 / 0.05);
   --sh-pop:
     0 12px 32px oklch(0% 0 0 / 0.12), 0 3px 8px oklch(0% 0 0 / 0.06), 0 1px 1px oklch(0% 0 0 / 0.04);
@@ -157,6 +175,7 @@ html.system-dark:not([data-theme]) {
 
   --field-focus: var(--wash-on);
   --scrim: oklch(0% 0 0 / 0.5);
+  --scrim-over: oklch(0% 0 0 / 0.6);
   --sh-card: 0 1px 2px oklch(0% 0 0 / 0.18);
   --sh-pop:
     0 16px 40px oklch(0% 0 0 / 0.38), 0 3px 8px oklch(0% 0 0 / 0.18), 0 1px 1px oklch(0% 0 0 / 0.13);
@@ -498,6 +517,19 @@ html {
     outline-color: #fff;
     outline-offset: -4px;
   }
+}
+
+/* ================================================================== 8. WINDOWS
+ * Every window stands in the middle of the app, search included, and nothing in it jumps while
+ * someone uses it. One with a list, a search or tabs keeps one height, from many results to none.
+ * A form or a question is as high as it has to be. Each fits a low browser window and scrolls.
+ * A question over a window dims that window clearly, in both themes.
+ * On a phone a large window starts at the top edge and takes the whole width, and a form or a
+ * question stays a small sheet in the middle.
+ * Use Window, FormWindow or AlertDialogContent with Scrim, which do all of this by themselves. */
+html {
+  /* A large window, where the browser window has room for it. A window with less in it sets its own. */
+  --window-h: 52rem;
 }
 
 @keyframes sb-pop-in {

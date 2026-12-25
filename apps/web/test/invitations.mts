@@ -18,7 +18,7 @@ import {
   workspacePassword,
   type Hosting,
 } from "./support.mts";
-import { expect, seedTeam, signIn, waitForLock } from "./team.mts";
+import { expect, inTheMiddle, seedTeam, signIn, waitForLock } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
 type Invitation = {
@@ -813,9 +813,12 @@ export async function browserInvitations(database: Postgres, browser: Browser) {
   await alex.signIn("alex");
   await alex.titled("North");
   await alex.settings();
+  await inTheMiddle(alex.page);
   const invite = alex.button("Invite a teammate");
   await invite.press("Enter");
   const window = alex.page.getByRole("dialog", { name: "Invite a teammate" });
+  await window.waitFor();
+  await inTheMiddle(alex.page);
   // The reply is lost after the link was made. Trying again gives that same link.
   await alex.page.route(
     "**/invitations/create",
@@ -918,6 +921,7 @@ export async function browserInvitations(database: Postgres, browser: Browser) {
   assert.equal(late.page.url(), origin + "/join");
   await alex.button(/^Revoke Editor/).tap();
   await alex.page.getByRole("alertdialog", { name: "Revoke this invitation?" }).waitFor();
+  await inTheMiddle(alex.page);
   await alex.button("Revoke").tap();
   await alex.page.getByRole("alertdialog").waitFor({ state: "hidden" });
   await alex.page

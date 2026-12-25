@@ -12,6 +12,7 @@ import {
 
 import { Centred } from "@/components/centred";
 import { Button } from "@/components/ui/button";
+import { Scrim } from "@/components/window";
 import { useAddresses } from "@/features/address/queries";
 import { AddBlock } from "@/features/blocks/add-block";
 import { BlockPage } from "@/features/blocks/block-page";
@@ -422,12 +423,7 @@ export default function Station({
         }}
       >
         <Dialog.Portal>
-          <Dialog.Backdrop
-            className={cn(
-              "fixed inset-0 bg-(--scrim)",
-              windowName === "menu" && "backdrop-blur-xs",
-            )}
-          />
+          <Scrim className={cn(windowName === "menu" && "backdrop-blur-xs")} />
           {windowName === "menu" ? (
             <PhoneMenu
               rail={rail}

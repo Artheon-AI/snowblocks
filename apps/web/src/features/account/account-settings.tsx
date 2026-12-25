@@ -16,7 +16,7 @@ type Actor = components["schemas"]["AccountContext"];
 
 const happened: Record<
   components["schemas"]["Happened"],
-  (by: string | null | undefined) => string
+  (by: string | null | undefined, username: string) => string
 > = {
   password_changed: () => "You changed your password",
   password_reset: (by) => `A new password was set with a link from ${by ?? "an administrator"}`,
@@ -24,6 +24,11 @@ const happened: Record<
   password_recovered: () => "Your password was replaced on the computer that runs Snowblocks",
   link_made: (by) => `${by ?? "An administrator"} made a link to set a new password`,
   link_cancelled: (by) => `${by ?? "An administrator"} cancelled a link to set a new password`,
+  administrator_made: (by) => `${by ?? "An administrator"} made you an administrator`,
+  administrator_removed: (by, username) =>
+    by === username
+      ? "You stopped being an administrator"
+      : `${by ?? "An administrator"} removed you as administrator`,
 };
 
 /** Everything someone can do about their own account. */
@@ -141,7 +146,7 @@ export function AccountSettings({
             {data.events.map(({ what, by, at, times }) => (
               <li key={what + at}>
                 <p className="text-pretty wrap-anywhere">
-                  {happened[what](by)}
+                  {happened[what](by, username)}
                   {times > 1 && `, ${times} times that day`}
                 </p>
                 <p className="text-xs text-text-2">{day(at)}</p>

@@ -20,6 +20,8 @@ pub(crate) enum Failure {
     AccessChanged,
     /// The Owner cannot leave before someone else is the Owner.
     OwnerMustTransfer,
+    /// The instance keeps at least one administrator.
+    LastAdministrator,
     OperationReused,
     BlockChanged,
     BlockUnavailable,
@@ -101,6 +103,7 @@ impl IntoResponse for Failure {
             Self::RateLimited | Self::TooManyToday | Self::Busy => StatusCode::TOO_MANY_REQUESTS,
             Self::AccessChanged
             | Self::OwnerMustTransfer
+            | Self::LastAdministrator
             | Self::OperationReused
             | Self::BlockChanged
             | Self::NameChanged

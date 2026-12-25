@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
+use sqlx::PgConnection;
 use tokio::sync::Notify;
 use tokio::task::JoinSet;
 use tokio::time::{sleep, timeout};
@@ -23,20 +24,20 @@ use crate::accounts::{
 };
 use crate::platform::{AccountContext, Database, Failure, Write, digest, secret};
 
-const OLD: &str = "the first synthetic passphrase";
-const NEW: &str = "the second synthetic passphrase";
+pub(super) const OLD: &str = "the first synthetic passphrase";
+pub(super) const NEW: &str = "the second synthetic passphrase";
 const OTHER: &str = "another synthetic passphrase";
 const DEVICE: &str = "Test";
 
 /// Someone with an account and the password `OLD`, signed in once.
-struct Person {
-    account: Uuid,
-    username: String,
-    actor: Value,
-    token: String,
+pub(super) struct Person {
+    pub(super) account: Uuid,
+    pub(super) username: String,
+    pub(super) actor: Value,
+    pub(super) token: String,
 }
 
-fn read<T: DeserializeOwned>(value: Value) -> T {
+pub(super) fn read<T: DeserializeOwned>(value: Value) -> T {
     serde_json::from_value(value).unwrap()
 }
 
@@ -46,7 +47,7 @@ fn field(answer: impl Serialize, name: &str) -> String {
 }
 
 impl Person {
-    async fn start(db: &Database) -> Self {
+    pub(super) async fn start(db: &Database) -> Self {
         let username = secret().unwrap();
         let hash = KNOWN.enter().ok().unwrap().hash(OLD.into()).await.unwrap();
         let mut write = Write::begin(db).await.unwrap();
@@ -66,7 +67,7 @@ impl Person {
         }
     }
 
-    fn context(&self) -> AccountContext {
+    pub(super) fn context(&self) -> AccountContext {
         read(self.actor.clone())
     }
 
@@ -135,7 +136,7 @@ impl Person {
     }
 
     /// `password` is the only one that signs in.
-    async fn has_only(&self, db: &Database, password: &str) {
+    pub(super) async fn has_only(&self, db: &Database, password: &str) {
         for one in [OLD, NEW, OTHER] {
             let signed_in = self.sign_in(db, one).await;
             if one == password {
@@ -147,7 +148,7 @@ impl Person {
     }
 }
 
-async fn use_link(db: &Database, link: &str, password: &str) -> Result<(), Failure> {
+pub(super) async fn use_link(db: &Database, link: &str, password: &str) -> Result<(), Failure> {
     let request = read(json!({
         "instance_id": db.id(), "secret": link, "form": secret().unwrap(), "password": password,
     }));
@@ -168,7 +169,7 @@ async fn connect_app(
     Ok(field(session, "token"))
 }
 
-fn draw() -> String {
+pub(super) fn draw() -> String {
     secret().unwrap()
 }
 
@@ -191,7 +192,7 @@ async fn collect(db: &Database, secret: &str) -> Result<String, Failure> {
 
 /// Wait until so many statements wait for this turn, one behind the other. Asking also keeps
 /// PostgreSQL from ending the turn.
-async fn until_waiting(held: &mut AccountTurn, count: i64) {
+pub(super) async fn until_waiting(held: &mut PgConnection, count: i64) {
     let started = Instant::now();
     loop {
         let waiting = sqlx::query_scalar!(
@@ -200,7 +201,7 @@ async fn until_waiting(held: &mut AccountTurn, count: i64) {
                 OR EXISTS (SELECT FROM unnest(pg_blocking_pids(a.pid)) other
                     WHERE pg_backend_pid() = ANY (pg_blocking_pids(other))))"#
         )
-        .fetch_one(held.db())
+        .fetch_one(&mut *held)
         .await
         .unwrap();
         if waiting == count {
@@ -229,7 +230,7 @@ fn in_order<A, B>(
         // Whoever does not have to wait is judged by what they did.
         let until = async |held: &mut AccountTurn, count| {
             tokio::select! {
-                () = until_waiting(held, count) => {}
+                () = until_waiting(held.db(), count) => {}
                 () = over.notified() => {}
             }
         };
@@ -535,7 +536,7 @@ async fn a_link_that_runs_out_during_the_wait_sets_nothing() {
         .await
         .unwrap();
     let (used, ()) = tokio::join!(use_link(&db, &link, NEW), async {
-        until_waiting(&mut held, 1).await;
+        until_waiting(held.db(), 1).await;
         // After the one who waits began, so only the time after the wait shows it.
         sqlx::query!(
             "UPDATE password_resets SET expires_at = clock_timestamp() WHERE account_id = $1",
@@ -605,7 +606,7 @@ async fn a_session_that_ends_during_the_wait_changes_nothing() {
         .await
         .unwrap();
     let (changed, ()) = tokio::join!(person.change(&db, &other, NEW), async {
-        until_waiting(&mut held, 1).await;
+        until_waiting(held.db(), 1).await;
         let request = read(json!({ "actor": person.actor, "session_id": id.to_string() }));
         assert_eq!(revoke(&db, &request, &person.token).await, Ok(false));
         held.commit().await.unwrap();
@@ -636,7 +637,7 @@ async fn a_session_ends_only_after_the_change_it_is_making() {
     let mut ending = Box::pin(revoke(&db, &request, &elsewhere));
     tokio::select! {
         ended = &mut ending => panic!("{ended:?} while its change was still to be saved"),
-        () = until_waiting(&mut change, 1) => {}
+        () = until_waiting(change.db(), 1) => {}
     }
     change.commit().await.unwrap();
     assert_eq!(ending.await, Ok(false));

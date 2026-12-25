@@ -10,8 +10,9 @@ use tracing::info;
 async fn main() -> Result<()> {
     let mut args = std::env::args_os().skip(1);
     let task = args.next();
-    // The log is on standard output too, where a program that installs Snowblocks reads the link.
-    if task.as_deref() != Some(OsStr::new("--setup-link")) {
+    // The log is on standard output too, where a program that looks after the server reads these.
+    let answers = ["--setup-link", "--administrators"].map(OsStr::new);
+    if !task.as_deref().is_some_and(|task| answers.contains(&task)) {
         init_tracing("info,snowblocks_server=debug,tower_http=info")?;
     }
 
@@ -27,6 +28,11 @@ async fn main() -> Result<()> {
             let link = snowblocks_server::setup_link(&config).await?;
             return writeln!(std::io::stdout(), "{link}").context("Nobody reads the link");
         }
+        Some(flag) if flag == "--administrators" => {
+            let all = snowblocks_server::administrators(&config).await?;
+            let all = serde_json::to_string(&all)?;
+            return writeln!(std::io::stdout(), "{all}").context("Nobody reads the answer");
+        }
         Some(flag) if flag == "--recover-admin" => {
             use std::io::{BufRead, IsTerminal};
             let name = args
@@ -35,7 +41,7 @@ async fn main() -> Result<()> {
                 .context("Specify the username or email address of the administrator")?;
             anyhow::ensure!(
                 args.next().is_none() && !std::io::stdin().is_terminal(),
-                "Use just recover-admin to enter the password privately"
+                "Use snowblocks server recover, or just recover-admin in a checkout, to enter the password privately"
             );
             let password = std::io::stdin()
                 .lock()
@@ -47,7 +53,7 @@ async fn main() -> Result<()> {
         Some(flag) if flag == "--ephemeral" => config.with_ephemeral_port(),
         Some(_) => {
             anyhow::bail!(
-                "usage: snowblocks-server [--ephemeral | --issue-setup-code FILE | --setup-link | --recover-admin NAME]"
+                "usage: snowblocks-server [--ephemeral | --issue-setup-code FILE | --setup-link | --administrators | --recover-admin NAME]"
             )
         }
         None => config,

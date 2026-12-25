@@ -4,18 +4,24 @@
 //! each verb. To add one, write its file and name it in `GROUPS`. Every operation of the API is
 //! here once: in an entry, or in `WITHOUT` with the reason. The test below names those that are
 //! missing.
+//!
+//! An entry for one of the shared actions takes from there what it does. See `Entry::of`.
 use std::pin::Pin;
 
 use clap::{Arg, ArgMatches, Command};
 use serde_json::Value;
+use snowblocks_actions::action::{self as shared, Action, Effect};
 
 use crate::app::{App, Call};
+use crate::client::{Person, Spoken, values};
 use crate::outcome::{Outcome, Problem};
 use crate::output::Here;
 use crate::program::Words;
 use crate::text::Text;
 use crate::work::Work;
 use crate::{account, address, admin, block, invite, member, watch, workspace};
+
+pub(crate) use snowblocks_actions::Refusal;
 
 /// In the order of help.
 const GROUPS: &[&Group] = &[
@@ -28,9 +34,9 @@ const GROUPS: &[&Group] = &[
     &address::GROUP,
 ];
 
-/// Whoever does this has to confirm the name of what they lose or give away, in its command and by its operation.
-const CANNOT_BE_UNDONE: [&str; 5] = [
-    "shareBlock",
+/// Whoever does this has to confirm the name of what they lose or give away, in its command and by
+/// its operation. Of a shared action, its effect says so.
+const CANNOT_BE_UNDONE: [&str; 4] = [
     "deleteWorkspace",
     "leaveWorkspace",
     "transferOwnership",
@@ -38,7 +44,9 @@ const CANNOT_BE_UNDONE: [&str; 5] = [
 ];
 
 pub(crate) fn cannot_be_undone(operation: &str) -> bool {
+    let action = shared::about(operation).map(|(_, action)| action);
     CANNOT_BE_UNDONE.contains(&operation)
+        || action.is_some_and(|action| action.effect == Effect::CannotBeUndone)
 }
 
 /// What stays without a command, and why.
@@ -122,13 +130,6 @@ pub(crate) struct Group {
     pub(crate) refusals: &'static [Refusal],
 }
 
-/// What a reason of the instance means here. `refusal.rs` has those that mean the same everywhere.
-pub(crate) struct Refusal {
-    pub(crate) reason: &'static str,
-    pub(crate) message: &'static str,
-    pub(crate) next: &'static str,
-}
-
 /// One command. It gives JSON, and `text` shows the same JSON to a person.
 pub(crate) struct Entry {
     pub(crate) name: &'static str,
@@ -143,19 +144,62 @@ pub(crate) struct Entry {
     /// The command that shows whether it was done, after a lost answer. None if it only reads.
     pub(crate) look: Option<&'static str>,
     pub(crate) options: fn() -> Vec<Arg>,
-    pub(crate) run: for<'a, 'b> fn(&'a mut Work<'b>) -> Answer<'a>,
+    pub(crate) run: Run,
     pub(crate) text: fn(&Value, &Here) -> Text,
+}
+
+/// How a command does what it is for.
+type Run = for<'a, 'b> fn(&'a mut Work<'b>) -> Answer<'a>;
+
+impl Entry {
+    /// A command that runs a shared action. `help` stands below what the action says itself, and
+    /// `run` passes `work.shared()` to it.
+    pub(crate) const fn of(
+        action: &'static Action,
+        help: &'static str,
+        options: fn() -> Vec<Arg>,
+        run: Run,
+        text: fn(&Value, &Here) -> Text,
+    ) -> Self {
+        Self {
+            name: action.name,
+            about: action.about,
+            help,
+            operations: action.operations,
+            who: action.who,
+            look: action.look,
+            options,
+            run,
+            text,
+        }
+    }
+
+    /// The end of its help. What a shared action says about itself comes first.
+    fn whole_help(&'static self, group: &str, words: &'static Words) -> String {
+        let help = self.help.replace("NAME", words.name);
+        let action = shared::find(&format!("{group} {}", self.name));
+        let voice = Spoken {
+            words,
+            entry: Some(self),
+            whole: true,
+        };
+        let more = action.map(|action| shared::said(action.more, &voice));
+        match more.unwrap_or_default() {
+            more if more.is_empty() || help.is_empty() => more + &help,
+            more => format!("{more}\n\n{help}"),
+        }
+    }
 }
 
 pub(crate) type Answer<'a> = Pin<Box<dyn Future<Output = Result<Value, Outcome>> + 'a>>;
 
-pub(crate) fn commands(words: &Words) -> impl Iterator<Item = Command> {
+pub(crate) fn commands(words: &'static Words) -> impl Iterator<Item = Command> {
     let name = words.name;
     GROUPS.iter().map(move |group| {
         let commands = group.commands.iter().map(|entry| {
             Command::new(entry.name)
                 .about(entry.about)
-                .after_help(entry.help.replace("NAME", name))
+                .after_help(entry.whole_help(group.name, words))
                 .args((entry.options)())
         });
         Command::new(group.name)
@@ -222,13 +266,11 @@ pub(crate) async fn run(
     call.here = Here::new(app.words().name, &caller, typed);
     // One that goes on prints each thing as it comes.
     call.lines = entry.operations == watch::OPERATIONS;
-    let mut work = Work::new(app, &caller, typed, call);
-    let outcome = match (entry.run)(&mut work).await {
-        Ok(answer) => Outcome::Done(answer),
-        Err(outcome) => work.explained(entry, outcome),
-    };
-    call.here = work.here();
-    Ok(outcome)
+    let person = Person::running(app, &caller, entry, typed, call.json);
+    let given = values(entry, &call.given);
+    let mut work = Work::new(&person, &caller, typed, &given, call);
+    let answer = (entry.run)(&mut work).await;
+    Ok(work.end(entry, answer))
 }
 
 /// What was typed, for the record.

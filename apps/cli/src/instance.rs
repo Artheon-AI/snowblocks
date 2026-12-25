@@ -3,30 +3,19 @@ use std::time::Duration;
 
 use reqwest::header::{CONTENT_TYPE, COOKIE, SET_COOKIE};
 use reqwest::{Certificate, Client, Method, Url, redirect};
-use serde_json::{Map, Value};
+use serde_json::Value;
+use snowblocks_actions::operations::{Operation, Request};
+use snowblocks_actions::refusal::Asked;
 use snowblocks_local::{AddressError, InstanceAddress};
 
-use crate::operations::{Operation, option};
+use crate::client::Spoken;
 use crate::outcome::{Outcome, Problem};
 use crate::program::Words;
 use crate::session::Session;
-use crate::{meaning, refusal};
+use crate::table;
 
 /// The instance answers within twelve seconds, also when it only says that it cannot.
 const PATIENCE: Duration = Duration::from_secs(30);
-
-/// The values of one command, each where the operation expects it.
-#[derive(Debug, Default, PartialEq)]
-pub(crate) struct Request {
-    pub(crate) path: Vec<(String, String)>,
-    pub(crate) query: Vec<(String, String)>,
-    pub(crate) body: Option<Value>,
-}
-
-/// The server waits for its database, and goes on by itself once it is there.
-pub const STARTING: &str = "starting";
-/// Its database cannot be used, and no waiting changes that.
-pub const NEEDS_ATTENTION: &str = "needs_attention";
 
 pub(crate) struct Instance {
     pub(crate) address: InstanceAddress,
@@ -78,10 +67,12 @@ impl Instance {
         request: &Request,
         session: Option<&Session>,
     ) -> (Outcome, Option<Session>) {
+        let voice = Spoken::about(self.words, &operation.id);
+        let asked = asked(&voice, operation, session.is_some());
         let method = Method::from_bytes(operation.method.as_bytes()).unwrap_or(Method::POST);
         let mut call = self
             .client
-            .request(method, self.address(operation, request));
+            .request(method, operation.address(&self.url, request));
         call = match session {
             Some(Session::Cookie(cookie)) => call.header(COOKIE, cookie),
             Some(Session::Token(token)) => call.bearer_auth(token),
@@ -97,7 +88,7 @@ impl Instance {
             Err(error) if error.is_connect() || error.is_builder() => {
                 return (Outcome::NotRun(self.nobody(&error)), None);
             }
-            Err(_) => return (unknown(operation, "The answer never came."), None),
+            Err(_) => return (asked.lost("The answer never came."), None),
         };
         // It counts even if the rest of the answer is lost.
         let cookie = response
@@ -108,32 +99,14 @@ impl Instance {
             .map(Session::Cookie);
         let status = response.status().as_u16();
         let mut outcome = match response.text().await {
-            Ok(body) => read(self.words, operation, status, &body, session.is_some()),
-            Err(_) => unknown(operation, "The answer broke off."),
+            Ok(body) => read(&asked, status, &body),
+            Err(_) => asked.lost("The answer broke off."),
         };
         let token = match &mut outcome {
             Outcome::Done(answer) => hide_token(answer).map(Session::Token),
             _ => None,
         };
         (outcome, cookie.or(token))
-    }
-
-    fn address(&self, operation: &Operation, request: &Request) -> Url {
-        let mut url = self.url.clone();
-        if let Ok(mut path) = url.path_segments_mut() {
-            path.clear();
-            for part in operation.path.split('/').skip(1) {
-                let value = request
-                    .path
-                    .iter()
-                    .find(|(name, _)| part == format!("{{{name}}}"));
-                path.push(value.map_or(part, |(_, value)| value));
-            }
-        }
-        if !request.query.is_empty() {
-            url.query_pairs_mut().extend_pairs(&request.query);
-        }
-        url
     }
 
     fn nobody(&self, error: &reqwest::Error) -> Problem {
@@ -214,12 +187,21 @@ fn more_certificates() -> Result<Vec<Certificate>, Problem> {
     })
 }
 
-/// Only a reason from the instance is a refusal. A server error or an answer that this operation
-/// never gives says nothing about what was done.
-fn read(words: &Words, operation: &Operation, status: u16, body: &str, signed_in: bool) -> Outcome {
+/// What is known about whoever asked, to say what the answer means.
+fn asked<'a>(voice: &'a Spoken, operation: &'a Operation, signed_in: bool) -> Asked<'a> {
+    Asked {
+        operation,
+        voice,
+        about: table::about(&operation.id).map(|(group, entry)| (group.refusals, entry.who)),
+        signed_in,
+        repeats: true,
+    }
+}
+
+fn read(asked: &Asked<'_>, status: u16, body: &str) -> Outcome {
     // The first question of every command is one that only reads. After a change was sent this says
     // nothing about it, because something in between can answer too.
-    if status == 421 && operation.reads() {
+    if status == 421 && asked.operation.reads() {
         return Outcome::NotRun(Problem::new(
             "wrong_address",
             "The server says that this is not its address, so nothing was done.",
@@ -227,59 +209,7 @@ fn read(words: &Words, operation: &Operation, status: u16, body: &str, signed_in
              instance use chooses it for every command.",
         ));
     }
-    let json = serde_json::from_str::<Value>(body).ok();
-    if (200..300).contains(&status) {
-        let expected = operation.answers.get(&status);
-        return match (expected.map(|answer| answer.has_body), json) {
-            (Some(true), Some(answer)) => Outcome::Done(answer),
-            (Some(false), _) if body.is_empty() => Outcome::Done(Value::Null),
-            _ => unknown(operation, "Something other than Snowblocks answered."),
-        };
-    }
-    if status == 503
-        && operation.id == "getReadiness"
-        && let Some(problem) = json.as_ref().and_then(not_ready)
-    {
-        return Outcome::NotRun(problem);
-    }
-    let reason = json.as_ref().and_then(|answer| answer["error"].as_str());
-    match reason {
-        Some(reason) if (400..500).contains(&status) => {
-            let (message, next) = refusal::explained(words, operation, reason, status, signed_in);
-            Outcome::Refused {
-                reason: reason.to_owned(),
-                status,
-                message,
-                next,
-                more: Map::new(),
-            }
-        }
-        _ => {
-            let said = reason.map(|reason| format!(", with the reason {reason}"));
-            let said = said.unwrap_or_default();
-            unknown(operation, &format!("The answer was HTTP {status}{said}."))
-        }
-    }
-}
-
-/// Why the instance cannot do anything now, as it says itself. Commands ask this before they send
-/// anything.
-fn not_ready(readiness: &Value) -> Option<Problem> {
-    match readiness["status"].as_str()? {
-        STARTING => Some(Problem::new(
-            STARTING,
-            "Snowblocks is starting. It waits for its database, so nothing was done.",
-            "Try again in a moment. It goes on by itself once PostgreSQL answers. If it stays like \
-             this, check on the server that PostgreSQL runs.",
-        )),
-        NEEDS_ATTENTION => Some(Problem::new(
-            NEEDS_ATTENTION,
-            "Snowblocks needs attention. It cannot use its database, so nothing was done.",
-            "Waiting does not help. The log of the server says why and what to do. Ask the person \
-             who runs the instance.",
-        )),
-        _ => None,
-    }
+    asked.answered(status, body)
 }
 
 /// The session of a client opens the account, so it is never shown.
@@ -289,31 +219,6 @@ fn hide_token(answer: &mut Value) -> Option<String> {
         Value::String(token) => Some(token),
         _ => None,
     }
-}
-
-fn unknown(operation: &Operation, message: &str) -> Outcome {
-    let secrets = operation.fields.iter().map(|field| field.name.as_str());
-    let secrets: Vec<_> = secrets
-        .filter(|name| meaning::left_out(name))
-        .map(option)
-        .collect();
-    let next = if operation.reads() {
-        "Run it again. It changes nothing.".to_owned()
-    } else if operation.repeatable() {
-        let first = if secrets.is_empty() {
-            "Run the command in repeat.".to_owned()
-        } else {
-            let secrets = secrets.join(" and ");
-            format!("Run the command in repeat, with the same {secrets} as before.")
-        };
-        format!(
-            "{first} It sends exactly the same again, which is never done twice, and the answer \
-             says what became of it."
-        )
-    } else {
-        "It may have been done. Read the current state before you run it again.".to_owned()
-    };
-    Outcome::Unknown(Problem::new("no_answer", message, next))
 }
 
 /// Keep what a browser would keep: the cookie without its attributes. An empty one means that a
@@ -334,13 +239,8 @@ mod tests {
         let operations = crate::operations(&crate::document().unwrap());
         let answered = |id: &str| {
             let operation = operations.iter().find(|one| one.id == id).unwrap();
-            read(
-                crate::Program::words(&crate::Released),
-                operation,
-                421,
-                "",
-                true,
-            )
+            let voice = Spoken::about(crate::Program::words(&crate::Released), id);
+            read(&asked(&voice, operation, true), 421, "")
         };
         assert!(matches!(answered("getHealth"), Outcome::NotRun(_)));
         assert!(matches!(answered("renameWorkspace"), Outcome::Unknown(_)));

@@ -14,7 +14,7 @@ enum Entry {
 }
 
 /// Where things go. A place beside a block that is in a folder is in that folder.
-pub(crate) enum To<'a> {
+pub enum To<'a> {
     First,
     Last,
     Before(&'a str),
@@ -26,7 +26,7 @@ pub(crate) enum To<'a> {
 }
 
 #[derive(Debug, PartialEq)]
-pub(crate) struct Rail {
+pub struct Rail {
     entries: Vec<Entry>,
     /// The blocks that the person took off, by ID.
     off: Vec<String>,
@@ -46,7 +46,7 @@ impl Entry {
 impl Rail {
     /// Every block in the order it was added, without folders. The personal ones come last, so
     /// that everyone's rail starts the same.
-    pub(crate) fn unarranged(answer: &Value) -> Self {
+    pub fn unarranged(answer: &Value) -> Self {
         let (own, shared): (Vec<_>, Vec<_>) =
             items(&answer["blocks"]).partition(|block| block["personal"] == true);
         let all = [shared, own].concat();
@@ -55,7 +55,7 @@ impl Rail {
 
     /// From an answer to `listBlocks`. Every block is there once: where the person put it, off
     /// the rail if they took it off, or else at the end in the order they were added.
-    pub(crate) fn of(answer: &Value) -> Self {
+    pub fn of(answer: &Value) -> Self {
         let mut left: Vec<_> = items(&answer["blocks"])
             .filter_map(|block| block["block_id"].as_str())
             .collect();
@@ -82,14 +82,14 @@ impl Rail {
     }
 
     /// Whether the layout in such an answer says itself where this block is.
-    pub(crate) fn names(answer: &Value, id: &str) -> bool {
+    pub fn names(answer: &Value, id: &str) -> bool {
         items(&answer["layout"]["entries"]).any(|entry| {
             entry["block"] == id || items(&entry["folder"]["blocks"]).any(|inside| inside == id)
         })
     }
 
     /// Every folder, as the instance describes it.
-    pub(crate) fn folders(&self) -> Vec<Value> {
+    pub fn folders(&self) -> Vec<Value> {
         let folder = |entry: &Entry| match entry {
             Entry::Folder { about, .. } => Some(about.clone().into()),
             Entry::Block(_) => None,
@@ -98,7 +98,7 @@ impl Rail {
     }
 
     /// The blocks on the rail in this order, each with its folder or null.
-    pub(crate) fn blocks(&self, known: &Value) -> Vec<Value> {
+    pub fn blocks(&self, known: &Value) -> Vec<Value> {
         let one = |id: &String, folder: Value| {
             let mut block = described(known, id)?;
             block["folder"] = folder;
@@ -115,17 +115,17 @@ impl Rail {
     }
 
     /// The blocks that the person took off.
-    pub(crate) fn off(&self, known: &Value) -> Vec<Value> {
+    pub fn off(&self, known: &Value) -> Vec<Value> {
         let all = self.off.iter().filter_map(|id| described(known, id));
         all.collect()
     }
 
-    pub(crate) fn is_off(&self, id: &str) -> bool {
+    pub fn is_off(&self, id: &str) -> bool {
         self.off.iter().any(|one| one == id)
     }
 
     /// Take these blocks off the rail, wherever they are.
-    pub(crate) fn take_off(mut self, things: &[String]) -> Result<Self, &'static str> {
+    pub fn take_off(mut self, things: &[String]) -> Result<Self, &'static str> {
         if self.has_folder_in(things) {
             return Err(NO_FOLDER);
         }
@@ -135,7 +135,7 @@ impl Rail {
     }
 
     /// Bring these blocks back to the end of the rail. One that is on it stays where it is.
-    pub(crate) fn bring_back(mut self, things: &[String]) -> Result<Self, &'static str> {
+    pub fn bring_back(mut self, things: &[String]) -> Result<Self, &'static str> {
         if self.has_folder_in(things) {
             return Err(NO_FOLDER);
         }
@@ -156,7 +156,7 @@ impl Rail {
     }
 
     /// Put these somewhere, in this order. One that was off the rail is back with that. Says what is wrong if that place does not exist.
-    pub(crate) fn place(mut self, things: &[String], to: &To<'_>) -> Result<Self, &'static str> {
+    pub fn place(mut self, things: &[String], to: &To<'_>) -> Result<Self, &'static str> {
         let beside = match to {
             To::Before(other) | To::After(other) | To::Into(other) => Some(*other),
             _ => None,
@@ -251,7 +251,7 @@ impl Rail {
 
     /// As the instance saves it. `touched` is what this operation placed, which other devices of
     /// the person compare with what they change themselves.
-    pub(crate) fn layout(&self, before: &Value, touched: &[String], operation: &str) -> Value {
+    pub fn layout(&self, before: &Value, touched: &[String], operation: &str) -> Value {
         let mut ids = vec!["reset".to_owned()];
         let mut entries = Vec::new();
         ids.extend(self.off.iter().cloned());

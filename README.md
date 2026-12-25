@@ -292,7 +292,7 @@ just snowblocks api getReadiness
 
 A failure has a stable name in `error`, says in `next` what to do, and in `repeat` which command sends exactly the same again if nobody knows what became of it. Secrets are left out of it. `where` names the instance and the workspace of each answer, and why it was these. Only `api` prints the answer of the instance as it came, and says on standard error where it acted if the command did not name it.
 
-The commands for people are in [one table](apps/cli/src/table.rs), written by hand. Those under `api` come from the description of the API. What a client knows by itself is filled in there, such as a new operation ID or the current version, and can be given to repeat a request or to send an old version. That goes by the name of a field, in [meaning.rs](apps/cli/src/meaning.rs), so a new operation with the same fields needs nothing. Passwords, codes and the secrets of links are only read from standard input, because others can read a command while it runs.
+The commands for people are in [one table](apps/cli/src/table.rs), written by hand. What those about blocks do is in [crates/actions](crates/actions/src/lib.rs), so that the server can do it for an agent as well. The other groups will follow, and [ADR 10](docs/adr/0010-one-table-of-actions.md) says how to add an action. Those under `api` come from the description of the API. What a client knows by itself is filled in there, such as a new operation ID or the current version, and can be given to repeat a request or to send an old version. That goes by the name of a field, in [meaning.rs](crates/actions/src/meaning.rs), so a new operation with the same fields needs nothing. Passwords, codes and the secrets of links are only read from standard input, because others can read a command while it runs.
 
 `just snowblocks` adds each call as a line to `.data/snowblocks/record.jsonl`, without passwords, sessions, codes and the secrets of links. `just reset-db` keeps this file. `just test-snowblocks` runs both programs against disposable instances.
 
@@ -536,6 +536,7 @@ Snowblocks uses a virtual Cargo workspace ([Cargo.toml](Cargo.toml), Rust 2024, 
 - `apps/web` — shared React 19 + Vite browser SPA (TanStack Router file routes, TanStack Query, Tailwind CSS v4, shadcn/ui with Base UI, Lucide).
 - `apps/desktop` — thin Tauri desktop host (`snowblocks-desktop`) bundling `apps/web/dist`. Portable checks verify its manifest and lockfile without compiling the native target.
 - `packages/api-client` — OpenAPI contract and shared typed TypeScript client (`@snowblocks/api-client`).
+- `crates/actions` — what a person or their agent can do in Snowblocks, each action described once for the command line and the server.
 - `crates/local` — shared Rust listener settings, loopback validation and tracing configuration.
 - `blocks/<name>/core` and `blocks/<name>/web` *(added with each native block)* — each future native block keeps its Rust crate (`core`) and React/TypeScript package (`web`) together as sibling packages, independent of sibling block implementations. Add Cargo and Bun workspace members when the first matching package is created.
 

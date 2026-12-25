@@ -15,7 +15,7 @@ use crate::{api, browser, instances, login, logout, output, status, table};
 pub const EVERYWHERE: &str = "Options for every command";
 
 /// All commands of the released program. Ours adds its own to these.
-pub fn command(words: &Words, operations: &[Operation]) -> Command {
+pub fn command(words: &'static Words, operations: &[Operation]) -> Command {
     Command::new("snowblocks")
         .bin_name(words.name)
         .about("Does in a running Snowblocks what a person can do there.")

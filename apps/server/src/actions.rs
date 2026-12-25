@@ -1,0 +1,153 @@
+//! Runs what an agent wants done, inside this server. `crates/actions` says what there is, and the
+//! command line runs the same over HTTP.
+//!
+//! Every step goes through the routes of the API with all their guards, as if it had come over the
+//! network. So nothing here decides who may do what, and no rule of a write is here twice.
+use std::convert::Infallible;
+use std::sync::Arc;
+
+use axum::Router;
+use axum::body::{Body, to_bytes};
+use axum::response::Response;
+use http::{HeaderMap, HeaderValue, Request, header};
+use snowblocks_actions::refusal::Asked;
+use snowblocks_actions::{
+    Advice, Client, Operation, Outcome, Pending, Problem, Values, Voice, Who, action,
+};
+use tower::Service;
+use url::{Position, Url};
+
+/// Whoever sent one request, with everything the guards want to know about them.
+pub(crate) struct Inside {
+    api: Router,
+    operations: Arc<[Operation]>,
+    headers: HeaderMap,
+}
+
+impl Inside {
+    /// `api` has every route behind its guards, and `operations` describes them. `asked` are the
+    /// headers of the request that wants something done. The host, the page it came from and the
+    /// session all count for each step.
+    pub(crate) fn new(api: Router, operations: Arc<[Operation]>, asked: &HeaderMap) -> Self {
+        let mut headers = asked.clone();
+        // These are about the body of that request, and each step has its own.
+        for name in [
+            header::CONTENT_ENCODING,
+            header::CONTENT_LENGTH,
+            header::CONTENT_TYPE,
+            header::TRANSFER_ENCODING,
+        ] {
+            headers.remove(name);
+        }
+        Self {
+            api,
+            operations,
+            headers,
+        }
+    }
+
+    fn request(
+        &self,
+        operation: &Operation,
+        values: &Values,
+        who: Who,
+    ) -> Result<Request<Body>, Box<dyn std::error::Error + Send + Sync>> {
+        let given = operation.request(values);
+        // Only what stands behind the host is used.
+        let url = operation.address(&Url::parse("http://127.0.0.1")?, &given);
+        let mut request = Request::builder()
+            .method(operation.method.as_str())
+            .uri(&url[Position::BeforePath..])
+            .body(match &given.body {
+                Some(body) => body.to_string().into(),
+                None => Body::empty(),
+            })?;
+        let headers = request.headers_mut();
+        headers.clone_from(&self.headers);
+        if given.body.is_some() {
+            let json = HeaderValue::from_static("application/json");
+            headers.insert(header::CONTENT_TYPE, json);
+        }
+        if who != Who::Me {
+            headers.remove(header::AUTHORIZATION);
+            headers.remove(header::COOKIE);
+        }
+        Ok(request)
+    }
+}
+
+impl Client for Inside {
+    fn voice(&self) -> &dyn Voice {
+        &Tools
+    }
+
+    fn operation(&self, id: &str) -> Result<&Operation, Problem> {
+        let found = self.operations.iter().find(|operation| operation.id == id);
+        found.ok_or_else(|| {
+            let message = format!("The server has no operation {id}.");
+            let next = "This is a mistake in Snowblocks. Please report it.";
+            Problem::new("no_operation", message, next)
+        })
+    }
+
+    fn send<'a>(
+        &'a self,
+        operation: &'a Operation,
+        values: &'a Values,
+        who: Who,
+    ) -> Pending<'a, Outcome> {
+        Box::pin(async move {
+            let request = match self.request(operation, values, who) {
+                Ok(request) => request,
+                Err(error) => {
+                    let next = "Check the values.";
+                    return Problem::new("usage", error.to_string(), next).into();
+                }
+            };
+            let about = action::about(&operation.id);
+            let asked = Asked {
+                operation,
+                voice: &Tools,
+                about: about.map(|(group, action)| (group.refusals, action.who)),
+                signed_in: who == Who::Me,
+                repeats: false,
+            };
+            // A router is always ready for the next request.
+            let answer: Result<Response, Infallible> = self.api.clone().call(request).await;
+            let Ok(answer) = answer;
+            let status = answer.status().as_u16();
+            match to_bytes(answer.into_body(), usize::MAX).await {
+                Ok(body) => asked.answered(status, &String::from_utf8_lossy(&body)),
+                Err(_) => asked.lost("The answer broke off."),
+            }
+        })
+    }
+
+    fn signed_in(&self) -> bool {
+        let session = [header::AUTHORIZATION, header::COOKIE];
+        session.iter().any(|name| self.headers.contains_key(name))
+    }
+}
+
+/// How an agent calls things: every action is a tool, such as `block_add`, and its arguments have
+/// their own names.
+struct Tools;
+
+impl Voice for Tools {
+    fn argument(&self, name: &str) -> String {
+        name.to_owned()
+    }
+
+    fn action(&self, name: &str) -> String {
+        name.replace(' ', "_")
+    }
+
+    fn advice(&self) -> Advice {
+        Advice {
+            nobody_acts: "Connect your app to Snowblocks first.",
+            session_ended: "The access ended or the account is another one. Connect your app to \
+                            Snowblocks again.",
+            someone_else: "Ask someone who may.",
+        }
+    }
+}

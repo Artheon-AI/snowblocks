@@ -32,7 +32,7 @@ pub struct Words {
 pub type Pending<'a, T> = Pin<Box<dyn Future<Output = Result<T, Problem>> + 'a>>;
 
 /// One of the two programs: which instance it belongs to, and whose session its commands use.
-pub trait Program {
+pub trait Program: Sync {
     fn words(&self) -> &'static Words;
 
     /// Which servers it fits.

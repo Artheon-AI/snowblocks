@@ -1,16 +1,14 @@
 //! Finds what belongs to a name, by asking the instance as a client would.
 //!
 //! Someone who may not see a thing cannot say its ID, and a check of what they may do needs it.
-//! So whatever the person is not told comes from someone else, if the program knows anyone. Only
+//! So whatever the person is not told comes from someone else, if the client knows anyone. Only
 //! the lookup is theirs. The command itself is always sent as the person.
 use serde_json::{Map, Value, json};
 
-use crate::app::App;
-use crate::choice;
-use crate::note;
+use crate::client::{Chosen, Client, Who};
 use crate::outcome::{Outcome, Problem};
-use crate::program::Caller;
 use crate::refusal;
+use crate::text;
 
 /// The instance did not want to say it. Only then does someone else get asked.
 const REFUSED: &str = "lookup_refused";
@@ -22,7 +20,7 @@ const FEW: usize = 30;
 /// Someone with a session here, and who they are to the instance.
 #[derive(Clone)]
 struct Seat {
-    caller: Caller,
+    who: Who,
     actor: Value,
 }
 
@@ -33,33 +31,38 @@ struct Place {
     workspace: Value,
 }
 
-pub(crate) struct Lookup<'a> {
-    app: &'a App<'a>,
-    caller: Option<&'a Caller>,
+pub struct Lookup<'a> {
+    client: &'a dyn Client,
     me: Option<Seat>,
-    /// A command is about one workspace, so these are read once.
+    /// An action is about one workspace, so these are read once.
     place: Option<Place>,
     blocks: Option<Value>,
 }
 
 impl<'a> Lookup<'a> {
-    pub(crate) const fn new(app: &'a App<'a>, caller: Option<&'a Caller>) -> Self {
+    pub const fn new(client: &'a dyn Client) -> Self {
         Self {
-            app,
-            caller,
+            client,
             me: None,
             place: None,
             blocks: None,
         }
     }
 
-    pub(crate) async fn instance(&self) -> Result<Value, Problem> {
-        let mut readiness = self.ask("getReadiness", None, json!({})).await?;
+    /// The ID of the instance.
+    ///
+    /// # Errors
+    /// Says that nothing was sent, and why.
+    pub async fn instance(&self) -> Result<Value, Problem> {
+        let mut readiness = self.ask("getReadiness", Who::Nobody, json!({})).await?;
         Ok(readiness["instance_id"].take())
     }
 
     /// Who acts. `given` can hold a part of it.
-    pub(crate) async fn actor(&mut self, given: Option<Value>) -> Result<Value, Problem> {
+    ///
+    /// # Errors
+    /// Says that nothing was sent, and why.
+    pub async fn actor(&mut self, given: Option<Value>) -> Result<Value, Problem> {
         let mut actor = given.unwrap_or_else(|| json!({}));
         if let Some(parts) = actor.as_object_mut() {
             for part in ["instance_id", "account_id"] {
@@ -72,14 +75,20 @@ impl<'a> Lookup<'a> {
     }
 
     /// The workspace and the membership that the person has there. If they have none, someone
-    /// else's, which the instance has to refuse. Without a name, the one that `choice` finds.
-    pub(crate) async fn workspace(&mut self, wanted: Option<&str>) -> Result<Value, Problem> {
+    /// else's, which the instance has to refuse. Without a name, the one that the client chooses.
+    ///
+    /// # Errors
+    /// Names those that fit or come close, if there is not exactly one.
+    pub async fn workspace(&mut self, wanted: Option<&str>) -> Result<Value, Problem> {
         Ok(self.place(wanted).await?.workspace)
     }
 
     /// The workspace with this ID, if the person belongs to it. The instance compares it letter by
     /// letter as well.
-    pub(crate) async fn own(&mut self, id: &str) -> Result<Option<Value>, Problem> {
+    ///
+    /// # Errors
+    /// Says that nothing was sent, and why.
+    pub async fn own(&mut self, id: &str) -> Result<Option<Value>, Problem> {
         let me = self.me().await?;
         let mine = self.visible(&me).await;
         if refused(&mine) {
@@ -90,27 +99,34 @@ impl<'a> Lookup<'a> {
     }
 
     fn ended(&self) -> Problem {
-        let next = self.app.words().session_ended;
+        let next = self.client.voice().advice().session_ended;
         Problem::new("session_ended", refusal::ENDED, next)
     }
 
     /// The workspace of this command, once it was looked up.
-    pub(crate) fn known(&self) -> Option<&Value> {
+    pub fn known(&self) -> Option<&Value> {
         self.place.as_ref().map(|place| &place.workspace)
     }
 
     /// Whether the person belongs to the workspace of this command.
-    pub(crate) fn is_theirs(&self) -> bool {
-        let name = |caller: &Caller| caller.name.clone();
-        let place = self.place.as_ref().map(|place| name(&place.seat.caller));
-        place.is_some() && place == self.caller.map(name)
+    pub fn is_theirs(&self) -> bool {
+        let place = self.place.as_ref();
+        place.is_some_and(|place| place.seat.who == Who::Me)
     }
 
-    pub(crate) async fn session_ended(&mut self) -> Result<bool, Problem> {
+    /// Whether the instance does not take the session of the person any more.
+    ///
+    /// # Errors
+    /// Says that nothing was sent, and why.
+    pub async fn session_ended(&mut self) -> Result<bool, Problem> {
         Ok(self.me().await?.actor["account_id"] == ENDED)
     }
 
-    pub(crate) async fn blocks(&mut self, workspace: &str) -> Result<Value, Problem> {
+    /// The answer to `listBlocks` in a workspace.
+    ///
+    /// # Errors
+    /// Says that nothing was sent, and why.
+    pub async fn blocks(&mut self, workspace: &str) -> Result<Value, Problem> {
         if let Some(blocks) = &self.blocks {
             return Ok(blocks.clone());
         }
@@ -120,18 +136,26 @@ impl<'a> Lookup<'a> {
             "workspace": context(&seat, &workspace),
             "seen": [],
         });
-        let blocks = self.ask("listBlocks", Some(&seat), input).await?;
+        let blocks = self.ask("listBlocks", seat.who, input).await?;
         self.blocks = Some(blocks.clone());
         Ok(blocks)
     }
 
-    pub(crate) async fn block(&mut self, workspace: &str, wanted: &str) -> Result<Value, Problem> {
+    /// The one block with this name or ID.
+    ///
+    /// # Errors
+    /// Names those that fit or come close, if there is not exactly one.
+    pub async fn block(&mut self, workspace: &str, wanted: &str) -> Result<Value, Problem> {
         let mut blocks = self.blocks(workspace).await?;
         let known = list(blocks["blocks"].take());
         one("block", wanted, &known, "block_id", "name")
     }
 
-    pub(crate) async fn member(&mut self, workspace: &str, wanted: &str) -> Result<Value, Problem> {
+    /// The one member with this name or ID.
+    ///
+    /// # Errors
+    /// Names those that fit or come close, if there is not exactly one.
+    pub async fn member(&mut self, workspace: &str, wanted: &str) -> Result<Value, Problem> {
         let place = self.place(Some(workspace)).await?;
         let id = place.workspace["workspace_id"].clone();
         let mut answer = self.members(&place).await;
@@ -158,12 +182,16 @@ impl<'a> Lookup<'a> {
         )
     }
 
-    pub(crate) async fn account(&mut self, wanted: &str) -> Result<Value, Problem> {
+    /// The one account of the instance with this name or ID.
+    ///
+    /// # Errors
+    /// Names those that fit or come close, if there is not exactly one.
+    pub async fn account(&mut self, wanted: &str) -> Result<Value, Problem> {
         let me = self.me().await?;
-        let mut answer = self.ask("listAccounts", Some(&me), me.actor.clone()).await;
+        let mut answer = self.ask("listAccounts", me.who, me.actor.clone()).await;
         if refused(&answer) {
             for seat in self.others().await {
-                let theirs = self.ask("listAccounts", Some(&seat), seat.actor.clone());
+                let theirs = self.ask("listAccounts", seat.who, seat.actor.clone());
                 if let Ok(accounts) = theirs.await {
                     answer = Ok(accounts);
                     break;
@@ -174,42 +202,42 @@ impl<'a> Lookup<'a> {
         one("person", wanted, &known, "account_id", "username")
     }
 
-    pub(crate) async fn own_account(&mut self) -> Result<Value, Problem> {
+    /// The account of the person.
+    ///
+    /// # Errors
+    /// Says that nothing was sent, and why.
+    pub async fn own_account(&mut self) -> Result<Value, Problem> {
         let me = self.me().await?;
-        self.ask("getAccount", Some(&me), me.actor.clone()).await
+        self.ask("getAccount", me.who, me.actor.clone()).await
     }
 
     async fn me(&mut self) -> Result<Seat, Problem> {
         if let Some(me) = &self.me {
             return Ok(me.clone());
         }
-        let caller = self.caller.ok_or_else(|| {
-            let next = self.app.words().nobody_acts;
-            Problem::new("usage", "This needs a person.", next)
-        })?;
-        let seat = self.seat(caller.clone()).await?;
+        if !self.client.signed_in() {
+            let next = self.client.voice().advice().nobody_acts;
+            return Err(Problem::new("usage", "This needs a person.", next));
+        }
+        let seat = self.seat(Who::Me).await?;
         self.me = Some(seat.clone());
         Ok(seat)
     }
 
-    async fn seat(&self, caller: Caller) -> Result<Seat, Problem> {
-        let mut seat = Seat {
-            caller,
-            actor: Value::Null,
-        };
-        let readiness = self.ask("getReadiness", Some(&seat), json!({})).await?;
+    async fn seat(&self, who: Who) -> Result<Seat, Problem> {
+        let readiness = self.ask("getReadiness", who, json!({})).await?;
         // Once a session ended the instance does not say whose it was. The command is sent all
         // the same, because its refusal can be what someone wants to see.
         let account = readiness["account_id"].as_str().unwrap_or(ENDED);
-        seat.actor = json!({ "instance_id": readiness["instance_id"], "account_id": account });
-        Ok(seat)
+        let actor = json!({ "instance_id": readiness["instance_id"], "account_id": account });
+        Ok(Seat { who, actor })
     }
 
     /// Everyone else who signed in here and still has a session.
     async fn others(&self) -> Vec<Seat> {
         let mut seats = Vec::new();
-        for caller in self.app.others(self.caller) {
-            if let Ok(seat) = self.seat(caller).await {
+        for other in 0..self.client.others() {
+            if let Ok(seat) = self.seat(Who::Other(other)).await {
                 seats.push(seat);
             }
         }
@@ -221,7 +249,7 @@ impl<'a> Lookup<'a> {
             return Ok(place.clone());
         }
         let (mut mine, mut me, mut ended) = (Vec::new(), None, false);
-        if self.caller.is_some() {
+        if self.client.signed_in() {
             let seat = self.me().await?;
             let seen = self.visible(&seat).await;
             // A session that ended is refused here and again by the command. Anything else says
@@ -238,22 +266,19 @@ impl<'a> Lookup<'a> {
         Ok(place)
     }
 
-    /// The workspace that was named, or else the one that was chosen for commands like this.
+    /// The workspace that was named, or else the one that the client chooses.
     async fn chosen(
         &self,
         wanted: Option<&str>,
         me: Option<&Seat>,
         mine: Vec<Place>,
     ) -> Result<Place, Problem> {
-        let who = me.and_then(|me| {
-            let instance_id = me.actor["instance_id"].as_str()?;
-            Some((instance_id, me.caller.name.as_str()))
-        });
+        let instance = me.and_then(|me| me.actor["instance_id"].as_str());
         let known: Vec<_> = mine.iter().map(|place| place.workspace.clone()).collect();
-        let choice = choice::workspace(self.app, wanted, who, &known)?;
-        let place = self.called(&choice.what, mine).await;
-        let place = place.map_err(|problem| choice::blamed(problem, &choice.because))?;
-        self.app.settle(&place.workspace, &choice.because);
+        let chosen = self.client.choose(wanted, instance, &known)?;
+        let place = self.called(&chosen.what, mine).await;
+        let place = place.map_err(|problem| blamed(problem, &chosen))?;
+        self.client.settle(&place.workspace, &chosen);
         Ok(place)
     }
 
@@ -276,12 +301,10 @@ impl<'a> Lookup<'a> {
                     }
                 }
             }
-            if let (Some(Caller { name, .. }), [place]) = (self.caller, &found[..]) {
-                let other = &place.seat.caller.name;
-                note(&format!(
-                    "{name} has no workspace {wanted}. Its IDs come from {other}, and the \
-                     command is sent as {name}.\n"
-                ));
+            if let [place] = &found[..]
+                && let Who::Other(other) = place.seat.who
+            {
+                self.client.borrowed(wanted, other);
             }
         }
         // To choose from if nothing fits.
@@ -295,7 +318,7 @@ impl<'a> Lookup<'a> {
     /// The workspaces that someone is a member of.
     async fn visible(&self, seat: &Seat) -> Result<Vec<Place>, Problem> {
         let mut answer = self
-            .ask("listWorkspaces", Some(seat), seat.actor.clone())
+            .ask("listWorkspaces", seat.who, seat.actor.clone())
             .await?;
         let all = list(answer["workspaces"].take()).into_iter();
         Ok(all
@@ -308,18 +331,17 @@ impl<'a> Lookup<'a> {
 
     async fn members(&self, Place { seat, workspace }: &Place) -> Result<Value, Problem> {
         let input = context(seat, workspace);
-        self.ask("listMembers", Some(seat), input).await
+        self.ask("listMembers", seat.who, input).await
     }
 
     /// Read something. The command itself was not sent yet, whatever goes wrong here.
-    async fn ask(&self, id: &str, seat: Option<&Seat>, input: Value) -> Result<Value, Problem> {
+    async fn ask(&self, id: &str, who: Who, input: Value) -> Result<Value, Problem> {
         let values: Map<_, _> = match input {
             Value::Object(values) => values,
             _ => Map::new(),
         };
-        let operation = self.app.operation(id)?;
-        let session = seat.map(|seat| &seat.caller.session);
-        match self.app.send(operation, &values, session).await.0 {
+        let operation = self.client.operation(id)?;
+        match self.client.send(operation, &values, who).await {
             Outcome::Done(answer) => Ok(answer),
             Outcome::NotRun(problem) | Outcome::Wrong(problem) => Err(problem),
             Outcome::Unknown(problem) => Err(Problem::new(
@@ -355,19 +377,29 @@ fn list(value: Value) -> Vec<Value> {
     }
 }
 
+/// Say where a name comes from that fits nothing, unless someone just gave it.
+fn blamed(mut problem: Problem, chosen: &Chosen) -> Problem {
+    if let Some(from) = &chosen.from {
+        problem.message = format!("{} The name comes from {from}.", problem.message);
+    }
+    problem
+}
+
 fn nothing() -> Problem {
     Problem::new("unknown_name", "Nothing has this name.", "Check the name.")
 }
 
 /// The one thing with this ID or name. Nobody guesses between several.
-pub(crate) fn one(
+///
+/// # Errors
+/// Names those that fit or come close.
+pub fn one(
     what: &str,
     wanted: &str,
     known: &[Value],
     id: &str,
     name: &str,
 ) -> Result<Value, Problem> {
-    let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
     // The instance ignores the letter case of usernames, and only of those.
     let same = |entry: &&Value| match name {
         _ if entry[id] == wanted => true,
@@ -417,7 +449,7 @@ pub(crate) fn one(
 }
 
 /// What someone can choose from. Whatever else is known tells those with the same name apart.
-pub(crate) fn choices(known: &[&Value], id: &str, name: &str) -> Value {
+pub fn choices(known: &[&Value], id: &str, name: &str) -> Value {
     let one = |entry: &&Value| {
         let about = ["destination", "role", "about"].map(|field| &entry[field]);
         let about = about.into_iter().find_map(Value::as_str);
@@ -434,13 +466,13 @@ pub(crate) fn choices(known: &[&Value], id: &str, name: &str) -> Value {
 }
 
 /// The start of an ID, which is enough to tell a few things apart and to name one of them.
-pub(crate) fn short(id: &Value) -> &str {
-    let id = id.as_str().unwrap_or_default();
+pub fn short(id: &Value) -> &str {
+    let id = text(id);
     id.get(..8).unwrap_or(id)
 }
 
 /// As the instance writes the IDs of workspaces, blocks, people and memberships.
-pub(crate) fn is_id(value: &str) -> bool {
+pub fn is_id(value: &str) -> bool {
     value.len() == 36
         && value.bytes().enumerate().all(|(at, byte)| match at {
             8 | 13 | 18 | 23 => byte == b'-',

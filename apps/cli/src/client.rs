@@ -1,0 +1,286 @@
+//! One person at one instance, as the shared actions of `crates/actions` need them.
+use std::sync::OnceLock;
+
+use clap::builder::PossibleValuesParser;
+use clap::{Arg, ArgAction, ArgMatches};
+use serde_json::{Map, Value};
+use snowblocks_actions as actions;
+use snowblocks_actions::{
+    Action, Advice, Argument, Chosen, Client, Kind, Need, Pending, Question, Voice, Who,
+};
+
+use crate::app::{App, quoted};
+use crate::ask::Risk;
+use crate::choice::{self, Choice};
+use crate::note;
+use crate::operations::{Operation, Values, option};
+use crate::outcome::{Outcome, Problem};
+use crate::output::Here;
+use crate::program::{Caller, Words};
+use crate::table::{self, Entry};
+use crate::text::Text;
+
+/// What this command line calls the arguments and the other commands.
+#[derive(Clone, Copy)]
+pub(crate) struct Spoken {
+    pub(crate) words: &'static Words,
+    /// Whose arguments they are, if that is known.
+    pub(crate) entry: Option<&'static Entry>,
+    /// Whether the name of the program stands before a command, as in help.
+    pub(crate) whole: bool,
+}
+
+impl Spoken {
+    /// In the words of the command that does this operation of the API.
+    pub(crate) fn about(words: &'static Words, operation: &str) -> Self {
+        Self {
+            words,
+            entry: table::about(operation).map(|(_, entry)| entry),
+            whole: false,
+        }
+    }
+}
+
+impl Voice for Spoken {
+    fn argument(&self, name: &str) -> String {
+        let options = self.entry.map(|entry| (entry.options)());
+        let mut options = options.into_iter().flatten();
+        let found = options.find(|option| option.get_id() == name);
+        let place = found.filter(Arg::is_positional);
+        let place = place.and_then(|place| Some(place.get_value_names()?.first()?.to_string()));
+        place.unwrap_or_else(|| option(name))
+    }
+
+    fn action(&self, name: &str) -> String {
+        if self.whole {
+            format!("{} {name}", self.words.name)
+        } else {
+            name.to_owned()
+        }
+    }
+
+    fn advice(&self) -> Advice {
+        Advice {
+            nobody_acts: self.words.nobody_acts,
+            session_ended: self.words.session_ended,
+            someone_else: self.words.someone_else,
+        }
+    }
+}
+
+/// Whoever runs a command, and what they typed.
+pub(crate) struct Person<'a> {
+    app: &'a App<'a>,
+    caller: Option<&'a Caller>,
+    spoken: Spoken,
+    /// The name that they confirmed in the command.
+    pub(crate) confirm: Option<&'a str>,
+    here: Here,
+    /// Whether a program reads the answer, which nobody can ask.
+    pub(crate) for_programs: bool,
+    others: OnceLock<Vec<Caller>>,
+}
+
+impl<'a> Person<'a> {
+    /// To look something up, or to run an operation by its name.
+    pub(crate) fn new(app: &'a App<'a>, caller: Option<&'a Caller>) -> Self {
+        Self {
+            app,
+            caller,
+            spoken: Spoken {
+                words: app.words(),
+                entry: None,
+                whole: false,
+            },
+            confirm: None,
+            here: Here::named(app.words().name),
+            for_programs: true,
+            others: OnceLock::new(),
+        }
+    }
+
+    /// To run this command.
+    pub(crate) fn running(
+        app: &'a App<'a>,
+        caller: &'a Caller,
+        entry: &'static Entry,
+        typed: &'a ArgMatches,
+        for_programs: bool,
+    ) -> Self {
+        let mut person = Self::new(app, Some(caller));
+        person.spoken.entry = Some(entry);
+        person.confirm = typed.get_one::<String>("confirm").map(String::as_str);
+        person.here = Here::new(app.words().name, caller, typed);
+        person.for_programs = for_programs;
+        person
+    }
+
+    /// How to run another command in the same place.
+    pub(crate) fn here(&self) -> Here {
+        self.here.at(self.app.place())
+    }
+
+    pub(crate) const fn app(&self) -> &'a App<'a> {
+        self.app
+    }
+
+    fn other(&self, at: usize) -> Option<&Caller> {
+        let others = self.others.get_or_init(|| self.app.others(self.caller));
+        others.get(at)
+    }
+}
+
+impl Client for Person<'_> {
+    fn voice(&self) -> &dyn Voice {
+        &self.spoken
+    }
+
+    fn operation(&self, id: &str) -> Result<&Operation, Problem> {
+        self.app.operation(id)
+    }
+
+    fn send<'a>(
+        &'a self,
+        operation: &'a Operation,
+        values: &'a Values,
+        who: Who,
+    ) -> Pending<'a, Outcome> {
+        let caller = match who {
+            Who::Me => self.caller,
+            Who::Other(at) => self.other(at),
+            Who::Nobody => None,
+        };
+        let session = caller.map(|caller| &caller.session);
+        Box::pin(async move { self.app.send(operation, values, session).await.0 })
+    }
+
+    fn call<'a>(&'a self, operation: &'a Operation, values: &'a Values) -> Pending<'a, Outcome> {
+        Box::pin(self.app.finish(operation, self.caller, values))
+    }
+
+    fn signed_in(&self) -> bool {
+        self.caller.is_some()
+    }
+
+    fn others(&self) -> usize {
+        let others = self.others.get_or_init(|| self.app.others(self.caller));
+        others.len()
+    }
+
+    fn borrowed(&self, workspace: &str, from: usize) {
+        if let (Some(Caller { name, .. }), Some(other)) = (self.caller, self.other(from)) {
+            note(&format!(
+                "{name} has no workspace {workspace}. Its IDs come from {}, and the command is \
+                 sent as {name}.\n",
+                other.name
+            ));
+        }
+    }
+
+    fn choose(
+        &self,
+        wanted: Option<&str>,
+        instance: Option<&str>,
+        mine: &[Value],
+    ) -> Result<Chosen, Problem> {
+        let who = instance.zip(self.caller.map(|caller| caller.name.as_str()));
+        let choice = choice::workspace(self.app, wanted, who, mine)?;
+        let mut because = Value::Object(Map::new());
+        choice.because.describe(choice::WORKSPACE, &mut because);
+        Ok(Chosen {
+            from: choice.because.source(),
+            because: because.as_object().cloned().unwrap_or_default(),
+            what: choice.what,
+        })
+    }
+
+    fn settle(&self, workspace: &Value, chosen: &Chosen) {
+        let mut shown = Choice::named_only(workspace);
+        if let Some(shown) = shown.as_object_mut() {
+            shown.extend(chosen.because.clone());
+        }
+        self.app.settle(shown);
+    }
+
+    fn command(&self, command: &str, exactly: bool) -> String {
+        if exactly {
+            self.here().exactly(command)
+        } else {
+            self.here().command(command)
+        }
+    }
+
+    fn confirms(&self, name: &str) -> bool {
+        self.has_confirmed(name)
+    }
+
+    fn ask(&self, risk: &actions::Risk<'_>) -> Result<(), Outcome> {
+        let what = match risk.what {
+            "" => String::new(),
+            what => format!(" {}", quoted(what)),
+        };
+        self.ask_for_name(&Risk {
+            happens: risk.happens.clone(),
+            name: risk.name,
+            command: format!("{}{what}", risk.command),
+        })
+    }
+
+    fn missing(&self, question: &Question) -> Option<String> {
+        self.answer(&Text::default().line(&question.about).waiting(&question.ask))
+    }
+}
+
+/// The options of a shared action, in its order. Those in `places` stand in the command without a
+/// name.
+pub(crate) fn options(action: &Action, places: &[&str]) -> Vec<Arg> {
+    let arguments = action.arguments.iter();
+    let all = arguments.map(|argument| {
+        let Argument {
+            name, about, value, ..
+        } = *argument;
+        let arg = Arg::new(name)
+            .help(about)
+            .conflicts_with_all(argument.not_with);
+        let arg = match argument.kind {
+            Kind::Flag => arg.action(ArgAction::SetTrue),
+            Kind::Text => arg.value_name(value),
+            Kind::Choice(choices) => arg
+                .value_name(value)
+                .value_parser(PossibleValuesParser::new(choices)),
+            Kind::Texts if argument.need == Need::Optional => arg.value_name(value).num_args(0..),
+            Kind::Texts => arg.value_name(value).num_args(1..),
+        };
+        let arg = match argument.need {
+            Need::Optional => arg,
+            Need::Required => arg.required(true),
+            Need::Without(other) => arg.required_unless_present(other),
+        };
+        if places.contains(&name) {
+            arg
+        } else {
+            arg.long(name.replace('_', "-"))
+        }
+    });
+    all.collect()
+}
+
+/// What was typed, as the shared actions take it. `given` has a flag as text and one of several
+/// values alone.
+pub(crate) fn values(entry: &Entry, given: &Values) -> Values {
+    let mut values = given.clone();
+    for option in (entry.options)() {
+        let Some(value) = values.get_mut(option.get_id().as_str()) else {
+            continue;
+        };
+        let several = option
+            .get_num_args()
+            .is_some_and(|many| many.max_values() > 1);
+        if matches!(option.get_action(), ArgAction::SetTrue) {
+            *value = true.into();
+        } else if several && !value.is_array() {
+            *value = vec![value.take()].into();
+        }
+    }
+    values
+}

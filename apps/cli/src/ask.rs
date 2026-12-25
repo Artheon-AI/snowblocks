@@ -5,7 +5,7 @@
 //! come. A program gives a secret on standard input and says so with `-`, and confirms with
 //! `--confirm`.
 use std::io::{self, IsTerminal, Read, Write};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex};
 
 use rustix::termios::{LocalModes, OptionalActions, Termios, tcgetattr, tcsetattr};
 use serde_json::Value;
@@ -13,7 +13,8 @@ use signal_hook::consts::{SIGCONT, SIGINT, SIGQUIT, SIGTERM};
 use signal_hook::iterator::Signals;
 use signal_hook::low_level::emulate_default_handler;
 
-use crate::app::quoted;
+use crate::app::{lock, quoted};
+use crate::client::Person;
 use crate::outcome::{Outcome, Problem};
 use crate::output;
 use crate::text::{Text, clean};
@@ -55,18 +56,18 @@ pub(crate) struct Risk<'a> {
     pub(crate) command: String,
 }
 
-impl Work<'_> {
+impl Person<'_> {
     /// Whether `--confirm` has this name.
-    pub(crate) fn confirms(&self, name: &str) -> bool {
-        let confirms = self.text("confirm").is_some_and(|typed| same(typed, name));
+    pub(crate) fn has_confirmed(&self, name: &str) -> bool {
+        let confirms = self.confirm.is_some_and(|typed| same(typed, name));
         if confirms {
-            self.app.confirmed(name);
+            self.app().confirmed(name);
         }
         confirms
     }
 
     /// Say what happens and ask for the name. Fails unless someone types it.
-    pub(crate) fn ask(&self, risk: &Risk<'_>) -> Result<(), Outcome> {
+    pub(crate) fn ask_for_name(&self, risk: &Risk<'_>) -> Result<(), Outcome> {
         let Risk {
             happens,
             name,
@@ -80,7 +81,7 @@ impl Work<'_> {
             Err(problem.with("next_command", command.into()).into())
         };
         let wrong = format!("that is not the name {name}");
-        if self.text("confirm").is_some() {
+        if self.confirm.is_some() {
             return stop(
                 &wrong,
                 &format!("{happens} To go ahead, confirm it by name."),
@@ -99,7 +100,7 @@ impl Work<'_> {
         let next = "Run it again and type the name, or confirm it in the command.";
         match answer() {
             Ok(Some(typed)) if same(&typed, name) => {
-                self.app.confirmed(name);
+                self.app().confirmed(name);
                 Ok(())
             }
             Ok(Some(typed)) if !typed.trim().is_empty() => stop(&wrong, next),
@@ -108,12 +109,28 @@ impl Work<'_> {
     }
 
     /// Something that is no secret and that a command lacks. None if nobody can be asked.
-    pub(crate) fn missing(&self, question: &Text) -> Option<String> {
+    pub(crate) fn answer(&self, question: &Text) -> Option<String> {
         if !self.someone_answers() {
             return None;
         }
         output::ask(question);
         answer().ok().flatten()
+    }
+
+    fn someone_answers(&self) -> bool {
+        !self.for_programs && io::stdin().is_terminal() && io::stderr().is_terminal()
+    }
+}
+
+impl Work<'_> {
+    /// Whether `--confirm` has this name.
+    pub(crate) fn confirms(&self, name: &str) -> bool {
+        self.person.has_confirmed(name)
+    }
+
+    /// Say what happens and ask for the name. Fails unless someone types it.
+    pub(crate) fn ask(&self, risk: &Risk<'_>) -> Result<(), Outcome> {
+        self.person.ask_for_name(risk)
     }
 
     /// A secret, which is typed unseen or comes from standard input.
@@ -149,7 +166,7 @@ impl Work<'_> {
                 );
             }
         }
-        if !self.someone_answers() {
+        if !self.person.someone_answers() {
             return failed(
                 "no_input",
                 format!("The {what} is missing, and nobody can be asked for it here."),
@@ -160,10 +177,6 @@ impl Work<'_> {
             let message = format!("This terminal cannot hide what you type: {error}.");
             Problem::new("no_input", message, *how)
         })
-    }
-
-    fn someone_answers(&self) -> bool {
-        !self.is_for_programs() && io::stdin().is_terminal() && io::stderr().is_terminal()
     }
 }
 
@@ -245,10 +258,6 @@ impl Drop for Unseen {
         hidden.now = false;
         hidden.show(OptionalActions::Now);
     }
-}
-
-fn lock(hidden: &Mutex<Hidden>) -> MutexGuard<'_, Hidden> {
-    hidden.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn nothing(what: &str) -> Problem {

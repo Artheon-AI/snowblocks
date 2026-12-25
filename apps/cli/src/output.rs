@@ -5,6 +5,7 @@ use std::process::ExitCode;
 
 use clap::ArgMatches;
 use serde_json::Value;
+use snowblocks_actions::work::LOOK_FIRST;
 
 use crate::app::{Call, quoted};
 use crate::outcome::PLACE;
@@ -222,9 +223,6 @@ fn colour(to: &impl IsTerminal) -> bool {
     let dumb = std::env::var_os("TERM").is_none_or(|term| term == "dumb");
     to.is_terminal() && !set("NO_COLOR") && !dumb
 }
-
-/// How the advice after a lost answer begins, where a command shows what became of it.
-pub(crate) const LOOK_FIRST: &str = "Look first";
 
 fn failure(output: &Value, by_name: bool) -> Text {
     let said = |field: &str| output[field].as_str();

@@ -127,7 +127,7 @@ The pattern for self-hosted products: built into the server, OAuth with registra
 | C. Two tools, `read` and `write`, that take CLI command lines | Tiny, full parity at once | No schemas; prompts cannot tell a rename from a delete |
 | D. Search plus execute, or code mode | [About 1,000 tokens for 2,500 endpoints](https://blog.cloudflare.com/code-mode-mcp/) | Code mode needs a sandbox; per-tool approval is lost |
 
-Evidence on B: a [study of generated servers](https://arxiv.org/abs/2507.16044) found 76% of tool calls succeeding before the descriptions in the spec were repaired and about 94% after. **[D]** Anthropic advises [fewer tools built around tasks, readable names over UUIDs](https://www.anthropic.com/engineering/writing-tools-for-agents). **[D]** Our API needs IDs and versions that the [CLI looks up](../../apps/cli/src/lookup.rs) and [fills in](../../apps/cli/src/meaning.rs). **[S]**
+Evidence on B: a [study of generated servers](https://arxiv.org/abs/2507.16044) found 76% of tool calls succeeding before the descriptions in the spec were repaired and about 94% after. **[D]** Anthropic advises [fewer tools built around tasks, readable names over UUIDs](https://www.anthropic.com/engineering/writing-tools-for-agents). **[D]** Our API needs IDs and versions that the [CLI looks up](../../crates/actions/src/lookup.rs) and [fills in](../../crates/actions/src/meaning.rs). **[S]**
 
 ### One table, two faces
 

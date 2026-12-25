@@ -1,7 +1,7 @@
 -- What people are called. The username stays what they type to sign in and what tells two people
 -- with the same name apart, and it is the name until someone chooses another one.
 ALTER TABLE accounts ADD COLUMN name text CHECK (char_length(name) BETWEEN 1 AND 100);
-UPDATE accounts SET name = username;
+UPDATE accounts SET name = username WHERE true;
 ALTER TABLE accounts ALTER COLUMN name SET NOT NULL;
 
 -- As in 002_workspaces.sql, and what people are called counts too: the reader for everyone, and

@@ -4,8 +4,8 @@ use clap::Command;
 use serde_json::{Value, json};
 use snowblocks_cli::{Outcome, once};
 use snowblocks_server::api::{
-    AcceptInvitation, ChangeAdministrator, Claim, CreateInvitation, CreateWorkspace, EndWorkspace,
-    JoinWithInvitation, Joined, Role, TransferOwnership,
+    AcceptInvitation, ChangeAdministrator, ChangeName, Claim, CreateInvitation, CreateWorkspace,
+    EndWorkspace, JoinWithInvitation, Joined, Role, TransferOwnership,
 };
 
 use super::Seed;
@@ -17,17 +17,20 @@ pub(crate) const NAME: &str = "people";
 pub(crate) const PASSWORD: &str = "snowblocks-local-dev";
 
 pub(crate) struct Person {
+    /// What they sign in with, and what the seed knows them by.
     pub(crate) name: &'static str,
+    /// What the others see. Oscar never chose one.
+    called: &'static str,
     email: &'static str,
 }
 
 /// The first one sets up the instance and is its first administrator.
 const PEOPLE: [Person; 5] = [
-    person("adam", "adam@artheon.ai"),
-    person("nora", "nora@tidewell.example"),
-    person("felix", "felix@tidewell.example"),
-    person("mia", "mia@tidewell.example"),
-    person("oscar", "oscar@oatfield.example"),
+    person("adam", "Adam", "adam@artheon.ai"),
+    person("nora", "Nora Berg", "nora@tidewell.example"),
+    person("felix", "Félix Moreau", "felix@tidewell.example"),
+    person("mia", "Mia Lindqvist", "mia@tidewell.example"),
+    person("oscar", "oscar", "oscar@oatfield.example"),
 ];
 const ADAM: &str = PEOPLE[0].name;
 /// The other administrator. It opens no workspace to him, and an Admin of one need not be it.
@@ -52,8 +55,12 @@ const TEAMS: [(&str, &[(&str, Role)]); 2] = [
     (OATFIELD, &[("oscar", Role::Owner), ("nora", Role::Viewer)]),
 ];
 
-const fn person(name: &'static str, email: &'static str) -> Person {
-    Person { name, email }
+const fn person(name: &'static str, called: &'static str, email: &'static str) -> Person {
+    Person {
+        name,
+        called,
+        email,
+    }
 }
 
 /// The instance ignores the letter case of names.
@@ -82,7 +89,8 @@ pub(crate) fn list() -> Value {
         });
         let administers = [ADAM, FELIX].contains(&person.name);
         json!({
-            "name": person.name,
+            "username": person.name,
+            "name": person.called,
             "email": person.email,
             "instance_administrator": administers,
             "workspaces": places.collect::<Vec<_>>(),
@@ -122,7 +130,23 @@ pub(super) async fn fill(seed: &mut Seed<'_>) -> Result<(), Outcome> {
             }
         }
     }
+    for person in &PEOPLE {
+        call(seed, person).await?;
+    }
     appoint(seed, FELIX).await
+}
+
+/// Everyone starts with their username as their name, and chooses another one like anyone does.
+async fn call(seed: &Seed<'_>, person: &Person) -> Result<(), Outcome> {
+    if person.called == person.name {
+        return Ok(());
+    }
+    let change = ChangeName {
+        actor: seed.actor(person.name).await?,
+        from: person.name.to_owned(),
+        name: person.called.to_owned(),
+    };
+    seed.call("changeName", Some(person.name), &change).await
 }
 
 async fn appoint(seed: &mut Seed<'_>, name: &'static str) -> Result<(), Outcome> {

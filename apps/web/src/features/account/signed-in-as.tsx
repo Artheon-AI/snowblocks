@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 
 import { choice } from "@/components/landing";
+import { called, type Person } from "@/components/person";
 import { useWhileShown } from "@/lib/while-shown";
 import { Losing } from "@/sync/losing";
 import { signOutHere } from "./session";
@@ -11,7 +12,7 @@ import { signOutHere } from "./session";
 export function SignedInAs({
   client,
   actor,
-  username,
+  person,
   label = "Log out",
   changed,
   locked = false,
@@ -20,7 +21,7 @@ export function SignedInAs({
 }: {
   client: SnowblocksApiClient;
   actor: components["schemas"]["AccountContext"];
-  username: string;
+  person: Person;
   label?: string;
   /** The session here is over. */
   changed: () => void;
@@ -55,7 +56,7 @@ export function SignedInAs({
     <footer className="flex flex-col gap-1 border-t border-hair pt-3 text-text-2">
       <div className="flex flex-wrap items-center justify-between gap-x-4">
         <p className="wrap-anywhere">
-          Signed in as <strong className="text-foreground">{username}</strong>
+          Signed in as <strong className="text-foreground">{called(person)}</strong>
         </p>
         <div className="flex flex-wrap items-center gap-x-4">
           {children}

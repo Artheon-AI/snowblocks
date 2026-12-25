@@ -22,7 +22,7 @@ function visit(replies: (Response | "lost")[] = [], preview?: Response) {
       const path = new URL(sent.url).pathname;
       if (path === "/api/health") return json({ status: "ok" });
       if (path === "/api/readiness")
-        return json({ status: "signed_in", ...actor, username: "alex" });
+        return json({ status: "signed_in", ...actor, username: "alex", name: "Alex Stone" });
       const body: unknown = await sent.json();
       if (path === "/api/terminal-sign-in/preview") {
         expect(body).toEqual({ actor, request });
@@ -52,7 +52,7 @@ it("shows what asks and answers only when someone chooses", async () => {
   const answers = visit([done()]);
   expect(await screen.findByText("BXKR-PMTW")).toBeTruthy();
   expect(screen.getByText(/calls itself/).textContent).toBe(
-    `A terminal that calls itself aspen-vps wants to use ${window.location.host} as alex.`,
+    `A terminal that calls itself aspen-vps wants to use ${window.location.host} as Alex Stone (alex).`,
   );
   expect(answers).toEqual([]);
   await press("Allow");

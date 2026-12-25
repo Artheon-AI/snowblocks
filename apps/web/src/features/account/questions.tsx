@@ -24,22 +24,26 @@ type QuestionProps = {
   done: (text: string) => Promise<void>;
 };
 
-/** Needs the current password, so an open screen is not enough. */
+/** One change of the account. What an open screen is not enough for asks for the password too. */
 function Question({
   title,
   text,
   username,
   pending,
+  save,
   doing,
   problem,
   shown,
   children,
   onChange,
   onSubmit,
-}: Pick<QuestionProps, "username" | "pending"> & {
+}: Pick<QuestionProps, "pending"> & {
+  /** Whose password it asks for, if it does. */
+  username?: string;
   title: string;
   text: string;
-  /** What the button says meanwhile. */
+  /** What the button says, and meanwhile. */
+  save: string;
   doing: string;
   /** What went wrong, unless a field says it. */
   problem: Problem | undefined;
@@ -53,7 +57,7 @@ function Question({
     <form method="post" noValidate className="contents" onChange={onChange} onSubmit={onSubmit}>
       <AlertDialogTitle>{title}</AlertDialogTitle>
       <AlertDialogDescription>{text}</AlertDialogDescription>
-      <Whose username={username} />
+      {username !== undefined && <Whose username={username} />}
       <div className="my-1 flex flex-col gap-(--space-3)">{children}</div>
       {problem && !shown.includes(problem) && (
         <p role="alert" className="text-pretty text-destructive">
@@ -62,7 +66,9 @@ function Question({
               ? "You tried too many addresses today. Try again tomorrow."
               : problem === "access_changed"
                 ? "Your email address was changed meanwhile. Try again to replace the one you have now."
-                : "Could not confirm the change. Try the same again. It isn’t made twice.")}
+                : problem === "name_changed"
+                  ? "Your name was changed meanwhile. Try again to replace the one you have now."
+                  : "Could not confirm the change. Try the same again. It isn’t made twice.")}
         </p>
       )}
       <div className="mt-2 flex justify-end gap-2">
@@ -78,7 +84,7 @@ function Question({
           disabled={pending}
           focusableWhenDisabled
         >
-          {pending ? doing : title.replace("your ", "")}
+          {pending ? doing : save}
         </Button>
       </div>
     </form>
@@ -100,6 +106,78 @@ function CurrentPassword({ problem, pending }: { problem: Problem | undefined; p
 
 const inputOf = (event: SubmitEvent<HTMLFormElement>, name: string) =>
   event.currentTarget.elements.namedItem(name) as HTMLInputElement;
+
+export function ChangeName({
+  client,
+  actor,
+  pending,
+  setPending,
+  signedOut,
+  done,
+  name,
+  look,
+  changed,
+}: Omit<QuestionProps, "username"> & {
+  /** The name in place. */
+  name: string;
+  /** Ask again which one that is. */
+  look: () => Promise<string | undefined>;
+  /** This page names them in more places. */
+  changed: () => void;
+}) {
+  /** The one this replaces. It stays, so that a retry never takes back a later change. */
+  const [from, setFrom] = useState(name);
+  const [problem, setProblem] = useState<Problem>();
+  async function submit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending) return;
+    const next = inputOf(event, "name");
+    setPending(true);
+    setProblem(undefined);
+    const refused = await ask(
+      () =>
+        client.POST("/api/account/name", {
+          ...privateRequest,
+          signal: AbortSignal.timeout(15000),
+          body: { actor, from, name: next.value },
+        }),
+      signedOut,
+    );
+    if (!refused) {
+      changed();
+      return done("Your name is changed.");
+    }
+    if (refused === "name_changed") setFrom((await look()) ?? from);
+    setPending(false);
+    setProblem(refused);
+    if (refused === "invalid_name") next.select();
+  }
+  return (
+    <Question
+      {...{ pending, problem }}
+      title="Change your name"
+      text="People see it beside your username."
+      save="Save"
+      doing="Saving…"
+      shown={["invalid_name"]}
+      onSubmit={(event) => void submit(event)}
+    >
+      <Field
+        label="Name"
+        name="name"
+        autoComplete="name"
+        autoCapitalize="words"
+        dir="auto"
+        defaultValue={name}
+        readOnly={pending}
+        error={
+          problem === "invalid_name" &&
+          "Use 1 to 100 characters that people can see, without any that turn text around."
+        }
+      />
+    </Question>
+  );
+}
 
 export function ChangePassword(props: QuestionProps) {
   const { client, actor, signedOut, done, pending, setPending } = props;
@@ -137,6 +215,7 @@ export function ChangePassword(props: QuestionProps) {
       {...{ ...props, problem }}
       title="Change your password"
       text="This logs you out everywhere else, and changes that aren’t saved there yet are lost."
+      save="Change password"
       doing="Changing…"
       shown={["wrong_password", "invalid_password"]}
       onChange={() => (form.current = undefined)}
@@ -196,6 +275,7 @@ export function ChangeEmail(
       {...{ ...props, problem }}
       title="Change your email address"
       text="From then on you sign in with the new one or your username."
+      save="Change email address"
       doing="Changing…"
       shown={["wrong_password", "invalid_email", "email_taken"]}
       onSubmit={(event) => void submit(event)}

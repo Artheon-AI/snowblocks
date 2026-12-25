@@ -87,7 +87,7 @@ async fn health_endpoint_returns_ok_status_on_loopback() {
     let parsed: Value = serde_json::from_str(body).expect("valid JSON health payload");
     // Both levels start at 1. Whoever raises one changes it here too, and the clients follow.
     let expected = serde_json::json!({
-        "status": "ok", "api_level": 2, "oldest_client_level": 2, "code": CODE,
+        "status": "ok", "api_level": 3, "oldest_client_level": 3, "code": CODE,
     });
     assert_eq!(parsed, expected);
 

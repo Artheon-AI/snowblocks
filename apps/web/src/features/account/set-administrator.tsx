@@ -1,3 +1,4 @@
+import { called } from "@/components/person";
 import { ask, privateRequest } from "@/lib/api";
 import type { QuestionProps } from "./make-link";
 import { OwnPassword } from "./own-password";
@@ -13,7 +14,8 @@ export function SetAdministrator({
   done,
   ...question
 }: QuestionProps & { administrator: boolean; done: () => Promise<void> }) {
-  const { username, account_id } = account;
+  const { account_id } = account;
+  const name = called(account);
   const own = account_id === actor.account_id;
   async function send(password: string) {
     const body = { actor, account_id, password };
@@ -33,10 +35,10 @@ export function SetAdministrator({
     <OwnPassword
       title={
         administrator
-          ? `Make ${username} an administrator?`
+          ? `Make ${name} an administrator?`
           : own
             ? "Stop being an administrator?"
-            : `Remove ${username} as administrator?`
+            : `Remove ${name} as administrator?`
       }
       action={administrator ? "Make administrator" : "Remove"}
       doing={administrator ? "Making…" : "Removing…"}

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT a.id, a.username, a.email, a.password_hash, a.instance_admin\n            FROM sessions s JOIN accounts a ON a.id = s.account_id\n            WHERE s.id = $1 AND s.expires_at > clock_timestamp() FOR SHARE OF s",
+  "query": "SELECT a.id, a.username, a.name, a.email, a.password_hash, a.instance_admin\n            FROM sessions s JOIN accounts a ON a.id = s.account_id\n            WHERE s.id = $1 AND s.expires_at > clock_timestamp() FOR SHARE OF s",
   "describe": {
     "columns": [
       {
@@ -27,6 +27,17 @@
       },
       {
         "ordinal": 2,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
         "name": "email",
         "type_info": "Text",
         "origin": {
@@ -37,7 +48,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "password_hash",
         "type_info": "Text",
         "origin": {
@@ -48,7 +59,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "instance_admin",
         "type_info": "Bool",
         "origin": {
@@ -69,8 +80,9 @@
       false,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "07af908a606c05c34b4df4333034742fe234b9753735f6c495dc7bfa04bc9fc6"
+  "hash": "421841877f010cf4917d3c30a058957c549f18c245951171961d10938fbad219"
 }

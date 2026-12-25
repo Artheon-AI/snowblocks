@@ -22,11 +22,19 @@ We compared the Rust libraries and eleven self-hosted products, and read NIST SP
 | A rate limit crate | They count in memory, so a restart forgets. Most count by network address, which behind a proxy is the same for everyone |
 | A password strength crate | At 15 characters it adds little. A short check refuses the obvious ones |
 
-### An account has two names
+### An account has two ways to say who signs in
 
 An account has a username and an email address, and both are required. Either signs in, so forgetting one locks nobody out. A username has no `@`, so the two never collide. Both are unique whatever the letter case.
 
 An address is a name and nothing else. Nothing is sent to it, so nobody confirms it and the app never says that it is confirmed. Changing it needs the password and ends no session. One check, `valid_email`, decides what an address is. It takes ASCII only, so that comparing the letter case does not depend on the locale of PostgreSQL. Browsers turn other domains into ASCII themselves.
+
+### What people are called is a third thing
+
+A username is made for typing: ASCII, unique and fixed. People are not called that. So an account also has a name of 1 to 100 characters in any script, which its person changes without a password, because it opens nothing.
+
+Names are not unique. A rule against taken ones would tell everyone who has an account, and two people can have the same one. The username beside it tells them apart, on the screen, for a screen reader and in every answer of the API, which never names a person without both. The one exception is a name that is the username in other letter cases.
+
+Characters that nobody sees or that turn the text around are refused, because with them a name could pass for another line or cover the username. Letters that look alike are not, for the same reason that names are not unique.
 
 ### A password changes in one place
 

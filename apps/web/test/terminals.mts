@@ -13,6 +13,7 @@ import {
   nextRequest,
   post,
   sessionCookie,
+  unnamed,
   webOrigin,
   workspacePassword,
   type Session,
@@ -124,7 +125,7 @@ export async function checkTerminals(database: Postgres) {
   assert.deepEqual(session, {
     status: "allowed",
     instance_id,
-    username: "aspen",
+    ...unnamed("aspen"),
     token: session.token,
   });
   assert(await works(session.token));

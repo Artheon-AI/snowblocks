@@ -11,6 +11,7 @@ use crate::lookup::Lookup;
 use crate::operations::Operation;
 use crate::outcome::{Outcome, PLACE, Problem};
 use crate::output::{Here, listed};
+use crate::person::called;
 use crate::program::Program;
 use crate::session::current;
 use crate::text::{Row, Text};
@@ -163,15 +164,16 @@ async fn look(
         Err(Outcome::NotRun(problem)) => return Err(problem),
         Err(failed) => return Ok(failed),
     };
+    let mut lookup = Lookup::new(app, Some(&caller));
     let mut answer = json!({
         "address": app.origin(),
         "instance_id": app.identity().await?,
         "username": caller.name,
+        "name": lookup.own_name().await?,
         "session": session["device"],
         "instances": instances(program)?,
     });
     caller.kept_in.describe(&mut answer);
-    let mut lookup = Lookup::new(app, Some(&caller));
     let named = typed.get_one::<String>("workspace").map(String::as_str);
     match lookup.workspace(named).await {
         Ok(found) => {
@@ -228,7 +230,7 @@ fn signed_in(answer: &Value, here: &Here) -> Text {
     };
     let file = answer["file"].as_str();
     let kept = file.map_or(keychain::NAME, |_| "a file that only you can read");
-    let mut text = Text::title(&format!("Signed in as {}", said_in("username")), "").rows(&[
+    let mut text = Text::title(&format!("Signed in as {}", called(answer)), "").rows(&[
         Row::address("Instance", said_in("address")),
         Row::new("Session", said_in("session")),
         Row::new("Kept in", kept),
@@ -279,7 +281,7 @@ mod tests {
 
     fn nora() -> Value {
         json!({
-            "address": "https://blocks.example.com", "username": "nora",
+            "address": "https://blocks.example.com", "username": "nora", "name": "Nora Berg",
             "session": "CLI on aspen-vps", "kept_in": "file",
             "file": "/home/nora/.config/snowblocks/sign-ins.json",
             "instances": [
@@ -299,7 +301,7 @@ mod tests {
         assert_eq!(
             shown(&answer, &Here::default()).render(false),
             "
-  Signed in as nora
+  Signed in as Nora Berg (nora)
 
   Instance  https://blocks.example.com
   Session   CLI on aspen-vps

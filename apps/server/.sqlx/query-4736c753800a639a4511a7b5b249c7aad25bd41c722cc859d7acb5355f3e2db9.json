@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO accounts (username, email, password_hash) VALUES ($1, $2, $3)\n        ON CONFLICT DO NOTHING RETURNING id",
+  "query": "INSERT INTO accounts (username, name, email, password_hash)\n        VALUES ($1, $1, $1 || '@example.test', 'none') RETURNING id",
   "describe": {
     "columns": [
       {
@@ -17,8 +17,6 @@
     ],
     "parameters": {
       "Left": [
-        "Text",
-        "Text",
         "Text"
       ]
     },
@@ -26,5 +24,5 @@
       false
     ]
   },
-  "hash": "f2927a1ea4bcffd0a973fb6225c8470bd5e8edf102beb7d3d84c52478d206564"
+  "hash": "4736c753800a639a4511a7b5b249c7aad25bd41c722cc859d7acb5355f3e2db9"
 }

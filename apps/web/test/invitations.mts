@@ -14,6 +14,7 @@ import {
   native,
   post,
   sessionCookie,
+  unnamed,
   webOrigin,
   workspacePassword,
   type Hosting,
@@ -21,14 +22,15 @@ import {
 import { expect, inTheMiddle, seedTeam, signIn, waitForLock } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
+type Named = ReturnType<typeof unnamed>;
 type Invitation = {
   invitation_id: string;
   role: string;
-  invited_by: string;
+  invited_by: Named;
   created_at: string;
   expires_at: string;
   state: string;
-  accepted_by: string | null;
+  accepted_by: Named | null;
   manageable: boolean;
 };
 type Invitations = { join_address: string; roles: string[]; invitations: Invitation[] };
@@ -133,7 +135,7 @@ export async function checkInvitations(database: Postgres) {
     { ...first.invitation, invitation_id: "", created_at: "", expires_at: "" },
     {
       ...{ invitation_id: "", created_at: "", expires_at: "" },
-      ...{ role: "editor", invited_by: "alex", state: "pending" },
+      ...{ role: "editor", invited_by: unnamed("alex"), state: "pending" },
       ...{ accepted_by: null, manageable: true },
     },
   );
@@ -143,7 +145,7 @@ export async function checkInvitations(database: Postgres) {
     status: "open",
     workspace_name: "North",
     role: "editor",
-    invited_by: "alex",
+    invited_by: unnamed("alex"),
     expires_at: first.invitation.expires_at,
   };
   for (let i = 0; i < 2; i++) {
@@ -169,7 +171,11 @@ export async function checkInvitations(database: Postgres) {
   await expect(await join(first.secret, "late"), 410, refused("invitation_used"));
   assert.equal(accounts(), before);
   assert.deepEqual(
-    (await owner.all()).invitations.map((i) => [i.state, i.accepted_by, i.manageable]),
+    (await owner.all()).invitations.map((i) => [
+      i.state,
+      i.accepted_by?.username ?? null,
+      i.manageable,
+    ]),
     [["accepted", "guest", false]],
   );
 
@@ -284,7 +290,7 @@ export async function checkInvitations(database: Postgres) {
   const renewed = await expect(await owner.replace(old, next, change), 200);
   assert.equal(await expect(await owner.replace(old, next, change), 200), renewed);
   const successor = JSON.parse(renewed) as Invitation;
-  assert.deepEqual([successor.role, successor.invited_by], ["viewer", "alex"]);
+  assert.deepEqual([successor.role, successor.invited_by.username], ["viewer", "alex"]);
   assert.notEqual(successor.invitation_id, old.invitation_id);
   await expect(await admin.replace(old), 409, refused("access_changed"));
   await expect(await admin.revoke(old), 409, refused("access_changed"));
@@ -479,6 +485,12 @@ export async function checkLivePeople(database: Postgres) {
   await managing.next();
   await administering.next();
   await told(() => owner.revoke(spare.invitation), "A revoked invitation");
+  // What someone is called shows there too, and on their own page in another workspace.
+  const other = await watch(alex, "South");
+  const own = other.next();
+  const named = { actor: alex.actor, from: "alex", name: "Nora Berg" };
+  await told(() => post(running.url, "account/name", named, alex.cookie), "A new name");
+  await promptly(own, "A new name on another page");
   await stillWaiting(Promise.race(quiet), 300);
   assert.equal(invitation.role, "viewer");
 

@@ -20,6 +20,10 @@ export type Access = components["schemas"]["Directory"] & {
 const accesses = ["workspaces"];
 export const latestAccess = (cache: QueryClient) => latestIn<Access>(cache, accesses);
 
+/** Read them again, because something in them changed. */
+export const accessChanged = (cache: QueryClient) =>
+  cache.invalidateQueries({ queryKey: accesses });
+
 /** The workspaces of this account, and its access to the one on screen, checked now and then. */
 export function useAccess({
   client,
@@ -95,12 +99,13 @@ export function useAccess({
       });
       if (response.status === 401 && !signal.aborted) refresh();
       if (!data) throw new Error("Cannot verify memberships");
-      const { can_create, workspaces } = data;
-      if (workspaceId === undefined) return { can_create, workspaces };
+      const { person, can_create, workspaces } = data;
+      if (workspaceId === undefined) return { person, can_create, workspaces };
       const found = workspaces.find((w) => w.workspace_id === workspaceId);
       const denied = (others: Workspace[]): Access => {
         forgetWorkspace();
         return {
+          person,
           can_create,
           workspaces: others,
           denied: opened.current ? "ended" : "unavailable",
@@ -142,7 +147,7 @@ export function useAccess({
       }
       device.current.keeper = keeper;
       opened.current = membership_id;
-      return { can_create, workspaces, current };
+      return { person, can_create, workspaces, current };
     },
   });
   const memberships = access.data?.workspaces;
@@ -177,6 +182,7 @@ export function useAccess({
       queryKey,
       (known) =>
         known && {
+          person: known.person,
           can_create: known.can_create,
           workspaces: known.workspaces.filter((w) => w.workspace_id !== workspaceId),
           denied: "ended",

@@ -158,7 +158,7 @@ export async function checkAttempts(database: Postgres) {
     SELECT id, 'password_recovered', now() - n * interval '1 day'
     FROM accounts, generate_series(1, 20) n WHERE username = 'cam'`);
   const { events } = await ask.details(there);
-  const seen = events.map(({ what, by, times }) => [what, by, times].join());
+  const seen = events.map(({ what, by, times }) => [what, by?.username, times].join());
   for (const one of ["password_reset,alex,1", "link_made,alex,1", "link_made,alex,5"])
     assert(seen.includes(one), `${one} is not in ${seen.join(" ")}`);
   assert(seen.includes("link_cancelled,alex,5") && seen.includes("password_changed,,10"));

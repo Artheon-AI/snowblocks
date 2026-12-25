@@ -74,7 +74,7 @@ async fn answer(State((level, seen)): State<(u32, Seen)>, request: Request) -> J
     Json(match path.rsplit('/').next().unwrap() {
         "health" => json!({ "status": "ok", "api_level": level, "oldest_client_level": 1 }),
         "readiness" => {
-            json!({ "status": "signed_in", "instance_id": ID, "account_id": ID, "username": "nora" })
+            json!({ "status": "signed_in", "instance_id": ID, "account_id": ID, "username": "nora", "name": "nora" })
         }
         "workspaces" => json!({ "can_create": false, "workspaces": [
             { "workspace_id": ID, "membership_id": ID, "name": "North", "role": "owner" },

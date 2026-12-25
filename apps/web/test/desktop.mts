@@ -31,6 +31,7 @@ import { checkEntering } from "./entering.mts";
 import { inviter } from "./invitations.mts";
 import { readAll } from "./converge.mts";
 import { rename, settle } from "./rename.mts";
+import { checkThisMachine, removeMachines } from "./this-machine.mts";
 import { checkTooOld } from "./too-old.mts";
 import { rename as renameWorkspace } from "./workspace-name.mts";
 import {
@@ -53,7 +54,9 @@ import { takeTurn } from "../../../scripts/queue.ts";
 assert.equal(process.platform, "darwin", "This check uses the macOS keychain.");
 const profile = "trial" + crypto.randomUUID().replaceAll("-", "").slice(0, 12);
 const app = process.argv.includes("--app");
-await takeTurn(app ? "desktop-trial" : "test-desktop");
+/** Only the server that the app sets up itself, which needs the files of a release. */
+const machine = process.argv.includes("--machine");
+await takeTurn(app ? "desktop-trial" : machine ? "test-machine-desktop" : "test-desktop");
 /** Names this run's Keychain entries, and the files the real app keeps. */
 const identifier = `ai.artheon.snowblocks.${app ? "" : "test."}${profile}`;
 /** The apps of people who begin with nothing have a vault of their own beside it. */
@@ -98,39 +101,43 @@ type Started = { id: string; check: string };
 type Connection = { id: string; address: string; instance: string | null };
 type Chosen = { result: "connected" | "known"; connection: Connection };
 
+/** `trouble` is about the server on this machine, and the page gets all of it. */
+type Line = { value: unknown; error?: string; trouble?: { error: string; message: string } };
+
 /** One run of the native host. Starting another one is a relaunch. */
 class Host {
   output = "";
   #next = 0;
   readonly #child;
-  readonly #waiting = new Map<number, (line: { value: unknown; error?: string }) => void>();
+  readonly #waiting = new Map<number, (line: Line) => void>();
 
-  constructor(folder = "config", as = profile) {
+  constructor(folder = "config", as = profile, settings: Record<string, string> = {}) {
     this.#child = spawn(path.join(debugDir, "examples/host"), [path.join(base, folder)], {
       env: {
         ...process.env,
         SNOWBLOCKS_DESKTOP_PROFILE: as,
         SNOWBLOCKS_DESKTOP_BROWSER: program,
+        ...settings,
       },
       stdio: ["pipe", "pipe", "pipe"],
     });
     this.#child.stderr.on("data", (chunk: Buffer) => (this.output += chunk.toString()));
     createInterface({ input: this.#child.stdout }).on("line", (line) => {
       this.output += line;
-      const message = JSON.parse(line) as { id: number; value: unknown; error?: string };
+      const message = JSON.parse(line) as Line & { id: number };
       this.#waiting.get(message.id)?.(message);
     });
   }
   async call<T>(op: string, args: Record<string, unknown> = {}) {
     const id = ++this.#next;
-    const answer = new Promise<{ value: unknown; error?: string }>((resolve) =>
-      this.#waiting.set(id, resolve),
-    );
+    const answer = new Promise<Line>((resolve) => this.#waiting.set(id, resolve));
     this.#child.stdin.write(JSON.stringify({ ...args, id, op }) + "\n");
-    const late = delay(20000, undefined, { ref: false }).then(() =>
-      assert.fail(`The host did not answer ${op}`),
+    // Setting up a server downloads it.
+    const late = delay(op.endsWith("_machine") ? 120_000 : 20_000, undefined, { ref: false }).then(
+      () => assert.fail(`The host did not answer ${op}`),
     );
-    const { value, error } = await Promise.race([answer, late]);
+    const { value, error, trouble } = await Promise.race([answer, late]);
+    if (trouble) throw Object.assign(new Error(trouble.message), { trouble });
     if (error) throw new Error(error);
     return value as T;
   }
@@ -290,16 +297,17 @@ async function openApp(
         if (op === "request") seen(args, value as Reply);
         return { value };
       } catch (error) {
-        return { error: (error as Error).message };
+        const { message, trouble } = error as Error & Partial<Line>;
+        return { error: trouble ?? message };
       }
     },
   );
   await context.addInitScript(() => {
-    type Answer = { value?: unknown; error?: string };
+    type Answer = { value?: unknown; error?: unknown };
     type Ask = (command: string, args: unknown) => Promise<Answer>;
     const invoke = async (command: string, args: unknown) => {
       const answer = await (globalThis as unknown as { askHost: Ask }).askHost(command, args);
-      // Tauri rejects with the host's plain error code.
+      // Tauri rejects with the plain error of the host.
       // oxlint-disable-next-line typescript/only-throw-error
       if (answer.error) throw answer.error;
       return answer.value;
@@ -795,6 +803,20 @@ async function entering(database: Postgres) {
   }
 }
 
+/** Someone whose app sets up Snowblocks on this machine. */
+async function thisMachine() {
+  const browser = await chromium.launch();
+  try {
+    await checkThisMachine({
+      ...{ browser, openApp },
+      start: (settings) => new Host("this-machine", profile, settings),
+      vault: savedCredentials,
+    });
+  } finally {
+    await browser.close();
+  }
+}
+
 async function several() {
   const browser = await chromium.launch();
   try {
@@ -840,6 +862,7 @@ function cleanup() {
       failures.push(error);
     }
   };
+  attempt(removeMachines);
   for (const child of servers) child.kill();
   // Until they are gone they could still write what is removed below.
   attempt(() => {
@@ -1031,8 +1054,9 @@ async function trial(database: Postgres) {
 }
 
 try {
-  a.start();
+  if (!machine) a.start();
   if (app) await trial(a);
+  else if (machine) await thisMachine();
   else {
     // Some parts also run on their own.
     const alone = process.argv.includes("--entering");
@@ -1052,7 +1076,11 @@ try {
   await stopPreviews();
   cleanup();
 }
-if (process.argv.includes("--entering"))
+if (machine)
+  console.log(
+    "Desktop checks passed: setting up this machine, also without a network and after an interruption, closing the app, starting at login, stop, start and removal.",
+  );
+else if (process.argv.includes("--entering"))
   console.log("Desktop checks passed: the first account, joining, signing in and a new password.");
 else if (process.argv.includes("--several"))
   console.log(

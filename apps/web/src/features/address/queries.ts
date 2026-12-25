@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { onlyThisComputer } from "@/lib/address";
 import { privateRequest } from "@/lib/api";
-import { useInstanceHost } from "@/lib/desktop";
+import { useDesktop } from "@/lib/desktop";
 
 type Actor = components["schemas"]["AccountContext"];
 export type Addresses = components["schemas"]["Addresses"];
@@ -15,7 +15,8 @@ export const noteOf = (host: string) => (isIp(host) ? "Your server’s IP addres
 export const addressKey = (actor: Actor) => ["address", actor];
 /** Where people open this instance. Until it has said so, the address in use is the only one. */
 export function useAddresses(client: SnowblocksApiClient, actor: Actor, signedOut: () => void) {
-  const inUse = useInstanceHost();
+  const connection = useDesktop()?.connection;
+  const inUse = connection ? new URL(connection.address).host : window.location.host;
   const { data } = useQuery<Addresses>({
     queryKey: addressKey(actor),
     networkMode: "always",

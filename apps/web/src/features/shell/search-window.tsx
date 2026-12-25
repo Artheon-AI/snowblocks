@@ -28,7 +28,7 @@ import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
 import { goElsewhere, useElsewhere } from "@/features/connections/elsewhere";
 import type { Navigation } from "@/features/tabs/use-navigation";
 import type { Switcher } from "@/features/workspace/workspace-switcher";
-import { useDesktop, useInstanceHost } from "@/lib/desktop";
+import { inText, useDesktop, useInstanceHost } from "@/lib/desktop";
 import { blockPlace, type Place } from "@/lib/place";
 import { addTitle, managesTeam } from "@/lib/roles";
 import type { Shown } from "@/sync/edits";
@@ -127,7 +127,9 @@ export function SearchWindow({
             note: host,
             kind: "Workspace",
             description:
-              state === "offline" ? "Can’t be reached now" : `Switch to this workspace at ${host}`,
+              state === "offline"
+                ? "Can’t be reached now"
+                : `Switch to this workspace at ${inText(host)}`,
             icon: <Building2 aria-hidden />,
             run: () => goElsewhere(desktop!, connection, known.actor, w),
           }))

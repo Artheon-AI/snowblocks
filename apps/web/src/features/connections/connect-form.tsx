@@ -6,10 +6,28 @@ import { Button } from "@/components/ui/button";
 import { continueHere } from "@/lib/focus";
 import { Address, ways, type ConnectProps, type Way } from "./address";
 
+const here = {
+  choice: "On this machine",
+  about: "Opens only here, while this machine is on.",
+};
+
 /** Asks first where Snowblocks is, then for the way there. */
-export function Connect({ back, notice, ...props }: ConnectProps) {
+export function Connect({
+  back,
+  notice,
+  setUp,
+  ...props
+}: ConnectProps & {
+  /** Missing where this machine cannot run it, or does so already. */
+  setUp: (() => void) | undefined;
+}) {
   const [way, setWay] = useState<Way>();
   const [last, setLast] = useState<Way>();
+  const choices = [
+    { name: "server" as const, ...ways.server, choose: () => setWay("server") },
+    ...(setUp ? [{ name: undefined, ...here, choose: setUp }] : []),
+    { name: "existing" as const, ...ways.existing, choose: () => setWay("existing") },
+  ];
   if (way)
     return (
       <Address
@@ -40,17 +58,17 @@ export function Connect({ back, notice, ...props }: ConnectProps) {
         {notice}
       </p>
       <div className="surface-card flex flex-col divide-y divide-hair overflow-hidden rounded-xl">
-        {(Object.keys(ways) as Way[]).map((name) => (
+        {choices.map(({ name, choice, about, choose }) => (
           <button
-            key={name}
-            ref={name === last ? focusHere : undefined}
+            key={choice}
+            ref={name && name === last ? focusHere : undefined}
             type="button"
             className="flex min-h-14 items-center gap-3 px-4 py-3 text-left hover:bg-(--wash-hover) focus-visible:-outline-offset-2"
-            onClick={() => setWay(name)}
+            onClick={choose}
           >
             <span className="flex min-w-0 flex-1 flex-col">
-              <span className="font-medium">{ways[name].choice}</span>
-              <span className="text-text-2">{ways[name].about}</span>
+              <span className="font-medium">{choice}</span>
+              <span className="text-text-2">{about}</span>
             </span>
             <ChevronRight aria-hidden className="size-4 shrink-0 text-icon" />
           </button>

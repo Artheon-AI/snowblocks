@@ -1,16 +1,20 @@
 // PROTOTYPE ONLY. Synthetic data. Nobody and nothing here is real.
 // The same data feeds every shell so the shells can be compared on the same working day.
 import {
+  BadgePercent,
   BookOpen,
   CalendarClock,
   Contact,
+  FlaskConical,
   FolderKanban,
+  Handshake,
   Megaphone,
   PenLine,
   Radar,
   ScrollText,
   Send,
   Telescope,
+  Video,
   Wallet,
   Workflow,
   type LucideIcon,
@@ -42,8 +46,9 @@ export type Block = {
   external?: { host: string; url: string };
   /** An external block one member added for themselves. Nobody else has it. */
   personal?: true;
-  /** Custom and community blocks: who built it. */
+  /** Custom and community blocks: who built it, in a line and by name alone. */
   author?: string;
+  by?: string;
 };
 
 export type Instance = {
@@ -381,7 +386,7 @@ export const BRIEF: Record<string, string> = {
   automations: "Work that repeats itself",
   advertising: "Paid campaigns and budgets",
   content: "Plan and publish posts",
-  knowledge: "Guides, answers and decisions",
+  knowledge: "Guides, notes and decisions",
   projects: "Tasks, clients and roadmaps",
 };
 
@@ -438,10 +443,11 @@ export const CUSTOM_BLOCKS: Record<string, Block> = {
       { id: "rules", name: "Rules" },
     ],
     author: "Built by Priya Nair for this workspace",
+    by: "Priya Nair",
   },
   "investor-updates": {
     id: "investor-updates",
-    name: "Investor updates",
+    name: "Board updates",
     kind: "community",
     icon: ScrollText,
     hue: 80,
@@ -451,8 +457,74 @@ export const CUSTOM_BLOCKS: Record<string, Block> = {
       { id: "recipients", name: "Recipients" },
     ],
     author: "Community plugin by fernhollow",
+    by: "fernhollow",
+  },
+  "pilot-tracker": {
+    id: "pilot-tracker",
+    name: "Pilot tracker",
+    kind: "custom",
+    icon: FlaskConical,
+    hue: 200,
+    about: "Pilots, what was promised and when they end.",
+    sections: [
+      { id: "pilots", name: "Pilots" },
+      { id: "promises", name: "Promises" },
+    ],
+    author: "Built by Jonas Reiter for this workspace",
+    by: "Jonas Reiter",
+  },
+  "quote-builder": {
+    id: "quote-builder",
+    name: "Quote builder",
+    kind: "custom",
+    icon: BadgePercent,
+    hue: 27,
+    about: "Turns a deal in CRM into a quote from your price list.",
+    sections: [
+      { id: "quotes", name: "Quotes" },
+      { id: "prices", name: "Price list" },
+    ],
+    author: "Built by Priya Nair for this workspace",
+    by: "Priya Nair",
+  },
+  "partner-desk": {
+    id: "partner-desk",
+    name: "Partner desk",
+    kind: "community",
+    icon: Handshake,
+    hue: 152,
+    about: "Partners register deals and see what they have earned.",
+    sections: [
+      { id: "partners", name: "Partners" },
+      { id: "deals", name: "Registered deals" },
+    ],
+    author: "Community plugin by saltmarsh",
+    by: "saltmarsh",
+  },
+  "webinar-desk": {
+    id: "webinar-desk",
+    name: "Webinar desk",
+    kind: "community",
+    icon: Video,
+    hue: 345,
+    about: "Invite people to a webinar and follow up with who came.",
+    sections: [
+      { id: "webinars", name: "Webinars" },
+      { id: "guests", name: "Guests" },
+    ],
+    author: "Community plugin by fernhollow",
+    by: "fernhollow",
   },
 };
+
+/**
+ * The custom blocks a workspace can choose from: its own, once it has been lived in, and those of
+ * the community. Only Tidewater Labs has built any.
+ */
+export const customBlocksFor = (ws: string, scenario: string): Block[] =>
+  Object.values(CUSTOM_BLOCKS).filter(
+    (block) => block.kind === "community" || (ws === "labs" && scenario !== "first"),
+  );
 
 const pick = (source: Record<string, Block>, ids: string[]): Block[] =>
   ids.flatMap((id) => (source[id] ? [source[id]] : []));

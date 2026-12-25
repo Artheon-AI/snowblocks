@@ -27,7 +27,6 @@ export function StepRow({
   note,
   lead,
   act,
-  children,
 }: {
   step: StepView;
   note: ReactNode;
@@ -35,8 +34,6 @@ export function StepRow({
   lead: boolean;
   /** Where its button leads. Without it the step opens under its own row. */
   act?: () => void;
-  /** What stands under the row from the start, with a button of its own. */
-  children?: ReactNode;
 }) {
   const { id, title, done } = step;
   const [open, setOpen] = useState(false);
@@ -56,18 +53,15 @@ export function StepRow({
             <p className="text-pretty wrap-anywhere text-text-2">{note}</p>
           </div>
         </div>
-        {!children && (
-          <Button
-            variant={lead && !open ? "default" : "outline"}
-            className="max-sm:w-full"
-            {...(act ? {} : { "aria-expanded": open })}
-            onClick={act ?? (() => setOpen(!open))}
-          >
-            {open ? "Close" : done ? step.again : step.action}
-          </Button>
-        )}
+        <Button
+          variant={lead && !open ? "default" : "outline"}
+          className="max-sm:w-full"
+          {...(act ? {} : { "aria-expanded": open })}
+          onClick={act ?? (() => setOpen(!open))}
+        >
+          {open ? "Close" : done ? step.again : step.action}
+        </Button>
       </div>
-      {children && <div className="pt-(--space-3) sm:pl-7">{children}</div>}
       {open && !act && (
         <div className="pt-(--space-4) sm:pl-7">
           <StepBody stepId={id} />

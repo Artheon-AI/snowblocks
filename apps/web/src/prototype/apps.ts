@@ -40,7 +40,7 @@ export type App = {
   url?: string;
   ask?: Ask;
   /** The smallest selection it is still in, see the "How many apps" tweak. */
-  from: "short" | "medium" | "full";
+  from: "medium" | "full";
   /** Other names people search for. */
   also?: string;
   /** The logo's file, and how much of the plate its square takes, so that all look one size. */
@@ -61,7 +61,7 @@ export const APPS: App[] = [
     job: "leads",
     about: "B2B contact database with prospecting tools",
     url: "https://app.apollo.io",
-    from: "short",
+    from: "medium",
     logo: "apollo.png",
     fit: SQUARE,
   },
@@ -93,7 +93,7 @@ export const APPS: App[] = [
     job: "outreach",
     about: "Cold email sending and warm-up",
     url: "https://app.instantly.ai",
-    from: "short",
+    from: "medium",
     logo: "instantly.png",
     fit: ROUND,
   },
@@ -124,7 +124,7 @@ export const APPS: App[] = [
     job: "crm",
     about: "Flexible CRM popular with startups",
     url: "https://app.attio.com",
-    from: "short",
+    from: "medium",
     logo: "attio.png",
     fit: 1.04,
   },
@@ -134,7 +134,7 @@ export const APPS: App[] = [
     job: "crm",
     about: "CRM with marketing and sales tools",
     url: "https://app.hubspot.com",
-    from: "short",
+    from: "medium",
     logo: "hubspot.png",
     fit: SQUARE,
   },
@@ -193,7 +193,7 @@ export const APPS: App[] = [
     job: "booking",
     about: "Booking links for meetings",
     url: "https://calendly.com/app/scheduling/meeting_types/user/me",
-    from: "short",
+    from: "medium",
     logo: "calendly.svg",
     fit: 0.72,
   },
@@ -221,7 +221,7 @@ export const APPS: App[] = [
       hint: "The first part of the address you use for n8n.",
       hosted: true,
     },
-    from: "short",
+    from: "medium",
     logo: "n8n.svg",
     fit: 0.8,
   },
@@ -258,7 +258,7 @@ export const APPS: App[] = [
     job: "advertising",
     about: "Search, video and display ads",
     url: "https://ads.google.com/aw/overview",
-    from: "short",
+    from: "medium",
     also: "AdWords YouTube ads",
     logo: "google-ads.svg",
     fit: 0.78,
@@ -293,7 +293,7 @@ export const APPS: App[] = [
     job: "content",
     about: "Schedules and measures social posts",
     url: "https://publish.buffer.com",
-    from: "short",
+    from: "medium",
     logo: "buffer.svg",
     fit: 0.92,
   },
@@ -324,7 +324,7 @@ export const APPS: App[] = [
     job: "knowledge",
     about: "Docs, wiki and databases",
     url: "https://app.notion.com",
-    from: "short",
+    from: "medium",
     logo: "notion.svg",
     fit: 0.8,
   },
@@ -334,7 +334,7 @@ export const APPS: App[] = [
     job: "knowledge",
     about: "Local Markdown notes",
     url: "obsidian://open",
-    from: "short",
+    from: "medium",
     logo: "obsidian.svg",
     fit: 0.74,
   },
@@ -345,7 +345,7 @@ export const APPS: App[] = [
     job: "projects",
     about: "Fast issue and project tracker",
     url: "https://linear.app",
-    from: "short",
+    from: "medium",
     logo: "linear.svg",
     fit: ROUND,
   },
@@ -427,7 +427,7 @@ export const APPS: App[] = [
     job: "everyday",
     about: "Team chat in channels",
     url: "https://app.slack.com",
-    from: "short",
+    from: "medium",
     logo: "slack.svg",
     fit: 0.66,
   },
@@ -457,9 +457,8 @@ const BY_ID = new Map(APPS.map((app) => [app.id, app]));
 export const appOf = (id: string | undefined): App | undefined => (id ? BY_ID.get(id) : undefined);
 
 const SIZES: Record<string, App["from"][]> = {
-  short: ["short"],
-  medium: ["short", "medium"],
-  full: ["short", "medium", "full"],
+  medium: ["medium"],
+  full: ["medium", "full"],
 };
 /** The selection the "How many apps" tweak shows. */
 export const appsIn = (amount: string): App[] =>

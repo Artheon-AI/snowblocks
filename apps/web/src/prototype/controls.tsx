@@ -332,18 +332,17 @@ const ENTRIES: { label: string; run: () => void }[] = [
 
 /** The moments the open questions are about, one press away. */
 const BLOCK_STATES: { label: string; run: () => void }[] = [
-  {
-    label: "First visit, at Get started",
-    run: () => {
-      restartFirstRun();
-      nameWorkspace("Tidewater Labs");
-      go("start");
-    },
-  },
+  { label: "Get started on the first visit", run: () => atStart(null) },
+  { label: "Choose your blocks", run: () => atStart("choose-blocks") },
+  { label: "Add the apps you use", run: () => atStart("choose-apps") },
   { label: "The plus as an Admin", run: () => at("admin", "off", () => openOverlay("add")) },
   { label: "The plus as an Editor", run: () => at("editor", "off", () => openOverlay("add")) },
   { label: "A block taken off the rail", run: () => at("owner", "off", () => go("home")) },
-  { label: "A personal block", run: () => at("owner", "own", () => go("b/gmail")) },
+  { label: "A personal block", run: () => at("owner", "own", () => go("b/my-gmail")) },
+  {
+    label: "Your own Gmail beside everyone’s",
+    run: () => at("owner", "twice", () => go("b/my-gmail")),
+  },
   {
     label: "An address that differs per customer",
     run: () => at("owner", "plain", () => openOverlay("add-app:n8n")),
@@ -357,6 +356,14 @@ const BLOCK_STATES: { label: string; run: () => void }[] = [
     run: () => at("owner", "plain", () => openSettings("workspace/blocks")),
   },
 ];
+
+/** The first visit to a workspace with a name, with one of its windows open. */
+function atStart(overlay: string | null) {
+  restartFirstRun();
+  nameWorkspace("Tidewater Labs");
+  go("start");
+  if (overlay) openOverlay(overlay);
+}
 
 /** Six months in at Tidewater Labs, in a role and with a rail. */
 function at(role: string, rail: string, then: () => void) {
@@ -443,7 +450,7 @@ function StatesPanel() {
         </button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <Group title="To decide" note="Three open questions. Pick what you like best.">
+        <Group title="To decide" note="Four open questions. Pick what you like best.">
           {group("decide").map((tweak) => (
             <Segmented key={tweak.id} tweak={tweak} />
           ))}

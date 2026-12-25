@@ -5,7 +5,15 @@ import { useId, useState, type ReactNode } from "react";
 
 import { appOf } from "../apps";
 import { INSTANCES, type Instance } from "../data";
-import { closeOverlay, go, openOverlay, useBlocks, useManages, useWorkspace } from "../nav";
+import {
+  closeOverlay,
+  everyoneHas,
+  go,
+  openOverlay,
+  useBlocks,
+  useManages,
+  useWorkspace,
+} from "../nav";
 import { FormWindow, TextField } from "../shared/form-window";
 import { useProto } from "../state";
 import { useTweak } from "../tweaks";
@@ -30,7 +38,7 @@ import {
 import { RadioGroup, RadioGroupItem } from "../ui/radio-group";
 import { AddWindow } from "./add-window";
 import { AddApp, AddOwnApp, EditBlock, RemoveBlock, ShareBlock } from "./block-forms";
-import { ChooseWindow } from "./choose-blocks";
+import { ChooseApps, ChooseBlocks } from "./choose-blocks";
 import { InviteWindow } from "./invite";
 import { MoveToServer } from "./move-server";
 import { EndSetup } from "./start";
@@ -44,10 +52,10 @@ export default function Overlays() {
   if (overlay === "invite") return <InviteWindow close={closeOverlay} />;
   if (overlay === "new-workspace") return <NewWorkspace />;
   if (overlay === "move-server") return <MoveToServer />;
-  if (overlay === "choose-blocks") return manages ? <ChooseWindow /> : null;
+  if (overlay === "choose-blocks") return manages ? <ChooseBlocks /> : null;
+  if (overlay === "choose-apps") return manages ? <ChooseApps /> : null;
   const [what, id] = overlay?.split(":") ?? [];
-  if (what === "add")
-    return id === "apps" ? <AddWindow key="apps" appsOnly /> : <AddWindow key="all" start={id} />;
+  if (what === "add") return <AddWindow start={id} />;
   if (what === "add-app") {
     const app = appOf(id);
     return app?.ask ? <AddApp app={app} /> : <AddOwnApp />;
@@ -61,7 +69,9 @@ export default function Overlays() {
   if (!block || !(manages || block.personal)) return null;
   if (what === "edit-block") return <EditBlock block={block} />;
   if (what === "share-block")
-    return manages && block.personal ? <ShareBlock block={block} /> : null;
+    return manages && block.personal && !everyoneHas(block, blocks) ? (
+      <ShareBlock block={block} />
+    ) : null;
   return what === "remove-block" ? <RemoveBlock block={block} /> : null;
 }
 

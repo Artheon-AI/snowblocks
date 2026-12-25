@@ -86,17 +86,8 @@ export const START_STEPS: StartStep[] = [
 const STEP_IDS: string[] = START_STEPS.map((step) => step.id);
 
 /** On this machine there is nobody to give an address to, so that step is left out. */
-const stepsFor = (address: string, choose: string) =>
-  START_STEPS.filter(
-    (step) =>
-      !(address === "local" && step.id === "domain") &&
-      // Chosen job by job, the apps come with the blocks.
-      !(choose === "jobs" && step.id === "external"),
-  ).map((step) =>
-    choose === "jobs" && step.id === "block"
-      ? { ...step, title: "Choose your blocks and apps" }
-      : step,
-  );
+const stepsFor = (address: string) =>
+  START_STEPS.filter((step) => !(address === "local" && step.id === "domain"));
 
 /** What the person hands to their agent once it is connected. */
 export const DATA_PROMPT = "How can I import my CRM data into Snowblocks?";
@@ -204,15 +195,14 @@ export function useSteps(): {
 } {
   const { done } = useStart();
   const address = useProto((s) => s.tweaks.domain ?? "own");
-  const choose = useProto((s) => s.tweaks.choose ?? "inline");
   return useMemo(() => {
-    const steps = stepsFor(address, choose).map((step): StepView => ({
+    const steps = stepsFor(address).map((step): StepView => ({
       ...step,
       done: done.includes(step.id),
     }));
     const next = steps.find((step) => !step.done && !step.optional);
     return { steps, next, complete: next === undefined };
-  }, [done, address, choose]);
+  }, [done, address]);
 }
 
 /** True while the first-run screen takes the place of the shell. */

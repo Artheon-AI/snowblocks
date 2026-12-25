@@ -1,4 +1,4 @@
-// PROTOTYPE ONLY. Blocks not built by Snowblocks: Renewal radar (custom) and Investor updates
+// PROTOTYPE ONLY. Blocks not built by Snowblocks: Renewal radar (custom) and Board updates
 // (community). Each says what kind of block it is in one quiet line. Synthetic data.
 import { Send, TriangleAlert } from "lucide-react";
 

@@ -17,10 +17,9 @@ import {
 import { ADDRESS_SETTINGS, useAddress } from "../shared/address";
 import { ShellHeader } from "../shared/content";
 import { Question } from "../shared/form-window";
-import { useTweak } from "../tweaks";
 import { Button } from "../ui/button";
 import { useInvitations, useMembers } from "./people";
-import { ChooseByJob, ChooseInline, FULL_SET } from "./choose-blocks";
+import { NATIVE } from "./adding";
 import {
   endStart,
   reopenStart,
@@ -32,28 +31,21 @@ import {
 } from "./start-model";
 import { StepRow } from "./start-steps";
 
-/** What the first step says while the choice stands right under it. */
-const CHOOSE: Record<string, string> = {
-  inline: FULL_SET,
-  jobs: "The full set Snowblocks builds is ticked. Leave out what you don’t need, pick the app you use instead, or keep both. The plus in the rail adds anything later.",
-};
-
 /** What a step says about where it stands. */
 function useNote(): (step: StepView) => ReactNode {
   const blocks = useBlocks();
   const members = useMembers();
   const invitations = useInvitations();
   const address = useAddress();
-  const choose = useTweak("choose");
   const apps = blocks.filter((block) => block.kind === "external");
   const others = members.length - 1;
   return (step) => {
-    if (!step.done) return step.id === "block" && choose !== "window" ? CHOOSE[choose] : step.about;
+    if (!step.done) return step.about;
     if (step.id === "block") {
-      const count = blocks.length - (choose === "jobs" ? 0 : apps.length);
+      const count = blocks.length - apps.length;
       if (count === 0) return "None for now. The plus in the rail adds them.";
       if (count === 1)
-        return `${blocks.find((block) => choose === "jobs" || block.kind !== "external")?.name ?? "One block"} is on the rail.`;
+        return `${blocks.find((block) => block.kind !== "external")?.name ?? "One block"} is on the rail.`;
       return `${String(count)} blocks are on the rail.`;
     }
     if (step.id === "external") {
@@ -84,9 +76,12 @@ export default function StartPage() {
   const { showing } = useStart();
   const { steps, next, complete } = useSteps();
   const note = useNote();
-  const choose = useTweak("choose");
+  const blocks = useBlocks();
+  const allNative = NATIVE.every((block) => blocks.some((entry) => entry.id === block.id));
   const act: Partial<Record<StartStepId, () => void>> = {
-    external: () => openOverlay("add:apps"),
+    // With the full set there, the plus has the rest: what other people built.
+    block: () => openOverlay(allNative ? "add" : "choose-blocks"),
+    external: () => openOverlay("choose-apps"),
     domain: () => openSettings(ADDRESS_SETTINGS),
     invite: () => openOverlay("invite"),
   };
@@ -124,11 +119,7 @@ export default function StartPage() {
           </div>
           <ul className="surface-card divide-y divide-hair rounded-xl px-(--space-4)">
             {steps.map((step) => {
-              const choosing = step.id === "block" && !step.done;
-              const go =
-                step.id === "block"
-                  ? () => openOverlay(step.done ? "add" : "choose-blocks")
-                  : act[step.id];
+              const go = act[step.id];
               return (
                 <StepRow
                   key={step.id}
@@ -136,13 +127,7 @@ export default function StartPage() {
                   note={note(step)}
                   lead={next?.id === step.id}
                   {...(go ? { act: go } : {})}
-                >
-                  {!choosing || choose === "window" ? null : choose === "jobs" ? (
-                    <ChooseByJob />
-                  ) : (
-                    <ChooseInline />
-                  )}
-                </StepRow>
+                />
               );
             })}
           </ul>

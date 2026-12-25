@@ -53,12 +53,13 @@ export function Logo({ app }: { app: App }) {
 
 /** A small plate needs less air around its logo. */
 const SMALL_PLATE = "[--plate-zoom:1.24]";
+/** Tokens of the look, in section 6b of theme.css. "shelf" is a tile in the windows that add. */
 const BOX = {
-  sm: "size-6 rounded-md [&_svg]:size-3.5 text-[11px]",
-  md: "size-8 rounded-lg [&_svg]:size-4 text-xs",
-  rail: "size-10 rounded-(--r-tile) [&_svg]:size-[1.125rem] text-base",
-  lg: "size-11 rounded-xl [&_svg]:size-5 text-base",
-  xl: "size-14 rounded-2xl [&_svg]:size-6 text-xl",
+  sm: "size-(--mark-sm) rounded-md [&_svg]:size-[58%] text-[11px]",
+  md: "size-(--mark-md) rounded-lg [&_svg]:size-1/2 text-xs",
+  lg: "size-(--mark-lg) rounded-xl [&_svg]:size-[45%] text-base",
+  shelf:
+    "size-(--shelf-logo) rounded-(--shelf-r) [&_svg]:size-[45%] text-(length:--shelf-letter) leading-none",
 };
 
 /** An app that is not a block here yet, drawn like the block it would be. */

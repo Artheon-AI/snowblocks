@@ -265,6 +265,7 @@ export function AddApp({
   personal: preset = false,
   close = closeOverlay,
   done,
+  address: known = "",
   save,
 }: {
   app: App;
@@ -272,6 +273,8 @@ export function AddApp({
   close?: () => void;
   /** The app was added. */
   done?: () => void;
+  /** What was filled in before. */
+  address?: string | undefined;
   /** Keeps the address for later instead of adding the app now, for everyone. */
   save?: (address: string) => void;
 }) {
@@ -280,11 +283,14 @@ export function AddApp({
   const manages = useManages();
   const [justMe, setJustMe] = useState(preset);
   const personal = !manages || justMe;
-  const [where, setWhere] = useState(CLOUD);
-  const [part, setPart] = useState("");
-  const [whole, setWhole] = useState("");
-  const [tried, setTried] = useState(false);
   const { ask } = app;
+  const theirs = known !== "" && known.endsWith(ask?.after ?? "");
+  const [where, setWhere] = useState(known === "" || theirs ? CLOUD : "own");
+  const [part, setPart] = useState(
+    theirs ? known.slice("https://".length, -(ask?.after.length ?? 0)) : "",
+  );
+  const [whole, setWhole] = useState(theirs ? "" : known);
+  const [tried, setTried] = useState(false);
   if (!ask) return null;
   const cloud = where === CLOUD;
   const address = cloud ? addressFrom(ask, part) : opens(whole) ? whole.trim() : undefined;

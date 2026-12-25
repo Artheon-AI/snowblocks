@@ -1,4 +1,4 @@
-// PROTOTYPE ONLY. Three questions are open, and the group "decide" has a tweak for each. The shell
+// PROTOTYPE ONLY. Four questions are open, and the group "decide" has a tweak for each. The shell
 // and its design are decided, so everything else only changes what you look at: the workspace, the
 // connection, the window, the device, and the two choices a person has in Settings, which are the
 // theme and the look. Each is mirrored to the URL. The first option is the default unless
@@ -49,60 +49,49 @@ export const SHELLS: ShellMeta[] = [
 export const TWEAKS: TweakDef[] = [
   // ---- To decide ----
   {
-    id: "choose",
-    label: "Choose native blocks",
-    hint: "The first step of Get started. All nine are ticked to begin with.",
+    id: "logos",
+    label: "Logo size",
+    hint: "In all three windows. A smaller logo makes a smaller window.",
     group: "decide",
     options: [
-      {
-        value: "inline",
-        label: "Inline",
-        hint: "Nine tiles right in Get started, with one button. Nothing opens or closes.",
-      },
-      {
-        value: "window",
-        label: "Window",
-        hint: "Get started stays a short checklist. The choice gets a window of its own.",
-      },
-      {
-        value: "jobs",
-        label: "By job",
-        hint: "One row per job, with our block or the app you use for it. It takes the place of both steps.",
-      },
+      { value: "large", label: "Large", hint: "40px, as large as a tile in the rail." },
+      { value: "medium", label: "Medium", hint: "32px, with the same columns closer together." },
+      { value: "small", label: "Small", hint: "24px, with the name beside the logo." },
     ],
   },
   {
-    id: "browse",
-    label: "Browse apps",
-    hint: "In the plus, and in Get started when the blocks are chosen inline or in a window.",
+    id: "words",
+    label: "Text under native blocks",
+    hint: "In Choose your blocks, the first step of Get started.",
     group: "decide",
     options: [
+      { value: "yes", label: "Yes", hint: "A few words on what each block does." },
+      { value: "no", label: "No", hint: "The icon and the name say it alone." },
+    ],
+  },
+  {
+    id: "sections",
+    label: "Sections in Add a block",
+    hint: "For the Owner and Admins. An Editor and a Viewer add apps only, so they see no sections.",
+    group: "decide",
+    options: [
+      { value: "headings", label: "Headings", hint: "Everything in one scroll." },
+      { value: "tabs", label: "Tabs", hint: "One kind at a time. Search still finds them all." },
       {
-        value: "list",
-        label: "List",
-        hint: "One line per app, so you read what each does. The job stands beside its apps.",
-      },
-      {
-        value: "grid",
-        label: "Logos",
-        hint: "All of them at a glance. You find an app by its logo and not by its job.",
-      },
-      {
-        value: "jobs",
-        label: "Jobs",
-        hint: "Pick a job and see our block for it next to the apps that do the same.",
+        value: "beside",
+        label: "Side by side",
+        hint: "Blocks say what they do on the left. Apps are known by their logo, on the right.",
       },
     ],
   },
   {
     id: "apps",
-    label: "How many apps",
+    label: "Amount of apps",
     hint: "Search and Add your own app cover the rest.",
     group: "decide",
     options: [
       { value: "full", label: "Full, 35", hint: "Two to seven apps for every job." },
       { value: "medium", label: "Medium, 24", hint: "The well-known ones for every job." },
-      { value: "short", label: "Short, 12", hint: "One or two for every job." },
     ],
   },
 
@@ -132,13 +121,14 @@ export const TWEAKS: TweakDef[] = [
   {
     id: "rail",
     label: "Your rail",
-    hint: "In Tidewater Labs. Content is the block that is taken off, and Gmail the personal one.",
+    hint: "In Tidewater Labs. Content is the block that is taken off, and Gmail the personal one. Twice, everyone has Gmail too.",
     group: "scenario",
     options: [
       { value: "plain", label: "As it came" },
       { value: "off", label: "One taken off" },
       { value: "own", label: "One of your own" },
       { value: "both", label: "Both" },
+      { value: "twice", label: "Gmail twice" },
     ],
   },
   {

@@ -7,10 +7,9 @@ import { Popover, PopoverContent, PopoverDescription, PopoverTrigger } from "../
 export function AboutApps() {
   return (
     <>
-      What you already use opens in its own app or your browser, and Snowblocks keeps all your
-      go-to-market tools in one place. Your agent knows which app you use for a{" "}
+      Open the apps you already use from here. Your agent knows about them{" "}
       <span className="whitespace-nowrap">
-        job.{" "}
+        too.{" "}
         <Popover>
           <PopoverTrigger
             openOnHover
@@ -24,13 +23,13 @@ export function AboutApps() {
           <PopoverContent side="bottom" align="end" className="w-80 p-(--space-3-5)">
             <PopoverDescription className="flex flex-col gap-(--space-2) text-pretty text-foreground">
               <span>
-                Say you use Attio for CRM. Your agent works through Snowblocks MCP, so it sees that.
-                It then works in Attio itself, through Attio’s official MCP server, which you
-                connect to your agent yourself.
+                For example, you use Attio as your CRM and don’t want to move to ours, or you keep
+                company knowledge in Google Drive as well.
               </span>
               <span>
-                Snowblocks never sees your data or password there. Not every app has a server like
-                that.
+                Add the app here, and your agent sees through Snowblocks MCP what you use it for. It
+                works in the app itself through the app’s official MCP server, which you connect to
+                your agent.
               </span>
             </PopoverDescription>
           </PopoverContent>

@@ -83,7 +83,7 @@ function RailExample() {
 function LogoExample() {
   return (
     <Stage className="flex flex-col gap-4">
-      {(["rail", "xs"] as const).map((size) => (
+      {(["md", "xs"] as const).map((size) => (
         <ul key={size} className="flex flex-wrap gap-2">
           {APPS.map((app) => (
             <li key={app.id} title={app.name}>

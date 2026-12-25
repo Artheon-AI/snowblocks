@@ -19,6 +19,7 @@ See [README.md](README.md) for the product idea. Keep internal planning in Notio
 
 - **Start** in a checkout of your own with a fresh, seeded instance: `just setup` once, then `just fresh`.
 - **In each ticket**, use what you changed with `just snowblocks` as the people it affects and run `just affected`. [`verify-snowblocks`](.agents/skills/verify-snowblocks/SKILL.md) explains how to drive the app. The CLI and the tools of agents are part of the product. So a feature is finished when its command and its tool exist or have a written reason, the command reads well in text and JSON, and both are on its page in the feature map. Extend its seed data if the seed does not show it yet. Report what you ran and what remains unverified.
+- **The second-to-last ticket of a spec** reaches its goals as a stranger would, with the CLI and with the tools of agents, and fixes what makes someone guess. [issue-tracker.md](docs/agents/issue-tracker.md#from-decision-to-delivery) says how.
 - **The last ticket of a spec** verifies the integrated app. Run [`snowblocks-review`](.agents/skills/snowblocks-review/SKILL.md) in place of the built-in `code-review` and fix step of `/implement-spec`, then follow [handoff.md](docs/agents/handoff.md) to a green pull request.
 - **Pull requests** open as drafts. Leave a green one open by default. Merge only when explicitly requested. If requested during implementation or later, verify the final revision and merge once green without asking again. A PR unchanged since its review needs no second retrospective.
 

@@ -20,6 +20,13 @@ A person lets a program such as Claude Code or Codex work as them, and it does w
 - Only the program opens the page, `/agent/REQUEST`. Nobody finds it in the app.
 - The address for the program is that of the instance with `/mcp` at the end. The page in Settings shows it in the command.
 
+## Commands and tools
+
+| Command | Tool |
+| --- | --- |
+| `agent list` | `agent_list` |
+| `agent disconnect` | `agent_disconnect` |
+
 ## Driving it
 
 ### The list

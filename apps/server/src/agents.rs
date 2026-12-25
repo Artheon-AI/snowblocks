@@ -22,3 +22,4 @@ mod tools;
 pub(crate) use self::http::{credential_routes, open_routes, protocol_routes, routes};
 pub(crate) use self::mcp::routes as mcp;
 pub use self::requests::{AnswerAgent, AnsweredAgent};
+pub use self::tools::tool_for;

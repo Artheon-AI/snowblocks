@@ -16,14 +16,15 @@
 
 ## Write a page
 
-Start with one sentence on what a person can do. Then use these four sections:
+Start with one sentence on what a person can do. Then use these five sections:
 
 1. **Sub-features**, one line each.
 2. **How to get to it**, every way a person reaches it in the app.
-3. **Driving it**, commands and browser steps with the result that proves each one. Put back what you change, or say what stays changed.
-4. **Gotchas**, only what misled someone.
+3. **Commands and tools**, each command with the tool that an agent has for it. Where there is none, say why. Leave this out if there is no command.
+4. **Driving it**, commands and browser steps with the result that proves each one. Put back what you change, or say what stays changed.
+5. **Gotchas**, only what misled someone.
 
-Write commands in full, with `just snowblocks` in front. Use the commands for people, such as `block add`, and `api` only where there is none or a check needs a value that they do not take. A test in `just verify` parses each one and looks for commands and operations without a page. Run it alone with `cargo nextest run -p snowblocks-cli-dev map`.
+Write commands in full, with `just snowblocks` in front. Use the commands for people, such as `block add`, and `api` only where there is none or a check needs a value that they do not take. A test in `just verify` parses each one and looks for commands and operations without a page. It also says which line is missing or wrong under **Commands and tools**. Run it alone with `cargo nextest run -p snowblocks-cli-dev map`.
 
 ## Operations without a page
 

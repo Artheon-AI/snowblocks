@@ -21,6 +21,14 @@ One window lists the apps that Snowblocks knows. People tick what they use, and 
 
 The command line adds one app at a time. See [Blocks and personal layouts](blocks-and-layouts.md).
 
+## Commands and tools
+
+| Command | Tool |
+| --- | --- |
+| `block apps` | `block_apps` |
+
+The others for blocks are under [Blocks and personal layouts](blocks-and-layouts.md#commands-and-tools).
+
 ## Driving it
 
 Sign in as `adam` and choose the plus. Tick **Clay**, then **Salesforce**. It asks for the **Domain** and shows the address that it opens. Type `acme` and choose **Continue**. Choose **Add your own app**, name it Folk with the address `folk.example`, and continue. The button now says **Add 3 apps**. Choose it. The window closes, the page stays, and:

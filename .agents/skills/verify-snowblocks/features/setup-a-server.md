@@ -16,6 +16,12 @@ Whoever has a machine that is always on installs Snowblocks there with one comma
 
 **Never try it on your own computer or on a rented one.** Setup installs services as an administrator. The containers of the suite are there for that.
 
+## Commands and tools
+
+| Command | Tool |
+| --- | --- |
+| `setup` | None. It installs a server, and a tool works in one that runs. |
+
 ## Driving it
 
 Our own program refuses with `only_released`, whatever you ask of it:

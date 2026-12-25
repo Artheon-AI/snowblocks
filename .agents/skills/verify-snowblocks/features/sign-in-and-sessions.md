@@ -20,6 +20,18 @@ A person signs in with a username or email address, sees where they are signed i
 - In a terminal: `just snowblocks account --help`.
 - In the desktop app, the address and password are changed in the browser.
 
+## Commands and tools
+
+| Command | Tool |
+| --- | --- |
+| `account show` | `account_show` |
+| `account name` | `account_name` |
+| `account photo` | None. It takes a file, and a tool only takes text. |
+| `account email` | None. It asks for the password of the person, which belongs in no conversation with an agent. |
+| `account password` | None. It asks for the password of the person, which belongs in no conversation with an agent. |
+| `account sessions` | `account_sessions` |
+| `account end` | `account_end` |
+
 ## Driving it
 
 ```sh

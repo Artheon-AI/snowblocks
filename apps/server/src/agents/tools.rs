@@ -28,6 +28,17 @@ pub(super) fn action(tool: &str) -> Option<&'static Action> {
         .map(|(_, action)| action)
 }
 
+/// The tool for the command with this whole name, such as `block add`, or why there is none. None
+/// for what is not in the table of actions, such as `login`.
+pub fn tool_for(command: &str) -> Option<Result<String, &'static str>> {
+    let action = snowblocks_actions::action::find(command)?;
+    Some(
+        action
+            .without_tool()
+            .map_or_else(|| Ok(Tools.action(command)), Err),
+    )
+}
+
 fn all() -> impl Iterator<Item = (String, &'static Action)> {
     GROUPS.iter().flat_map(|group| {
         let actions = group.actions.iter();

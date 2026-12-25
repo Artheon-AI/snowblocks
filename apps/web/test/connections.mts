@@ -424,7 +424,7 @@ export async function checkConnections<Run extends Host>(databases: Postgres[], 
     await button("Open in browser").waitFor();
     assert.equal(await page.locator("input[type=password]").count(), 0);
     await button("Snowblocks instance").click();
-    await page.getByText("Do this in your browser, under Settings").waitFor();
+    await page.getByText("in your browser, under Settings").waitFor();
     await button("You").click();
     await button("Log out this device").click();
     await signInHere.waitFor();

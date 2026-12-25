@@ -401,7 +401,7 @@ export function InstanceGate({
                 {notice}
               </p>
             ) : creating ? (
-              <p className="text-pretty text-text-2">Only the administrator can create one.</p>
+              <p className="text-pretty text-text-2">Only an administrator can create one.</p>
             ) : (
               state.status === "session_ended" && (
                 <p className="text-pretty text-text-2">

@@ -10,6 +10,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { webkit, chromium, type Browser, type BrowserContext, type Page } from "playwright";
 
 import { checkAccountCommands } from "./account-commands.mts";
+import { browserAdministrators } from "./administrators-browser.mts";
 import { browserBlockEdits, browserBlockRecovery, checkBlockEdits } from "./block-edits.mts";
 import { browserBlocks, checkBlocks } from "./blocks.mts";
 import { browserFind } from "./find.mts";
@@ -1815,6 +1816,7 @@ const browserJourneys: Record<string, Journey> = {
   "departure-browser": async (a, _, open) => browserDeparture(a, await open()),
   "passwords-browser": async (a, _, open) => browserPasswords(a, await open()),
   "reset-browser": async (a, _, open) => browserReset(a, await open()),
+  "administrators-browser": async (a, _, open) => browserAdministrators(a, await open()),
   "helper-browser": async (a, _, open) => browserHelper(a, await open()),
   "founder-browser": async (a, _, open) => browserFounder(a, await open()),
   "domain-browser": async (a, _, open) => browserDomain(a, await open()),

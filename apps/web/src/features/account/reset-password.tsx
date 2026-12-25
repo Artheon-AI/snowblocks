@@ -79,7 +79,7 @@ function Ask() {
       title="Forgot your password?"
       text={
         <>
-          Ask your administrator for a link to set a new one. If that’s you, run{" "}
+          Ask an administrator for a link to set a new one. If you’re the only one, run{" "}
           <code className="font-mono text-xs">just recover-admin</code> on the computer that runs
           Snowblocks.
         </>

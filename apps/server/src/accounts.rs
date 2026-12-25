@@ -1,4 +1,5 @@
 //! The people of an instance: setup, sign-in, sessions, the desktop app, terminals and passwords.
+mod administrators;
 mod clients;
 mod credentials;
 mod hashing;
@@ -10,6 +11,7 @@ mod setup;
 mod terminals;
 mod turn;
 
+pub use administrators::ChangeAdministrator;
 pub use sessions::SignIn;
 pub use setup::{Claim, Readiness, installed, issue_setup_code, recover_admin};
 
@@ -26,9 +28,10 @@ pub(crate) use sessions::{app, begin};
 pub(crate) use turn::create_account;
 #[cfg(test)]
 pub(crate) use {
+    administrators::set_administrator,
     clients::{approve, exchange},
     limits::PASSWORDS_OF_A_PERSON,
-    passwords::{change, change_email, make_link, reset},
+    passwords::{cancel_link, change, change_email, make_link, reset},
     sessions::{revoke, sign_in},
     setup::recover,
     terminals::{answer as answer_terminal, collect as collect_terminal, start as start_terminal},

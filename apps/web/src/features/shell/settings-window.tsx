@@ -146,7 +146,7 @@ export function SettingsWindow({
                     <div>
                       <p className="font-medium wrap-anywhere">{instanceHost}</p>
                       <p className="text-text-2">
-                        {canCreate ? "You’re the administrator" : "You have an account here"}
+                        {canCreate ? "You’re an administrator" : "You have an account here"}
                       </p>
                     </div>
                     {canCreate && (

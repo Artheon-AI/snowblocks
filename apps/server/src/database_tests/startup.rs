@@ -34,7 +34,7 @@ async fn ask(pool: &PgPool, sql: impl Into<String>) -> String {
 }
 
 /// A new database, and connections to it that no server knows about.
-async fn empty(migrations: &'static Migrator) -> (Place, PgPool) {
+pub(super) async fn empty(migrations: &'static Migrator) -> (Place, PgPool) {
     let socket = std::env::var("SNOWBLOCKS_TEST_DATABASE")
         .expect("Run just test-database, which starts a disposable PostgreSQL");
     let options = sqlx::postgres::PgConnectOptions::new_without_pgpass()

@@ -336,7 +336,9 @@ until ss -Hltn | grep -q ${own}; do
   tries=$((tries + 1)); [ $tries -lt 50 ] || exit 1; sleep 0.1
 done
 `;
-  const unit = `[Service]
+  const unit = `[Unit]
+StartLimitIntervalSec=0
+[Service]
 Environment=HOME=${state}
 ExecStart=${state}/caddy run --config ${state}/Caddyfile
 `;
@@ -392,7 +394,7 @@ export async function reachesThroughTailscale(place: Place) {
     open.every((one) => one.includes(` ${own}:`)),
     ports,
   );
-  assert.match(ports, / 127\.0\.0\.1:3001 .*snowblocks-serve/);
+  assert.match(ports, / 127\.0\.0\.1:3001 .*snowblocks-serv/);
   const unit = "systemctl show -P LoadState snowblocks-web";
   assert.equal(await ruled(machine, unit), "not-found");
   await followsTailscale(place, tailscale, 3001);

@@ -68,6 +68,9 @@ async function repairs(place: Place, again: () => Promise<unknown>) {
     await server(place, "start");
     await well(place);
   }
+  // The database was still ending, and nobody ended it by force.
+  const log = await done(machine, `cat ${top}/logs/database.log`);
+  assert.doesNotMatch(log, /not properly shut down|was interrupted/);
   for (const [name, harm, why] of [
     ["database", `rm ${top}/settings/postgres-access.conf`, /postgres-access\.conf/],
     [

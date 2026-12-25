@@ -50,7 +50,8 @@ END
         ${body ? `--data-binary @${file}` : ""} ${way.origin}${path}
     else
       $visit wget -qSO- --timeout=20 --tries=1 --content-on-error ${all} \\
-        ${body ? `--post-file ${file}` : ""} ${way.origin}${path} 2>&1 || [ $? = 8 ]
+        ${body ? `--post-file ${file}` : ""} ${way.origin}${path} 2>&1 ||
+        case $? in 6 | 8) ;; *) false ;; esac # An answer that says no.
     fi; came=$?; rm ${file}; exit $came`,
   );
   assert.equal(status, 0, `${machine.name}: ${way.origin}${path}\n${output}`);

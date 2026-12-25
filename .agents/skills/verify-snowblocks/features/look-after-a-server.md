@@ -29,6 +29,7 @@ Whoever [set up a server](setup-a-server.md) sees whether it runs, starts and st
 | `server setup-code` | None. It lets someone create the first account, and only people decide who signs in. |
 | `server recover` | None. It gives a way to sign in, and only people decide who has one. |
 | `server uninstall` | None. Only an administrator of the machine does it, and a tool never acts on the machine. |
+| `server update` | None. Only an administrator of the machine does it, and a tool never acts on the machine. |
 
 ## Driving it
 

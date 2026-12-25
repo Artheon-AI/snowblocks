@@ -18,6 +18,8 @@ const pictures = ["pictures"];
 /** They are gone from this page with the session that could load them. */
 export const forgetPictures = (cache: QueryClient) => cache.removeQueries({ queryKey: pictures });
 
+class Refused extends Error {}
+
 /** What an ID stands for never changes, so it is loaded once and only kept in memory. */
 function usePicture(id: string | null | undefined) {
   const source = use(PictureSource);
@@ -29,7 +31,7 @@ function usePicture(id: string | null | undefined) {
       staleTime: Infinity,
       gcTime: 60_000,
       networkMode: "always",
-      retry: 2,
+      retry: (count, error) => count < 2 && !(error instanceof Refused),
       queryFn: async ({ signal }) => {
         const { client, actor } = source!;
         const { data, response } = await client.POST("/api/pictures/{picture_id}", {
@@ -38,8 +40,10 @@ function usePicture(id: string | null | undefined) {
           params: { path: { picture_id: id! } },
           body: actor,
         });
-        // Someone replaced it, or this access ended. The next list of people says which.
-        if (response.status === 404 || response.status === 401) return null;
+        // Someone replaced it. The next list of people says so.
+        if (response.status === 404) return null;
+        // It is still there for whoever signs in again.
+        if (response.status === 401) throw new Refused();
         if (!data) throw new Error("Picture unavailable");
         return `data:${data.type};base64,${data.image}`;
       },

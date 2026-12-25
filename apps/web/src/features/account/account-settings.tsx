@@ -3,10 +3,12 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type ReactNode } from "react";
 
 import { LaunchFailure, useLaunch } from "@/components/outside";
-import { called, type Person } from "@/components/person";
+import { called, PersonPicture, type Person } from "@/components/person";
+import { PictureButtons } from "@/components/picture-buttons";
 import { AlertDialog, AlertDialogContent } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { accessChanged } from "@/features/workspace/queries";
+import { ask, privateRequest } from "@/lib/api";
 import { day } from "@/lib/dates";
 import { host, useDesktop } from "@/lib/desktop";
 import { useWhileShown } from "@/lib/while-shown";
@@ -92,6 +94,31 @@ export function AccountSettings({
       </h2>
       <div className="surface-card rounded-xl px-(--space-4)">
         <div className="divide-y divide-hair">
+          <Row
+            title="Photo"
+            media={data && <PersonPicture person={data} className="size-9 text-sm" />}
+            text={!data && (details.isError ? "Could not load it." : "Loading…")}
+            actions={
+              data && (
+                <PictureButtons
+                  what="photo"
+                  picture={data.photo ?? null}
+                  save={(change) =>
+                    ask(
+                      () =>
+                        client.POST("/api/account/photo", {
+                          ...privateRequest,
+                          signal: AbortSignal.timeout(65000),
+                          body: { actor, ...change },
+                        }),
+                      signedOut,
+                    )
+                  }
+                  look={() => Promise.all([details.refetch(), accessChanged(cache)])}
+                />
+              )
+            }
+          />
           <Row
             title="Name"
             text={
@@ -207,12 +234,25 @@ export function AccountSettings({
   );
 }
 
-function Row({ title, text, actions }: { title: string; text: ReactNode; actions?: ReactNode }) {
+function Row({
+  title,
+  text,
+  media,
+  actions,
+}: {
+  title: string;
+  text?: ReactNode;
+  media?: ReactNode;
+  actions?: ReactNode;
+}) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-(--space-3)">
-      <div className="min-w-0 flex-1 basis-52">
-        <h3 className="font-medium">{title}</h3>
-        <div className="text-pretty wrap-anywhere text-text-2">{text}</div>
+      <div className="flex min-w-0 flex-1 basis-52 items-center gap-3">
+        {media}
+        <div className="min-w-0">
+          <h3 className="font-medium">{title}</h3>
+          {text && <div className="text-pretty wrap-anywhere text-text-2">{text}</div>}
+        </div>
       </div>
       {actions && <div className="flex gap-2 max-sm:w-full">{actions}</div>}
     </div>

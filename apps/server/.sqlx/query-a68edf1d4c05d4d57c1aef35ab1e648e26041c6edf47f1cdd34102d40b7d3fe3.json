@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT w.id::text AS \"id!\", m.id::text AS \"membership_id!\", w.name,\n            m.role AS \"role: Role\"\n        FROM workspaces w JOIN memberships m ON m.workspace_id = w.id\n        WHERE w.creation_id = $2 AND w.created_by = $1 AND w.first_setup = $4\n            AND (w.name = $3 OR w.named_at > 0)\n            AND m.account_id = $1",
+  "query": "SELECT w.id::text AS \"id!\", m.id::text AS \"membership_id!\", w.name,\n            m.role AS \"role: Role\", p.id::text AS \"picture?\"\n        FROM workspaces w JOIN memberships m ON m.workspace_id = w.id\n        LEFT JOIN pictures p ON p.workspace_id = w.id\n        WHERE w.creation_id = $2 AND w.created_by = $1 AND w.first_setup = $4\n            AND (w.name = $3 OR w.named_at > 0)\n            AND m.account_id = $1",
   "describe": {
     "columns": [
       {
@@ -36,6 +36,12 @@
             "name": "role"
           }
         }
+      },
+      {
+        "ordinal": 4,
+        "name": "picture?",
+        "type_info": "Text",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -50,8 +56,9 @@
       null,
       null,
       false,
-      false
+      false,
+      null
     ]
   },
-  "hash": "2c5e8e5b0158f62a63876cf0fd0089b1129d2076610fcaed726c537f1f24f122"
+  "hash": "a68edf1d4c05d4d57c1aef35ab1e648e26041c6edf47f1cdd34102d40b7d3fe3"
 }

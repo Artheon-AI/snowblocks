@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT i.id AS \"id!\", i.role AS \"role!: Role\", invitation_state(i) AS \"state!: State\",\n            i.membership_id AS \"began?\", w.id AS \"workspace!\", w.name AS \"name!\",\n            m.id AS \"membership?\", m.role AS \"has?: Role\"\n        FROM invitations i JOIN workspaces w ON w.id = i.workspace_id\n        LEFT JOIN memberships m ON m.workspace_id = w.id AND m.account_id = $2\n        WHERE i.secret_hash = $1 FOR UPDATE OF i",
+  "query": "SELECT i.id AS \"id!\", i.role AS \"role!: Role\", invitation_state(i) AS \"state!: State\",\n            i.membership_id AS \"began?\", w.id AS \"workspace!\", w.name AS \"name!\",\n            m.id AS \"membership?\", m.role AS \"has?: Role\", p.id::text AS \"picture?\"\n        FROM invitations i JOIN workspaces w ON w.id = i.workspace_id\n        LEFT JOIN pictures p ON p.workspace_id = w.id\n        LEFT JOIN memberships m ON m.workspace_id = w.id AND m.account_id = $2\n        WHERE i.secret_hash = $1 FOR UPDATE OF i",
   "describe": {
     "columns": [
       {
@@ -85,6 +85,12 @@
             "name": "role"
           }
         }
+      },
+      {
+        "ordinal": 8,
+        "name": "picture?",
+        "type_info": "Text",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -101,8 +107,9 @@
       false,
       false,
       false,
-      false
+      false,
+      null
     ]
   },
-  "hash": "4ddc67e811e67c8f65f5721870e0b50fa8cd00842d5e8aaa8a932536e3ec2d2a"
+  "hash": "a6f0625554d198277e6a7c8d32869fb3822d7fc1591929877bebf04bb5ec8306"
 }

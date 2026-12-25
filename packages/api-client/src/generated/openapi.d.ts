@@ -72,6 +72,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/account/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sets or removes the photo of the person who asks. */
+        post: operations["setPhoto"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/accounts": {
         parameters: {
             query?: never;
@@ -423,6 +440,26 @@ export interface paths {
         put?: never;
         /** Sets a new password with a link and signs that person out everywhere. */
         post: operations["resetPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pictures/{picture_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Loads a picture that the person may see: their own photo, the picture of a workspace they
+         *     belong to, and as Owner or Admin the photos of its members.
+         */
+        post: operations["loadPicture"];
         delete?: never;
         options?: never;
         head?: never;
@@ -888,6 +925,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/picture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sets or removes the picture of a workspace, for its Owner and Admins. */
+        post: operations["setWorkspacePicture"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/rename": {
         parameters: {
             query?: never;
@@ -955,6 +1009,8 @@ export interface components {
             events: components["schemas"]["AccountEvent"][];
             /** @description What the person is called, as everyone sees it. */
             name: string;
+            /** @description The ID of their photo, or nothing while they have none. */
+            photo?: string | null;
             username: string;
         };
         AccountEvent: {
@@ -1285,6 +1341,8 @@ export interface components {
             can_create: boolean;
             /** @description Whoever asks, as the others see them now. */
             person: components["schemas"]["Person"];
+            /** @description The ID of their photo, or nothing while they have none. */
+            photo?: string | null;
             workspaces: components["schemas"]["Workspace"][];
         };
         DomainProof: {
@@ -1464,6 +1522,21 @@ export interface components {
             error: "domain_changed";
         } | {
             /** @enum {string} */
+            error: "invalid_picture";
+        } | {
+            /** @enum {string} */
+            error: "picture_too_large";
+        } | {
+            /** @enum {string} */
+            error: "picture_too_many_pixels";
+        } | {
+            /** @enum {string} */
+            error: "picture_changed";
+        } | {
+            /** @enum {string} */
+            error: "picture_unavailable";
+        } | {
+            /** @enum {string} */
             error: "rate_limited";
         } | {
             /** @enum {string} */
@@ -1617,6 +1690,12 @@ export interface components {
         } | {
             folder: components["schemas"]["Folder"];
         };
+        LoadedPicture: {
+            /** @description The image in Base64. */
+            image: string;
+            /** @description Its media type, image/jpeg or image/png. */
+            type: string;
+        };
         /** @description The link that was made. */
         MadeReset: {
             link_id: string;
@@ -1644,6 +1723,8 @@ export interface components {
             membership_id: string;
             name: string;
             password_reset?: components["schemas"]["MemberReset"] | null;
+            /** @description The ID of their photo, or nothing while they have none. */
+            photo?: string | null;
             role: components["schemas"]["Role"];
             username: string;
         };
@@ -1812,6 +1893,20 @@ export interface components {
             /** @description What `proveDomain` said at that domain. */
             proof: string;
         };
+        SetPhoto: {
+            actor: components["schemas"]["AccountContext"];
+            /** @description The ID of the photo that this replaces, as the person saw it, or null if there was none. */
+            from: string | null;
+            /** @description A PNG, JPEG or WebP image of up to 5 MB in Base64, or null to have none. */
+            image: string | null;
+        };
+        SetWorkspacePicture: {
+            /** @description The ID of the picture that this replaces, as the person saw it, or null if there was none. */
+            from: string | null;
+            /** @description A PNG, JPEG or WebP image of up to 5 MB in Base64, or null to have none. */
+            image: string | null;
+            workspace: components["schemas"]["WorkspaceContext"];
+        };
         ShareBlock: {
             block_id: string;
             /** @description Chosen by the client for this one change and repeated on every retry. */
@@ -1880,6 +1975,8 @@ export interface components {
             /** @description The account's current stay in this workspace. Rejoining issues another. */
             membership_id: string;
             name: string;
+            /** @description The ID of its picture, or nothing while it has none. */
+            picture?: string | null;
             role: components["schemas"]["Role"];
             workspace_id: string;
         };
@@ -2146,6 +2243,88 @@ export interface operations {
                     "application/json": components["schemas"]["Failure"];
                 };
             };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    setPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetPhoto"];
+            };
+        };
+        responses: {
+            /** @description Everyone who sees the person sees the photo, a small square that the server made. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The photo to replace is not in place any more. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The file has more than 5 MB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description It is no still PNG, JPEG or WebP image, or a damaged one, or it has more than 25 million pixels. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Too many in the last minute, or many people send one right now. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -3421,6 +3600,65 @@ export interface operations {
                 };
             };
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    loadPicture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                picture_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountContext"];
+            };
+        };
+        responses: {
+            /** @description It never changes. A new picture has a new ID. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoadedPicture"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description There is none, or the person may not see it. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5189,6 +5427,99 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    setWorkspacePicture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetWorkspacePicture"];
+            };
+        };
+        responses: {
+            /** @description Every member sees the picture, a small square that the server made. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Only for the Owner and Admins. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The picture to replace is not in place any more. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The file has more than 5 MB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description It is no still PNG, JPEG or WebP image, or a damaged one, or it has more than 25 million pixels. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Too many in the last minute, or many people send one right now. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

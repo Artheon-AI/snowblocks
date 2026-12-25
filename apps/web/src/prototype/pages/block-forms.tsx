@@ -77,16 +77,6 @@ export function Audience({ personal, onChange }: Who) {
   );
 }
 
-/** The same choice in a form, with a name of its own. */
-function AudienceField(props: Who) {
-  return (
-    <div className="flex flex-col gap-(--space-1-5)">
-      <span className="font-medium">Add it for</span>
-      <Audience {...props} />
-    </div>
-  );
-}
-
 // ---------------------------------------------------------------- name, address and picture
 
 function useBlockForm(
@@ -240,17 +230,12 @@ function BlockFields({
 
 // ---------------------------------------------------------------- forms in the window of a list
 
-/** `who` is missing where that is settled already. `submit` says what the button does there. */
-type FormProps<Result> = {
-  back: () => void;
-  done: (result: Result) => void;
-  who?: Who | undefined;
-  submit?: string;
-};
+/** They add nothing by themselves. What they hold is ticked in the list they lead back to. */
+type FormProps<Result> = { back: () => void; done: (result: Result) => void };
 
-const Submit = ({ children }: { children: string }) => (
+const CONTINUE = (
   <Button type="submit" className="ml-auto max-sm:w-full">
-    <span className="truncate">{children}</span>
+    Continue
   </Button>
 );
 
@@ -260,20 +245,12 @@ export function OwnAppForm({
   personal = false,
   back,
   done,
-  who,
-  submit = "Add app",
 }: FormProps<BlockDetails> & { name?: string; personal?: boolean }) {
   const form = useBlockForm({ ...FRESH, name: name.charAt(0).toUpperCase() + name.slice(1) }, done);
   return (
-    <ShelfPage
-      title="Add your own app"
-      back={back}
-      onSubmit={form.onSubmit}
-      foot={<Submit>{submit}</Submit>}
-    >
+    <ShelfPage title="Add your own app" back={back} onSubmit={form.onSubmit} foot={CONTINUE}>
       <div className="flex flex-col gap-(--space-4)">
         <BlockFields {...form.fields} personal={personal} wide />
-        {who && <AudienceField {...who} />}
       </div>
     </ShelfPage>
   );
@@ -283,14 +260,19 @@ export function OwnAppForm({
 export function AnotherAppForm({
   app,
   personal,
+  waiting,
   back,
   done,
-  who,
-}: FormProps<BlockDetails> & { app: App; personal: boolean }) {
+}: FormProps<BlockDetails> & {
+  app: App;
+  personal: boolean;
+  /** Names of others that are ticked and not added yet. */
+  waiting: string[];
+}) {
   const blocks = useBlocks();
   // As it was when the form opened. Adding it closes the form.
   const [{ taken, start }] = useState(() => {
-    const names = blocks.map((block) => block.name);
+    const names = [...blocks.map((block) => block.name), ...waiting];
     const first = blocks.find((block) => block.app === app.id);
     let name = app.name;
     for (let n = 2; names.some((other) => same(other, name)); n += 1)
@@ -304,11 +286,10 @@ export function AnotherAppForm({
       title={again ? `Add another ${app.name}` : `Add ${app.name}`}
       back={back}
       onSubmit={form.onSubmit}
-      foot={<Submit>Add app</Submit>}
+      foot={CONTINUE}
     >
       <div className="flex flex-col gap-(--space-4)">
         <BlockFields {...form.fields} app={app} personal={personal} suggested={again} wide />
-        {who && <AudienceField {...who} />}
       </div>
     </ShelfPage>
   );
@@ -322,8 +303,6 @@ export function AddressForm({
   address: known = "",
   back,
   done,
-  who,
-  submit = `Add ${app.name}`,
 }: FormProps<string> & {
   app: App;
   /** What was filled in before. */
@@ -353,7 +332,7 @@ export function AddressForm({
         setTried(true);
         if (address) done(address);
       }}
-      foot={<Submit>{submit}</Submit>}
+      foot={CONTINUE}
     >
       <div className="flex flex-col gap-(--space-4)">
         {ask.hosted && (
@@ -441,7 +420,6 @@ export function AddressForm({
             </div>
           </div>
         </div>
-        {who && <AudienceField {...who} />}
       </div>
     </ShelfPage>
   );
@@ -460,7 +438,7 @@ export function RepositoryForm({ back, done }: FormProps<string>) {
         setTried(true);
         if (repository) done(repository);
       }}
-      foot={<Submit>Add block</Submit>}
+      foot={CONTINUE}
     >
       <TextField
         label="Link of its repository"
@@ -493,7 +471,6 @@ export function EditBlock({ block }: { block: Block }) {
       title={`Edit ${block.name}`}
       {...(personal ? {} : { description: `Everyone in ${workspace.name} sees what you save.` })}
       submit="Save"
-      hangs
       close={closeOverlay}
       onSubmit={form.onSubmit}
     >

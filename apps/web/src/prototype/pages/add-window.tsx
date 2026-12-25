@@ -1,37 +1,30 @@
-// PROTOTYPE ONLY. The window behind the plus in the rail, which every role has. The Owner and Admins
-// get three tabs: native blocks, apps and custom blocks. Everyone else adds apps for themselves. One
-// press adds one, the window stays open for the next, and a line at its foot takes it back. What
-// needs more than a press is a form in the same window.
-import { Check, Plus } from "lucide-react";
-import { useCallback, useState, type ReactNode } from "react";
-import { flushSync } from "react-dom";
+// PROTOTYPE ONLY. The window behind the plus in the rail, which every role has, and the one of Get
+// started for the apps a team uses. The Owner and Admins get three tabs behind the plus: native
+// blocks, apps and custom blocks. Everyone else adds apps for themselves. Things are ticked, and the
+// button at the foot adds them. What needs more than a tick is a form in the same window.
+import { Check } from "lucide-react";
+import { useState, type ReactNode } from "react";
+
+import { cn } from "@/lib/utils";
 
 import { appOf } from "../apps";
-import {
-  addApp,
-  addOwnApp,
-  addRepository,
-  asItComes,
-  closeOverlay,
-  nameIn,
-  openOverlay,
-  useBlocks,
-  useDevice,
-  useManages,
-  useWorkspace,
-} from "../nav";
+import { closeOverlay, openOverlay, useBlocks, useDevice, useManages, useWorkspace } from "../nav";
 import { AboutApps } from "../shared/about-apps";
 import { ABOUT_CUSTOM, ABOUT_NATIVE } from "../shared/about-blocks";
-import { Button } from "../ui/button";
-import { OfferTile, useOffers, type Done, type Offer, type Offers } from "./adding";
+import { Question } from "../shared/form-window";
+import { useOffers, type Offer, type Offers } from "./adding";
 import { AddressForm, AnotherAppForm, Audience, OwnAppForm, RepositoryForm } from "./block-forms";
 import {
+  amount,
   columns,
+  Foot,
   GRID,
   NotHere,
   SearchField,
   ShelfPage,
   ShelfWindow,
+  TickTile,
+  Tile,
   useAppColumns,
   useBlockColumns,
   useShelf,
@@ -48,25 +41,15 @@ const TABS: { id: TabId; name: string }[] = [
   { id: "custom", name: "Custom" },
 ];
 
-function TabRow({
-  current,
-  onPick,
-}: {
-  /** None of them while something is searched for, because that looks through all. */
-  current: TabId | undefined;
-  onPick: (tab: TabId) => void;
-}) {
+function TabRow({ current, onPick }: { current: TabId; onPick: (tab: TabId) => void }) {
   return (
-    <nav
-      aria-label="Kinds of blocks"
-      className="-mx-2.5 -mb-(--space-3) flex pt-(--space-2) max-sm:pt-0"
-    >
+    <nav aria-label="Kinds of blocks" className="-mx-2.5 flex">
       {TABS.map(({ id, name }) => (
         <button
           key={id}
           type="button"
           aria-current={id === current}
-          onClick={() => onPick(id)}
+          onClick={() => id !== current && onPick(id)}
           className="relative flex h-(--strip-h) shrink-0 items-center rounded-md px-2.5 text-text-2 outline-none hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid aria-[current=true]:font-medium aria-[current=true]:text-foreground aria-[current=true]:after:absolute aria-[current=true]:after:inset-x-2.5 aria-[current=true]:after:bottom-0 aria-[current=true]:after:h-0.5 aria-[current=true]:after:bg-foreground"
         >
           {name}
@@ -77,65 +60,43 @@ function TabRow({
 }
 
 /** What is off the rail belongs to no tab, so it stands in a line above them. */
-function OffLine({ offers }: { offers: Offer[] }) {
-  if (offers.length === 0) return null;
+function OffLine({ offers }: { offers: Offers }) {
+  if (offers.off.length === 0) return null;
   return (
     <section
       aria-label={OFF}
-      className="flex min-w-0 flex-wrap items-center gap-(--space-2) pt-(--space-3)"
+      className="flex min-w-0 flex-wrap items-center gap-(--space-2) pb-(--space-3)"
     >
       <h3 className="mr-1 text-text-2">{OFF}</h3>
-      {offers.map(({ id, name, icon, state, press }) => (
-        <button
-          key={id}
-          type="button"
-          data-tile
-          data-offer={id}
-          aria-label={state === "add" ? `Add ${name}` : `${name}, already here`}
-          disabled={state !== "add"}
-          onClick={press}
-          className="flex h-(--ctl) max-w-full items-center gap-2 rounded-lg border border-hair-2 pr-2 pl-1 outline-none [--shelf-letter:0.75rem] [--shelf-logo:var(--mark-sm)] [--shelf-r:var(--r-md)] hover:bg-(--wash-hover) focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring focus-visible:outline-solid active:bg-(--wash-press) disabled:border-hair disabled:bg-transparent disabled:text-text-2"
-        >
-          {icon}
-          <span className="truncate font-medium">{name}</span>
-          {state === "add" ? (
-            <Plus aria-hidden className="size-4 text-icon" />
-          ) : (
-            <Check aria-hidden className="size-4 text-icon" />
-          )}
-        </button>
-      ))}
-    </section>
-  );
-}
-
-/** What was just added, with the way back. It stays until something else happens. */
-function DoneLine({ done, after }: { done: Done | null; after: (id: string) => void }) {
-  return (
-    <div role="status" className="shrink-0">
-      {done?.undo && (
-        <div
-          data-notice
-          className="flex items-center gap-2 border-t border-hair px-(--space-5) py-(--space-1-5) max-sm:px-(--space-4)"
-        >
-          <Check aria-hidden className="size-4 shrink-0 text-mark-green" />
-          <p className="min-w-0 truncate">{done.text}</p>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              // Drawn at once, so that a tile that was inert is a button again, and before the window
-              // looks for something else to focus.
-              flushSync(() => done.undo?.());
-              after(done.id);
-            }}
+      {offers.off.map(({ id, name, icon }) => {
+        const ticked = offers.isTicked(id);
+        return (
+          <button
+            key={id}
+            type="button"
+            role="checkbox"
+            aria-checked={ticked}
+            aria-label={name}
+            data-tile
+            data-pick={id}
+            onClick={() => offers.toggle(id)}
+            className="flex h-(--ctl) max-w-full items-center gap-2 rounded-lg border border-hair-2 pr-2 pl-1 outline-none [--shelf-letter:0.75rem] [--shelf-logo:var(--mark-sm)] [--shelf-r:var(--r-md)] hover:bg-(--wash-hover) focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring focus-visible:outline-solid active:bg-(--wash-press) aria-checked:bg-(--wash-on)"
           >
-            Undo
-          </Button>
-        </div>
-      )}
-      {done && !done.undo && <p className="sr-only">{done.text}</p>}
-    </div>
+            {icon}
+            <span className="truncate font-medium">{name}</span>
+            <span
+              aria-hidden
+              className={cn(
+                "grid size-4 shrink-0 place-items-center rounded-(--r-sm) [&_svg]:size-3 [&_svg]:[stroke-width:2.5]",
+                ticked ? "bg-acc-fill text-on-acc" : "border border-hair-3 text-transparent",
+              )}
+            >
+              <Check />
+            </span>
+          </button>
+        );
+      })}
+    </section>
   );
 }
 
@@ -145,57 +106,78 @@ const Line = ({ children }: { children: ReactNode }) => (
   <p className="text-pretty text-text-2">{children}</p>
 );
 
-function AppGrid({ offers }: { offers: Offer[] }) {
+type GridProps = {
+  list: Offer[];
+  offers: Offers;
+  cols: number;
+  /** With what it does beside the logo. */
+  row?: boolean;
+  /** For an app that needs an address, or that is here already. */
+  onForm?: (offer: Offer) => void;
+};
+
+function OfferGrid({ list, offers, cols, row = false, onForm }: GridProps) {
   return (
-    <div className={GRID} style={columns(useAppColumns())}>
-      {offers.map((offer) => (
-        <OfferTile key={offer.id} offer={offer} />
-      ))}
+    <div className={GRID} style={columns(cols)}>
+      {list.map((offer) => {
+        const { id, name, short, about, by, icon, state, app, returns } = offer;
+        const tile = {
+          name: row ? name : short,
+          title: app ? name : `${name}: ${about}`,
+          icon,
+          ...(row && {
+            words: (
+              <>
+                {about}
+                {by !== undefined && <span className="block text-text-3">{by}</span>}
+              </>
+            ),
+          }),
+        };
+        if (state === "here") return <Tile key={id} {...tile} mark="here" />;
+        if (state === "again") {
+          return (
+            <Tile
+              key={id}
+              {...tile}
+              mark="again"
+              data-pick={id}
+              title={`Add another ${name}`}
+              aria-label={`Add another ${name}`}
+              onClick={() => onForm?.(offer)}
+            />
+          );
+        }
+        const ticked = offers.isTicked(id);
+        return (
+          <TickTile
+            key={id}
+            {...tile}
+            ticked={ticked}
+            data-pick={id}
+            onTick={() => (app?.ask && !ticked && !returns ? onForm?.(offer) : offers.toggle(id))}
+          />
+        );
+      })}
     </div>
   );
 }
 
-function NativeTab({ offers }: { offers: Offers }) {
-  return (
-    <>
-      <Line>{ABOUT_NATIVE}</Line>
-      <div className={GRID} style={columns(useBlockColumns())}>
-        {offers.native.map((offer) => (
-          <OfferTile key={offer.id} offer={offer} loud />
-        ))}
-      </div>
-    </>
-  );
-}
-
-function CustomTab({ offers }: { offers: Offers }) {
+function CustomLists({ offers }: { offers: Offers }) {
   const { workspace } = useWorkspace();
-  const phone = useDevice() === "phone";
+  const cols = useDevice() === "phone" ? 1 : 2;
   const lists = [
     { title: `From ${workspace.name}`, list: offers.custom.filter((offer) => offer.ours) },
     { title: "From the community", list: offers.custom.filter((offer) => !offer.ours) },
   ];
-  return (
-    <>
-      <Line>{ABOUT_CUSTOM}</Line>
-      {lists.map(
-        ({ title, list }) =>
-          list.length > 0 && (
-            <section
-              key={title}
-              aria-label={title}
-              className="flex flex-col gap-(--space-1-5) pt-1.5"
-            >
-              <h3 className="font-medium">{title}</h3>
-              <div className={GRID} style={columns(phone ? 1 : 2)}>
-                {list.map((offer) => (
-                  <OfferTile key={offer.id} offer={offer} row />
-                ))}
-              </div>
-            </section>
-          ),
-      )}
-    </>
+  return lists.map(
+    ({ title, list }) =>
+      list.length > 0 && (
+        <section key={title} aria-label={title} className="flex flex-col gap-(--space-1-5) pt-1.5">
+          <h3 className="font-medium">{title}</h3>
+          <OfferGrid list={list} offers={offers} cols={cols} row />
+        </section>
+      ),
   );
 }
 
@@ -207,73 +189,79 @@ const REPOSITORY = "repository";
 const homeOf = (at: string): TabId | undefined =>
   at === OWN || at.startsWith("app:") ? "external" : at === REPOSITORY ? "custom" : undefined;
 
+const pick = (id: string) => `[data-scroll] [data-pick="${id}"]`;
+
 export function AddWindow({
   at,
   start = "",
+  setup = false,
 }: {
   /** A tab, or one of the forms: "own", "app:<app>" or "repository". See openOverlay in nav.ts. */
   at: string;
   /** What is searched for when it opens. */
   start?: string | undefined;
+  /** The step of Get started, which is about apps alone. */
+  setup?: boolean;
 }) {
   const manages = useManages();
   const blocks = useBlocks();
   const shelf = useShelf(start);
   const { typed, search, leave, lead } = shelf;
+  const offers = useOffers(typed);
   const [justMe, setJustMe] = useState(false);
   const personal = !manages || justMe;
-  const show = useCallback(
-    (what: string, focus: string) => {
-      leave(focus);
-      openOverlay(`add/${what}`);
-    },
-    [leave],
-  );
-  const offers = useOffers(
-    personal,
-    useCallback((app) => show(`app:${app.id}`, `[data-offer="${app.id}"]`), [show]),
-  );
-  const [tab, setTab] = useState<TabId>(
-    () =>
-      homeOf(at) ??
-      TABS.find(({ id }) => id === at)?.id ??
-      (offers.native.some((offer) => offer.state === "add") ? "native" : "external"),
-  );
+  const tabbed = manages && !setup;
+  const [tab, setTab] = useState<TabId>(() => {
+    if (!tabbed || start) return "external";
+    const asked = homeOf(at) ?? TABS.find(({ id }) => id === at)?.id;
+    return asked ?? (offers.native.some(({ state }) => state === "open") ? "native" : "external");
+  });
+  /** The tab someone wants to go to while something is ticked in this one. */
+  const [leaving, setLeaving] = useState<TabId>();
+  const appColumns = useAppColumns();
+  const blockColumns = useBlockColumns();
 
+  const window = setup ? "choose-apps" : "add";
+  const show = (what: string, focus: string) => {
+    leave(focus);
+    openOverlay(`${window}/${what}`);
+  };
   const back = () => {
     // Opened by its address, a form has no list it was opened from.
-    if (!shelf.left() && at.startsWith("app:")) leave(`[data-offer="${at.slice("app:".length)}"]`);
-    openOverlay(manages ? `add/${tab}` : "add");
+    if (!shelf.left() && at.startsWith("app:")) leave(pick(at.slice("app:".length)));
+    openOverlay(tabbed ? `${window}/${tab}` : window);
   };
-  const added = (id: string, name: string, own: boolean) => {
-    offers.added(id, name, own);
+  /** Back to the list, with the focus on what the form made. */
+  const made = (id: string) => {
+    search("");
+    lead(pick(id));
     back();
   };
-  const who = manages ? { personal: justMe, onChange: setJustMe } : undefined;
+  const go = (next: TabId) => {
+    search("");
+    setTab(next);
+    openOverlay(`add/${next}`);
+  };
   const app = at.startsWith("app:") ? appOf(at.slice("app:".length)) : undefined;
+  const form = at === OWN || app !== undefined || (at === REPOSITORY && tabbed);
 
   let page: ReactNode;
   if (at === OWN) {
     page = (
       <OwnAppForm
         key={at}
-        name={typed}
+        name={offers.apps.length === 0 ? typed : ""}
         personal={personal}
-        who={who}
         back={back}
-        done={(details) => added(addOwnApp(details, personal), details.name, personal)}
+        done={(details) => made(offers.tickOwn(details))}
       />
     );
-  } else if (at === REPOSITORY && manages) {
+  } else if (at === REPOSITORY && tabbed) {
     page = (
       <RepositoryForm
         key={at}
         back={back}
-        done={(repository) => {
-          const id = addRepository(repository);
-          lead(`[data-offer="${id}"]`);
-          added(id, nameIn(repository), false);
-        }}
+        done={(repository) => made(offers.tickRepository(repository))}
       />
     );
   } else if (app?.ask && !blocks.some((block) => block.app === app.id)) {
@@ -281,11 +269,12 @@ export function AddWindow({
       <AddressForm
         key={at}
         app={app}
-        who={who}
+        address={offers.addresses[app.id]}
         back={back}
-        done={(address) =>
-          added(addApp(app, personal, asItComes(app, address)), app.name, personal)
-        }
+        done={(address) => {
+          offers.tickAt(app, address);
+          back();
+        }}
       />
     );
   } else if (app) {
@@ -294,121 +283,151 @@ export function AddWindow({
         key={at}
         app={app}
         personal={personal}
-        who={who}
+        waiting={offers.names}
         back={back}
-        done={(details) => added(addApp(app, personal, details), details.name, personal)}
+        done={(details) => made(offers.tickOwn(details, app))}
       />
     );
   } else {
-    const found = typed ? offers.find(typed) : [];
-    const nothing = typed !== "" && found.length === 0;
-    const custom = manages && tab === "custom";
-    // Who an app is for, and one that is not in the list, are about apps alone.
-    const aboutApps = !manages || (typed ? found.some(({ id }) => appOf(id)) : tab === "external");
     const own = () => show(OWN, "[data-add]");
     const repository = () => show(REPOSITORY, "[data-add]");
+    let list: ReactNode;
+    if (tab === "native") {
+      list = (
+        <>
+          <Line>{ABOUT_NATIVE}</Line>
+          <OfferGrid list={offers.native} offers={offers} cols={blockColumns} />
+        </>
+      );
+    } else if (tab === "custom") {
+      list =
+        offers.custom.length > 0 ? (
+          <>
+            {!typed && <Line>{ABOUT_CUSTOM}</Line>}
+            <CustomLists offers={offers} />
+          </>
+        ) : (
+          <NotHere
+            title={`No block called “${typed}” here`}
+            text="Add it yourself. All it takes is the link of its repository."
+            action="Add from a repository"
+            onAdd={repository}
+          />
+        );
+    } else {
+      list =
+        offers.apps.length > 0 ? (
+          <>
+            {tabbed && !typed && (
+              <Line>
+                <AboutApps />
+              </Line>
+            )}
+            <OfferGrid
+              list={offers.apps}
+              offers={offers}
+              cols={appColumns}
+              onForm={(offer) => offer.app && show(`app:${offer.app.id}`, pick(offer.id))}
+            />
+          </>
+        ) : (
+          <NotHere
+            title={`No app called “${typed}” here`}
+            text="Add it yourself. All it takes is its address."
+            action={`Add ${typed}`}
+            onAdd={own}
+          />
+        );
+    }
     page = (
       <ShelfPage
         key="list"
         shelf={shelf}
-        title={manages ? "Add a block" : "Add to your rail"}
-        about={manages ? undefined : <AboutApps />}
-        search={
-          <>
-            <SearchField label={manages ? "Search blocks and apps" : "Search apps"} shelf={shelf} />
-            {!typed && <OffLine offers={offers.off} />}
-            {manages && (
-              <TabRow
-                current={typed ? undefined : tab}
-                onPick={(next) => {
-                  search("");
-                  setTab(next);
-                  offers.forget();
-                  openOverlay(`add/${next}`);
-                }}
-              />
-            )}
-          </>
-        }
-        notice={
-          <DoneLine
-            done={offers.done}
-            // The button is gone after that, so the focus goes to what can be added again.
-            after={(id) => {
-              const frame = shelf.frame.current;
-              (frame?.querySelector<HTMLElement>(`button[data-offer="${id}"]`) ?? frame)?.focus();
-            }}
-          />
-        }
-        foot={
-          nothing || !(aboutApps || custom) ? undefined : (
+        title={setup ? "Add the apps you use" : manages ? "Add a block" : "Add to your rail"}
+        about={tabbed ? undefined : <AboutApps />}
+        tabs={
+          tabbed ? (
             <>
-              {manages && aboutApps && (
-                <div className="flex items-center gap-2.5">
-                  <span className="whitespace-nowrap text-text-2">Add apps for</span>
-                  <Audience personal={justMe} onChange={setJustMe} />
-                </div>
+              <OffLine offers={offers} />
+              <TabRow
+                current={tab}
+                onPick={(next) => (offers.count > 0 ? setLeaving(next) : go(next))}
+              />
+            </>
+          ) : undefined
+        }
+        search={
+          tab === "native" ? undefined : (
+            <>
+              {!manages && <OffLine offers={offers} />}
+              {tab === "custom" ? (
+                <SearchField
+                  key={tab}
+                  label="Search custom blocks"
+                  shelf={shelf}
+                  other="Add from a repository"
+                  short="Repository"
+                  onOther={repository}
+                />
+              ) : (
+                <SearchField
+                  key={tab}
+                  label="Search apps"
+                  shelf={shelf}
+                  other="Add your own app"
+                  short="Your own"
+                  onOther={own}
+                />
               )}
-              <Button
-                variant="outline"
-                data-add
-                onClick={aboutApps ? own : repository}
-                className="ml-auto max-sm:flex-1"
-              >
-                <Plus data-icon="inline-start" />
-                {aboutApps ? "Add your own app" : "Add from a repository"}
-              </Button>
             </>
           )
         }
-      >
-        {nothing ? (
-          custom ? (
-            <NotHere
-              title={`No block called “${typed}” here`}
-              text="Add it yourself. All it takes is the link of its repository."
-              action="Add from a repository"
-              onAdd={repository}
-            />
-          ) : (
-            <NotHere
-              title={`No app called “${typed}” here`}
-              text="Add it yourself. All it takes is its address."
-              action={`Add ${typed}`}
-              onAdd={own}
-            />
-          )
-        ) : (
-          <div className="flex flex-col gap-(--space-3)">
-            {typed ? (
-              <AppGrid offers={found} />
-            ) : !manages ? (
-              <AppGrid offers={offers.apps} />
-            ) : tab === "native" ? (
-              <NativeTab offers={offers} />
-            ) : tab === "custom" ? (
-              <CustomTab offers={offers} />
-            ) : (
-              <>
-                <Line>
-                  <AboutApps />
-                </Line>
-                <AppGrid offers={offers.apps} />
-              </>
+        foot={
+          <Foot
+            count={offers.count}
+            thing={offers.count > 0 ? offers.things : tab === "external" ? "app" : "block"}
+            onAdd={() => {
+              offers.addTicked(personal);
+              closeOverlay();
+            }}
+          >
+            {manages && tab === "external" && (
+              <div className="flex items-center gap-2.5">
+                <span className="whitespace-nowrap text-text-2">Add apps for</span>
+                <Audience personal={justMe} onChange={setJustMe} />
+              </div>
             )}
-          </div>
+          </Foot>
+        }
+      >
+        <div className="flex min-h-full flex-col gap-(--space-3)">{list}</div>
+        <p role="status" className="sr-only">
+          {`${String(offers.count)} ticked`}
+        </p>
+        {leaving && (
+          <Question
+            over
+            title={`Add ${amount(offers.count, offers.things)}?`}
+            text={
+              offers.count === 1
+                ? "It is ticked, but not added yet."
+                : "They are ticked, but not added yet."
+            }
+            action={`Add ${amount(offers.count, offers.things)}`}
+            close={() => setLeaving(undefined)}
+            onConfirm={() => {
+              offers.addTicked(personal);
+              setLeaving(undefined);
+              go(leaving);
+            }}
+          />
         )}
       </ShelfPage>
     );
   }
 
   return (
-    <ShelfWindow
-      tall
-      close={closeOverlay}
-      frame={shelf.frame}
-      height={homeOf(at) ? undefined : shelf.height}
-    >
+    <ShelfWindow holds={form ? "form" : "list"} close={closeOverlay} frame={shelf.frame}>
       {page}
     </ShelfWindow>
   );

@@ -37,7 +37,7 @@ import {
 import { RadioGroup, RadioGroupItem } from "../ui/radio-group";
 import { AddWindow } from "./add-window";
 import { EditBlock, RemoveBlock, ShareBlock } from "./block-forms";
-import { ChooseApps, ChooseBlocks } from "./choose-blocks";
+import { ChooseBlocks } from "./choose-blocks";
 import { InviteWindow } from "./invite";
 import { MoveToServer } from "./move-server";
 import { EndSetup } from "./start";
@@ -53,7 +53,7 @@ export default function Overlays() {
   if (overlay === "move-server") return <MoveToServer />;
   if (overlay === "choose-blocks") return manages ? <ChooseBlocks /> : null;
   const [window, at = ""] = overlay?.split("/") ?? [];
-  if (window === "choose-apps") return manages ? <ChooseApps at={at} /> : null;
+  if (window === "choose-apps") return manages ? <AddWindow setup at={at} /> : null;
   if (window === "add") return <AddWindow at={at} />;
   const [what, id] = overlay?.split(":") ?? [];
   if (what === "add") return <AddWindow at="" start={id} />;

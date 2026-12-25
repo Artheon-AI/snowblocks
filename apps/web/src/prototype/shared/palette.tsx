@@ -717,7 +717,7 @@ export function CommandPalette() {
       </DialogHeader>
       <DialogContent
         showCloseButton={false}
-        className="top-[14%] translate-y-0 overflow-hidden rounded-2xl p-0 max-sm:top-0 max-sm:h-dvh max-sm:max-w-none max-sm:rounded-none max-sm:border-0 sm:max-w-4xl"
+        className="overflow-hidden rounded-2xl p-0 max-sm:h-dvh max-sm:max-w-none max-sm:rounded-none max-sm:border-0 sm:max-w-4xl"
       >
         <Previewed />
       </DialogContent>

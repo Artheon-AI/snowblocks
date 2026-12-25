@@ -32,7 +32,6 @@ export function FormWindow({
   close,
   onSubmit,
   submit,
-  hangs = false,
   children,
 }: {
   title: string;
@@ -41,19 +40,13 @@ export function FormWindow({
   onSubmit?: () => void;
   /** The label of the button that sends the form. Without it the window brings its own. */
   submit?: string;
-  /** Its top stays where it is while it gets longer, so that what was pressed never moves. */
-  hangs?: boolean;
   children: ReactNode;
 }) {
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
       <DialogContent
         showCloseButton={false}
-        className={cn(
-          "max-h-[calc(100dvh-1rem)] max-w-[calc(100%-1rem)] overflow-y-auto sm:max-w-md",
-          hangs &&
-            "top-[max(0.5rem,calc(50dvh-14rem))] max-h-[calc(100dvh-max(0.5rem,calc(50dvh-14rem))-0.5rem)] translate-y-0",
-        )}
+        className="max-h-[calc(100dvh-1rem)] max-w-[calc(100%-1rem)] overflow-y-auto sm:max-w-md"
       >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
@@ -89,6 +82,7 @@ export function Question({
   action,
   destructive = false,
   disabled = false,
+  over = false,
   close,
   onConfirm,
   children,
@@ -98,13 +92,15 @@ export function Question({
   action: string;
   destructive?: boolean;
   disabled?: boolean;
+  /** It is about what is not saved yet in the window under it, which stays in view. */
+  over?: boolean;
   close: () => void;
   onConfirm: () => void;
   children?: ReactNode;
 }) {
   return (
     <AlertDialog open onOpenChange={(open) => !open && close()}>
-      <AlertDialogContent>
+      <AlertDialogContent over={over}>
         <AlertDialogTitle>{title}</AlertDialogTitle>
         <AlertDialogDescription>{text}</AlertDialogDescription>
         <form

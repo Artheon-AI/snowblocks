@@ -1,6 +1,6 @@
 // PROTOTYPE ONLY. The one kind of window in which blocks and apps are picked: a title, a grid of
-// logos and a line of buttons. Get started opens two of them (choose-blocks.tsx) and the plus in
-// the rail a third (add-window.tsx). What they measure is in section 6b of theme.css.
+// logos and a line of buttons. Get started opens two of them, and the plus in the rail a third. They
+// are in choose-blocks.tsx and add-window.tsx. What they measure is in section 6b of theme.css.
 import { ArrowLeft, Check, Plus, Search, X } from "lucide-react";
 import {
   useEffectEvent,
@@ -36,14 +36,12 @@ export const GRID =
 export const columns = (count: number) => ({ "--cols": count }) as CSSProperties;
 
 /** "again" is here already and can be added once more. */
-export type Mark = "tick" | "untick" | "add" | "offer" | "here" | "again";
+export type Mark = "tick" | "untick" | "here" | "again";
 
 const QUIET = "opacity-0 group-hover/tile:opacity-100 group-focus-visible/tile:opacity-100";
 const MARKS: Record<Mark, string> = {
   tick: "rounded-(--r-md) bg-acc-fill text-on-acc",
   untick: cn("rounded-(--r-md) border border-hair-3 bg-popover text-transparent", QUIET),
-  add: cn("rounded-full bg-foreground text-popover", QUIET),
-  offer: "rounded-full bg-foreground text-popover",
   here: "rounded-full bg-text-3 text-popover",
   again:
     "rounded-full bg-text-3 text-popover group-hover/tile:bg-foreground group-focus-visible/tile:bg-foreground",
@@ -51,8 +49,8 @@ const MARKS: Record<Mark, string> = {
 
 /**
  * On the corner of a logo, away from the name. A square one is a tick, which nothing happens to
- * yet. A round one is what is there already, or a plus for what a press adds. In a long list the
- * plus shows under the pointer only.
+ * yet. A round one is what is there already. For an app that turns into a plus under the pointer,
+ * because it can be added once more.
  */
 function CornerMark({ mark }: { mark: Mark }) {
   return (
@@ -68,8 +66,6 @@ function CornerMark({ mark }: { mark: Mark }) {
           <Check className="group-hover/tile:hidden group-focus-visible/tile:hidden" />
           <Plus className="hidden group-hover/tile:block group-focus-visible/tile:block" />
         </>
-      ) : mark === "add" || mark === "offer" ? (
-        <Plus />
       ) : (
         <Check />
       )}
@@ -184,25 +180,18 @@ function walk(event: KeyboardEvent<HTMLElement>) {
 }
 
 /**
- * What a list in a window has to keep: what is searched for, the height the window has meanwhile so
- * that it never jumps, and where someone was in it before a form took its place.
+ * What a list in a window has to keep: what is searched for, and where someone was in it before a
+ * form took its place.
  */
 export function useShelf(start = "") {
   const frame = useRef<HTMLDivElement>(null);
   const place = useRef<Place>(null);
   const [query, setQuery] = useState(start);
-  const [height, setHeight] = useState<number>();
-  const typed = query.trim();
   return {
     frame,
     query,
-    typed,
-    height,
-    search: (next: string) => {
-      if (next.trim() && !typed) setHeight(frame.current?.offsetHeight);
-      if (!next.trim()) setHeight(undefined);
-      setQuery(next);
-    },
+    typed: query.trim(),
+    search: setQuery,
     /** Remembers the place before a form is shown. `focus` finds what gets the focus afterwards. */
     leave: (focus: string) => {
       const top = frame.current?.querySelector("[data-scroll]")?.scrollTop ?? 0;
@@ -230,25 +219,51 @@ export function useShelf(start = "") {
 type Place = { top: number; focus: string };
 export type Shelf = ReturnType<typeof useShelf>;
 
-export function SearchField({ label, shelf }: { label: string; shelf: Shelf }) {
+/** The search of a list, and beside it the way to add what is not in the list. */
+export function SearchField({
+  label,
+  shelf,
+  other,
+  short,
+  onOther,
+}: {
+  label: string;
+  shelf: Shelf;
+  other: string;
+  /** `other` where there is little room. */
+  short: string;
+  onOther: () => void;
+}) {
   const phone = useDevice() === "phone";
   return (
-    <InputGroup className="h-(--ctl-lg)">
-      <InputGroupAddon>
-        <Search />
-      </InputGroupAddon>
-      <InputGroupInput
-        type="search"
-        aria-label={label}
-        placeholder={label}
-        value={shelf.query}
-        onChange={(event) => shelf.search(event.target.value)}
-        autoFocus={!phone}
-        autoComplete="off"
-        spellCheck={false}
-        className="[&::-webkit-search-cancel-button]:hidden"
-      />
-    </InputGroup>
+    <div className="flex items-center gap-(--space-2)">
+      <InputGroup className="h-(--ctl-lg) flex-1">
+        <InputGroupAddon>
+          <Search />
+        </InputGroupAddon>
+        <InputGroupInput
+          type="search"
+          aria-label={label}
+          placeholder={label}
+          value={shelf.query}
+          onChange={(event) => shelf.search(event.target.value)}
+          autoFocus={!phone}
+          autoComplete="off"
+          spellCheck={false}
+          className="[&::-webkit-search-cancel-button]:hidden"
+        />
+      </InputGroup>
+      <Button
+        variant="outline"
+        data-add
+        aria-label={other}
+        onClick={onOther}
+        className="h-(--ctl-lg)"
+      >
+        <Plus data-icon="inline-start" />
+        {phone ? short : other}
+      </Button>
+    </div>
   );
 }
 
@@ -278,6 +293,45 @@ export function NotHere({
   );
 }
 
+/** What a button adds: "3 apps", or "apps" while nothing is ticked. */
+export const amount = (count: number, thing: string): string =>
+  count === 0 ? `${thing}s` : `${String(count)} ${thing}${count === 1 ? "" : "s"}`;
+
+/** Cancel, and the button that says how much it adds. */
+export function Foot({
+  count,
+  thing,
+  none,
+  onAdd,
+  main,
+  children,
+}: {
+  count: number;
+  thing: string;
+  /** What the button says when nothing is ticked and that is an answer too. */
+  none?: string | undefined;
+  onAdd: () => void;
+  main?: RefObject<HTMLButtonElement | null>;
+  children?: ReactNode;
+}) {
+  return (
+    <>
+      {children}
+      <span className="ml-auto flex gap-2 max-sm:w-full max-sm:*:flex-1">
+        <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
+        <Button
+          ref={main}
+          disabled={count === 0 && none === undefined}
+          className="tabular-nums"
+          onClick={onAdd}
+        >
+          {count === 0 && none ? none : `Add ${amount(count, thing)}`}
+        </Button>
+      </span>
+    </>
+  );
+}
+
 // ---------------------------------------------------------------- what is in the window
 
 const EDGE = "px-(--space-5) max-sm:px-(--space-4)";
@@ -289,8 +343,8 @@ const EDGE = "px-(--space-5) max-sm:px-(--space-4)";
 export function ShelfPage({
   title,
   about,
+  tabs,
   search,
-  notice,
   foot,
   shelf,
   back,
@@ -299,10 +353,10 @@ export function ShelfPage({
 }: {
   title: string;
   about?: ReactNode;
-  /** The search field, and whatever stands under it and does not scroll. */
+  /** Stand on a line under the title. */
+  tabs?: ReactNode;
+  /** The search field, which does not scroll. */
   search?: ReactNode;
-  /** What was just done, over the foot. */
-  notice?: ReactNode;
   foot?: ReactNode;
   /** A list goes back to the place it was left at. */
   shelf?: Shelf;
@@ -351,8 +405,19 @@ export function ShelfPage({
         </div>
         {about !== undefined && <DialogDescription>{about}</DialogDescription>}
       </div>
+      {tabs !== undefined && (
+        <div className={cn("shrink-0 border-b border-hair", EDGE)}>{tabs}</div>
+      )}
       {search !== undefined && (
-        <div className={cn("shrink-0 border-b border-hair pb-(--space-3)", EDGE)}>{search}</div>
+        <div
+          className={cn(
+            "shrink-0",
+            tabs === undefined ? "border-b border-hair pb-(--space-3)" : "pt-(--space-3)",
+            EDGE,
+          )}
+        >
+          {search}
+        </div>
       )}
       <div
         ref={scroller}
@@ -361,12 +426,13 @@ export function ShelfPage({
           "min-h-0 flex-1 overflow-y-auto",
           EDGE,
           // Room for a tick that stands out of the first row, or for the ring of a field.
-          search === undefined ? "-mt-1.5 pt-1.5 pb-(--space-4)" : "py-(--space-3)",
+          search === undefined && tabs === undefined
+            ? "-mt-1.5 pt-1.5 pb-(--space-4)"
+            : "py-(--space-3)",
         )}
       >
         {children}
       </div>
-      {notice}
       {foot !== undefined && (
         <div
           className={cn(
@@ -398,26 +464,24 @@ export function ShelfPage({
 // ---------------------------------------------------------------- the window
 
 /**
- * Six logos wide, whatever it shows. On a phone it is a sheet from below. There is only ever this
- * one: a form takes the place of the list in it.
+ * Six logos wide, whatever it shows, and in the middle of the app. On a phone it is a sheet from
+ * below. There is only ever this one: a form takes the place of the list in it.
  */
 export function ShelfWindow({
-  tall = false,
+  holds,
   close,
   frame,
-  height,
   initialFocus,
   children,
 }: {
   /**
-   * It holds a list that is long or changes. Its top stays where it is while its height changes,
-   * and on a phone it takes most of the screen, however little is in it.
+   * A "list" is searched and has tabs, so its window keeps one height and nothing in it jumps. A
+   * "form" that takes its place is as high as it has to be, except on a phone. "few" are as high as
+   * they have to be everywhere.
    */
-  tall?: boolean;
+  holds: "list" | "form" | "few";
   close: () => void;
   frame?: RefObject<HTMLDivElement | null>;
-  /** The least it takes up, while something is searched for. */
-  height?: number | undefined;
   /** Missing for the first field. */
   initialFocus?: RefObject<HTMLElement | null>;
   children: ReactNode;
@@ -426,6 +490,8 @@ export function ShelfWindow({
   const own = useRef<HTMLDivElement>(null);
   const popup = frame ?? own;
   const change = (open: boolean) => !open && close();
+  // A question about what is ticked stands over the window, which stays in view.
+  const stays = "data-nested-dialog-open:visible";
   if (phone) {
     return (
       <Sheet open onOpenChange={change}>
@@ -438,7 +504,8 @@ export function ShelfWindow({
           onKeyDown={walk}
           className={cn(
             "gap-0 rounded-t-xl p-0 outline-none data-[side=bottom]:max-h-[92dvh]",
-            tall && "data-[side=bottom]:h-[92dvh]",
+            stays,
+            holds !== "few" && "data-[side=bottom]:h-[92dvh]",
           )}
         >
           {children}
@@ -457,17 +524,12 @@ export function ShelfWindow({
           {
             // The grid reaches 8px further out than the text, and the window has two hairlines.
             width: "calc(6 * var(--shelf-cell) + 5 * var(--shelf-gap) + 2 * var(--space-5) - 14px)",
-            ...(tall && {
-              minHeight: height,
-              "--hang": "max(1rem, calc(50dvh - 27rem))",
-              top: "var(--hang)",
-              maxHeight: "calc(100dvh - var(--hang) - 1rem)",
-            }),
           } as CSSProperties
         }
         className={cn(
-          "flex max-h-[calc(100dvh-3rem)] max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[calc(100%-2rem)]",
-          tall && "translate-y-0",
+          "flex max-h-[calc(100dvh-2rem)] max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[calc(100%-2rem)]",
+          stays,
+          holds === "list" && "h-(--shelf-tall)",
         )}
       >
         {children}

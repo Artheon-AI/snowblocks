@@ -390,13 +390,13 @@ Settings is one window with a header as high as a page's. Under it a row of unde
 
 **Windows for choosing.** Blocks and apps are chosen from a grid of tiles, each a logo with its name and nothing more. The window is six tiles wide whatever it shows, and on a phone it is a sheet from below with four apps or three blocks in a row. Custom blocks need a few words more, so they stand two in a row with the text beside the logo. Its measures are the `--shelf-*` tokens in section 6b of `theme.css`, a set for each look: logos are 40px in Default and 32px in Compact.
 
-A mark stands on the upper right corner of the logo. A square orange tick is a choice that nothing has happened to yet, and the window's button counts those. A round mark is a fact: a grey check is what is here already, and a plus is what a press adds. A tile with a grey check does nothing, except for an app, whose check turns into a plus under the pointer because it can be added once more. In a long list the empty box and the plus show under the pointer only. The arrow keys move between tiles.
+A mark stands on the upper right corner of the logo. A square orange tick is a choice that nothing has happened to yet, and the window's button counts those. A round grey check is a fact: it is here already. A tile with a grey check does nothing, except for an app, whose check turns into a plus under the pointer because it can be added once more. The empty box shows under the pointer only. The arrow keys move between tiles.
 
-What was just added is a line above the window's foot, with Undo. It stays until the next one, and a tile never takes anything back.
+Nothing is added before the button at the foot is pressed, and that closes the window. Each tab is confirmed for itself, so leaving one with something ticked asks first. Adding goes on to the other tab, and Cancel stays.
 
-A search leaves the window at least as high as it was, so it does not jump. The window keeps its top edge in place while its height changes, so the tabs stay under the pointer.
+Every window stands in the middle of the app. One that is searched or has tabs keeps one height, so nothing in it jumps. A form is as high as it has to be.
 
-**One window at a time.** A form that a list needs takes the place of the list in the same window. A Back arrow before its title returns to the list as it was left, with the focus on what opened the form. Escape and the close button close the window from either. A window opened from Settings, or over a record in the centre, takes its place until it is closed. Menus, popovers and tooltips may float over a window.
+**One window at a time.** A form that a list needs takes the place of the list in the same window. A Back arrow before its title returns to the list as it was left, with the focus on what opened the form. Escape and the close button close the window from either. A window opened from Settings, or over a record in the centre, takes its place until it is closed. Menus, popovers and tooltips may float over a window, and so may a question about what is not added yet in it, with the window dimmed behind.
 
 **Pictures of an app.** The app's logo is the first choice under Icon, then the first letter, then the glyphs. Colour belongs to the letter and the glyphs, so it is not offered with the logo.
 

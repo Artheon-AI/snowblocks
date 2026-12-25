@@ -586,6 +586,7 @@ html.proto-doc [data-look="default"] {
   --shelf-gap: 4px;
   --shelf-mark: 17px;
   --shelf-out: 6px;
+  --shelf-tall: 47.5rem;
   /* Blank space between things, and inside panels, windows and pages. Named after Tailwind's
      step, which is the size in Default. Compact gives back about a quarter of the small steps
      and a third of the large. */
@@ -681,6 +682,7 @@ html.proto-doc [data-look="compact"] {
   --shelf-gap: 2px;
   --shelf-mark: 15px;
   --shelf-out: 6px;
+  --shelf-tall: 40rem;
   --space-1-5: 4px;
   --space-2: 6px;
   --space-2-5: 6px;

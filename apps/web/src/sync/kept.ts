@@ -45,7 +45,7 @@ type Stored = {
 };
 
 /** Raise it when `Kept` or anything in it changes. Records in another format are dropped. */
-const FORMAT = 3;
+const FORMAT = 4;
 const NAME = "snowblocks";
 const STORE = "workspaces";
 /** Several businesses, each with some hundred blocks. Anything beyond that is read again. */

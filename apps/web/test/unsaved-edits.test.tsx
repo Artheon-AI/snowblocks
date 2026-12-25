@@ -12,7 +12,7 @@ afterEach(cleanup);
 
 const block: Block = {
   ...{ block_id: "a", version: 3, name: "CRM", destination: "https://crm.example/" },
-  ...{ paint: "blue", glyph: null },
+  ...{ paint: "blue", glyph: null, personal: false },
 };
 const edit = (id: string, more: Partial<Edit>): Edit => ({
   ...{ id, block_id: "a", before: block, version: 3, seen: [], state: "sending" },

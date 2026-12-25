@@ -44,9 +44,13 @@ impl Entry {
 }
 
 impl Rail {
-    /// Every block in the order it was added, without folders.
+    /// Every block in the order it was added, without folders. The personal ones come last, so
+    /// that everyone's rail starts the same.
     pub(crate) fn unarranged(answer: &Value) -> Self {
-        Self::of(&json!({ "blocks": answer["blocks"] }))
+        let (own, shared): (Vec<_>, Vec<_>) =
+            items(&answer["blocks"]).partition(|block| block["personal"] == true);
+        let all = [shared, own].concat();
+        Self::of(&json!({ "blocks": all }))
     }
 
     /// From an answer to `listBlocks`. Every block is there once: where the person put it, off
@@ -319,6 +323,17 @@ mod tests {
             shown[..2],
             [(&json!("C"), &Value::Null), (&json!("A"), docs)]
         );
+    }
+
+    #[test]
+    fn a_reset_puts_personal_blocks_last() {
+        let mut answer = answer();
+        for own in [0, 3] {
+            answer["blocks"][own]["personal"] = true.into();
+        }
+        assert_eq!(sketch(&Rail::unarranged(&answer)), "b c e a d");
+        // Until then a new one stands where it was added.
+        assert_eq!(sketch(&Rail::of(&answer)), "c F(a b) d e");
     }
 
     #[test]

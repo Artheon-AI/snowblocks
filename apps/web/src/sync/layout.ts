@@ -12,6 +12,9 @@ export type Folder = components["schemas"]["Folder"];
 export type Places = Pick<Layout, "entries" | "off">;
 type Arrangement = Places & Pick<Layout, "changed">;
 
+/** What a layout has to know of a block. */
+type Installed = Pick<Block, "block_id"> & Partial<Pick<Block, "personal">>;
+
 export const idOf = (entry: Entry) => ("block" in entry ? entry.block : entry.folder.folder_id);
 export const blocksIn = (entries: Entry[]) =>
   entries.flatMap((e) => ("block" in e ? [e.block] : e.folder.blocks));
@@ -28,7 +31,7 @@ export const folderOf = (entries: Entry[], id: string) =>
  * once: where the member put it, off the rail if they took it off, or else at the end in
  * the order they were added. Blocks that were removed are left out, and so is a folder without any.
  */
-export function fitted(layout: Places, blocks: Pick<Block, "block_id">[]): Places {
+export function fitted(layout: Places, blocks: Installed[]): Places {
   const left = new Set(blocks.map((b) => b.block_id));
   const kept = layout.entries.flatMap((entry): Entry[] => {
     if ("block" in entry) return left.delete(entry.block) ? [entry] : [];
@@ -38,6 +41,16 @@ export function fitted(layout: Places, blocks: Pick<Block, "block_id">[]): Place
   const off = layout.off.filter((id) => left.delete(id));
   return { entries: [...kept, ...Array.from(left, (block) => ({ block }))], off };
 }
+
+/**
+ * The rail that nobody arranged: every block in the order they were added. Those that are only
+ * this member's come last, so that everyone's rail starts the same.
+ */
+export const unarranged = (blocks: Installed[]) =>
+  fitted({ entries: [], off: [] }, [
+    ...blocks.filter((b) => !b.personal),
+    ...blocks.filter((b) => b.personal),
+  ]);
 
 /**
  * What a person did, and not what the rail looked like then. It can be done again
@@ -124,12 +137,12 @@ function returned(entries: Entry[], block: string, to: Spot | undefined): Entry[
  * The rail after an act, or the same one if there is nothing left to do it to. Doing
  * it twice is the same as once, because a lost answer leaves open whether it was saved.
  */
-export function perform(rail: Places, act: Act, blocks: Pick<Block, "block_id">[]): Places {
+export function perform(rail: Places, act: Act, blocks: Installed[]): Places {
   const { entries } = rail;
   let { off } = rail;
   const known = new Set(idsIn(entries));
   let next = entries;
-  if ("reset" in act) ({ entries: next, off } = fitted({ entries: [], off: [] }, blocks));
+  if ("reset" in act) ({ entries: next, off } = unarranged(blocks));
   else if ("takeOff" in act) {
     if (!known.has(act.takeOff)) return rail;
     next = lift(entries, act.takeOff);
@@ -309,7 +322,7 @@ export function arranged(
   layout: Arrangement,
   arranging: Arranging,
   made: readonly string[],
-  blocks: Pick<Block, "block_id">[],
+  blocks: Installed[],
 ): Arrangement | Obstacle | Settled {
   const now = fitted(layout, blocks);
   const { act, id } = arranging;
@@ -343,11 +356,7 @@ export function arranged(
 }
 
 /** The rail as this person sees it: what is saved, with their own unfinished acts on top. */
-export function shownLayout(
-  layout: Layout,
-  { acts, made }: Rail,
-  blocks: Pick<Block, "block_id">[],
-): Places {
+export function shownLayout(layout: Layout, { acts, made }: Rail, blocks: Installed[]): Places {
   const open = acts.filter((a) => a.state !== "refused");
   const result = open.reduce<Arrangement>((now, one) => {
     const next = isArranged(layout.changed, one) ? now : arranged(now, one, made, blocks);

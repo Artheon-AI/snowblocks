@@ -34,7 +34,7 @@ import { saveId } from "@/lib/browser-id";
 import { focusClicked, useHeldFocus } from "@/lib/focus";
 import { useNarrow } from "@/lib/narrow";
 import { blockIn, blockPlace } from "@/lib/place";
-import { managesTeam } from "@/lib/roles";
+import { managesBlock, managesTeam } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 import { inForm } from "@/sync/edits";
 import { foldersIn } from "@/sync/layout";
@@ -201,6 +201,21 @@ export default function Station({
   if (visible && windowName === "folder" && !folder) setVisible(false);
   const { isFlat, said, notice, ...arranging } = useArranging(list, nav);
   const takenOff = notice && <TakenOffNotice taken={notice} />;
+  /** Open the form or the question about a block, if they may change it. */
+  const change: Arrange["change"] = (what, id) => {
+    const found = (what === "remove" ? list.saved : list.blocks)?.find((b) => b.block_id === id);
+    if (!found || !managesBlock(current.role, found)) return undefined;
+    return (opener = document.activeElement) => {
+      openedBy(opener);
+      setTarget(found);
+      // One that needs a decision comes first.
+      const unfinished = list.edits.find(
+        (e) => e.block_id === id && (e.state === "refused" || e.state === "unknown"),
+      );
+      setEditing(unfinished?.id);
+      open(what);
+    };
+  };
   const arrange: Arrange = {
     ...arranging,
     settings(id, opener = document.activeElement) {
@@ -214,15 +229,7 @@ export default function Station({
           openedBy(opener);
           open("reset");
         },
-    remove: manages
-      ? (id, from) => {
-          const found = list.saved?.find((b) => b.block_id === id);
-          if (!found) return;
-          openedBy(from);
-          setTarget(found);
-          open("remove");
-        }
-      : undefined,
+    change,
   };
   const asking = visible && isQuestion(windowName) && windowName;
   // Nobody removes a name or an address that may not exist.
@@ -255,27 +262,10 @@ export default function Station({
       ? from
       : sheet.current;
   };
-  const add = manages
-    ? () => {
-        openedBy(document.activeElement);
-        open("add");
-      }
-    : undefined;
-  const manage = (name: "edit" | "remove") => {
-    const blocks = name === "remove" ? list.saved : list.blocks;
-    const found = manages && blocks?.find((b) => b.block_id === block);
-    if (!found) return undefined;
-    return () => {
-      opener.current = document.activeElement;
-      setTarget(found);
-      // One that needs a decision comes first.
-      const unfinished = list.edits.find(
-        (e) => e.block_id === block && (e.state === "refused" || e.state === "unknown"),
-      );
-      setEditing(unfinished?.id);
-      open(name);
-    };
-  };
+  function add() {
+    openedBy(document.activeElement);
+    open("add");
+  }
   function review(edit: Edit) {
     if (edit.block_id === WORKSPACE) {
       settings("Workspace");
@@ -382,8 +372,8 @@ export default function Station({
                 list={list}
                 home={() => pick("home")}
                 back={() => arrange.back(block)}
-                edit={manage("edit")}
-                remove={manage("remove")}
+                edit={change("edit", block)}
+                remove={change("remove", block)}
               />
             ) : home ? (
               <HomePage
@@ -395,7 +385,7 @@ export default function Station({
             ) : starting ? (
               <StartPage
                 {...{ people, list, addresses, manageAddress }}
-                add={() => add?.()}
+                add={add}
                 invite={() => {
                   openedBy(document.activeElement);
                   open("invite");

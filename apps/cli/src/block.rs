@@ -1,4 +1,5 @@
-//! The group `block`: the blocks everyone in a workspace shares, and one's own rail of them.
+//! The group `block`: the blocks everyone in a workspace shares, those that a member has only for
+//! themselves, and one's own rail of them.
 use clap::builder::PossibleValuesParser;
 use clap::{Arg, ArgAction, ArgMatches};
 use serde_json::{Map, Value, json};
@@ -14,7 +15,10 @@ use crate::text::{Row, Text, counted};
 use crate::work::{Place, Work, block};
 use crate::{meaning, watch};
 
-const MANAGERS: &str = "Only the Owner and Admins of a workspace can change its blocks.";
+const MANAGERS: &str = "Only the Owner and Admins of a workspace can change the blocks that everyone \
+                        in it has.";
+const ADDERS: &str = "Only the Owner and Admins of a workspace can add a block for everyone in it. \
+                      Everyone can add one for themselves with --personal.";
 pub(crate) const MEMBERS: &str = "Only members of a workspace can see its blocks.";
 
 pub(crate) const GROUP: Group = Group {
@@ -25,7 +29,8 @@ pub(crate) const GROUP: Group = Group {
             name: "list",
             about: "Lists the blocks in the order of your rail.",
             help: "Those that you took off your rail are listed apart, in JSON under off_rail. \
-                   There,  position is where NAME block watch --after can go on from.",
+                   Personal ones are only yours, and no other member is told of them.\n\n\
+                   In JSON, position is where NAME block watch --after can go on from.",
             operations: &["listBlocks"],
             who: MEMBERS,
             look: None,
@@ -56,23 +61,24 @@ pub(crate) const GROUP: Group = Group {
         },
         Entry {
             name: "add",
-            about: "Adds a block for everyone in the workspace.",
+            about: "Adds a block for everyone in the workspace, or only for you.",
             help: "A ready-made app needs only its name and gets its logo. NAME block apps lists \
                    them. Any other app needs its address too.\n\n\
                    Examples:\n  \
                    NAME block add Notion\n  \
                    NAME block add Notion --name \"Client wiki\"\n  \
                    NAME block add Salesforce --part acme\n  \
-                   NAME block add Timesheets time.example.com --icon tasks",
+                   NAME block add Timesheets time.example.com --icon tasks\n  \
+                   NAME block add Gmail --name \"My Gmail\" --personal",
             operations: &["addBlock"],
-            who: MANAGERS,
+            who: ADDERS,
             look: Some("block list"),
             options: || {
                 let mut all = vec![
                     value(
                         "app",
                         "NAME",
-                        "A ready-made app by its name or ID, or what everyone calls yours",
+                        "A ready-made app by its name or ID, or the name for one of your own",
                     )
                     .required(true),
                     value(
@@ -81,18 +87,17 @@ pub(crate) const GROUP: Group = Group {
                         "Where your own app is, such as crm.example.com",
                     )
                     .conflicts_with_all(["name", "part"]),
-                    value(
-                        "name",
-                        "NAME",
-                        "What everyone calls a ready-made app, if not by its own name",
-                    )
-                    .long("name"),
+                    value("name", "NAME", "Another name for a ready-made app").long("name"),
                     value(
                         "part",
                         "PART",
                         "Your part of its address, such as acme in acme.atlassian.net",
                     )
                     .long("part"),
+                    Arg::new("personal")
+                        .long("personal")
+                        .help("Only for you, as every member can. No other member is told of it")
+                        .action(ArgAction::SetTrue),
                 ];
                 all.extend(look_options());
                 all
@@ -102,7 +107,7 @@ pub(crate) const GROUP: Group = Group {
         },
         Entry {
             name: "edit",
-            about: "Changes the name, address or look of a block for everyone.",
+            about: "Changes the name, address or look of a block for everyone who has it.",
             help: "Example:\n  NAME block edit HubSpot --name \"Sales CRM\" --colour teal",
             operations: &["editBlock"],
             who: MANAGERS,
@@ -121,7 +126,7 @@ pub(crate) const GROUP: Group = Group {
         },
         Entry {
             name: "remove",
-            about: "Removes a block for everyone in the workspace.",
+            about: "Removes a block for everyone who has it.",
             help: "The app that it leads to stays as it is.",
             operations: &["removeBlock"],
             who: MANAGERS,
@@ -135,7 +140,7 @@ pub(crate) const GROUP: Group = Group {
             about: "Moves blocks in your own rail, takes them off it or brings them back.",
             help: "Nobody else's rail changes. Several move together, in the order you give. A \
                    block that you take off stays off on all your devices, also after someone \
-                   changes it.\n\n\
+                   changes it. A personal block is not taken off but removed.\n\n\
                    Examples:\n  \
                    NAME block arrange Slack Gmail --first\n  \
                    NAME block arrange HubSpot Apollo --folder Sales\n  \
@@ -181,7 +186,7 @@ pub(crate) const GROUP: Group = Group {
         },
         Refusal {
             reason: "block_changed",
-            message: "Someone else changed this block meanwhile, so nothing was saved.",
+            message: "This block was changed meanwhile, so nothing was saved.",
             next: "Look at it again, then decide.",
         },
         Refusal {
@@ -279,7 +284,7 @@ fn arrange_options() -> Vec<Arg> {
         flag("back", "Back to the end of your rail, if it is off"),
         flag(
             "reset",
-            "All blocks, without folders, in the order they were added",
+            "All blocks, without folders, in the order they were added, personal ones last",
         ),
     ]
 }
@@ -436,8 +441,8 @@ async fn add(work: &mut Work<'_>) -> Result<Value, Outcome> {
             let asked = work.text("part").is_some();
             match (&app.address, &app.ask) {
                 (_, Some(ask)) => {
-                    if !asked {
-                        work.only(&["owner", "admin"], &place, MANAGERS)?;
+                    if !asked && !work.typed.get_flag("personal") {
+                        work.only(&["owner", "admin"], &place, ADDERS)?;
                     }
                     own_address(work, app, ask)?
                 }
@@ -471,14 +476,25 @@ async fn add(work: &mut Work<'_>) -> Result<Value, Outcome> {
                 "app": app.map(|app| &app.id),
                 "paint": colour,
                 "glyph": icon.filter(|icon| *icon != NO_ICON),
+                "personal": work.typed.get_flag("personal"),
             }),
         )
         .await?;
-    Ok(json!({
+    Ok(changed(&place, &saved))
+}
+
+/// The answer about a block that was added or edited. One that is personal can be gone when the
+/// same operation is sent again, and then there is only its ID.
+fn changed(place: &Place, saved: &Value) -> Value {
+    let mut answer = json!({
         "workspace": place.shown,
         "position": saved["position"],
         "block": saved["block"],
-    }))
+    });
+    if saved["block"].is_null() {
+        answer["removed"] = json!({ "block_id": saved["removed"] });
+    }
+    answer
 }
 
 async fn edit(work: &mut Work<'_>) -> Result<Value, Outcome> {
@@ -517,12 +533,9 @@ async fn edit(work: &mut Work<'_>) -> Result<Value, Outcome> {
             }),
         )
         .await?;
-    Ok(json!({
-        "workspace": place.shown,
-        "position": saved["position"],
-        "block": saved["block"],
-        "was": was,
-    }))
+    let mut answer = changed(&place, &saved);
+    answer["was"] = was.into();
+    Ok(answer)
 }
 
 async fn remove(work: &mut Work<'_>) -> Result<Value, Outcome> {
@@ -620,6 +633,18 @@ fn moved(rail: Rail, blocks: &Value, typed: &ArgMatches) -> Result<(Rail, Vec<St
     };
     // What is so already was not changed by this.
     if typed.get_flag("off") {
+        let mut all = blocks["blocks"].as_array().into_iter().flatten();
+        let own = |block: &&Value| {
+            block["personal"] == true && things.iter().any(|id| block["block_id"] == **id)
+        };
+        if let Some(own) = all.find(own) {
+            let message = format!(
+                "{} is a personal block.",
+                own["name"].as_str().unwrap_or_default()
+            );
+            let next = "It is only on your rail. Remove it with block remove, or move it.";
+            return Err(Problem::new("wrong_place", message, next).into());
+        }
         let touched = things.iter().filter(|id| !rail.is_off(id)).cloned();
         let touched = touched.collect();
         return Ok((rail.take_off(&things).map_err(wrong)?, touched));
@@ -695,7 +720,7 @@ fn listed(answer: &Value, here: &Here) -> Text {
     if ["owner", "admin"].contains(&text(&workspace["role"])) {
         list.next(&here.command("block add NAME"))
     } else if blocks.is_empty() && off == 0 {
-        list
+        list.next(&here.command("block add NAME --personal"))
     } else if blocks.is_empty() {
         list.next(&here.command("block arrange BLOCK --back"))
     } else {
@@ -750,24 +775,56 @@ fn rows(blocks: &[Value]) -> Vec<Row> {
             rows.push(Row::new(text(&folder["name"]), "folder"));
         }
         last = folder;
-        let row = Row::address(text(&block["name"]), text(&block["destination"]));
+        let row = Row::address(&marked(block), text(&block["destination"]));
         rows.push(row.inside(!folder.is_null()));
     }
     rows
 }
 
+/// The name of a block, and whether only this person has it.
+pub(crate) fn marked(block: &Value) -> String {
+    let personal = if block["personal"] == true {
+        ", personal"
+    } else {
+        ""
+    };
+    format!("{}{personal}", text(&block["name"]))
+}
+
+/// For whom a change to a block was, such as "for everyone in North".
+fn whom(block: &Value, answer: &Value) -> String {
+    let who = if block["personal"] == true {
+        "yourself"
+    } else {
+        "everyone"
+    };
+    format!("for {who} in {}", text(&answer["workspace"]["name"]))
+}
+
+/// Of a block that was removed since the change was saved.
+fn gone_since(answer: &Value, here: &Here) -> Text {
+    let workspace = text(&answer["workspace"]["name"]);
+    let gone = format!("This was saved before, and the block was removed from {workspace} since");
+    Text::done(&gone).next(&here.command("block list"))
+}
+
 fn added(answer: &Value, here: &Here) -> Text {
     let block = &answer["block"];
-    let (name, workspace) = (text(&block["name"]), text(&answer["workspace"]["name"]));
-    Text::done(&format!("Added {name} for everyone in {workspace}"))
+    if block.is_null() {
+        return gone_since(answer, here);
+    }
+    let name = text(&block["name"]);
+    Text::done(&format!("Added {name} {}", whom(block, answer)))
         .address(text(&block["destination"]))
         .next(&here.command("block list"))
 }
 
 fn edited(answer: &Value, here: &Here) -> Text {
     let (block, was) = (&answer["block"], &answer["was"]);
+    if block.is_null() {
+        return gone_since(answer, here);
+    }
     let before = was["name"].as_str().unwrap_or(text(&block["name"]));
-    let workspace = text(&answer["workspace"]["name"]);
     let fields = [
         ("name", "Name"),
         ("destination", "Address"),
@@ -782,16 +839,15 @@ fn edited(answer: &Value, here: &Here) -> Text {
             _ => Row::new(label, block[field].as_str().unwrap_or(NO_ICON)),
         })
         .collect();
-    Text::done(&format!("Changed {before} for everyone in {workspace}"))
+    Text::done(&format!("Changed {before} {}", whom(block, answer)))
         .rows(&rows)
         .next(&here.command("block list"))
 }
 
 fn removed(answer: &Value, here: &Here) -> Text {
-    let name = text(&answer["removed"]["name"]);
-    let workspace = text(&answer["workspace"]["name"]);
-    Text::done(&format!("Removed {name} for everyone in {workspace}"))
-        .next(&here.command("block list"))
+    let block = &answer["removed"];
+    let name = text(&block["name"]);
+    Text::done(&format!("Removed {name} {}", whom(block, answer))).next(&here.command("block list"))
 }
 
 /// The new rail is the answer, so nothing is left to look at.
@@ -880,11 +936,33 @@ mod tests {
 "
         );
         answer["off_rail"] = json!([]);
-        // Who may not add a block is not told to.
+        // Whoever may not add one for everyone can add their own.
         answer["workspace"]["role"] = "viewer".into();
         answer["blocks"] = json!([]);
-        let empty = "\n  North Sea  no blocks yet\n\n";
-        assert_eq!(shown(listed, &answer), empty);
+        assert_eq!(
+            shown(listed, &answer),
+            "
+  North Sea  no blocks yet
+
+  Next: snowblocks block add NAME --personal -w 'North Sea'
+
+"
+        );
+        let mut own = block("Mail", &Value::Null);
+        own["personal"] = true.into();
+        answer["blocks"] = json!([block("CRM", &Value::Null), own]);
+        assert_eq!(
+            shown(listed, &answer),
+            "
+  North Sea  2 blocks
+
+  CRM             https://one.example/
+  Mail, personal  https://one.example/
+
+  Next: snowblocks block arrange BLOCK --first -w 'North Sea'
+
+"
+        );
     }
 
     #[test]
@@ -920,6 +998,13 @@ mod tests {
 
 "
         );
+        // One's own is nobody else's business, and nobody else is named.
+        answer["block"] = block("Mail", &Value::Null);
+        answer["block"]["personal"] = true.into();
+        assert!(shown(added, &answer).contains("✓ Added Mail for yourself in North Sea\n"));
+        // It can be gone by the time that someone asks again.
+        answer["block"] = Value::Null;
+        assert!(shown(added, &answer).contains("was removed from North Sea"));
     }
 
     #[test]

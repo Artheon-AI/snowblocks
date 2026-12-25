@@ -104,7 +104,10 @@ export async function checkPersonalBlocks(database: Postgres) {
       (block: Block) => edit(place, { ...block, version: 0 }, { name: "Taken" }),
       (block: Block) => remove(place, block),
     ])
-      assert.deepEqual(await answer(await asked(renamed.block)), await answer(await asked(nothing)));
+      assert.deepEqual(
+        await answer(await asked(renamed.block)),
+        await answer(await asked(nothing)),
+      );
   // A Viewer may ask about no block but their own.
   for (const place of [north, devNorth]) {
     await expect(await edit(place, renamed.block, { name: "Taken" }), 404, unknown);
@@ -128,12 +131,20 @@ export async function checkPersonalBlocks(database: Postgres) {
   const short = crypto.randomUUID();
   const brief = await added(await add(camNorth, { ...secret, name: "Kept briefly" }, short));
   await expect(await add(camNorth, { ...secret, name: "Kept otherwise" }, short), 409, reused);
-  await expect(await add(camNorth, { ...secret, name: "Kept briefly", personal: false }, short), 403);
+  await expect(
+    await add(camNorth, { ...secret, name: "Kept briefly", personal: false }, short),
+    403,
+  );
   await expect(await add(north, { ...secret, name: "Kept briefly" }, short), 409, reused);
   const removal = crypto.randomUUID();
-  const gone = JSON.parse(await expect(await remove(camNorth, brief.block, removal), 200)) as object;
+  const gone = JSON.parse(
+    await expect(await remove(camNorth, brief.block, removal), 200),
+  ) as object;
   assert.partialDeepStrictEqual(gone, { removed: brief.block.block_id });
-  assert.deepEqual(JSON.parse(await expect(await remove(camNorth, brief.block, removal), 200)), gone);
+  assert.deepEqual(
+    JSON.parse(await expect(await remove(camNorth, brief.block, removal), 200)),
+    gone,
+  );
   // What was removed since does not come back.
   assert.partialDeepStrictEqual(
     JSON.parse(await expect(await add(camNorth, { ...secret, name: "Kept briefly" }, short), 200)),
@@ -151,7 +162,13 @@ export async function checkPersonalBlocks(database: Postgres) {
   assert.deepEqual(await names(devNorth), ["Wiki", "Mail"]);
 
   // Nobody was told of another one's, in any answer.
-  const words = ["Kept to Cam", "Kept and renamed", "Kept briefly", "kept.example", "renamed.example"];
+  const words = [
+    "Kept to Cam",
+    "Kept and renamed",
+    "Kept briefly",
+    "kept.example",
+    "renamed.example",
+  ];
   const ids = [block_id, brief.block.block_id, operation, short, removal];
   for (const place of [north, devNorth, beaNorth]) {
     const told = JSON.stringify([
@@ -226,6 +243,9 @@ export async function checkPersonalBlocks(database: Postgres) {
     if (username === "cam") await expect(await add(place, secret, operation), 409, reused);
   }
   assert.deepEqual(await names(north), ["Wiki", "Mail", "Kept to Alex"]);
-  assert.doesNotMatch(database.dump(), /Kept (to|by) (Cam|Bea|Dev)|Kept (one|two|and)|renamed\.example/);
+  assert.doesNotMatch(
+    database.dump(),
+    /Kept (to|by) (Cam|Bea|Dev)|Kept (one|two|and)|renamed\.example/,
+  );
   await running.stop();
 }

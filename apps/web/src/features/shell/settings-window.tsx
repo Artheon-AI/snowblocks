@@ -2,6 +2,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import { Building2, Plus, Server, Settings, UserRound } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { Segmented } from "@/components/segmented";
 import { Button } from "@/components/ui/button";
 import { Close, Window } from "@/components/window";
 import type { Switcher } from "@/features/workspace/workspace-switcher";
@@ -161,23 +162,15 @@ function Choice<Value extends string>({
     <fieldset className="flex flex-wrap items-center justify-between gap-2 py-(--space-4)">
       <legend className="sr-only">{name}</legend>
       <p>{name} on this device</p>
-      <div className="flex rounded-lg bg-(--wash) p-0.5">
-        {options.map((option) => (
-          <label
-            key={option}
-            className="flex h-10 cursor-pointer items-center rounded-md px-3 capitalize has-checked:bg-panel has-checked:font-medium has-checked:shadow-(--sh-card) has-focus-visible:outline-2 sm:h-(--ctl-sm)"
-          >
-            <input
-              className="sr-only"
-              type="radio"
-              name={name.toLowerCase()}
-              checked={now === option}
-              onChange={() => set(option)}
-            />
-            {option.charAt(0).toUpperCase() + option.slice(1)}
-          </label>
-        ))}
-      </div>
+      <Segmented
+        name={name.toLowerCase()}
+        options={options.map((option) => [
+          option,
+          option.charAt(0).toUpperCase() + option.slice(1),
+        ])}
+        now={now}
+        set={set}
+      />
     </fieldset>
   );
 }

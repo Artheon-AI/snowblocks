@@ -2,7 +2,7 @@ import type { components } from "@snowblocks/api-client";
 import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
-import { managesTeam } from "@/lib/roles";
+import { managesBlock } from "@/lib/roles";
 import type { Queued } from "@/sync/queue";
 import { WORKSPACE } from "@/sync/types";
 import type { Edit } from "@/sync/work";
@@ -29,7 +29,6 @@ export function UnsavedEdits({
   /** Another notice, which is announced elsewhere. */
   children?: ReactNode;
 }) {
-  const allowed = managesTeam(workspace.role);
   const nameOf = ({ block_id, before }: Edit) =>
     (list.blocks?.find((b) => b.block_id === block_id) ?? before).name;
   const isName = (e: Edit) => e.block_id === WORKSPACE;
@@ -149,6 +148,7 @@ export function UnsavedEdits({
             const removed =
               !renames && !!list.blocks && !list.blocks.some((b) => b.block_id === edit.block_id);
             const refused = isRefused(edit);
+            const allowed = managesBlock(workspace.role, edit.before);
             const name = renames ? "the workspace name" : nameOf(edit);
             return (
               <section

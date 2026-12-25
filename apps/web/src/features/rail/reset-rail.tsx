@@ -19,7 +19,8 @@ export function ResetRail({
       <AlertDialogTitle>Reset your rail?</AlertDialogTitle>
       <AlertDialogDescription>
         Blocks you took off come back, your folders go, and all blocks return to the order they were
-        added in. This only changes your own rail, on all your devices.
+        added in, with your personal ones at the end. This only changes your own rail, on all your
+        devices.
       </AlertDialogDescription>
       <div className="mt-2 flex justify-end gap-2">
         <AlertDialogCancel

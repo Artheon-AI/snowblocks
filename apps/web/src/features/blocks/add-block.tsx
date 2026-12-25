@@ -2,6 +2,7 @@ import type { components } from "@snowblocks/api-client";
 import { useRef, useState, type SubmitEvent } from "react";
 
 import { Alert, FormWindow } from "@/components/form-window";
+import { Segmented } from "@/components/segmented";
 import { Button } from "@/components/ui/button";
 import { managesTeam } from "@/lib/roles";
 import type { Details } from "@/sync/types";
@@ -38,7 +39,11 @@ export function AddBlock({
   }));
   const { problem, run } = useOperation(list.add, setPending);
   const form = useRef<HTMLFormElement>(null);
-  const allowed = managesTeam(workspace.role);
+  const manages = managesTeam(workspace.role);
+  // Only the Owner and Admins are asked. What they meant for everyone stays that, also when they
+  // cannot add it any more.
+  const [personal, setPersonal] = useState(!manages);
+  const allowed = manages || personal;
   const typed = !!(details.name || details.destination);
   const unknown = problem === "unknown";
 
@@ -49,13 +54,15 @@ export function AddBlock({
       workspace: list.context,
       operation_id: crypto.randomUUID(),
       seen: list.seen,
-      ...details,
+      ...{ ...details, personal },
       destination: address(details.destination),
     }));
     // The person may have moved to another workspace by now.
     if (!form.current) return;
     if (typeof outcome === "string") focusField(form.current, outcome);
     else if ("block" in outcome) added(outcome.block.block_id);
+    // They removed it on another device before this was answered.
+    else close();
   }
 
   return (
@@ -63,9 +70,7 @@ export function AddBlock({
       title="Add a block"
       finalFocus={finalFocus}
       description={
-        allowed
-          ? `Everyone in ${workspace.name} will see it.`
-          : `Only the Owner and Admins can add blocks to ${workspace.name}.`
+        allowed ? undefined : `Only the Owner and Admins can add blocks to ${workspace.name}.`
       }
     >
       <form
@@ -78,6 +83,7 @@ export function AddBlock({
         {(allowed || typed) && (
           <BlockFields
             details={details}
+            personal={personal}
             change={(field, value) => setDetails((all) => ({ ...all, [field]: value }))}
             readOnly={!allowed || pending || unknown}
             invalid={problem}
@@ -101,7 +107,25 @@ export function AddBlock({
             </Alert>
           )
         )}
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-(--space-4)">
+          {manages && (
+            <fieldset className="mr-auto flex items-center gap-2.5 max-sm:w-full max-sm:justify-between">
+              <legend className="sr-only">Add for</legend>
+              <span aria-hidden className="text-text-2">
+                Add for
+              </span>
+              <Segmented
+                name="audience"
+                options={[
+                  ["everyone", "Everyone"],
+                  ["me", "Just me"],
+                ]}
+                now={personal ? "me" : "everyone"}
+                disabled={pending || unknown}
+                set={(next) => setPersonal(next === "me")}
+              />
+            </fieldset>
+          )}
           <Button
             type="button"
             variant="outline"

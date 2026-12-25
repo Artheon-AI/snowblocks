@@ -30,7 +30,8 @@ const steps = { app: "Add an app", domain: "Use your own domain", invite: "Invit
  * asked for twice after an interruption, and what someone undid counts as undone.
  */
 function useProgress(people: TeamProps, list: WorkspaceBlocks, all: boolean) {
-  const apps = list.saved;
+  // What someone added just for themselves is no step for the workspace.
+  const apps = list.saved?.filter((block) => !block.personal);
   // The rail needs an answer only once the first step is done.
   const team = useTeam(people, all || !!apps?.length);
   const others = team.data && team.data.length - 1;

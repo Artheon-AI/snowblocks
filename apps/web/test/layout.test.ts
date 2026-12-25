@@ -27,6 +27,7 @@ const block = (block_id: string): Block => ({
   name: block_id,
   destination: "https://one.example/",
   glyph: null,
+  personal: false,
   paint: "blue",
   version: 0,
 });
@@ -93,6 +94,14 @@ test("every way to arrange the rail does what it says", () => {
   expect(drop("f", "a", "before")).toBe("[f: c d e] a b g");
   const last = places("a [f: b]");
   expect(told(perform(last, moved(last.entries, "b", "out"), all("a b")))).toBe("a b");
+});
+
+test("a reset puts what is only this member's last", () => {
+  const blocks = all("a b c d").map((b) => ({ ...b, personal: "ac".includes(b.block_id) }));
+  const rail = places("c [f: d a] | b");
+  expect(told(perform(rail, { reset: true }, blocks))).toBe("b d a c");
+  // Until then a new one stands where it was added.
+  expect(told(fitted(places(""), blocks))).toBe("a b c d");
 });
 
 test("a block goes off the rail and comes back", () => {

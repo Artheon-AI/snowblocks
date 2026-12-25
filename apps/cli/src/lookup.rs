@@ -420,7 +420,11 @@ pub(crate) fn one(
 pub(crate) fn choices(known: &[&Value], id: &str, name: &str) -> Value {
     let one = |entry: &&Value| {
         let about = ["destination", "role", "about"].map(|field| &entry[field]);
-        let about = about.into_iter().find(|about| about.is_string());
+        let about = about.into_iter().find_map(Value::as_str);
+        let about = about.map(|about| match entry["personal"] == true {
+            true => format!("{about}, personal"),
+            false => about.to_owned(),
+        });
         json!({ "id": entry[id], "name": entry[name], "about": about })
     };
     known.iter().map(one).collect()
@@ -450,7 +454,8 @@ mod tests {
         let known = || {
             vec![
                 json!({ "block_id": "a1", "name": "CRM", "destination": "https://one.example/" }),
-                json!({ "block_id": "b2", "name": "CRM", "destination": "https://two.example/" }),
+                json!({ "block_id": "b2", "name": "CRM", "destination": "https://one.example/",
+                    "personal": true }),
                 json!({ "block_id": "c3", "name": "Wiki", "destination": "https://wiki.example/" }),
             ]
         };
@@ -467,7 +472,7 @@ mod tests {
             both["choices"],
             json!([
                 { "id": "a1", "name": "CRM", "about": "https://one.example/" },
-                { "id": "b2", "name": "CRM", "about": "https://two.example/" },
+                { "id": "b2", "name": "CRM", "about": "https://one.example/, personal" },
             ])
         );
         let mistyped = failure("Wkii");

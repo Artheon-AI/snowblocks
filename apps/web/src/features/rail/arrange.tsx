@@ -25,6 +25,7 @@ import {
   moved,
   perform,
   standing,
+  unarranged,
   type Act,
   type Drop,
   type Folder,
@@ -52,8 +53,8 @@ export type Arrange = {
   /** Open the window about a folder, or ask about a reset. Both return to `opener`. */
   settings: (folder: string, opener?: Element | null) => void;
   reset: ((opener?: Element | null) => void) | undefined;
-  /** Ask about removing a block for everyone. Missing for people who cannot. */
-  remove: ((id: string, opener: Element | null) => void) | undefined;
+  /** Open the form or the question about a block. Nothing for people who cannot change it. */
+  change: (what: "edit" | "remove", id: string) => ((opener?: Element | null) => void) | undefined;
 };
 /** Where a block or a folder is, in words for whoever cannot see it. */
 export function whereabouts({ entries: rail, off }: Places, blocks: Block[], id: string) {
@@ -70,7 +71,7 @@ export function arrangeWith(
   nav: Navigation,
   /** Something has a new place, which `whereabouts` puts in words. */
   placed: (id: string, words: string | undefined) => void,
-): Omit<Arrange, "settings" | "reset" | "remove"> & { isFlat: boolean } {
+): Omit<Arrange, "settings" | "reset" | "change"> & { isFlat: boolean } {
   const rail = list.rail ?? { entries: [], off: [] };
   const { entries } = rail;
   function act(act: Act) {
@@ -86,8 +87,9 @@ export function arrangeWith(
   const into = (id: string) => {
     if (foldersIn(entries).some((f) => f.folder_id === id)) nav.showFolders([id], true);
   };
-  // All of them in the order they were added, and without a folder, there is nothing to reset.
-  const isFlat = !rail.off.length && entries.every((e, i) => idOf(e) === list.saved?.[i]?.block_id);
+  // Where it would put them already, there is nothing to reset.
+  const reset = unarranged(list.saved ?? []).entries.map(idOf);
+  const isFlat = !rail.off.length && entries.every((e, i) => idOf(e) === reset[i]);
   return {
     rail,
     act,

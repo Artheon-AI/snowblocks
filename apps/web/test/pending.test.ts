@@ -78,6 +78,7 @@ async function play(seed: number) {
     name: "One",
     destination: "https://one.example/",
     glyph: null,
+    personal: false,
     paint: "blue",
     version: 0,
   });
@@ -559,7 +560,7 @@ test("an edit is always saved, on its way or up to the person who made it", asyn
 test("what was unfinished when the instance was restored is up to the person", async () => {
   const block = (block_id: string, name: string, version: number): Block => ({
     ...{ block_id, name, version },
-    ...{ destination: "https://one.example/", glyph: null, paint: "blue" },
+    ...{ destination: "https://one.example/", glyph: null, personal: false, paint: "blue" },
   });
   const [a, b] = [block("a", "One", 1), block("b", "One", 2)];
   let snapshot: Snapshot = {
@@ -619,7 +620,7 @@ test("what was unfinished when the instance was restored is up to the person", a
 test("a refusal because of a restore is judged by the list from after it", async () => {
   const block = (name: string, version: number): Block => ({
     ...{ block_id: "a", name, version },
-    ...{ destination: "https://one.example/", glyph: null, paint: "blue" },
+    ...{ destination: "https://one.example/", glyph: null, personal: false, paint: "blue" },
   });
   const list = (position: number, name: string, restored = false): Snapshot => ({
     ...{ position, mark: `${name} ${String(position)}`, restored, layout, workspace },

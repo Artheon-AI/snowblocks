@@ -14,3 +14,7 @@ export const withArticle = (role: Role) => (role === "viewer" ? "a " : "an ") + 
 export function managesTeam(role: Role) {
   return role === "owner" || role === "admin";
 }
+
+/** Whether they may change and remove a block: their own, or as Owner or Admin any that they see. */
+export const managesBlock = (role: Role, block: { personal?: boolean }) =>
+  !!block.personal || managesTeam(role);

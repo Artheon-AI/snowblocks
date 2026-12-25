@@ -26,7 +26,7 @@ export function Rail({
   list: WorkspaceBlocks;
   arrange: Arrange;
   /** Missing for people who cannot add blocks. */
-  add: (() => void) | undefined;
+  add: () => void;
   /** Nothing in it opens a new tab. */
   oneTab?: boolean;
   /** Where the title bar has no room for it. */

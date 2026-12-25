@@ -4,10 +4,12 @@ import {
   CircleMinus,
   Ellipsis,
   Folder as FolderIcon,
+  Pencil,
   Plus,
   RotateCw,
   Trash2,
   TriangleAlert,
+  UserRound,
 } from "lucide-react";
 import {
   useId,
@@ -84,7 +86,7 @@ export function RailBlocks({
   oneTab: boolean;
   list: WorkspaceBlocks;
   arrange: Arrange;
-  add: (() => void) | undefined;
+  add: () => void;
   scroller: RefObject<HTMLElement | null>;
 }) {
   const { blocks, failed, checking, refresh, arranging } = list;
@@ -175,10 +177,15 @@ export function RailBlocks({
         key={id}
         type="button"
         {...dragging(id)}
-        title={[block.name, hostOf(block), progress && progressNames[progress]]
+        title={[
+          block.name,
+          hostOf(block),
+          block.personal && "personal",
+          progress && progressNames[progress],
+        ]
           .filter(Boolean)
           .join(", ")}
-        aria-label={`${block.name}, opens ${hostOf(block)} outside Snowblocks`}
+        aria-label={`${block.name}, opens ${hostOf(block)} outside Snowblocks${block.personal ? ", personal" : ""}`}
         aria-describedby={progress && progressId + id}
         aria-current={place === id ? "page" : undefined}
         onClick={(event) => pick(blockPlace(id), event.metaKey || event.ctrlKey)}
@@ -193,7 +200,8 @@ export function RailBlocks({
           )}
         />
         <span className={cn(badge, "top-[calc(-1*var(--rail-badge-out))] text-icon")}>
-          <OpensOutside />
+          {/* One mark, never two. Whoever added it knows that it opens outside. */}
+          {block.personal ? <UserRound className="[--icon-stroke:2]" /> : <OpensOutside />}
         </span>
         <ProgressBadge progress={progress} id={progressId + id} />
       </button>
@@ -286,6 +294,8 @@ export function RailBlocks({
   let items: ReactNode = null;
   if (block) {
     const id = block.block_id;
+    const edit = arrange.change("edit", id);
+    const remove = arrange.change("remove", id);
     items = (
       <>
         <ContextMenu.Group aria-label={block.name}>
@@ -304,15 +314,23 @@ export function RailBlocks({
         <MoveSubmenu id={id} arrange={here} />
         {home && <FolderSubmenu folder={home} arrange={here} />}
         <MenuRule />
-        <ContextMenu.Group aria-label="Remove">
-          <MenuItem onClick={() => takeOff(id)}>
-            <CircleMinus />
-            Remove from my rail
-          </MenuItem>
-          {arrange.remove && (
-            <MenuItem onClick={() => arrange.remove!(id, tileFor(id))}>
+        <ContextMenu.Group aria-label="Change">
+          {/* A personal block is on no other rail, so it is removed and not taken off. */}
+          {block.personal ? (
+            <MenuItem onClick={() => edit?.(tileFor(id))}>
+              <Pencil />
+              Edit
+            </MenuItem>
+          ) : (
+            <MenuItem onClick={() => takeOff(id)}>
+              <CircleMinus />
+              Remove from my rail
+            </MenuItem>
+          )}
+          {remove && (
+            <MenuItem onClick={() => remove(tileFor(id))}>
               <Trash2 />
-              Remove from workspace…
+              {block.personal ? "Remove…" : "Remove from workspace…"}
             </MenuItem>
           )}
         </ContextMenu.Group>
@@ -408,7 +426,7 @@ export function RailBlocks({
           <RotateCw />
         </button>
       )}
-      {add && blocks && (
+      {blocks && (
         <button
           type="button"
           title="Add a block"

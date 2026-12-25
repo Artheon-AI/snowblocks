@@ -32,7 +32,7 @@ export function BlockPage({
   home: () => void;
   /** Put it back on this person's rail. */
   back: () => void;
-  /** Missing for people who cannot change blocks. */
+  /** Missing for people who cannot change this block. */
   edit: (() => void) | undefined;
   remove: (() => void) | undefined;
 }) {
@@ -98,7 +98,14 @@ export function BlockPage({
             className="size-11 rounded-xl text-lg [--plate-zoom:1] [&_svg]:size-5"
           />
           <div className="relative min-w-0 flex-1">
-            <Name className="type-title text-base wrap-anywhere">{block.name}</Name>
+            <div className="flex items-center gap-2">
+              <Name className="type-title min-w-0 text-base wrap-anywhere">{block.name}</Name>
+              {block.personal && (
+                <span className="shrink-0 rounded-md bg-(--wash-on) px-1.5 py-0.5 text-xs text-text-2">
+                  Personal
+                </span>
+              )}
+            </div>
             <p className="font-mono text-xs text-text-2 wrap-anywhere">{block.destination}</p>
             {block.progress && (
               // In the gap below, so that nothing moves when it comes and goes.
@@ -120,14 +127,14 @@ export function BlockPage({
           </OutsideLink>
           {edit && remove && (
             <>
-              <Button {...tool} aria-label="Edit" title="Edit" onClick={edit}>
+              <Button {...tool} aria-label="Edit" title="Edit" onClick={() => edit()}>
                 <Pencil aria-hidden />
               </Button>
               <Button
                 {...tool}
-                aria-label="Remove from workspace"
-                title="Remove from workspace"
-                onClick={remove}
+                aria-label={block.personal ? "Remove" : "Remove from workspace"}
+                title={block.personal ? "Remove" : "Remove from workspace"}
+                onClick={() => remove()}
               >
                 <Trash2 aria-hidden />
               </Button>

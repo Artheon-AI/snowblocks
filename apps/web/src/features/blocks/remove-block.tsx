@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { useHeldFocus } from "@/lib/focus";
-import { managesTeam } from "@/lib/roles";
+import { managesBlock } from "@/lib/roles";
 import { inFront } from "@/sync/edits";
 import type { Block } from "@/sync/types";
 import type { WorkspaceBlocks } from "./use-blocks";
@@ -50,7 +50,7 @@ export function RemoveBlock({
   const { problem, run } = useOperation(list.remove, setPending);
   const popup = useRef<HTMLDivElement>(null);
   const onFocus = useHeldFocus(popup);
-  const allowed = managesTeam(workspace.role);
+  const allowed = managesBlock(workspace.role, block);
   const changed = !pending && problem !== "unknown" && !same;
 
   async function remove() {
@@ -71,12 +71,15 @@ export function RemoveBlock({
   return (
     <AlertDialogContent ref={popup} onFocus={onFocus} finalFocus={finalFocus}>
       <AlertDialogTitle>
-        Remove {block.name} from {workspace.name}?
+        Remove {block.name}
+        {!block.personal && ` from ${workspace.name}`}?
       </AlertDialogTitle>
       <AlertDialogDescription className="wrap-anywhere">
-        {allowed
-          ? `It disappears for everyone in ${workspace.name}. The app itself stays as it is.`
-          : `Only the Owner and Admins can remove blocks from ${workspace.name}.`}
+        {block.personal
+          ? "The app itself stays as it is."
+          : allowed
+            ? `It disappears for everyone in ${workspace.name}. The app itself stays as it is.`
+            : `Only the Owner and Admins can remove blocks from ${workspace.name}.`}
       </AlertDialogDescription>
       {allowed && unsettled?.state === "unknown" ? (
         <>

@@ -63,7 +63,7 @@ export function SearchWindow({
   settings: (scope: Scope) => void;
   pick: Navigation["go"];
   /** Missing for people who cannot add blocks. */
-  add: (() => void) | undefined;
+  add: () => void;
   finalFocus: () => HTMLElement | false | null;
 }) {
   const [preview, setPreview] = useState(true);
@@ -93,7 +93,7 @@ export function SearchWindow({
     ...(list.blocks ?? []).map((block) => ({
       ...go(blockPlace(block.block_id)),
       title: block.name,
-      note: hostOf(block),
+      note: hostOf(block) + (block.personal ? ", personal" : ""),
       kind: block.progress ? progressNames[block.progress] : "Block",
       description: <BlockPreview block={block} />,
       icon: <BlockMark block={block} />,
@@ -142,9 +142,7 @@ export function SearchWindow({
             },
           ],
     ),
-    ...(add && list.blocks
-      ? [command("Add a block", "Put an app on the rail for everyone", Plus, add)]
-      : []),
+    ...(list.blocks ? [command("Add a block", "Put an app on the rail", Plus, add)] : []),
     ...(["You", "Workspace", "Snowblocks instance"] as const).map((scope) =>
       command(
         scope === "You" ? "Personal settings" : scope + " settings",

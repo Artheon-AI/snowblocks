@@ -138,6 +138,74 @@ export async function checkBlockCommands(database: Postgres) {
     for (const { app, block_id } of (await done<Listed>(as("alex", ["list"]))).blocks)
       if (app) await done(as("alex", ["remove", block_id]));
   }
+  /** Someone's own blocks, which are nobody else's business. */
+  async function addOwn() {
+    // Cam watches on another device, and Alex in the same workspace.
+    const ready = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    const [cams, alexs] = ["cam", "alex"].map((username, i) =>
+      run(as(username, ["watch", "--seconds", username === "cam" ? "30" : "4", "--changes", "3"]), {
+        onNote: () => ready[i]!.resolve(),
+      }),
+    );
+    await Promise.all(ready.map(({ promise }) => promise));
+    const mine = await done<Changed>(
+      as("cam", ["add", "Gmail", "--name", "My Gmail", "--personal"]),
+    );
+    assert.partialDeepStrictEqual(mine.block, { name: "My Gmail", app: "gmail", personal: true });
+    await done(as("cam", ["edit", "My Gmail", "--name", "Letters", "--colour", "pink"]));
+    const { blocks } = await done<Listed>(as("cam", ["list"]));
+    assert.partialDeepStrictEqual(blocks.at(-1), { name: "Letters", personal: true });
+    assert(blocks.slice(0, -1).every(({ personal }) => !personal));
+    await done(as("cam", ["remove", "Letters"]));
+    const told = (output: string) =>
+      output
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line) as Told & Ended)
+        .map(({ change, ended, block }) => [change ?? ended, block?.name, block?.personal]);
+    assert.deepEqual(told((await cams!).output), [
+      ["added", "My Gmail", true],
+      ["edited", "Letters", true],
+      ["removed", "Letters", true],
+      ["changes", undefined, undefined],
+    ]);
+    assert.deepEqual(told((await alexs!).output), [["time", undefined, undefined]]);
+
+    // A Viewer can too, also where only a part of the address is asked for. Nobody else can name it.
+    const viewer = (...args: string[]) => as("bea", args, "South");
+    const own = await done<Changed>(viewer("add", "Salesforce", "--part", "bea", "--personal"));
+    assert.deepEqual(await rail("alex", "South"), ["Shop"]);
+    for (const args of [
+      ["edit", own.block.block_id, "--name", "Ours"],
+      ["remove", "Salesforce"],
+    ])
+      await fails(2, { error: "unknown_name" }, as("alex", args, "South"));
+    // It is removed and never taken off the rail.
+    const off = await fails(2, { error: "wrong_place" }, viewer("arrange", "Salesforce", "--off"));
+    assert.match(off.next, /block remove/);
+    await done(viewer("arrange", "Salesforce", "--first"));
+    assert.deepEqual(await rail("bea", "South"), ["Salesforce", "Shop"]);
+    await done(viewer("arrange", "--reset"));
+    assert.deepEqual(await rail("bea", "South"), ["Shop", "Salesforce"]);
+    // The Owner can have the same app for everyone and for themselves, and the text tells which.
+    await done(as("alex", ["add", "Gmail"], "South"));
+    for (const [args, text] of [
+      [as("alex", ["add", "Gmail", "--personal"], "South"), /✓ Added Gmail for yourself in South/],
+      [as("alex", ["list"], "South"), /Gmail {12}https:[^]*Gmail, personal {2}https:/],
+      [as("alex", ["remove", "Gmail"], "South"), /mail\.google\.com\S*, personal/],
+      [viewer("list"), /Salesforce, personal {2}https:[^]*Gmail {17}https:/],
+      [
+        viewer("edit", "Salesforce", "--name", "Mine"),
+        /✓ Changed Salesforce for yourself in South/,
+      ],
+      [viewer("remove", "Mine"), /✓ Removed Mine for yourself in South/],
+      [viewer("add", "Notion"), /✗ Only the Owner and Admins[^]*--personal/],
+    ] as const) {
+      const shown = await inTerminal(args);
+      assert.match(shown.text, text);
+      for (const line of shown.text.split("\n")) assert(line.length <= 80, line);
+    }
+  }
   for (const username of ["alex", "bea", "cam", "guest"])
     assert.equal((await signIn(username)).code, 0);
 
@@ -298,6 +366,7 @@ export async function checkBlockCommands(database: Postgres) {
   assert.deepEqual(JSON.parse(asked.text), await done(list));
 
   await addApps();
+  await addOwn();
 
   // A name that fits two blocks or two workspaces stops the command, and both are listed.
   const twin = await done<Changed>(as("alex", ["add", "CRM", "other.example"]));

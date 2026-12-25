@@ -28,6 +28,7 @@ const crm = {
   destination: "https://crm.example/",
   paint: "blue",
   glyph: null,
+  personal: false,
 };
 
 let signedIn: boolean;
@@ -410,6 +411,63 @@ it("has everything in one menu on a phone, with Help and the account below the b
   expect(again.queryByRole("navigation", { name: "Help pages" })).toBeNull();
   await user.click(again.getByRole("button", { name: "Add a block" }));
   await screen.findByRole("dialog", { name: "Add a block" });
+});
+
+it("lets everyone add, edit and remove what is only theirs", async () => {
+  const mail = { ...crm, block_id: crm.block_id.slice(0, -2) + "04", name: "Mail", personal: true };
+  blocks = [crm, mail];
+  role = "viewer";
+  const user = open();
+  const tile = await button("Mail, opens crm.example outside Snowblocks, personal");
+  const menuOf = async (target: Element) => {
+    await user.pointer({ keys: "[MouseRight]", target });
+    await item("Open");
+    const names = screen.getAllByRole("menuitem").map((one) => one.textContent);
+    await user.keyboard("{Escape}");
+    return names.filter((name) => /edit|remove/i.test(name));
+  };
+  expect(await menuOf(tile)).toEqual(["Edit", "Remove…"]);
+  expect(await menuOf(await button("CRM, opens crm.example outside Snowblocks"))).toEqual([
+    "Remove from my rail",
+  ]);
+  await user.click(tile);
+  await title("Mail");
+  screen.getByText("Personal");
+  await user.click(await button("Remove"));
+  const sure = within(await screen.findByRole("alertdialog", { name: "Remove Mail?" }));
+  // It says nothing about anyone else.
+  sure.getByText("The app itself stays as it is.");
+  await user.click(sure.getByRole("button", { name: "Cancel" }));
+  await user.click(await button("Edit"));
+  const form = within(await screen.findByRole("dialog", { name: "Edit block" }));
+  expect(form.getByLabelText("Name").getAttribute("readonly")).toBeNull();
+  await user.click(form.getByRole("button", { name: "Cancel" }));
+  await user.click(await button("CRM, opens crm.example outside Snowblocks"));
+  await title("CRM");
+  expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+  // Nobody asks them who gets a new one.
+  await user.click(await button("Add a block"));
+  const dialog = within(await screen.findByRole("dialog", { name: "Add a block" }));
+  dialog.getByText("You sign in there as usual.");
+  expect(dialog.queryByRole("group", { name: "Add for" })).toBeNull();
+});
+
+it("asks the Owner and Admins who gets a new block, and suggests everyone", async () => {
+  role = "admin";
+  const user = open();
+  await user.click(await button("Add a block"));
+  const dialog = within(await screen.findByRole("dialog", { name: "Add a block" }));
+  const choices = within(dialog.getByRole("group", { name: "Add for" })).getAllByRole("radio");
+  const chosen = () =>
+    choices.map((one) => [one.closest("label")!.textContent, (one as HTMLInputElement).checked]);
+  expect(chosen()).toEqual([
+    ["Everyone", true],
+    ["Just me", false],
+  ]);
+  dialog.getByText("Everyone signs in there with their own account.");
+  await user.click(choices[1]!);
+  dialog.getByText("You sign in there as usual.");
+  expect(chosen()[1]).toEqual(["Just me", true]);
 });
 
 it("opens Help from the phone menu with its own list of pages", async () => {

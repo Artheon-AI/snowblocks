@@ -34,6 +34,7 @@ export function BlockFields({
   readOnly,
   invalid,
   conflicts,
+  personal = false,
 }: {
   details: Details;
   /** The app the block stands for, whose logo is the first picture to choose. */
@@ -41,6 +42,7 @@ export function BlockFields({
   change: <Field extends keyof Details>(field: Field, value: Details[Field]) => void;
   readOnly: boolean;
   invalid?: Problem | undefined;
+  personal?: boolean;
   /** Shown under the field each belongs to. */
   conflicts?: Partial<Record<keyof Details, ReactNode>>;
 }) {
@@ -95,6 +97,8 @@ export function BlockFields({
           <span role="alert" className="text-destructive">
             Use a web address that starts with http:// or https://, without a username or password.
           </span>
+        ) : personal ? (
+          "You sign in there as usual."
         ) : (
           "Everyone signs in there with their own account."
         )}

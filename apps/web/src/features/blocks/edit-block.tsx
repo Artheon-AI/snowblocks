@@ -2,7 +2,7 @@ import type { components } from "@snowblocks/api-client";
 import type { ReactNode } from "react";
 
 import { FormWindow } from "@/components/form-window";
-import { managesTeam } from "@/lib/roles";
+import { managesBlock } from "@/lib/roles";
 import type { Block, Field } from "@/sync/types";
 import { BlockFields } from "./block-fields";
 import { BlockMark } from "./block-mark";
@@ -29,7 +29,7 @@ export function EditBlock({
   finalFocus: () => HTMLElement | false | null;
 }) {
   const same = (b: Block) => b.block_id === opened.block_id;
-  const allowed = managesTeam(workspace.role);
+  const allowed = managesBlock(workspace.role, opened);
   const form = useEditForm({
     ...{ opened, allowed, list, ...props },
     live: list.blocks?.find(same) as Block | undefined,
@@ -50,9 +50,11 @@ export function EditBlock({
       description={
         form.removed
           ? `${saved.name} was removed from ${workspace.name}.`
-          : allowed
-            ? `Everyone in ${workspace.name} sees what you save.`
-            : `Only the Owner and Admins can edit blocks in ${workspace.name}.`
+          : opened.personal
+            ? undefined
+            : allowed
+              ? `Everyone in ${workspace.name} sees what you save.`
+              : `Only the Owner and Admins can edit blocks in ${workspace.name}.`
       }
     >
       <form
@@ -65,6 +67,7 @@ export function EditBlock({
         <BlockFields
           details={form.details}
           app={saved.app}
+          personal={opened.personal}
           change={form.change}
           readOnly={form.readOnly}
           invalid={form.problem}

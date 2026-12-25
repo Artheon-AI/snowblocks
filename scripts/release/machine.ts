@@ -40,12 +40,16 @@ export type Machine = {
 
 /** Nobody promises that Snowblocks runs here. */
 export const tooOld = "ubuntu-22.04";
+/** It has a Docker of its own, so nothing here touches that of this computer. */
+export const withDocker = "docker";
 const linuxes = [
   { name: "debian-12", image: "debian:12-slim", gets: "curl" },
   { name: "debian-13", image: "debian:13-slim", gets: "wget" },
   { name: "ubuntu-24.04", image: "ubuntu:24.04", gets: "curl" },
   { name: "ubuntu-26.04", image: "ubuntu:26.04", gets: "wget" },
   { name: tooOld, image: "ubuntu:22.04", gets: "curl" },
+  // Whoever has Docker, with the oldest Compose that our file promises to work with.
+  { name: withDocker, image: "debian:13-slim", gets: "curl docker-cli docker-compose docker.io" },
 ];
 const mac = process.platform === "darwin";
 export const machines = [
@@ -110,7 +114,7 @@ function removeLeftOvers() {
   for (const line of listed.split("\n").filter(Boolean)) {
     const [id = "", pid, ...started] = line.split(" ");
     if (!isAlive({ pid: Number(pid), started: started.join(" ") }, running))
-      docker("rm", "--force", id);
+      docker("rm", "--force", "--volumes", id);
   }
 }
 
@@ -148,6 +152,8 @@ async function container(name: string, system: SystemName): Promise<Machine> {
     ...["run", "--detach", "--rm", "--platform", platform, "--hostname", name.replace(".", "-")],
     // Systemd is made for a whole computer. This gives it what looks like one.
     ...["--privileged", "--cgroupns", "private", "--tmpfs", "/run", "--tmpfs", "/run/lock"],
+    // Docker cannot keep its layers on the layers of another one. It goes with the machine.
+    ...(name === withDocker ? ["--volume", "/var/lib/docker"] : []),
     ...["--label", `${label}=${String(self.pid)} ${self.started}`, tag],
   );
   const as = (user: string, ...args: string[]) => [
@@ -184,7 +190,7 @@ async function container(name: string, system: SystemName): Promise<Machine> {
       docker("restart", id);
       await started();
     },
-    close: () => void docker("rm", "--force", id),
+    close: () => void docker("rm", "--force", "--volumes", id),
   };
   try {
     await started();

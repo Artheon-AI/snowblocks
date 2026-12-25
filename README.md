@@ -158,7 +158,7 @@ A page also notices when the instance went back to an earlier copy of its databa
 
 ### Set up a server
 
-`snowblocks setup` makes a machine with Debian 12, Ubuntu 24.04 or newer a server that others open over the internet, without a domain. It installs Snowblocks, a PostgreSQL and a Caddy as services and ends with a link for the first account. [Set up a server](docs/server.md) explains it, also for whoever has a proxy already. There is no release to download yet, so today it runs only in the containers of `just test-release`. What follows is for an instance from a checkout.
+`snowblocks setup` makes a machine with Debian 12, Ubuntu 24.04 or newer a server that others open over the internet, without a domain. It installs Snowblocks, a PostgreSQL and a Caddy as services and ends with a link for the first account. [Set up a server](docs/server.md) explains it, also for whoever has a proxy already. Whoever uses Docker can [run Snowblocks with Docker Compose](docs/compose.md) beside their other services. There is no release to download yet, so today both run only in the containers of `just test-release`. What follows is for an instance from a checkout.
 
 ### Open an instance from a phone
 
@@ -512,10 +512,11 @@ This builds what a release would publish into `target/release-files/out`, for Li
 - **`snowblocks-server-VERSION-SYSTEM.tar.gz`**: the server, the web app, the command line, PostgreSQL and Caddy. It needs glibc 2.36, as in Debian 12 and Ubuntu 24.04, or macOS 15.
 - **`versions.json`** and its signature **`versions.json.minisig`**: the checksum of every file. Programs take a file only if it is in a list signed with the key they have built in, and never go back to an older version. See [crates/release](crates/release/src/lib.rs).
 - **`install.sh`**: installs the command line for the user who runs it, without administrator rights.
+- **`compose.yaml`**: runs the server with Docker Compose. The images it uses for x86-64 and ARM are in `target/release-files/images`, each as a file for `docker load`. They have the same server and web app as the package.
 
 [pins.ts](scripts/release/pins.ts) fixes the versions of PostgreSQL and Caddy by checksum. The build stops when something in a package has no license text, needs a newer system or names a folder of your computer.
 
-Without `SNOWBLOCKS_RELEASE_KEY`, programs trust a [key for tests](scripts/release/sign.ts) that everybody has, so these files must never be published. `just check-publishable` says so. `just test-release` installs and runs the packages on clean Debian and Ubuntu servers in containers, sets up a server there and restarts it, and installs the command line on a Mac in a folder of its own. Name a machine to try only that one, such as `just test-release debian-12`.
+Without `SNOWBLOCKS_RELEASE_KEY`, programs trust a [key for tests](scripts/release/sign.ts) that everybody has, so these files must never be published. `just check-publishable` says so. `just test-release` installs and runs the packages on clean Debian and Ubuntu servers in containers, sets up a server there and restarts it, does the same with Docker Compose in a Docker of its own, and installs the command line on a Mac in a folder of its own. Name a machine to try only that one, such as `just test-release debian-12`.
 
 ### Continuous integration (GitHub Actions)
 

@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { availableParallelism, homedir } from "node:os";
@@ -15,6 +16,7 @@ import { filesIn, pack } from "./archive.ts";
 import { caddyLicenses } from "./licenses-of-caddy.ts";
 import { download, sha256 } from "./download.ts";
 import { type Entry, finish, type Made, output } from "./finish.ts";
+import { buildImage, images } from "./image.ts";
 import { rustLicenses, styleLicenses } from "./licenses-of-ours.ts";
 import { CADDY, ownSystem, POSTGRES, type SystemName, systemNames, systems } from "./pins.ts";
 import { takePostgres } from "./postgres-package.ts";
@@ -296,6 +298,17 @@ async function build(system: SystemName, web: Promise<string>): Promise<Made> {
       )}\n`,
     );
     const files = [entry("cli", small), entry("server", whole)];
+    if (platform) {
+      // PostgreSQL and Caddy have images of their own.
+      const folder = path.join(work, "image");
+      put(server, path.join(folder, "bin/snowblocks-server"));
+      cpSync(page, path.join(folder, "web"), { recursive: true });
+      const notes = licenses(folder, aboutImage);
+      writeFileSync(path.join(notes, "rust.txt"), rustLicenses([crates("server")]));
+      writeFileSync(path.join(notes, "web.md"), texts["web.md"]);
+      check(system, folder, "server");
+      await buildImage({ system, platform, folder, version: version!, commit, time }, run);
+    }
     return {
       version: version!,
       commit,
@@ -308,6 +321,12 @@ async function build(system: SystemName, web: Promise<string>): Promise<Made> {
   }
 }
 
+const aboutImage = `rust.txt    what is compiled into snowblocks-server
+web.md      what is in the web app
+
+The rest of the image is from https://github.com/GoogleContainerTools/distroless and Debian, whose
+licenses are in /usr/share/doc.
+`;
 const about = (
   linux: boolean,
 ) => `rust.txt    what is compiled into snowblocks-server and snowblocks
@@ -353,7 +372,7 @@ process.on("uncaughtException", (error) => {
 const wanted = chosen();
 console.log(`Snowblocks ${version} at ${commit} for ${wanted.join(", ")}`);
 const notes = path.join(place, "made");
-for (const folder of [output, notes]) {
+for (const folder of [output, notes, images]) {
   rmSync(folder, { recursive: true, force: true });
   mkdirSync(folder, { recursive: true });
 }
@@ -369,12 +388,14 @@ const web = buildWeb();
 for (const made of await Promise.all(wanted.map((system) => build(system, web))))
   writeFileSync(path.join(notes, `${made.files[0]!.system}.json`), JSON.stringify(made));
 finish(output, notes);
-for (const name of filesIn(output))
+for (const file of [output, images].flatMap((folder) =>
+  filesIn(folder).map((name) => path.join(folder, name)),
+))
   console.log(
-    `  ${(readFileSync(path.join(output, name)).length / 1e6).toFixed(1).padStart(6)} MB  ${name}`,
+    `  ${(statSync(file).size / 1e6).toFixed(1).padStart(6)} MB  ${path.relative(place, file)}`,
   );
 console.log(
-  `Built in ${String(Math.round((performance.now() - started) / 1000))}s: ${path.relative(root, output)}\n` +
+  `Built in ${String(Math.round((performance.now() - started) / 1000))}s: ${path.relative(root, place)}\n` +
     (key
       ? "Sign versions.json with the release key."
       : "Signed with the key for tests, so this is not for publishing."),

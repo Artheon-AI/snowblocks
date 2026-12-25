@@ -232,6 +232,7 @@ export function Address({
           </Button>
           <Button
             type="submit"
+            variant={outdated ? "outline" : "default"}
             className="flex-1 max-sm:h-11"
             disabled={pending}
             focusableWhenDisabled

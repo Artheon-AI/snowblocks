@@ -104,6 +104,7 @@ export function SetUp({
             </Button>
           )}
           <Button
+            variant={trouble?.error === "newer_version" ? "outline" : "default"}
             className="flex-1 max-sm:h-11"
             onClick={() => {
               setTrouble(undefined);

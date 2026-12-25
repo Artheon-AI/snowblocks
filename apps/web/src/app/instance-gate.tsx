@@ -155,7 +155,7 @@ export function InstanceGate({
     <Button
       type="button"
       className="max-sm:h-11"
-      variant={failed ? "default" : "ghost"}
+      variant={old === "client_too_old" ? "outline" : failed ? "default" : "ghost"}
       onClick={reset}
       disabled={checking}
       focusableWhenDisabled

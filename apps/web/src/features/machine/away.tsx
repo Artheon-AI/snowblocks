@@ -77,6 +77,7 @@ export function Away({ desktop, connection }: { desktop: Desktop; connection: Co
           )}
           {trouble?.error === "newer_version" && <UpdateApp />}
           <Button
+            variant={trouble?.error === "newer_version" ? "outline" : "default"}
             className="max-sm:h-11"
             // Only what is stopped starts as it is. For everything else setup puts it right.
             onClick={() => void run(stopped ? start : repair)}

@@ -32,6 +32,12 @@ pub(crate) struct Request {
 pub const STARTING: &str = "starting";
 /// Its database cannot be used, and no waiting changes that.
 pub const NEEDS_ATTENTION: &str = "needs_attention";
+/// It is being updated, and goes on by itself with this version or another.
+pub(crate) const UPDATING: &str = "updating";
+/// Something in front of the instance answers, and the instance does not. It may be starting anew.
+pub(crate) const AWAY: &str = "away";
+/// Nobody answers at the address at all.
+pub(crate) const NOBODY: &str = "no_instance";
 
 pub(crate) struct Instance {
     pub(crate) address: InstanceAddress,
@@ -154,7 +160,7 @@ impl Instance {
             );
         }
         Problem::new(
-            "no_instance",
+            NOBODY,
             format!("Nobody answers at {origin}, so nothing was sent."),
             self.words.nothing_answers,
         )
@@ -249,8 +255,18 @@ fn read(words: &Words, operation: &Operation, status: u16, body: &str, signed_in
     {
         return Outcome::NotRun(problem);
     }
+    if operation.path == "/api/health" && [502, 504].contains(&status) {
+        return Outcome::NotRun(Problem::new(
+            AWAY,
+            "Snowblocks does not answer behind its address, so nothing was done.",
+            "Try again in a minute, because it may be starting. If it stays like this, ask the \
+             person who runs the instance.",
+        ));
+    }
     let reason = json.as_ref().and_then(|answer| answer["error"].as_str());
     match reason {
+        // It says so before it looks at anything else, so this try did nothing.
+        Some(UPDATING) if status == 503 => Outcome::NotRun(updating()),
         Some(reason) if (400..500).contains(&status) => {
             let (message, next) = refusal::explained(words, operation, reason, status, signed_in);
             Outcome::Refused {
@@ -279,11 +295,7 @@ fn not_ready(readiness: &Value) -> Option<Problem> {
             "Try again in a moment. It goes on by itself once PostgreSQL answers. If it stays like \
              this, check on the server that PostgreSQL runs.",
         )),
-        "updating" => Some(Problem::new(
-            "updating",
-            "Snowblocks is being updated, so nothing was done.",
-            "Try again in a minute. It goes on by itself.",
-        )),
+        UPDATING => Some(updating()),
         NEEDS_ATTENTION => Some(Problem::new(
             NEEDS_ATTENTION,
             "Snowblocks needs attention. It cannot use its database, so nothing was done.",
@@ -292,6 +304,14 @@ fn not_ready(readiness: &Value) -> Option<Problem> {
         )),
         _ => None,
     }
+}
+
+pub(crate) fn updating() -> Problem {
+    Problem::new(
+        UPDATING,
+        "Snowblocks is being updated, so nothing was done.",
+        "Try again in a minute. It goes on by itself.",
+    )
 }
 
 /// The session of a client opens the account, so it is never shown.

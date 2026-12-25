@@ -60,6 +60,7 @@ mod status;
 mod store;
 mod table;
 mod text;
+mod version;
 mod watch;
 mod work;
 mod workspace;

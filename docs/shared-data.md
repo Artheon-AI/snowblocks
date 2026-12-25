@@ -99,6 +99,15 @@ The name of the workspace is the smallest example. [name.rs](../apps/server/src/
 
 A page follows the history of the workspace it has open and no other. What people see of their other workspaces, as names and roles, is in `people_mark` in the migrations. When that changes for someone, their page reads its list of workspaces again. It needs a trigger that wakes them too, such as `announce_name`.
 
+### Name a person
+
+The name of a person belongs to their account and not to a workspace, so it is in no history. `people_mark` has it for whoever may see it: the person themselves, and the Owner and Admins, who also see who made and accepted an invitation. `announce_person` wakes the workspaces of that person. Their pages then read the lists of people again. Editors and Viewers hear nothing, because they see no one else.
+
+- An answer names a person with `Person`, which has `username` and `name`. A list with a person in each row has both fields there. Never send one without the other, and send no name to someone who may not see the person. [names.rs](../apps/server/src/accounts/names.rs) has the type and the rules for a name.
+- Compare and look up by the username or an ID. Two people can have the same name, and it can change at any time.
+- A page shows a person with [person.tsx](../apps/web/src/components/person.tsx): `PersonName` on a line of its own, `called` in a sentence and in the name of a control, and `PersonPicture` where there is little room. The command line has [person.rs](../apps/cli/src/person.rs). Both put the username beside the name.
+- A list that names people is read again in `peopleChanged`, in [queries.ts](../apps/web/src/features/team/queries.ts). If a new kind of record names its author, add who may see that to `people_mark`.
+
 One value can then arrive in two ways, here in the list of blocks and in the list of workspaces. Show it from one of them. Otherwise a late answer puts the earlier value back for a moment.
 
 ## Recover

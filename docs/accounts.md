@@ -14,11 +14,15 @@ Everyone stays signed in, and every password, invitation, session and copied lin
 
 A database from before the first release cannot be carried over. Snowblocks changes nothing in it, says so in its log, and shows that the instance needs attention. Start again with an empty database. In a checkout, stop Snowblocks and run `just reset-db`, which deletes every account and workspace.
 
-## Two names for one account
+## What signs you in, and what others see
 
 Everyone has a username and an email address, and signs in with either. Upper and lower case make no difference. No two accounts of an instance have the same one.
 
 Nobody confirms an address and nothing is sent to it, so it proves nothing about a person. Do not give someone access because of the address they entered. They change it under **Settings → You** with their password, or with `snowblocks account email ADDRESS`. The new one signs in at once, and the old one no longer does.
+
+Everyone also has a **name**, which starts as the username. The people of their workspaces see it, and whoever looks after the accounts. It signs nobody in. They change it under **Settings → You** without a password, or with `snowblocks account name NAME`, and everyone who sees it has the new one at once. The username never changes.
+
+Two people can choose the same name, and someone can choose the name of somebody else. So a name never stands alone where it matters who it is: the username is always beside it. Look at the username before you give somebody a role, make them a link or hand over a workspace. Commands take the username and not the name.
 
 ## Sign in from a terminal
 

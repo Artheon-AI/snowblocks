@@ -31,7 +31,7 @@ just snowblocks admin unlink mia --as adam
 echo "${LINK##*.}" | just snowblocks api previewReset --secret -
 ```
 
-Adam sees five accounts. Nora is refused with `forbidden`, although she is an Admin of a workspace. The preview names Mia. After `unlink` it is refused with `reset_replaced`.
+Adam sees five accounts, with username and name. Nora is refused with `forbidden`, although she is an Admin of a workspace. The preview names Mia. After `unlink` it is refused with `reset_replaced`.
 
 ```sh
 LINK=$(password | just snowblocks admin link mia - --as adam | jq -r .link)
@@ -44,7 +44,7 @@ just snowblocks member list -w Tidewell --as adam
 
 The first `account show` is refused with `unauthorized`, because the new password ended Mia's sessions. The second lists `password_reset` by adam among her events. The list of members has `password_reset` beside her too. Mia keeps the new password until the next `just fresh`.
 
-In a browser, sign in as `adam` and as `felix` in separate sessions. As Adam choose **Make link for felix**, enter Adam's password under **Your own password** and choose **Make link**. Open the address in **Link for felix** in a third session, fill **New password** and choose **Set password**. It says **Your new password is set**, and Felix's open page changes to **Your session ended. Sign in again.** without a reload.
+In a browser, sign in as `adam` and as `felix` in separate sessions. As Adam choose **Make link for Félix Moreau (felix)**, enter Adam's password under **Your own password** and choose **Make link**. Open the address in **Link for Félix Moreau (felix)** in a third session, fill **New password** and choose **Set password**. It says **Your new password is set**, and Felix's open page changes to **Your session ended. Sign in again.** without a reload.
 
 ### Address
 

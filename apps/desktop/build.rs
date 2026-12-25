@@ -1,11 +1,21 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::{env, fs, process};
 
+/// The folder with the web client. A release builds its own, so that no suite changes it meanwhile,
+/// and names it in the variable by which Tauri takes other settings.
+fn web_build() -> PathBuf {
+    env::var("TAURI_CONFIG")
+        .ok()
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+        .and_then(|config| config["build"]["frontendDist"].as_str().map(PathBuf::from))
+        .unwrap_or_else(|| PathBuf::from("../web/dist"))
+}
+
 fn main() {
-    let web_dist_index = Path::new("../web/dist/index.html");
-    println!("cargo:rerun-if-changed=../web/dist");
-    println!("cargo:rerun-if-changed=../web/dist/index.html");
-    if !web_dist_index.is_file() {
+    let web = web_build();
+    println!("cargo:rerun-if-changed={}", web.display());
+    println!("cargo:rerun-if-changed={}/index.html", web.display());
+    if !web.join("index.html").is_file() {
         #[expect(
             clippy::print_stderr,
             reason = "build script reports missing shared web bundle directly to Cargo stderr"

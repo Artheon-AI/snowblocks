@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- The source of icon.icns. A Mac expects a tile of 824 with a margin around it. -->
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="#1e3a5f"/>
+  <rect x="261" y="261" width="232" height="232" rx="46" fill="#f8fafc"/>
+  <rect x="531" y="261" width="232" height="232" rx="46" fill="#93c5fd"/>
+  <rect x="261" y="531" width="232" height="232" rx="46" fill="#6a94c6"/>
+  <rect x="531" y="531" width="232" height="232" rx="46" fill="#f8fafc"/>
+</svg>

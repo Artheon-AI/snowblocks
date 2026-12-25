@@ -98,7 +98,7 @@ export const rules: Rule[] = [
   { name: "Phone journey", paths: ["apps/web/test/remote.mts"], run: ["test-remote", "test-remote-webkit"] },
   { name: "Adding apps", paths: ["apps/web/test/adding.mts"], run: ["adding-browser"] },
   { name: "Search journey", paths: ["apps/web/test/find.mts"], run: ["find-browser"] },
-  { name: "Names of people", paths: ["apps/web/test/names.mts"], run: ["names-browser"] },
+  { name: "Names and photos of people", paths: ["apps/web/test/names.mts"], run: ["names-browser"] },
   { name: "First steps", paths: ["apps/web/test/start.mts"], run: ["founder-browser", "teammate-browser"] },
   { name: "Tabs and page list", paths: ["apps/web/test/station.mts"], run: ["workspaces-browser"] },
   { name: "Opening again", paths: ["apps/web/test/reopen.mts"], run: ["reopen-browser", "stores-browser", "reopen-restored", "test-instance-webkit"] },

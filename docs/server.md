@@ -126,4 +126,4 @@ server {
 | Something else that is called Snowblocks is on this machine | Setup touches nothing that it did not make. Move it away first |
 | Snowblocks was started and does not answer | The log that it names says why |
 
-[ADR 11](adr/0011-installing-and-updating.md) says why it works like this.
+[ADR 12](adr/0012-installing-and-updating.md) says why it works like this.

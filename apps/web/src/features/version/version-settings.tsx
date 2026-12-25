@@ -128,9 +128,12 @@ export function VersionSettings(props: VersionProps) {
           open={asking}
           close={() => setAsking(false)}
           version={newest.version}
-          update={() =>
-            change(() => client.POST("/api/version/update", { ...options(), body: { actor } }))
-          }
+          update={() => {
+            setChecked(false);
+            return change(() =>
+              client.POST("/api/version/update", { ...options(), body: { actor } }),
+            );
+          }}
         />
       )}
     </section>
@@ -156,7 +159,7 @@ function describe({ running, newest, last, updating, updated_by }: Version, chec
 
 const notChecked = (why: Problem) =>
   why === "no_releases"
-    ? "Your server could not reach GitHub, where new versions are. Check its connection to the internet, then try again."
+    ? "Snowblocks could not reach GitHub, where new versions are. Check the internet connection of its machine, then try again."
     : why === "release_refused"
-      ? "What your server found isn’t signed by Snowblocks, so nothing was used. Try again later."
+      ? "What is there now isn’t signed by us, so nothing was used. Try again later."
       : (heldUp[why] ?? "Could not check for a new version. Try again.");

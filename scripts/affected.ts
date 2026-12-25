@@ -35,7 +35,7 @@ const features: Rule[] = [
   {
     name: "Accounts",
     paths: [`${web}/account/**`, "apps/web/test/{passwords,administrators}-browser.mts"],
-    run: ["names-browser", "sign-in-browser", "terminals-browser", "cookies", "recovery", "passwords-browser", "reset-browser", "helper-browser", "administrators-browser", "founder-browser", "teammate-browser", "invitations-browser", "joining-browser", "workspace-name-browser", "workspaces-browser", "test-browser", ...everywhere],
+    run: ["names-browser", "sign-in-browser", "terminals-browser", "cookies", "recovery", "passwords-browser", "reset-browser", "helper-browser", "administrators-browser", "updating-browser", "founder-browser", "teammate-browser", "invitations-browser", "joining-browser", "workspace-name-browser", "workspaces-browser", "test-browser", ...everywhere],
   },
   {
     name: "Address",
@@ -45,12 +45,17 @@ const features: Rule[] = [
   {
     name: "Setting up an instance",
     paths: [`${web}/instance/**`],
-    run: ["sign-in-browser", "terminals-browser", "cookies", "recovery", "founder-browser", "reconnect-browser", "reopen-browser", "test-browser", ...everywhere],
+    run: ["sign-in-browser", "terminals-browser", "cookies", "recovery", "updating-browser", "founder-browser", "reconnect-browser", "reopen-browser", "test-browser", ...everywhere],
   },
   {
     name: "Connections",
     paths: [`${web}/connections/**`],
     run: ["sign-in-browser", "recovery", "reconnect-browser", "reopen-browser", "workspaces-browser", "test-machine-desktop", ...everywhere],
+  },
+  {
+    name: "Versions and updates",
+    paths: [`${web}/version/**`],
+    run: ["updating-browser", "test-machine-desktop", ...everywhere],
   },
   {
     name: "This machine",
@@ -93,12 +98,15 @@ export const rules: Rule[] = [
   },
   { name: "Desktop app", paths: ["apps/desktop/**", "scripts/desktop*.sh"], run: ["desktop-check", "test-desktop", "test-machine-desktop"] },
   { name: "snowblocks, the command line", paths: ["apps/cli/**", "apps/cli-dev/**", "apps/web/test/{snowblocks,shell,seed,levels,*-commands}.mts"], run: ["test-snowblocks", "test-launcher", "test-release"] },
+  { name: "The signature for tests", paths: ["scripts/release/sign.ts"], run: ["test-release", "test-desktop", "test-machine-desktop", "updating-browser", "test-snowblocks", "test-launcher"] },
   { name: "Release files", paths: ["scripts/release/**", "crates/release/**"], run: ["test-release", "test-desktop", "test-machine-desktop"] },
   { name: "Setting up a server", paths: ["crates/setup/**"], run: ["test-release", "test-machine-desktop"] },
   { name: "Ready-made apps", paths: ["catalog/*.json", "catalog/logos/**", "crates/local/src/catalog.rs", "apps/web/test/logos.mts"], run: ["adding-browser", "logos-browser", "blocks", "block-edits", "test-snowblocks", "test-launcher", "desktop-check"] },
   { name: "Local instance", paths: ["scripts/{dev,local,test-postgres}.ts"], run: ["test-launcher", "test-snowblocks"] },
 
   // Checks that nothing else uses.
+  { name: "Updating while people work", paths: ["apps/web/test/being-updated.mts"], run: ["updating-browser"] },
+  { name: "Updates that are made up", paths: ["apps/web/test/updates.mts"], run: ["updating-browser", "test-snowblocks", "test-launcher", "test-release"] },
   { name: "Unit tests", paths: ["apps/web/test/*[a-z].test.{ts,tsx}", "apps/web/test/viewport.ts"], run: ["test-browser"] },
   { name: "Database tests", paths: ["apps/server/src/database_tests/**", "scripts/database.ts"], run: ["test-database", "check-queries"] },
   { name: "Desktop journeys", paths: ["apps/web/test/{desktop,connections,elsewhere,entering,this-machine,too-old}.mts"], run: ["test-desktop", "test-machine-desktop"] },

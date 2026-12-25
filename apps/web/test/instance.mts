@@ -63,7 +63,7 @@ import { checkTeamCommands } from "./team-commands.mts";
 import { desktopStation, phoneStation } from "./station.mts";
 import { browserTeam, checkTeam, fits } from "./team.mts";
 import { browserTerminals, checkTerminals } from "./terminals.mts";
-import { browserUpdating } from "./updating.mts";
+import { browserUpdating } from "./being-updated.mts";
 import { checkVersionCommands } from "./version-commands.mts";
 import { checkCommandsWithoutDatabase } from "./waiting-commands.mts";
 import { checkLateDatabase } from "./waiting.mts";

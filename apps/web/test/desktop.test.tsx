@@ -46,6 +46,8 @@ let replaced: boolean;
 let misfit: "client_too_old" | "server_too_old" | undefined;
 /** What an older instance does not know, by the end of its path. The host does not ask for it. */
 let lacking: string | undefined;
+/** What the host says about the server that it set up on this machine. */
+let machine: object | null;
 
 beforeEach(() => {
   calls = [];
@@ -61,6 +63,7 @@ beforeEach(() => {
   replaced = false;
   misfit = undefined;
   lacking = undefined;
+  machine = null;
   localStorage.clear();
   sessionStorage.clear();
   holdOnly();
@@ -99,6 +102,7 @@ beforeEach(() => {
       return { ended: true };
     }
     if (command === "open_page") return launching?.();
+    if (command === "look_at_machine") return machine;
     if (command !== "request") return null;
     const reply = (body: unknown, status = 200) => ({
       status,
@@ -758,6 +762,21 @@ it("keeps an open form when the instance does not accept this app any more", asy
   await new Promise((resolve) => setTimeout(resolve, 300));
   expect(made("request")).toHaveLength(asked);
 }, 25_000);
+
+it("says that this machine is being updated when it opens, and goes on by itself", async () => {
+  const own = "http://127.0.0.1:7669";
+  known = [{ id: "own", address: own, instance: instance_id }];
+  current = "own";
+  listed = true;
+  signedIn();
+  const state = { address: own, done: 0, starts_at_login: true, trouble: null };
+  machine = { ...state, condition: "updating" };
+  render(<SnowblocksApp />);
+  await screen.findByRole("heading", { name: "Snowblocks is being updated" });
+  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  machine = { ...state, condition: "running" };
+  await screen.findByRole("button", { name: /^North.*Switch workspace$/ }, { timeout: 4000 });
+});
 
 it("says that one thing needs a newer server, and the rest goes on", async () => {
   listed = true;

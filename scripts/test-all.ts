@@ -139,11 +139,9 @@ if (waiting.length) {
     ...(waiting.some((name) => name.endsWith("-desktop")) ? ["build-desktop-host"] : []),
     ...(waiting.includes("test-database") ? ["build-database-tests"] : []),
     // Once for both, because building them takes away those from before.
-    ...(waiting.includes("test-release")
+    ...(waiting.some((name) => ["test-release", "test-machine-desktop"].includes(name))
       ? ["release-files-newer"]
-      : waiting.includes("test-machine-desktop")
-        ? ["release-files-here"]
-        : []),
+      : []),
   ];
   await run("build", 30, ["build-rust", "web-build", ...more]);
   finish();

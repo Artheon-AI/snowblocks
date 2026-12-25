@@ -5,6 +5,7 @@ A workspace has blocks that lead to the apps a team uses. Everyone sees those of
 ## Sub-features
 
 - **Add, edit, remove**, for the Owner and Admins.
+- **All of them on one page** in Settings, for the Owner and Admins, also those off their own rail. It has no personal blocks and does not mention any.
 - **Personal blocks**, which any member adds, edits and removes for themselves. Nobody else is told, whatever their role.
 - **Ready-made apps:** a block made from one has its logo, or a letter or symbol instead. The command line adds one by name, and the app has [a window for several](adding-apps.md).
 - **Open:** a block's page shows the address, and its link opens the app.
@@ -18,6 +19,7 @@ A workspace has blocks that lead to the apps a team uses. Everyone sees those of
 - Open: the block in the rail, or search with **Search** or Cmd+K or Ctrl+K. In a folder, open the folder first.
 - Add: the plus at the end of the rail. See [Adding apps](adding-apps.md).
 - Edit and remove: **Edit** and **Remove from workspace** on the block's page. The menu of a tile has **Remove from workspace…** too. It asks first. A personal block has a small person on its tile, **Edit** and **Remove…** in the menu, and **Personal** beside its name on its page.
+- List, add, edit and remove: **Settings**, then **Workspace**, then **Blocks**. Editors and Viewers have no such page. In the command line it is `block list`, `block add`, `block edit` and `block remove`.
 - Arrange: drag in the rail. Or open the menu of a block or folder with a right click or Shift+F10, then **Move to**. The same menu has **Folder settings** on a folder and **Reset your rail…**.
 - Take off: **Remove from my rail** in the menu of a tile. Put back: **Undo** in the notice, **Put back on my rail** on the block's page, the plus at the end of the rail, or a reset, which puts all of them back.
 
@@ -94,6 +96,24 @@ just snowblocks block edit Tasks --name Linear -w Tidewell --as nora
 ```
 
 The second list has Tasks beside Stripe and Xero. Then Tasks and Stripe stand at the end of his rail, and Xero at the start. `off_rail` is empty for everyone else throughout.
+
+**The page in Settings.** Nora is an Admin. She takes Linear off her rail and adds an app for herself:
+
+```sh
+just snowblocks block arrange Linear --off -w Tidewell --as nora
+just snowblocks block add Diary diary.example --personal -w Tidewell --as nora
+```
+
+As `nora`, open **Settings**, **Workspace**, **Blocks**. Linear is still there, and nothing says that she has Diary. **Edit Linear** and **Remove Linear** open the same windows as on its page, and closing them leads back to the button. While the page is open, add and remove one as Adam, and it follows:
+
+```sh
+just snowblocks block add Notes notes.example -w Tidewell --as adam
+just snowblocks block remove Notes -w Tidewell --as adam
+just snowblocks block arrange Linear --back -w Tidewell --as nora
+just snowblocks block remove Diary -w Tidewell --as nora
+```
+
+As `mia`, **Workspace** has no **Blocks**.
 
 In browsers, sign in as `mia` and as `adam` in separate sessions. As Mia open **HubSpot, opens app.hubspot.com outside Snowblocks**. Her page has **Open HubSpot** and no **Edit**. The page of **Travel** has it. As Adam open **Sales, folder of 2 blocks**, then HubSpot, then **Edit**, type another **Name** and leave the form open. Then:
 

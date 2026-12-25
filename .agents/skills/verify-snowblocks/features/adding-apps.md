@@ -9,13 +9,15 @@ One window lists the apps that Snowblocks knows. People tick what they use, and 
 - **Another one** of an app that is here already, under a name of its own.
 - **Their own app**, with a name, an address, an icon and a colour.
 - **Off your rail:** blocks that this person took off, to be ticked like the rest.
+- **First step of a workspace:** it is done once everyone has an app. One just for oneself does not count.
 - **What went wrong:** the window stays open with what is left and says what became of each.
 
 ## How to get to it
 
 - The plus at the end of the rail. For the Owner and Admins it is **Add a block**, for everyone else **Add to your rail**. On a narrow screen it is behind **Open navigation**.
 - The same words in search, with Cmd+K or Ctrl+K.
-- **Add an app** in **Get started**.
+- **Add the apps you use** in **Get started**. The window has that name there.
+- **Add a block** in **Settings**, then **Workspace**, then **Blocks**. The window takes the place of Settings, and closing it leads back.
 
 The command line adds one app at a time. See [Blocks and personal layouts](blocks-and-layouts.md).
 
@@ -36,6 +38,19 @@ Sign in as `felix`, an Editor. His plus is **Add to your rail**, and nothing ask
 ```sh
 just snowblocks block list -w Tidewell --as felix
 just snowblocks block list -w Tidewell --as adam
+```
+
+In a new workspace, the first step of **Get started** opens the same window:
+
+```sh
+just snowblocks workspace create Depot --as adam
+```
+
+As `adam`, switch to Depot, choose **Get started** at the top of the rail, then **Add the apps you use**. Tick **Gmail**, choose **Just me** and add it. The step is still to do, and `block list` as Adam has Gmail as personal. Open the window again, tick **HubSpot** and **Slack** and add them for everyone. The step is done and says **2 apps are on the rail.**
+
+```sh
+just snowblocks block list -w Depot --as adam
+just snowblocks workspace delete -w Depot --confirm Depot --as adam
 ```
 
 To lose an answer, let the request through and drop the reply, as `apps/web/test/adding.mts` does with `**/blocks/add`. The window names the app and offers **Try again**. After it the app is there once.

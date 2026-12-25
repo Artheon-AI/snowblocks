@@ -9,6 +9,7 @@ use uuid::Uuid;
 use super::credentials::{valid_email, valid_password};
 use super::hashing::KNOWN;
 use super::limits::{self, ADDRESSES_OF_A_PERSON, PASSWORDS_OF_A_PERSON, PASSWORDS_WITH_A_LINK};
+use super::names::Named;
 use super::turn::{AccountTurn, Person, person};
 use crate::platform::{AccountContext, Database, Failure, digest, id, is_secret};
 
@@ -166,6 +167,7 @@ pub(crate) struct OpenReset {
 #[derive(Serialize, ToSchema)]
 pub(crate) struct ResetPreview {
     username: String,
+    name: String,
     expires_at: String,
 }
 
@@ -183,6 +185,7 @@ fn refusal(state: &str) -> Failure {
 struct Found {
     state: String,
     username: String,
+    name: String,
     email: String,
     expires_at: String,
     form: Option<Vec<u8>>,
@@ -192,7 +195,7 @@ async fn find(db: &Database, intended: &str, secret: &str) -> Result<Found, Fail
     let found = if Some(intended) == db.id() && is_secret(secret) {
         sqlx::query_as!(
             Found,
-            r#"SELECT reset_state(r) AS "state!", a.username, a.email,
+            r#"SELECT reset_state(r) AS "state!", a.username, a.name, a.email,
                 to_char(r.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
                     AS "expires_at!",
                 r.form_hash AS form
@@ -218,6 +221,7 @@ pub(crate) async fn preview(db: &Database, input: &OpenReset) -> Result<ResetPre
     if found.state == "open" {
         Ok(ResetPreview {
             username: found.username,
+            name: found.name,
             expires_at: found.expires_at,
         })
     } else {
@@ -312,8 +316,8 @@ pub(crate) enum Happened {
 #[derive(Serialize, ToSchema)]
 pub(crate) struct AccountEvent {
     what: Happened,
-    /// The username of the instance administrator who did it, if it was one.
-    by: Option<String>,
+    /// The instance administrator who did it, if it was one.
+    by: Option<Named>,
     /// The last time on that day.
     at: String,
     /// How often it happened on that day.
@@ -322,6 +326,9 @@ pub(crate) struct AccountEvent {
 
 #[derive(Serialize, ToSchema)]
 pub(crate) struct AccountDetails {
+    username: String,
+    /// What the person is called, as everyone sees it.
+    name: String,
     /// Another name to sign in with. Nobody confirmed that it is theirs.
     email: String,
     /// All of the last 30 days and at least the last ten, newest first. What the same person
@@ -336,7 +343,9 @@ pub(crate) async fn details(
     token: &str,
 ) -> Result<AccountDetails, Failure> {
     let rows = sqlx::query!(
-        r#"SELECT a.email AS "email!", v.what AS "what?: Happened", maker.username AS "by?",
+        r#"SELECT a.username AS "username!", a.name AS "name!", a.email AS "email!",
+            v.what AS "what?: Happened", maker.username AS "by?",
+            maker.name AS "by_name?",
             to_char(v.at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "at?",
             v.times AS "times?"
         FROM active_session($1,$2,$3) actor JOIN accounts a ON a.id = actor.account_id
@@ -353,17 +362,21 @@ pub(crate) async fn details(
     )
     .fetch_all(db.pool()?)
     .await?;
-    let email = rows.first().ok_or(Failure::Unauthorized)?.email.clone();
+    let first = rows.first().ok_or(Failure::Unauthorized)?;
+    let (username, name) = (first.username.clone(), first.name.clone());
+    let email = first.email.clone();
     // One row without an event is an account to which nothing happened.
     let events = rows.into_iter().filter_map(|row| {
         Some(AccountEvent {
             what: row.what?,
-            by: row.by,
+            by: Named::found(row.by, row.by_name),
             at: row.at?,
             times: row.times?,
         })
     });
     Ok(AccountDetails {
+        username,
+        name,
         email,
         events: events.collect(),
     })
@@ -375,6 +388,7 @@ pub(crate) struct Account {
     #[serde(rename = "account_id")]
     id: String,
     username: String,
+    name: String,
     instance_admin: bool,
     /// Until when a link works that an administrator made for them.
     link_until: Option<String>,
@@ -400,7 +414,7 @@ pub(crate) async fn list(
     }
     let accounts = sqlx::query_as!(
         Account,
-        r#"SELECT a.id::text AS "id!", a.username AS "username!",
+        r#"SELECT a.id::text AS "id!", a.username AS "username!", a.name AS "name!",
             a.instance_admin AS "instance_admin!",
             to_char(r.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
                 AS "link_until?",

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT a.id, a.username FROM terminal_requests r JOIN sessions s ON s.id = r.session_id\n        JOIN accounts a ON a.id = s.account_id\n        WHERE r.challenge = $1 FOR NO KEY UPDATE OF a",
+  "query": "SELECT a.id, a.username, a.name FROM terminal_requests r JOIN sessions s ON s.id = r.session_id\n        JOIN accounts a ON a.id = s.account_id\n        WHERE r.challenge = $1 FOR NO KEY UPDATE OF a",
   "describe": {
     "columns": [
       {
@@ -24,6 +24,17 @@
             "name": "username"
           }
         }
+      },
+      {
+        "ordinal": 2,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "name"
+          }
+        }
       }
     ],
     "parameters": {
@@ -33,8 +44,9 @@
     },
     "nullable": [
       false,
+      false,
       false
     ]
   },
-  "hash": "dcbdd9d0dcb12d7a024285ce405673fd9ef844ee9e2fb0ebe1c7fce61f0dfd7b"
+  "hash": "71df986ebe592d208d54ce52080834f1751ce01e08fb7320159063daf34dae53"
 }

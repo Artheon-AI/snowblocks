@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT i.id::text AS \"id!\", i.role AS \"role!: Role\", maker.username AS \"invited_by!\",\n            to_char(i.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')\n                AS \"created_at!\",\n            to_char(i.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')\n                AS \"expires_at!\",\n            invitation_state(i) AS \"state!: State\", joined.username AS \"accepted_by?\",\n            i.role = ANY (assignable_roles($2, i.role)) AND i.ended IS NULL AS \"manageable!\"\n        FROM invitations i JOIN accounts maker ON maker.id = i.invited_by\n        LEFT JOIN accounts joined ON joined.id = i.accepted_by\n        WHERE i.id = $1",
+  "query": "SELECT i.id::text AS \"id!\", i.role AS \"role!: Role\", maker.username AS \"invited_by!\",\n            maker.name AS \"inviter_name!\",\n            to_char(i.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')\n                AS \"created_at!\",\n            to_char(i.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')\n                AS \"expires_at!\",\n            invitation_state(i) AS \"state!: State\", joined.username AS \"accepted_by?\",\n            joined.name AS \"accepter_name?\",\n            i.role = ANY (assignable_roles($2, i.role)) AND i.ended IS NULL AS \"manageable!\"\n        FROM invitations i JOIN accounts maker ON maker.id = i.invited_by\n        LEFT JOIN accounts joined ON joined.id = i.accepted_by\n        WHERE i.id = $1",
   "describe": {
     "columns": [
       {
@@ -33,24 +33,35 @@
       },
       {
         "ordinal": 3,
+        "name": "inviter_name!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
         "name": "created_at!",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "expires_at!",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "state!: State",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "accepted_by?",
         "type_info": "Text",
         "origin": {
@@ -61,7 +72,18 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
+        "name": "accepter_name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
         "name": "manageable!",
         "type_info": "Bool",
         "origin": "Expression"
@@ -77,12 +99,14 @@
       null,
       false,
       false,
+      false,
       null,
       null,
       null,
       true,
+      true,
       null
     ]
   },
-  "hash": "db37d5335800f5707fc5e86989d442fb4700f7b04b8a942ba4be5cd7c069522f"
+  "hash": "17980d23acb26f71a8ffb312ffc527f5cd2db52bc2422bc378117418e915b338"
 }

@@ -13,6 +13,7 @@ use crate::platform::{AccountContext, Database, Failure, Write, digest};
 pub(crate) struct Person {
     pub(crate) id: Uuid,
     pub(crate) username: String,
+    pub(crate) name: String,
     pub(crate) email: String,
     pub(crate) password_hash: String,
     pub(crate) instance_admin: bool,
@@ -26,7 +27,7 @@ pub(crate) async fn person(
 ) -> Result<Person, Failure> {
     sqlx::query_as!(
         Person,
-        "SELECT a.id, a.username, a.email, a.password_hash, a.instance_admin
+        "SELECT a.id, a.username, a.name, a.email, a.password_hash, a.instance_admin
         FROM active_session($1,$2,$3) actor JOIN accounts a ON a.id = actor.account_id",
         digest(token),
         actor.instance_id,
@@ -69,7 +70,7 @@ impl AccountTurn {
         // wait. It holds on to the session, so that does not end before this.
         let person = sqlx::query_as!(
             Person,
-            "SELECT a.id, a.username, a.email, a.password_hash, a.instance_admin
+            "SELECT a.id, a.username, a.name, a.email, a.password_hash, a.instance_admin
             FROM sessions s JOIN accounts a ON a.id = s.account_id
             WHERE s.id = $1 AND s.expires_at > clock_timestamp() FOR SHARE OF s",
             session,
@@ -211,7 +212,8 @@ impl AccountTurn {
     }
 }
 
-/// Make an account. Its names are checked before, and nobody else may have either of them.
+/// Make an account. Both names it signs in with are checked before, and nobody else may have
+/// either of them. Until the person chooses what they are called, that is their username.
 pub(crate) async fn create_account(
     db: &mut PgConnection,
     username: &str,
@@ -219,7 +221,7 @@ pub(crate) async fn create_account(
     password_hash: &str,
 ) -> Result<Uuid, Failure> {
     let made = sqlx::query_scalar!(
-        "INSERT INTO accounts (username, email, password_hash) VALUES ($1, $2, $3)
+        "INSERT INTO accounts (username, name, email, password_hash) VALUES ($1, $1, $2, $3)
         ON CONFLICT DO NOTHING RETURNING id",
         username,
         email,

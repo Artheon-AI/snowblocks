@@ -14,7 +14,7 @@ export type HealthStatus = components["schemas"]["HealthStatus"];
 export type HealthResponse = Pick<components["schemas"]["HealthResponse"], "status">;
 
 /** `API_LEVEL` in `crates/local/src/levels.rs`, where a test compares the two. */
-export const API_LEVEL = 2;
+export const API_LEVEL = 3;
 /**
  * A page that is open while the server is updated may not understand it any more. With this header
  * the server can tell, and refuses to say what is in a workspace.
@@ -274,9 +274,12 @@ export async function getReadiness({
         typeof data.account_id === "string" &&
         uuid.test(data.account_id) &&
         typeof data.username === "string" &&
-        data.username
+        data.username &&
+        typeof data.name === "string" &&
+        data.name
       ) {
-        return { status, instance_id, account_id: data.account_id, username: data.username };
+        const { account_id, username, name } = data;
+        return { status, instance_id, account_id, username, name };
       }
     }
   }

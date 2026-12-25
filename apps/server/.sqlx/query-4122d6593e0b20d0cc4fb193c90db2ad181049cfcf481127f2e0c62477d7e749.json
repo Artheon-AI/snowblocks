@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH consumed AS (\n    UPDATE installation SET claimed = true, setup_code_hash = NULL, setup_expires_at = NULL\n    WHERE id::text = $1 AND NOT claimed AND setup_code_hash = $2\n        AND setup_expires_at > clock_timestamp()\n    RETURNING id\n), administrator AS (\n    INSERT INTO accounts (username, name, password_hash, email, instance_admin)\n    SELECT $3, $3, $4, $5, true FROM consumed RETURNING id\n)\nINSERT INTO sessions (account_id, token_hash, expires_at, device)\nSELECT id, $6, now() + interval '30 days', $7 FROM administrator;\n",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Bytea",
+        "Text",
+        "Text",
+        "Text",
+        "Bytea",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4122d6593e0b20d0cc4fb193c90db2ad181049cfcf481127f2e0c62477d7e749"
+}

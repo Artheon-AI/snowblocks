@@ -191,6 +191,7 @@ fn is_allowed(method: &Method, path: &str) -> bool {
         // The address can only be read too, because a browser finds out what others reach at it.
         ["sessions" | "workspaces" | "account" | "address"]
         | ["sessions", "revoke"]
+        | ["account", "name"]
         | ["workspaces", "create"]
         // Joining with a new account gives out a session, so that needs a browser.
         | ["invitations", "preview" | "accept"] => true,

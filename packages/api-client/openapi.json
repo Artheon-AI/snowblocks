@@ -343,7 +343,184 @@
             }
           },
           "403": {
-            "description": "Only for an instance administrator, and not about another one.",
+            "description": "Only for an instance administrator.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/accounts/administrators": {
+      "post": {
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Makes someone an instance administrator, who then has the same powers as the others.",
+        "operationId": "makeAdministrator",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeAdministrator"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "They are an administrator, now or since before. It gives access to no workspace."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only for an instance administrator.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/accounts/administrators/remove": {
+      "post": {
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Ends that someone administers the instance, also the person who asks.",
+        "operationId": "removeAdministrator",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeAdministrator"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "They are no administrator, now or since before, and links that they made do not work."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only for an instance administrator.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The last administrator stays, or the password of whoever asks changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "429": {
             "content": {
               "application/json": {
                 "schema": {
@@ -411,7 +588,7 @@
             }
           },
           "403": {
-            "description": "Only for an instance administrator, and not about another one.",
+            "description": "Only for an instance administrator, and not for themselves.",
             "content": {
               "application/json": {
                 "schema": {
@@ -499,7 +676,7 @@
             }
           },
           "403": {
-            "description": "Only for an instance administrator, and not about another one.",
+            "description": "Only for an instance administrator.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4491,6 +4668,28 @@
         },
         "additionalProperties": false
       },
+      "ChangeAdministrator": {
+        "type": "object",
+        "required": [
+          "actor",
+          "password",
+          "account_id"
+        ],
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "description": "Who becomes an administrator or stops being one."
+          },
+          "actor": {
+            "$ref": "#/components/schemas/AccountContext"
+          },
+          "password": {
+            "type": "string",
+            "description": "The administrator's own password."
+          }
+        },
+        "additionalProperties": false
+      },
       "ChangeEmail": {
         "type": "object",
         "required": [
@@ -5243,6 +5442,20 @@
               "error": {
                 "type": "string",
                 "enum": [
+                  "last_administrator"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
                   "operation_reused"
                 ]
               }
@@ -5858,7 +6071,9 @@
           "password_recovered",
           "email_changed",
           "link_made",
-          "link_cancelled"
+          "link_cancelled",
+          "administrator_made",
+          "administrator_removed"
         ]
       },
       "HealthResponse": {

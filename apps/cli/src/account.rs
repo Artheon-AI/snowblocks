@@ -309,7 +309,12 @@ fn about(session: &Value) -> String {
 fn shown(answer: &Value, here: &Here) -> Text {
     let events = answer["events"].as_array().into_iter().flatten();
     let events: Vec<_> = events
-        .map(|event| Row::new(&time(text(&event["at"])), &happened(event)))
+        .map(|event| {
+            Row::new(
+                &time(text(&event["at"])),
+                &happened(event, text(&answer["username"])),
+            )
+        })
         .collect();
     let account = Text::title(text(&answer["username"]), "").rows(&[
         Row::new("Name", text(&answer["name"])),
@@ -325,7 +330,7 @@ fn shown(answer: &Value, here: &Here) -> Text {
 }
 
 /// As the app says it.
-fn happened(event: &Value) -> String {
+fn happened(event: &Value, username: &str) -> String {
     let by = |nobody: &str| {
         if event["by"].is_null() {
             nobody.to_owned()
@@ -348,6 +353,15 @@ fn happened(event: &Value) -> String {
             "{} stopped a link for a new password",
             by("An administrator")
         ),
+        "administrator_made" => {
+            format!("{} made you an administrator", by("An administrator"))
+        }
+        "administrator_removed" if event["by"]["username"] == username => {
+            "You stopped being an administrator".to_owned()
+        }
+        "administrator_removed" => {
+            format!("{} removed you as an administrator", by("An administrator"))
+        }
         other => other.replace('_', " "),
     };
     match event["times"].as_i64() {
@@ -477,11 +491,15 @@ mod tests {
     fn an_account_says_what_happened_to_it() {
         let event = |what, by, times| json!({ "what": what, "by": by, "times": times, "at": "2030-01-31T09:30:00.000Z" });
         let adam = json!({ "username": "adam", "name": "Adam West" });
+        let nora = json!({ "username": "nora", "name": "Nora Berg" });
         let mut answer = json!({
             "username": "nora", "name": "Nora Berg", "email": "nora@example.com",
             "events": [
                 event("password_reset", &adam, 1),
                 event("link_made", &adam, 2),
+                event("administrator_made", &adam, 1),
+                event("administrator_removed", &nora, 1),
+                event("administrator_removed", &adam, 1),
             ],
         });
         assert_eq!(
@@ -495,6 +513,9 @@ mod tests {
   2030-01-31 09:30 UTC  A new password was set with a link from Adam West (adam)
   2030-01-31 09:30 UTC  Adam West (adam) made a link for a new password, 2 times
                         that day
+  2030-01-31 09:30 UTC  Adam West (adam) made you an administrator
+  2030-01-31 09:30 UTC  You stopped being an administrator
+  2030-01-31 09:30 UTC  Adam West (adam) removed you as an administrator
 
   If one of these was not you, change your password.
 

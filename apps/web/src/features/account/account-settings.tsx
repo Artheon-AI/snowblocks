@@ -16,7 +16,10 @@ import { SessionSettings } from "./session-settings";
 
 type Actor = components["schemas"]["AccountContext"];
 
-const happened: Record<components["schemas"]["Happened"], (by: Person | undefined) => string> = {
+const happened: Record<
+  components["schemas"]["Happened"],
+  (by: Person | undefined, username: string) => string
+> = {
   password_changed: () => "You changed your password",
   password_reset: (by) =>
     `A new password was set with a link from ${by ? called(by) : "an administrator"}`,
@@ -25,6 +28,11 @@ const happened: Record<components["schemas"]["Happened"], (by: Person | undefine
   link_made: (by) => `${by ? called(by) : "An administrator"} made a link to set a new password`,
   link_cancelled: (by) =>
     `${by ? called(by) : "An administrator"} cancelled a link to set a new password`,
+  administrator_made: (by) => `${by ? called(by) : "An administrator"} made you an administrator`,
+  administrator_removed: (by, username) =>
+    by?.username === username
+      ? "You stopped being an administrator"
+      : `${by ? called(by) : "An administrator"} removed you as administrator`,
 };
 
 /** Everything someone can do about their own account. */
@@ -149,7 +157,7 @@ export function AccountSettings({
             {data.events.map(({ what, by, at, times }) => (
               <li key={what + at}>
                 <p className="text-pretty wrap-anywhere">
-                  {happened[what](by ?? undefined)}
+                  {happened[what](by ?? undefined, username)}
                   {times > 1 && `, ${times} times that day`}
                 </p>
                 <p className="text-xs text-text-2">{day(at)}</p>

@@ -4,8 +4,8 @@ use clap::Command;
 use serde_json::{Value, json};
 use snowblocks_cli::{Outcome, once};
 use snowblocks_server::api::{
-    AcceptInvitation, ChangeName, Claim, CreateInvitation, CreateWorkspace, EndWorkspace,
-    JoinWithInvitation, Joined, Role, TransferOwnership,
+    AcceptInvitation, ChangeAdministrator, ChangeName, Claim, CreateInvitation, CreateWorkspace,
+    EndWorkspace, JoinWithInvitation, Joined, Role, TransferOwnership,
 };
 
 use super::Seed;
@@ -24,7 +24,7 @@ pub(crate) struct Person {
     email: &'static str,
 }
 
-/// The first one sets up the instance and is its administrator.
+/// The first one sets up the instance and is its first administrator.
 const PEOPLE: [Person; 5] = [
     person("adam", "Adam", "adam@artheon.ai"),
     person("nora", "Nora Berg", "nora@tidewell.example"),
@@ -33,6 +33,8 @@ const PEOPLE: [Person; 5] = [
     person("oscar", "oscar", "oscar@oatfield.example"),
 ];
 const ADAM: &str = PEOPLE[0].name;
+/// The other administrator. It opens no workspace to him, and an Admin of one need not be it.
+const FELIX: &str = PEOPLE[2].name;
 
 /// A marketing agency.
 pub(super) const TIDEWELL: &str = "Tidewell";
@@ -85,11 +87,12 @@ pub(crate) fn list() -> Value {
                 .filter(|(name, _)| *name == person.name)
                 .map(move |(_, role)| json!({ "name": workspace, "role": role }))
         });
+        let administers = [ADAM, FELIX].contains(&person.name);
         json!({
             "username": person.name,
             "name": person.called,
             "email": person.email,
-            "instance_administrator": person.name == ADAM,
+            "instance_administrator": administers,
             "workspaces": places.collect::<Vec<_>>(),
         })
     });
@@ -129,7 +132,7 @@ pub(super) async fn fill(seed: &mut Seed<'_>) -> Result<(), Outcome> {
     for person in &PEOPLE {
         call(seed, person).await?;
     }
-    Ok(())
+    appoint(seed, FELIX).await
 }
 
 /// Everyone starts with their username as their name, and chooses another one like anyone does.
@@ -145,7 +148,17 @@ async fn call(seed: &Seed<'_>, person: &Person) -> Result<(), Outcome> {
     seed.call("changeName", Some(person.name), &change).await
 }
 
-/// Only the administrator of the instance can make a workspace, whoever it is for.
+async fn appoint(seed: &mut Seed<'_>, name: &'static str) -> Result<(), Outcome> {
+    let change = ChangeAdministrator {
+        actor: seed.actor(ADAM).await?,
+        password: PASSWORD.to_owned(),
+        account_id: seed.actor(name).await?.account_id,
+    };
+    seed.call::<()>("makeAdministrator", Some(ADAM), &change)
+        .await
+}
+
+/// Only an administrator of the instance can make a workspace, whoever it is for.
 async fn found(seed: &mut Seed<'_>, workspace: &'static str) -> Result<(), Outcome> {
     let create = CreateWorkspace {
         actor: seed.actor(ADAM).await?,

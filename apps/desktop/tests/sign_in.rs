@@ -853,6 +853,8 @@ async fn every_operation_is_either_forwarded_or_kept_from_the_page() {
             "/api/account/email",
             "/api/account/password",
             "/api/accounts",
+            "/api/accounts/administrators",
+            "/api/accounts/administrators/remove",
             "/api/accounts/reset",
             "/api/accounts/reset/cancel",
             "/api/address/certificate",

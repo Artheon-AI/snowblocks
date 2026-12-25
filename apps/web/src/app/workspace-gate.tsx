@@ -401,7 +401,7 @@ export function WorkspaceGate({
             You can’t create a workspace here
           </h2>
           <p className="text-pretty text-text-2">
-            Only the administrator can. Ask them for one, or join your team with an invitation link.
+            Only an administrator can. Ask them for one, or join your team with an invitation link.
           </p>
         </div>
         {joinOne}

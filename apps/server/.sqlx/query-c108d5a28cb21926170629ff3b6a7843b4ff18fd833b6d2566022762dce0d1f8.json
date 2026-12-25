@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM accounts WHERE instance_admin",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "c108d5a28cb21926170629ff3b6a7843b4ff18fd833b6d2566022762dce0d1f8"
+}

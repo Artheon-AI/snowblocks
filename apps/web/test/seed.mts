@@ -30,6 +30,8 @@ const people = {
   oscar: { "Oatfield Bakery": "owner" },
 };
 const names = Object.keys(people);
+/** Felix only helps with accounts, so he sees no more workspaces than before. */
+const administrators = ["adam", "felix"];
 
 /** A folder that our program takes for a checkout, with this database. */
 export function checkout(database: Postgres) {
@@ -215,11 +217,27 @@ export async function checkSeed(a: Postgres, b: Postgres) {
     "Two people have blocks of their own, and only they see them",
   );
   const { people: listed } = await done<{
-    people: { username: string; name: string; workspaces: { name: string; role: string }[] }[];
+    people: {
+      username: string;
+      name: string;
+      instance_administrator: boolean;
+      workspaces: { name: string; role: string }[];
+    }[];
   }>(["dev", "people"]);
   assert.deepEqual(
     listed.flatMap(({ username, workspaces }) => workspaces.map((w) => [username, w.name, w.role])),
     expected,
+  );
+
+  type Accounts = { accounts: { username: string; instance_admin: boolean }[] };
+  const { accounts } = await done<Accounts>(["admin", "list", "--as", "felix"]);
+  assert.deepEqual(
+    accounts.filter((one) => one.instance_admin).map((one) => one.username),
+    administrators,
+  );
+  assert.deepEqual(
+    listed.filter((one) => one.instance_administrator).map(({ username }) => username),
+    administrators,
   );
 
   // Adam signs in with both of his names, as in a browser.

@@ -4,12 +4,12 @@ ALTER TABLE accounts ADD COLUMN name text CHECK (char_length(name) BETWEEN 1 AND
 UPDATE accounts SET name = username WHERE true;
 ALTER TABLE accounts ALTER COLUMN name SET NOT NULL;
 
--- As in 002_workspaces.sql, and what people are called counts too: the reader for everyone, and
+-- As in 010_administrators.sql, and what people are called counts too: the reader for everyone, and
 -- for a manager whoever is in the team or in its invitations. They may have left since.
 CREATE OR REPLACE FUNCTION people_mark(workspace uuid, reader uuid, reader_role text) RETURNS text
 LANGUAGE sql STABLE AS $$
     SELECT md5(concat_ws('/',
-        (SELECT a.name FROM accounts a
+        (SELECT a.instance_admin::text || a.name FROM accounts a
          WHERE a.id = (SELECT r.account_id FROM memberships r WHERE r.id = reader)),
         (SELECT string_agg(m.id::text || m.role || w.name, ',' ORDER BY m.id)
          FROM memberships m JOIN workspaces w ON w.id = m.workspace_id

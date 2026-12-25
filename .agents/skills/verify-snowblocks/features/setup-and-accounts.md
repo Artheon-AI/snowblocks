@@ -4,10 +4,10 @@ Whoever installs Snowblocks creates the first account and looks after the accoun
 
 ## Sub-features
 
-- **First account:** whoever has a code from the machine that runs Snowblocks becomes the instance administrator.
-- **Accounts:** the administrator sees every account.
-- **Link for a new password:** the administrator makes one for someone who forgot theirs. It works once, for 24 hours.
-- **Address:** everyone sees and copies where the instance opens, and the administrator gives it a domain.
+- **First account:** whoever has a code from the machine that runs Snowblocks becomes the first [administrator](administrators.md) of the instance.
+- **Accounts:** an administrator sees every account.
+- **Link for a new password:** an administrator makes one for someone who forgot theirs. It works once, for 24 hours.
+- **Address:** everyone sees and copies where the instance opens, and an administrator gives it a domain.
 
 ## How to get to it
 
@@ -44,7 +44,7 @@ just snowblocks member list -w Tidewell --as adam
 
 The first `account show` is refused with `unauthorized`, because the new password ended Mia's sessions. The second lists `password_reset` by adam among her events. The list of members has `password_reset` beside her too. Mia keeps the new password until the next `just fresh`.
 
-In a browser, sign in as `adam` and as `felix` in separate sessions. As Adam choose **Make link for Félix Moreau (felix)**, enter Adam's password under **Your own password** and choose **Make link**. Open the address in **Link for Félix Moreau (felix)** in a third session, fill **New password** and choose **Set password**. It says **Your new password is set**, and Felix's open page changes to **Your session ended. Sign in again.** without a reload.
+In a browser, sign in as `adam` and as `felix` in separate sessions. As Adam choose **More for Félix Moreau (felix)**, then **Make a password link**, enter Adam's password under **Your own password** and choose **Make link**. Open the address in **Link for Félix Moreau (felix)** in a third session, fill **New password** and choose **Set password**. It says **Your new password is set**, and Felix's open page changes to **Your session ended. Sign in again.** without a reload.
 
 ### Address
 
@@ -89,4 +89,4 @@ In a browser, the page **Set up Snowblocks** asks for **Setup code**, **Username
 - `doctor` says `not_seeded` on an empty instance and on one you set up by hand. That is right here.
 - A password needs 15 characters, also in tests.
 - The page takes the secret out of the address of a link at once, so a reload shows the page without a link.
-- An administrator cannot make a link for an administrator. `just recover-admin` is for that. It asks for a password at the terminal.
+- Nobody makes a link for themselves. When no other administrator is left to ask, `just recover-admin` sets a new password. It asks for it at the terminal.

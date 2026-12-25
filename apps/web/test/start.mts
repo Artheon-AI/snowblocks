@@ -258,7 +258,7 @@ export async function browserTeammate(database: Postgres, browser: Browser) {
   };
   await refused(erin);
   await forgets(secret, erin);
-  // Only the administrator of the instance creates workspaces, and it says so.
+  // Only an administrator of the instance creates workspaces, and it says so.
   await erin.page.goto(origin + "/create");
   await erin.titled("You can’t create a workspace here");
   // Dev becomes the Owner while the page is open, and hears of it until they have read it.

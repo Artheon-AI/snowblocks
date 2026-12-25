@@ -11,8 +11,32 @@ use std::io::BufRead;
 use std::path::PathBuf;
 
 use anyhow::{Context, Result};
+use serde::Serialize;
 use serde_json::{Value, json};
-use snowblocks_desktop::{DesktopConfig, Host, system_vault};
+use snowblocks_desktop::{DesktopConfig, Host, OwnServer, Trouble, system_vault};
+
+/// What the app did with the server on this machine, or what the page gets instead.
+fn said<T: Serialize>(result: Result<T, Trouble>) -> Value {
+    match result {
+        Ok(value) => json!({ "value": value }),
+        Err(trouble) => json!({ "trouble": trouble }),
+    }
+}
+
+/// None if this is about something else.
+async fn own(own: &OwnServer, command: &Value) -> Option<Value> {
+    let is_set = |name: &str| command[name].as_bool().unwrap_or_default();
+    Some(match command["op"].as_str()? {
+        "look_at_machine" => said(Ok(own.look().await)),
+        "set_up_machine" => said(own.set_up().await),
+        "start_machine" => said(own.start().await),
+        "stop_machine" => said(own.stop().await),
+        "start_machine_at_login" => said(own.start_at_login(is_set("start")).await),
+        "remove_machine" => said(own.remove(is_set("data")).await),
+        "link_to_machine" => said(own.link().await),
+        _ => return None,
+    })
+}
 
 async fn answer(host: &Host, command: &Value) -> Result<Value> {
     let text = |name: &str| command[name].as_str().unwrap_or_default();
@@ -53,6 +77,7 @@ async fn main() -> Result<()> {
         .context("Pass a directory for this test")?
         .into();
     let service = config.identifier("ai.artheon.snowblocks.test");
+    let machine = OwnServer::new(config.own_server());
     let host = Host::new(system_vault()?, &service, &dir, None, move |url| {
         config.open_page(url)
     })?;
@@ -66,8 +91,13 @@ async fn main() -> Result<()> {
     });
     while let Some(line) = commands.recv().await {
         let command: Value = serde_json::from_str(&line)?;
-        let host = host.clone();
+        let (host, machine) = (host.clone(), machine.clone());
         tokio::spawn(async move {
+            if let Some(mut result) = own(&machine, &command).await {
+                result["id"] = command["id"].clone();
+                println!("{result}");
+                return;
+            }
             let result = match answer(&host, &command).await {
                 Ok(value) => json!({ "id": command["id"], "value": value }),
                 Err(error) => json!({ "id": command["id"], "error": error.to_string() }),

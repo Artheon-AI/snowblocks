@@ -22,6 +22,7 @@ serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 snowblocks-local.workspace = true
+snowblocks-setup.workspace = true
 tauri.workspace = true
 tauri-plugin-window-state.workspace = true
 thiserror.workspace = true

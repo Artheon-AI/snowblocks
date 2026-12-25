@@ -9,6 +9,7 @@ import { type Entry, type List, output } from "./finish.ts";
 import { type Machine, machines, open, reachable, say, tooOld, withDocker } from "./machine.ts";
 import { runsWithCompose } from "./compose.ts";
 import { done, installed, line, type Place } from "./on-machine.ts";
+import { hasNotes } from "./notes.ts";
 import { type SystemName, systemNames } from "./pins.ts";
 import { problems } from "./publishable.ts";
 import { serve } from "./serve.ts";
@@ -29,6 +30,9 @@ if (unknown.length || systems.length > 1) {
   console.error(`Choose from ${machines.join(", ")}, and one of ${systemNames.join(", ")}.`);
   process.exit(1);
 }
+
+// Empty for a rehearsal in the workflow, which a program would take as it is.
+if (!process.env["SNOWBLOCKS_RELEASE_KEY"]) delete process.env["SNOWBLOCKS_RELEASE_KEY"];
 
 const list = JSON.parse(readFileSync(path.join(output, "versions.json"), "utf8")) as List;
 const [release] = list.versions;
@@ -246,18 +250,25 @@ async function programsRefuse(address: string) {
   }
 }
 
+const key = process.env["SNOWBLOCKS_RELEASE_KEY"];
 /** Nothing that trusts the key for tests may be published. But for that, these files could be. */
 function notForPublishing() {
   const trusts = /(is|trusts) the key for tests/;
-  assert(problems(output, testKey).some((one) => trusts.test(one)));
   const built = new Set(release!.files.map(({ system }) => system));
   const expected = (one: string) =>
     trusts.test(one) ||
     (release!.commit.endsWith("-changed") && /in no commit/.test(one)) ||
+    // Which stay in releases/next until somebody prepares the version.
+    (!hasNotes(version) && /what is new/.test(one)) ||
     systemNames.some((system) => !built.has(system) && one.endsWith(` for ${system}.`));
   assert.deepEqual(
-    problems(output, testKey).filter((one) => !expected(one)),
+    problems(output, key || testKey).filter((one) => !expected(one)),
     [],
+  );
+  // Those that go out trust the real key.
+  assert.equal(
+    problems(output, key || testKey).some((one) => trusts.test(one)),
+    !key,
   );
   const another = Buffer.from(testKey, "base64");
   another[another.length - 1]! ^= 1;

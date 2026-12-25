@@ -148,7 +148,10 @@ impl Agent {
                 .get("workspace")
                 .and_then(|it| it["workspace_id"].as_str());
             if let (Some(site), Some(instance), Some(id)) = (site, self.database.id(), workspace) {
-                let link = format!("{}/instances/{instance}/workspaces/{id}", site.web);
+                let mut link = format!("{}/instances/{instance}/workspaces/{id}", site.web);
+                if let Some(block) = answer.get("block").and_then(|it| it["block_id"].as_str()) {
+                    link = link + "?page=block-" + block;
+                }
                 answer.insert("link".to_owned(), Value::String(link));
             }
         }

@@ -43,11 +43,11 @@ ACCESS=$(curl -s $WEB/oauth/token -d grant_type=authorization_code -d client_id=
   -d redirect_uri=$BACK -d code=$CODE -d code_verifier=$VERIFIER | jq -r .access_token)
 curl -s $WEB/mcp -H "authorization: Bearer $ACCESS" -H 'content-type: application/json' \
   -H 'accept: application/json, text/event-stream' \
-  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"block_list","arguments":{}}}'
-curl -s -o /dev/null -w '%{http_code}\n' $WEB/api/sessions -H "authorization: Bearer $ACCESS"
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"block_list","arguments":{"workspace":"Tidewell"}}}'
+curl -s $WEB/api/readiness -H "authorization: Bearer $ACCESS"
 ```
 
-The list holds the blocks, each with a link into the app. The last call is refused.
+The first answer holds the blocks and a link into the app. The second says `session_ended`, because the access counts only at `/mcp`. After `just snowblocks account password` for that person, `/mcp` answers 401.
 
 ### With a real program
 
@@ -59,7 +59,9 @@ claude mcp add --scope user --transport http snowblocks $WEB/mcp
 claude mcp login snowblocks
 ```
 
-Codex takes `CODEX_HOME` and `codex mcp add snowblocks --url $WEB/mcp`.
+Codex takes `CODEX_HOME` and `codex mcp add snowblocks --url $WEB/mcp`. `login --no-browser` of both prints the link instead of opening it.
+
+To let its model work, a program needs the sign-in of its owner, which is not in that folder. Ask first. Then use one entry with a name of its own, and end with `mcp logout` and `mcp remove`. Codex needs no entry at all with `-c 'mcp_servers.trial.url="…/mcp"'`.
 
 ## Gotchas
 

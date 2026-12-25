@@ -77,7 +77,10 @@ async fn an_agent_adds_a_block_that_the_others_see() {
         door.db.id().unwrap(),
         business.workspace
     );
-    assert_eq!(added["link"], page);
+    assert_eq!(
+        added["link"],
+        format!("{page}?page=block-{}", id.as_str().unwrap())
+    );
 
     // Everything that an agent reads costs its person something.
     for useless in ["null", "version", "position"] {
@@ -92,6 +95,8 @@ async fn an_agent_adds_a_block_that_the_others_see() {
     assert_eq!(changed["was"], json!({ "name": "Customers" }));
     let (gone, _) = call(&door, &mine, "block_remove", json!({ "block": id })).await;
     assert_eq!(gone["removed"]["name"], "Leads");
+    // What is gone has no page.
+    assert_eq!(gone["link"], page);
     assert_eq!(blocks(&door.db, &business).await.len(), 0);
 }
 

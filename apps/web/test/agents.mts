@@ -139,7 +139,8 @@ export async function browserAgents(database: Postgres, browser: Browser) {
   assert(!added.isError, JSON.stringify(added));
   await block.waitFor();
   const { link } = added.structuredContent as { link: string };
-  assert.equal(link, theirs.url());
+  await theirs.goto(link);
+  await says(theirs, "Customers of the agent");
 
   // Its hour is over, and it goes on without anyone noticing.
   const before = mine.tokens()!;

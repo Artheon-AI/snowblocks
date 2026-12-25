@@ -146,6 +146,7 @@ export async function browserUpdating(database: Postgres, browser: Browser) {
   await question.getByRole("button", { name: "Update" }).tap();
   await service.noticed();
   const problem = { error: "no_space", message: "The disk is full.", next: "Make room on it." };
+  const closed = await reloads(alex.page);
   const back = await service.update(next, { webPort, problem });
   await alex.says(
     /so 0\.1\.0 runs again\. Nothing was lost\. The disk is full\. Make room on it\./,
@@ -153,6 +154,8 @@ export async function browserUpdating(database: Postgres, browser: Browser) {
   await alex.button("Try again").waitFor();
   await show(alex.page, "failed");
   await alex.page.keyboard.press("Escape");
+  // The page goes by itself now, which must not meet the reload below.
+  await closed();
   await alex.says("The update to 0.2.0 didn’t work");
   await alex.says("Snowblocks 0.1.0 runs again. Nothing was lost. The disk is full.");
   await show(alex.page, "failed-notice");

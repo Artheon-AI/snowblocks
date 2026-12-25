@@ -5,8 +5,8 @@
 //! It fails without the second statement of a turn, and without either of its share locks.
 //! After a change to `turn.rs`, take each away once and watch that.
 use std::collections::HashMap;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -21,6 +21,9 @@ use crate::workspaces::{change_role, rename};
 const WRITERS: usize = 6;
 /// Enough that a missing protection shows in every run, and a few seconds long.
 const ROUNDS: usize = 100;
+/// Each kind is saved more often than this. A slow computer gets more rounds to do so.
+const OF_EACH: usize = ROUNDS / 4;
+const MOST_ROUNDS: usize = ROUNDS * 10;
 
 /// The ways in which the Admin loses the right to write.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -278,13 +281,28 @@ struct Wrote {
     told: Vec<(String, Kind, i64)>,
 }
 
+/// What all writers did so far.
+#[derive(Default)]
+struct Tally {
+    cut_off: AtomicUsize,
+    /// Only what an answer confirmed. More may be saved.
+    saved: Mutex<HashMap<Kind, usize>>,
+}
+
+/// Whether a lot of each kind was saved.
+fn enough(saved: &HashMap<Kind, usize>) -> bool {
+    KINDS
+        .iter()
+        .all(|kind| saved.get(kind).is_some_and(|n| *n > OF_EACH))
+}
+
 /// Send each operation twice at once, and give up on every third turn at some moment.
 async fn write(
     writer: usize,
     business: Arc<Business>,
     db: Database,
     stop: Arc<AtomicBool>,
-    cut_off: Arc<AtomicUsize>,
+    tally: Arc<Tally>,
 ) -> Wrote {
     let who = if writer.is_multiple_of(3) {
         &business.owner
@@ -306,12 +324,15 @@ async fn write(
             let moment = Duration::from_micros((i as u64 * 97 + writer as u64 * 131) % 1500);
             let answer = timeout(moment, saving).await;
             if answer.is_err() {
-                cut_off.fetch_add(1, Relaxed);
+                tally.cut_off.fetch_add(1, Relaxed);
             }
             answer.ok()?.ok()
         };
         let again = async { asked.send(&db, who).await.ok() };
         let (once, again) = tokio::join!(once, again);
+        if once.is_some() || again.is_some() {
+            *tally.saved.lock().unwrap().entry(asked.kind).or_default() += 1;
+        }
         for answer in [once, again].into_iter().flatten() {
             assert_eq!(answer.operation_id, asked.id);
             wrote
@@ -391,7 +412,7 @@ async fn nothing_is_saved_twice_or_after_access_ended() {
     let (db, more, side) = tokio::join!(connect(), connect(), connect());
     let business = Arc::new(Business::start(&side).await);
     let stop = Arc::new(AtomicBool::new(false));
-    let cut_off = Arc::new(AtomicUsize::new(0));
+    let tally = Arc::new(Tally::default());
     let mut writers = JoinSet::new();
     for writer in 0..WRITERS {
         writers.spawn(write(
@@ -399,14 +420,17 @@ async fn nothing_is_saved_twice_or_after_access_ended() {
             business.clone(),
             if writer.is_multiple_of(2) { &db } else { &more }.clone(),
             stop.clone(),
-            cut_off.clone(),
+            tally.clone(),
         ));
     }
     let reader = tokio::spawn(read(side.clone(), business.clone(), stop.clone()));
 
     let mut late: HashMap<Ending, i64> = HashMap::new();
     let mut still_allowed = 0;
-    for how in ENDINGS.into_iter().cycle().take(ROUNDS) {
+    for (round, how) in ENDINGS.into_iter().cycle().take(MOST_ROUNDS).enumerate() {
+        if round >= ROUNDS && enough(&tally.saved.lock().unwrap()) {
+            break;
+        }
         sleep(Duration::from_millis(15)).await;
         end(&side, &business, how).await;
         let (saved, own) = saved_by(&side, &business, &business.admin, Some(how)).await;
@@ -473,17 +497,13 @@ async fn nothing_is_saved_twice_or_after_access_ended() {
         );
     }
     // It was a race: a lot of each kind was saved, repeated and cut off.
-    let cut_off = cut_off.load(Relaxed);
+    let cut_off = tally.cut_off.load(Relaxed);
     println!(
         "{} saved ({kinds:?}), {} answers, {cut_off} cut off",
         saved.len(),
         told.len()
     );
-    assert!(
-        KINDS
-            .iter()
-            .all(|kind| kinds.get(kind).is_some_and(|n| *n > ROUNDS / 4))
-    );
+    assert!(enough(&kinds), "Too few of a kind: {kinds:?}");
     assert!(saved.len() > ROUNDS && told.len() > saved.len() && cut_off > WRITERS);
 }
 
@@ -500,13 +520,12 @@ async fn nothing_of_a_member_is_saved_or_kept_after_they_are_removed() {
         let stop = Arc::new(AtomicBool::new(false));
         let mut writers = JoinSet::new();
         for writer in 0..WRITERS {
-            let cut_off = Arc::new(AtomicUsize::new(0));
             writers.spawn(write(
                 writer,
                 business.clone(),
                 db.clone(),
                 stop.clone(),
-                cut_off,
+                Arc::default(),
             ));
         }
         sleep(Duration::from_millis(40)).await;

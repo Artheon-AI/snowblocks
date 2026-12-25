@@ -49,12 +49,14 @@ export default function HomePage() {
               <p className="text-center text-text-3">No recent places yet.</p>
             ) : (
               <div className="flex flex-col items-center gap-3 text-center text-text-2">
-                <p>No apps yet.{!manages && " The Owner and Admins add them."}</p>
-                {manages && (
-                  <Button variant="outline" onClick={() => openOverlay("catalogue")}>
-                    Add an app
-                  </Button>
-                )}
+                <p>
+                  {manages
+                    ? "Nothing on the rail yet."
+                    : "Nothing here for everyone yet. The Owner and Admins add that."}
+                </p>
+                <Button variant="outline" onClick={() => openOverlay("add")}>
+                  {manages ? "Add a block" : "Add an app for yourself"}
+                </Button>
               </div>
             )}
           </div>

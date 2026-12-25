@@ -1,5 +1,5 @@
-// PROTOTYPE ONLY. The one Inbox. "Needs you" sits on top (approvals, questions, sign-ins and
-// broken connections), everything else is listed by day with one row per automation.
+// PROTOTYPE ONLY. The one Inbox. "Needs you" sits on top (approvals, questions and
+// sign-ins), everything else is listed by day with one row per automation.
 // List and detail side by side, like Linear. In a narrow pane and on a phone the list fills the
 // screen and an item opens full screen with a back control. Filters never scroll sideways: read
 // state is two buttons and the source is one menu, as Linear keeps its filters behind a button.
@@ -649,7 +649,7 @@ function EmptyInbox({ hasBlocks }: { hasBlocks: boolean }) {
       </EmptyHeader>
       {!hasBlocks && (
         <EmptyContent>
-          <Button variant="outline" onClick={() => openOverlay("catalogue")}>
+          <Button variant="outline" onClick={() => openOverlay("add")}>
             Add a block
           </Button>
         </EmptyContent>

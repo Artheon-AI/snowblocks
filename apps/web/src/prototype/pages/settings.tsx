@@ -18,13 +18,7 @@ import {
   UpdatesPage,
   WorkspacesPage,
 } from "./settings-instance";
-import {
-  AutomationsPage,
-  BlocksPage,
-  ConnectionsPage,
-  GeneralPage,
-  PluginsPage,
-} from "./settings-workspace";
+import { AutomationsPage, BlocksPage, GeneralPage, PluginsPage } from "./settings-workspace";
 import {
   AccountPage,
   AgentsPage,
@@ -55,7 +49,6 @@ const PAGES: Record<ScopeId, PageDef[]> = {
   workspace: [
     { path: "workspace/general", label: "General", Body: GeneralPage },
     { path: "workspace/blocks", label: "Blocks", Body: BlocksPage },
-    { path: "workspace/connections", label: "App connections", Body: ConnectionsPage },
     { path: "workspace/plugins", label: "Plugins", Body: PluginsPage },
     { path: "workspace/automations", label: "Automations", Body: AutomationsPage },
   ],
@@ -106,8 +99,8 @@ function useSettingsNav() {
             {Array.from(name)[0]}
           </span>
         ),
-        // What is planned beyond the blocks is for whoever manages the workspace.
-        pages: manages ? PAGES.workspace : PAGES.workspace.slice(0, 2),
+        // An Editor or Viewer sees who is here. The rest is for whoever manages the workspace.
+        pages: manages ? PAGES.workspace : PAGES.workspace.slice(0, 1),
       },
       {
         id: "instance",

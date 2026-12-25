@@ -1,23 +1,15 @@
-// PROTOTYPE ONLY. The page of an external block. An external block always opens outside
-// Snowblocks, so its page is one card: what it is, a button that opens it, and for whoever manages
-// the workspace the ways to change it. Under the card stands how it is connected, which is planned.
-import { Pencil, Trash2 } from "lucide-react";
+// PROTOTYPE ONLY. The page of an external block. It always opens outside Snowblocks, so its page is
+// one card: what it is, a button that opens it, and the ways to change it for whoever may. That is
+// an Owner or Admin, or the member whose personal block it is.
+import { Pencil, Share2, Trash2, UserRound } from "lucide-react";
 import { useId } from "react";
 
-import { cn } from "@/lib/utils";
-
 import type { Block } from "../data";
-import { addressOf, handOff, openOverlay, openSettings, useDevice, useManages } from "../nav";
+import { addressOf, handOff, openOverlay, useDevice, useManages } from "../nav";
 import { ShellHeader } from "../shared/content";
 import { BlockIcon, OpensOutside } from "../shared/identity";
 import { useTweak } from "../tweaks";
 import { Button } from "../ui/button";
-
-const STATUS = {
-  connected: { label: "Connected", dot: "bg-mark-green" },
-  expired: { label: "Connection expired", dot: "bg-mark-amber" },
-  "not-connected": { label: "Not connected", dot: "bg-text-3" },
-} as const;
 
 export default function ExternalPage({ block }: { block: Block }) {
   const manages = useManages();
@@ -25,7 +17,7 @@ export default function ExternalPage({ block }: { block: Block }) {
   // At the top of a phone it is the title already.
   const Name = useDevice() === "phone" ? "p" : "h2";
   const help = useId();
-  const app = block.external;
+  const own = !/^https?:/.test(addressOf(block));
   return (
     <>
       <ShellHeader title={block.name} />
@@ -50,7 +42,7 @@ export default function ExternalPage({ block }: { block: Block }) {
                   <span className="truncate">Open {block.name}</span>
                   <OpensOutside className="text-current" />
                 </Button>
-                {manages && (
+                {(manages || block.personal) && (
                   <>
                     <Button
                       variant="outline"
@@ -76,32 +68,26 @@ export default function ExternalPage({ block }: { block: Block }) {
                 )}
               </div>
               <p id={help} className="sr-only">
-                Opens {desktop ? "in your browser" : "in a new tab"}.
+                Opens {own ? "in its own app" : desktop ? "in your browser" : "in a new tab"}.
               </p>
             </div>
-            {app && (
-              <p className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs text-text-2">
-                <span className="flex items-center gap-1.5">
-                  <span
-                    aria-hidden
-                    className={cn("size-1.5 shrink-0 rounded-full", STATUS[app.status].dot)}
-                  />
-                  {STATUS[app.status].label}
-                </span>
-                {app.status === "connected" ? (
-                  <span className="truncate">{app.account}</span>
-                ) : (
-                  manages && (
-                    <button
-                      type="button"
-                      onClick={() => openSettings("workspace/connections")}
-                      className="font-medium text-foreground underline-offset-4 hover:underline"
-                    >
-                      {app.status === "expired" ? "Reconnect" : "Connect"}
-                    </button>
-                  )
+            {block.personal && (
+              <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-text-2">
+                <p className="flex items-center gap-1.5">
+                  <UserRound className="size-3.5 shrink-0 text-icon" aria-hidden />
+                  Only you see this block
+                </p>
+                {manages && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => openOverlay(`share-block:${block.id}`)}
+                  >
+                    <Share2 data-icon="inline-start" />
+                    Share with everyone
+                  </Button>
                 )}
-              </p>
+              </div>
             )}
           </div>
         </div>

@@ -1,41 +1,17 @@
 // PROTOTYPE ONLY. Settings, scope "Workspace": what belongs to the current workspace.
-import { Ellipsis, GripVertical, Plus } from "lucide-react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 
-import { KIND_LABEL, type Block } from "../data";
-import {
-  addressOf,
-  groupBlocks,
-  openOverlay,
-  useBlocks,
-  useManages,
-  useRole,
-  useWorkspace,
-} from "../nav";
+import { KIND_LABEL } from "../data";
+import { addressOf, openOverlay, useBlocks, useManages, useRole, useWorkspace } from "../nav";
 import { FormWindow, TextField } from "../shared/form-window";
-import { BlockIcon, OpensOutside, WorkspaceAvatar } from "../shared/identity";
+import { BlockIcon, WorkspaceAvatar } from "../shared/identity";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "../ui/dropdown-menu";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "../ui/empty";
 import { Input } from "../ui/input";
 import { Switch } from "../ui/switch";
-import {
-  List,
-  ListRow,
-  Nothing,
-  Pick,
-  Section,
-  SettingRow,
-  SettingsCard,
-  Status,
-} from "./settings-parts";
+import { List, ListRow, Nothing, Pick, Section, SettingRow, Status } from "./settings-parts";
 import { InvitationsSection, JoiningSection, OwnershipSection, TeamSection } from "./settings-team";
 import { renameWorkspace } from "./start-model";
 
@@ -110,13 +86,12 @@ function Rename({ close }: { close: () => void }) {
 
 // ---------------------------------------------------------------- blocks
 
+/** What the workspace has, for whoever may change it. Personal blocks are nobody else's business. */
 export function BlocksPage() {
-  const blocks = useBlocks();
+  const blocks = useBlocks().filter((block) => !block.personal);
   const { workspace } = useWorkspace();
-  const manages = useManages();
-  const groups = groupBlocks(blocks);
   const addButton = (
-    <Button variant="outline" onClick={() => openOverlay("catalogue")}>
+    <Button variant="outline" onClick={() => openOverlay("add")}>
       <Plus data-icon="inline-start" />
       Add a block
     </Button>
@@ -127,219 +102,49 @@ export function BlocksPage() {
       <Empty className="surface-card rounded-xl">
         <EmptyHeader>
           <EmptyTitle>{workspace.name} has no blocks yet</EmptyTitle>
-          <EmptyDescription>
-            {manages ? "Add one, and everyone here finds it." : "The Owner and Admins add them."}
-          </EmptyDescription>
+          <EmptyDescription>Add one, and everyone here finds it.</EmptyDescription>
         </EmptyHeader>
-        {manages && <EmptyContent>{addButton}</EmptyContent>}
+        <EmptyContent>{addButton}</EmptyContent>
       </Empty>
     );
   }
-
   return (
-    <Section title="Blocks" bare {...(manages ? { action: addButton } : {})}>
-      {groups.map(({ group, blocks: members }) => (
-        <SettingsCard key={group}>
-          <div className="flex min-h-(--item-h) items-center justify-between gap-2 border-b border-hair">
-            <h3 className="font-medium">{group}</h3>
-            {manages && (
-              <Button variant="ghost" className="-mr-3" aria-label={`Rename the group ${group}`}>
-                Rename
-              </Button>
-            )}
-          </div>
-          <List>
-            {members.map((block) => (
-              <BlockRow key={block.id} block={block} manages={manages} />
-            ))}
-          </List>
-        </SettingsCard>
-      ))}
-      {manages && (
-        <Button variant="outline" className="self-start">
-          <Plus data-icon="inline-start" />
-          New group
-        </Button>
-      )}
-    </Section>
-  );
-}
-
-function BlockRow({ block, manages }: { block: Block; manages: boolean }) {
-  const external = block.kind === "external";
-  return (
-    <ListRow
-      inline
-      media={
-        <span className="flex items-center gap-1">
-          {manages && (
-            <button
-              type="button"
-              aria-label={`Reorder ${block.name}`}
-              className="-ml-1.5 grid size-6 cursor-grab place-items-center rounded-md text-icon hover:bg-(--wash-hover) hover:text-foreground [&_svg]:size-4"
-            >
-              <GripVertical />
-            </button>
-          )}
-          <BlockIcon block={block} variant="tile" size="sm" />
-        </span>
-      }
-      title={
-        <>
-          <span className="truncate">{block.name}</span>
-          {external && <OpensOutside className="size-3 shrink-0 self-center" />}
-        </>
-      }
-      note={block.author ?? (external ? addressOf(block) : KIND_LABEL[block.kind])}
-    >
-      {manages && (
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
+    <Section title="Blocks" action={addButton}>
+      <List>
+        {blocks.map((block) => (
+          <ListRow
+            key={block.id}
+            inline
+            media={<BlockIcon block={block} variant="tile" />}
+            title={<span className="truncate">{block.name}</span>}
+            note={block.author ?? (block.external ? addressOf(block) : KIND_LABEL[block.kind])}
+          >
+            <div className="flex">
+              {block.external && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Edit ${block.name}`}
+                  title="Edit"
+                  onClick={() => openOverlay(`edit-block:${block.id}`)}
+                >
+                  <Pencil />
+                </Button>
+              )}
               <Button
                 variant="ghost"
-                size="icon-sm"
-                aria-label={`More for ${block.name}`}
-                className="text-icon"
+                size="icon"
+                aria-label={`Remove ${block.name}`}
+                title="Remove"
+                onClick={() => openOverlay(`remove-block:${block.id}`)}
               >
-                <Ellipsis />
+                <Trash2 />
               </Button>
-            }
-          />
-          <DropdownMenuContent align="end" className="w-44">
-            {external && (
-              <DropdownMenuItem onClick={() => openOverlay(`edit-block:${block.id}`)}>
-                Edit
-              </DropdownMenuItem>
-            )}
-            <DropdownMenuItem onClick={() => openOverlay(`remove-block:${block.id}`)}>
-              Remove
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      )}
-    </ListRow>
-  );
-}
-
-// ---------------------------------------------------------------- connections
-
-type ConnectionStatus = NonNullable<Block["external"]>["status"];
-
-export function ConnectionsPage() {
-  const blocks = useBlocks();
-  const { workspace } = useWorkspace();
-  const apps = blocks.filter((block) => block.kind === "external" && block.external);
-  const [changed, setChanged] = useState<Record<string, ConnectionStatus>>({});
-
-  if (apps.length === 0) {
-    return (
-      <Empty className="surface-card rounded-xl">
-        <EmptyHeader>
-          <EmptyTitle>No external blocks in {workspace.name}</EmptyTitle>
-          <EmptyDescription>
-            Add an app you already use as an external block. It opens in your browser, and a
-            connection can bring its records into search.
-          </EmptyDescription>
-        </EmptyHeader>
-        <EmptyContent>
-          <Button variant="outline" onClick={() => openOverlay("catalogue")}>
-            <Plus data-icon="inline-start" />
-            Add a block
-          </Button>
-        </EmptyContent>
-      </Empty>
-    );
-  }
-
-  return (
-    <>
-      <Section title="App connections">
-        <List>
-          {apps.map((block) => {
-            const external = block.external;
-            if (!external) return null;
-            const status = changed[block.id] ?? external.status;
-            const set = (next: ConnectionStatus, message: string) => {
-              setChanged((current) => ({ ...current, [block.id]: next }));
-              toast(message);
-            };
-            return (
-              <ListRow
-                key={block.id}
-                media={<BlockIcon block={block} variant="tile" />}
-                title={block.name}
-                description={
-                  <>
-                    {status === "connected" &&
-                      (external.suppliesData
-                        ? `Connected as ${external.account}`
-                        : `Connected as ${external.account}, without records`)}
-                    {status === "expired" &&
-                      "Its records are missing from search until you reconnect."}
-                    {status === "not-connected" && external.host}
-                  </>
-                }
-              >
-                {status === "connected" && (
-                  <>
-                    <Status tone="success">Connected</Status>
-                    <Button
-                      variant="ghost"
-
-                      onClick={() => set("not-connected", `${block.name} disconnected`)}
-                    >
-                      Disconnect
-                    </Button>
-                  </>
-                )}
-                {status === "expired" && (
-                  <>
-                    <Status tone="danger">Expired</Status>
-                    <Button
-                      variant="outline"
-
-                      onClick={() => set("connected", `${block.name} reconnected`)}
-                    >
-                      Reconnect
-                    </Button>
-                  </>
-                )}
-                {status === "not-connected" && (
-                  <>
-                    <Status tone="muted">Not connected</Status>
-                    <Button
-                      variant="outline"
-
-                      onClick={() => set("connected", `${block.name} connected`)}
-                    >
-                      Connect
-                    </Button>
-                  </>
-                )}
-              </ListRow>
-            );
-          })}
-        </List>
-      </Section>
-
-      <Section title="Who connects">
-        <List>
-          <SettingRow id="connections-who" label="Connections are made by">
-            <Pick
-              id="connections-who"
-              options={[
-                { value: "admins", label: "Owner and Admins" },
-                { value: "anyone", label: "Everyone here" },
-              ]}
-            />
-          </SettingRow>
-          <SettingRow id="connections-agents" label="Agents can read connected records">
-            <Switch id="connections-agents" defaultChecked />
-          </SettingRow>
-        </List>
-      </Section>
-    </>
+            </div>
+          </ListRow>
+        ))}
+      </List>
+    </Section>
   );
 }
 
@@ -372,7 +177,7 @@ export function PluginsPage() {
       <Section
         title="Installed"
         action={
-          <Button variant="outline" onClick={() => openOverlay("catalogue")}>
+          <Button variant="outline" onClick={() => openOverlay("add")}>
             Add a block
           </Button>
         }

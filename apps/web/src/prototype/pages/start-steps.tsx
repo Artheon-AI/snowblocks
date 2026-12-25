@@ -1,14 +1,12 @@
 // PROTOTYPE ONLY. The steps of "Get started": one row for each, and under it what the steps hold
 // that are done right there.
-import { Check, Circle, CircleCheck, LayoutGrid, Link2, Plus, Sparkles } from "lucide-react";
+import { Check, Circle, CircleCheck, Sparkles } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
 
-import { EXTERNAL_APPS, NATIVE_BLOCKS, type Block } from "../data";
-import { addBlock, openOverlay, useBlocks, useWorkspace } from "../nav";
-import { BlockIcon, OpensOutside } from "../shared/identity";
+import { useWorkspace } from "../nav";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Spinner } from "../ui/spinner";
@@ -18,8 +16,6 @@ import {
   agentCommand,
   completeStep,
   DATA_PROMPT,
-  QUICK_EXTERNAL,
-  QUICK_NATIVE,
   type StartStepId,
   type StepView,
 } from "./start-model";
@@ -31,6 +27,7 @@ export function StepRow({
   note,
   lead,
   act,
+  children,
 }: {
   step: StepView;
   note: ReactNode;
@@ -38,6 +35,8 @@ export function StepRow({
   lead: boolean;
   /** Where its button leads. Without it the step opens under its own row. */
   act?: () => void;
+  /** What stands under the row from the start, with a button of its own. */
+  children?: ReactNode;
 }) {
   const { id, title, done } = step;
   const [open, setOpen] = useState(false);
@@ -57,15 +56,18 @@ export function StepRow({
             <p className="text-pretty wrap-anywhere text-text-2">{note}</p>
           </div>
         </div>
-        <Button
-          variant={lead && !open ? "default" : "outline"}
-          className="max-sm:w-full"
-          {...(act ? {} : { "aria-expanded": open })}
-          onClick={act ?? (() => setOpen(!open))}
-        >
-          {open ? "Close" : done ? step.again : step.action}
-        </Button>
+        {!children && (
+          <Button
+            variant={lead && !open ? "default" : "outline"}
+            className="max-sm:w-full"
+            {...(act ? {} : { "aria-expanded": open })}
+            onClick={act ?? (() => setOpen(!open))}
+          >
+            {open ? "Close" : done ? step.again : step.action}
+          </Button>
+        )}
       </div>
+      {children && <div className="pt-(--space-3) sm:pl-7">{children}</div>}
       {open && !act && (
         <div className="pt-(--space-4) sm:pl-7">
           <StepBody stepId={id} />
@@ -76,82 +78,8 @@ export function StepRow({
 }
 
 function StepBody({ stepId }: { stepId: StartStepId }) {
-  if (stepId === "block") return <QuickBlocksStep kind="native" />;
-  if (stepId === "external") return <QuickBlocksStep kind="external" />;
   if (stepId === "agent") return <AgentStep />;
   return stepId === "data" ? <DataStep /> : null;
-}
-
-function QuickBlocksStep({ kind }: { kind: "native" | "external" }) {
-  const installed = useBlocks();
-  const installedIds = new Set(installed.map((block) => block.id));
-  const ids = kind === "native" ? QUICK_NATIVE : QUICK_EXTERNAL;
-  const blocks: Block[] = ids.flatMap((id) => {
-    const entry = kind === "native" ? NATIVE_BLOCKS[id] : EXTERNAL_APPS[id];
-    return entry ? [entry] : [];
-  });
-
-  const handleAdd = (block: Block) => {
-    if (installedIds.has(block.id)) return;
-    addBlock(block.id);
-  };
-
-  return (
-    <div className="flex flex-col gap-(--space-3)">
-      <div className="grid grid-cols-1 gap-(--space-2) sm:grid-cols-2">
-        {blocks.map((block) => {
-          const added = installedIds.has(block.id);
-          return (
-            <button
-              key={block.id}
-              type="button"
-              disabled={added}
-              onClick={() => handleAdd(block)}
-              className={cn(
-                "flex items-center gap-2.5 rounded-lg border bg-background px-3 py-(--space-2-5) text-left transition-colors",
-                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                added
-                  ? "cursor-default border-hair bg-(--wash)"
-                  : "hover:border-hair-3 hover:bg-(--wash-hover)",
-              )}
-            >
-              <BlockIcon block={block} variant="tile" size="sm" />
-              <div className="flex min-w-0 flex-1 flex-col">
-                <span className="flex items-center gap-1 truncate text-sm font-medium">
-                  <span className="truncate">{block.name}</span>
-                  {block.kind === "external" && <OpensOutside className="size-3 shrink-0" />}
-                </span>
-                <span className="truncate text-xs text-text-2">{block.about}</span>
-              </div>
-              {added ? (
-                <Badge variant="secondary" className="shrink-0 gap-1 font-normal">
-                  <Check className="size-3 text-mark-green" />
-                  Added
-                </Badge>
-              ) : (
-                <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-text-2">
-                  <Plus className="size-3.5" />
-                  Add
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" variant="outline" size="sm" onClick={() => openOverlay("catalogue")}>
-          <LayoutGrid data-icon="inline-start" />
-          {kind === "native" ? "All blocks" : "All apps"}
-        </Button>
-        {kind === "external" && (
-          <Button type="button" variant="ghost" size="sm" onClick={() => openOverlay("add-block")}>
-            <Link2 data-icon="inline-start" />
-            Add by web address
-          </Button>
-        )}
-      </div>
-    </div>
-  );
 }
 
 function AgentStep() {

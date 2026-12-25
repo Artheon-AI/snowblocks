@@ -1,6 +1,8 @@
-// PROTOTYPE ONLY. The shell and its design are decided, so nothing here changes either. What
-// remains is what to look at: the workspace, the connection, the window, the device, and the two
-// choices a person has in Settings, which are the theme and the look. Each is mirrored to the URL. The first option is the default unless defaultValue is set.
+// PROTOTYPE ONLY. Three questions are open, and the group "decide" has a tweak for each. The shell
+// and its design are decided, so everything else only changes what you look at: the workspace, the
+// connection, the window, the device, and the two choices a person has in Settings, which are the
+// theme and the look. Each is mirrored to the URL. The first option is the default unless
+// defaultValue is set.
 import { useSyncExternalStore } from "react";
 
 import { store, useProto, type ShellId } from "./state";
@@ -11,7 +13,7 @@ export type TweakOption = {
   /** Where the option comes from or why it is here. Shown while it is selected. */
   hint?: string;
 };
-export type TweakGroup = "scenario" | "frame";
+export type TweakGroup = "decide" | "scenario" | "frame";
 export type TweakDef = {
   id: string;
   label: string;
@@ -42,10 +44,69 @@ export const SHELLS: ShellMeta[] = [
     like: "Discord",
     idea: "Blocks stand where Discord puts servers, a block's pages where it puts channels, and Home where it puts direct messages.",
   },
-  // ---- Scenario ----
 ];
 
 export const TWEAKS: TweakDef[] = [
+  // ---- To decide ----
+  {
+    id: "choose",
+    label: "Choose native blocks",
+    hint: "The first step of Get started. All nine are ticked to begin with.",
+    group: "decide",
+    options: [
+      {
+        value: "inline",
+        label: "Inline",
+        hint: "Nine tiles right in Get started, with one button. Nothing opens or closes.",
+      },
+      {
+        value: "window",
+        label: "Window",
+        hint: "Get started stays a short checklist. The choice gets a window of its own.",
+      },
+      {
+        value: "jobs",
+        label: "By job",
+        hint: "One row per job, with our block or the app you use for it. It takes the place of both steps.",
+      },
+    ],
+  },
+  {
+    id: "browse",
+    label: "Browse apps",
+    hint: "In the plus, and in Get started when the blocks are chosen inline or in a window.",
+    group: "decide",
+    options: [
+      {
+        value: "list",
+        label: "List",
+        hint: "One line per app, so you read what each does. The job stands beside its apps.",
+      },
+      {
+        value: "grid",
+        label: "Logos",
+        hint: "All of them at a glance. You find an app by its logo and not by its job.",
+      },
+      {
+        value: "jobs",
+        label: "Jobs",
+        hint: "Pick a job and see our block for it next to the apps that do the same.",
+      },
+    ],
+  },
+  {
+    id: "apps",
+    label: "How many apps",
+    hint: "Search and Add your own app cover the rest.",
+    group: "decide",
+    options: [
+      { value: "full", label: "Full, 35", hint: "Two to seven apps for every job." },
+      { value: "medium", label: "Medium, 24", hint: "The well-known ones for every job." },
+      { value: "short", label: "Short, 12", hint: "One or two for every job." },
+    ],
+  },
+
+  // ---- Scenario ----
   {
     id: "look",
     label: "Look",
@@ -66,6 +127,18 @@ export const TWEAKS: TweakDef[] = [
       { value: "external", label: "External only" },
       { value: "one", label: "One block" },
       { value: "first", label: "First visit" },
+    ],
+  },
+  {
+    id: "rail",
+    label: "Your rail",
+    hint: "In Tidewater Labs. Content is the block that is taken off, and Gmail the personal one.",
+    group: "scenario",
+    options: [
+      { value: "plain", label: "As it came" },
+      { value: "off", label: "One taken off" },
+      { value: "own", label: "One of your own" },
+      { value: "both", label: "Both" },
     ],
   },
   {

@@ -14,12 +14,13 @@ import {
 } from "react";
 import { toast } from "sonner";
 
-import { EXTERNAL_APPS, WORKSPACES } from "./data";
+import { WORKSPACES } from "./data";
 import { cn } from "@/lib/utils";
 
 import "./fonts";
 import { Stage } from "./controls";
 import {
+  blocksOf,
   closeOverlay,
   closePeek,
   closeSettings,
@@ -147,16 +148,18 @@ function useAnnouncements() {
   const device = useDevice();
   useEffect(() => {
     if (!handoff) return;
-    const app = EXTERNAL_APPS[handoff.block];
-    if (!app?.external) return;
-    const where =
-      device === "phone"
-        ? app.external.phoneApp
-          ? `the ${app.name} app`
-          : "your phone's browser"
+    const block = blocksOf(store.get()).find((entry) => entry.id === handoff.block);
+    if (!block?.external) return;
+    const { host, url } = block.external;
+    // An address with a scheme of its own belongs to an app on this machine.
+    const own = !/^https?:/.test(url);
+    const where = own
+      ? "its own app"
+      : device === "phone"
+        ? "its app or your browser"
         : "your browser";
-    toast(`${app.name} opened in ${where}`, {
-      description: `${app.external.host}, signed in as ${app.external.account}`,
+    toast(`${block.name} opened in ${where}`, {
+      ...(own ? {} : { description: host }),
       id: "handoff",
     });
   }, [handoff, device]);

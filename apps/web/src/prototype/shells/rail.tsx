@@ -253,7 +253,7 @@ function PhoneDrawer() {
     fromRail.current = false;
     if (!keep) setDrawer(false);
   }, [at]);
-  // Settings, search and the block catalogue open over everything, so the drawer steps aside.
+  // Settings, search and the window behind the plus open over everything, so the drawer steps aside.
   useEffect(
     () =>
       store.subscribe(() => {

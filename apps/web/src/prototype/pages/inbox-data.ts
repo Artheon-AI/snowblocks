@@ -9,19 +9,17 @@ import {
   Reply,
   Server,
   ShieldCheck,
-  Unplug,
   Workflow,
   type LucideIcon,
 } from "lucide-react";
 
-import { CATALOGUE, PEOPLE, type Block, type InboxItem, type InboxKind } from "../data";
+import { KNOWN_BLOCKS, PEOPLE, type Block, type InboxItem, type InboxKind } from "../data";
 import type { InboxView } from "../nav";
 
 export const KIND: Record<InboxKind, { icon: LucideIcon; label: string }> = {
   approval: { icon: ShieldCheck, label: "Approval" },
   question: { icon: CircleHelp, label: "Question" },
   credentials: { icon: KeyRound, label: "Sign-in" },
-  connection: { icon: Unplug, label: "Connection" },
   reply: { icon: Reply, label: "Reply" },
   mention: { icon: AtSign, label: "Mention" },
   meeting: { icon: CalendarClock, label: "Meeting" },
@@ -95,7 +93,7 @@ export function senderKind(item: InboxItem): string {
 
 /** A block by id, installed or not, so a source can always be named. */
 export function knownBlock(blocks: Block[], id: string): Block | undefined {
-  return blocks.find((block) => block.id === id) ?? CATALOGUE.find((block) => block.id === id);
+  return blocks.find((block) => block.id === id) ?? KNOWN_BLOCKS.find((block) => block.id === id);
 }
 
 export function sourceName(blocks: Block[], id: string): string {

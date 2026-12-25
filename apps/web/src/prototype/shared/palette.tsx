@@ -26,6 +26,7 @@ import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
 
+import { appOf } from "../apps";
 import { INSTANCES, RECORDS, WORKSPACES, type Block, type RecordItem } from "../data";
 import {
   addressOf,
@@ -140,9 +141,11 @@ function useEntries(): Entry[] {
         id: `block:${block.id}`,
         kind: "block",
         title: block.name,
-        ...(external && block.external ? { note: block.external.host } : {}),
+        ...(external && block.external
+          ? { note: block.personal ? `${block.external.host}, only you` : block.external.host }
+          : {}),
         label: "Block",
-        about: block.about,
+        about: `${block.about} ${appOf(block.app)?.also ?? ""}`.trim(),
         icon: <BlockIcon block={block} />,
         block,
         run: (newTab) =>
@@ -152,7 +155,7 @@ function useEntries(): Entry[] {
     place("home", "Home", "Search, and the places you opened last.", Home);
     if (blocks.some((block) => block.kind !== "external"))
       place("inbox", "Inbox", "What needs you, and what happened.", Inbox);
-    if (manages) place("start", START_NAME, "Add an app and invite a teammate.", Flag);
+    if (manages) place("start", START_NAME, "Choose your blocks and invite a teammate.", Flag);
     for (const page of HELP_PAGES) {
       place(page.at, page.title, HELP_LOOK[page.id].about, HELP_LOOK[page.id].icon);
     }
@@ -245,11 +248,12 @@ function useEntries(): Entry[] {
         icon: <Icon />,
         run,
       });
-    if (manages) {
-      command("Add a block", "Put an app on the rail for everyone", Plus, () =>
-        openOverlay("catalogue"),
-      );
-    }
+    command(
+      manages ? "Add a block" : "Add to your rail",
+      manages ? "For everyone here, or an app just for you" : "Apps that only you see",
+      Plus,
+      () => openOverlay("add"),
+    );
     command("Personal settings", "Theme, password and active sessions", UserRound, () =>
       openSettings("you/account"),
     );

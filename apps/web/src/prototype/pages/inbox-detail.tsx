@@ -1,28 +1,13 @@
 // PROTOTYPE ONLY. One Inbox item, read and answered in place: who sent it, what it says, what it
 // needs from the person, and the record it is about.
-import {
-  ArrowRight,
-  Ban,
-  ChevronRight,
-  CircleCheck,
-  ExternalLink,
-  Server,
-  Settings2,
-} from "lucide-react";
+import { ArrowRight, Ban, ChevronRight, CircleCheck, ExternalLink, Server } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
 import { findRecord, type Block, type RecordItem } from "../data";
-import {
-  openRecord,
-  openSettings,
-  resolveInbox,
-  useBlocks,
-  useInbox,
-  type InboxView,
-} from "../nav";
-import { ActorAvatar, BlockIcon, OpensOutside } from "../shared/identity";
+import { openRecord, resolveInbox, useBlocks, useInbox, type InboxView } from "../nav";
+import { ActorAvatar, BlockIcon } from "../shared/identity";
 import { useProto } from "../state";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -118,7 +103,7 @@ function Detail({ item, className }: { item: InboxView; className: string | unde
         </div>
       )}
 
-      <Needs item={item} source={source} />
+      <Needs item={item} />
 
       {item.updates && <Updates item={item} />}
 
@@ -182,7 +167,7 @@ function Resolved({ how }: { how: string }) {
   );
 }
 
-function Needs({ item, source }: { item: InboxView; source: Block | undefined }) {
+function Needs({ item }: { item: InboxView }) {
   if (item.kind === "approval") {
     const plan = APPROVALS[item.id];
     return (
@@ -233,33 +218,6 @@ function Needs({ item, source }: { item: InboxView; source: Block | undefined })
             </div>
             <p className="text-xs text-muted-foreground">
               {signIn?.note ?? "Opens the sign-in page in your browser."}
-            </p>
-          </>
-        )}
-      </Panel>
-    );
-  }
-
-  if (item.kind === "connection") {
-    const name = source?.name ?? "the app";
-    return (
-      <Panel>
-        {item.resolved ? (
-          <Resolved how={item.resolved} />
-        ) : (
-          <>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button onClick={() => resolveInbox(item.id, "Reconnected")}>
-                Reconnect {name}
-                <ExternalLink data-icon="inline-end" />
-              </Button>
-              <Button variant="outline" onClick={() => openSettings("workspace/connections")}>
-                <Settings2 data-icon="inline-start" />
-                Connection settings
-              </Button>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              Renewing access opens {name} in your browser and takes about a minute.
             </p>
           </>
         )}
@@ -387,11 +345,7 @@ function RecordCard({ record, block }: { record: RecordItem; block: Block | unde
               {typeLabel(record.type)}
               {block ? ` in ${block.name}` : ""}
             </span>
-            {block?.kind === "external" ? (
-              <OpensOutside />
-            ) : (
-              <ChevronRight className="size-3.5 transition-transform group-hover/card:translate-x-0.5" />
-            )}
+            <ChevronRight className="size-3.5 transition-transform group-hover/card:translate-x-0.5" />
           </span>
         </span>
         {fields.length > 0 && (

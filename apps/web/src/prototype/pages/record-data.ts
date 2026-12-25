@@ -1,13 +1,5 @@
 // PROTOTYPE ONLY. Synthetic notes, activity and agent edits for the record view. Nothing is real.
-import {
-  ACTIVITY,
-  AGENT,
-  EXTERNAL_APPS,
-  ME,
-  PEOPLE,
-  type ActivityItem,
-  type RecordItem,
-} from "../data";
+import { ACTIVITY, AGENT, ME, PEOPLE, type ActivityItem, type RecordItem } from "../data";
 
 export type RecordEvent = { who: ActivityItem["who"]; text: string; when: string };
 
@@ -21,7 +13,6 @@ const TYPE_LABELS: Record<string, string> = {
   project: "Project",
   doc: "Guide",
   automation: "Automation",
-  invoice: "Invoice",
 };
 
 export function typeLabel(type: string): string {
@@ -54,9 +45,6 @@ const NOTES: Record<string, string[]> = {
   ],
   "labs/deal:halden-pilot": [
     "Six-week pilot in one warehouse, 25 seats. Proposal sent last Thursday. Pilot terms are due on Friday.",
-  ],
-  "labs/invoice:northgate-0412": [
-    "Supplied by the Stripe connection. Snowblocks shows a copy of the invoice. The invoice itself lives in Stripe.",
   ],
   "advisory/company:halden-group": [
     "Holding company of several logistics firms. Monthly retainer since last spring, with a quarterly operations review. The 2027 renewal is being prepared for the January review.",
@@ -126,18 +114,6 @@ export function eventsFor(record: RecordItem): RecordEvent[] {
     (item) => ({ who: item.who, text: item.text, when: item.when }),
   );
   const owner = PEOPLE.find((person) => person.id === record.owner) ?? ME;
-  const app = EXTERNAL_APPS[record.block];
-  if (app) {
-    // Records of an external app are supplied by its connection, not made in Snowblocks.
-    return [
-      ...shared,
-      {
-        who: { type: "automation", name: `${app.name} connection` },
-        text: `supplied this ${typeLabel(record.type).toLowerCase()}`,
-        when: "Yesterday 18:20",
-      },
-    ];
-  }
   return [
     ...shared,
     ...(EXTRA[`${record.ws}/${record.ref}`] ?? []),

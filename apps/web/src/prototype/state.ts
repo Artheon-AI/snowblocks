@@ -46,6 +46,17 @@ export type BlockDetails = {
   glyph: string | null;
 };
 
+/** A block that was added here. A native one needs no more than its id. */
+export type AddedBlock = {
+  id: string;
+  /** The app it opens, when it is one Snowblocks knows. See apps.ts. */
+  app?: string;
+  /** What an external block is called and where it opens. */
+  details?: BlockDetails;
+  /** Added by this member for themselves. */
+  personal?: true;
+};
+
 /** Somebody in a workspace. `person` is their username. */
 export type Member = { person: string; role: Role };
 export type Invitation = {
@@ -99,12 +110,12 @@ export type ProtoState = {
   agentTouched: string[];
   /** The external block that was last handed to the browser, for the hand-off notice. */
   handoff: { block: string; n: number } | null;
-  /** Blocks added during setup or from the catalogue, by workspace id. */
-  addedBlocks: Record<string, string[]>;
-  /** Apps added by web address, what was changed about a block, and what was removed. */
-  ownBlocks: Record<string, (BlockDetails & { id: string })[]>;
+  /** By workspace id: what was added here in the order it was, changed, and removed. */
+  addedBlocks: Record<string, AddedBlock[]>;
   blockEdits: Record<string, BlockDetails>;
   removedBlocks: Record<string, string[]>;
+  /** Workspace blocks this member took off their own rail, by workspace id. */
+  offRail: Record<string, string[]>;
   /** Who is in a workspace and who is invited, once that was changed here. See pages/people.ts. */
   members: Record<string, Member[]>;
   /** Workspaces somebody renamed. */
@@ -148,9 +159,9 @@ function initialState(): ProtoState {
     agentTouched: [],
     handoff: null,
     addedBlocks: {},
-    ownBlocks: {},
     blockEdits: {},
     removedBlocks: {},
+    offRail: {},
     members: {},
     names: {},
     invitations: {},
@@ -177,6 +188,14 @@ function readUrl(base: ProtoState): ProtoState {
   const record = q.get("record");
   return {
     ...base,
+    // A link straight to Get started skips the screen that names the workspace.
+    start:
+      at === "start" && q.get("scenario") === "first" && !base.start[`${ws}:first`]
+        ? {
+            ...base.start,
+            [`${ws}:first`]: { named: "", done: [], closed: null, reopened: false },
+          }
+        : base.start,
     shell: (SHELL_IDS as readonly string[]).includes(shell ?? "") ? (shell as ShellId) : base.shell,
     ws,
     at,

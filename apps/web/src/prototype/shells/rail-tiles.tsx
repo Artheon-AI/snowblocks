@@ -11,6 +11,7 @@ import {
   ArrowUp,
   ArrowUpToLine,
   Bell,
+  CircleMinus,
   Flag,
   Folder,
   FolderMinus,
@@ -23,8 +24,10 @@ import {
   Pencil,
   Plus,
   RotateCcw,
-  Settings2,
+  Share2,
+  Trash2,
   UnfoldVertical,
+  UserRound,
 } from "lucide-react";
 import {
   createContext,
@@ -39,9 +42,11 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
+import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
 
+import { appOf } from "../apps";
 import type { Block } from "../data";
 import {
   go,
@@ -49,11 +54,13 @@ import {
   openOverlay,
   openSettings,
   openTab,
-  useBlocks,
+  putOnRail,
+  takeOffRail,
   useDevice,
   useInbox,
   useManages,
   usePlace,
+  useRailBlocks,
 } from "../nav";
 import { START_NAME, useStart } from "../pages/start-model";
 import {
@@ -65,7 +72,7 @@ import {
   TextField,
 } from "../shared/form-window";
 import { PAINTS } from "../shared/glyphs";
-import { OpensOutside, paletteColor, paletteProps } from "../shared/identity";
+import { Logo, OpensOutside, paletteColor, paletteProps } from "../shared/identity";
 import { useProto, type RailEntry } from "../state";
 import {
   ContextMenu,
@@ -103,8 +110,10 @@ import {
  * A stand-in: each block is meant to get artwork of its own, the way a Discord server has an icon.
  */
 
-/** A block's icon, or the first letter of its name. */
+/** The logo of the app it opens, a block's icon, or the first letter of its name. */
 function Glyph({ block, small = false }: { block: Block; small?: boolean }) {
+  const app = appOf(block.app);
+  if (app) return <Logo app={app} />;
   const Icon = block.icon;
   if (!Icon) {
     return (
@@ -369,10 +378,20 @@ function BlockTile({ block, nested = false }: { block: Block; nested?: boolean }
   const justOpened = useProto((s) => s.handoff?.block === block.id);
   const drag = useDrag(block.id, { into: !nested });
   const external = block.kind === "external";
+  const { personal = false } = block;
   const active = place.kind === "block" && place.block === block.id;
+  const takeOff = () => {
+    takeOffRail(block.id);
+    toast(`${block.name} is off your rail`, {
+      description: "The plus in the rail brings it back.",
+      action: { label: "Undo", onClick: () => putOnRail(block.id) },
+      id: "off-rail",
+    });
+  };
   const hint = [
     block.name,
     external ? block.external?.host : null,
+    personal ? "only you see it" : null,
     needsYou > 0 ? `${String(needsYou)} ${needsYou === 1 ? "needs" : "need"} you` : null,
   ]
     .filter(Boolean)
@@ -419,17 +438,33 @@ function BlockTile({ block, nested = false }: { block: Block; nested?: boolean }
             {!external && (
               <ContextMenuItem onClick={() => openSettings("you/notifications")}>
                 <Bell />
-                Notifications from {block.name}
+                Notifications
               </ContextMenuItem>
             )}
-            {manages && (
-              <ContextMenuItem
-                onClick={() =>
-                  openSettings(external ? "workspace/connections" : "workspace/blocks")
-                }
-              >
-                <Settings2 />
-                {external ? "App connection" : "Block settings"}
+            {external && (manages || personal) && (
+              <ContextMenuItem onClick={() => openOverlay(`edit-block:${block.id}`)}>
+                <Pencil />
+                Edit…
+              </ContextMenuItem>
+            )}
+            {personal && manages && (
+              <ContextMenuItem onClick={() => openOverlay(`share-block:${block.id}`)}>
+                <Share2 />
+                Share with everyone…
+              </ContextMenuItem>
+            )}
+            {!personal && (
+              <ContextMenuItem onClick={takeOff}>
+                <CircleMinus />
+                Remove from my rail
+              </ContextMenuItem>
+            )}
+            {(manages || personal) && (
+              <ContextMenuItem onClick={() => openOverlay(`remove-block:${block.id}`)}>
+                <Trash2 />
+                <span className="min-w-0 truncate">
+                  {personal ? "Remove…" : "Remove from workspace…"}
+                </span>
               </ContextMenuItem>
             )}
           </ContextMenuGroup>
@@ -439,7 +474,9 @@ function BlockTile({ block, nested = false }: { block: Block; nested?: boolean }
       <button
         type="button"
         aria-label={
-          external ? `${block.name}, opens ${block.external?.host ?? ""} outside Snowblocks` : hint
+          external
+            ? `${block.name}, opens ${block.external?.host ?? ""} outside Snowblocks${personal ? ", only you see it" : ""}`
+            : hint
         }
         aria-current={active ? "page" : undefined}
         data-block={block.id}
@@ -450,17 +487,25 @@ function BlockTile({ block, nested = false }: { block: Block; nested?: boolean }
         }
         {...drag}
         {...paletteProps(block.hue)}
-        className={cn(TILE, "tile tile-rail")}
+        className={cn(TILE, "tile-rail", block.app ? "plate" : "tile")}
       >
         <Glyph block={block} />
+        {/* One small mark, never two: whoever put it there knows that it opens outside. */}
         {external && (
           <span className="absolute top-(--rail-badge-out) right-(--rail-badge-out) grid size-(--rail-badge) place-items-center rounded-full bg-frame">
-            <OpensOutside
-              className={cn(
-                "size-(--rail-badge-glyph) text-faint",
-                justOpened && "text-foreground",
-              )}
-            />
+            {personal ? (
+              <UserRound
+                aria-hidden
+                className="size-(--rail-badge-glyph) text-text-2 [--icon-stroke:2]"
+              />
+            ) : (
+              <OpensOutside
+                className={cn(
+                  "size-(--rail-badge-glyph) text-faint",
+                  justOpened && "text-foreground",
+                )}
+              />
+            )}
           </span>
         )}
         {needsYou > 0 && <Count>{needsYou}</Count>}
@@ -587,7 +632,10 @@ function FolderRows({
               <span
                 key={block.id}
                 aria-hidden
-                className="rail-mini tile grid size-full place-items-center rounded-(--r-xs)"
+                className={cn(
+                  "rail-mini grid size-full place-items-center rounded-(--r-xs) [--plate-zoom:1.35]",
+                  block.app ? "plate" : "tile",
+                )}
                 {...paletteProps(block.hue)}
               >
                 <Glyph block={block} small />
@@ -715,9 +763,10 @@ export function Rail({
   foot?: ReactNode;
   className?: string;
 }) {
-  const blocks = useBlocks();
+  const { on: blocks, off } = useRailBlocks();
   const { key, entries, arranged } = useRail();
   const manages = useManages();
+  const plus = manages ? "Add a block" : "Add to your rail";
   const [resetting, setResetting] = useState(false);
   const at = useProto((s) => s.at);
   const scroller = useRef<HTMLDivElement>(null);
@@ -725,6 +774,19 @@ export function Rail({
   useEffect(() => {
     scroller.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest" });
   }, [at]);
+
+  // A block that lands in the rail is brought into view, or adding it would look like nothing.
+  const ids = blocks.map((block) => block.id).join(" ");
+  const seen = useRef(ids);
+  useEffect(() => {
+    const before = new Set(seen.current.split(" "));
+    const landed = ids.split(" ").findLast((id) => !before.has(id));
+    seen.current = ids;
+    if (landed)
+      scroller.current
+        ?.querySelector(`[data-block="${CSS.escape(landed)}"]`)
+        ?.scrollIntoView({ block: "center" });
+  }, [ids]);
 
   const onDrop = useCallback(
     (dragged: string, to: Drop) => saveRail(key, applyDrop(entries, dragged, to)),
@@ -804,24 +866,23 @@ export function Rail({
             >
               <div className="flex w-(--rail-w) flex-col items-center gap-(--rail-gap) pt-(--rail-list-top) pb-3">
                 <RailEntries entries={entries} blocks={blocks} />
-                {manages && (
-                  <Row label="Add a block" id="add">
-                    <button
-                      type="button"
-                      aria-label="Add a block"
-                      onClick={() => openOverlay("catalogue")}
-                      className={cn(
-                        TILE,
-                        // An empty slot: the outline of a tile that is not there yet.
-                        blocks.length === 0
-                          ? "bg-primary text-primary-foreground"
-                          : "border border-dashed border-hair-3 text-icon hover:border-solid hover:bg-wash-on hover:text-foreground",
-                      )}
-                    >
-                      <Plus className="size-[1.125rem]" />
-                    </button>
-                  </Row>
-                )}
+                <Row label={plus} id="add">
+                  <button
+                    type="button"
+                    aria-label={plus}
+                    data-rail="add"
+                    onClick={() => openOverlay("add")}
+                    className={cn(
+                      TILE,
+                      // An empty slot: the outline of a tile that is not there yet.
+                      blocks.length + off.length === 0 && manages
+                        ? "bg-primary text-primary-foreground"
+                        : "border border-dashed border-hair-3 text-icon hover:border-solid hover:bg-wash-on hover:text-foreground",
+                    )}
+                  >
+                    <Plus className="size-[1.125rem]" />
+                  </button>
+                </Row>
               </div>
             </div>
             {hidden.above > 0 && (

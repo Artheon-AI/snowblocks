@@ -4,13 +4,13 @@
 import { useMemo } from "react";
 
 import type { Block, Section } from "../data";
-import { useBlocks } from "../nav";
+import { putOnRail, useRailBlocks } from "../nav";
 import { store, useProto, type RailEntry } from "../state";
 import { useTweak } from "../tweaks";
 
 // ---------------------------------------------------------------- the rail
 
-/** Fit a stored arrangement to the blocks the workspace has now. */
+/** Fit a stored arrangement to the blocks that are on this rail now. New ones come last. */
 function reconcile(entries: RailEntry[], blocks: Block[]): RailEntry[] {
   const have = new Set(blocks.map((block) => block.id));
   const seen = new Set<string>();
@@ -39,7 +39,7 @@ export function useRail(): {
   /** Whether this person has an arrangement of their own. */
   arranged: boolean;
 } {
-  const blocks = useBlocks();
+  const blocks = useRailBlocks().on;
   const ws = useProto((s) => s.ws);
   const scenario = useTweak("scenario");
   const key = `${ws}|${scenario}`;
@@ -58,6 +58,12 @@ export function useRail(): {
 
 export function saveRail(key: string, entries: RailEntry[]): void {
   store.set((s) => ({ railOrder: { ...s.railOrder, [key]: entries } }));
+}
+
+/** Bring back a block this member had taken off. Like anything added, it lands at the end. */
+export function returnToRail(key: string, entries: RailEntry[], id: string): void {
+  saveRail(key, [...entries, { kind: "block", id }]);
+  putOnRail(id);
 }
 
 /** Forget the arrangement: no folders, and the order the blocks were added in. */

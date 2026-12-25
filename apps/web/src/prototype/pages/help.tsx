@@ -26,16 +26,18 @@ function GettingAround() {
   return (
     <div className={PROSE}>
       <p>
-        Blocks are the apps you already use, like a CRM or wiki, and the ones Snowblocks brings
-        itself. They sit on the left, or in the menu on a phone. Pick one to see its pages here. An
-        app you already use has one page, and Open takes you to it in your browser.
+        Blocks are the apps Snowblocks brings itself, like a CRM or a wiki, and the ones you already
+        use. They sit on the left, or in the menu on a phone. Pick one to see its pages here. An app
+        you already use has one page, and Open takes you to it in its own app or your browser.
       </p>
       <p>
-        Drag blocks to arrange them, or drop one on another to make a folder. Nobody else sees your
-        layout.{" "}
+        Drag blocks to arrange them, or drop one on another to make a folder. Right-click a block
+        you never use to remove it from your rail. Nobody else sees any of this.
+      </p>
+      <p>
         {manages
-          ? "The plus button below the blocks adds one for everyone."
-          : "Only the Owner and Admins can add blocks for everyone."}
+          ? "The plus below the blocks adds one for everyone, or an app that only you see. It also brings back what you removed from your rail."
+          : "The plus below the blocks adds an app that only you see, and brings back what you removed from your rail. The Owner and Admins add blocks for everyone."}
       </p>
       <p>
         Search finds blocks, records, pages, settings, and other workspaces, while Home shows what

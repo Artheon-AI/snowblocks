@@ -2,12 +2,15 @@
 // shares. Shells call these and never write to the store themselves.
 import { useMemo, useSyncExternalStore } from "react";
 
+import { appOf, type App } from "./apps";
 import {
   blocksFor,
-  EXTERNAL_GROUP,
+  CUSTOM_BLOCKS,
   findRecord,
+  hostIn,
   INBOX,
   INSTANCES,
+  NATIVE_BLOCKS,
   SIMULATED_ARRIVAL,
   WORKSPACES,
   type Block,
@@ -22,6 +25,7 @@ import {
   store,
   useProto,
   viewKey,
+  type AddedBlock,
   type BlockDetails,
   type OpenIn,
   type ProtoState,
@@ -107,7 +111,7 @@ export function roleIn(s: Pick<ProtoState, "tweaks">, workspace: Workspace): Rol
 }
 export const useRole = (): Role => useProto((s) => roleIn(s, workspaceOf(s.ws)));
 
-/** The Owner and Admins manage the blocks, the team and the name. Everyone else uses them. */
+/** The Owner and Admins manage the workspace's blocks, its team and its name. */
 export const manages = (role: Role): boolean => role === "Owner" || role === "Admin";
 export const useManages = (): boolean => manages(useRole());
 
@@ -117,8 +121,7 @@ export const useAdministrator = (): boolean => useRole() === "Owner";
 // ---------------------------------------------------------------- blocks
 
 /** The whole address an external block opens. */
-export const addressOf = (block: Block): string =>
-  block.external ? (block.external.url ?? `https://${block.external.host}`) : "";
+export const addressOf = (block: Block): string => block.external?.url ?? "";
 
 export const detailsOf = (block: Block): BlockDetails => ({
   name: block.name,
@@ -126,8 +129,6 @@ export const detailsOf = (block: Block): BlockDetails => ({
   hue: block.hue,
   glyph: block.glyph ?? null,
 });
-
-const hostIn = (address: string) => URL.parse(address)?.host ?? address;
 
 function dressed(block: Block, details: BlockDetails): Block {
   const { name, address, hue, glyph } = details;
@@ -138,73 +139,105 @@ function dressed(block: Block, details: BlockDetails): Block {
     name,
     hue,
     ...(icon && glyph ? { icon, glyph } : {}),
-    ...(block.external
-      ? { external: { ...block.external, vendor: name, host: hostIn(address), url: address } }
-      : {}),
+    ...(block.external ? { external: { host: hostIn(address), url: address } } : {}),
   };
 }
 
 type BlockSource = Pick<
   ProtoState,
-  "ws" | "tweaks" | "addedBlocks" | "ownBlocks" | "blockEdits" | "removedBlocks"
+  "ws" | "tweaks" | "addedBlocks" | "blockEdits" | "removedBlocks"
 >;
+type RailSource = Pick<ProtoState, "ws" | "tweaks" | "offRail">;
 
-/** What the workspace holds: its scenario, what was added and changed here, less what was removed. */
-export function blocksOf(s: BlockSource): Block[] {
-  const own = (s.ownBlocks[s.ws] ?? []).map(({ id, ...details }): Block =>
-    dressed(
-      {
-        id,
-        name: details.name,
-        kind: "external",
-        hue: details.hue,
-        group: EXTERNAL_GROUP,
-        about: "",
-        sections: [],
-        external: {
-          vendor: details.name,
-          host: "",
-          account: "",
-          status: "not-connected",
-          suppliesData: false,
-          phoneApp: false,
-        },
-      },
-      details,
-    ),
-  );
-  const gone = s.removedBlocks[s.ws] ?? [];
-  return [...blocksFor(s.ws, s.tweaks.scenario ?? "mix", s.addedBlocks[s.ws]), ...own]
-    .filter((block) => !gone.includes(block.id))
-    .map((block) => {
-      const edit = s.blockEdits[`${s.ws}:${block.id}`];
-      return edit ? dressed(block, edit) : block;
-    });
+// The "Your rail" state starts with a block taken off, or with one of your own. Whatever happens
+// to the rail after that is stored like anything else.
+const showsRail = (s: Pick<ProtoState, "ws" | "tweaks">, what: "off" | "own") =>
+  s.ws === "labs" &&
+  s.tweaks.scenario !== "first" &&
+  (s.tweaks.rail === what || s.tweaks.rail === "both");
+const NONE: never[] = [];
+const OFF: string[] = ["content"];
+const OWN: AddedBlock[] = [{ id: "gmail", app: "gmail", personal: true }];
+const addedIn = (s: Pick<ProtoState, "ws" | "tweaks" | "addedBlocks">): AddedBlock[] =>
+  s.addedBlocks[s.ws] ?? (showsRail(s, "own") ? OWN : NONE);
+const offIn = (s: RailSource): string[] => s.offRail[s.ws] ?? (showsRail(s, "off") ? OFF : NONE);
+
+/** For the panel: the rail as one of its states has it, without what was done to it since. */
+export function showRail(state: string): void {
+  store.set((s) => {
+    const { [s.ws]: _off, ...offRail } = s.offRail;
+    const { [s.ws]: _added, ...addedBlocks } = s.addedBlocks;
+    const { [s.ws]: _removed, ...removedBlocks } = s.removedBlocks;
+    const { rail: _rail, ...tweaks } = s.tweaks;
+    return {
+      offRail,
+      addedBlocks,
+      removedBlocks,
+      tweaks: state === "plain" ? tweaks : { ...tweaks, rail: state },
+    };
+  });
 }
 
-/** Blocks of the current workspace under the current scenario, in navigation order. */
+function made({ id, app: appId, details, personal }: AddedBlock): Block | undefined {
+  const app = appOf(appId);
+  const known = NATIVE_BLOCKS[id] ?? CUSTOM_BLOCKS[id];
+  if (known) return known;
+  const address = details?.address ?? app?.url;
+  if (address === undefined) return undefined;
+  const block: Block = {
+    id,
+    name: app?.name ?? details?.name ?? "",
+    kind: "external",
+    hue: 0,
+    ...(app ? { app: app.id } : {}),
+    ...(personal ? { personal } : {}),
+    about: app ? `${app.about}.` : "",
+    sections: [],
+    external: { host: hostIn(address), url: address },
+  };
+  return details ? dressed(block, details) : block;
+}
+
+/**
+ * Every block this member has: those of the workspace, then their own. Its scenario decides what
+ * is there, and what was added, changed and removed here comes on top.
+ */
+export function blocksOf(s: BlockSource): Block[] {
+  const base = blocksFor(s.ws, s.tweaks.scenario ?? "mix");
+  const gone = s.removedBlocks[s.ws] ?? [];
+  const added = addedIn(s)
+    .filter(({ id }) => gone.includes(id) || !base.some((block) => block.id === id))
+    .flatMap((entry) => made(entry) ?? []);
+  return [...base.filter((block) => !gone.includes(block.id)), ...added].map((block) => {
+    const edit = s.blockEdits[`${s.ws}:${block.id}`];
+    return edit ? dressed(block, edit) : block;
+  });
+}
+
+/** Everything this member can open here, on their rail or not, in navigation order. */
 export function useBlocks(): Block[] {
   const ws = useProto((s) => s.ws);
   const tweaks = useProto((s) => s.tweaks);
   const addedBlocks = useProto((s) => s.addedBlocks);
-  const ownBlocks = useProto((s) => s.ownBlocks);
   const blockEdits = useProto((s) => s.blockEdits);
   const removedBlocks = useProto((s) => s.removedBlocks);
   return useMemo(
-    () => blocksOf({ ws, tweaks, addedBlocks, ownBlocks, blockEdits, removedBlocks }),
-    [ws, tweaks, addedBlocks, ownBlocks, blockEdits, removedBlocks],
+    () => blocksOf({ ws, tweaks, addedBlocks, blockEdits, removedBlocks }),
+    [ws, tweaks, addedBlocks, blockEdits, removedBlocks],
   );
 }
 
-/** Blocks by navigation group, keeping first-seen order. */
-export function groupBlocks(blocks: Block[]): { group: string; blocks: Block[] }[] {
-  const groups: { group: string; blocks: Block[] }[] = [];
-  for (const block of blocks) {
-    const existing = groups.find((entry) => entry.group === block.group);
-    if (existing) existing.blocks.push(block);
-    else groups.push({ group: block.group, blocks: [block] });
-  }
-  return groups;
+/** The same blocks, split into those on this member's rail and those they took off it. */
+export function useRailBlocks(): { on: Block[]; off: Block[] } {
+  const blocks = useBlocks();
+  const gone = useProto(offIn);
+  return useMemo(
+    () => ({
+      on: blocks.filter((block) => !gone.includes(block.id)),
+      off: blocks.filter((block) => gone.includes(block.id)),
+    }),
+    [blocks, gone],
+  );
 }
 
 /** Title and context of a place, for tabs, breadcrumbs and the palette. */
@@ -411,8 +444,8 @@ export function openRecord(
   const record = findRecord(s.ws, ref);
   if (!record) return;
   const block = blocksOf(s).find((entry) => entry.id === record.block);
-  // Records that only exist in an external app, or in a block this workspace lacks, can only peek.
-  const peekOnly = !block || block.kind === "external";
+  // A record of a block this workspace lacks can only peek.
+  const peekOnly = !block;
   const mode = options.force ?? (s.peek ? s.peekMode : (s.viewDefaults[viewKey(s)] ?? "peek"));
   const asPage = !peekOnly && mode === "page";
   if (asPage) {
@@ -511,7 +544,10 @@ export function setExternalDirect(on: boolean): void {
  */
 export function stepBlock(by: -1 | 1): void {
   const s = store.get();
-  const blocks = blocksOf(s).filter((block) => block.kind !== "external");
+  const off = offIn(s);
+  const blocks = blocksOf(s).filter(
+    (block) => block.kind !== "external" && !off.includes(block.id),
+  );
   if (blocks.length === 0) return;
   const place = parseAt(s.at);
   const index = place.kind === "block" ? blocks.findIndex((b) => b.id === place.block) : -1;
@@ -537,9 +573,11 @@ export function stepPage(by: -1 | 1): void {
 }
 
 /**
- * What lies over the app: "palette", "catalogue", "setup", "invite", "new-workspace",
- * "move-server", "sign-in:<instance>", "end-setup", "add-block", "edit-block:<id>",
- * "remove-block:<id>", and the screens before the app as "entry/<screen>".
+ * What lies over the app: "palette", "add" (the plus, with "add:<search>" to start with something
+ * typed and "add:apps" for the apps alone), "add-app" (your own, or "add-app:<app>" for one whose
+ * address differs per customer), "choose-blocks", "edit-block:<id>", "remove-block:<id>",
+ * "share-block:<id>", "setup", "end-setup", "invite", "new-workspace", "move-server",
+ * "sign-in:<instance>", and the screens before the app as "entry/<screen>".
  */
 let searchSeed = "";
 
@@ -562,38 +600,86 @@ export function closeOverlay(): void {
   store.set({ overlay: null });
 }
 
-export function addBlock(id: string): void {
-  store.set((s) => {
-    const added = s.addedBlocks[s.ws] ?? [];
-    const gone = s.removedBlocks[s.ws] ?? [];
-    return {
-      removedBlocks: { ...s.removedBlocks, [s.ws]: gone.filter((entry) => entry !== id) },
-      ...(added.includes(id) ? {} : { addedBlocks: { ...s.addedBlocks, [s.ws]: [...added, id] } }),
-    };
+function add(entry: AddedBlock): string {
+  store.set((s) => ({
+    // What was removed and comes back is added like anything else, at the end.
+    addedBlocks: {
+      ...s.addedBlocks,
+      [s.ws]: [...addedIn(s).filter(({ id }) => id !== entry.id), entry],
+    },
+    offRail: { ...s.offRail, [s.ws]: offIn(s).filter((id) => id !== entry.id) },
+  }));
+  return entry.id;
+}
+
+/** Give the workspace a block that is built for Snowblocks. */
+export const addBlock = (id: string): string => add({ id });
+
+/**
+ * Add a known app as an external block, for everyone or for this member alone. `address` is for
+ * those whose address differs per customer.
+ */
+export function addApp(app: App, options: { personal: boolean; address?: string }): string {
+  const { personal, address } = options;
+  return add({
+    id: app.id,
+    app: app.id,
+    ...(address ? { details: { name: app.name, address, hue: 0, glyph: null } } : {}),
+    ...(personal ? { personal } : {}),
   });
 }
 
-/** Put an app on the rail for everyone, by its web address. */
-export function addOwnBlock(details: BlockDetails): string {
+/** Add any other app by its address. */
+export function addOwnApp(details: BlockDetails, personal: boolean): string {
   const id = `own-${crypto.randomUUID().slice(0, 8)}`;
-  store.set((s) => ({
-    ownBlocks: { ...s.ownBlocks, [s.ws]: [...(s.ownBlocks[s.ws] ?? []), { ...details, id }] },
-  }));
-  return id;
+  return add({ id, details, ...(personal ? { personal } : {}) });
 }
 
 export function editBlock(id: string, details: BlockDetails): void {
   store.set((s) => ({ blockEdits: { ...s.blockEdits, [`${s.ws}:${id}`]: details } }));
 }
 
-/** Take a block away for everyone. Whoever is on its page goes Home. */
-export function removeBlock(id: string): void {
+/** Give a personal block to the whole workspace. There is no way back. */
+export function shareBlock(id: string): void {
   store.set((s) => ({
-    removedBlocks: { ...s.removedBlocks, [s.ws]: [...(s.removedBlocks[s.ws] ?? []), id] },
+    addedBlocks: {
+      ...s.addedBlocks,
+      [s.ws]: addedIn(s).map(({ personal, ...entry }) =>
+        personal && entry.id !== id ? { ...entry, personal } : entry,
+      ),
+    },
   }));
+}
+
+/** Take a block away: for everyone, or a personal one for its member. */
+export function removeBlock(id: string): void {
+  store.set((s) => {
+    const { [`${s.ws}:${id}`]: _edit, ...blockEdits } = s.blockEdits;
+    return {
+      addedBlocks: { ...s.addedBlocks, [s.ws]: addedIn(s).filter((entry) => entry.id !== id) },
+      removedBlocks: { ...s.removedBlocks, [s.ws]: [...(s.removedBlocks[s.ws] ?? []), id] },
+      offRail: { ...s.offRail, [s.ws]: offIn(s).filter((entry) => entry !== id) },
+      blockEdits,
+    };
+  });
+}
+
+/** Whoever is on the page of a block that was just removed goes Home. */
+export function leaveBlock(id: string): void {
   const place = parseAt(store.get().at);
   if (place.kind === "block" && place.block === id) go("home");
   else closeOverlay();
+}
+
+/** Take a workspace block off this member's own rail. It stays off until they put it back. */
+export function takeOffRail(id: string): void {
+  store.set((s) => ({ offRail: { ...s.offRail, [s.ws]: [...offIn(s), id] } }));
+}
+
+export function putOnRail(id: string): void {
+  store.set((s) => ({
+    offRail: { ...s.offRail, [s.ws]: offIn(s).filter((entry) => entry !== id) },
+  }));
 }
 
 // ---------------------------------------------------------------- inbox, activity, resume

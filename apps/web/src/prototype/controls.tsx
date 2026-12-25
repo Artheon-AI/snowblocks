@@ -20,11 +20,12 @@ import {
   go,
   openOverlay,
   openSettings,
+  showRail,
   simulateAgentEdit,
   simulateArrival,
   switchWorkspace,
 } from "./nav";
-import { restartFirstRun } from "./pages/start-model";
+import { nameWorkspace, restartFirstRun } from "./pages/start-model";
 import { store, useProto } from "./state";
 import { setTweak, tweaksFor, useDark, useTweak, type TweakDef } from "./tweaks";
 
@@ -230,7 +231,9 @@ function Segmented({ tweak }: { tweak: TweakDef }) {
             onClick={() =>
               tweak.id === "scenario" && option.value === "first"
                 ? restartFirstRun()
-                : setTweak(tweak.id, option.value)
+                : tweak.id === "rail"
+                  ? showRail(option.value)
+                  : setTweak(tweak.id, option.value)
             }
             className={cn(
               "flex min-h-6 flex-1 items-center justify-center gap-1.5 rounded-md px-2 py-0.5 text-xs whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-neutral-400",
@@ -327,6 +330,44 @@ const ENTRIES: { label: string; run: () => void }[] = [
   },
 ];
 
+/** The moments the open questions are about, one press away. */
+const BLOCK_STATES: { label: string; run: () => void }[] = [
+  {
+    label: "First visit, at Get started",
+    run: () => {
+      restartFirstRun();
+      nameWorkspace("Tidewater Labs");
+      go("start");
+    },
+  },
+  { label: "The plus as an Admin", run: () => at("admin", "off", () => openOverlay("add")) },
+  { label: "The plus as an Editor", run: () => at("editor", "off", () => openOverlay("add")) },
+  { label: "A block taken off the rail", run: () => at("owner", "off", () => go("home")) },
+  { label: "A personal block", run: () => at("owner", "own", () => go("b/gmail")) },
+  {
+    label: "An address that differs per customer",
+    run: () => at("owner", "plain", () => openOverlay("add-app:n8n")),
+  },
+  {
+    label: "A search that finds nothing",
+    run: () => at("owner", "plain", () => openOverlay("add:Ledgerly")),
+  },
+  {
+    label: "Blocks in Settings",
+    run: () => at("owner", "plain", () => openSettings("workspace/blocks")),
+  },
+];
+
+/** Six months in at Tidewater Labs, in a role and with a rail. */
+function at(role: string, rail: string, then: () => void) {
+  setTweak("scenario", "mix");
+  switchWorkspace("labs");
+  setTweak("role", role);
+  showRail(rail);
+  store.set({ settings: null, overlay: null });
+  then();
+}
+
 /** One-click starts for the journeys the issue asks to compare in every shell. */
 const JOURNEYS: { label: string; note: string; run: () => void }[] = [
   {
@@ -402,6 +443,17 @@ function StatesPanel() {
         </button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
+        <Group title="To decide" note="Three open questions. Pick what you like best.">
+          {group("decide").map((tweak) => (
+            <Segmented key={tweak.id} tweak={tweak} />
+          ))}
+          {BLOCK_STATES.map(({ label, run }) => (
+            <ActionButton key={label} onClick={run}>
+              <Play className="size-3.5 shrink-0 text-neutral-500" />
+              {label}
+            </ActionButton>
+          ))}
+        </Group>
         <Group title="Ways in">
           {ENTRIES.map(({ label, run }) => (
             <ActionButton key={label} onClick={run}>

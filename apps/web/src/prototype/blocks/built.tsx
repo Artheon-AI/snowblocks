@@ -148,7 +148,7 @@ const RULES = [
   ["No login by the main user for 14 days", "Health minus 25", true],
   ["Support ticket open longer than 5 days", "Health minus 10", true],
   ["An open expansion deal in CRM", "Health plus 10", true],
-  ["Invoice paid late in Stripe", "Health minus 15", false],
+  ["Invoice paid late", "Health minus 15", false],
 ] as const;
 
 function Rules() {
@@ -206,7 +206,7 @@ function Updates() {
           <div className="flex min-w-0 flex-col">
             <span className="text-sm font-medium">December 2026 update</span>
             <span className="text-xs text-muted-foreground">
-              Drafted today from CRM, Projects and Stripe. Not sent.
+              Drafted today from CRM and Projects. Not sent.
             </span>
           </div>
           <Spacer />
@@ -229,7 +229,7 @@ function Updates() {
         </dl>
         <p className="flex items-start gap-2 border-t px-(--space-4) py-(--space-2-5) text-xs text-muted-foreground">
           <TriangleAlert className="mt-px size-3.5 shrink-0 text-warning" />
-          Revenue is from 15 December. The Stripe connection expired, so it was not refreshed.
+          Revenue is from 15 December. Check it before you send this.
         </p>
       </section>
       <section>

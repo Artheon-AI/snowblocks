@@ -1,8 +1,10 @@
 // PROTOTYPE ONLY. Marks for blocks, workspaces and people, shared by every shell.
 import { ArrowUpRight, Bot, Workflow } from "lucide-react";
+import type { CSSProperties } from "react";
 
 import { cn } from "@/lib/utils";
 
+import { appOf, logoOf, SQUARE, type App } from "../apps";
 import type { Block, Workspace } from "../data";
 
 /** The palette, in hue order. A block, folder or workspace is painted in one of these. */
@@ -35,9 +37,58 @@ export function paletteColor(hue: number): string {
   return `var(--p-${paletteProps(hue)["data-c"] ?? "slate"})`;
 }
 
+/** The logo of a third-party app. Whatever holds it is a `plate`, see theme.css. */
+export function Logo({ app }: { app: App }) {
+  return (
+    <img
+      src={logoOf(app)}
+      alt=""
+      draggable={false}
+      data-full={app.fit >= 1 ? "" : undefined}
+      data-square={app.fit === SQUARE ? "" : undefined}
+      style={{ "--fit": app.fit } as CSSProperties}
+    />
+  );
+}
+
+/** A small plate needs less air around its logo. */
+const SMALL_PLATE = "[--plate-zoom:1.24]";
+const BOX = {
+  sm: "size-6 rounded-md [&_svg]:size-3.5 text-[11px]",
+  md: "size-8 rounded-lg [&_svg]:size-4 text-xs",
+  rail: "size-10 rounded-(--r-tile) [&_svg]:size-[1.125rem] text-base",
+  lg: "size-11 rounded-xl [&_svg]:size-5 text-base",
+  xl: "size-14 rounded-2xl [&_svg]:size-6 text-xl",
+};
+
+/** An app that is not a block here yet, drawn like the block it would be. */
+export function AppIcon({
+  app,
+  size = "md",
+  className,
+}: {
+  app: App;
+  size?: keyof typeof BOX | "xs";
+  className?: string;
+}) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "plate grid shrink-0 place-items-center",
+        size === "xs" ? "size-5 rounded-(--r-md)" : BOX[size],
+        (size === "xs" || size === "sm") && SMALL_PLATE,
+        className,
+      )}
+    >
+      <Logo app={app} />
+    </span>
+  );
+}
+
 /**
  * A block's mark.
- * - "plain": a bare icon for dense navigation rows (external apps get a small lettermark).
+ * - "plain": a bare icon for dense navigation rows. An external block keeps its logo or colour.
  * - "tile": a small square for launchers, cards and headers, drawn like the tile in the rail.
  */
 export function BlockIcon({
@@ -48,12 +99,27 @@ export function BlockIcon({
 }: {
   block: Block;
   variant?: "plain" | "tile";
-  size?: "sm" | "md" | "lg" | "xl";
+  size?: keyof typeof BOX;
   className?: string;
 }) {
+  const app = appOf(block.app);
   const Icon = block.icon;
   const letter = Array.from(block.name)[0]?.toUpperCase();
 
+  if (app && variant === "plain") {
+    return (
+      <span
+        aria-hidden
+        className={cn(
+          "plate grid size-4 shrink-0 place-items-center rounded-(--r-xs) [--plate-zoom:1.35]",
+          className,
+        )}
+      >
+        <Logo app={app} />
+      </span>
+    );
+  }
+  if (app) return <AppIcon app={app} size={size} {...(className ? { className } : {})} />;
   if (variant === "plain") {
     // An external block keeps its colour in a row, where its icon alone would look native.
     if (Icon && block.kind !== "external")
@@ -72,16 +138,10 @@ export function BlockIcon({
     );
   }
 
-  const box = {
-    sm: "size-6 rounded-md [&_svg]:size-3.5 text-[11px]",
-    md: "size-8 rounded-lg [&_svg]:size-4 text-xs",
-    lg: "size-11 rounded-xl [&_svg]:size-5 text-base",
-    xl: "size-14 rounded-2xl [&_svg]:size-6 text-xl",
-  }[size];
   return (
     <span
       aria-hidden
-      className={cn("tile grid shrink-0 place-items-center font-semibold", box, className)}
+      className={cn("tile grid shrink-0 place-items-center font-semibold", BOX[size], className)}
       {...paletteProps(block.hue)}
     >
       {Icon ? <Icon /> : letter}

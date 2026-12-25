@@ -11,9 +11,12 @@ import {
   ScrollText,
   Send,
   Telescope,
+  Wallet,
   Workflow,
   type LucideIcon,
 } from "lucide-react";
+
+import { APPS } from "./apps";
 
 export type BlockKind = "native" | "external" | "custom" | "community";
 
@@ -24,29 +27,21 @@ export type Block = {
   id: string;
   name: string;
   kind: BlockKind;
-  /** Lucide icon. An external block draws its first letter until someone picks an icon for it. */
+  /** Lucide icon. An external block without one draws its app's logo, or its first letter. */
   icon?: LucideIcon;
   /** The name of the icon someone picked for an external block. */
   glyph?: string;
+  /** Which known app an external block opens, see apps.ts. It has that app's logo. */
+  app?: string;
   /** Hue of the block's tile, 0 to 360. */
   hue: number;
-  /** Navigation group. Grouping changes presentation only. */
-  group: string;
   about: string;
   sections: Section[];
   unread?: number;
-  /** External blocks: the app this row stands for. */
-  external?: {
-    vendor: string;
-    host: string;
-    /** The whole address, when it is more than the host. */
-    url?: string;
-    account: string;
-    status: "connected" | "expired" | "not-connected";
-    /** True when a connection lets Snowblocks search and peek this app's records. */
-    suppliesData: boolean;
-    phoneApp: boolean;
-  };
+  /** External blocks: where it opens. The host is what a person recognises of the address. */
+  external?: { host: string; url: string };
+  /** An external block one member added for themselves. Nobody else has it. */
+  personal?: true;
   /** Custom and community blocks: who built it. */
   author?: string;
 };
@@ -102,7 +97,6 @@ export type InboxKind =
   | "approval"
   | "question"
   | "credentials"
-  | "connection"
   | "reply"
   | "mention"
   | "meeting"
@@ -250,13 +244,6 @@ export const WORKSPACES: Workspace[] = [
 
 // ---------------------------------------------------------------- blocks
 
-const GTM = "Go-to-market";
-const OPS = "Operations";
-/** Where an app added by its web address belongs. */
-export const EXTERNAL_GROUP = "Your apps";
-const APPS = EXTERNAL_GROUP;
-const BUILT = "Built for you";
-
 /** Every native block Snowblocks ships, whether or not a workspace has added it. */
 export const NATIVE_BLOCKS: Record<string, Block> = {
   leads: {
@@ -265,7 +252,6 @@ export const NATIVE_BLOCKS: Record<string, Block> = {
     kind: "native",
     icon: Telescope,
     hue: 200,
-    group: GTM,
     about: "Find, research and qualify prospects.",
     sections: [
       { id: "prospects", name: "Prospects", count: 148 },
@@ -281,7 +267,6 @@ export const NATIVE_BLOCKS: Record<string, Block> = {
     kind: "native",
     icon: Send,
     hue: 275,
-    group: GTM,
     about: "Start conversations and follow up across email, phone and social.",
     sections: [
       { id: "sequences", name: "Sequences", count: 4 },
@@ -297,7 +282,6 @@ export const NATIVE_BLOCKS: Record<string, Block> = {
     kind: "native",
     icon: Contact,
     hue: 255,
-    group: GTM,
     about: "Relationships, open deals and customer follow-ups.",
     sections: [
       { id: "companies", name: "Companies", count: 86 },
@@ -312,7 +296,6 @@ export const NATIVE_BLOCKS: Record<string, Block> = {
     kind: "native",
     icon: CalendarClock,
     hue: 165,
-    group: GTM,
     about: "Share availability and schedule meetings.",
     sections: [
       { id: "calendar", name: "Calendar" },
@@ -326,7 +309,6 @@ export const NATIVE_BLOCKS: Record<string, Block> = {
     kind: "native",
     icon: PenLine,
     hue: 20,
-    group: GTM,
     about: "Plan, publish and measure organic content.",
     sections: [
       { id: "calendar", name: "Calendar" },
@@ -341,7 +323,6 @@ export const NATIVE_BLOCKS: Record<string, Block> = {
     kind: "native",
     icon: Megaphone,
     hue: 345,
-    group: GTM,
     about: "Paid campaigns, budgets and results across ad platforms.",
     sections: [
       { id: "campaigns", name: "Campaigns" },
@@ -355,7 +336,6 @@ export const NATIVE_BLOCKS: Record<string, Block> = {
     kind: "native",
     icon: BookOpen,
     hue: 95,
-    group: OPS,
     about: "Company guidance and decisions, with links to their sources.",
     sections: [
       { id: "guides", name: "Guides", count: 23 },
@@ -369,7 +349,6 @@ export const NATIVE_BLOCKS: Record<string, Block> = {
     kind: "native",
     icon: FolderKanban,
     hue: 225,
-    group: OPS,
     about: "Coordinate work on a product, a client or an initiative.",
     sections: [
       { id: "active", name: "Active", count: 5 },
@@ -383,7 +362,6 @@ export const NATIVE_BLOCKS: Record<string, Block> = {
     kind: "native",
     icon: Workflow,
     hue: 50,
-    group: OPS,
     about: "Repeatable work that runs on a schedule, an event or on request.",
     sections: [
       { id: "all", name: "Automations", count: 7 },
@@ -394,65 +372,56 @@ export const NATIVE_BLOCKS: Record<string, Block> = {
   },
 };
 
-function externalBlock(
-  id: string,
-  name: string,
-  hue: number,
-  about: string,
-  host: string,
-  options: Partial<NonNullable<Block["external"]>> & { group?: string } = {},
-): Block {
-  return {
-    id,
-    name,
-    kind: "external",
-    hue,
-    group: options.group ?? APPS,
-    about,
-    sections: [],
-    external: {
-      vendor: name,
-      host,
-      account: options.account ?? "mara@tidewater.example",
-      status: options.status ?? "connected",
-      suppliesData: options.suppliesData ?? false,
-      phoneApp: options.phoneApp ?? true,
-    },
-  };
-}
+/** What a native block does in a few words, for a tile or one line. */
+export const BRIEF: Record<string, string> = {
+  leads: "Find and qualify prospects",
+  outreach: "Email, calls and follow-ups",
+  crm: "Companies, people and deals",
+  booking: "Share times and get booked",
+  automations: "Work that repeats itself",
+  advertising: "Paid campaigns and budgets",
+  content: "Plan and publish posts",
+  knowledge: "Guides, answers and decisions",
+  projects: "Tasks, clients and roadmaps",
+};
 
-/** Third-party apps a workspace can add as external blocks. */
-export const EXTERNAL_APPS: Record<string, Block> = {
-  stripe: externalBlock("stripe", "Stripe", 250, "Payments and invoices.", "dashboard.stripe.com", {
-    status: "expired",
-    suppliesData: true,
+/** What a person recognises of an address. An app that has its own scheme is named by it. */
+export const hostIn = (address: string): string => {
+  const url = URL.parse(address);
+  return url && /^https?:$/.test(url.protocol) ? url.host : address;
+};
+
+/** The external blocks of the known apps. One that asks for a part of its address is given it. */
+const APP_BLOCKS: Record<string, Block> = Object.fromEntries(
+  APPS.map((app): [string, Block] => {
+    const url = app.url ?? `https://tidewater${app.ask?.after ?? ""}`;
+    return [
+      app.id,
+      {
+        id: app.id,
+        name: app.name,
+        kind: "external",
+        app: app.id,
+        hue: 0,
+        about: `${app.about}.`,
+        sections: [],
+        external: { host: hostIn(url), url },
+      },
+    ];
   }),
-  linear: externalBlock("linear", "Linear", 235, "Product issues and cycles.", "linear.app", {
-    suppliesData: true,
-  }),
-  notion: externalBlock("notion", "Notion", 0, "Docs and wikis.", "notion.so"),
-  attio: externalBlock("attio", "Attio", 215, "Your CRM.", "app.attio.com", {
-    suppliesData: true,
-    group: GTM,
-  }),
-  apollo: externalBlock("apollo", "Apollo", 45, "Prospect database.", "app.apollo.io", {
-    group: GTM,
-    phoneApp: false,
-  }),
-  instantly: externalBlock("instantly", "Instantly", 205, "Cold email.", "app.instantly.ai", {
-    group: GTM,
-    status: "not-connected",
-    phoneApp: false,
-  }),
-  calendly: externalBlock("calendly", "Calendly", 220, "Scheduling links.", "calendly.com", {
-    group: GTM,
-  }),
-  xero: externalBlock("xero", "Xero", 190, "Accounting.", "go.xero.com"),
-  gcal: externalBlock("gcal", "Google Calendar", 140, "Calendar.", "calendar.google.com"),
-  hubspot: externalBlock("hubspot", "HubSpot", 15, "CRM and marketing.", "app.hubspot.com", {
-    group: GTM,
-  }),
-  slack: externalBlock("slack", "Slack", 300, "Team chat.", "app.slack.com"),
+);
+
+/** An app somebody added by its address, with an icon and a colour they picked. */
+const XERO: Block = {
+  id: "xero",
+  name: "Xero",
+  kind: "external",
+  icon: Wallet,
+  glyph: "money",
+  hue: 200,
+  about: "",
+  sections: [],
+  external: { host: "go.xero.com", url: "https://go.xero.com" },
 };
 
 /** Blocks built by someone other than Snowblocks. */
@@ -463,7 +432,6 @@ export const CUSTOM_BLOCKS: Record<string, Block> = {
     kind: "custom",
     icon: Radar,
     hue: 300,
-    group: BUILT,
     about: "Which customers renew in the next 90 days, and how healthy they look.",
     sections: [
       { id: "radar", name: "Radar" },
@@ -477,8 +445,7 @@ export const CUSTOM_BLOCKS: Record<string, Block> = {
     kind: "community",
     icon: ScrollText,
     hue: 80,
-    group: BUILT,
-    about: "Draft a monthly update from CRM, Projects and Stripe numbers.",
+    about: "Draft a monthly update from CRM and Projects numbers.",
     sections: [
       { id: "updates", name: "Updates" },
       { id: "recipients", name: "Recipients" },
@@ -505,13 +472,14 @@ const LABS_NATIVE = pick(NATIVE_BLOCKS, [
 const WORKSPACE_BLOCKS: Record<string, Block[]> = {
   labs: [
     ...LABS_NATIVE,
-    ...pick(EXTERNAL_APPS, ["stripe", "linear", "notion"]),
+    ...pick(APP_BLOCKS, ["stripe", "linear", "notion"]),
     ...pick(CUSTOM_BLOCKS, ["renewal-radar", "investor-updates"]),
   ],
   advisory: [
     { ...(NATIVE_BLOCKS.crm as Block), sections: advisoryCrmSections() },
     ...pick(NATIVE_BLOCKS, ["booking", "projects", "knowledge", "automations"]).map(quiet),
-    ...pick(EXTERNAL_APPS, ["xero", "gcal"]),
+    XERO,
+    ...pick(APP_BLOCKS, ["google-calendar"]),
   ],
   sandbox: pick(NATIVE_BLOCKS, ["knowledge", "projects"]).map(quiet),
   glasswing: [],
@@ -533,12 +501,12 @@ function advisoryCrmSections(): Section[] {
 }
 
 /** The blocks a workspace shows under a scenario. Only "labs" changes with the scenario. */
-export function blocksFor(ws: string, scenario: string, added: string[] = []): Block[] {
+export function blocksFor(ws: string, scenario: string): Block[] {
   let blocks = WORKSPACE_BLOCKS[ws] ?? [];
   if (ws === "labs") {
     if (scenario === "native") blocks = LABS_NATIVE;
     if (scenario === "external") {
-      blocks = pick(EXTERNAL_APPS, [
+      blocks = pick(APP_BLOCKS, [
         "attio",
         "apollo",
         "instantly",
@@ -551,21 +519,19 @@ export function blocksFor(ws: string, scenario: string, added: string[] = []): B
     if (scenario === "one") blocks = pick(NATIVE_BLOCKS, ["crm"]);
     if (scenario === "first") blocks = [];
   }
-  const extra = added
-    .filter((id) => !blocks.some((block) => block.id === id))
-    .flatMap((id) => NATIVE_BLOCKS[id] ?? EXTERNAL_APPS[id] ?? CUSTOM_BLOCKS[id] ?? []);
-  return [...blocks, ...extra];
+  return blocks;
 }
 
-/** Everything that can be added, for the block catalogue. */
-export const CATALOGUE: Block[] = [
+/** Every block there is, to name one that a workspace does not have. */
+export const KNOWN_BLOCKS: Block[] = [
   ...Object.values(NATIVE_BLOCKS),
-  ...Object.values(EXTERNAL_APPS),
   ...Object.values(CUSTOM_BLOCKS),
+  XERO,
+  ...Object.values(APP_BLOCKS),
 ];
 
 export const KIND_LABEL: Record<BlockKind, string> = {
-  native: "Native",
+  native: "Built by Snowblocks",
   external: "External",
   custom: "Custom",
   community: "Community",
@@ -643,7 +609,7 @@ export const RECORDS: RecordItem[] = [
       ["Plan", "Team, 40 seats"],
       ["Renewal", "14 March"],
     ],
-    ["person:dalia", "deal:northgate-expansion", "invoice:northgate-0412"],
+    ["person:dalia", "deal:northgate-expansion"],
     { status: "Customer", owner: "jonas", updated: "3 days ago" },
   ),
   rec(
@@ -1032,23 +998,6 @@ export const RECORDS: RecordItem[] = [
     [],
     { status: "Ran today", updated: "Today" },
   ),
-  // External data that a connection supplies. Drawn by Snowblocks, opened in the app.
-  rec(
-    "labs",
-    "stripe",
-    "",
-    "invoice",
-    "northgate-0412",
-    "Invoice 0412, Northgate Freight",
-    "€3,200, paid 2 December",
-    [
-      ["Amount", "€3,200"],
-      ["Status", "Paid"],
-      ["Paid", "2 December"],
-    ],
-    ["company:northgate"],
-    { status: "Paid" },
-  ),
 
   // ---- Tidewater Advisory: a second CRM with a confusingly similar client
   rec(
@@ -1231,24 +1180,6 @@ export const INBOX: InboxItem[] = [
     day: "Earlier this week",
     unread: false,
     severity: "warning",
-  },
-  {
-    id: "n-connection-stripe",
-    ws: "labs",
-    kind: "connection",
-    needsYou: true,
-    block: "stripe",
-    from: { type: "instance", name: "Connections" },
-    title: "The Stripe connection expired",
-    summary: "Invoices no longer show on company records. Stripe itself still opens.",
-    body: [
-      "Stripe access expired yesterday at 18:20. Until it is renewed, Snowblocks cannot show invoices on CRM records or include them in search.",
-      "The Stripe block still opens Stripe in your browser.",
-    ],
-    when: "Yesterday",
-    day: "Yesterday",
-    unread: false,
-    severity: "critical",
   },
   {
     id: "n-reply-tomas",

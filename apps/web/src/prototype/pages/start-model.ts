@@ -37,17 +37,16 @@ export type StartStep = {
 export const START_STEPS: StartStep[] = [
   {
     id: "block",
-    title: "Add your first block",
-    about: "A block is an app in your workspace, such as CRM or Knowledge.",
-    after: "Your first block is on the rail.",
-    action: "Add a block",
+    title: "Choose your blocks",
+    about: "A block is an app in your workspace. Snowblocks builds nine, and all are ticked.",
+    action: "Choose blocks",
     again: "Add another",
   },
   {
     id: "external",
-    title: "Add an app",
-    about: "Everyone finds the apps your team uses in one place.",
-    action: "Add an app",
+    title: "Add the apps you use",
+    about: "Your team finds them on the same rail as your blocks.",
+    action: "Browse apps",
     again: "Add another",
   },
   {
@@ -87,12 +86,17 @@ export const START_STEPS: StartStep[] = [
 const STEP_IDS: string[] = START_STEPS.map((step) => step.id);
 
 /** On this machine there is nobody to give an address to, so that step is left out. */
-const stepsFor = (address: string) =>
-  address === "local" ? START_STEPS.filter((step) => step.id !== "domain") : START_STEPS;
-
-/** Blocks offered as one-click picks inside the first two steps. */
-export const QUICK_NATIVE = ["crm", "leads", "outreach", "knowledge"];
-export const QUICK_EXTERNAL = ["stripe", "notion", "linear", "attio"];
+const stepsFor = (address: string, choose: string) =>
+  START_STEPS.filter(
+    (step) =>
+      !(address === "local" && step.id === "domain") &&
+      // Chosen job by job, the apps come with the blocks.
+      !(choose === "jobs" && step.id === "external"),
+  ).map((step) =>
+    choose === "jobs" && step.id === "block"
+      ? { ...step, title: "Choose your blocks and apps" }
+      : step,
+  );
 
 /** What the person hands to their agent once it is connected. */
 export const DATA_PROMPT = "How can I import my CRM data into Snowblocks?";
@@ -156,7 +160,8 @@ function stateOf(s: ProtoState): StartState {
   const stored = storedOf(s);
   const blocks = blocksOf(s);
   const shown: Partial<Record<string, boolean>> = {
-    block: blocks.some((block) => block.kind !== "external"),
+    // Someone who wants none of them has chosen too.
+    block: blocks.some((block) => block.kind !== "external") || stored.done.includes("block"),
     external: blocks.some((block) => block.kind === "external"),
     domain: (s.tweaks.domain ?? "own") === "own",
     invite: membersOf(s).length > 1 || invitationsOf(s).some((entry) => entry.state === "open"),
@@ -199,14 +204,15 @@ export function useSteps(): {
 } {
   const { done } = useStart();
   const address = useProto((s) => s.tweaks.domain ?? "own");
+  const choose = useProto((s) => s.tweaks.choose ?? "inline");
   return useMemo(() => {
-    const steps = stepsFor(address).map((step): StepView => ({
+    const steps = stepsFor(address, choose).map((step): StepView => ({
       ...step,
       done: done.includes(step.id),
     }));
     const next = steps.find((step) => !step.done && !step.optional);
     return { steps, next, complete: next === undefined };
-  }, [done, address]);
+  }, [done, address, choose]);
 }
 
 /** True while the first-run screen takes the place of the shell. */
@@ -240,7 +246,12 @@ export function restartFirstRun(): void {
     const start = { ...s.start };
     delete start[`${FIRST_WS}:first`];
     const without = <T>(held: Record<string, T>): Record<string, T> => {
-      const { [FIRST_WS]: _ws, [`${FIRST_WS}:first`]: _first, ...rest } = held;
+      const {
+        [FIRST_WS]: _ws,
+        [`${FIRST_WS}:first`]: _first,
+        [`${FIRST_WS}|first`]: _rail,
+        ...rest
+      } = held;
       return rest;
     };
     return {
@@ -254,8 +265,9 @@ export function restartFirstRun(): void {
       tweaks: { ...s.tweaks, scenario: "first", domain: "ip" },
       start,
       addedBlocks: without(s.addedBlocks),
-      ownBlocks: without(s.ownBlocks),
       removedBlocks: without(s.removedBlocks),
+      offRail: without(s.offRail),
+      railOrder: without(s.railOrder),
       members: without(s.members),
       invitations: without(s.invitations),
       names: without(s.names),

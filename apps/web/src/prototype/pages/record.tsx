@@ -11,8 +11,6 @@ import {
   Copy,
   FlaskConical,
   Maximize2,
-  RefreshCw,
-  TriangleAlert,
   X,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
@@ -20,22 +18,19 @@ import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
 
-import { AGENT, CATALOGUE, findRecord, type Block, type RecordItem } from "../data";
+import { AGENT, KNOWN_BLOCKS, findRecord, type Block, type RecordItem } from "../data";
 import {
   closePeek,
-  openBlock,
   openRecord,
-  openSettings,
   peekStep,
   simulateAgentEdit,
   useAgentTouched,
   useBlocks,
   useDevice,
-  useInbox,
   usePlace,
   useWorkspace,
 } from "../nav";
-import { ActorAvatar, BlockIcon, OpensOutside, WorkspaceAvatar } from "../shared/identity";
+import { ActorAvatar, BlockIcon, WorkspaceAvatar } from "../shared/identity";
 import { useProto } from "../state";
 import { Button } from "../ui/button";
 import { PeekModeMenu } from "../shared/open-mode";
@@ -95,25 +90,17 @@ type LinkGroup = {
   /** The block, whether or not this workspace has it. */
   block: Block | undefined;
   installed: boolean;
-  /** The connection that supplies these records has expired. */
-  expired: boolean;
   records: RecordItem[];
 };
 
 function useRecord(record: RecordItem) {
   const blocks = useBlocks();
   const { workspace } = useWorkspace();
-  const { items } = useInbox();
   const place = usePlace();
   const touched = useAgentTouched(record.ref);
 
   const find = (id: string) => blocks.find((block) => block.id === id);
-  const known = (id: string) => find(id) ?? CATALOGUE.find((block) => block.id === id);
-  // Reconnecting from the Inbox brings the data back for the rest of the session.
-  const expired = (block: Block | undefined) =>
-    block?.external?.status === "expired" &&
-    !items.some((item) => item.kind === "connection" && item.block === block.id && item.resolved);
-
+  const known = (id: string) => find(id) ?? KNOWN_BLOCKS.find((block) => block.id === id);
   const block = find(record.block);
   const groups: LinkGroup[] = [];
   for (const ref of record.links) {
@@ -127,14 +114,12 @@ function useRecord(record: RecordItem) {
         id: linked.block,
         block: linkedBlock,
         installed: find(linked.block) !== undefined,
-        expired: expired(linkedBlock),
         records: [linked],
       });
     }
   }
-  // The record's own block first, apps outside Snowblocks last.
-  const rank = (group: LinkGroup) =>
-    group.id === record.block ? 0 : group.block?.kind === "external" ? 2 : 1;
+  // The record's own block first.
+  const rank = (group: LinkGroup) => (group.id === record.block ? 0 : 1);
   groups.sort((a, b) => rank(a) - rank(b));
 
   const change = touched ? agentChange(record) : null;
@@ -147,7 +132,6 @@ function useRecord(record: RecordItem) {
     workspace,
     block,
     shownBlock: block ?? known(record.block),
-    expired: expired(block),
     sameBlock: place.kind === "block" && place.block === record.block,
     groups,
     linkCount: groups.reduce((sum, group) => sum + group.records.length, 0),
@@ -190,7 +174,6 @@ function RecordBody({ record, mode }: { record: RecordItem; mode: Mode }) {
         <div className="flex min-h-0 flex-1">
           <div className="flex min-w-0 flex-1 flex-col gap-(--space-6) overflow-y-auto px-(--space-6) py-(--space-5)">
             <Heading record={record} context={context} />
-            <StaleNotice context={context} />
             <Summary record={record} />
             <Related context={context} />
             <History context={context} />
@@ -209,7 +192,6 @@ function RecordBody({ record, mode }: { record: RecordItem; mode: Mode }) {
       {bar}
       <div className="flex min-h-0 flex-1 flex-col gap-(--space-6) overflow-y-auto px-(--space-5) py-(--space-5)">
         <Heading record={record} context={context} />
-        <StaleNotice context={context} />
         <Fields record={record} context={context} title="Details" />
         <Related context={context} />
         <History context={context} />
@@ -226,7 +208,6 @@ function PageLayout({ record, context }: { record: RecordItem; context: Context 
         <div className="min-w-0 flex-1 px-(--space-6) py-(--space-6) @3xl:px-(--space-10) @3xl:py-(--space-8)">
           <div className="mx-auto flex max-w-3xl flex-col gap-(--space-6)">
             <Heading record={record} context={context} large />
-            <StaleNotice context={context} />
             <Tabs value={tab} onValueChange={(next) => setTab(String(next))} className="gap-5">
               <div className="border-b">
                 <TabsList variant="line" className="h-(--ctl-lg) gap-4 p-0">
@@ -370,7 +351,7 @@ function PeekHistory() {
   );
 }
 
-/** "Open in CRM", "Open in Stripe" (outside), or the full page when already in the block. */
+/** "Open in CRM", or the full page when already in the block. */
 function OpenButton({
   record,
   context,
@@ -382,14 +363,6 @@ function OpenButton({
 }) {
   const { block } = context;
   if (!block) return null;
-  if (block.kind === "external") {
-    return (
-      <Button variant={page ? "default" : "outline"} size="sm" onClick={() => openBlock(block)}>
-        Open in {block.name}
-        <OpensOutside className="text-current" />
-      </Button>
-    );
-  }
   if (page) return null;
   if (context.sameBlock) {
     return (
@@ -457,24 +430,6 @@ function HandOff({ record }: { record: RecordItem }) {
         </div>
       </PopoverContent>
     </Popover>
-  );
-}
-
-/** Shown on a record that lives in an external app whose connection has expired. */
-function StaleNotice({ context }: { context: Context }) {
-  const { block } = context;
-  if (!block || !context.expired) return null;
-  return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-(--space-2) rounded-lg border px-3 py-(--space-2-5) text-sm">
-      <TriangleAlert className="size-4 shrink-0 text-warning" aria-hidden />
-      <p className="min-w-40 flex-1">
-        The {block.name} connection expired. This is what Snowblocks last saw, yesterday at 18:20.
-      </p>
-      <Button variant="outline" size="sm" onClick={() => openSettings("workspace/connections")}>
-        <RefreshCw data-icon="inline-start" />
-        Reconnect
-      </Button>
-    </div>
   );
 }
 
@@ -593,16 +548,12 @@ function Related({
 
 function RelatedGroup({ group }: { group: LinkGroup }) {
   const { block } = group;
-  const external = block?.kind === "external";
   const name = block?.name ?? group.id;
   return (
     <div className="flex flex-col gap-0.5">
       <p className="flex items-center gap-2 text-sm font-medium">
-        {block && (
-          <BlockIcon block={block} {...(external ? {} : { className: "text-muted-foreground" })} />
-        )}
-        {external ? `From ${name}` : name}
-        {external && <OpensOutside />}
+        {block && <BlockIcon block={block} className="text-muted-foreground" />}
+        {name}
         {!group.installed && (
           <span className="text-xs font-normal text-muted-foreground">not in this workspace</span>
         )}
@@ -610,43 +561,25 @@ function RelatedGroup({ group }: { group: LinkGroup }) {
           {group.records.length}
         </span>
       </p>
-      {group.expired ? (
-        <div className="ml-6 flex flex-wrap items-center gap-x-3 gap-y-(--space-2) py-(--space-1-5) text-sm">
-          <p className="min-w-40 flex-1 text-muted-foreground">
-            The {name} connection expired, so{" "}
-            {group.records.length === 1 ? "1 record" : `${String(group.records.length)} records`}{" "}
-            from {name} cannot be shown.
-          </p>
-          <Button variant="outline" size="sm" onClick={() => openSettings("workspace/connections")}>
-            <RefreshCw data-icon="inline-start" />
-            Reconnect
-          </Button>
-        </div>
-      ) : (
-        <ul className="flex flex-col">
-          {group.records.map((linked) => (
-            <li key={linked.ref}>
-              <button
-                type="button"
-                onClick={() => openRecord(linked.ref)}
-                className="group/link -mx-2 flex w-[calc(100%+1rem)] items-center gap-2 rounded-md py-(--space-1-5) pr-2 pl-8 text-left text-sm outline-none hover:bg-(--wash-hover) focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate">{linked.title}</span>
-                  <span className="truncate text-xs text-muted-foreground">
-                    {typeLabel(linked.type)} · {linked.subtitle}
-                  </span>
+      <ul className="flex flex-col">
+        {group.records.map((linked) => (
+          <li key={linked.ref}>
+            <button
+              type="button"
+              onClick={() => openRecord(linked.ref)}
+              className="group/link -mx-2 flex w-[calc(100%+1rem)] items-center gap-2 rounded-md py-(--space-1-5) pr-2 pl-8 text-left text-sm outline-none hover:bg-(--wash-hover) focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate">{linked.title}</span>
+                <span className="truncate text-xs text-muted-foreground">
+                  {typeLabel(linked.type)} · {linked.subtitle}
                 </span>
-                {external ? (
-                  <OpensOutside />
-                ) : (
-                  <ChevronRight className="size-3.5 shrink-0 text-muted-foreground opacity-0 group-hover/link:opacity-100" />
-                )}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+              </span>
+              <ChevronRight className="size-3.5 shrink-0 text-muted-foreground opacity-0 group-hover/link:opacity-100" />
+            </button>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

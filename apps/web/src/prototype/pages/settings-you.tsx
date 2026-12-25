@@ -393,7 +393,7 @@ export function NotificationsPage() {
           <ListRow inline title="Approvals and questions from automations">
             <span className="text-text-2">Always on</span>
           </ListRow>
-          <ListRow inline title="Expired connections and sign-ins">
+          <ListRow inline title="Sign-ins that ran out">
             <span className="text-text-2">Always on</span>
           </ListRow>
         </List>

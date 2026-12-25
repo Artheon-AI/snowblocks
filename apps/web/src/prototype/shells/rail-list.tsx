@@ -9,7 +9,17 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
 import type { Block } from "../data";
-import { go, HELP_PAGES, openOverlay, openSettings, useBlocks, useManages, usePlace } from "../nav";
+import {
+  go,
+  HELP_PAGES,
+  openOverlay,
+  openSettings,
+  takeOffRail,
+  useBlocks,
+  useManages,
+  usePlace,
+  useRailBlocks,
+} from "../nav";
 import { START_NAME, useStart } from "../pages/start-model";
 import { PageIcon } from "../shared/page-icon";
 import { Button } from "../ui/button";
@@ -22,7 +32,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
-import { createsOf, pageGroups } from "./rail-model";
+import { createsOf, pageGroups, returnToRail, useRail } from "./rail-model";
 
 // ---------------------------------------------------------------- rows
 
@@ -120,6 +130,8 @@ function Header({
 
 function BlockMenu({ block, trigger }: { block: Block; trigger: ReactElement }) {
   const manages = useManages();
+  const { key, entries } = useRail();
+  const isOff = useRailBlocks().off.some((entry) => entry.id === block.id);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={trigger} />
@@ -139,22 +151,24 @@ function BlockMenu({ block, trigger }: { block: Block; trigger: ReactElement }) 
           <DropdownMenuItem onClick={() => openSettings("you/notifications")}>
             Notifications
           </DropdownMenuItem>
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuGroup>
+          {isOff ? (
+            <DropdownMenuItem onClick={() => returnToRail(key, entries, block.id)}>
+              Add to my rail
+            </DropdownMenuItem>
+          ) : (
+            <DropdownMenuItem onClick={() => takeOffRail(block.id)}>
+              Remove from my rail
+            </DropdownMenuItem>
+          )}
           {manages && (
-            <DropdownMenuItem onClick={() => openSettings("workspace/blocks")}>
-              Block settings
+            <DropdownMenuItem onClick={() => openOverlay(`remove-block:${block.id}`)}>
+              Remove from workspace…
             </DropdownMenuItem>
           )}
         </DropdownMenuGroup>
-        {manages && (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuGroup>
-              <DropdownMenuItem onClick={() => openOverlay(`remove-block:${block.id}`)}>
-                Remove…
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
-          </>
-        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

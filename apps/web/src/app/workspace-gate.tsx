@@ -22,6 +22,7 @@ import { Accounts } from "@/features/account/accounts";
 import { SignedInAs } from "@/features/account/signed-in-as";
 import { AddressSettings } from "@/features/address/address-settings";
 import { OtherConnections } from "@/features/connections/connections";
+import { MachineSettings } from "@/features/machine/machine-settings";
 import { resume } from "@/features/tabs/storage";
 import { Ownership } from "@/features/team/ownership";
 import type { Departed, Departing } from "@/features/team/ownership-parts";
@@ -368,6 +369,7 @@ export function WorkspaceGate({
               <>
                 <AddressSettings {...helping} admin={can_create} recheck={people.recheck} />
                 {can_create && <Accounts {...helping} recheck={people.recheck} />}
+                {can_create && <MachineSettings />}
               </>
             }
             team={(workspace) => (

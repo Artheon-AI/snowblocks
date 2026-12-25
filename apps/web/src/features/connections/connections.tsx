@@ -10,8 +10,9 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { describeConnection, useDesktop, type Connection } from "@/lib/desktop";
+import { describeConnection, inText, useDesktop, type Connection } from "@/lib/desktop";
 import { continueHere } from "@/lib/focus";
+import { isOwn } from "@/lib/machine";
 import { Losing } from "@/sync/losing";
 import { unsaved } from "@/sync/unsaved";
 import { describeState, useElsewhere, type Elsewhere } from "./elsewhere";
@@ -107,20 +108,22 @@ export function Connections({
                 <ChevronRight aria-hidden className="size-4 shrink-0 text-icon" />
               </button>
               <div className="flex gap-1 px-2 pb-2">
+                {!isOwn(connection.address) && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="max-sm:h-11"
+                    aria-label={`New address for ${host}`}
+                    onClick={() => move(connection)}
+                  >
+                    New address
+                  </Button>
+                )}
                 <Button
                   variant="ghost"
                   size="sm"
                   className="max-sm:h-11"
-                  aria-label={`New address for ${host}`}
-                  onClick={() => move(connection)}
-                >
-                  New address
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="max-sm:h-11"
-                  aria-label={`Forget ${host}`}
+                  aria-label={`Forget ${inText(host)}`}
                   onClick={(event) => {
                     opener.current = event.currentTarget;
                     setAsked(item);
@@ -156,7 +159,7 @@ export function Connections({
           <AlertDialogContent
             finalFocus={() => (opener.current?.isConnected ? opener.current : title.current)}
           >
-            <AlertDialogTitle>Forget {asked.host}?</AlertDialogTitle>
+            <AlertDialogTitle>Forget {inText(asked.host)}?</AlertDialogTitle>
             <AlertDialogDescription className="wrap-anywhere">
               This logs you out there and forgets your tabs and recent places. Your account and
               workspaces stay.
@@ -205,7 +208,7 @@ export function OtherConnections() {
           className="justify-start max-sm:h-11"
           onClick={() => desktop.open(connection)}
         >
-          <span className="truncate">Open {host}</span>
+          <span className="truncate">Open {inText(host)}</span>
         </Button>
       ))}
     </nav>

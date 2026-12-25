@@ -1,7 +1,7 @@
 import { createPortal } from "react-dom";
 
 import { Button } from "@/components/ui/button";
-import type { Desktop, TooOldSide } from "@/lib/desktop";
+import { inText, type Desktop, type TooOldSide } from "@/lib/desktop";
 import { Losing } from "@/sync/losing";
 
 /** One side is too old for the other. Nothing about a person is sent until it is updated. */
@@ -39,7 +39,8 @@ export function NeedsNewerServer({ host, dismiss }: { host: string; dismiss: () 
         <div className="flex flex-col gap-0.5">
           <p className="font-medium">This needs a newer server</p>
           <p className="text-pretty wrap-anywhere text-text-2">
-            Nothing was changed. An administrator of {host} can update it. Everything else works.
+            Nothing was changed. An administrator of {inText(host)} can update it. Everything else
+            works.
           </p>
         </div>
         <div className="flex justify-end">

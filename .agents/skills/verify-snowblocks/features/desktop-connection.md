@@ -13,7 +13,7 @@ A person gets into Snowblocks inside the app, without a browser, and one app can
 
 ## How to get to it
 
-- Without a connection the app starts with **Where should Snowblocks run?** **On a server** takes a setup link or an address, and **It already runs somewhere** an invitation or an address. Both fields take all four.
+- Without a connection the app starts with **Where should Snowblocks run?** **On a server** takes a setup link or an address, and **It already runs somewhere** an invitation or an address. Both fields take all four. **On this machine** has [a page of its own](this-machine.md).
 - A setup link is `ADDRESS/setup#INSTANCE.CODE`, with the instance ID and the setup code. It leads to **Create your account**. An address without an account leads to **Set up Snowblocks**, which asks for the code.
 - **Forgot your password?** under the sign-in form takes the link that an administrator made.
 - Connections: in the workspace menu, or **Manage connections** in **Settings** under **Snowblocks instance**, only in the app.

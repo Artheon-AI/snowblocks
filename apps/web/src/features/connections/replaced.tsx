@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { describeConnection, hostOf, type Desktop } from "@/lib/desktop";
+import { describeConnection, hostOf, inText, type Desktop } from "@/lib/desktop";
 import { useWhileShown } from "@/lib/while-shown";
 import { Losing } from "@/sync/losing";
 
@@ -30,7 +30,7 @@ export function Replaced({ desktop, instance }: { desktop: Desktop; instance: st
       <p className="text-pretty wrap-anywhere text-text-2">
         It isn’t the one you used here, so nothing was sent.{" "}
         {known
-          ? `You know it at ${hostOf(known)}.`
+          ? `You know it at ${inText(hostOf(known))}.`
           : "If yours moved, give it its new address under Connections. If it was set up again, ask whoever runs it if this is the right one."}
       </p>
       {!known && (
@@ -50,7 +50,7 @@ export function Replaced({ desktop, instance }: { desktop: Desktop; instance: st
       )}
       {known ? (
         <Button className="max-sm:h-11" onClick={() => desktop.open(known)}>
-          <span className="truncate">Open {hostOf(known)}</span>
+          <span className="truncate">Open {inText(hostOf(known))}</span>
         </Button>
       ) : (
         <Button

@@ -8,6 +8,7 @@ import {
   describeConnection,
   host,
   hostOf,
+  inText,
   type Connection,
   type Desktop,
   type Destination,
@@ -123,7 +124,7 @@ export function Address({
 
   if (found) {
     const { connection, address } = found;
-    const [before, now] = [hostOf(connection), new URL(address).host];
+    const [before, now] = [inText(hostOf(connection)), inText(hostOf({ address }))];
     return (
       <StatusPanel
         header={
@@ -137,8 +138,9 @@ export function Address({
               You already use this Snowblocks
             </h1>
             <p className="text-pretty wrap-anywhere text-text-2">
-              {now} says it’s the one you know at {before}. Both addresses can work. To use the new
-              one, sign in again there. If you didn’t expect this, keep the one you have.
+              {hostOf({ address })} says it’s the one you know at {before}. Both addresses can work.
+              To use the new one, sign in again there. If you didn’t expect this, keep the one you
+              have.
             </p>
           </header>
         }

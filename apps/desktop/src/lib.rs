@@ -4,6 +4,7 @@ mod config;
 mod connections;
 mod credentials;
 mod host;
+mod machine;
 mod sign_in;
 
 use std::sync::Arc;
@@ -20,6 +21,7 @@ pub use crate::config::{
 };
 pub use crate::connections::{Connection, Known};
 pub use crate::host::{Chosen, Forgotten, Host, HostError, Reply};
+pub use crate::machine::{Condition, Machine, OwnServer, Place, Ready, Trouble};
 pub use crate::sign_in::{Outcome, Started};
 
 /// The system's protected credential storage.
@@ -91,6 +93,13 @@ pub fn run(config: &DesktopConfig) -> anyhow::Result<()> {
             commands::reopen_sign_in,
             commands::cancel_sign_in,
             commands::finish_sign_in,
+            commands::look_at_machine,
+            commands::set_up_machine,
+            commands::start_machine,
+            commands::stop_machine,
+            commands::start_machine_at_login,
+            commands::remove_machine,
+            commands::link_to_machine,
         ])
         .setup(move |app| {
             let dir = app.path().app_config_dir()?;
@@ -100,6 +109,7 @@ pub fn run(config: &DesktopConfig) -> anyhow::Result<()> {
                 browser.open_page(url)
             })?;
             app.manage(host);
+            app.manage(OwnServer::new(config.own_server()));
 
             let mut builder =
                 WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))

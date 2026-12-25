@@ -12,12 +12,15 @@ export function ClaimForm({
   client,
   instanceId,
   code,
+  renew,
   refresh,
 }: {
   client: SnowblocksApiClient;
   instanceId: string;
   /** From the setup link that brought them here. */
   code?: string | undefined;
+  /** Gets another code without asking anybody, where the app can. */
+  renew?: (() => Promise<string | undefined>) | undefined;
   refresh: (issued: boolean) => void;
 }) {
   const [failure, setFailure] = useState<Failure | "cookies" | "rate_limited">();
@@ -42,19 +45,26 @@ export function ClaimForm({
     setPending(true);
     setFailure(undefined);
     try {
-      const { response, error } = await client.POST("/api/claim", {
-        cache: "no-store",
-        redirect: "error",
-        mode: "same-origin",
-        signal: AbortSignal.timeout(15000),
-        body: {
-          instance_id: instanceId,
-          code: linked || value("code"),
-          username: value("username"),
-          email: value("email"),
-          password: value("password"),
-        },
-      });
+      const claim = (code: string) =>
+        client.POST("/api/claim", {
+          cache: "no-store",
+          redirect: "error",
+          mode: "same-origin",
+          signal: AbortSignal.timeout(15000),
+          body: {
+            instance_id: instanceId,
+            code,
+            username: value("username"),
+            email: value("email"),
+            password: value("password"),
+          },
+        });
+      let { response, error } = await claim(linked || value("code"));
+      if (linked && error?.error === "invalid_code") {
+        // It works for half an hour, and they may have taken longer.
+        const another = await renew?.();
+        if (another) ({ response, error } = await claim(another));
+      }
       if (response.status === 204 || response.status === 409) {
         form.reset();
         refresh(response.status === 204);

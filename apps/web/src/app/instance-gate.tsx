@@ -20,11 +20,13 @@ import { ClaimForm } from "@/features/instance/claim-form";
 import { describeFailure } from "@/features/instance/failure-copy";
 import { useInstanceStatus } from "@/features/instance/queries";
 import { JoinPage } from "@/features/join/join-page";
+import { useOwnLink } from "@/features/machine/own-link";
 import { Unavailable } from "@/features/workspace/unavailable";
 import { onlyThisComputer } from "@/lib/address";
-import { useDesktop, useInstanceHost } from "@/lib/desktop";
+import { inText, useDesktop, useInstanceHost } from "@/lib/desktop";
 import { continueHere } from "@/lib/focus";
 import { setups } from "@/lib/held-link";
+import { isOwn } from "@/lib/machine";
 import { notKept } from "@/lib/session-cookie";
 import { cn } from "@/lib/utils";
 import { forget } from "@/sync/kept";
@@ -130,6 +132,7 @@ export function InstanceGate({
       ? state.status
       : undefined;
   const failed = !ready || ready.status === "needs_attention" || !!old;
+  const own = useOwnLink(state?.status === "setup_required" && !setup);
   /** Whether it failed the last time. The page then stays while it asks again. */
   const [troubled, setTroubled] = useState(false);
   if (!checking && troubled !== failed) setTroubled(failed);
@@ -167,7 +170,11 @@ export function InstanceGate({
         <h1 id="status-title" className="font-medium">
           Snowblocks
         </h1>
-        <p className="font-mono text-xs break-all text-text-2">{apiBaseUrl}</p>
+        {isOwn(apiBaseUrl) ? (
+          <p className="text-text-2">This machine</p>
+        ) : (
+          <p className="font-mono text-xs break-all text-text-2">{apiBaseUrl}</p>
+        )}
         {desktop && (
           <button type="button" className={`${choice} w-full`} onClick={desktop.manage}>
             Connections
@@ -256,7 +263,7 @@ export function InstanceGate({
         />
       );
   }
-  if (checking && !troubled) return <>{waiting}</>;
+  if ((checking && !troubled) || own.coming) return <>{waiting}</>;
   if (state?.status === "signed_in" || state?.status === "resume_setup") {
     const actor = {
       instance_id: state.instance_id,
@@ -419,7 +426,7 @@ export function InstanceGate({
             </h2>
             <p className="text-pretty wrap-anywhere text-text-2">
               {setupLink
-                ? `On ${instanceHost}. You will be its administrator.`
+                ? `On ${inText(instanceHost)}. You will be its administrator.`
                 : "Create the first account. It will be the administrator."}
             </p>
             {setup === "broken" && (
@@ -460,6 +467,7 @@ export function InstanceGate({
           client={apiClient}
           instanceId={state.instance_id}
           code={setupLink?.secret}
+          renew={own.renew}
           refresh={(issued) => {
             setups.hold(undefined);
             changed(issued ? `Your account is ready. ${notKept()}` : setUpAlready);

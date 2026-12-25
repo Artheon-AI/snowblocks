@@ -135,7 +135,7 @@ export function Invite({
       {local && (
         <p className="flex items-center gap-1.5 text-pretty text-text-2">
           <span className="wrap-anywhere">
-            Only this computer can open links to {new URL(data.join_address).host}.{" "}
+            Only this machine can open links to {new URL(data.join_address).host}.{" "}
             <More label="Inviting people on other devices">
               Run Snowblocks at an HTTPS address they can open, and invite them from there.
             </More>

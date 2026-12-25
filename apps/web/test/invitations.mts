@@ -485,6 +485,12 @@ export async function checkLivePeople(database: Postgres) {
   await managing.next();
   await administering.next();
   await told(() => owner.revoke(spare.invitation), "A revoked invitation");
+  // What someone is called shows there too, and on their own page in another workspace.
+  const other = await watch(alex, "South");
+  const own = other.next();
+  const named = { actor: alex.actor, from: "alex", name: "Nora Berg" };
+  await told(() => post(running.url, "account/name", named, alex.cookie), "A new name");
+  await promptly(own, "A new name on another page");
   await stillWaiting(Promise.race(quiet), 300);
   assert.equal(invitation.role, "viewer");
 

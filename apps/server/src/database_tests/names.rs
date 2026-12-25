@@ -139,4 +139,16 @@ async fn a_new_name_tells_those_who_see_it_to_look_again() {
     let who = (guest.account, &*guest.token);
     rename(&db, who, "Felix", "Felix Moreau").await.unwrap();
     assert_ne!(mark(&db, owner).await, before);
+
+    // And whoever made one before they left.
+    let link = secret().unwrap();
+    let made = admin.asks(json!({ "operation_id": link, "secret": link, "role": "viewer" }));
+    invite(&db, made, &admin.token, at).await.unwrap();
+    let gone = owner.asks(json!({ "membership_id": admin.membership.to_string() }));
+    remove(&db, gone, &owner.token, at).await.unwrap();
+    let before = mark(&db, owner).await;
+    sign_in(&db, admin.account, &admin.token).await;
+    let who = (admin.account, &*admin.token);
+    rename(&db, who, "Nora", "Nora Berg").await.unwrap();
+    assert_ne!(mark(&db, owner).await, before);
 }

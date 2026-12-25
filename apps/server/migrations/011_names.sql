@@ -27,10 +27,10 @@ LANGUAGE sql STABLE AS $$
                     > statement_timestamp() - interval '7 days')) END))
 $$;
 
--- A new name concerns the person on their other devices, and every team they belong to.
+-- A new name concerns every team of the person, and themselves on their other devices, which wait
+-- in one of the same workspaces.
 CREATE FUNCTION announce_person() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-    PERFORM pg_notify('snowblocks', NEW.id::text);
     PERFORM pg_notify('snowblocks', m.workspace_id::text)
         FROM memberships m WHERE m.account_id = NEW.id;
     RETURN NULL;

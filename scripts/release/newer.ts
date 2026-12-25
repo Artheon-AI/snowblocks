@@ -1,0 +1,73 @@
+import { execFileSync } from "node:child_process";
+import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
+
+import { filesIn } from "./archive.ts";
+
+// The version that comes after this checkout, which the suite updates a server to. It is made from
+// a copy of the source. Nobody ever gets it.
+
+const place = path.resolve(import.meta.dirname, "../../target/release-files/newer");
+export const newer = {
+  source: path.join(place, "source"),
+  output: path.join(place, "out"),
+  notes: path.join(place, "made"),
+};
+/** The same version with a server that does not start. */
+export const broken = {
+  output: path.join(place, "broken/out"),
+  notes: path.join(place, "broken/made"),
+};
+
+/** Every change of the database so far has a number far below this one. */
+const migration = "apps/server/migrations/999_for_tests.sql";
+/**
+ * The version from before does not start with a database that has this change. The suite decides
+ * whether it works and how long it takes, with settings of the database.
+ */
+const change = `CREATE TABLE only_for_tests (number integer);
+INSERT INTO only_for_tests VALUES (4711);
+SELECT pg_sleep(coalesce(nullif(current_setting('snowblocks.test_seconds', true), ''), '0')::float);
+DO $$ BEGIN
+  IF current_setting('snowblocks.test_fails', true) = 'yes' THEN
+    RAISE EXCEPTION 'this change of the database does not work';
+  END IF;
+END $$;
+`;
+
+/** Copy the source, change it and return its version. What is the same as before keeps its time. */
+export function makeNewer(version: string) {
+  const [major = 0, minor = 0] = version.split(".").map(Number);
+  const next = `${String(major)}.${String(minor + 1)}.0`;
+  const listed = execFileSync(
+    "git",
+    ["ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+    { encoding: "utf8", maxBuffer: 1e8 },
+  );
+  const files = new Map<string, Buffer>();
+  for (const name of listed.split("\0")) {
+    // One that was deleted is still listed.
+    const found = name && existsSync(name) && lstatSync(name).isFile();
+    if (found && /^(apps|crates|catalog|packages|\.sqlx|\.cargo)\/|^[^/]+$/.test(name))
+      files.set(name, readFileSync(name));
+  }
+  const changed = (name: string, ours: RegExp) => {
+    const text = files.get(name)!.toString();
+    const after = text.replaceAll(ours, `$1${next}"`);
+    if (after === text) throw new Error(`${name} does not say the version.`);
+    files.set(name, Buffer.from(after));
+  };
+  changed("Cargo.toml", /(\nversion = "|\nsnowblocks-[^\n]*version = ")[^"]+"/g);
+  changed("Cargo.lock", /(name = "snowblocks[\w-]*"\nversion = ")[^"]+"/g);
+  files.set(migration, Buffer.from(change));
+  mkdirSync(newer.source, { recursive: true });
+  for (const name of filesIn(newer.source))
+    if (!files.has(name)) rmSync(path.join(newer.source, name));
+  for (const [name, content] of files) {
+    const file = path.join(newer.source, name);
+    if (existsSync(file) && readFileSync(file).equals(content)) continue;
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, content);
+  }
+  return next;
+}

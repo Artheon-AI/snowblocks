@@ -20,6 +20,10 @@ export type Status =
   /** In the desktop app, which asks before it says anything about a person. */
   | { status: TooOldSide };
 
+/** Whether it only takes a moment, without anybody doing something. */
+export const comesByItself = (status?: Status | null) =>
+  status?.status === "starting" || status?.status === "updating";
+
 const statuses = ["instance-status"];
 const statusKey = (apiBaseUrl: string) => [...statuses, apiBaseUrl];
 export const latestStatus = (cache: QueryClient) => latestIn<Status>(cache, statuses);
@@ -81,7 +85,7 @@ export function useInstanceStatus(apiBaseUrl: string, apiClient: SnowblocksApiCl
 
   const query = useQuery<Status | null>({
     gcTime: 0,
-    refetchInterval: (query) => (query.state.data?.status === "starting" ? 500 : false),
+    refetchInterval: (query) => (comesByItself(query.state.data) ? 500 : false),
     queryKey: statusKey(apiBaseUrl),
     queryFn: async ({ signal }) => {
       const options = { client: apiClient, signal };

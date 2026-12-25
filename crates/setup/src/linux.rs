@@ -9,15 +9,22 @@ use std::{fs, io};
 use snowblocks_release::Needs;
 
 use crate::Problem;
+use crate::copies;
 use crate::files::write;
 use crate::look::amount;
 use crate::steps::{finish, log};
-use crate::system::{Kind, Layout, Service, State, System, Who, gone, parts};
+use crate::system::{Kind, Layout, Service, State, System, Updater, Who, gone, parts};
 
 /// It runs in half of this. The smallest servers that providers sell have 512 MB, of which the
 /// kernel keeps a part for itself.
 const LEAST_MEMORY: u64 = 400_000_000;
 const UNITS: &str = "/etc/systemd/system";
+/// The service that updates, what starts it for a request, and what starts it once a day.
+const UPDATES: [&str; 3] = [
+    "snowblocks-update.path",
+    "snowblocks-update.timer",
+    "snowblocks-update.service",
+];
 /// What is in here starts with the machine.
 const WANTED: &str = "/etc/systemd/system/multi-user.target.wants";
 
@@ -231,10 +238,9 @@ impl Linux {
 
     /// What others put where this would. Only without a record of an earlier setup.
     fn strangers(&self) -> Vec<String> {
-        let files = Who::ALL
-            .into_iter()
-            .map(unit_file)
-            .chain([self.layout.programs.clone()]);
+        let updates = UPDATES.map(|name| Path::new(UNITS).join(name));
+        let files = Who::ALL.into_iter().map(unit_file).chain(updates);
+        let files = files.chain([self.layout.programs.clone()]);
         let files = files.filter(|file| file.symlink_metadata().is_ok());
         let mut found: Vec<_> = files.map(|file| file.display().to_string()).collect();
         // Also one that belongs to a system, because setup writes its record before it makes any.
@@ -370,7 +376,11 @@ impl System for Linux {
         if database.exists() {
             self.hand_over(&database, Who::Database).map_err(failed)?;
         }
-        Ok(())
+        let requests = self.layout.requests();
+        for folder in &requests {
+            fs::create_dir_all(folder).map_err(failed)?;
+        }
+        self.hand_over(&requests[0], Who::Server).map_err(failed)
     }
 
     fn run_as(&self, who: Who, program: &Path) -> Command {
@@ -396,6 +406,45 @@ impl System for Linux {
             }
         }
         fs::set_permissions(folder, fs::Permissions::from_mode(0o700))
+    }
+
+    fn copy(&self, from: &Path, to: &Path) -> Command {
+        let mut command = self.run_as(Who::Database, Path::new("cp"));
+        command.args(["-a", "--reflink=auto", "--"]);
+        command.arg(from.join(".")).arg(to);
+        command
+    }
+
+    fn let_update(&self, updater: &Updater, _: bool) -> Result<(), Problem> {
+        let mut changed = false;
+        for (name, text) in UPDATES.into_iter().zip(update_units(updater)) {
+            let written = write(&Path::new(UNITS).join(name), &text);
+            changed |= written.map_err(|e| Problem::failed("Writing the service", e))?;
+        }
+        if changed {
+            systemctl(&["daemon-reload"])?;
+        }
+        // Whatever goes on goes on. The service itself starts only when it is needed.
+        systemctl(&["enable", "--quiet", UPDATES[0], UPDATES[1], UPDATES[2]])?;
+        let action = if changed { "restart" } else { "start" };
+        systemctl(&[action, UPDATES[0], UPDATES[1]])
+    }
+
+    fn end_updates(&self) -> Result<(), Problem> {
+        for name in UPDATES {
+            let file = Path::new(UNITS).join(name);
+            // Also one whose file somebody removed.
+            let mut stops = tool("systemctl");
+            let stopped = stops.args(["stop", name]).output();
+            if file.exists() {
+                done(&format!("Stopping {name}"), stopped)?;
+                systemctl(&["disable", "--quiet", name])?;
+            }
+            gone(fs::remove_file(&file))
+                .map_err(|error| Problem::failed("Removing the service", error))?;
+            let _ = tool("systemctl").args(["reset-failed", name]).output();
+        }
+        systemctl(&["daemon-reload"])
     }
 
     fn serve(&self, service: &Service, anew: bool) -> Result<(), Problem> {
@@ -498,7 +547,7 @@ impl System for Linux {
     }
 
     fn forget(&self) -> Result<(), Problem> {
-        for folder in [self.layout.database(), self.layout.web()] {
+        for folder in copies::with_data(&self.layout) {
             // The numbers of our accounts can go to somebody else from now on. The folder keeps
             // everybody out of all that is in it, and `hand_over` sees that it has to go through.
             let kept = gone(std::os::unix::fs::chown(&folder, Some(0), Some(0)));
@@ -529,8 +578,10 @@ impl System for Linux {
     }
 
     fn additions(&self) -> Vec<PathBuf> {
-        let folders = Who::ALL.map(|who| Path::new(UNITS).join(format!("{}.d", unit(who))));
-        folders.into_iter().filter(|one| one.exists()).collect()
+        let units = Who::ALL.map(unit).into_iter();
+        let units = units.chain(UPDATES.map(ToOwned::to_owned));
+        let folders = units.map(|unit| Path::new(UNITS).join(format!("{unit}.d")));
+        folders.filter(|one| one.exists()).collect()
     }
 }
 
@@ -610,7 +661,12 @@ fn unit_text(layout: &Layout, service: &Service) -> String {
             "Snowblocks",
             // It also waits by itself. This is so that it ends first.
             format!("Wants={db}\nAfter={db}\n", db = self::unit(Who::Database)),
-            "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6\nCapabilityBoundingSet=\n".to_owned(),
+            format!(
+                // The one thing on the disk that it may change. Without the folder it runs too.
+                "ReadWritePaths=-{}\n\
+                 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6\nCapabilityBoundingSet=\n",
+                layout.requests()[0].display()
+            ),
         ),
         Who::Web => (
             "Snowblocks, its Caddy",
@@ -676,6 +732,42 @@ SystemCallFilter=@system-service
 WantedBy=multi-user.target
 "
     )
+}
+
+/// The units of the service that updates, in the order of `UPDATES`. It starts again if it is ended
+/// halfway, and with the machine, because it is also the one that goes back after a power cut.
+fn update_units(updater: &Updater) -> [String; 3] {
+    let head = "# Written by snowblocks setup, which replaces what you change here.\n[Unit]\n";
+    let mut command = updater.program.display().to_string();
+    for argument in &updater.arguments {
+        let _ = write!(command, " {}", quoted(argument));
+    }
+    let mut environment = String::new();
+    for (name, value) in &updater.environment {
+        let pair = quoted(&format!("{name}={value}"));
+        let _ = writeln!(environment, "Environment={pair}");
+    }
+    let [server, administrator] = &updater.requests;
+    [
+        format!(
+            "{head}Description=Snowblocks, requests for an update\n\n\
+             [Path]\nDirectoryNotEmpty={}\nDirectoryNotEmpty={}\n\n\
+             [Install]\nWantedBy=paths.target\n",
+            server.display(),
+            administrator.display()
+        ),
+        format!(
+            "{head}Description=Snowblocks, old copies\n\n\
+             [Timer]\nOnCalendar=daily\nRandomizedDelaySec=1h\nPersistent=true\n\n\
+             [Install]\nWantedBy=timers.target\n"
+        ),
+        format!(
+            "{head}Description=Snowblocks, its updates\nStartLimitIntervalSec=0\n\n\
+             [Service]\nType=exec\nExecStart={command}\n{environment}\
+             Restart=on-failure\nRestartSec=2\n\n\
+             [Install]\nWantedBy=multi-user.target\n"
+        ),
+    ]
 }
 
 /// As systemd reads one word. A dollar and a percent sign mean something to it.

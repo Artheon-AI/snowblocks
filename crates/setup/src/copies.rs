@@ -1,0 +1,204 @@
+//! Copies of the whole database, which an update makes before it lets a new version change it.
+//! They are only for going back. They are on the same disk, so they help against nothing else.
+//!
+//! A copy has its name only once all of it is saved. Going back moves it to the place of the
+//! database, and does not copy it once more. So as long as it is there it is the data from before,
+//! and once it is gone it was put back. Whoever goes back a second time does no harm.
+use std::fs;
+use std::io;
+use std::os::unix::fs::MetadataExt;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use snowblocks_release::Version;
+
+use crate::Problem;
+use crate::files::{inside, remove, sync_folder};
+use crate::steps::finish;
+use crate::system::{Layout, System, Who};
+
+/// A copy is called `postgres.before-0.1.0-1766650000`, with the version that made the data and
+/// the time.
+const COPY: &str = "postgres.before-";
+const UNFINISHED: &str = "postgres.copying";
+/// What the new version made of the database, until the one from before is in its place.
+const FAILED: &str = "postgres.failed";
+
+/// So many stay, for so long.
+const KEPT: usize = 2;
+pub const KEPT_FOR: Duration = Duration::from_hours(14 * 24);
+
+pub(crate) fn name(version: &Version, now: u64) -> String {
+    format!("{COPY}{version}-{now}")
+}
+
+/// When this copy was made, if it is one.
+fn made(name: &str) -> Option<u64> {
+    let (version, time) = name.strip_prefix(COPY)?.rsplit_once('-')?;
+    Version::parse(version).ok()?;
+    time.parse().ok()
+}
+
+/// All copies, the newest first.
+fn all(layout: &Layout) -> io::Result<Vec<(u64, PathBuf)>> {
+    let found = inside(&layout.data)?.into_iter();
+    let mut found: Vec<_> = found
+        .filter_map(|(name, path)| Some((made(&name)?, path)))
+        .collect();
+    found.sort_unstable();
+    found.reverse();
+    Ok(found)
+}
+
+/// All that people would lose if it was deleted, some of which may not be there: the database, the
+/// certificates, the copies and what an update that failed left behind.
+pub(crate) fn with_data(layout: &Layout) -> Vec<PathBuf> {
+    let copies = all(layout).unwrap_or_default().into_iter();
+    let copies = copies.map(|(_, path)| path).chain(leftovers(layout));
+    [layout.database(), layout.web()]
+        .into_iter()
+        .chain(copies)
+        .collect()
+}
+
+fn leftovers(layout: &Layout) -> impl Iterator<Item = PathBuf> {
+    [UNFINISHED, FAILED]
+        .map(|name| layout.data.join(name))
+        .into_iter()
+}
+
+/// How much space the database takes. Changes nothing.
+///
+/// # Errors
+/// Refuses one that is in several places or a disk of its own, because then a copy would not be
+/// all of it, or could not take its place.
+pub(crate) fn size(layout: &Layout) -> Result<u64, Problem> {
+    let database = layout.database();
+    let refused = |what: String| {
+        Problem::new(
+            "database_elsewhere",
+            format!("{what}, so an update could not go back to it."),
+            format!(
+                "Put the database back into {}. To keep it on another disk, give that disk to the \
+                 whole folder around it.",
+                database.display()
+            ),
+        )
+    };
+    let failed = |error| Problem::failed("Looking at the database", error);
+    let found = database.symlink_metadata().map_err(failed)?;
+    let around = fs::metadata(&layout.data).map_err(failed)?;
+    if found.is_symlink() || found.dev() != around.dev() {
+        return Err(refused(format!("{} is another place", database.display())));
+    }
+    let mut size = 0;
+    let mut folders = vec![database.clone()];
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(&folder).map_err(failed)? {
+            let entry = entry.map_err(failed)?;
+            let found = entry.metadata().map_err(failed)?;
+            if found.is_symlink() || found.dev() != around.dev() {
+                let path = entry.path();
+                return Err(refused(format!("{} leads elsewhere", path.display())));
+            }
+            if found.is_dir() {
+                folders.push(entry.path());
+            }
+            size += found.len().next_multiple_of(4096);
+        }
+    }
+    Ok(size)
+}
+
+/// Copy the database, which has to be stopped.
+pub(crate) fn make(system: &dyn System, name: &str) -> Result<(), Problem> {
+    let layout = system.layout();
+    let what = "Copying the database";
+    let failed = |error: io::Error| Problem::failed(what, error);
+    let new = layout.data.join(UNFINISHED);
+    remove(&new).map_err(failed)?;
+    fs::create_dir(&new).map_err(failed)?;
+    system.hand_over(&new, Who::Database).map_err(failed)?;
+    finish(what, system.copy(&layout.database(), &new).output())?;
+    settle(&new).map_err(failed)?;
+    fs::rename(&new, layout.data.join(name)).map_err(failed)?;
+    sync_folder(&layout.data).map_err(failed)
+}
+
+/// Whether everything in a folder is saved, also if the power goes now.
+pub(crate) fn settle(folder: &Path) -> io::Result<()> {
+    #[cfg(target_os = "linux")]
+    return Ok(rustix::fs::syncfs(fs::File::open(folder)?)?);
+    // There is no such thing for one disk, and `sync` does not wait. What a program saved is with
+    // the disk afterwards, and whoever saves the next step waits until the disk has written it.
+    #[cfg(not(target_os = "linux"))]
+    {
+        for entry in fs::read_dir(folder)? {
+            let entry = entry?;
+            let kind = entry.file_type()?;
+            if kind.is_dir() {
+                settle(&entry.path())?;
+            } else if kind.is_file() {
+                rustix::fs::fsync(fs::File::open(entry.path())?)?;
+            }
+        }
+        Ok(rustix::fs::fsync(fs::File::open(folder)?)?)
+    }
+}
+
+/// Let the copy take the place of the database, which has to be stopped. If it is gone, that was
+/// done before.
+pub(crate) fn put_back(layout: &Layout, name: &str) -> Result<(), Problem> {
+    let copy = layout.data.join(name);
+    if copy.symlink_metadata().is_err() {
+        return Ok(());
+    }
+    let put = || {
+        let database = layout.database();
+        let failed = layout.data.join(FAILED);
+        // Not there if this was stopped between the two.
+        if database.symlink_metadata().is_ok() {
+            remove(&failed)?;
+            fs::rename(&database, &failed)?;
+        }
+        fs::rename(&copy, &database)?;
+        sync_folder(&layout.data)
+    };
+    put().map_err(|error| Problem::failed("Putting the database back", error))
+}
+
+/// Remove what is no copy. Not if it could be all that is left, because somebody removed the rest.
+pub(crate) fn tidy_failed(layout: &Layout) -> io::Result<()> {
+    if layout.database().symlink_metadata().is_err() {
+        return Ok(());
+    }
+    leftovers(layout).try_for_each(|path| remove(&path))
+}
+
+/// Remove what nobody needs any more. Never while an update is unfinished.
+pub(crate) fn tidy(layout: &Layout, now: u64) -> io::Result<()> {
+    tidy_failed(layout)?;
+    for (at, (made, path)) in all(layout)?.into_iter().enumerate() {
+        // One from the future is of a clock that was wrong, so its age is unknown.
+        if at >= KEPT || now.saturating_sub(made) > KEPT_FOR.as_secs() {
+            remove(&path)?;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_copy_says_when_it_was_made() {
+        let name = name(&Version::new(0, 1, 0), 1_766_650_000);
+        assert_eq!(name, "postgres.before-0.1.0-1766650000");
+        assert_eq!(made(&name), Some(1_766_650_000));
+        assert_eq!(made("postgres.before-1.0.0-beta.1-7"), Some(7));
+        for other in ["postgres", "postgres.before-", "postgres.before-mine-7"] {
+            assert_eq!(made(other), None, "{other}");
+        }
+    }
+}

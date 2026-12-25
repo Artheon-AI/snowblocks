@@ -43,8 +43,20 @@ pub(crate) struct Definition<'a> {
     pub(crate) account: Option<&'a str>,
     /// Where it writes what it says. Launchd adds to the file and never empties it.
     pub(crate) log: PathBuf,
-    /// Run it once in so many seconds. Otherwise it runs all the time.
-    pub(crate) every: Option<u32>,
+    pub(crate) runs: Runs,
+}
+
+/// When launchd starts a program.
+#[derive(Debug, Default)]
+pub(crate) enum Runs {
+    /// It never ends by itself.
+    #[default]
+    Always,
+    /// Once in so many seconds.
+    Every(u32),
+    /// Also at once, and for as long as there is something in one of these folders. If it does not
+    /// end well, it starts again.
+    ForRequests(u32, [PathBuf; 2]),
 }
 
 /// A program of the system, whatever the PATH of whoever runs this.
@@ -117,19 +129,32 @@ impl Launchd {
         by_itself: bool,
     ) -> Result<bool, Problem> {
         let text = definition.text(&self.label(name));
-        let [starts, rests] = self.places(name);
-        let place = self
-            .definition(name)
-            .unwrap_or(if by_itself { starts } else { rests });
+        let place = self.place(name, by_itself);
         if fs::read_to_string(&place).is_ok_and(|before| before == text) {
             return Ok(false);
         }
         self.stop(name)?;
+        Self::write(&place, &text)
+    }
+
+    /// The same for the program that runs this. To stop it would end what it does, so launchd
+    /// reads the new definition when it starts the next time.
+    pub(crate) fn define_own(&self, name: &str, definition: &Definition) -> Result<bool, Problem> {
+        Self::write(&self.place(name, true), &definition.text(&self.label(name)))
+    }
+
+    fn place(&self, name: &str, by_itself: bool) -> PathBuf {
+        let [starts, rests] = self.places(name);
+        let place = self.definition(name);
+        place.unwrap_or(if by_itself { starts } else { rests })
+    }
+
+    fn write(place: &Path, text: &str) -> Result<bool, Problem> {
         let failed = |error| Problem::failed("Writing the service", error);
         if let Some(folder) = place.parent() {
             fs::create_dir_all(folder).map_err(failed)?;
         }
-        write(&place, &text).map_err(failed)
+        write(place, text).map_err(failed)
     }
 
     /// Start it. One that runs goes on, unless it should start `anew`. Then launchd also forgets
@@ -317,14 +342,22 @@ impl Definition<'_> {
             let _ = write!(all, "<key>{name}</key>{}", string(value));
         }
         add("EnvironmentVariables", &format!("<dict>{all}</dict>"));
-        if let Some(seconds) = self.every {
+        if let Runs::Every(seconds) | Runs::ForRequests(seconds, _) = &self.runs {
             add("StartInterval", &format!("<integer>{seconds}</integer>"));
-        } else {
+        }
+        if let Runs::ForRequests(_, folders) = &self.runs {
+            let folders = folders.iter().map(|one| string(&one.display().to_string()));
+            let folders: String = folders.collect();
+            add("QueueDirectories", &format!("<array>{folders}</array>"));
+        }
+        if !matches!(self.runs, Runs::Every(_)) {
             add("RunAtLoad", "<true/>");
             // Again whenever it failed, for as long as it takes.
             let keep = "<dict><key>SuccessfulExit</key><false/></dict>";
             add("KeepAlive", keep);
             add("ThrottleInterval", "<integer>2</integer>");
+        }
+        if matches!(self.runs, Runs::Always) {
             // Launchd allows 256, and each connection is one.
             let files = "<dict><key>NumberOfFiles</key><integer>10240</integer></dict>";
             add("SoftResourceLimits", files);
@@ -413,7 +446,7 @@ mod tests {
             environment: vec![("HOME", "/one & two".into())],
             account: Some("_example"),
             log: "/tmp/one.log".into(),
-            every: None,
+            runs: Runs::Always,
         };
         let mut plutil = tool("plutil");
         plutil.args(["-convert", "json", "-o", "-", "-"]);

@@ -279,6 +279,11 @@ fn not_ready(readiness: &Value) -> Option<Problem> {
             "Try again in a moment. It goes on by itself once PostgreSQL answers. If it stays like \
              this, check on the server that PostgreSQL runs.",
         )),
+        "updating" => Some(Problem::new(
+            "updating",
+            "Snowblocks is being updated, so nothing was done.",
+            "Try again in a minute. It goes on by itself.",
+        )),
         NEEDS_ATTENTION => Some(Problem::new(
             NEEDS_ATTENTION,
             "Snowblocks needs attention. It cannot use its database, so nothing was done.",

@@ -1,6 +1,5 @@
 // PROTOTYPE ONLY. Small pieces shared by the settings pages and the dialogs: titled sections,
-// groups of rows, a select and a segmented control with their own state, and the Snowblocks MCP
-// settings with a copy button.
+// groups of rows, a select and a segmented control with their own state, and text to copy.
 //
 // A settings page is `Section`s: a heading, and under it one card of rows with a hairline between
 // them. A row says what it is on the left and holds its control on the right. In a narrow window
@@ -445,39 +444,6 @@ export function CodeBlock({
   );
 }
 
-// ---------------------------------------------------------------- Snowblocks MCP
-
 /** Where an instance answers. */
 export const originOf = (instance: Instance): string =>
   instance.kind === "local" ? "http://localhost:4680" : `https://${instance.host}`;
-
-export const mcpUrl = (instance: Instance): string => `${originOf(instance)}/mcp`;
-
-export function mcpSettings(instance: Instance): string {
-  return JSON.stringify(
-    { mcpServers: { snowblocks: { type: "http", url: mcpUrl(instance) } } },
-    null,
-    2,
-  );
-}
-
-/** The settings a person pastes into their own agent to connect it through Snowblocks MCP. */
-export function McpSettings({
-  instance,
-  onCopied,
-  className,
-}: {
-  instance: Instance;
-  onCopied?: () => void;
-  className?: string;
-}) {
-  return (
-    <CodeBlock
-      title="Snowblocks MCP settings"
-      code={mcpSettings(instance)}
-      copyLabel="Copy settings"
-      {...(onCopied ? { onCopied } : {})}
-      {...(className ? { className } : {})}
-    />
-  );
-}

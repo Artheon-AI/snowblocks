@@ -1,28 +1,18 @@
 // PROTOTYPE ONLY. Settings, scope "You": your account on this instance, and what follows you.
 import { ArrowRight } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 
-import { ACTIVITY, AGENT, findRecord, ME, WORKSPACES } from "../data";
-import {
-  openOverlay,
-  openSettings,
-  setExternalDirect,
-  useBlocks,
-  useWorkspace,
-  workspaceOf,
-} from "../nav";
-import { Question, TextField } from "../shared/form-window";
-import { ActorAvatar, BlockIcon, WorkspaceAvatar } from "../shared/identity";
+import { AGENT } from "../data";
+import { openOverlay, openSettings, setExternalDirect, useBlocks, useWorkspace } from "../nav";
+import { FormWindow, Question, TextField } from "../shared/form-window";
+import { ActorAvatar, BlockIcon } from "../shared/identity";
 import { useProto } from "../state";
 import { setTweak, useTweak } from "../tweaks";
 import { Button } from "../ui/button";
-import { Input } from "../ui/input";
 import { Switch } from "../ui/switch";
 import {
   List,
   ListRow,
-  McpSettings,
   Nothing,
   Notice,
   Pick,
@@ -30,7 +20,6 @@ import {
   Segmented,
   SettingRow,
   SettingsCard,
-  Status,
 } from "./settings-parts";
 
 // ---------------------------------------------------------------- account
@@ -42,13 +31,14 @@ const DEVICES: Device[] = [
   { id: "terminal", name: "Terminal", since: "3 Dec 2026, 11:40" },
 ];
 
-/** Exactly what the live app has under You. */
+/** What the live app has under You, and the name and photo people see. */
 export function AccountPage() {
   const { instance } = useWorkspace();
   const theme = useTweak("theme");
   const look = useTweak("look");
   const [email, setEmail] = useState(instance.account.email);
-  const [asking, setAsking] = useState<"email" | "password">();
+  const [name, setName] = useState(instance.account.name);
+  const [asking, setAsking] = useState<"name" | "email" | "password">();
   const [notice, setNotice] = useState("");
   const [devices, setDevices] = useState(DEVICES);
   const [changes, setChanges] = useState([
@@ -96,6 +86,24 @@ export function AccountPage() {
         <Section title="You" bare>
           <SettingsCard>
             <List>
+              <ListRow
+                roomy
+                media={<ActorAvatar who={{ type: "person", name: instance.account.username }} />}
+                title="Photo"
+              >
+                <Button variant="outline" aria-label="Upload a photo">
+                  Upload
+                </Button>
+              </ListRow>
+              <ListRow roomy title="Name" description={name}>
+                <Button
+                  variant="outline"
+                  aria-label="Change name"
+                  onClick={() => setAsking("name")}
+                >
+                  Change
+                </Button>
+              </ListRow>
               <ListRow roomy title="Email address" description={email}>
                 <Button
                   variant="outline"
@@ -163,6 +171,17 @@ export function AccountPage() {
           </SettingsCard>
         </Section>
       </div>
+      {asking === "name" && (
+        <ChangeName
+          name={name}
+          close={() => setAsking(undefined)}
+          done={(next) => {
+            setName(next);
+            setNotice("Your name is changed.");
+            setAsking(undefined);
+          }}
+        />
+      )}
       {asking === "email" && (
         <ChangeEmail
           close={() => setAsking(undefined)}
@@ -185,6 +204,42 @@ export function AccountPage() {
         />
       )}
     </>
+  );
+}
+
+function ChangeName({
+  name,
+  close,
+  done,
+}: {
+  name: string;
+  close: () => void;
+  done: (name: string) => void;
+}) {
+  const [next, setNext] = useState(name);
+  const [invalid, setInvalid] = useState(false);
+  return (
+    <FormWindow
+      title="Change your name"
+      description="People see it beside your username."
+      submit="Save"
+      close={close}
+      onSubmit={() => {
+        const clean = next.trim();
+        if (!clean || clean.length > 100) setInvalid(true);
+        else done(clean);
+      }}
+    >
+      <TextField
+        label="Name"
+        value={next}
+        onChange={(value) => {
+          setNext(value);
+          setInvalid(false);
+        }}
+        error={invalid && "Use 1 to 100 characters."}
+      />
+    </FormWindow>
   );
 }
 
@@ -246,48 +301,6 @@ function ChangePassword({ close, done }: { close: () => void; done: () => void }
         error={short && "Use at least 15 characters."}
       />
     </Question>
-  );
-}
-
-// ---------------------------------------------------------------- profile
-
-export function ProfilePage() {
-  const { instance } = useWorkspace();
-  return (
-    <>
-      <Section title="Your details">
-        <List>
-          <SettingRow label="Photo">
-            <ActorAvatar who={{ type: "person", name: instance.account.username }} />
-            <Button variant="outline">Upload</Button>
-          </SettingRow>
-          <SettingRow wide id="profile-name" label="Name">
-            <Input id="profile-name" defaultValue={instance.account.name} autoComplete="off" />
-          </SettingRow>
-          <SettingRow wide id="profile-title" label="Title">
-            <Input id="profile-title" defaultValue={ME.role} autoComplete="off" />
-          </SettingRow>
-          <SettingRow id="profile-zone" label="Time zone">
-            <Pick
-              id="profile-zone"
-              defaultValue="ams"
-              options={[
-                { value: "lis", label: "Lisbon, 09:42" },
-                { value: "ams", label: "Amsterdam, 10:42" },
-                { value: "hel", label: "Helsinki, 11:42" },
-              ]}
-            />
-          </SettingRow>
-        </List>
-      </Section>
-      <Section title="Sign-in">
-        <List>
-          <SettingRow id="profile-2fa" label="Two-step sign-in">
-            <Switch id="profile-2fa" defaultChecked />
-          </SettingRow>
-        </List>
-      </Section>
-    </>
   );
 }
 
@@ -441,110 +454,6 @@ export function NotificationsPage() {
           <SettingRow id="notify-desktop" label="Desktop notifications">
             <Switch id="notify-desktop" defaultChecked />
           </SettingRow>
-        </List>
-      </Section>
-    </>
-  );
-}
-
-// ---------------------------------------------------------------- personal agents
-
-const ACCESS_OPTIONS = [
-  { value: "read", label: "Read" },
-  { value: "change", label: "Read and change" },
-  { value: "ask", label: "Ask first" },
-];
-
-const ACCESS_DEFAULT: Record<string, string> = {
-  labs: "change",
-  advisory: "ask",
-  sandbox: "change",
-};
-
-export function AgentsPage() {
-  const { instance } = useWorkspace();
-  const [connected, setConnected] = useState(true);
-  const here = WORKSPACES.filter((workspace) => workspace.instance === instance.id);
-  const activity = ACTIVITY.filter((item) => item.who.type === "agent");
-  return (
-    <>
-      <Section title="Connected">
-        <List>
-          {connected ? (
-            <ListRow
-              media={<ActorAvatar who={{ type: "agent", name: AGENT.name }} />}
-              title={AGENT.name}
-              note={`Last active ${AGENT.lastSeen}`}
-            >
-              <Status tone="success">Connected</Status>
-              <Button
-                variant="ghost"
-                onClick={() => {
-                  setConnected(false);
-                  toast(`${AGENT.name} disconnected`, {
-                    description: "It can no longer read or change anything here.",
-                  });
-                }}
-              >
-                Disconnect
-              </Button>
-            </ListRow>
-          ) : (
-            <ListRow title="No agent is connected" />
-          )}
-        </List>
-      </Section>
-
-      <Section title="What it may do">
-        <List>
-          {here.map((workspace) => (
-            <ListRow
-              key={workspace.id}
-              media={<WorkspaceAvatar workspace={workspace} />}
-              title={workspace.name}
-            >
-              <Pick
-                label={`What your agent may do in ${workspace.name}`}
-                defaultValue={ACCESS_DEFAULT[workspace.id] ?? "read"}
-                options={ACCESS_OPTIONS}
-                disabled={!connected}
-              />
-            </ListRow>
-          ))}
-        </List>
-      </Section>
-
-      <Section title="Connect an agent">
-        <McpSettings instance={instance} className="my-(--space-4)" />
-      </Section>
-
-      <Section title="Recent agent activity">
-        <List>
-          {activity.map((item) => {
-            const workspace = workspaceOf(item.ws);
-            const record = item.record ? findRecord(item.ws, item.record) : undefined;
-            return (
-              <ListRow
-                inline
-                key={item.id}
-                media={<ActorAvatar who={item.who} size="sm" />}
-                title={
-                  <span className="truncate font-normal">
-                    <span className="font-medium">{item.who.name}</span> {item.text}
-                  </span>
-                }
-                note={
-                  <span className="flex flex-wrap items-center gap-x-1.5">
-                    <WorkspaceAvatar workspace={workspace} size="xs" />
-                    {workspace.name}
-                    {record ? `, ${record.title}` : ""}
-                  </span>
-                }
-              >
-                <span className="text-text-2 tabular-nums">{item.when}</span>
-              </ListRow>
-            );
-          })}
         </List>
       </Section>
     </>

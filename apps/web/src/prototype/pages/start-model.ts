@@ -30,10 +30,12 @@ export type StartStep = {
   again: string;
   /** Not everyone wants it, so it never holds up the others. */
   optional?: boolean;
+  /** Waits for the native blocks. */
+  later?: boolean;
 };
 
-// "Add an app", "Use your own domain" and "Invite a teammate" are in the live app. The others are
-// planned.
+// "Add the apps you use", "Use your own domain" and "Invite a teammate" are in the live app.
+// "Connect your agent" comes next. The two marked `later` wait for the native blocks.
 export const START_STEPS: StartStep[] = [
   {
     id: "block",
@@ -41,6 +43,7 @@ export const START_STEPS: StartStep[] = [
     about: "A block is an app in your workspace. Snowblocks builds nine, and all are ticked.",
     action: "Choose blocks",
     again: "Add another",
+    later: true,
   },
   {
     id: "external",
@@ -60,7 +63,7 @@ export const START_STEPS: StartStep[] = [
   {
     id: "agent",
     title: "Connect your agent",
-    about: "Claude Code or Codex works here as you, through Snowblocks MCP.",
+    about: "Claude, Codex or another agent works here as you.",
     after: "Your agent works here as you.",
     action: "Connect",
     again: "Show the command",
@@ -73,6 +76,7 @@ export const START_STEPS: StartStep[] = [
     action: "Show how",
     again: "Show how",
     optional: true,
+    later: true,
   },
   {
     id: "invite",
@@ -86,8 +90,10 @@ export const START_STEPS: StartStep[] = [
 const STEP_IDS: string[] = START_STEPS.map((step) => step.id);
 
 /** On this machine there is nobody to give an address to, so that step is left out. */
-const stepsFor = (address: string) =>
-  START_STEPS.filter((step) => !(address === "local" && step.id === "domain"));
+const stepsFor = (address: string, later: boolean) =>
+  START_STEPS.filter(
+    (step) => (later || !step.later) && !(address === "local" && step.id === "domain"),
+  );
 
 /** What the person hands to their agent once it is connected. */
 export const DATA_PROMPT = "How can I import my CRM data into Snowblocks?";
@@ -102,21 +108,34 @@ function mcpAddress(instance: Instance): string {
   return instance.kind === "local" ? "http://localhost:4680/mcp" : `https://${instance.host}/mcp`;
 }
 
-/** What the person runs or pastes to connect their agent through Snowblocks MCP. */
-export function agentCommand(kind: string, instance: Instance): { title: string; code: string } {
+/** What the person runs or pastes to connect their agent, and what happens after that. */
+export function agentCommand(
+  kind: string,
+  instance: Instance,
+): { title: string; code: string; then: string } {
   const url = mcpAddress(instance);
   if (kind === "codex") {
-    return { title: "Run in your terminal", code: `codex mcp add snowblocks --url ${url}` };
+    return {
+      title: "Run in your terminal",
+      code: `codex mcp add snowblocks --url ${url}`,
+      then: "Your browser opens and asks if you allow it.",
+    };
   }
   if (kind === "other") {
     return {
-      title: "Add to your agent's MCP settings",
-      code: JSON.stringify({ mcpServers: { snowblocks: { type: "http", url } } }, null, 2),
+      title: "Address",
+      code: url,
+      then:
+        instance.kind === "local"
+          ? "Add it as an MCP server in your agent. Agents that run in the cloud, such as chats on claude.ai, can’t reach this machine."
+          : "Add it as an MCP server in your agent, or as a connector in Claude or ChatGPT.",
     };
   }
   return {
     title: "Run in your terminal",
-    code: `claude mcp add --transport http snowblocks ${url}`,
+    // Without a scope it would only be there in the folder where the command ran.
+    code: `claude mcp add --scope user --transport http snowblocks ${url}\nclaude mcp login snowblocks`,
+    then: "Your browser opens and asks if you allow it.",
   };
 }
 
@@ -195,14 +214,15 @@ export function useSteps(): {
 } {
   const { done } = useStart();
   const address = useProto((s) => s.tweaks.domain ?? "own");
+  const later = useProto((s) => s.tweaks.pages === "later");
   return useMemo(() => {
-    const steps = stepsFor(address).map((step): StepView => ({
+    const steps = stepsFor(address, later).map((step): StepView => ({
       ...step,
       done: done.includes(step.id),
     }));
     const next = steps.find((step) => !step.done && !step.optional);
     return { steps, next, complete: next === undefined };
-  }, [done, address]);
+  }, [done, address, later]);
 }
 
 /** True while the first-run screen takes the place of the shell. */

@@ -119,7 +119,7 @@ function MainMenu({ trigger }: { trigger: ReactElement }) {
           </DropdownMenuSub>
           <DropdownMenuItem onClick={() => openSettings("you/agents")}>
             <Bot />
-            Personal agent
+            Agents
           </DropdownMenuItem>
           <PhoneAddress />
           <DropdownMenuItem onClick={() => go("help/shortcuts")}>

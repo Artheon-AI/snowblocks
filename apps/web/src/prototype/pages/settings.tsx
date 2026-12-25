@@ -1,6 +1,6 @@
 // PROTOTYPE ONLY. The settings window: a scope switch (You, Workspace, Snowblocks instance) above
-// the pages of the scope you are in. The first page of a scope is what the live app has today.
-// The pages after it are planned. Their bodies are in settings-you.tsx, settings-workspace.tsx,
+// the pages of the scope you are in. Pages marked `later` wait for native blocks or V2 and show only
+// with the tweak "Later too". Their bodies are in settings-you.tsx, settings-workspace.tsx,
 // settings-team.tsx, settings-address.tsx and settings-instance.tsx, built from settings-parts.tsx.
 import { Laptop, Server, Settings as SettingsIcon, X } from "lucide-react";
 import { useEffect, useMemo, useRef, type ComponentType, type ReactNode } from "react";
@@ -9,23 +9,19 @@ import { cn } from "@/lib/utils";
 
 import { closeSettings, openSettings, useAdministrator, useManages, useWorkspace } from "../nav";
 import { useProto } from "../state";
+import { useTweak } from "../tweaks";
 import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogTitle } from "../ui/dialog";
+import { AgentsPage } from "./settings-agents";
 import {
   AccessPage,
+  BackupsPage,
   HealthPage,
   OverviewPage,
-  UpdatesPage,
   WorkspacesPage,
 } from "./settings-instance";
 import { AutomationsPage, BlocksPage, GeneralPage, PluginsPage } from "./settings-workspace";
-import {
-  AccountPage,
-  AgentsPage,
-  NotificationsPage,
-  PreferencesPage,
-  ProfilePage,
-} from "./settings-you";
+import { AccountPage, NotificationsPage, PreferencesPage } from "./settings-you";
 
 // ---------------------------------------------------------------- navigation model
 
@@ -36,32 +32,36 @@ type PageDef = {
   path: string;
   label: string;
   Body: ComponentType;
+  /** Not part of the workspace polish. */
+  later?: boolean;
 };
 
 const PAGES: Record<ScopeId, PageDef[]> = {
   you: [
     { path: "you/account", label: "Account", Body: AccountPage },
-    { path: "you/profile", label: "Profile", Body: ProfilePage },
-    { path: "you/preferences", label: "Preferences", Body: PreferencesPage },
-    { path: "you/notifications", label: "Notifications", Body: NotificationsPage },
-    { path: "you/agents", label: "Personal agents", Body: AgentsPage },
+    { path: "you/preferences", label: "Preferences", Body: PreferencesPage, later: true },
+    { path: "you/notifications", label: "Notifications", Body: NotificationsPage, later: true },
+    { path: "you/agents", label: "Agents", Body: AgentsPage },
   ],
   workspace: [
     { path: "workspace/general", label: "General", Body: GeneralPage },
     { path: "workspace/blocks", label: "Blocks", Body: BlocksPage },
-    { path: "workspace/plugins", label: "Plugins", Body: PluginsPage },
-    { path: "workspace/automations", label: "Automations", Body: AutomationsPage },
+    { path: "workspace/plugins", label: "Plugins", Body: PluginsPage, later: true },
+    { path: "workspace/automations", label: "Automations", Body: AutomationsPage, later: true },
   ],
   instance: [
     { path: "instance/overview", label: "Overview", Body: OverviewPage },
-    { path: "instance/access", label: "Access", Body: AccessPage },
-    { path: "instance/workspaces", label: "Workspaces", Body: WorkspacesPage },
-    { path: "instance/health", label: "Health and storage", Body: HealthPage },
-    { path: "instance/updates", label: "Updates and backups", Body: UpdatesPage },
+    { path: "instance/access", label: "Access", Body: AccessPage, later: true },
+    { path: "instance/workspaces", label: "Workspaces", Body: WorkspacesPage, later: true },
+    { path: "instance/health", label: "Health and storage", Body: HealthPage, later: true },
+    { path: "instance/backups", label: "Backups", Body: BackupsPage, later: true },
   ],
 };
 /** Links to a part of a page. */
-const PARTS: Record<string, string> = { "instance/address": "instance/overview" };
+const PARTS: Record<string, string> = {
+  "instance/address": "instance/overview",
+  "instance/version": "instance/overview",
+};
 
 type ScopeView = { id: ScopeId; label: string; mark: ReactNode; pages: PageDef[] };
 
@@ -75,10 +75,12 @@ function useSettingsNav() {
   const manages = useManages();
   const lastByScope = useRef<Partial<Record<ScopeId, string>>>({});
   const path = PARTS[stored ?? ""] ?? stored;
+  const later = useTweak("pages") === "later";
   const { name } = workspace;
   const { kind, account } = instance;
 
   const scopes = useMemo((): ScopeView[] => {
+    const now = (pages: PageDef[]) => pages.filter((page) => later || !page.later);
     const InstanceIcon = kind === "local" ? Laptop : Server;
     return [
       {
@@ -89,7 +91,7 @@ function useSettingsNav() {
             {Array.from(account.username)[0]}
           </span>
         ),
-        pages: PAGES.you,
+        pages: now(PAGES.you),
       },
       {
         id: "workspace",
@@ -100,16 +102,16 @@ function useSettingsNav() {
           </span>
         ),
         // An Editor or Viewer sees who is here. The rest is for whoever manages the workspace.
-        pages: manages ? PAGES.workspace : PAGES.workspace.slice(0, 1),
+        pages: manages ? now(PAGES.workspace) : PAGES.workspace.slice(0, 1),
       },
       {
         id: "instance",
         label: "Snowblocks instance",
         mark: <InstanceIcon aria-hidden className="size-4 max-sm:hidden" />,
-        pages: administrator ? PAGES.instance : PAGES.instance.slice(0, 1),
+        pages: administrator ? now(PAGES.instance) : PAGES.instance.slice(0, 1),
       },
     ];
-  }, [name, kind, account.username, administrator, manages]);
+  }, [name, kind, account.username, administrator, manages, later]);
 
   const first = scopes[0] as ScopeView;
   const scope =

@@ -164,6 +164,8 @@ export default function Entry() {
           <ConnectionEnds step={step} />
           <Ends step={step} />
           {step === "command-line" && <CommandLine host={host} />}
+          {step === "agent" && <Agent host={host} name="Claude Code (snowblocks)" />}
+          {step === "agent-web" && <Agent host={host} name="Claude" to="claude.ai" />}
         </div>
       </div>
     </div>
@@ -189,7 +191,7 @@ const CHOICES: {
   {
     icon: Laptop,
     title: "On this machine",
-    about: "Opens only here, while this machine is on. You can move to a server later.",
+    about: "Opens only here, while this machine is on.",
     to: "local",
   },
   {
@@ -278,7 +280,8 @@ function OnThisMachine({ onDone }: { onDone: () => void }) {
   return (
     <Card>
       <Head title="Setting up this machine">
-        Snowblocks runs in the background and starts with the machine.
+        It keeps running in the background and starts when you log in. You can change that in
+        Settings.
       </Head>
       <CardContent>
         <Progress steps={LOCAL_STEPS} done={done} />
@@ -421,7 +424,7 @@ const SIGN_IN: Record<string, { title: string; text?: string }> = {
   },
   "signin-create": {
     title: "Sign in to create a workspace",
-    text: "Only the administrator can create one.",
+    text: "Only an administrator can create one.",
   },
   "reset-done": {
     title: "Your new password is set",
@@ -581,6 +584,48 @@ function CommandLine({ host }: { host: string }) {
   );
 }
 
+/**
+ * An agent opens this in the browser when somebody adds Snowblocks to it. The name is what the agent
+ * says about itself, so the page also says where the access goes, which nobody can make up.
+ */
+function Agent({ host, name, to }: { host: string; name: string; to?: string }) {
+  return (
+    <>
+      <Card>
+        <Head title={`Connect ${name}?`}>
+          It wants to use <Host>{host}</Host> as <Host>mara</Host>.
+        </Head>
+        <CardContent className="flex flex-col gap-(--space-3) text-sm text-pretty">
+          <p className="rounded-lg border bg-(--wash) p-(--space-3)">
+            {to ? (
+              <>
+                The access goes to <Host>{to}</Host>.
+              </>
+            ) : (
+              <>
+                The access goes to a program on <Host>this machine</Host>.
+              </>
+            )}
+          </p>
+          <p className="text-muted-foreground">
+            Allow it only if you just started this. It can then do everything you can, except change
+            your password or sign in anyone else. You can disconnect it in Settings.
+          </p>
+        </CardContent>
+        <CardFooter className="gap-2">
+          <Button variant="outline" className="flex-1" onClick={() => show("agent-refused")}>
+            Don’t allow
+          </Button>
+          <Button className="flex-1" onClick={() => show("agent-allowed")}>
+            Allow
+          </Button>
+        </CardFooter>
+      </Card>
+      <SignedInAs label="Use another account" />
+    </>
+  );
+}
+
 /** Snowblocks sends no email, so an administrator makes the link in Settings and hands it over. */
 function Forgot() {
   return (
@@ -668,6 +713,17 @@ const ENDS: Record<string, { title: string; text?: string; to?: [string, () => v
     title: "This sign-in link isn’t valid",
     text: "Go back to the terminal and start again.",
   },
+  // The agent shows a page of its own after these two. They stand in for it here.
+  "agent-allowed": { title: "Your agent is connected", text: "You can go back to it." },
+  "agent-refused": { title: "Nothing was connected", text: "You can close this page." },
+  "agent-expired": {
+    title: "This request has expired",
+    text: "Go back to your agent and connect it again.",
+  },
+  "agent-unknown": {
+    title: "This request isn’t valid",
+    text: "It doesn’t say where the access should go, so nothing was connected. Go back to your agent and connect it again.",
+  },
   "reset-used": {
     title: "This link was already used",
     text: "If you set your password with it, sign in with that one. If it wasn’t you, ask for a new link now.",
@@ -687,13 +743,18 @@ const ENDS: Record<string, { title: string; text?: string; to?: [string, () => v
   },
   "cannot-create": {
     title: "You can’t create a workspace here",
-    text: "Only the administrator can. Ask them for one, or join your team with an invitation link.",
+    text: "Only an administrator can. Ask them for one, or join your team with an invitation link.",
     to: [["Join a workspace", () => show("paste-link")]],
   },
   "access-ended": {
     title: "Your access to this workspace ended",
     text: "You’re no longer a member, or it was deleted. Your account still works.",
     to: [[`Open ${WORKSPACES[0]?.name ?? ""}`, enter]],
+  },
+  stopped: {
+    title: "Snowblocks is stopped",
+    text: "Your data is still on this machine.",
+    to: [["Start", enter]],
   },
   "connection-lost": {
     title: "Connection lost",

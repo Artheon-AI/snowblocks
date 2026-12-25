@@ -62,7 +62,6 @@ cases.push("at=b/crm/companies&peek=company:halden&o=palette&theme=dark");
 cases.push("at=home&o=palette&device=phone");
 for (const set of [
   "you/account",
-  "you/profile",
   "you/preferences",
   "you/notifications",
   "you/agents",
@@ -74,12 +73,13 @@ for (const set of [
   "instance/access",
   "instance/workspaces",
   "instance/health",
-  "instance/updates",
+  "instance/version",
+  "instance/backups",
 ]) {
-  cases.push(`set=${set}`);
-  cases.push(`set=${set}&look=compact`);
-  cases.push(`set=${set}&device=tablet&theme=dark`);
-  cases.push(`set=${set}&device=phone`);
+  cases.push(`set=${set}&pages=later`);
+  cases.push(`set=${set}&pages=later&look=compact`);
+  cases.push(`set=${set}&pages=later&device=tablet&theme=dark`);
+  cases.push(`set=${set}&pages=later&device=phone`);
 }
 cases.push("scenario=first");
 for (const page of ["help", "help/shortcuts", "help/new"]) {
@@ -180,6 +180,13 @@ for (const step of [
   "command-line-used",
   "command-line-expired",
   "command-line-unknown",
+  "agent",
+  "agent-web",
+  "agent-allowed",
+  "agent-refused",
+  "agent-expired",
+  "agent-unknown",
+  "stopped",
 ]) {
   cases.push(`o=entry/${step}&host=app&login=google`);
   cases.push(`o=entry/${step}&device=phone&theme=dark`);
@@ -188,6 +195,16 @@ for (const domain of ["ip", "local"]) {
   cases.push(`set=instance/overview&domain=${domain}`);
   cases.push(`set=instance/overview&domain=${domain}&device=phone&theme=dark`);
 }
+for (const version of ["new", "failed", "docker"])
+  cases.push(
+    `set=instance/version&version=${version}`,
+    `set=instance/version&version=${version}&device=phone&theme=dark`,
+  );
+cases.push(
+  "set=instance/overview&domain=local&host=app",
+  "set=you/agents&scenario=first",
+  "at=start&scenario=first&pages=later",
+);
 // Each role meets the pages that change with what it may do.
 for (const role of ["admin", "editor", "viewer"])
   for (const set of ["you/account", "workspace/general", "workspace/blocks"])
@@ -451,7 +468,7 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
   },
   {
     name: "set up this machine, then move to a server",
-    query: "o=entry/where&host=app",
+    query: "o=entry/where&host=app&pages=later",
     steps: [
       click("text=On this machine"),
       async (page) => page.locator("text=Create your account").waitFor({ timeout: 9000 }),
@@ -532,11 +549,84 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
     ],
   },
   {
+    name: "appoint a second administrator, who then lets the first one stop",
+    query: "at=home",
+    steps: [
+      press("Meta+,"),
+      click('nav[aria-label="Settings scope"] button:has-text("Snowblocks instance")'),
+      expectGone("button[aria-label='More for mara']"),
+      click("button[aria-label='More for jonas']"),
+      click("[role=menuitem]:has-text('Make administrator')"),
+      click("[role=alertdialog] input[type=password]"),
+      type("a synthetic password"),
+      click("[role=alertdialog] button:has-text('Make administrator')"),
+      expectGone("[role=alertdialog]"),
+      click("button[aria-label='More for mara']"),
+      click("[role=menuitem]:has-text('Remove as administrator')"),
+      expectText("Stop being an administrator?"),
+    ],
+  },
+  {
+    name: "a new workspace has four steps, and connecting an agent is one of them",
+    query: "at=start&scenario=first&domain=ip",
+    steps: [
+      async (page) => {
+        const steps = await page.locator("[data-step]").count();
+        if (steps !== 4) throw new Error(`Get started has ${String(steps)} steps`);
+      },
+      click("[data-step=agent] button"),
+      expectText("claude mcp login snowblocks"),
+      click("[data-step=agent] label:has-text('Codex')"),
+      expectText("codex mcp add snowblocks"),
+      click("[data-step=agent] button:has-text('Copy')"),
+      expectVisible("[aria-label='Connect your agent, done']"),
+    ],
+  },
+  {
+    name: "allow an agent, then disconnect it",
+    query: "o=entry/agent",
+    steps: [
+      expectText("a program on this machine"),
+      click("button:text-is('Allow')"),
+      expectText("Your agent is connected"),
+      async (page) => page.goto(`http://127.0.0.1:${port}/prototype?set=you/agents&bare=1`),
+      click("button[aria-label='Disconnect Codex']"),
+      click("[role=alertdialog] button:text-is('Disconnect')"),
+      expectGone("button[aria-label='Disconnect Codex']"),
+      expectVisible("button[aria-label='Disconnect Claude Code']"),
+    ],
+  },
+  {
+    name: "an administrator hears of an update and installs it",
+    query: "at=home&notice=update",
+    steps: [
+      click("button:has-text('Open settings')"),
+      click("[role=dialog] button:text-is('Update')"),
+      click("[role=alertdialog] button:text-is('Update')"),
+      expectText("Snowblocks is updated to 1.1.0"),
+      expectText("Up to date"),
+    ],
+  },
+  {
+    name: "stop Snowblocks on this machine and start it again",
+    query: "at=home&domain=local&host=app",
+    steps: [
+      press("Meta+,"),
+      click('nav[aria-label="Settings scope"] button:has-text("Snowblocks instance")'),
+      click("button:text-is('Stop')"),
+      click("[role=alertdialog] button:text-is('Stop')"),
+      expectText("Snowblocks is stopped"),
+      click("button:text-is('Start')"),
+      expectVisible('nav[aria-label="Workspace navigation"]'),
+    ],
+  },
+  {
     name: "an administrator makes a password link, and it sets a new password",
     query: "at=home",
     steps: [
       async (page) => page.goto(`http://127.0.0.1:${port}/prototype?set=instance/overview&bare=1`),
-      click("button[aria-label^='Make link for']"),
+      click("button[aria-label='More for jonas']"),
+      click("[role=menuitem]:has-text('Make a password link')"),
       click("[role=alertdialog] input[type=password]"),
       type("a synthetic password"),
       click("[role=alertdialog] button:has-text('Make link')"),
@@ -549,7 +639,7 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
   },
   {
     name: "name the workspace, choose blocks, end setup, then find Get started again in Help",
-    query: "scenario=first",
+    query: "scenario=first&pages=later",
     steps: [
       click("input"),
       type("Atlas Works"),
@@ -580,7 +670,7 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
   },
   {
     name: "choose no blocks at all, then only one",
-    query: "at=start&scenario=first",
+    query: "at=start&scenario=first&pages=later",
     steps: [
       click("button:has-text('Choose blocks')"),
       ...NATIVE.map((name) => click(`[role=dialog] [role=checkbox][aria-label="${name}"]`)),
@@ -594,7 +684,7 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
   },
   {
     name: "Enter takes all nine blocks, and a second visit has nothing ticked",
-    query: "at=start&scenario=first",
+    query: "at=start&scenario=first&pages=later",
     steps: [
       click("[data-step=block] button"),
       expectVisible("[role=dialog] button:text-is('Add 9 blocks')"),
@@ -1401,7 +1491,7 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
   },
   {
     name: "a preference opens external blocks straight away",
-    query: "at=home",
+    query: "at=home&pages=later",
     steps: [
       press("Meta+,"),
       click("[role=dialog] button:has-text('Preferences')"),
@@ -1456,7 +1546,7 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
   },
   {
     name: "settings switch between You, Workspace and Snowblocks instance",
-    query: "at=home",
+    query: "at=home&pages=later",
     steps: [
       press("Meta+,"),
       click('nav[aria-label="Settings scope"] button:has-text("Snowblocks instance")'),

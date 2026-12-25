@@ -6,19 +6,12 @@ import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
 
-import { useWorkspace } from "../nav";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Spinner } from "../ui/spinner";
-import { CodeBlock, Segmented } from "./settings-parts";
-import {
-  AGENT_KINDS,
-  agentCommand,
-  completeStep,
-  DATA_PROMPT,
-  type StartStepId,
-  type StepView,
-} from "./start-model";
+import { ConnectAgent } from "./settings-agents";
+import { CodeBlock } from "./settings-parts";
+import { completeStep, DATA_PROMPT, type StartStepId, type StepView } from "./start-model";
 
 // ---------------------------------------------------------------- one step
 
@@ -76,89 +69,21 @@ function StepBody({ stepId }: { stepId: StartStepId }) {
   return stepId === "data" ? <DataStep /> : null;
 }
 
+/** The step is done when an agent has connected, so nothing has to be confirmed here. */
 function AgentStep() {
-  const { instance } = useWorkspace();
-  const [kind, setKind] = useState("claude");
-  const [copied, setCopied] = useState(false);
-  const [checking, setChecking] = useState(false);
-  const [connected, setConnected] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
   useEffect(
     () => () => {
       if (timer.current) clearTimeout(timer.current);
     },
     [],
   );
-
-  const command = agentCommand(kind, instance);
-  const label = AGENT_KINDS.find((entry) => entry.value === kind)?.label ?? "your agent";
-
-  const handleVerify = () => {
-    if (checking) return;
-    setChecking(true);
-    timer.current = setTimeout(() => {
-      setChecking(false);
-      setConnected(true);
-      completeStep("agent");
-      toast(`${label} connected`, {
-        position: "top-center",
-        id: "start-agent-connected",
-        description: `Signed in as you on ${instance.host} via Snowblocks MCP.`,
-      });
-    }, 750);
-  };
-
   return (
-    <div className="flex flex-col gap-(--space-3)">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Segmented
-          label="Agent"
-          value={kind}
-          onChange={(next) => {
-            setKind(next);
-            setCopied(false);
-          }}
-          options={AGENT_KINDS}
-        />
-        {connected && (
-          <Badge variant="secondary" className="gap-1 font-normal">
-            <Check className="size-3 text-mark-green" />
-            Connected
-          </Badge>
-        )}
-      </div>
-      <CodeBlock
-        title={command.title}
-        code={command.code}
-        copyLabel={kind === "other" ? "Copy settings" : "Copy command"}
-        onCopied={() => {
-          setCopied(true);
-          completeStep("agent");
-        }}
-      />
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs text-pretty text-text-2" aria-live="polite">
-          {connected
-            ? `${label} is connected through Snowblocks MCP.`
-            : copied
-              ? "Copied. Paste it to connect. It signs in as you in the browser."
-              : "You can also manage this later in Settings, under Personal agents."}
-        </p>
-        {!connected && (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={checking}
-            onClick={handleVerify}
-          >
-            {checking && <Spinner data-icon="inline-start" />}
-            {checking ? "Checking…" : "Simulate connection"}
-          </Button>
-        )}
-      </div>
-    </div>
+    <ConnectAgent
+      onCopied={() => {
+        timer.current = setTimeout(() => completeStep("agent"), 3000);
+      }}
+    />
   );
 }
 

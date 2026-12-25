@@ -14,7 +14,7 @@ These parts are only here:
 - The window behind the plus, with native blocks, known apps and custom blocks. The live app adds a block by its web address, which is "Add your own app" here.
 - Personal blocks, and taking a block off your own rail.
 - In Get started, the steps for your blocks, your apps, your agent and your data.
-- In Settings, every page except Account, General and Overview, and on those three the avatar and the rules for joining.
+- The tweak "Settings and Get started" is on Next, which shows only what the workspace polish builds: name and photo, workspace picture, connected agents, administrators, the version with its update, and Snowblocks on this machine. "Later too" adds the pages and steps that wait for the native blocks or V2. The rules for joining, Move to a server, a code at sign-in and Google wait too.
 - Records, filters and commands that create a record, in search.
 
 These decisions are newer than the live app:
@@ -89,6 +89,8 @@ Station takes its look from a polar research station: matte steel, off-white and
 ## Ways in
 
 [Open the app for the first time](http://127.0.0.1:5173/prototype?o=entry/where&host=app&domain=ip), [sign in](http://127.0.0.1:5173/prototype?o=entry/signin&host=app), [join with an invitation](http://127.0.0.1:5173/prototype?o=entry/join&host=app) and [set a new password](http://127.0.0.1:5173/prototype?o=entry/reset&host=app). Every other step and dead end has an address of the same form, such as [a spent invitation](http://127.0.0.1:5173/prototype?o=entry/join-used), [connections](http://127.0.0.1:5173/prototype?o=entry/connections&host=app), [no workspaces yet](http://127.0.0.1:5173/prototype?o=entry/no-workspaces) and [an app that is too old](http://127.0.0.1:5173/prototype?o=entry/app-too-old&host=app). `prototype-smoke.ts` lists them all. Add `login=code` or `login=google` for what an administrator can turn on. `just prototype-desktop` shows the prototype in the real desktop window.
+
+The workspace polish: [allow an agent](http://127.0.0.1:5173/prototype?o=entry/agent), [allow a cloud agent](http://127.0.0.1:5173/prototype?o=entry/agent-web), [connected agents](http://127.0.0.1:5173/prototype?set=you/agents), [an update](http://127.0.0.1:5173/prototype?set=instance/version&version=new), [an update that failed](http://127.0.0.1:5173/prototype?set=instance/version&version=failed), [an update with Docker Compose](http://127.0.0.1:5173/prototype?set=instance/version&version=docker), [accounts and administrators](http://127.0.0.1:5173/prototype?set=instance/overview) and [Snowblocks on this machine](http://127.0.0.1:5173/prototype?set=instance/overview&domain=local&host=app).
 
 See also [the address of Snowblocks on this machine](http://127.0.0.1:5173/prototype?set=instance/overview&domain=local), [move to a server](http://127.0.0.1:5173/prototype?o=move-server&domain=local) and [allow the command line](http://127.0.0.1:5173/prototype?o=entry/command-line).
 

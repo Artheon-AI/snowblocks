@@ -2,7 +2,7 @@
 // goes well says nothing. In the States panel one of them can be shown.
 import type { ReactNode } from "react";
 
-import { openOverlay, useWorkspace } from "../nav";
+import { openOverlay, openSettings, useAdministrator, useWorkspace } from "../nav";
 import { setTweak, useTweak } from "../tweaks";
 import { Button } from "../ui/button";
 
@@ -53,12 +53,26 @@ function Notice({
 export function Notices() {
   const kind = useTweak("notice");
   const { workspace, instance } = useWorkspace();
+  const administrator = useAdministrator();
   if (kind === "none") return null;
   return (
     <div
       role="status"
       className="absolute inset-x-2 bottom-2 z-30 text-sm sm:right-[calc(var(--inset)+1rem)] sm:bottom-[calc(var(--inset)+1rem)] sm:left-auto sm:w-88"
     >
+      {/* Once for each version, and only for somebody who can do something about it. */}
+      {kind === "update" && administrator && (
+        <Notice
+          title="Snowblocks 1.1.0 is available"
+          text="Update when it suits you. It takes about a minute."
+          close="Not now"
+          action="Open settings"
+          run={() => {
+            setTweak("version", "new");
+            openSettings("instance/version");
+          }}
+        />
+      )}
       {kind === "refused" && (
         <Notice
           title="Your changes to Stripe were not saved"

@@ -4,31 +4,30 @@ import { Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
-import { PEOPLE, WORKSPACES } from "../data";
+import { WORKSPACES } from "../data";
 import { openOverlay, switchWorkspace, useAdministrator, useWorkspace } from "../nav";
-import { CopyLink, Question, TextField } from "../shared/form-window";
 import { WorkspaceAvatar } from "../shared/identity";
 import { useTweak } from "../tweaks";
 import { Button } from "../ui/button";
 import { Progress, ProgressLabel, ProgressValue } from "../ui/progress";
 import { Switch } from "../ui/switch";
-import { isYou } from "./people";
+import { AccountsSection } from "./settings-accounts";
 import { AddressSection } from "./settings-address";
 import {
   Facts,
   List,
   ListRow,
-  originOf,
   Pick,
   Section,
   SettingRow,
   SettingsCard,
   Status,
 } from "./settings-parts";
+import { ThisMachineSection, VersionSection } from "./settings-version";
 
 // ---------------------------------------------------------------- overview
 
-/** Exactly what the live app has under Snowblocks instance. */
+/** What the live app has under Snowblocks instance, with its version and its administrators. */
 export function OverviewPage() {
   const { instance } = useWorkspace();
   const administrator = useAdministrator();
@@ -42,7 +41,7 @@ export function OverviewPage() {
               {instance.kind === "local" ? "This machine" : instance.host}
             </p>
             <p className="text-text-2">
-              {administrator ? "You’re the administrator" : "You have an account here"}
+              {administrator ? "You’re an administrator" : "You have an account here"}
             </p>
           </div>
           {administrator && (
@@ -62,114 +61,10 @@ export function OverviewPage() {
         )}
       </Section>
       <AddressSection />
+      {administrator && <VersionSection />}
       {administrator && <AccountsSection />}
+      {administrator && desktop && instance.kind === "local" && <ThisMachineSection />}
     </>
-  );
-}
-
-// ---------------------------------------------------------------- accounts
-
-function AccountsSection() {
-  const { instance } = useWorkspace();
-  const people = instance.kind === "local" ? PEOPLE.slice(0, 1) : PEOPLE;
-  /** Until when a link works, by username. */
-  const [links, setLinks] = useState<Record<string, string>>({});
-  const [asking, setAsking] = useState<string>();
-  const [password, setPassword] = useState("");
-  /** The link that was just made. It is nowhere else, and gone with this window. */
-  const [made, setMade] = useState<string>();
-  const close = () => {
-    setAsking(undefined);
-    setPassword("");
-  };
-  return (
-    <Section
-      title="Accounts"
-      text="If someone forgets their password, make them a link to set a new one."
-      bare
-    >
-      <SettingsCard>
-        {made && links[made] && (
-          <div className="border-b border-hair py-(--space-3)">
-            <CopyLink
-              key={links[made]}
-              link={`${originOf(instance)}/reset#4Hq8ZbT2mWx6RcK9vN3sLd7J`}
-              label={`Link for ${made}`}
-              hint="Send it only to them, because whoever has it can set the password. It works once, for 24 hours, and you won’t see it again."
-              copied={`Copied. Send it only to ${made}.`}
-              done={() => setMade(undefined)}
-            />
-          </div>
-        )}
-        <List label="Accounts">
-          {people.map(({ id }) => {
-            const until = links[id];
-            const state = until
-              ? `Link works until ${until}`
-              : isYou(id)
-                ? "Administrator"
-                : undefined;
-            return (
-              <ListRow key={id} title={id} {...(state ? { note: state } : {})}>
-                {!isYou(id) && (
-                  <>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      aria-label={`${until ? "New" : "Make"} link for ${id}`}
-                      onClick={() => setAsking(id)}
-                    >
-                      {until ? "New link" : "Make link"}
-                    </Button>
-                    {until && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        aria-label={`Cancel link for ${id}`}
-                        onClick={() => {
-                          setLinks((now) =>
-                            Object.fromEntries(Object.entries(now).filter(([who]) => who !== id)),
-                          );
-                          setMade((now) => (now === id ? undefined : now));
-                        }}
-                      >
-                        Cancel link
-                      </Button>
-                    )}
-                  </>
-                )}
-              </ListRow>
-            );
-          })}
-        </List>
-      </SettingsCard>
-      {asking && (
-        <Question
-          title={`Make a link for ${asking}?`}
-          text={`They can set a new password with it within 24 hours.${links[asking] ? " The earlier link stops working at once." : ""}`}
-          action="Make link"
-          close={close}
-          onConfirm={() => {
-            if (!password) return;
-            const until = new Date(Date.now() + 86_400_000).toLocaleString([], {
-              dateStyle: "medium",
-              timeStyle: "short",
-            });
-            setLinks((list) => ({ ...list, [asking]: until }));
-            setMade(asking);
-            close();
-          }}
-        >
-          <TextField
-            label="Your own password"
-            type="password"
-            value={password}
-            onChange={setPassword}
-            autoFocus
-          />
-        </Question>
-      )}
-    </Section>
   );
 }
 
@@ -208,33 +103,6 @@ export function AccessPage() {
           <SettingRow id="accounts-agents" label="Connect their own agents">
             <Switch id="accounts-agents" defaultChecked />
           </SettingRow>
-        </List>
-      </Section>
-      <Section title="Administrators">
-        <List>
-          {PEOPLE.slice(0, 1).map(({ id }) => (
-            <ListRow
-              key={id}
-              inline
-              title={
-                <>
-                  {id}
-                  <span className="font-normal text-text-2">You</span>
-                </>
-              }
-            >
-              <Button
-                variant="outline"
-                onClick={() =>
-                  toast("The prototype stops here", {
-                    description: "A second administrator is planned.",
-                  })
-                }
-              >
-                Add another
-              </Button>
-            </ListRow>
-          ))}
         </List>
       </Section>
     </>
@@ -333,101 +201,60 @@ export function WorkspacesPage() {
   );
 }
 
-// ---------------------------------------------------------------- updates and backups
+// ---------------------------------------------------------------- backups
 
-export function UpdatesPage() {
+export function BackupsPage() {
   const { instance } = useWorkspace();
   const local = instance.kind === "local";
-  const [auto, setAuto] = useState(true);
   const [backing, setBacking] = useState(false);
   return (
-    <>
-      <Section title="Updates">
-        <List>
-          <SettingRow label={`Snowblocks ${instance.version}`} description="Up to date">
-            <Button
-              variant="outline"
-              onClick={() => toast("No newer version", { description: "Checked just now." })}
-            >
-              Check now
-            </Button>
-          </SettingRow>
-          <SettingRow id="updates-auto" label="Install updates automatically">
-            <Switch id="updates-auto" checked={auto} onCheckedChange={setAuto} />
-          </SettingRow>
-          <SettingRow id="updates-when" label="Update window">
-            <Pick
-              id="updates-when"
-              disabled={!auto}
-              options={[
-                { value: "night", label: "Nights, 03:00" },
-                { value: "weekend", label: "Sunday, 03:00" },
-              ]}
-            />
-          </SettingRow>
-          <SettingRow id="updates-channel" label="Releases">
-            <Pick
-              id="updates-channel"
-              options={[
-                { value: "stable", label: "Stable" },
-                { value: "early", label: "Early" },
-              ]}
-            />
-          </SettingRow>
-        </List>
-      </Section>
-
-      <Section
-        title="Backups"
-        action={
-          <Button
-            variant="outline"
-            disabled={backing}
-            onClick={() => {
-              setBacking(true);
-              toast("Backup started", { description: "It usually takes about two minutes." });
-            }}
-          >
-            {backing ? "Backing up" : "Back up now"}
-          </Button>
-        }
-      >
-        <List>
-          <SettingRow
-            label="Last backup"
-            description={local ? "Today 02:30, 0.3 GB" : "Today 02:30, 1.7 GB"}
-          >
-            <Status tone="success">Complete</Status>
-          </SettingRow>
-          <SettingRow id="backup-when" label="Schedule">
-            <Pick
-              id="backup-when"
-              options={[
-                { value: "night", label: "Every night, 02:30" },
-                { value: "week", label: "Every Sunday, 02:30" },
-                { value: "off", label: "Off" },
-              ]}
-            />
-          </SettingRow>
-          <SettingRow id="backup-keep" label="Keep">
-            <Pick
-              id="backup-keep"
-              defaultValue="30"
-              options={[
-                { value: "7", label: "7 days" },
-                { value: "30", label: "30 days" },
-                { value: "90", label: "90 days" },
-              ]}
-            />
-          </SettingRow>
-          <SettingRow
-            label="Second copy"
-            description={local ? "None" : "backups.tidewater.example"}
-          >
-            <Button variant="outline">{local ? "Add a destination" : "Change"}</Button>
-          </SettingRow>
-        </List>
-      </Section>
-    </>
+    <Section
+      title="Backups"
+      action={
+        <Button
+          variant="outline"
+          disabled={backing}
+          onClick={() => {
+            setBacking(true);
+            toast("Backup started", { description: "It usually takes about two minutes." });
+          }}
+        >
+          {backing ? "Backing up" : "Back up now"}
+        </Button>
+      }
+    >
+      <List>
+        <SettingRow
+          label="Last backup"
+          description={local ? "Today 02:30, 0.3 GB" : "Today 02:30, 1.7 GB"}
+        >
+          <Status tone="success">Complete</Status>
+        </SettingRow>
+        <SettingRow id="backup-when" label="Schedule">
+          <Pick
+            id="backup-when"
+            options={[
+              { value: "night", label: "Every night, 02:30" },
+              { value: "week", label: "Every Sunday, 02:30" },
+              { value: "off", label: "Off" },
+            ]}
+          />
+        </SettingRow>
+        <SettingRow id="backup-keep" label="Keep">
+          <Pick
+            id="backup-keep"
+            defaultValue="30"
+            options={[
+              { value: "7", label: "7 days" },
+              { value: "30", label: "30 days" },
+              { value: "90", label: "90 days" },
+            ]}
+          />
+        </SettingRow>
+        <SettingRow label="Second copy" description={local ? "None" : "backups.tidewater.example"}>
+          <Button variant="outline">{local ? "Add a destination" : "Change"}</Button>
+        </SettingRow>
+      </List>
+    </Section>
   );
 }

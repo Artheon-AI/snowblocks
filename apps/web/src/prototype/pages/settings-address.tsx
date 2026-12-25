@@ -7,7 +7,7 @@ import { openOverlay, useAdministrator } from "../nav";
 import { rememberDomain, SERVER_IP, useAddress } from "../shared/address";
 import { TextField } from "../shared/form-window";
 import { useProto } from "../state";
-import { setTweak } from "../tweaks";
+import { setTweak, useTweak } from "../tweaks";
 import { Button } from "../ui/button";
 import {
   DropdownMenu,
@@ -50,6 +50,7 @@ export function AddressSection() {
   useEffect(() => {
     if (wanted) here.current?.scrollIntoView({ block: "start" });
   }, [wanted]);
+  const later = useTweak("pages") === "later";
   const own = address.kind === "domain";
   const local = address.kind === "local";
   return (
@@ -58,7 +59,7 @@ export function AddressSection() {
         <SettingsCard>
           <List label="Address">
             {local && <ListRow title="This machine" note="Nobody else can open it" />}
-            {local && administrator && (
+            {local && administrator && later && (
               <ListRow
                 title="Move to a server"
                 description="Always on, and open from any device. Your data and accounts move along."

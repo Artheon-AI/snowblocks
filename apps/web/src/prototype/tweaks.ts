@@ -93,7 +93,7 @@ export const TWEAKS: TweakDef[] = [
   },
   {
     id: "notice",
-    label: "After a save went wrong",
+    label: "Notice",
     group: "scenario",
     options: [
       { value: "none", label: "Nothing" },
@@ -102,6 +102,7 @@ export const TWEAKS: TweakDef[] = [
       { value: "rail", label: "Rail" },
       { value: "restored", label: "Restored" },
       { value: "old", label: "Old server" },
+      { value: "update", label: "Update available" },
     ],
   },
   {
@@ -160,9 +161,31 @@ export const TWEAKS: TweakDef[] = [
     ],
   },
   {
+    id: "pages",
+    label: "Settings and Get started",
+    hint: "Next is what the workspace polish builds. Later adds what waits for native blocks or V2.",
+    group: "scenario",
+    options: [
+      { value: "next", label: "Next" },
+      { value: "later", label: "Later too" },
+    ],
+  },
+  {
+    id: "version",
+    label: "Version",
+    hint: "What an administrator sees under Snowblocks instance.",
+    group: "scenario",
+    options: [
+      { value: "current", label: "Up to date" },
+      { value: "new", label: "Update available" },
+      { value: "failed", label: "Update failed" },
+      { value: "docker", label: "Docker Compose" },
+    ],
+  },
+  {
     id: "login",
-    label: "Sign-in",
-    hint: "What the administrator turned on. The screens change with it.",
+    label: "Sign-in (V2)",
+    hint: "A code and Google come in V2. Until then there is only the password.",
     group: "scenario",
     options: [
       { value: "password", label: "Password" },

@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT what, by FROM account_events WHERE account_id = $1 ORDER BY id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "what",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "account_events",
+            "name": "what"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "by",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "account_events",
+            "name": "by"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "a43a7f90fda6e1d51598897d45785253594eab495bf74ce92c149f4c141fe814"
+}

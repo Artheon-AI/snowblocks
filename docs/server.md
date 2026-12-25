@@ -118,7 +118,7 @@ It needs only the database. To let somebody in again before the others can conne
 
 ## Update it
 
-Snowblocks looks once a day whether there is a newer version. Each administrator of the instance then hears of it once, in the app. Under **Settings → Snowblocks instance** they see what is new and select **Update**. Nobody else is asked or told, and only an administrator can start it.
+Snowblocks looks once a day whether there is a newer version. Each administrator of the instance then hears of it once, in the app. Under **Settings → Snowblocks instance** they see what is new and select **Update**. Nobody else is asked or told, and only an administrator can start it. In a terminal anywhere, `snowblocks version update` does what the button does.
 
 On the machine this does the same, also when the app does not open:
 
@@ -126,7 +126,7 @@ On the machine this does the same, also when the app does not open:
 snowblocks server update
 ```
 
-Either way installs the newest version, with the PostgreSQL and the Caddy that belong to it. It says what it does, how long nobody could use Snowblocks, and how it ended. Nothing updates by itself, and an older version is never installed.
+Both install the newest version, with the PostgreSQL and the Caddy that belong to it. The command says what it does, how long nobody could use Snowblocks, and how it ended. Nothing updates by itself, and an older version is never installed.
 
 It downloads and checks the new version while everybody goes on working. Only then it stops Snowblocks, copies the database and starts the new version, where nobody can reach it yet. When that answers, everybody can come back. With a small database this takes a few seconds, and copying a large one takes longer. Whoever has the app open sees that Snowblocks is being updated. The app connects again by itself, nobody has to sign in again, and what they were typing stays.
 

@@ -128,11 +128,11 @@ export async function updatesInTheApp(place: Place) {
   const { run, work } = wayTo(machine);
   await run(`touch ${work}/over`);
   const seen = await pages;
-  // Not once an error of the browser or an empty page.
-  assert.deepEqual([...new Set(seen.match(/^status .+/gm))].toSorted(), [
-    "status 200",
-    "status 502",
-  ]);
+  // Not an empty page or an error of somebody else. The web server is replaced as well, so there can
+  // be a moment in which nobody answers at all, which is 000.
+  const kinds = new Set(seen.match(/^status .+/gm));
+  kinds.delete("status 000");
+  assert.deepEqual([...kinds].toSorted(), ["status 200", "status 502"]);
   assert.equal(
     seen.match(/doesn’t answer/g)?.length,
     seen.match(/^status 502/gm)?.length,

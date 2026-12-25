@@ -7,7 +7,9 @@
 use std::io::{self, IsTerminal, Read, Write};
 use std::sync::{Arc, Mutex};
 
-use rustix::termios::{LocalModes, OptionalActions, Termios, tcgetattr, tcsetattr};
+use rustix::termios::{
+    LocalModes, OptionalActions, SpecialCodeIndex, Termios, tcgetattr, tcsetattr,
+};
 use serde_json::Value;
 use signal_hook::consts::{SIGCONT, SIGINT, SIGQUIT, SIGTERM};
 use signal_hook::iterator::Signals;
@@ -114,7 +116,7 @@ impl Person<'_> {
     }
 
     fn someone_answers(&self) -> bool {
-        !self.for_programs && io::stdin().is_terminal() && io::stderr().is_terminal()
+        someone_answers(self.for_programs)
     }
 }
 
@@ -166,6 +168,30 @@ impl Work<'_> {
     }
 }
 
+/// Whether there is a person to ask.
+pub(crate) fn someone_answers(for_programs: bool) -> bool {
+    !for_programs && io::stdin().is_terminal() && io::stderr().is_terminal()
+}
+
+/// Yes, or no. None if they end the input.
+pub(crate) fn agrees(question: &str) -> Option<bool> {
+    let mut out = io::stderr();
+    loop {
+        write!(out, "  {question} [Y/n] ").ok()?;
+        out.flush().ok()?;
+        let mut line = String::new();
+        if io::stdin().read_line(&mut line).ok()? == 0 {
+            let _ = writeln!(out);
+            return None;
+        }
+        match line.trim().to_lowercase().as_str() {
+            "" | "y" | "yes" => return Some(true),
+            "n" | "no" => return Some(false),
+            _ => {}
+        }
+    }
+}
+
 /// All of standard input, without the end of its last line.
 pub(crate) fn input() -> Result<String, &'static str> {
     let mut text = String::new();
@@ -182,7 +208,7 @@ fn prompt() -> io::Result<()> {
 }
 
 /// The line that someone types, or none if they end the input.
-fn answer() -> io::Result<Option<String>> {
+pub(crate) fn answer() -> io::Result<Option<String>> {
     prompt()?;
     let mut line = String::new();
     if io::stdin().read_line(&mut line)? == 0 {
@@ -198,13 +224,21 @@ pub(crate) struct Unseen(Arc<Mutex<Hidden>>);
 struct Hidden {
     before: Termios,
     now: bool,
+    /// Each key counts by itself, without Enter.
+    keys: bool,
 }
 
 impl Hidden {
     fn hide(&self) -> io::Result<()> {
         let mut unseen = self.before.clone();
         unseen.local_modes.remove(LocalModes::ECHO);
-        unseen.local_modes.insert(LocalModes::ECHONL);
+        if self.keys {
+            unseen.local_modes.remove(LocalModes::ICANON);
+            unseen.special_codes[SpecialCodeIndex::VMIN] = 1;
+            unseen.special_codes[SpecialCodeIndex::VTIME] = 0;
+        } else {
+            unseen.local_modes.insert(LocalModes::ECHONL);
+        }
         // What was typed before stays, above all the end of the input. Otherwise this waits on.
         Ok(tcsetattr(io::stdin(), OptionalActions::Now, &unseen)?)
     }
@@ -216,9 +250,19 @@ impl Hidden {
 
 impl Unseen {
     fn start() -> io::Result<Self> {
+        Self::with(false)
+    }
+
+    /// While this is there, a program reads each key as it is pressed.
+    pub(crate) fn keys() -> io::Result<Self> {
+        Self::with(true)
+    }
+
+    fn with(keys: bool) -> io::Result<Self> {
         let hidden = Hidden {
             before: tcgetattr(io::stdin())?,
             now: true,
+            keys,
         };
         let shared = Arc::new(Mutex::new(hidden));
         watch(Arc::clone(&shared))?;
@@ -268,7 +312,7 @@ fn watch(hidden: Arc<Mutex<Hidden>>) -> io::Result<()> {
             if signal != SIGCONT {
                 hidden.show(OptionalActions::Flush);
                 let _ = emulate_default_handler(signal);
-            } else if hidden.now && hidden.hide().is_ok() {
+            } else if hidden.now && hidden.hide().is_ok() && !hidden.keys {
                 output::ask(&Text::default().waiting("Go on typing. It is still not shown."));
                 let _ = prompt();
             }

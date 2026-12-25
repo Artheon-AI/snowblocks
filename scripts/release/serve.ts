@@ -53,6 +53,14 @@ function places(folder: string, work: string): Record<string, Change> {
     // Signed for another list, as if it were an old one that was kept.
     "signed-for-another": (name, content) =>
       name.endsWith(".minisig") ? Buffer.from(signForTests(Buffer.from("{}"), "another")) : content,
+    // Another version came out since.
+    newer(name, content) {
+      const [newest] = list.versions;
+      const next = { ...list, versions: [...list.versions, { ...newest, version: "99.0.0" }] };
+      const text = Buffer.from(JSON.stringify(next));
+      if (name === "versions.json") return text;
+      return name.endsWith(".minisig") ? Buffer.from(signForTests(text, "newer")) : content;
+    },
     // A command line that can set up a server.
     "with-setup"(name, content) {
       if (isPackage(name)) return small;

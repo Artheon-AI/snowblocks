@@ -3719,6 +3719,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
  "clap",
+ "reqwest",
  "serde",
  "serde_json",
  "snowblocks-cli",
@@ -3727,6 +3728,7 @@ dependencies = [
  "snowblocks-setup",
  "tokio",
  "tracing-subscriber",
+ "url",
 ]
 
 [[package]]

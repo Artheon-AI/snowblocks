@@ -21,6 +21,7 @@ pub mod account;
 pub mod action;
 pub mod address;
 pub mod admin;
+pub mod agent;
 pub mod block;
 pub mod client;
 pub mod invite;

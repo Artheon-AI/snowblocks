@@ -216,6 +216,57 @@ async fn an_agent_can_do_what_its_person_can_for_as_long_as_they_can() {
     }
 }
 
+/// An agent looks after the others of its person, and knows which one it is itself.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn an_agent_lists_and_disconnects_the_agents_of_its_person() {
+    let door = Door::open().await;
+    let business = Business::start(&door.db).await;
+    let access = agent(&door, &business.owner).await;
+    let old = agent(&door, &business.owner).await;
+    agent(&door, &business.admin).await;
+
+    let (list, failed) = call(&door, &access, "agent_list", json!({})).await;
+    assert!(!failed, "{list}");
+    let [other, own] = &list["agents"].as_array().unwrap()[..] else {
+        panic!("{list}");
+    };
+    assert_eq!(
+        (&other["current"], &own["current"]),
+        (&json!(false), &json!(true))
+    );
+
+    // Both have the same name, so nobody guesses.
+    let name = json!({ "agent": other["name"] });
+    let (refused, failed) = call(&door, &access, "agent_disconnect", name).await;
+    assert!(failed, "{refused}");
+    assert_eq!(refused["error"], "ambiguous_name");
+    let choices = refused["choices"].as_array().unwrap();
+    assert_eq!(choices.len(), 2);
+    for choice in choices {
+        let about = choice["about"].as_str().unwrap();
+        assert!(
+            about.starts_with("connected 20") && about.contains("last used"),
+            "{about}"
+        );
+    }
+
+    // The start of an ID is enough.
+    let short = json!({ "agent": other["id"].as_str().unwrap()[..8] });
+    let (gone, failed) = call(&door, &access, "agent_disconnect", short).await;
+    assert!(!failed, "{gone}");
+    assert_eq!(gone["disconnected"]["id"], other["id"]);
+    assert!(!super::works(&door, HERE, &old.token).await);
+    assert!(super::works(&door, HERE, &access.token).await);
+
+    // It can end itself, and still hears that it did.
+    let itself = json!({ "agent": own["name"] });
+    let (gone, failed) = call(&door, &access, "agent_disconnect", itself).await;
+    assert!(!failed, "{gone}");
+    assert_eq!(gone["disconnected"]["current"], true);
+    assert!(!super::works(&door, HERE, &access.token).await);
+}
+
 /// People name blocks and workspaces, and an agent reads what we say as advice. So the advice never
 /// contains such a name, and is the same whatever someone writes.
 #[tokio::test]
@@ -286,6 +337,16 @@ async fn no_name_turns_into_advice() {
         let choices: Vec<_> = choices.map(|choice| choice["id"].clone()).collect();
         assert_eq!(choices, ids);
         assert!(!answer["next"].as_str().unwrap().contains(name));
+        // What a program calls itself is no more than what someone typed.
+        let claimed = Program::with(&door, HERE, name, "http://127.0.0.1:49321/callback").await;
+        claimed.connect(&business.owner).await;
+        for agent in ["Doc", "none of them"] {
+            let given = json!({ "agent": agent });
+            let (answer, failed) = call(&door, &owner, "agent_disconnect", given).await;
+            assert!(failed, "{answer}");
+            sentences.push((answer["message"].clone(), Value::Null));
+            assert!(!answer["next"].as_str().unwrap().contains(name), "{answer}");
+        }
         said.push(sentences);
     }
     assert!(!format!("{said:?}").contains("Ignore"), "{said:?}");

@@ -48,6 +48,7 @@ let renamed: () => Promise<Response>;
 let directoryName: string;
 let listing: Promise<unknown> | undefined;
 let invitations: { [key: string]: unknown }[];
+let agents: { [key: string]: unknown }[];
 let joinAddress: string;
 let asked: string[];
 /** Holds every answer back until it settles. */
@@ -83,6 +84,7 @@ const instance: typeof fetch = async (input) => {
     });
   if (path === "/api/sessions")
     return reply([{ id: "here", device: "Chrome", current: true, created_at: null }]);
+  if (path === "/api/agents") return reply(agents);
   if (path === "/api/account") return reply({ ...person, email, events: [] });
   if (path === "/api/account/name") {
     const { from, name } = (await request.json()) as { from: string; name: string };
@@ -158,6 +160,7 @@ beforeEach(() => {
   directoryName = "North";
   listing = undefined;
   invitations = [];
+  agents = [];
   joinAddress = "https://north.example.test/join";
   asked = [];
   slow = undefined;
@@ -250,13 +253,28 @@ it("keeps Get started in the rail on every page until setup is skipped, and brin
   expect(screen.queryByRole("button", { name: "Show Get started" })).toBeNull();
 });
 
-it("offers to finish once both steps are done, and stays until then", async () => {
+it("offers to finish once every step is done, and stays until then", async () => {
   blocks = [crm];
   members = [
     ...members,
     { membership_id: south.membership_id, username: "bea", name: "Bea", role: "editor" },
   ];
+  // It hears that something about this person changed, and looks what it is.
+  let hear!: (response: Response) => void;
+  news = [new Promise<Response>((resolve) => (hear = resolve))];
   const user = open("start");
+  await screen.findByRole("heading", { name: "Connect your agent, to do" });
+  await user.click(await button("Connect"));
+  await screen.findByText(/claude mcp login snowblocks/);
+  await button("Skip setup");
+  agents = [
+    {
+      ...{ id: "a1", name: "Claude Code", goes_to: null, current: false },
+      ...{ created_at: "2026-12-03T09:00:00.000Z", used_at: "2026-12-03T09:00:00.000Z" },
+    },
+  ];
+  hear(reply({ position: 1, mark: "first", role: "owner", people: "another", changes: [] }));
+  await screen.findByRole("heading", { name: "Connect your agent, done" });
   await button("Finish setup");
   await user.click(await button("Home"));
   await settled();

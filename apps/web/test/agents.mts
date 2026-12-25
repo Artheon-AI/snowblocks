@@ -1,79 +1,13 @@
-// An agent connects the way Claude Code and others do, with the client that their makers publish
-// for it. Nothing here knows how our side works.
+// An agent connects the way Claude Code and others do, and someone allows it in a browser.
 import assert from "node:assert/strict";
 import path from "node:path";
 
-import {
-  Client,
-  StreamableHTTPClientTransport,
-  UnauthorizedError,
-  type OAuthClientProvider,
-  type StoredOAuthClientInformation,
-  type StoredOAuthTokens,
-  type VersionNegotiationMode,
-} from "@modelcontextprotocol/client";
 import type { Browser, Page } from "playwright";
 
-import { stand, workspacePassword } from "./support.mts";
+import { program } from "./agent-program.mts";
+import { workspacePassword } from "./support.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 import { fits, seedTeam, signIn } from "./team.mts";
-
-/** A program that keeps what it needs in memory, and waits on this machine for the answer. */
-async function program(url: string, name: string, mode: VersionNegotiationMode) {
-  let answered: (query: URLSearchParams) => void = () => {};
-  const listener = await stand((request, response) => {
-    answered(new URL(request.url!, listener.url).searchParams);
-    response.setHeader("content-type", "text/html");
-    response.end("<h1>Back at the agent</h1>");
-  });
-  const redirect = listener.url + "/callback";
-  let known: StoredOAuthClientInformation | undefined;
-  let tokens: StoredOAuthTokens | undefined;
-  let verifier = "";
-  let opened: URL | undefined;
-  const state = crypto.randomUUID();
-  const provider: OAuthClientProvider = {
-    redirectUrl: redirect,
-    clientMetadata: { client_name: name, redirect_uris: [redirect] },
-    state: () => state,
-    clientInformation: () => known,
-    saveClientInformation: (information) => void (known = information),
-    tokens: () => tokens,
-    saveTokens: (issued) => void (tokens = issued),
-    redirectToAuthorization: (address) => void (opened = address),
-    saveCodeVerifier: (drawn) => void (verifier = drawn),
-    codeVerifier: () => verifier,
-  };
-  const transport = () =>
-    new StreamableHTTPClientTransport(new URL("/mcp", url), { authProvider: provider });
-  const client = () => new Client({ name, version: "1.0.0" }, { versionNegotiation: { mode } });
-  return {
-    /** Ask for access. Gives the address that it opens in a browser, and what comes back. */
-    async asks() {
-      opened = undefined;
-      const back = new Promise<URLSearchParams>((resolve) => (answered = resolve));
-      const first = transport();
-      await assert.rejects(client().connect(first), UnauthorizedError);
-      assert(opened, "It opened nothing");
-      return {
-        link: String(opened),
-        back,
-        finish: async () => {
-          const query = await back;
-          assert.equal(query.get("state"), state);
-          await first.finishAuth(query);
-        },
-      };
-    },
-    async connect() {
-      const connected = client();
-      await connected.connect(transport());
-      return connected;
-    },
-    tokens: () => tokens,
-    close: () => listener.close(),
-  };
-}
 
 export async function browserAgents(database: Postgres, browser: Browser) {
   // The server also serves the app, as it does for people.

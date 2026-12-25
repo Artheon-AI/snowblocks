@@ -39,20 +39,20 @@ pub(crate) struct AgentPreview {
     expires_at: String,
 }
 
-#[derive(Deserialize, ToSchema)]
+#[derive(Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct AnswerAgent {
-    actor: AccountContext,
+pub struct AnswerAgent {
+    pub actor: AccountContext,
     /// The last part of the link.
-    request: String,
-    allow: bool,
+    pub request: String,
+    pub allow: bool,
 }
 
-#[derive(Serialize, ToSchema)]
-pub(crate) struct AnsweredAgent {
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct AnsweredAgent {
     /// Where the browser goes now, so that the program hears of it. Nowhere after a website was
     /// refused, or once the program has its access.
-    go_to: Option<String>,
+    pub go_to: Option<String>,
 }
 
 /// Why a request that is not open gives nothing.

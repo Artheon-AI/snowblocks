@@ -1369,6 +1369,117 @@
         }
       }
     },
+    "/api/agents": {
+      "post": {
+        "tags": [
+          "clients"
+        ],
+        "summary": "Lists the agents that work for the person.",
+        "operationId": "listAgents",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountContext"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Agent"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agents/disconnect": {
+      "post": {
+        "tags": [
+          "clients"
+        ],
+        "summary": "Disconnects one of the person's agents. It can do nothing from then on.",
+        "operationId": "disconnectAgent",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisconnectAgent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "None of the person's agents has this ID any more."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/claim": {
       "post": {
         "tags": [
@@ -4944,6 +5055,9 @@
       },
       "Addresses": {
         "type": "object",
+        "required": [
+          "reach"
+        ],
         "properties": {
           "address": {
             "type": [
@@ -4958,6 +5072,46 @@
               "null"
             ],
             "description": "The domain that an instance administrator set, such as `crm.example.com`. New links lead\nthere. Only an instance at an IP address has one."
+          },
+          "reach": {
+            "$ref": "#/components/schemas/Reach"
+          }
+        }
+      },
+      "Agent": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "created_at",
+          "used_at",
+          "current"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string"
+          },
+          "current": {
+            "type": "boolean",
+            "description": "Whether it is the one that asks."
+          },
+          "goes_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The website that has the access. None for a program on the person's machine."
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "What it calls itself. Nobody checked that."
+          },
+          "used_at": {
+            "type": "string",
+            "description": "When it last asked for something, to about a minute."
           }
         }
       },
@@ -5833,6 +5987,22 @@
             }
           }
         }
+      },
+      "DisconnectAgent": {
+        "type": "object",
+        "required": [
+          "actor",
+          "agent_id"
+        ],
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/AccountContext"
+          },
+          "agent_id": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "DomainProof": {
         "type": "object",
@@ -7405,6 +7575,15 @@
           }
         },
         "additionalProperties": false
+      },
+      "Reach": {
+        "type": "string",
+        "description": "From where the instance can be reached, as far as its own address tells. A domain that someone\nadded leads to the same machine, so it changes nothing about this.",
+        "enum": [
+          "machine",
+          "network",
+          "internet"
+        ]
       },
       "ReadBlocks": {
         "type": "object",

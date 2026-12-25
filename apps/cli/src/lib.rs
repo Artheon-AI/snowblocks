@@ -26,6 +26,7 @@
 mod account;
 mod address;
 mod admin;
+mod agent;
 mod api;
 mod app;
 mod ask;

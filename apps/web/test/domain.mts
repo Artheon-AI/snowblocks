@@ -6,16 +6,17 @@ import path from "node:path";
 
 import type { Browser, Page } from "playwright";
 
+import { connected } from "./agent-program.mts";
 import { addOwn } from "./blocks.mts";
 import { stand, startNames, workspacePassword } from "./support.mts";
-import { seedTeam } from "./team.mts";
+import { seedTeam, signIn as enter } from "./team.mts";
 import { startHttpsProxy } from "../../../scripts/https-proxy.ts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
 const [ip, domain] = ["203.0.113.24", "crm.example.com"];
 
 export async function browserDomain(database: Postgres, browser: Browser) {
-  const { running } = await seedTeam(database, "domain", undefined, {
+  const { running, instance_id } = await seedTeam(database, "domain", undefined, {
     SNOWBLOCKS_PUBLIC_ORIGIN: "https://" + ip,
     SNOWBLOCKS_WEB_DIR: path.resolve("apps/web/dist"),
   });
@@ -68,9 +69,13 @@ export async function browserDomain(database: Postgres, browser: Browser) {
 
   // Get started suggests a domain and leads to the one place for it.
   await alex.goto(north + "?page=start");
-  await alex.getByText("Two steps, and North is ready for your team.").waitFor();
+  await alex.getByText("A few steps, and North is ready for your team.").waitFor();
   await heading(alex, "Use your own domain, to do").waitFor();
   await show(alex, "start-ip");
+  // Claude in the cloud trusts no certificate of an IP address.
+  await button(alex, "Connect").tap();
+  await alex.getByText("Other", { exact: true }).click();
+  await alex.getByText(/in the cloud.* need your own domain\.$/).waitFor();
   await button(alex, "Open settings").tap();
   await heading(alex, "Address").waitFor();
   const field = alex.getByRole("textbox", { name: "Use your own domain" });
@@ -113,6 +118,18 @@ export async function browserDomain(database: Postgres, browser: Browser) {
   await heading(alex, "Use your own domain, done").waitFor();
   assert.equal(alex.url(), north.replace(ip, domain) + "?page=start");
   await show(alex, "start-domain");
+  await button(alex, "Connect").tap();
+  await alex.getByText("Other", { exact: true }).click();
+  await alex.getByText(/or as a connector in Claude or ChatGPT\.$/).waitFor();
+  assert.equal(
+    await alex.getByLabel("Address", { exact: true }).textContent(),
+    `https://${domain}/mcp`,
+  );
+  const helper = await connected(
+    running.url,
+    await enter(running.url, instance_id, "alex"),
+    "Claude Code",
+  );
 
   // A change at one address shows at the other.
   await button(still, "Add a block").first().tap();
@@ -158,6 +175,7 @@ export async function browserDomain(database: Postgres, browser: Browser) {
   const gone = await alex.context().request.get(`https://${domain}/`);
   assert.equal(gone.status(), 421);
 
+  await helper.close();
   names.close();
   await Promise.all([alex, bea].map((page) => page.context().close()));
   await Promise.all([proxy.close(), before.close(), running.stop()]);

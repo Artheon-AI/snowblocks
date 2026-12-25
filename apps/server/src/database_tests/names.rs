@@ -30,7 +30,7 @@ async fn called(db: &Database, account: Uuid) -> String {
 }
 
 /// What tells this member to look at the people of the workspace again.
-async fn mark(db: &Database, who: &Person) -> String {
+pub(super) async fn mark(db: &Database, who: &Person) -> String {
     sqlx::query_scalar!(
         r#"SELECT people_mark(m.workspace_id, m.id, m.role) AS "mark!"
         FROM memberships m WHERE m.id = $1"#,

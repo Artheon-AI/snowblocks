@@ -190,6 +190,8 @@ mod tests {
                 ("account_name", false, Some(false), false),
                 ("account_sessions", true, None, false),
                 ("account_end", false, Some(true), false),
+                ("agent_list", true, None, false),
+                ("agent_disconnect", false, Some(true), false),
                 ("admin_list", true, None, false),
                 ("address_show", true, None, false),
                 ("address_remove", false, Some(true), false),

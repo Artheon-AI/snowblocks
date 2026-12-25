@@ -240,6 +240,17 @@ export async function checkSeed(a: Postgres, b: Postgres) {
     administrators,
   );
 
+  // Nora works with an agent already. Adam has none, so Get started still offers it to him.
+  type Agents = { agents: { name: string; goes_to: string | null }[] };
+  const agents = async (person: string) =>
+    (await done<Agents>(["agent", "list", "--as", person])).agents.map(({ name }) => name);
+  for (const person of names)
+    assert.deepEqual(
+      await agents(person),
+      person === "nora" ? ["Claude Code (snowblocks)"] : [],
+      person,
+    );
+
   // Some have a photo and some have none, and so do the workspaces, to show both.
   type Pictured = { username: string; photo: string | null }[];
   const nora = ["--as", "nora"];

@@ -18,13 +18,25 @@ export const scopes = {
   "Snowblocks instance": Server,
 };
 /** The first page of each scope has its name. */
-export type SettingsPage = Scope | "Blocks";
+export type SettingsPage = Scope | "Agents" | "Blocks";
+/** What each page is called beside the others of its scope. */
+const pages: Partial<Record<Scope, [page: SettingsPage, name: string][]>> = {
+  You: [
+    ["You", "Account"],
+    ["Agents", "Agents"],
+  ],
+  Workspace: [
+    ["Workspace", "General"],
+    ["Blocks", "Blocks"],
+  ],
+};
 export function SettingsWindow({
   page,
   setPage,
   person,
   details,
   sessions,
+  agents,
   team,
   blocks,
   instance,
@@ -39,6 +51,8 @@ export function SettingsWindow({
   /** What the workspace is called and who this person is in it. */
   details: ReactNode;
   sessions: ReactNode;
+  /** The programs that work as this person. */
+  agents: ReactNode;
   team: ReactNode;
   /** The blocks of the workspace, for whoever may change them. */
   blocks: ReactNode;
@@ -51,9 +65,10 @@ export function SettingsWindow({
   const { current, canCreate, create } = switcher;
   const desktop = useDesktop();
   const instanceHost = useInstanceHost();
-  // It goes with the role that it needs.
-  const inBlocks = page === "Blocks" && !!blocks;
-  const scope = page === "Blocks" ? "Workspace" : page;
+  const scope = page === "Blocks" ? "Workspace" : page === "Agents" ? "You" : page;
+  // The blocks go with the role that they need.
+  const here = page === "Blocks" && !blocks ? scope : page;
+  const beside = scope === "Workspace" && !blocks ? undefined : pages[scope];
   return (
     <Window {...focus} className="sm:max-w-[min(72rem,calc(100vw-5rem))]">
       <header className="flex h-(--head-h) shrink-0 items-center justify-between px-(--space-4)">
@@ -93,30 +108,34 @@ export function SettingsWindow({
         ))}
       </nav>
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-        {scope === "Workspace" && blocks && (
+        {beside && (
           <nav
-            aria-label="Workspace pages"
+            aria-label={scope === "You" ? "Your pages" : "Workspace pages"}
             className="flex shrink-0 gap-0.5 overflow-x-auto border-hair px-3 py-(--space-1-5) max-md:border-b md:w-52 md:flex-col md:border-r md:px-2 md:py-(--space-3)"
           >
-            {(["Workspace", "Blocks"] as const).map((name) => (
+            {beside.map(([to, name]) => (
               <button
                 type="button"
-                key={name}
-                aria-current={inBlocks === (name === "Blocks") ? "page" : undefined}
-                onClick={() => setPage(name)}
+                key={to}
+                aria-current={here === to ? "page" : undefined}
+                onClick={() => setPage(to)}
                 className="flex h-11 shrink-0 items-center rounded-lg px-2.5 text-left whitespace-nowrap text-text-2 hover:bg-(--wash-hover) hover:text-foreground aria-[current=page]:bg-(--wash-on) aria-[current=page]:font-medium aria-[current=page]:text-foreground sm:h-(--row-h)"
               >
-                {name === "Workspace" ? "General" : name}
+                {name}
               </button>
             ))}
           </nav>
         )}
         <div
-          key={inBlocks ? "Blocks" : scope}
+          key={here}
           className="min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-5 sm:px-(--space-6) sm:py-(--space-7)"
         >
           <div className="mx-auto flex max-w-[39rem] flex-col gap-(--space-7)">
-            {scope === "You" ? (
+            {here === "Agents" ? (
+              agents
+            ) : here === "Blocks" ? (
+              blocks
+            ) : scope === "You" ? (
               <>
                 <section className="flex flex-col gap-(--space-2)">
                   <h2 className="type-title text-lg">Appearance</h2>
@@ -132,8 +151,6 @@ export function SettingsWindow({
                   {sessions}
                 </div>
               </>
-            ) : inBlocks ? (
-              blocks
             ) : scope === "Workspace" ? (
               <>
                 {details}

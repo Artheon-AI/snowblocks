@@ -16,12 +16,13 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use super::access::{self, Exchange, Issued, SECONDS};
+use super::connected::{self, Agent, DisconnectAgent};
 use super::registrations::{self, Registration};
 use super::requests::{
     self, AgentPreview, AnswerAgent, AnsweredAgent, OpenAgent, is_here, resource,
 };
 use crate::origin::Site;
-use crate::platform::{Database, Failure, json_request, request, session_token};
+use crate::platform::{AccountContext, Database, Failure, json_request, request, session_token};
 
 const NO_STORE: [(header::HeaderName, &str); 1] = [(header::CACHE_CONTROL, "no-store")];
 
@@ -48,6 +49,13 @@ pub(crate) fn credential_routes() -> OpenApiRouter<Database> {
     OpenApiRouter::new()
         .routes(routes!(preview_agent))
         .routes(routes!(answer_agent))
+}
+
+/// What someone does about the agents that they already have. They need no browser for it.
+pub(crate) fn routes() -> OpenApiRouter<Database> {
+    OpenApiRouter::new()
+        .routes(routes!(list_agents))
+        .routes(routes!(disconnect_agent))
 }
 
 /// Where the first document is, which says how to get access.
@@ -335,6 +343,63 @@ async fn answer_agent(
         let (instance, input) = request(database.id(), &headers, &body)?;
         let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
         requests::answer(&database, input, token).await.map(Json)
+    }
+    .await;
+    (NO_STORE, result)
+}
+
+/// Lists the agents that work for the person.
+#[utoipa::path(
+    post,
+    path = "/api/agents",
+    operation_id = "listAgents",
+    tag = "clients",
+    request_body = AccountContext,
+    responses(
+        (status = 200, body = [Agent]),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+async fn list_agents(
+    State(database): State<Database>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
+        connected::list(&database, &input, token).await.map(Json)
+    }
+    .await;
+    (NO_STORE, result)
+}
+
+/// Disconnects one of the person's agents. It can do nothing from then on.
+#[utoipa::path(
+    post,
+    path = "/api/agents/disconnect",
+    operation_id = "disconnectAgent",
+    tag = "clients",
+    request_body = DisconnectAgent,
+    responses(
+        (status = 204, description = "None of the person's agents has this ID any more."),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+async fn disconnect_agent(
+    State(database): State<Database>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
+        connected::disconnect(&database, &input, token).await?;
+        Ok::<_, Failure>(StatusCode::NO_CONTENT)
     }
     .await;
     (NO_STORE, result)

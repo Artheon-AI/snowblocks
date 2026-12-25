@@ -28,7 +28,7 @@ import { comeBy, until, wayTo } from "./visit.ts";
 // An update that is stopped in the middle: at each step on purpose, and at any moment.
 
 /** The database is on a small disk of its own for a while. */
-export async function needsSpace(used: Used) {
+async function needsSpace(used: Used) {
   const { place, rule } = used;
   const small = (size: string) => rule(`mount -o remount,size=${size} /var/lib/snowblocks`);
   await server(place, "stop");
@@ -41,10 +41,7 @@ export async function needsSpace(used: Used) {
   await small("300m");
   const answer = await update(used, "update", 2);
   assert.deepEqual([answer.result, answer.reason], ["failed", "too_little_space"], answer.said);
-  assert.match(
-    answer.message!,
-    /needs \d+ MB of free space, and \/var\/lib\/snowblocks has \d+ MB/,
-  );
+  assert.match(answer.message!, /needs \d+ MB of space, and \/var\/lib\/snowblocks has \d+ MB left/);
   assert.equal(await pids(used), running, "It restarted what ran");
   await isWhole(used, versions.old, 0);
 
@@ -211,7 +208,7 @@ export async function finishesHalves(used: Used) {
   }
 }
 /** Of a database that is large enough to end it in the middle of the copy. */
-export async function isEndedWhileItCopies(used: Used) {
+async function isEndedWhileItCopies(used: Used) {
   const { rule, data } = used;
   const large = `${data}/postgres/large`;
   await rule(`head -c 600000000 /dev/zero >${large}; chown snowblocks-database ${large}`);

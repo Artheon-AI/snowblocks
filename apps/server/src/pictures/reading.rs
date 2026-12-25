@@ -4,7 +4,7 @@
 //! gone, because only the points of the square are written anew.
 //!
 //! The most that this takes at once, measured on images made for it: 300 MB and two
-//! seconds. `Reader` lets one image at a time do that.
+//! seconds. `unpack` lets one image at a time do that.
 use std::io::Cursor;
 
 use image::codecs::jpeg::{JpegDecoder, JpegEncoder};

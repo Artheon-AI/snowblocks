@@ -302,7 +302,7 @@
         "tags": [
           "pictures"
         ],
-        "summary": "Sets or removes the photo of the person who asks.",
+        "summary": "Sets the photo of the person who asks.",
         "operationId": "setPhoto",
         "requestBody": {
           "content": {
@@ -368,6 +368,67 @@
           },
           "429": {
             "description": "Too many in the last minute, or many people send one right now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/account/photo/remove": {
+      "post": {
+        "tags": [
+          "pictures"
+        ],
+        "summary": "Removes the photo of the person who asks.",
+        "operationId": "removePhoto",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemovePhoto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "There is none any more."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another photo is in place.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1840,7 +1901,8 @@
         "tags": [
           "pictures"
         ],
-        "summary": "Loads a picture that the person may see: their own photo, the picture of a workspace they\nbelong to, and as Owner or Admin the photos of its members.",
+        "summary": "Loads a picture that the person may see.",
+        "description": "That is their own photo, the picture of a workspace they belong to, and as Owner or Admin the\nphotos of its members.",
         "operationId": "loadPicture",
         "parameters": [
           {
@@ -4106,7 +4168,7 @@
         "tags": [
           "pictures"
         ],
-        "summary": "Sets or removes the picture of a workspace, for its Owner and Admins.",
+        "summary": "Sets the picture of a workspace, for its Owner and Admins.",
         "operationId": "setWorkspacePicture",
         "parameters": [
           {
@@ -4192,6 +4254,87 @@
           },
           "429": {
             "description": "Too many in the last minute, or many people send one right now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces/{workspace_id}/picture/remove": {
+      "post": {
+        "tags": [
+          "pictures"
+        ],
+        "summary": "Removes the picture of a workspace, for its Owner and Admins.",
+        "operationId": "removeWorkspacePicture",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoveWorkspacePicture"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "There is none any more."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only for the Owner and Admins.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another picture is in place.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7233,6 +7376,40 @@
         },
         "additionalProperties": false
       },
+      "RemovePhoto": {
+        "type": "object",
+        "required": [
+          "actor",
+          "from"
+        ],
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/AccountContext"
+          },
+          "from": {
+            "type": "string",
+            "description": "The ID of the photo to remove, as the person saw it."
+          }
+        },
+        "additionalProperties": false
+      },
+      "RemoveWorkspacePicture": {
+        "type": "object",
+        "required": [
+          "workspace",
+          "from"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "description": "The ID of the picture to remove, as the person saw it."
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceContext"
+          }
+        },
+        "additionalProperties": false
+      },
       "RenameWorkspace": {
         "type": "object",
         "required": [
@@ -7428,7 +7605,6 @@
         "type": "object",
         "required": [
           "actor",
-          "from",
           "image"
         ],
         "properties": {
@@ -7440,14 +7616,11 @@
               "string",
               "null"
             ],
-            "description": "The ID of the photo that this replaces, as the person saw it, or null if there was none."
+            "description": "The ID of the photo that this replaces, as the person saw it, or nothing if there was none."
           },
           "image": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "A PNG, JPEG or WebP image of up to 5 MB in Base64, or null to have none."
+            "type": "string",
+            "description": "A PNG, JPEG or WebP image of up to 5 MB, in Base64."
           }
         },
         "additionalProperties": false
@@ -7456,7 +7629,6 @@
         "type": "object",
         "required": [
           "workspace",
-          "from",
           "image"
         ],
         "properties": {
@@ -7465,14 +7637,11 @@
               "string",
               "null"
             ],
-            "description": "The ID of the picture that this replaces, as the person saw it, or null if there was none."
+            "description": "The ID of the picture that this replaces, as the person saw it, or nothing if there was\nnone."
           },
           "image": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "A PNG, JPEG or WebP image of up to 5 MB in Base64, or null to have none."
+            "type": "string",
+            "description": "A PNG, JPEG or WebP image of up to 5 MB, in Base64."
           },
           "workspace": {
             "$ref": "#/components/schemas/WorkspaceContext"

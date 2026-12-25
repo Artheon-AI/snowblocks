@@ -15,33 +15,37 @@ use crate::platform::{
 #[serde(deny_unknown_fields)]
 pub struct SetPhoto {
     pub actor: AccountContext,
-    /// The ID of the photo that this replaces, as the person saw it, or null if there was none.
-    #[serde(deserialize_with = "stated")]
-    #[schema(required)]
+    /// The ID of the photo that this replaces, as the person saw it, or nothing if there was none.
     pub from: Option<String>,
-    /// A PNG, JPEG or WebP image of up to 5 MB in Base64, or null to have none.
-    #[serde(deserialize_with = "stated")]
-    #[schema(required)]
-    pub image: Option<String>,
+    /// A PNG, JPEG or WebP image of up to 5 MB, in Base64.
+    pub image: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RemovePhoto {
+    pub(super) actor: AccountContext,
+    /// The ID of the photo to remove, as the person saw it.
+    pub(super) from: String,
 }
 
 #[derive(Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SetWorkspacePicture {
     pub workspace: WorkspaceContext,
-    /// The ID of the picture that this replaces, as the person saw it, or null if there was none.
-    #[serde(deserialize_with = "stated")]
-    #[schema(required)]
+    /// The ID of the picture that this replaces, as the person saw it, or nothing if there was
+    /// none.
     pub from: Option<String>,
-    /// A PNG, JPEG or WebP image of up to 5 MB in Base64, or null to have none.
-    #[serde(deserialize_with = "stated")]
-    #[schema(required)]
-    pub image: Option<String>,
+    /// A PNG, JPEG or WebP image of up to 5 MB, in Base64.
+    pub image: String,
 }
 
-/// Null has to be written out, so that a request which forgot a field removes no picture.
-fn stated<'a, D: serde::Deserializer<'a>>(from: D) -> Result<Option<String>, D::Error> {
-    Option::deserialize(from)
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RemoveWorkspacePicture {
+    pub(super) workspace: WorkspaceContext,
+    /// The ID of the picture to remove, as the person saw it.
+    pub(super) from: String,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -69,7 +73,8 @@ impl Of {
     }
 }
 
-/// Everyone who sees the person sees it from now on. Repeating it changes nothing more.
+/// Everyone who sees the person sees it from now on. Without a picture the person has none any more.
+/// Repeating either changes nothing more.
 pub(crate) async fn set_photo(
     db: &Database,
     actor: &AccountContext,

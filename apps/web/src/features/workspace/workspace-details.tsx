@@ -7,7 +7,7 @@ import { Field } from "@/components/field";
 import { Scrim } from "@/components/window";
 import { FormWindow } from "@/components/form-window";
 import { WorkspacePicture } from "@/components/picture";
-import { PictureButtons } from "@/components/picture-buttons";
+import { PictureButtons, type PictureChange } from "@/components/picture-buttons";
 import { RowButton } from "@/components/row-button";
 import { progressNames } from "@/features/blocks/catalog";
 import { Conflict, EditButtons, EditNotes, useEditForm } from "@/features/blocks/edit-form";
@@ -67,6 +67,27 @@ export function WorkspaceDetails({
   const cache = useQueryClient();
   const whileShown = useWhileShown();
   const { workspace_id, membership_id } = workspace;
+  const save = ({ from, image }: PictureChange) => {
+    const params = { path: { workspace_id } };
+    const context = { actor, workspace_id, membership_id };
+    return ask(
+      () =>
+        image === null
+          ? client.POST("/api/workspaces/{workspace_id}/picture/remove", {
+              ...privateRequest,
+              signal: AbortSignal.timeout(15000),
+              params,
+              body: { workspace: context, from },
+            })
+          : client.POST("/api/workspaces/{workspace_id}/picture", {
+              ...privateRequest,
+              signal: AbortSignal.timeout(65000),
+              params,
+              body: { workspace: context, from, image },
+            }),
+      () => whileShown(signedOut),
+    );
+  };
   const now = list.name?.shown;
   const heading = useRef<HTMLHeadingElement>(null);
   const section = useRef<HTMLElement>(null);
@@ -116,18 +137,7 @@ export function WorkspaceDetails({
               <PictureButtons
                 what="picture"
                 picture={workspace.picture ?? null}
-                save={(change) =>
-                  ask(
-                    () =>
-                      client.POST("/api/workspaces/{workspace_id}/picture", {
-                        ...privateRequest,
-                        signal: AbortSignal.timeout(65000),
-                        params: { path: { workspace_id } },
-                        body: { workspace: { actor, workspace_id, membership_id }, ...change },
-                      }),
-                    () => whileShown(signedOut),
-                  )
-                }
+                save={save}
                 look={() => accessChanged(cache)}
                 forbidden="Only the Owner and Admins can change the picture."
               />

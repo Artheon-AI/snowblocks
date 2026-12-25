@@ -861,6 +861,7 @@ async fn every_operation_is_either_forwarded_or_kept_from_the_page() {
             "/api/account",
             "/api/account/name",
             "/api/account/photo",
+            "/api/account/photo/remove",
             "/api/address",
             // The native side takes the session out of the answer to these.
             "/api/claim",
@@ -897,6 +898,7 @@ async fn every_operation_is_either_forwarded_or_kept_from_the_page() {
             "/api/workspaces/{workspace_id}/members/role",
             "/api/workspaces/{workspace_id}/open",
             "/api/workspaces/{workspace_id}/picture",
+            "/api/workspaces/{workspace_id}/picture/remove",
             "/api/workspaces/{workspace_id}/rename",
             "/api/workspaces/{workspace_id}/transfer",
         ]

@@ -103,14 +103,20 @@ export function AccountSettings({
                 <PictureButtons
                   what="photo"
                   picture={data.photo ?? null}
-                  save={(change) =>
+                  save={({ from, image }) =>
                     ask(
                       () =>
-                        client.POST("/api/account/photo", {
-                          ...privateRequest,
-                          signal: AbortSignal.timeout(65000),
-                          body: { actor, ...change },
-                        }),
+                        image === null
+                          ? client.POST("/api/account/photo/remove", {
+                              ...privateRequest,
+                              signal: AbortSignal.timeout(15000),
+                              body: { actor, from },
+                            })
+                          : client.POST("/api/account/photo", {
+                              ...privateRequest,
+                              signal: AbortSignal.timeout(65000),
+                              body: { actor, from, image },
+                            }),
                       signedOut,
                     )
                   }

@@ -221,6 +221,7 @@ fn way(method: &Method, path: &str, body: Option<&str>) -> Option<Way> {
         ["sessions" | "workspaces" | "account" | "address"]
         | ["sessions", "revoke"]
         | ["account", "name" | "photo"]
+        | ["account", "photo", "remove"]
         | ["workspaces", "create"]
         | ["invitations", "accept"] => true,
         [
@@ -236,6 +237,7 @@ fn way(method: &Method, path: &str, body: Option<&str>) -> Option<Way> {
             "changes" | "add" | "edit" | "share" | "remove",
         ]
         | ["workspaces", id, "members", "role" | "remove"]
+        | ["workspaces", id, "picture", "remove"]
         | ["pictures", id]
         | [
             "workspaces",

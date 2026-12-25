@@ -81,8 +81,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Sets or removes the photo of the person who asks. */
+        /** Sets the photo of the person who asks. */
         post: operations["setPhoto"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/account/photo/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Removes the photo of the person who asks. */
+        post: operations["removePhoto"];
         delete?: never;
         options?: never;
         head?: never;
@@ -456,8 +473,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Loads a picture that the person may see: their own photo, the picture of a workspace they
-         *     belong to, and as Owner or Admin the photos of its members.
+         * Loads a picture that the person may see.
+         * @description That is their own photo, the picture of a workspace they belong to, and as Owner or Admin the
+         *     photos of its members.
          */
         post: operations["loadPicture"];
         delete?: never;
@@ -934,8 +952,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Sets or removes the picture of a workspace, for its Owner and Admins. */
+        /** Sets the picture of a workspace, for its Owner and Admins. */
         post: operations["setWorkspacePicture"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/picture/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Removes the picture of a workspace, for its Owner and Admins. */
+        post: operations["removeWorkspacePicture"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1835,6 +1870,16 @@ export interface components {
             membership_id: string;
             workspace: components["schemas"]["WorkspaceContext"];
         };
+        RemovePhoto: {
+            actor: components["schemas"]["AccountContext"];
+            /** @description The ID of the photo to remove, as the person saw it. */
+            from: string;
+        };
+        RemoveWorkspacePicture: {
+            /** @description The ID of the picture to remove, as the person saw it. */
+            from: string;
+            workspace: components["schemas"]["WorkspaceContext"];
+        };
         RenameWorkspace: {
             name: string;
             /** @description Chosen by the client for this one change and repeated on every retry. */
@@ -1895,16 +1940,19 @@ export interface components {
         };
         SetPhoto: {
             actor: components["schemas"]["AccountContext"];
-            /** @description The ID of the photo that this replaces, as the person saw it, or null if there was none. */
-            from: string | null;
-            /** @description A PNG, JPEG or WebP image of up to 5 MB in Base64, or null to have none. */
-            image: string | null;
+            /** @description The ID of the photo that this replaces, as the person saw it, or nothing if there was none. */
+            from?: string | null;
+            /** @description A PNG, JPEG or WebP image of up to 5 MB, in Base64. */
+            image: string;
         };
         SetWorkspacePicture: {
-            /** @description The ID of the picture that this replaces, as the person saw it, or null if there was none. */
-            from: string | null;
-            /** @description A PNG, JPEG or WebP image of up to 5 MB in Base64, or null to have none. */
-            image: string | null;
+            /**
+             * @description The ID of the picture that this replaces, as the person saw it, or nothing if there was
+             *     none.
+             */
+            from?: string | null;
+            /** @description A PNG, JPEG or WebP image of up to 5 MB, in Base64. */
+            image: string;
             workspace: components["schemas"]["WorkspaceContext"];
         };
         ShareBlock: {
@@ -2326,6 +2374,61 @@ export interface operations {
             };
             /** @description Too many in the last minute, or many people send one right now. */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    removePhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemovePhoto"];
+            };
+        };
+        responses: {
+            /** @description There is none any more. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Another photo is in place. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5520,6 +5623,72 @@ export interface operations {
             };
             /** @description Too many in the last minute, or many people send one right now. */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    removeWorkspacePicture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoveWorkspacePicture"];
+            };
+        };
+        responses: {
+            /** @description There is none any more. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Only for the Owner and Admins. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Another picture is in place. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

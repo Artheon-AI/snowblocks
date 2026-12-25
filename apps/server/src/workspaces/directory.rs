@@ -143,8 +143,8 @@ pub(crate) async fn create(
     // while the person is still a member. Someone may have renamed it since.
     let workspace = sqlx::query_as!(
         Workspace,
-        r#"SELECT w.id::text AS "id!", m.id::text AS "membership_id!", w.name,
-            m.role AS "role: Role", p.id::text AS "picture?"
+        r#"SELECT w.id::text AS "id!", m.id::text AS "membership_id!", w.name AS "name!",
+            m.role AS "role!: Role", p.id::text AS "picture?"
         FROM workspaces w JOIN memberships m ON m.workspace_id = w.id
         LEFT JOIN pictures p ON p.workspace_id = w.id
         WHERE w.creation_id = $2 AND w.created_by = $1 AND w.first_setup = $4

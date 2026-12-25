@@ -11,13 +11,17 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use super::receiving::{Received, receive, unpack};
-use super::saved::{self, LoadedPicture, SetPhoto, SetWorkspacePicture};
+use super::saved::{
+    self, LoadedPicture, RemovePhoto, RemoveWorkspacePicture, SetPhoto, SetWorkspacePicture,
+};
 use crate::platform::{AccountContext, Database, Failure, Role, request, session_token};
 
 pub(crate) fn routes() -> OpenApiRouter<Database> {
     OpenApiRouter::new()
         .routes(routes!(set_photo))
+        .routes(routes!(remove_photo))
         .routes(routes!(set_workspace_picture))
+        .routes(routes!(remove_workspace_picture))
         .routes(routes!(load_picture))
 }
 
@@ -29,7 +33,7 @@ pub(crate) fn brings_a_file(route: &str) -> bool {
 const PHOTO: &str = "/api/account/photo";
 const WORKSPACE_PICTURE: &str = "/api/workspaces/{workspace_id}/picture";
 
-/// Sets or removes the photo of the person who asks.
+/// Sets the photo of the person who asks.
 #[utoipa::path(
     post,
     path = "/api/account/photo",
@@ -57,19 +61,46 @@ async fn set_photo(
         let (input, token) = (received.input, received.token);
         // Before anyone looks into the file.
         saved::may_set_photo(&database, &input.actor, &token).await?;
-        let picture = match input.image {
-            Some(image) => Some(unpack(image, received.place).await?),
-            None => None,
-        };
+        let picture = unpack(input.image, received.place).await?;
         let from = input.from.as_deref();
-        saved::set_photo(&database, &input.actor, from, picture.as_ref(), &token).await?;
+        saved::set_photo(&database, &input.actor, from, Some(&picture), &token).await?;
         Ok::<_, Failure>(StatusCode::NO_CONTENT)
     }
     .await;
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
-/// Sets or removes the picture of a workspace, for its Owner and Admins.
+/// Removes the photo of the person who asks.
+#[utoipa::path(
+    post,
+    path = "/api/account/photo/remove",
+    operation_id = "removePhoto",
+    tag = "pictures",
+    request_body = RemovePhoto,
+    responses(
+        (status = 204, description = "There is none any more."),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 409, description = "Another photo is in place.", body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+async fn remove_photo(
+    State(database): State<Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input): (_, RemovePhoto) = request(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
+        saved::set_photo(&database, &input.actor, Some(&input.from), None, token).await?;
+        Ok::<_, Failure>(StatusCode::NO_CONTENT)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+/// Sets the picture of a workspace, for its Owner and Admins.
 #[utoipa::path(
     post,
     path = "/api/workspaces/{workspace_id}/picture",
@@ -101,11 +132,8 @@ async fn set_workspace_picture(
         let workspace = input.workspace.at(&workspace_id)?;
         // Before anyone looks into the file.
         workspace.allows(&database, &token, Role::manages).await?;
-        let picture = match input.image {
-            Some(image) => Some(unpack(image, received.place).await?),
-            None => None,
-        };
-        let (from, picture) = (input.from.as_deref(), picture.as_ref());
+        let picture = unpack(input.image, received.place).await?;
+        let (from, picture) = (input.from.as_deref(), Some(&picture));
         saved::set_workspace_picture(&database, &workspace, from, picture, &token).await?;
         Ok::<_, Failure>(StatusCode::NO_CONTENT)
     }
@@ -113,8 +141,46 @@ async fn set_workspace_picture(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
-/// Loads a picture that the person may see: their own photo, the picture of a workspace they
-/// belong to, and as Owner or Admin the photos of its members.
+/// Removes the picture of a workspace, for its Owner and Admins.
+#[utoipa::path(
+    post,
+    path = "/api/workspaces/{workspace_id}/picture/remove",
+    params(("workspace_id" = String, Path)),
+    operation_id = "removeWorkspacePicture",
+    tag = "pictures",
+    request_body = RemoveWorkspacePicture,
+    responses(
+        (status = 204, description = "There is none any more."),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 403, description = "Only for the Owner and Admins.", body = Failure),
+        (status = 409, description = "Another picture is in place.", body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+async fn remove_workspace_picture(
+    Path(workspace_id): Path<String>,
+    State(database): State<Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input): (_, RemoveWorkspacePicture) =
+            request(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
+        let workspace = input.workspace.at(&workspace_id)?;
+        let from = Some(&*input.from);
+        saved::set_workspace_picture(&database, &workspace, from, None, token).await?;
+        Ok::<_, Failure>(StatusCode::NO_CONTENT)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+/// Loads a picture that the person may see.
+///
+/// That is their own photo, the picture of a workspace they belong to, and as Owner or Admin the
+/// photos of its members.
 #[utoipa::path(
     post,
     path = "/api/pictures/{picture_id}",

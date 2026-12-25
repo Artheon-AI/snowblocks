@@ -29,7 +29,7 @@ const read = (file: File) =>
   });
 
 /** One change. It is sent the same again after a lost answer, so it never undoes a later one. */
-type Change = { from: string | null; image: string | null };
+export type PictureChange = { from: string | null; image: string } | { from: string; image: null };
 
 /** Choose a photo or a picture, another one, or none. */
 export function PictureButtons({
@@ -42,7 +42,7 @@ export function PictureButtons({
   what: "photo" | "picture";
   /** The one in place. */
   picture: string | null;
-  save: (change: Change) => Promise<Problem | undefined>;
+  save: (change: PictureChange) => Promise<Problem | undefined>;
   /** Ask again which one is in place, and show it. */
   look: () => Promise<unknown>;
   /** Why someone may not do this any more. */
@@ -52,10 +52,10 @@ export function PictureButtons({
   const choose = useRef<HTMLButtonElement>(null);
   const [pending, setPending] = useState<"saving" | "removing">();
   const [problem, setProblem] = useState<string>();
-  const [unconfirmed, setUnconfirmed] = useState<Change>();
+  const [unconfirmed, setUnconfirmed] = useState<PictureChange>();
   const [notice, setNotice] = useState("");
 
-  async function send(change: Change) {
+  async function send(change: PictureChange) {
     setPending(change.image === null ? "removing" : "saving");
     setProblem(undefined);
     setNotice("");

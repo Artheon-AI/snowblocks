@@ -1,8 +1,9 @@
-//! Sets up a server: Snowblocks, a PostgreSQL of its own and, if others open it directly, Caddy.
+//! Sets up a server and looks after it: Snowblocks, a PostgreSQL of its own and, if others open it directly, Caddy.
 //!
 //! - `look` finds out whether this can work here, and changes nothing.
 //! - `steps` installs. Every step can be repeated: it does what is missing and leaves the rest. So
 //!   a setup that was stopped goes on when it runs again, and a finished one is repaired.
+//! - `care` looks after what they installed: how it is, start and stop, and removing it.
 //! - `system` is what the steps need from a system, and `linux` is the one that does it with
 //!   systemd. The steps never ask which system it is.
 //! - `plan` is what a person decided, which is saved beside the settings.
@@ -10,6 +11,7 @@
 //!   result answers.
 //!
 //! It says nothing to anybody itself. A [`Problem`] and a [`Step`] are for whoever does.
+mod care;
 mod files;
 mod linux;
 mod look;
@@ -20,13 +22,17 @@ mod system;
 
 use std::fmt;
 
+pub use care::{
+    Administrator, Left, Part, Status, Trouble, WayOut, administrators, has_data, let_start,
+    recover, set_up, start, starts_by_itself, status, stop, uninstall,
+};
 pub use linux::Linux;
 pub use look::{Found, check_ports, look};
 pub use plan::{Connect, DEFAULT_PORT, Plan};
 pub use reach::{ADDRESS_SERVICE, ask_for_address, is_public, own_address};
 pub use snowblocks_release::Version;
 pub use steps::{Done, LINK_WORKS_FOR, Step, install, link};
-pub use system::{Layout, Service, System, Who};
+pub use system::{Layout, Service, State, System, Who};
 
 /// Why it does not go on.
 #[derive(Debug, PartialEq, Eq)]

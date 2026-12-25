@@ -124,6 +124,10 @@ impl Database {
         F: Future<Output = ()> + Send,
     {
         let Some(socket) = socket else {
+            report(Problem(
+                "SNOWBLOCKS_DATABASE_SOCKET is not set. Set it to the folder of the socket of \
+                 PostgreSQL, then restart Snowblocks",
+            ));
             return Self {
                 pool: Arc::new(OnceLock::from(None)),
                 ..Self::default()

@@ -1735,7 +1735,7 @@ async function recovery(a: Postgres, b: Postgres, browser?: Browser) {
   await next.stop();
   await recovered.stop();
   await other.stop();
-  const refuses = async (database: Pick<Postgres, "socket">, reason: RegExp) => {
+  const refuses = async (database: { socket: string | undefined }, reason: RegExp) => {
     const broken = await launch(database);
     const readiness = await fetch(broken.url + "/api/readiness");
     assert.equal(readiness.status, 503);
@@ -1764,6 +1764,7 @@ async function recovery(a: Postgres, b: Postgres, browser?: Browser) {
   assert.throws(() => issueCode(b, "earlier"), /earlier version.*just reset-db/s);
   assert.equal(b.dump(), earlier);
   await refuses({ socket: "relative" }, /absolute path/);
+  await refuses({ socket: undefined }, /SNOWBLOCKS_DATABASE_SOCKET is not set/);
 }
 
 /** The database that is frozen right now. An interrupt has to wake it, or it cannot be stopped. */

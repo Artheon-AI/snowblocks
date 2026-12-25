@@ -183,6 +183,7 @@ impl Ours {
             instance_id,
             username: person.name.to_owned(),
             password: PASSWORD.to_owned(),
+            app_proof: None,
         };
         let Ok(Value::Object(values)) = serde_json::to_value(request) else {
             return Ok(None);

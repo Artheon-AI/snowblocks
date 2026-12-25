@@ -13,34 +13,39 @@ import {
   type Destination,
 } from "@/lib/desktop";
 import { continueHere } from "@/lib/focus";
-import { readLink, readPlace } from "@/lib/invitation";
+import { readPasted, readPlace, type SecretPage } from "@/lib/invitation";
 import { useWhileShown } from "@/lib/while-shown";
 import { Losing } from "@/sync/losing";
 
-const usual = "http://127.0.0.1:3001";
 const guide = "https://github.com/Artheon-AI/snowblocks#getting-started-macos-and-linux";
 
-/** What someone wants to do at an address, and where that is once they are connected. */
+/** Where Snowblocks is, before anyone knows what they have for it. */
 export const ways = {
-  create: {
-    title: "Create a workspace",
-    text: "For your team, or only for you.",
-    path: "/create",
+  server: {
+    choice: "On a server",
+    about: "Always on, and open from any device.",
+    title: "Set it up on your server",
+    text: "Once it runs, paste the setup link or type the address.",
+    label: "Setup link or address",
+    placeholder: "https://…/setup#…",
   },
-  join: {
-    title: "Join a workspace",
-    text: "You were sent an invitation link.",
-    path: "/join",
-  },
-  open: {
-    title: "Sign in",
-    text: "You already have an account.",
-    path: "/",
+  existing: {
+    choice: "It already runs somewhere",
+    about: "You have an address or an invitation.",
+    title: "Connect to Snowblocks",
+    text: "Paste the invitation you got, or type the address your team uses.",
+    label: "Invitation or address",
+    placeholder: "https://…",
   },
 };
 export type Way = keyof typeof ways;
+const part: Record<SecretPage, string> = {
+  "/join": "This isn’t a whole invitation link.",
+  "/reset": "This isn’t a whole link for a new password.",
+  "/setup": "This isn’t a whole setup link.",
+};
 
-type App = Pick<Desktop, "open" | "join" | "sessionOf"> & {
+type App = Pick<Desktop, "open" | "follow" | "sessionOf"> & {
   arrive: (connection: Connection, to?: Destination) => Promise<void>;
 };
 export type ConnectProps = {
@@ -52,7 +57,10 @@ export type ConnectProps = {
   notice: string;
 };
 
-/** Asks where Snowblocks runs, or for the invitation link that says so. */
+/**
+ * One field for everything that leads into Snowblocks. The app finds out whether it is an address, a
+ * link into a workspace, an invitation, a setup link or a link for a new password.
+ */
 export function Address({
   way,
   moved,
@@ -70,7 +78,7 @@ export function Address({
   const [failure, setFailure] = useState("");
   /** An installation that this device knows says that it is at this address now. */
   const [found, setFound] = useState<{ connection: Connection; address: string }>();
-  const joining = way === "join";
+  const { title, text, label, placeholder } = ways[way];
   // Whoever went back does not want to be taken anywhere by a late answer.
   const whileShown = useWhileShown();
 
@@ -91,26 +99,25 @@ export function Address({
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
-    const text = input.current?.value ?? "";
-    // Someone may paste a whole invitation where only its address is asked for.
-    const invitation = readLink(text);
-    const address = invitation?.address;
-    if (joining && !address) {
+    const typed = input.current?.value ?? "";
+    // Whoever moves a connection names its address, and a link may lead to another one.
+    const pasted = readPasted(typed);
+    if (pasted && !moved) {
+      const { page, link } = pasted;
+      if (page && link) return run(() => app.follow(page, link), true);
       setFailure(
-        "This isn’t a whole invitation link. It starts with an address and ends with /join# and a long code.",
+        `${page ? part[page] : "This isn’t a whole link."} It starts with an address and ends with ${page ? `${page}# and ` : ""}a long code. Copy all of it.`,
       );
       input.current?.select();
       return;
     }
-    if (invitation && address) return run(() => app.join(invitation), true);
-    const place = moved ? undefined : readPlace(text);
+    const place = moved ? undefined : readPlace(typed);
     const known = place && connections.find((c) => c.instance === place.instance);
     if (known) return app.open(known, place);
     await run(async () => {
-      const chosen = await host.connect(place?.address ?? text, moved?.id);
+      const chosen = await host.connect(place?.address ?? typed, moved?.id);
       if (chosen.result === "known") return () => setFound(chosen);
-      const to = place ?? { path: moved ? "/" : ways[way].path };
-      return () => app.arrive(chosen.connection, to);
+      return () => app.arrive(chosen.connection, place);
     });
   }
 
@@ -165,26 +172,15 @@ export function Address({
       </StatusPanel>
     );
   }
-  const help =
-    failure ||
-    (joining
-      ? "No account yet? Open the link in your browser first and create one there."
-      : way === "create" && `On this computer it is usually ${usual}.`);
   return (
     <StatusPanel
       header={
         <header className="flex flex-col gap-1">
           <h1 id="status-title" className="type-title text-xl wrap-anywhere">
-            {moved ? `New address for ${hostOf(moved)}` : ways[way].title}
+            {moved ? `New address for ${hostOf(moved)}` : title}
           </h1>
           <p className="text-pretty text-text-2">
-            {moved
-              ? "Your tabs stay, but you sign in again."
-              : joining
-                ? "Paste the invitation link you were sent."
-                : way === "create"
-                  ? "For a team, run Snowblocks on a computer that is always on, at an https:// address. Just for you, this computer is enough."
-                  : "Where is your Snowblocks?"}
+            {moved ? "Your tabs stay, but you sign in again." : text}
           </p>
           {moved && <Losing cache={app.sessionOf(moved).cache} />}
         </header>
@@ -196,7 +192,7 @@ export function Address({
         onSubmit={(event) => void submit(event)}
       >
         <label className="flex flex-col gap-1.5 font-medium">
-          {joining ? "Invitation link" : "Instance address"}
+          {moved ? "Instance address" : label}
           <Input
             ref={input}
             name="address"
@@ -204,21 +200,17 @@ export function Address({
             autoComplete="off"
             autoCapitalize="none"
             spellCheck={false}
-            defaultValue={moved?.address ?? (joining || connections.length ? "" : usual)}
-            placeholder={joining ? "https://…/join#…" : "https://…"}
+            defaultValue={moved?.address}
+            placeholder={placeholder}
             readOnly={pending}
             aria-invalid={!!failure}
-            aria-describedby={help ? "address-hint" : undefined}
+            aria-describedby={failure ? "address-help" : undefined}
             className="surface-field h-11 min-w-0 rounded-lg px-2.5 font-normal outline-offset-1 focus-visible:outline-2 sm:h-9"
           />
         </label>
-        {help && (
-          <p
-            id="address-hint"
-            role={failure ? "alert" : undefined}
-            className={"-mt-2 text-pretty " + (failure ? "text-destructive" : "text-text-2")}
-          >
-            {help}
+        {failure && (
+          <p id="address-help" role="alert" className="-mt-2 text-pretty text-destructive">
+            {failure}
           </p>
         )}
         <div className="flex gap-2">
@@ -237,13 +229,13 @@ export function Address({
             disabled={pending}
             focusableWhenDisabled
           >
-            {pending ? "Connecting…" : "Connect"}
+            {pending ? "Connecting…" : "Continue"}
           </Button>
         </div>
       </form>
-      {!joining && !moved && (
+      {way === "server" && !moved && (
         <p className="text-text-2">
-          No instance yet?{" "}
+          Not set up yet?{" "}
           <OutsideLink className="text-foreground underline" href={guide}>
             Read the setup guide
           </OutsideLink>

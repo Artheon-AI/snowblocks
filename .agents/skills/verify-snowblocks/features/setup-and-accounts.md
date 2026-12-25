@@ -101,7 +101,7 @@ just snowblocks api getReadiness
 
 It says `claimed`. A second `claimInstance` is refused with `claimed`.
 
-In a browser, the page **Set up Snowblocks** asks for **Setup code**, **Username**, **Email address** and **Password**. **Create account** leads to **Name your workspace**, and that to **Get started** in the new workspace.
+In a browser, the page **Set up Snowblocks** asks for **Setup code**, **Username**, **Email address** and **Password**. **Create account** leads to **Name your workspace**, and that to **Get started** in the new workspace. A setup link, `ADDRESS/setup#INSTANCE.CODE`, brings the code along, and the page is **Create your account**. The [desktop app](desktop-connection.md) has the same pages.
 
 `just stop` and `just fresh` bring the seeded people back.
 

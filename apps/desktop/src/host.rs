@@ -1,9 +1,11 @@
 //! The native side of an instance connection. It keeps this device's session
 //! out of the webview, attaches it to requests for the chosen instance and
-//! signs in through the system browser.
+//! signs in, with a password or through the system browser.
 //!
 //! The app and the server can be updated without each other. `Host::meet` finds out whether the
 //! two fit, and only what it gives can send anything but the two questions that everyone may ask.
+
+mod passwords;
 
 use std::io;
 use std::path::Path;
@@ -18,6 +20,7 @@ use snowblocks_local::levels::{self, Misfit, Server};
 use thiserror::Error;
 use tracing::warn;
 
+use self::passwords::Proofs;
 use crate::address::{Address, authorize_page};
 use crate::config::is_external_page;
 use crate::connections::{Connection, Connections, Known};
@@ -134,6 +137,7 @@ struct Inner {
     remote: Client,
     credentials: Credentials,
     connections: Connections,
+    proofs: Proofs,
     open: Arc<Opener>,
     state: Mutex<State>,
 }
@@ -175,29 +179,48 @@ pub(crate) fn is_uuid(value: &str) -> bool {
         })
 }
 
+/// How an operation goes out.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Way {
+    /// With the session of this device, and only with one.
+    SignedIn,
+    /// Without a session, whether or not there is one.
+    Stranger,
+    /// Without one too, and the answer holds a new session. It stays on this side.
+    Entering,
+}
+
 /// The operations the webview may ask for, spelled exactly one way. Everything
-/// else is refused, above all what would hand a credential to a page. A new
+/// else is refused, above all what would let another client in. A new
 /// operation is added here on purpose.
-fn is_allowed(method: &Method, path: &str) -> bool {
-    let Some(path) = path.strip_prefix("/api/") else {
-        return false;
-    };
-    let segments: Vec<_> = path.split('/').collect();
+fn way(method: &Method, path: &str, body: Option<&str>) -> Option<Way> {
+    let segments: Vec<_> = path.strip_prefix("/api/")?.split('/').collect();
     if *method == Method::GET {
-        return matches!(segments[..], ["health" | "readiness"]);
+        return matches!(segments[..], ["health" | "readiness"]).then_some(Way::SignedIn);
     }
     match segments[..] {
-        // Whatever needs a password happens in a browser, so an account can only be read here.
+        ["claim" | "sign-in"] | ["invitations", "join"] => return Some(Way::Entering),
+        ["password", "link" | "reset"] => return Some(Way::Stranger),
+        // Whoever has no session yet looks at an invitation as nobody.
+        ["invitations", "preview"] => {
+            let said: Option<Value> = body.and_then(|body| serde_json::from_str(body).ok());
+            let nobody = said.is_some_and(|said| said["actor"].is_null());
+            return Some(if nobody { Way::Stranger } else { Way::SignedIn });
+        }
+        _ => {}
+    }
+    let known = match segments[..] {
+        // An account can only be read here. Its email address and password change in a browser.
         // The address can only be read too, because a browser finds out what others reach at it.
         ["sessions" | "workspaces" | "account" | "address"]
         | ["sessions", "revoke"]
         | ["workspaces", "create"]
-        // Joining with a new account gives out a session, so that needs a browser.
-        | ["invitations", "preview" | "accept"] => true,
+        | ["invitations", "accept"] => true,
         [
             "workspaces",
             id,
-            "open" | "rename" | "blocks" | "layout" | "members" | "invitations" | "transfer" | "leave" | "delete",
+            "open" | "rename" | "blocks" | "layout" | "members" | "invitations" | "transfer"
+            | "leave" | "delete",
         ]
         | [
             "workspaces",
@@ -213,7 +236,8 @@ fn is_allowed(method: &Method, path: &str) -> bool {
             "create" | "replace" | "revoke",
         ] => is_uuid(id),
         _ => false,
-    }
+    };
+    known.then_some(Way::SignedIn)
 }
 
 /// Which installation this readiness answer names, if it is ready to say so.
@@ -270,6 +294,7 @@ impl Host {
             remote: client(false)?,
             credentials: Credentials::new(vault, service),
             connections: Connections::open(dir, preset)?,
+            proofs: Proofs::default(),
             open: Arc::new(open),
             state: Mutex::default(),
         };
@@ -514,17 +539,18 @@ impl Host {
     /// Forward one API operation for the webview.
     ///
     /// The page names a connection and never an address. Asks who answers there
-    /// before attaching a credential. Unless that is the installation the
-    /// connection is for, and this device is signed in to it, private
-    /// operations stay here. The instance could only refuse them, and that
-    /// refusal would read as the end of a session.
+    /// before attaching a credential or sending a password. Unless that is the
+    /// installation the connection is for, private operations stay here. So do
+    /// those that need a session while this device has none. The instance could
+    /// only refuse them, and that refusal would read as the end of a session.
     ///
     /// # Errors
-    /// Refuses other destinations and operations that issue credentials.
+    /// Refuses other destinations and operations that let another client in.
     /// `Unavailable` means that nothing was sent, so trying again is safe.
     /// `Replaced` means the same, and that another installation answers there. So do
     /// `ClientTooOld` and `ServerTooOld`, until someone updates that side, and
-    /// `NeedsNewerServer` about this one operation.
+    /// `NeedsNewerServer` about this one operation. `Storage` means that the system
+    /// vault did not take the session of a sign-in, so nobody is signed in.
     pub async fn request(
         &self,
         connection: &str,
@@ -537,32 +563,35 @@ impl Host {
             "POST" => Method::POST,
             _ => return Err(HostError::Blocked),
         };
-        if !is_allowed(&method, path) {
-            return Err(HostError::Blocked);
-        }
+        let way = way(&method, path, body.as_deref()).ok_or(HostError::Blocked)?;
+        let link = self.0.connections.get(connection)?;
         let Connection {
             address, instance, ..
-        } = self.0.connections.get(connection)?;
+        } = &link;
         if path == "/api/health" {
-            let health = self.ask(&address, path).await?;
-            return match self.judge(&address, &health) {
+            let health = self.ask(address, path).await?;
+            return match self.judge(address, &health) {
                 // The page explains what else can be at an address.
                 Ok(_) | Err(HostError::NotSnowblocks) => Ok(health),
                 Err(why) => Err(why),
             };
         }
-        let (met, readiness) = self.greet(&address).await.map_err(|why| match why {
+        let (met, readiness) = self.greet(address).await.map_err(|why| match why {
             // Such as a proxy, while the server behind it starts.
             HostError::NotSnowblocks => HostError::Unavailable,
             why => why,
         })?;
-        let name = field(&readiness, "instance_id")
-            .filter(|id| instance.as_ref() == Some(id))
-            .map(|id| entry_name(&address, &id));
-        let token = match &name {
-            Some(name) => self.0.credentials.read(name).await,
-            None => None,
+        let there = field(&readiness, "instance_id").filter(|id| instance.as_ref() == Some(id));
+        let name = there.as_deref().map(|id| entry_name(address, id));
+        let token = match (&name, way) {
+            (Some(name), Way::SignedIn) => self.0.credentials.read(name).await,
+            _ => None,
         };
+        match (&there, way) {
+            (Some(_), Way::Stranger) => return met.send(method, path, body, None).await,
+            (Some(id), Way::Entering) => return self.enter(&met, &link, id, path, body).await,
+            _ => {}
+        }
         let (Some(name), Some(token)) = (name, token) else {
             if path == "/api/readiness" {
                 return Ok(readiness);
@@ -570,7 +599,7 @@ impl Host {
             // Only a clear answer from somebody else says so. The rest can pass.
             let there = installation(&readiness).ok();
             return Err(
-                if there.is_some() && instance.is_some() && there != instance {
+                if there.is_some() && instance.is_some() && there != *instance {
                     HostError::Replaced
                 } else {
                     HostError::Unavailable

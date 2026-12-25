@@ -3,12 +3,10 @@ import { createRoot } from "react-dom/client";
 
 import { SnowblocksApp } from "@/app";
 import { desktopPlatform } from "@/lib/desktop";
-import { takeInvitations } from "@/lib/invitation";
-import { takeResetLinks } from "@/features/account/reset-link";
+import { watchLinks } from "@/lib/held-link";
 import "@/styles/globals.css";
 
-takeInvitations();
-takeResetLinks();
+watchLinks();
 
 const platform = desktopPlatform();
 if (platform) document.documentElement.dataset.desktop = platform;

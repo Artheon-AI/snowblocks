@@ -27,6 +27,7 @@ import { edit, remove } from "./block-edits.mts";
 import { add, added, crm, hold, site } from "./blocks.mts";
 import { checkConnections, type Tools } from "./connections.mts";
 import { checkElsewhere } from "./elsewhere.mts";
+import { checkEntering } from "./entering.mts";
 import { inviter } from "./invitations.mts";
 import { readAll } from "./converge.mts";
 import { rename, settle } from "./rename.mts";
@@ -55,6 +56,8 @@ const app = process.argv.includes("--app");
 await takeTurn(app ? "desktop-trial" : "test-desktop");
 /** Names this run's Keychain entries, and the files the real app keeps. */
 const identifier = `ai.artheon.snowblocks.${app ? "" : "test."}${profile}`;
+/** The apps of people who begin with nothing have a vault of their own beside it. */
+const beginners = { profile: profile + "b", identifier: identifier + "b" };
 const username = "alex";
 /** Whether a person has the trial, so that Ctrl-C is how it ends. */
 let ready = false;
@@ -102,11 +105,11 @@ class Host {
   readonly #child;
   readonly #waiting = new Map<number, (line: { value: unknown; error?: string }) => void>();
 
-  constructor(folder = "config") {
+  constructor(folder = "config", as = profile) {
     this.#child = spawn(path.join(debugDir, "examples/host"), [path.join(base, folder)], {
       env: {
         ...process.env,
-        SNOWBLOCKS_DESKTOP_PROFILE: profile,
+        SNOWBLOCKS_DESKTOP_PROFILE: as,
         SNOWBLOCKS_DESKTOP_BROWSER: program,
       },
       stdio: ["pipe", "pipe", "pipe"],
@@ -158,15 +161,17 @@ class Host {
   }
 }
 
-function keychain(command: string, account?: string) {
+function keychain(command: string, account?: string, service = identifier) {
   // A process group of its own, so that Ctrl-C cannot cut the cleanup short.
   const options = { stdio: "ignore", detached: true } as const;
   return (
-    spawnSync("security", [command, "-s", identifier, ...(account ? ["-a", account] : [])], options)
+    spawnSync("security", [command, "-s", service, ...(account ? ["-a", account] : [])], options)
       .status === 0
   );
 }
 const savedCredentials = () => keychain("find-generic-password");
+const savedFor = (instance: string, address: string, service?: string) =>
+  keychain("find-generic-password", `${instance}@${address}`, service);
 
 /** A claimed instance with the shared synthetic team, and its web client for approvals. */
 async function instance(database: Postgres) {
@@ -471,34 +476,6 @@ async function showing(host: Host, address: string) {
   assert.equal(connections.find((c) => c.id === current)?.address, address);
 }
 
-/** The first start: three ways in, and an invitation that says itself where to connect. */
-async function checkArriving(
-  first: Awaited<ReturnType<typeof instance>>,
-  browser: Browser,
-  host: () => Host,
-) {
-  const context = await browser.newContext(wide);
-  const page = await openApp(context, first.origin, host);
-  const button = (name: string | RegExp) => page.getByRole("button", { name });
-  const heading = (name: string) => page.getByRole("heading", { name, exact: true }).waitFor();
-  await heading("Welcome to Snowblocks");
-  await button(/^Create a workspace/).click();
-  await page.getByText(/computer that is always on/).waitFor();
-  await button("Back").press("Enter");
-  await button(/^Create a workspace/)
-    .and(page.locator(":focus"))
-    .waitFor();
-  await button(/^Join a workspace/).click();
-  const secret = randomBytes(16).toString("hex");
-  const field = page.getByLabel("Invitation link");
-  await field.fill(linked(first.origin, first.instance_id, secret));
-  await field.press("Enter");
-  await heading("Sign in to see your invitation");
-  await showing(host(), first.origin);
-  assert(!(host().output + first.running.logs() + page.url()).includes(secret));
-  await context.close();
-}
-
 /** From one instance to another with a link: the first hears nothing, the next only its address. */
 async function checkMovingOn(
   first: Awaited<ReturnType<typeof instance>>,
@@ -518,9 +495,13 @@ async function checkMovingOn(
   await page
     .getByRole("button", { name: "Connect to " + new URL(second.origin).host })
     .press("Enter");
-  await page.getByRole("heading", { name: "Sign in to see your invitation" }).waitFor();
+  // Nobody made this one, which only the instance that it names can say.
+  await page.getByRole("heading", { name: "This invitation link isn’t valid" }).waitFor();
   await showing(host(), second.origin);
-  assert(!(sent.join() + first.running.logs() + second.running.logs()).includes(secret));
+  const own = (await host().known()).connections.find((c) => c.address === second.origin)!.id;
+  const others = sent.filter((args) => !args.includes(own));
+  assert(!(others.join() + first.running.logs() + second.running.logs()).includes(secret));
+  assert.notEqual(others.length, 0);
   await context.close();
 }
 
@@ -570,15 +551,6 @@ async function checkJoining(
   await button("Join as " + username).press("Enter");
   await heading("East");
   assert.equal(asked.at(-1), "/api/invitations/accept");
-  // Only a browser may get a session with an invitation.
-  const [connection] = (await host().known()).connections;
-  await assert.rejects(
-    host().request(connection!.id, "/api/invitations/join", {
-      ...{ instance_id: first.instance_id, secret, form: secret },
-      ...{ username: "erin", email: "erin@example.test", password: workspacePassword },
-    }),
-    /block/,
-  );
   assert(!(await page.content()).includes(secret));
   assert(!(host().output + first.running.logs()).includes(secret));
   await context.close();
@@ -639,7 +611,6 @@ async function check(a: Postgres, b: Postgres) {
   try {
     const context = await browser.newContext();
     assert.deepEqual(await host.known(), { connections: [], current: null });
-    await checkArriving(first, browser, () => host);
     await assert.rejects(host.call("connect", { address: "http://example.test" }), /insecure/);
     let connection = await host.to(address);
     assert.equal(await host.status(connection), "claimed");
@@ -810,21 +781,32 @@ async function check(a: Postgres, b: Postgres) {
   }
 }
 
+/** People who have the app and no browser. */
+async function entering(database: Postgres) {
+  const browser = await chromium.launch();
+  try {
+    await checkEntering(database, {
+      ...{ browser, openApp, opened, files: base },
+      start: (folder) => new Host(`entering-${folder}`, beginners.profile),
+      vault: (instance, address) => savedFor(instance, address, beginners.identifier),
+    });
+  } finally {
+    await browser.close();
+  }
+}
+
 async function several() {
   const browser = await chromium.launch();
   try {
     const tools: Tools<Host> = {
       ...{ browser, instance, openApp, connect },
       start: () => new Host("several"),
-      async approve(page) {
-        const code = await page.locator("code").innerText();
-        const context = await browser.newContext();
-        const { allow, page: approval } = await approve(context, { id: "", check: code });
-        await allow.click();
-        await approval.getByText("You’re signed in").waitFor();
-        await context.close();
+      async signIn(page) {
+        await page.getByLabel("Username or email").fill(username);
+        await page.getByLabel("Password", { exact: true }).fill(workspacePassword);
+        await page.getByRole("button", { name: "Sign in", exact: true }).click();
       },
-      vault: (instance, address) => keychain("find-generic-password", `${instance}@${address}`),
+      vault: savedFor,
     };
     await checkConnections([a, b, c], tools);
     a.reset();
@@ -880,8 +862,10 @@ function cleanup() {
   const alone = { stdio: "ignore", detached: true } as const;
   if (app) spawnSync(register, ["-u", bundled], alone);
   attempt(() => {
-    while (keychain("delete-generic-password"));
-    assert(!savedCredentials());
+    for (const service of [identifier, beginners.identifier]) {
+      while (keychain("delete-generic-password", undefined, service));
+      assert(!keychain("find-generic-password", undefined, service));
+    }
   });
   const library = path.join(homedir(), "Library");
   // WebKit files this profile's store under the program, by the UUID the app derives.
@@ -1050,27 +1034,31 @@ try {
   a.start();
   if (app) await trial(a);
   else {
-    b.start();
-    // The part about several instances also runs on its own.
-    if (!process.argv.includes("--several")) {
-      await check(a, b);
-      await Promise.all([...servers].map(stop));
-      a.reset();
-      b.reset();
-    }
+    // Some parts also run on their own.
+    const alone = process.argv.includes("--entering");
+    if (!alone) b.start();
     c.start();
-    await several();
+    if (alone) await entering(c);
+    else if (!process.argv.includes("--several")) {
+      // Each has instances of its own, so they do not wait for each other.
+      await Promise.all([check(a, b), entering(c)]);
+      await Promise.all([...servers].map(stop));
+      for (const database of [a, b, c]) database.reset();
+    }
+    if (!alone) await several();
   }
 } finally {
   await Promise.all([...servers].map(stop));
   await stopPreviews();
   cleanup();
 }
-if (process.argv.includes("--several"))
+if (process.argv.includes("--entering"))
+  console.log("Desktop checks passed: the first account, joining, signing in and a new password.");
+else if (process.argv.includes("--several"))
   console.log(
     "Desktop checks passed: several instances at once, a side that is too old, and cleanup.",
   );
 else
   console.log(
-    "Desktop checks passed: the first start, decline, cancel, late and lost replies, approval, relaunch, opening a block, a failed launch, live renames, joining with a pasted link, moving to the instance of a link, an instance that is not ready, refused addresses, instance isolation, revocation, several instances at once, a side that is too old, rename in the app seen in a browser and cleanup.",
+    "Desktop checks passed: the first account, joining, signing in and a new password without a browser, no password in a log, file or address, decline, cancel, late and lost replies, approval, relaunch, opening a block, a failed launch, live renames, joining with a pasted link, moving to the instance of a link, an instance that is not ready, refused addresses, instance isolation, revocation, several instances at once, a side that is too old, rename in the app seen in a browser and cleanup.",
   );

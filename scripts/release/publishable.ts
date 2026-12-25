@@ -4,7 +4,8 @@ import path from "node:path";
 import { contentOf } from "./archive.ts";
 import { sha256 } from "./download.ts";
 import { type List, output } from "./finish.ts";
-import { systemNames } from "./pins.ts";
+import { imageFile, images } from "./image.ts";
+import { systemNames, systems } from "./pins.ts";
 import { isSignedBy, testKey } from "./sign.ts";
 
 // Says whether the files that were built may be published. Everybody can sign with the key for
@@ -13,7 +14,7 @@ import { isSignedBy, testKey } from "./sign.ts";
 //   SNOWBLOCKS_RELEASE_KEY=… just check-publishable
 
 /** Why these files may not be published. Nothing, if they may. */
-export function problems(folder: string, key: string | undefined) {
+export function problems(folder: string, key: string | undefined, built = images) {
   const found: string[] = [];
   const text = (name: string) =>
     existsSync(path.join(folder, name)) ? readFileSync(path.join(folder, name), "utf8") : "";
@@ -33,6 +34,13 @@ export function problems(folder: string, key: string | undefined) {
   const script = text("install.sh");
   if (!script.includes(`version="${release.version}"`))
     found.push("install.sh is for another version.");
+  if (!text("compose.yaml")) found.push("There is no compose.yaml.");
+  for (const system of systemNames)
+    if (
+      "platform" in systems[system] &&
+      !existsSync(path.join(built, imageFile(release.version, system)))
+    )
+      found.push(`There is no image for ${system}.`);
   for (const system of systemNames)
     for (const part of ["cli", "server"] as const) {
       const file = release.files.find((one) => one.system === system && one.part === part);

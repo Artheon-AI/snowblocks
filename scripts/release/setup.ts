@@ -8,7 +8,7 @@ import { done, installed, line, type Place, ruled } from "./on-machine.ts";
 // Setting up a server, as its owner does it in a terminal and as a script does it. Setup runs only
 // in the containers of this suite, never on the computer that runs it.
 
-const origin = `https://${address}`;
+export const origin = `https://${address}`;
 const setup = (from: Place["from"], options: string) =>
   `SNOWBLOCKS_RELEASES=${from("good")} ${installed} setup ${options}`;
 
@@ -116,7 +116,7 @@ export async function refusesOldSystem(place: Place) {
 }
 
 /** Somebody elsewhere on the internet, with whatever this machine has. */
-async function visit(
+export async function visit(
   machine: Machine,
   path: string,
   { body, cookie = "" }: { body?: object; cookie?: string } = {},
@@ -143,13 +143,12 @@ END
     json: () => JSON.parse(output.split("\n").at(-1)!) as Record<string, unknown>,
   };
 }
-const instanceStatus = async (machine: Machine) =>
+export const instanceStatus = async (machine: Machine) =>
   (await visit(machine, "/api/readiness")).json()["status"];
 
 const password = "quiet harbour lantern 9";
 /** The link leads to the first account, once, and opening it is not using it. */
-async function createsTheAccount(place: Place, link: string) {
-  const { machine } = place;
+export async function createsTheAccount(machine: Machine, link: string) {
   const { page, link: secret } = readPasted(link) ?? {};
   assert(page === "/setup" && secret?.address === origin, link);
   for (let opened = 0; opened < 2; opened++) {
@@ -166,14 +165,12 @@ async function createsTheAccount(place: Place, link: string) {
   const created = await claim(account);
   assert.equal(created.status, 204, created.text);
   assert.equal(await instanceStatus(machine), "claimed");
-  // Setup is closed: for the link, and for whoever is administrator and asks for another.
+  // Setup is closed for the link.
   const again = await claim({ ...account, username: "noor", email: "noor@fern.example" });
   assert(again.status >= 400 && again.status < 500, again.text);
-  const { link: another, address: at } = await works(place, "--yes");
-  assert.deepEqual([another, at], [undefined, origin]);
   return secret.instance;
 }
-async function signsIn(machine: Machine, instance_id: string) {
+export async function signsIn(machine: Machine, instance_id: string) {
   const body = { instance_id, username: "ines", password };
   const signedIn = await visit(machine, "/api/sign-in", { body });
   assert(signedIn.status >= 200 && signedIn.status < 300, signedIn.text);
@@ -181,7 +178,7 @@ async function signsIn(machine: Machine, instance_id: string) {
 }
 
 /** Until this is true. */
-const until = (condition: string) =>
+export const until = (condition: string) =>
   `tries=0; until ${condition}; do tries=$((tries + 1)); [ $tries -lt 150 ] || exit 1; sleep 0.2; done`;
 
 /** Another user of the same machine, and somebody on the internet, get only what is for all. */
@@ -356,7 +353,10 @@ export async function setsUp(place: Place, how: "talks" | "asks nobody") {
     assert.deepEqual([answer.address, answer.reachable, answer.link_minutes], [origin, true, 30]);
     ({ link } = answer);
   }
-  const instance = await createsTheAccount(place, link!);
+  const instance = await createsTheAccount(machine, link!);
+  // Also for whoever is administrator of the machine and asks for another.
+  const { link: another, address: at } = await works(place, "--yes");
+  assert.deepEqual([another, at], [undefined, origin]);
   await keepsOthersOut(machine);
   await repairs(place, instance);
   await outlivesItsDatabase(machine);

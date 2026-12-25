@@ -1,13 +1,13 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { filesIn } from "./archive.ts";
 import { type SystemName, systemNames } from "./pins.ts";
 import { signForTests, testKey } from "./sign.ts";
 
-// The last step of a build: the list of versions, its signature and the script that installs. Each
-// system leaves target/release-files/made/SYSTEM.json, so they may come from different computers.
-// Put those files and the packages into one folder and run this there.
+// The last step of a build: the list of versions, its signature, the script that installs and the
+// file for Docker Compose. Each system leaves target/release-files/made/SYSTEM.json, so they may
+// come from different computers. Put those files and the packages into one folder and run this there.
 //
 //   bun scripts/release/finish.ts FOLDER
 
@@ -65,6 +65,7 @@ export function finish(folder: string, notes = folder) {
     .replace("@VERSION@", version)
     .replace("@PACKAGES@", packages.join("\n"));
   writeFileSync(path.join(folder, "install.sh"), script, { mode: 0o755 });
+  copyFileSync(path.join(import.meta.dirname, "compose.yaml"), path.join(folder, "compose.yaml"));
 }
 
 if (import.meta.main) {

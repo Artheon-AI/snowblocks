@@ -235,3 +235,90 @@ async fn workspaces_are_the_same_inside_as_over_http() {
     let none = sides.step(&owner, &list, json!({}), &NOBODY, "").await;
     assert_eq!(none["workspaces"], json!([]));
 }
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn invitations_are_the_same_inside_as_over_http() {
+    let sides = Sides::start().await;
+    let (owner, admin) = (sides.owner(), sides.admin());
+    let (editor, _) = sides.joins("editor").await;
+
+    let create = |role| (["invite", "create", role], json!({ "role": role }));
+    let (line, given) = create("viewer");
+    sides
+        .step(&editor, &line, given.clone(), &NOBODY, "forbidden")
+        .await;
+    let made = sides.step(&admin, &line, given, &NOBODY, "").await;
+    assert_eq!(made["invitation"]["role"], "viewer");
+    let first = made["link"].as_str().unwrap().to_owned();
+    // Only the Owner invites an Admin.
+    let (line, given) = create("admin");
+    sides
+        .step(&admin, &line, given.clone(), &NOBODY, "forbidden")
+        .await;
+
+    let list = ["invite", "list"];
+    sides
+        .step(&editor, &list, json!({}), &NOBODY, "forbidden")
+        .await;
+    sides.step(&admin, &list, json!({}), &NOBODY, "").await;
+    let ids = [
+        sides.server.typed(&admin.typist, &list).await,
+        sides
+            .server
+            .inside(&admin.agent, "invite list", &json!({}))
+            .await,
+    ]
+    .map(|known| {
+        known["invitations"][0]["invitation_id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    });
+    let which = json!({ "invitation": "<name>" });
+
+    let renew = ["invite", "renew", "<name>"];
+    sides
+        .step(&editor, &renew, which.clone(), &ids, "forbidden")
+        .await;
+    let renewed = sides.step(&admin, &renew, which.clone(), &ids, "").await;
+    assert_ne!(renewed["link"], first);
+    // Only the new one works, and only for someone who may join. A terminal reads the link from
+    // standard input, so the suite of the command line has that half.
+    let accept = async |token: &str, link: &str| {
+        let given = json!({ "link": link });
+        sides.server.inside(token, "invite accept", &given).await
+    };
+    let guest = Business::start(&sides.db).await.owner.token;
+    assert_eq!(accept(&guest, &first).await["error"], "invitation_replaced");
+    let message = format!("Join us: {}. Nora", renewed["link"].as_str().unwrap());
+    let joined = accept(&guest, &message).await;
+    assert_eq!(joined["joined"], true, "{joined}");
+    assert_eq!(joined["workspace"]["role"], "viewer");
+    let elsewhere = format!("https://trick.example/join#{}.{}", ids[0], "ab".repeat(16));
+    let refused = accept(&guest, &elsewhere).await;
+    assert_eq!(refused["error"], "other_instance");
+
+    sides
+        .server
+        .inside(&owner.agent, "invite create", &given)
+        .await;
+    sides.server.typed(&owner.typist, &line).await;
+    let ids = [
+        sides.server.typed(&owner.typist, &list).await,
+        sides
+            .server
+            .inside(&owner.agent, "invite list", &json!({}))
+            .await,
+    ]
+    .map(|known| {
+        let mut all = known["invitations"].as_array().unwrap().iter();
+        let one = all.find(|one| one["role"] == "admin").unwrap();
+        one["invitation_id"].as_str().unwrap().to_owned()
+    });
+    let revoke = ["invite", "revoke", "<name>"];
+    sides
+        .step(&admin, &revoke, which.clone(), &ids, "forbidden")
+        .await;
+    sides.step(&owner, &revoke, which, &ids, "").await;
+}

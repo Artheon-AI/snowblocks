@@ -21,15 +21,12 @@ use crate::client::Person;
 use crate::outcome::{Outcome, Problem};
 use crate::output;
 use crate::text::{Text, clean};
-use crate::work::Work;
 
 /// The value of an option that is read from standard input.
 pub(crate) const INPUT: &str = "-";
 
-/// A secret that a command needs. It is never an argument.
+/// A secret that a command needs. It is never typed as an argument, which takes only a dash.
 pub(crate) struct Wanted<'a> {
-    /// The option that takes a dash for it.
-    pub(crate) option: &'a str,
     /// What people call it, such as `invitation link`.
     pub(crate) what: &'a str,
     /// What a program does to give it.
@@ -120,10 +117,14 @@ impl Person<'_> {
     }
 }
 
-impl Work<'_> {
+impl Person<'_> {
     /// A secret, which is typed unseen or comes from standard input.
-    pub(crate) fn secret(&self, wanted: &Wanted<'_>) -> Result<String, Problem> {
-        match self.given(wanted)? {
+    pub(crate) fn read_secret(
+        &self,
+        wanted: &Wanted<'_>,
+        typed: Option<&str>,
+    ) -> Result<String, Problem> {
+        match self.read_input(wanted, typed)? {
             Given::Input(text) if text.trim().is_empty() => Err(nothing(wanted.what)),
             Given::Input(text) => Ok(text),
             Given::Typed(unseen) => unseen.ask(wanted.what, ""),
@@ -131,15 +132,17 @@ impl Work<'_> {
     }
 
     /// Where a secret comes from, for a command that needs more than one.
-    pub(crate) fn given(&self, wanted: &Wanted<'_>) -> Result<Given, Problem> {
-        let Wanted {
-            option, what, how, ..
-        } = wanted;
+    pub(crate) fn read_input(
+        &self,
+        wanted: &Wanted<'_>,
+        typed: Option<&str>,
+    ) -> Result<Given, Problem> {
+        let Wanted { what, how, .. } = wanted;
         let failed = |error, message: String, next: &str| {
             let example = self.here().command(&wanted.example);
             Err(Problem::new(error, message, next).with("next_command", example.into()))
         };
-        match self.text(option) {
+        match typed {
             Some(INPUT) if !io::stdin().is_terminal() => {
                 return input().map(Given::Input).map_err(|message| {
                     Problem::new("no_input", message, "Write it to standard input as text.")
@@ -154,7 +157,7 @@ impl Work<'_> {
                 );
             }
         }
-        if !self.person.someone_answers() {
+        if !self.someone_answers() {
             return failed(
                 "no_input",
                 format!("The {what} is missing, and nobody can be asked for it here."),

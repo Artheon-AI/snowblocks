@@ -9,10 +9,15 @@ use crate::client::{Pending, Voice};
 use crate::operations::Values;
 use crate::outcome::{Outcome, Problem};
 use crate::work::Work;
-use crate::{block, member, workspace};
+use crate::{block, invite, member, workspace};
 
 /// In the order in which they are listed.
-pub const GROUPS: &[&Group] = &[&workspace::GROUP, &block::GROUP, &member::GROUP];
+pub const GROUPS: &[&Group] = &[
+    &workspace::GROUP,
+    &block::GROUP,
+    &member::GROUP,
+    &invite::GROUP,
+];
 
 /// The workspace that an action is about, which every action takes.
 pub const WORKSPACE: &str = "workspace";
@@ -88,6 +93,9 @@ pub enum Kind {
     Choice(&'static [&'static str]),
     /// Yes, or not given at all.
     Flag,
+    /// A text that opens something for whoever has it. A terminal reads it unseen, and its name is
+    /// one of `meaning::is_secret`, so that no record has it.
+    Secret,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -262,7 +270,7 @@ impl Kind {
     /// What the value should be instead, if it is something else. Null is nothing at all.
     fn lacks(self, value: &Value) -> Option<String> {
         let (fits, expected) = match self {
-            Self::Text => (value.is_string(), "text".to_owned()),
+            Self::Text | Self::Secret => (value.is_string(), "text".to_owned()),
             Self::Texts => (
                 value
                     .as_array()
@@ -285,6 +293,7 @@ mod tests {
 
     use super::*;
     use crate::client::Advice;
+    use crate::meaning::is_secret;
 
     struct Plain;
 
@@ -342,6 +351,15 @@ mod tests {
         for why in reasons {
             let sentence = why.len() > 20 && why.ends_with('.') && !why.contains('{');
             assert!(sentence, "This is no reason that someone can read: {why}");
+        }
+    }
+
+    #[test]
+    fn no_record_has_a_secret() {
+        let all = GROUPS.iter().flat_map(|group| group.actions);
+        for argument in all.flat_map(|action| action.arguments) {
+            let secret = argument.kind == Kind::Secret;
+            assert_eq!(is_secret(argument.name), secret, "{}", argument.name);
         }
     }
 

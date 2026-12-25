@@ -9,13 +9,14 @@ use snowblocks_actions::{
 };
 
 use crate::app::App;
+use crate::ask::{INPUT, Wanted};
 use crate::choice::{self, Choice};
 use crate::note;
 use crate::operations::{Operation, Values, option};
 use crate::outcome::{Outcome, Problem};
 use crate::output::Here;
 use crate::program::{Caller, Words};
-use crate::table::{self, Entry};
+use crate::table::{self, Entry, whole_name};
 use crate::text::Text;
 
 /// What this command line calls the arguments and the other commands.
@@ -216,6 +217,22 @@ impl Client for Person<'_> {
         self.ask_for_name(risk)
     }
 
+    fn secret(&self, _name: &str, what: &str, given: Option<&str>) -> Result<String, Problem> {
+        let wanted = Wanted {
+            what,
+            how: Wanted::HOW,
+            example: format!("{} -", self.spoken.entry.map_or_default(whole_name)),
+        };
+        self.read_secret(&wanted, given)
+    }
+
+    fn elsewhere(&self, address: Option<&str>) -> String {
+        address.map_or_else(
+            || "Run it with the address of that instance in --on.".to_owned(),
+            |address| format!("The link leads to {address}. Name that instance with --on."),
+        )
+    }
+
     fn missing(&self, question: &Question) -> Option<String> {
         self.answer(&Text::default().line(&question.about).waiting(&question.ask))
     }
@@ -238,12 +255,16 @@ pub(crate) fn options(action: &Action, places: &[&str]) -> Vec<Arg> {
             Kind::Choice(choices) => arg
                 .value_name(value)
                 .value_parser(PossibleValuesParser::new(choices)),
+            Kind::Secret => arg
+                .value_name(INPUT)
+                .help(format!("Read the {name} from standard input")),
             Kind::Texts if argument.need == Need::Optional => arg.value_name(value).num_args(0..),
             Kind::Texts => arg.value_name(value).num_args(1..),
         };
         let arg = match argument.need {
             Need::Optional => arg,
-            Need::Required => arg.required(true),
+            // A terminal asks for a secret that is not there.
+            Need::Required => arg.required(argument.kind != Kind::Secret),
             Need::Without(other) => arg.required_unless_present(other),
         };
         if places.contains(&name) {

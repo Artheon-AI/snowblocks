@@ -226,8 +226,7 @@ async fn change_photo(work: &mut Work<'_>) -> Result<Value, Outcome> {
 async fn change_email(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let from = own(work).await?["email"].take();
     let to = work.text("email").unwrap_or_default();
-    let password = work.secret(&Wanted {
-        option: "password",
+    let password = work.password(&Wanted {
         what: "current password",
         how: Wanted::HOW,
         example: format!("account email {} -", quoted(to)),
@@ -240,13 +239,12 @@ async fn change_email(work: &mut Work<'_>) -> Result<Value, Outcome> {
 
 async fn change_password(work: &mut Work<'_>) -> Result<Value, Outcome> {
     own(work).await?;
-    let given = work.given(&Wanted {
-        option: "password",
+    let given = work.person.read_input(&Wanted {
         what: "current password",
         how: "Write the current password and the new one to standard input, each on a line of its \
               own, and add a dash.",
         example: "account password -".to_owned(),
-    })?;
+    }, work.text("password"))?;
     let (current, new) = match given {
         Given::Input(text) => two(&text)?,
         Given::Typed(unseen) => {

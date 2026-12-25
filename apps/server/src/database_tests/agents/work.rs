@@ -100,6 +100,32 @@ async fn an_agent_adds_a_block_that_the_others_see() {
     assert_eq!(blocks(&door.db, &business).await.len(), 0);
 }
 
+/// An agent that invites someone has to be able to pass the invitation on.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn an_agent_gets_the_link_of_an_invitation_and_joins_with_one() {
+    let door = Door::open().await;
+    let business = Business::start(&door.db).await;
+    let guest = Business::start(&door.db).await.owner;
+    let mine = agent(&door, &business.owner).await;
+    let theirs = agent(&door, &guest).await;
+
+    let given = json!({ "role": "viewer" });
+    let (made, failed) = call(&door, &mine, "invite_create", given).await;
+    assert!(!failed, "{made}");
+    let link = made["link"].as_str().unwrap();
+    assert!(link.contains("/join#"), "{link}");
+
+    let given = json!({ "link": link });
+    let (joined, failed) = call(&door, &theirs, "invite_accept", given).await;
+    assert!(!failed, "{joined}");
+    assert_eq!(
+        joined["workspace"]["workspace_id"],
+        business.workspace.to_string()
+    );
+    assert_eq!(team(&door.db, &business).await.len(), 3);
+}
+
 /// Both versions of the protocol find the same tools, without a session of the protocol.
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]

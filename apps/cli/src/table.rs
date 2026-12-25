@@ -233,6 +233,14 @@ pub(crate) fn find(command: &str) -> Option<&'static Entry> {
     group.commands.iter().find(|entry| entry.name == name)
 }
 
+/// The whole name of a command, such as `block add`.
+pub(crate) fn whole_name(entry: &'static Entry) -> String {
+    let same = |one: &Entry| (one.name, one.about) == (entry.name, entry.about);
+    let group = GROUPS.iter().find(|group| group.commands.iter().any(same));
+    let group = group.map_or("", |group| group.name);
+    format!("{group} {}", entry.name)
+}
+
 /// Whatever is about this operation of the API.
 pub(crate) fn about(operation: &str) -> Option<(&'static Group, &'static Entry)> {
     let mut all = GROUPS.iter().flat_map(|group| {

@@ -3,11 +3,12 @@
 //! A link is `https://…/reset#INSTANCE.SECRET`, as in `link.rs`.
 use clap::Arg;
 use serde_json::{Value, json};
+use snowblocks_actions::link::{self, unseen};
 
 use crate::account::{WRONG_PASSWORD, password};
 use crate::app::quoted;
 use crate::ask::{Wanted, text};
-use crate::link::{self, for_whom, unseen};
+use crate::link::for_whom;
 use crate::lookup::one;
 use crate::meaning::once;
 use crate::outcome::{Outcome, Problem};
@@ -143,8 +144,7 @@ fn find(accounts: &Value, work: &Work<'_>) -> Result<Value, Problem> {
 /// The administrator's own password, for what they do about this person.
 fn own_password(work: &mut Work<'_>, command: &str, person: &Value) -> Result<String, Outcome> {
     let name = quoted(text(&person["username"]));
-    Ok(work.secret(&Wanted {
-        option: "password",
+    Ok(work.password(&Wanted {
         what: "password of your own account",
         how: Wanted::HOW,
         example: format!("admin {command} {name} -"),

@@ -87,7 +87,7 @@ fn schema(action: &Action) -> Arc<JsonObject> {
 
 fn property(argument: &Argument) -> Value {
     let mut property = match argument.kind {
-        Kind::Text => json!({ "type": "string" }),
+        Kind::Text | Kind::Secret => json!({ "type": "string" }),
         Kind::Texts => json!({ "type": "array", "items": { "type": "string" } }),
         Kind::Choice(all) => json!({ "type": "string", "enum": all }),
         Kind::Flag => json!({ "type": "boolean" }),
@@ -166,6 +166,11 @@ mod tests {
                 ("member_list", true, None, false),
                 ("member_role", false, Some(false), false),
                 ("member_remove", false, Some(true), true),
+                ("invite_create", false, Some(false), false),
+                ("invite_list", true, None, false),
+                ("invite_renew", false, Some(false), false),
+                ("invite_revoke", false, Some(true), false),
+                ("invite_accept", false, Some(false), false),
             ]
         );
         for tool in tools {

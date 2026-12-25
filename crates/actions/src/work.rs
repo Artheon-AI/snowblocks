@@ -196,6 +196,20 @@ impl<'a> Work<'a> {
         self.client.missing(question)
     }
 
+    /// A secret that was given for this argument, or that a terminal asks for. `what` is what people
+    /// call it.
+    ///
+    /// # Errors
+    /// Says that there is none.
+    pub fn secret(&self, name: &str, what: &str) -> Result<String, Outcome> {
+        Ok(self.client.secret(name, what, self.text(name))?)
+    }
+
+    /// What to do with a link to another instance, which says that it is at this address.
+    pub(crate) fn elsewhere(&self, address: Option<&str>) -> String {
+        self.client.elsewhere(address)
+    }
+
     /// Who the person is in this workspace, before what they can do about it.
     fn standing(&self, next: &str) -> String {
         let place = self.lookup.known().filter(|_| self.lookup.is_theirs());

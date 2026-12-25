@@ -1,6 +1,4 @@
 //! The group `member` in a terminal.
-use clap::Arg;
-use clap::builder::PossibleValuesParser;
 use serde_json::Value;
 use snowblocks_actions::member as shared;
 
@@ -34,13 +32,6 @@ pub(crate) const GROUP: Group = Group {
     ],
     refusals: shared::GROUP.refusals,
 };
-
-// Until invitations have moved as well.
-pub(crate) fn role(help: &'static str) -> Arg {
-    let arg = Arg::new("role").value_name("ROLE").required(true);
-    arg.help(help)
-        .value_parser(PossibleValuesParser::new(shared::ROLES))
-}
 
 fn listed(answer: &Value, here: &Here) -> Text {
     let team = answer["members"].as_array().map_or(&[][..], Vec::as_slice);

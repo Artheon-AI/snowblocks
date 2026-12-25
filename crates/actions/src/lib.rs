@@ -13,12 +13,15 @@
 //! - `operations` reads the description of the API, and `refusal` its answers.
 //! - `rail` is one person's order of the blocks, and `picture` what a photo and the picture of a
 //!   workspace have in common.
+//! - `link` makes and reads the links that hand someone access.
 //! - `person` and `words` say who somebody is, and a time, a role or a few names in a sentence.
 //!
 //! `docs/adr/0010-one-table-of-actions.md` says why.
 pub mod action;
 pub mod block;
 pub mod client;
+pub mod invite;
+pub mod link;
 pub mod lookup;
 pub mod meaning;
 pub mod member;

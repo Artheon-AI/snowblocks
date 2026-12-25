@@ -1,27 +1,5 @@
-//! Links that hand someone access: an invitation, or a new password for someone else.
-//!
-//! A link is `PAGE#INSTANCE.SECRET`, as the app makes and reads it. Whoever makes one draws the
-//! secret and is the only one who ever sees it, so a lost answer loses the link too.
-use serde_json::Value;
-
-use crate::ask::text;
-use crate::outcome::{Outcome, Problem};
+//! What a person is told about a link that hands someone access. `crates/actions` makes them.
 use crate::text::Text;
-
-pub(crate) fn link(page: &Value, instance_id: &Value, secret: &str) -> String {
-    format!("{}#{}.{secret}", text(page), text(instance_id))
-}
-
-/// The answer to making one got lost. Sending the same again needs the secret, which nobody has
-/// seen, so `next` says what to do in its place.
-pub(crate) fn unseen(outcome: Outcome, next: &str) -> Outcome {
-    match outcome {
-        Outcome::Unknown(problem) => {
-            Outcome::Unknown(Problem::new(problem.error, problem.message, next))
-        }
-        other => other,
-    }
-}
 
 /// Whether nobody else can open it.
 pub(crate) fn is_local(link: &str) -> bool {

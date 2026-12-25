@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 use snowblocks_actions as actions;
 
 use crate::app::{App, Call};
+use crate::ask::Wanted;
 use crate::choice::{self, Choice};
 use crate::client::Person;
 use crate::logout;
@@ -54,6 +55,11 @@ impl<'a> Work<'a> {
     /// What was typed for an option or in this place.
     pub(crate) fn text(&self, name: &str) -> Option<&'a str> {
         self.typed.get_one::<String>(name).map(String::as_str)
+    }
+
+    /// A secret for the option `password`, which is typed unseen or comes from standard input.
+    pub(crate) fn password(&self, wanted: &Wanted<'_>) -> Result<String, Problem> {
+        self.person.read_secret(wanted, self.text("password"))
     }
 
     /// How to run another command in the same place.

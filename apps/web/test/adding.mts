@@ -4,7 +4,8 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import type { Browser } from "playwright";
 
-import { fillOwn, visit, type Block, type Visitor } from "./blocks.mts";
+import { add, added, crm, fillOwn, visit, type Block, type Visitor } from "./blocks.mts";
+import { remove } from "./block-edits.mts";
 import { inLanes, nextRequest, webOrigin } from "./support.mts";
 import { expect, inTheMiddle, seedTeam, signIn, touchable } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
@@ -35,6 +36,7 @@ export async function browserAdding(database: Postgres, browser: Browser) {
     const address = `${origin}/instances/${instance_id}/workspaces/${workspace_id}`;
     return {
       name,
+      owner: () => enter("alex"),
       /** What someone sees there, in the order it was added. */
       async blocks(person = "alex") {
         const place = person === "alex" ? owner : await enter(person);
@@ -400,6 +402,112 @@ export async function browserAdding(database: Postgres, browser: Browser) {
       await dev.heading("Your access to this workspace ended");
       assert.deepEqual(await place.blocks(), []);
       await dev.context.close();
+    },
+
+    "the blocks in Settings": async () => {
+      const place = await start("Depot", { dev: "admin", cam: "editor" });
+      const [dev, cam] = await Promise.all([place.open("dev"), place.open("cam", phone)]);
+      const { page, button, focused } = dev;
+      const settings = page.getByRole("dialog", { name: "Settings" });
+      const rows = settings.getByRole("list", { name: "Blocks" }).getByRole("listitem");
+      /** What the page lists, in its order. */
+      const lists = async (...names: string[]) => {
+        for (const [at, name] of names.entries())
+          await rows.nth(at).getByText(name, { exact: true }).waitFor();
+        await page.waitForFunction(
+          (many) => document.querySelectorAll('ul[aria-label="Blocks"] > li').length === many,
+          names.length,
+        );
+      };
+
+      // One of their own first. The page neither lists it nor says that there is one.
+      await dev.window("Add a block");
+      await page.getByText("Just me", { exact: true }).click();
+      await dev.tile("Gmail").click();
+      await button("Add 1 app").click();
+      await dev.closed();
+      await button("Settings").press("Enter");
+      await button("Workspace").press("Enter");
+      await button("Blocks").press("Enter");
+      await dev.says("Depot has no blocks yet");
+      assert(!/gmail|personal/i.test((await settings.textContent())!));
+
+      // Add, with the keyboard alone. The window takes the place of Settings, which come back.
+      await button("Add a block").press("Enter");
+      await page.getByRole("searchbox").and(focused).waitFor();
+      assert.equal(await page.getByRole("dialog").count(), 1, "Two windows are open");
+      await page.keyboard.press("Escape");
+      await button("Add a block").and(focused).waitFor();
+      await page.keyboard.press("Enter");
+      await dev.tile("Notion").press("Space");
+      await dev.tile("Stripe").press("Space");
+      await button("Add 2 apps").press("Enter");
+      await lists("Notion", "Stripe");
+      await cam.menu();
+      await cam.button(/^Stripe, opens/).waitFor();
+
+      // Someone else adds and removes while the page is open, and the keyboard stays in it.
+      const alex = await place.owner();
+      const wiki = await added(await add(alex, { ...crm, name: "Wiki" }));
+      await lists("Notion", "Stripe", "Wiki");
+      await button("Edit Wiki").focus();
+      await expect(await remove(alex, wiki.block), 200);
+      await lists("Notion", "Stripe");
+      await page.getByRole("heading", { name: "Blocks", exact: true }).and(focused).waitFor();
+
+      await button("Edit Notion").press("Enter");
+      const form = page.getByRole("dialog", { name: "Edit block" });
+      await form.getByLabel("Name", { exact: true }).fill("Handbook");
+      await button("Save").press("Enter");
+      await button("Edit Handbook").and(focused).waitFor();
+      await lists("Handbook", "Stripe");
+      await cam.button(/^Handbook, opens/).waitFor();
+
+      // One that is off their own rail is still the workspace's.
+      await page.keyboard.press("Escape");
+      await dev.closed();
+      await button("Settings").and(focused).waitFor();
+      await button(/^Handbook, opens/).press("Shift+F10");
+      await delay(100);
+      await page.getByRole("menuitem", { name: "Remove from my rail" }).click();
+      await page
+        .getByRole("region", { name: "Off your rail" })
+        .getByText("Handbook is off your rail")
+        .waitFor();
+      await button("Settings").press("Enter");
+      await button("Workspace").press("Enter");
+      await button("Blocks").press("Enter");
+      await lists("Handbook", "Stripe");
+      await button("Remove Handbook").press("Enter");
+      const question = page.getByRole("alertdialog", { name: "Remove Handbook from Depot?" });
+      await question.waitFor();
+      await page.locator(".scrim").nth(1).waitFor({ state: "detached" });
+      await settings.waitFor({ state: "detached" });
+      await question.getByRole("button", { name: "Cancel" }).press("Enter");
+      await button("Remove Handbook").and(focused).waitFor();
+      await page.keyboard.press("Enter");
+      await question.getByRole("button", { name: "Remove", exact: true }).press("Enter");
+      await page.getByRole("heading", { name: "Blocks", exact: true }).and(focused).waitFor();
+      await lists("Stripe");
+      await cam.button(/^Handbook, opens/).waitFor({ state: "detached" });
+
+      // Someone else removes the one that the question is about.
+      await button("Remove Stripe").press("Enter");
+      await page.getByRole("alertdialog", { name: /Stripe/ }).waitFor();
+      const [stripe] = await place.blocks();
+      await expect(await remove(alex, stripe!), 200);
+      await dev.says("Depot has no blocks yet");
+      await page.getByRole("alertdialog").waitFor({ state: "hidden" });
+
+      // The page goes with the role, and an Editor never had it.
+      place.role("dev", "editor");
+      await button("Blocks").waitFor({ state: "detached" });
+      await page.getByRole("heading", { name: "Workspace details" }).waitFor();
+      await cam.button("Settings").tap();
+      await cam.button("Workspace").tap();
+      await cam.heading("Workspace details");
+      assert.equal(await cam.button("Blocks").count(), 0, "An Editor is offered the page");
+      await Promise.all([dev, cam].map(({ context }) => context.close()));
     },
 
     "what is off the rail": async () => {

@@ -8,7 +8,7 @@ export const places = {
   start: {
     title: "Get started",
     icon: Flag,
-    description: "Add an app and invite a teammate.",
+    description: "Add the apps you use and invite a teammate.",
   },
   help: {
     title: "Getting around",

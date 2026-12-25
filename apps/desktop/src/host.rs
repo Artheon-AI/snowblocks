@@ -28,6 +28,11 @@ use crate::credentials::{Credentials, Replaced};
 use crate::sign_in::{Attempt, Outcome, Started};
 
 const TIMEOUT: Duration = Duration::from_secs(15);
+/// The longest request that is only text. Beyond it is a picture, which takes a while to send on a
+/// slow connection.
+const TEXT: usize = 8 * 1024;
+/// A little longer than the instance waits for a picture.
+const PICTURE_TIMEOUT: Duration = Duration::from_secs(65);
 /// Forgetting an instance does not wait longer than this for its answer.
 const FAREWELL: Duration = Duration::from_secs(5);
 const MAX_BODY: usize = 8 * 1024 * 1024;
@@ -210,18 +215,20 @@ fn way(method: &Method, path: &str, body: Option<&str>) -> Option<Way> {
         _ => {}
     }
     let known = match segments[..] {
-        // Of an account only the name can change here. Its email address and password take a browser.
+        // Of an account only the name and the photo can change here. Its email address and password
+        // take a browser.
         // The address can only be read too, because a browser finds out what others reach at it.
         ["sessions" | "workspaces" | "account" | "address"]
         | ["sessions", "revoke"]
-        | ["account", "name"]
+        | ["account", "name" | "photo"]
+        | ["account", "photo", "remove"]
         | ["workspaces", "create"]
         | ["invitations", "accept"] => true,
         [
             "workspaces",
             id,
-            "open" | "rename" | "blocks" | "layout" | "members" | "invitations" | "transfer"
-            | "leave" | "delete",
+            "open" | "rename" | "picture" | "blocks" | "layout" | "members" | "invitations"
+            | "transfer" | "leave" | "delete",
         ]
         | [
             "workspaces",
@@ -230,6 +237,8 @@ fn way(method: &Method, path: &str, body: Option<&str>) -> Option<Way> {
             "changes" | "add" | "edit" | "share" | "remove",
         ]
         | ["workspaces", id, "members", "role" | "remove"]
+        | ["workspaces", id, "picture", "remove"]
+        | ["pictures", id]
         | [
             "workspaces",
             id,
@@ -526,6 +535,9 @@ impl Host {
         };
         let mut request = client.request(method, format!("{address}{path}"));
         if let Some(body) = body {
+            if body.len() > TEXT {
+                request = request.timeout(PICTURE_TIMEOUT);
+            }
             request = request
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(body);

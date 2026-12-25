@@ -21,6 +21,8 @@ snowblocks-setup = { path = "crates/setup", version = "0.1.0" }
 snowblocks-server = { path = "apps/server", version = "0.1.0" }
 anyhow = "1.0.105"
 argon2 = "0.6.0"
+base64 = "0.23.1"
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "matched-path", "tokio"] }
 clap = { version = "4.6.0", default-features = false, features = ["error-context", "help", "std", "string", "suggestions", "usage", "wrap_help"] }
 email_address = { version = "0.3.0", default-features = false }
@@ -63,6 +65,13 @@ uuid = "1.29.3"
 [profile.dev.package]
 argon2 = { opt-level = 3 }
 blake2 = { opt-level = 3 }
+# The same goes for reading a picture, which takes seconds without it.
+fdeflate = { opt-level = 3 }
+image = { opt-level = 3 }
+image-webp = { opt-level = 3 }
+miniz_oxide = { opt-level = 3 }
+png = { opt-level = 3 }
+zune-jpeg = { opt-level = 3 }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

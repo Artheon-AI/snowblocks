@@ -20,6 +20,8 @@ pub(crate) struct Member {
     membership_id: String,
     username: String,
     name: String,
+    /// The ID of their photo, or nothing while they have none.
+    photo: Option<String>,
     role: Role,
     /// The person asking.
     current: bool,
@@ -36,7 +38,7 @@ pub(crate) async fn list(
 ) -> Result<Vec<Member>, Failure> {
     let rows = sqlx::query!(
         r#"SELECT m.id::text AS "id?", a.username AS "username?", a.name AS "name?",
-            m.role AS "role?: Role",
+            p.id::text AS "photo?", m.role AS "role?: Role",
             m.id = actor.membership_id AS "current?",
             assignable_roles(actor.role, m.role) AS "assignable?: Vec<Role>",
             maker.username AS "by?", maker.name AS "by_name?",
@@ -45,6 +47,7 @@ pub(crate) async fn list(
         LEFT JOIN memberships m ON m.workspace_id = actor.workspace_id
             AND actor.role IN ('owner', 'admin')
         LEFT JOIN accounts a ON a.id = m.account_id
+        LEFT JOIN pictures p ON p.account_id = a.id
         LEFT JOIN LATERAL (SELECT o.by, o.at FROM account_events o
             WHERE o.account_id = a.id AND o.at > now() - interval '30 days'
                 AND (o.what = 'password_recovered'
@@ -70,6 +73,7 @@ pub(crate) async fn list(
                 membership_id: row.id?,
                 username: row.username?,
                 name: row.name?,
+                photo: row.photo,
                 role: row.role?,
                 current: row.current?,
                 assignable_roles: row.assignable?,

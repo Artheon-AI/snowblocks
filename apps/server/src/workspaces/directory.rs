@@ -14,12 +14,16 @@ pub struct Workspace {
     pub membership_id: String,
     pub name: String,
     pub role: Role,
+    /// The ID of its picture, or nothing while it has none.
+    pub picture: Option<String>,
 }
 
 #[derive(Serialize, ToSchema)]
 pub(crate) struct Directory {
     /// Whoever asks, as the others see them now.
     person: Named,
+    /// The ID of their photo, or nothing while they have none.
+    photo: Option<String>,
     can_create: bool,
     workspaces: Vec<Workspace>,
 }
@@ -32,11 +36,14 @@ pub(crate) async fn list(
     let rows = sqlx::query!(
         r#"SELECT a.username AS "username!", a.name AS "called!",
             a.instance_admin AS "instance_admin!", w.id::text AS "id?",
-            m.id::text AS "membership?", w.name AS "name?", m.role AS "role?: Role"
+            m.id::text AS "membership?", w.name AS "name?", m.role AS "role?: Role",
+            mine.id::text AS "photo?", p.id::text AS "picture?"
         FROM active_session($1,$2,$3) actor
         JOIN accounts a ON a.id = actor.account_id
         LEFT JOIN memberships m ON m.account_id = a.id
         LEFT JOIN workspaces w ON w.id = m.workspace_id
+        LEFT JOIN pictures mine ON mine.account_id = a.id
+        LEFT JOIN pictures p ON p.workspace_id = w.id
         ORDER BY w.created_at, w.id"#,
         digest(token),
         actor.instance_id,
@@ -50,6 +57,7 @@ pub(crate) async fn list(
             username: first.username.clone(),
             name: first.called.clone(),
         },
+        photo: first.photo.clone(),
         can_create: first.instance_admin,
         workspaces: rows
             .into_iter()
@@ -60,6 +68,7 @@ pub(crate) async fn list(
                     membership_id: row.membership?,
                     name: row.name?,
                     role: row.role?,
+                    picture: row.picture,
                 })
             })
             .collect(),
@@ -134,9 +143,10 @@ pub(crate) async fn create(
     // while the person is still a member. Someone may have renamed it since.
     let workspace = sqlx::query_as!(
         Workspace,
-        r#"SELECT w.id::text AS "id!", m.id::text AS "membership_id!", w.name,
-            m.role AS "role: Role"
+        r#"SELECT w.id::text AS "id!", m.id::text AS "membership_id!", w.name AS "name!",
+            m.role AS "role!: Role", p.id::text AS "picture?"
         FROM workspaces w JOIN memberships m ON m.workspace_id = w.id
+        LEFT JOIN pictures p ON p.workspace_id = w.id
         WHERE w.creation_id = $2 AND w.created_by = $1 AND w.first_setup = $4
             AND (w.name = $3 OR w.named_at > 0)
             AND m.account_id = $1"#,
@@ -159,9 +169,10 @@ pub(crate) async fn open(
 ) -> Result<Workspace, Failure> {
     let row = sqlx::query!(
         r#"SELECT w.id::text AS "id?", actor.membership_id::text AS "membership?",
-            w.name AS "name?", actor.role AS "role?: Role"
+            w.name AS "name?", actor.role AS "role?: Role", p.id::text AS "picture?"
         FROM active_membership($1,$2,$3,$4,$5) actor
-        LEFT JOIN workspaces w ON w.id = actor.workspace_id"#,
+        LEFT JOIN workspaces w ON w.id = actor.workspace_id
+        LEFT JOIN pictures p ON p.workspace_id = w.id"#,
         digest(token),
         input.actor.instance_id,
         input.actor.account_id,
@@ -181,5 +192,6 @@ pub(crate) async fn open(
         membership_id,
         name,
         role,
+        picture: row.picture,
     })
 }

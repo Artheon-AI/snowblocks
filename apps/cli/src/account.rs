@@ -9,6 +9,7 @@ use crate::lookup::{one, short};
 use crate::outcome::{Outcome, Problem};
 use crate::output::{self, Here};
 use crate::person::{self, called};
+use crate::picture;
 use crate::table::{Entry, Group, Refusal};
 use crate::text::{Row, Text, counted, time};
 use crate::work::Work;
@@ -51,6 +52,19 @@ pub(crate) const GROUP: Group = Group {
             },
             run: |work| Box::pin(change_name(work)),
             text: name_changed,
+        },
+        Entry {
+            name: "photo",
+            about: "Sets or removes your photo.",
+            help: "Whoever sees your name sees it too. Snowblocks keeps only a small square from \
+                   the middle, without what the file says about where it was taken.\n\n\
+                   Examples:\n  NAME account photo portrait.jpg\n  NAME account photo --remove",
+            operations: &["setPhoto", "removePhoto"],
+            who: WHO,
+            look: Some("account show"),
+            options: picture::options,
+            run: |work| Box::pin(change_photo(work)),
+            text: photo_changed,
         },
         Entry {
             name: "email",
@@ -111,6 +125,10 @@ pub(crate) const GROUP: Group = Group {
     ],
     refusals: &[
         WRONG_PASSWORD,
+        picture::CHANGED,
+        picture::INVALID,
+        picture::TOO_LARGE,
+        picture::TOO_MANY_PIXELS,
         Refusal {
             reason: "invalid_name",
             message: "This cannot be your name, so nothing was changed.",
@@ -171,6 +189,29 @@ async fn change_name(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let name = saved.map_or_else(|| work.text("name").into(), |saved| saved["name"].clone());
     Ok(json!({
         "username": account["username"], "name": name, "was": { "name": account["name"] },
+    }))
+}
+
+async fn change_photo(work: &mut Work<'_>) -> Result<Value, Outcome> {
+    let image = picture::given(work)?;
+    let account = own(work).await?;
+    let from = &account["photo"];
+    let photo = if let Some(image) = image {
+        let values = json!({ "from": from, "image": image });
+        work.call("setPhoto", values).await?;
+        // The instance names the new one.
+        own(work)
+            .await
+            .map_or(Value::Null, |mut saved| saved["photo"].take())
+    } else {
+        if !from.is_null() {
+            work.call("removePhoto", json!({ "from": from })).await?;
+        }
+        Value::Null
+    };
+    Ok(json!({
+        "username": account["username"], "name": account["name"], "photo": photo,
+        "removed": work.text("file").is_none(), "was": { "photo": from },
     }))
 }
 
@@ -316,10 +357,14 @@ fn shown(answer: &Value, here: &Here) -> Text {
             )
         })
         .collect();
-    let account = Text::title(text(&answer["username"]), "").rows(&[
+    let mut about = vec![
         Row::new("Name", text(&answer["name"])),
         Row::new("Email address", text(&answer["email"])),
-    ]);
+    ];
+    if !answer["photo"].is_null() {
+        about.push(Row::new("Photo", "Set"));
+    }
+    let account = Text::title(text(&answer["username"]), "").rows(&about);
     if events.is_empty() {
         return account.next(&here.command("account sessions"));
     }
@@ -380,6 +425,15 @@ fn name_changed(answer: &Value, here: &Here) -> Text {
         done
     };
     done.next(&here.command("account show"))
+}
+
+fn photo_changed(answer: &Value, here: &Here) -> Text {
+    let done = match (&answer["removed"], &answer["was"]["photo"]) {
+        (Value::Bool(true), Value::Null) => "You have no photo",
+        (Value::Bool(true), _) => "Your photo is removed",
+        _ => "Your photo is saved",
+    };
+    Text::done(done).next(&here.command("account show"))
 }
 
 fn email_changed(answer: &Value, here: &Here) -> Text {

@@ -21,6 +21,7 @@ import {
   checkLivePeople,
 } from "./invitations.mts";
 import { checkAddresses } from "./addresses.mts";
+import { browserAdding } from "./adding.mts";
 import { browserArrange } from "./arrange.mts";
 import { browserConverge } from "./converge.mts";
 import { checkPace } from "./pace.mts";
@@ -1803,6 +1804,7 @@ const browserJourneys: Record<string, Journey> = {
   "stores-browser": async (a, _, open) => browserStores(a, await open()),
   "workspaces-browser": async (a, _, open) => browserWorkspaces(a, await open()),
   "restarts-browser": async (a, _, open) => browserRestarts(a, await open()),
+  "adding-browser": async (a, _, open) => browserAdding(a, await open()),
   "arrange-browser": async (a, _, open) => browserArrange(a, await open()),
   "find-browser": async (a, _, open) => browserFind(a, await open()),
   "team-browser": async (a, _, open) => browserTeam(a, await open()),

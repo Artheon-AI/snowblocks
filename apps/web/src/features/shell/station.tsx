@@ -14,7 +14,7 @@ import { Centred } from "@/components/centred";
 import { Button } from "@/components/ui/button";
 import { Scrim } from "@/components/window";
 import { useAddresses } from "@/features/address/queries";
-import { AddBlock } from "@/features/blocks/add-block";
+import { AddApps } from "@/features/blocks/add-apps";
 import { BlockPage } from "@/features/blocks/block-page";
 import { EditBlock } from "@/features/blocks/edit-block";
 import { UnsavedEdits } from "@/features/blocks/unsaved-edits";
@@ -33,8 +33,8 @@ import { useLook, useTheme } from "@/lib/appearance";
 import { saveId } from "@/lib/browser-id";
 import { focusClicked, useHeldFocus } from "@/lib/focus";
 import { useNarrow } from "@/lib/narrow";
-import { blockIn, blockPlace } from "@/lib/place";
-import { managesBlock, managesTeam, sharesBlock } from "@/lib/roles";
+import { blockIn } from "@/lib/place";
+import { addTitle, managesBlock, managesTeam, sharesBlock } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 import { inForm } from "@/sync/edits";
 import { foldersIn } from "@/sync/layout";
@@ -285,6 +285,7 @@ export default function Station({
     list,
     arrange,
     add,
+    addTitle: addTitle(current.role),
     start: offered && <StartTile {...{ nav, pick }} />,
     account: (
       <AccountMenu {...{ username, switcher, theme, pick, logOut, addresses }} shown={setInMenu} />
@@ -430,11 +431,9 @@ export default function Station({
           ) : windowName === "tabs" ? (
             <PhoneTabs {...{ nav, close, finalFocus }} blocks={list.blocks} />
           ) : windowName === "add" ? (
-            <AddBlock
+            <AddApps
               {...{ list, close, finalFocus }}
               workspace={current}
-              // Whoever is getting started has another step there.
-              added={(id) => (starting ? close() : pick(blockPlace(id)))}
               pending={sending}
               setPending={setSending}
             />

@@ -447,10 +447,11 @@ it("lets everyone add, edit and remove what is only theirs", async () => {
   await title("CRM");
   expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
   // Nobody asks them who gets a new one.
-  await user.click(await button("Add a block"));
-  const dialog = within(await screen.findByRole("dialog", { name: "Add a block" }));
-  dialog.getByText("You sign in there as usual.");
-  expect(dialog.queryByRole("group", { name: "Add for" })).toBeNull();
+  await user.click(await button("Add to your rail"));
+  const dialog = within(await screen.findByRole("dialog", { name: "Add to your rail" }));
+  expect(dialog.queryByRole("group", { name: "Add apps for" })).toBeNull();
+  await user.click(dialog.getByRole("button", { name: "Add your own app" }));
+  await screen.findByText("You sign in there as usual.");
 });
 
 it("lets the Owner and Admins share a block of theirs, unless everyone has the same", async () => {
@@ -499,17 +500,22 @@ it("asks the Owner and Admins who gets a new block, and suggests everyone", asyn
   const user = open();
   await user.click(await button("Add a block"));
   const dialog = within(await screen.findByRole("dialog", { name: "Add a block" }));
-  const choices = within(dialog.getByRole("group", { name: "Add for" })).getAllByRole("radio");
+  const choices = within(dialog.getByRole("group", { name: "Add apps for" })).getAllByRole("radio");
   const chosen = () =>
     choices.map((one) => [one.closest("label")!.textContent, (one as HTMLInputElement).checked]);
   expect(chosen()).toEqual([
     ["Everyone", true],
     ["Just me", false],
   ]);
-  dialog.getByText("Everyone signs in there with their own account.");
-  await user.click(choices[1]!);
-  dialog.getByText("You sign in there as usual.");
-  expect(chosen()[1]).toEqual(["Just me", true]);
+  const ownForm = async (hint: string) => {
+    await user.click(await button("Add your own app"));
+    await screen.findByText(hint);
+    await user.click(await button("Back"));
+  };
+  await ownForm("Everyone signs in there with their own account.");
+  await user.click(screen.getByRole("radio", { name: "Just me" }));
+  await ownForm("You sign in there as usual.");
+  expect(screen.getByRole<HTMLInputElement>("radio", { name: "Just me" }).checked).toBe(true);
 });
 
 it("opens Help from the phone menu with its own list of pages", async () => {
@@ -848,15 +854,14 @@ it("takes back that it may be out of date once a question from before the outage
 it("keeps a window open until it says what became of a request", async () => {
   const user = open("start");
   await user.click(await button("Add an app"));
-  await user.type(await screen.findByLabelText("Name"), "CRM");
-  await user.type(screen.getByLabelText("Web address"), "crm.example");
+  await user.click(await screen.findByRole("checkbox", { name: "Apollo" }));
   let release = hold();
-  await user.click(await button("Add block"));
+  await user.click(await button("Add 1 app"));
   await user.keyboard("{Escape}");
   await settled();
   await screen.findByRole("dialog", { name: "Add a block" });
   release();
-  await screen.findByText(/did not accept this block/);
+  await screen.findByText(/Only the Owner and Admins can add apps/);
   await user.keyboard("{Escape}");
   await closed();
 

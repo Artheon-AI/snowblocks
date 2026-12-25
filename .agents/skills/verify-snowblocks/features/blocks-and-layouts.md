@@ -7,7 +7,7 @@ A workspace has blocks that lead to the apps a team uses. Everyone sees those of
 - **Add, edit, remove**, for the Owner and Admins.
 - **Personal blocks**, which any member adds, edits and removes for themselves. Nobody else is told, whatever their role.
 - **Share with everyone:** the Owner and Admins give the workspace a personal block of theirs, for good. What happened to it before stays theirs.
-- **Ready-made apps:** a block made from one has its logo, or a letter or symbol instead. Adding one by name works only in the command line so far.
+- **Ready-made apps:** a block made from one has its logo, or a letter or symbol instead. The command line adds one by name, and the app has [a window for several](adding-apps.md).
 - **Open:** a block's page shows the address, and its link opens the app.
 - **Live changes:** open pages of others follow without a reload.
 - **Conflicts:** a second change to the same field is never saved over the first.
@@ -17,11 +17,11 @@ A workspace has blocks that lead to the apps a team uses. Everyone sees those of
 ## How to get to it
 
 - Open: the block in the rail, or search with **Search** or Cmd+K or Ctrl+K. In a folder, open the folder first.
-- Add: **Add a block** at the end of the rail, in search, or **Add an app** in **Get started**. The Owner and Admins choose **Everyone** or **Just me** beside **Add for**. Editors and Viewers add only for themselves.
+- Add: the plus at the end of the rail. See [Adding apps](adding-apps.md).
 - Edit and remove: **Edit** and **Remove from workspace** on the block's page. The menu of a tile has **Remove from workspace…** too. It asks first. A personal block has a small person on its tile, **Edit** and **Remove…** in the menu, and **Personal** beside its name on its page.
 - Share: **Share with everyone…** in the menu of a personal block, or **Share with everyone** on its page, for the Owner and Admins. It asks first. It is missing while everyone has the same app at the same address.
 - Arrange: drag in the rail. Or open the menu of a block or folder with a right click or Shift+F10, then **Move to**. The same menu has **Folder settings** on a folder and **Reset your rail…**.
-- Take off: **Remove from my rail** in the menu of a tile. Put back: **Undo** in the notice, **Put back on my rail** on the block's page, or a reset, which puts all of them back.
+- Take off: **Remove from my rail** in the menu of a tile. Put back: **Undo** in the notice, **Put back on my rail** on the block's page, the plus at the end of the rail, or a reset, which puts all of them back.
 
 ## Driving it
 
@@ -74,7 +74,7 @@ just snowblocks block remove "My notes" -w Tidewell --as felix
 
 Felix's list has the workspace's Gmail and his own, which has `"personal": true`. His watch tells of My notes and Adam's of nothing. For Adam there is no block My notes. The command line looks names and IDs up in the list of the person who asks, so what the server answers about an ID is compared in `apps/web/test/personal.mts`. Mia can do all of this as a Viewer. Without `--personal` she is refused.
 
-Adam, an Admin, tries an app by himself and then gives it to everyone:
+Adam, the Owner, tries an app by himself and then gives it to everyone:
 
 ```sh
 AT=$(just snowblocks block list -w Tidewell --as mia | jq .position)

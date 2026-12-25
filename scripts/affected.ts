@@ -70,12 +70,12 @@ const features: Rule[] = [
   {
     name: "Blocks",
     paths: [`${web}/blocks/**`],
-    run: ["logos-browser", "blocks-browser", "block-edits-browser", "personal-browser", "share-browser", "block-recovery-browser", "pending-browser", "live-browser", "rename", "restarts-browser", "restore-browser", "reconnect-browser", "reopen-browser", "reopen-restored", "departure-browser", "founder-browser", "arrange-browser", "find-browser", ...everywhere],
+    run: ["adding-browser", "logos-browser", "blocks-browser", "block-edits-browser", "personal-browser", "share-browser", "block-recovery-browser", "pending-browser", "live-browser", "rename", "restarts-browser", "restore-browser", "reconnect-browser", "reopen-browser", "reopen-restored", "departure-browser", "founder-browser", "arrange-browser", "find-browser", ...everywhere],
   },
   {
     name: "Rail",
     paths: [`${web}/rail/**`, "apps/web/test/arrange.mts"],
-    run: ["logos-browser", "arrange-browser", "find-browser", "blocks-browser", "block-edits-browser", "personal-browser", "share-browser", "reopen-browser", "founder-browser", "teammate-browser", "workspaces-browser", ...everywhere],
+    run: ["adding-browser", "logos-browser", "arrange-browser", "find-browser", "blocks-browser", "block-edits-browser", "personal-browser", "share-browser", "reopen-browser", "founder-browser", "teammate-browser", "workspaces-browser", ...everywhere],
   },
 ];
 // prettier-ignore
@@ -88,7 +88,7 @@ export const rules: Rule[] = [
   },
   { name: "Desktop app", paths: ["apps/desktop/**", "scripts/desktop*.sh"], run: ["desktop-check", "test-desktop"] },
   { name: "snowblocks, the command line", paths: ["apps/cli/**", "apps/cli-dev/**", "apps/web/test/{snowblocks,shell,seed,levels,*-commands}.mts"], run: ["test-snowblocks", "test-launcher"] },
-  { name: "Ready-made apps", paths: ["catalog/*.json", "catalog/logos/**", "crates/local/src/catalog.rs", "apps/web/test/logos.mts"], run: ["logos-browser", "blocks", "block-edits", "test-snowblocks", "test-launcher", "desktop-check"] },
+  { name: "Ready-made apps", paths: ["catalog/*.json", "catalog/logos/**", "crates/local/src/catalog.rs", "apps/web/test/logos.mts"], run: ["adding-browser", "logos-browser", "blocks", "block-edits", "test-snowblocks", "test-launcher", "desktop-check"] },
   { name: "Local instance", paths: ["scripts/{dev,local,test-postgres}.ts"], run: ["test-launcher", "test-snowblocks"] },
 
   // Checks that nothing else uses.
@@ -96,6 +96,7 @@ export const rules: Rule[] = [
   { name: "Database tests", paths: ["apps/server/src/database_tests/**", "scripts/database.ts"], run: ["test-database", "check-queries"] },
   { name: "Desktop journeys", paths: ["apps/web/test/{desktop,connections,elsewhere,too-old}.mts"], run: ["test-desktop"] },
   { name: "Phone journey", paths: ["apps/web/test/remote.mts"], run: ["test-remote", "test-remote-webkit"] },
+  { name: "Adding apps", paths: ["apps/web/test/adding.mts"], run: ["adding-browser"] },
   { name: "Search journey", paths: ["apps/web/test/find.mts"], run: ["find-browser"] },
   { name: "First steps", paths: ["apps/web/test/start.mts"], run: ["founder-browser", "teammate-browser"] },
   { name: "Tabs and page list", paths: ["apps/web/test/station.mts"], run: ["workspaces-browser"] },

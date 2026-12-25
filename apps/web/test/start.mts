@@ -3,7 +3,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import type { Browser } from "playwright";
 
-import { add, crm } from "./blocks.mts";
+import { add, crm, fillOwn } from "./blocks.mts";
 import { inviter, receive, visitors } from "./invitations.mts";
 import { holder } from "./ownership.mts";
 import { freePort, issueCode, launch, webOrigin, workspacePassword } from "./support.mts";
@@ -88,8 +88,7 @@ export async function browserFounder(database: Postgres, browser: Browser) {
   // The answer is lost after the app was saved. The page is reloaded and knows.
   await app.button("Add an app").press("Enter");
   await alex.page.getByRole("dialog", { name: "Add a block" }).waitFor();
-  await alex.page.getByLabel("Name", { exact: true }).fill("CRM");
-  await alex.page.getByLabel("Web address").fill(crm.destination);
+  await fillOwn(alex.page, "CRM", crm.destination);
   await alex.page.route(
     "**/blocks/add",
     async (route) => {
@@ -98,7 +97,7 @@ export async function browserFounder(database: Postgres, browser: Browser) {
     },
     { times: 1 },
   );
-  await alex.button("Add block").tap();
+  await alex.button("Add 1 app").tap();
   await alex.says(/Could not confirm that CRM was added/);
   await alex.page.reload();
   await app.is("done");

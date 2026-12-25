@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 
 import {
   arranged,
+  broughtBack,
   blocksIn,
   dropped,
   fitted,
@@ -127,6 +128,18 @@ test("a block goes off the rail and comes back", () => {
   const without = on(alone, { takeOff: "b" });
   expect(told(without)).toBe("a c d e | b");
   expect(told(on(without, putBack(alone.entries, "b")))).toBe("a [f: b] c d e");
+});
+
+test("several blocks brought back stand in their order, before one that was added meanwhile", () => {
+  const rail = places("a [f: b] | c d");
+  const on = (from: Places, act: Act) => perform(from, act, all("a b c d new"));
+  const acts = broughtBack(rail.entries, ["d", "c"]);
+  expect(told(acts.reduce((now, act) => on(now, act), rail))).toBe("a [f: b] d c");
+  // The first is saved, and then something new arrives at the end.
+  expect(told(on(places("a [f: b] d new | c"), acts[1]!))).toBe("a [f: b] d c new");
+  expect(told(on(places("a [f: b] new | d c"), acts[0]!))).toBe("a [f: b] d new | c");
+  // An empty rail gets them back too.
+  expect(told(on(places("| c"), broughtBack([], ["c"])[0]!))).toBe("c");
 });
 
 test("a block taken off on one device while another does something with it", () => {

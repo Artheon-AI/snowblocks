@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import type { Browser, BrowserContext, Page, Request, Route } from "playwright";
 
-import { add, added, crm, visit, type Block, type Place } from "./blocks.mts";
+import { add, added, addOwn, crm, visit, type Block, type Place } from "./blocks.mts";
 import { deviceOf, type Device } from "./device.mts";
 import { invitee, inviter } from "./invitations.mts";
 import type { Layout } from "./layout.mts";
@@ -638,17 +638,15 @@ export async function converging(database: Postgres, browser: Browser) {
       const of = ` of ${people[who].username} in ${String(seed)}`;
       async function addOne(personal: boolean) {
         await drawer();
-        await button("Add a block").press("Enter");
-        const added = page.getByRole("dialog", { name: "Add a block" });
+        const title = manages ? "Add a block" : "Add to your rail";
+        await button(title).press("Enter");
+        const added = page.getByRole("dialog", { name: title });
         await added.waitFor();
         const next = `A${String(++made)}${personal ? of : ""}`;
         if (manages && personal) await added.getByText("Just me", { exact: true }).click();
-        await added.getByLabel("Name", { exact: true }).fill(next);
-        await added
-          .getByLabel("Address")
-          .fill(`https://${next.toLowerCase().replaceAll(" ", "-")}.example/`);
-        await added.getByRole("button", { name: "Add block" }).press("Enter");
+        await addOwn(page, next, `https://${next.toLowerCase().replaceAll(" ", "-")}.example/`);
         count(tally, personal ? "personal blocks added" : "blocks added");
+        return added;
       }
       const acts: Record<string, () => Promise<void>> = {
         rename: async () => {
@@ -669,11 +667,20 @@ export async function converging(database: Postgres, browser: Browser) {
             await rename(id)
           )();
         },
-        add: () => addOne(!manages || mine.upTo(3) === 0),
+        add: async () => {
+          await addOne(!manages || mine.upTo(3) === 0);
+        },
         share: async () => {
-          const id = await anyBlock(({ personal }) => personal);
-          if (id) await show(id);
-          else await addOne(true);
+          const ofMine = () => anyBlock(({ personal }) => personal);
+          let id = await ofMine();
+          if (!id) {
+            const added = await addOne(true);
+            // It closes once all is saved.
+            await added.waitFor({ state: "hidden" });
+            id = await ofMine();
+          }
+          if (!id) return;
+          await show(id);
           await button("Share with everyone").press("Enter");
           const asks = page.getByRole("alertdialog");
           await asks.getByRole("button", { name: "Share" }).press("Enter");

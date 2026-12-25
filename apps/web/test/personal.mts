@@ -7,7 +7,18 @@ import { setTimeout as delay } from "node:timers/promises";
 import { edit, remove, share } from "./block-edits.mts";
 import type { Browser } from "playwright";
 
-import { add, added, crm, cutOff, visit, type Block, type Place, type Visitor } from "./blocks.mts";
+import {
+  add,
+  added,
+  addOwn,
+  crm,
+  cutOff,
+  fillOwn,
+  visit,
+  type Block,
+  type Place,
+  type Visitor,
+} from "./blocks.mts";
 import { ask, batch, promptly, stillWaiting, tap, unmarked } from "./live.mts";
 import { expect, seedTeam, signIn } from "./team.mts";
 import { nextRequest, webOrigin } from "./support.mts";
@@ -372,13 +383,13 @@ export async function browserPersonal(database: Postgres, browser: Browser) {
       ) as [string, string, string];
 
       // They add one and the answer is lost. Trying again does not make another.
-      await desk.button("Add a block").press("Enter");
-      await name(desk).fill(first);
-      await desk.page.getByLabel("Web address").fill("mail.example/" + username);
+      await desk.button("Add to your rail").press("Enter");
+      await fillOwn(desk.page, first, "mail.example/" + username);
       await nextRequest(desk.page, "**/blocks/add").losesReply();
-      await desk.button("Add block").press("Enter");
+      await desk.button("Add 1 app").press("Enter");
       await desk.says(`Could not confirm that ${first} was added.`);
       await desk.button("Try again").press("Enter");
+      await tile(desk, first).press("Enter");
       await desk.heading(first);
       await desk.page.locator("#sheet").getByText("Personal", { exact: true }).waitFor();
       // It is on their phone, once.
@@ -436,9 +447,7 @@ export async function browserPersonal(database: Postgres, browser: Browser) {
   // The Owner is asked who gets a new one, and has had no sign of the others.
   await owner.button("Add a block").press("Enter");
   await owner.page.getByText("Just me", { exact: true }).click();
-  await owner.page.getByLabel("Name", { exact: true }).fill("Letters of alex");
-  await owner.page.getByLabel("Web address").fill("mail.example/alex");
-  await owner.button("Add block").press("Enter");
+  await addOwn(owner.page, "Letters of alex", "mail.example/alex");
   await tile(owner, "Letters of alex").waitFor();
   assert.doesNotMatch(await owner.page.content(), / of (cam|bea)/);
   assert.deepEqual(

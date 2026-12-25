@@ -36,6 +36,10 @@ export const paints: Record<Paint, string> = {
   violet: "Violet",
   slate: "Slate",
 };
+/** The first colour that no block has yet. */
+export const freePaint = (blocks: Pick<Block, "paint">[] = []) =>
+  (Object.keys(paints) as Paint[]).find((one) => !blocks.some(({ paint }) => paint === one)) ??
+  "blue";
 /** The symbols. A logo is no symbol, and belongs to the app that a block stands for. */
 export type Symbol = Exclude<Glyph, "logo">;
 export const glyphs: Record<Symbol, { label: string; icon: LucideIcon }> = {

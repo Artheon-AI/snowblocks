@@ -12,9 +12,10 @@ import { accountFields, AccountFields } from "@/features/account/account-fields"
 import { changeSession } from "@/features/account/session";
 import { SignIn } from "@/features/account/sign-in";
 import { privateRequest } from "@/lib/api";
+import { describeSend } from "@/lib/desktop";
 import { drawSecret, type Invitation } from "@/lib/invitation";
 import { withArticle } from "@/lib/roles";
-import { acceptsSecureCookies, cookieHelp } from "@/lib/session-cookie";
+import { acceptsSecureCookies, cookieHelp, notKept } from "@/lib/session-cookie";
 import { useWhileShown } from "@/lib/while-shown";
 import { OtherLink } from "./other-link";
 import { previewKey, refusals, usePreview, type Known } from "./queries";
@@ -159,8 +160,11 @@ export function Join({
         setFailure(problem);
         password.select();
       } else await settle(problem);
-    } catch {
+    } catch (error) {
       await settle(undefined);
+      // Sending it again signs them in, because the instance knows this form by now.
+      const why = describeSend(error);
+      if (why) setFailure(why);
     } finally {
       setBusy(undefined);
     }
@@ -170,9 +174,7 @@ export function Join({
       beside
       client={client}
       instanceId={instanceId}
-      changed={(issued) =>
-        changed(issued ? `The browser didn’t keep you signed in. ${cookieHelp}` : undefined)
-      }
+      changed={(issued) => changed(issued ? notKept() : undefined)}
     />
   );
 

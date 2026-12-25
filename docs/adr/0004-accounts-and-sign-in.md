@@ -10,7 +10,9 @@ We compared the Rust libraries and eleven self-hosted products, and read NIST SP
 
 ## Decision
 
-**We keep our own accounts and sessions in PostgreSQL.** Passwords are hashed with the `argon2` crate at its defaults, which are OWASP's minimum. A session is 128 random bits, kept only as a SHA-256 digest, and ending it deletes its row. The desktop app and the [command line](0006-command-line.md) each get a session of their own through the browser. The desktop app shows how the account is, but it can send no request that needs a password, so those stay in the browser. The command line needs none to sign in. It asks for one only where the browser does too, such as for a new password, and never takes it as an argument.
+**We keep our own accounts and sessions in PostgreSQL.** Passwords are hashed with the `argon2` crate at its defaults, which are OWASP's minimum. A session is 128 random bits, kept only as a SHA-256 digest, and ending it deletes its row. The desktop app and the [command line](0006-command-line.md) each have a session of their own. The command line gets it through the browser. In the desktop app people create an account, sign in, join and set a new password [without a browser](0002-instance-connections.md). Its native part sends the password and keeps it nowhere. The app can send no other request with a password, so someone who is signed in changes their address and password in the browser.
+
+**Only a session of a browser lets another one in**, such as that of a terminal or an agent. A session that the desktop app asked for says so from the start, with a proof that only the app knows. The same proof replaces a session whose answer got lost, so none is left that nobody has. The command line needs no password to sign in. It asks for one only where the browser does too, such as for a new password, and never takes it as an argument.
 
 | Alternative | Why not |
 | --- | --- |

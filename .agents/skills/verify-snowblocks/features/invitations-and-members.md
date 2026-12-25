@@ -12,7 +12,7 @@ The Owner and Admins invite people with a link, give them roles and remove them.
 ## How to get to it
 
 - Invite: **Settings**, then **Workspace**, then **Invite a teammate**. Or the same button in **Get started**.
-- Join: open the link. Or paste it at `/join`, which is **Join a workspace** in the workspace menu and in search.
+- Join: open the link. Or paste it at `/join`, which is **Join a workspace** in the workspace menu and in search. In [the desktop app](desktop-connection.md) also on the first screen.
 - Roles and removal: the list under **Team** in the same settings. Editors and Viewers do not see it.
 
 ## Driving it

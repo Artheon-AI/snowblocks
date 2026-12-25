@@ -3,16 +3,19 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useRef, useState, type SubmitEvent } from "react";
 
+import { AnotherInstance } from "@/components/another-instance";
 import { Field, heldUp, passwordHelp, passwordHint, Whose } from "@/components/field";
 import { focusField, Page } from "@/components/landing";
+import { PasteLink } from "@/components/paste-link";
 import { called } from "@/components/person";
 import { Button } from "@/components/ui/button";
 import { privateRequest } from "@/lib/api";
+import { desktopPlatform } from "@/lib/desktop";
+import { resets } from "@/lib/held-link";
 import { drawSecret, type Invitation } from "@/lib/invitation";
-import { cookieHelp } from "@/lib/session-cookie";
+import { notKept } from "@/lib/session-cookie";
 import { useWhileShown } from "@/lib/while-shown";
 import { Losing } from "@/sync/losing";
-import { holdReset, useHeldReset } from "./reset-link";
 import { refusals, resetKey, useReset, type Known } from "./reset-queries";
 import { SignIn } from "./sign-in";
 
@@ -26,14 +29,14 @@ type ResetProps = {
   changed: (message?: string) => void;
 };
 const askAgain = (
-  <Button className="max-sm:h-11" onClick={() => holdReset(undefined)}>
+  <Button className="max-sm:h-11" onClick={() => resets.hold(undefined)}>
     Ask for a new link
   </Button>
 );
 
 /** Everything about a forgotten password, from whom to ask to signing in again. */
 export function ResetPage(props: ResetProps) {
-  const link = useHeldReset();
+  const link = resets.useHeld();
   if (!link) return <Ask />;
   if (link === "done") return <Done {...props} />;
   if (link === "broken")
@@ -49,14 +52,22 @@ export function ResetPage(props: ResetProps) {
     );
   if (link.instance !== props.instanceId)
     return (
-      <Page
+      <AnotherInstance
         key="elsewhere"
-        alert
+        page="/reset"
+        link={link}
         title="This link is for another Snowblocks"
-        text="Nothing was sent. Open the link itself in your browser, or ask for a new one."
-      >
-        {askAgain}
-      </Page>
+        other={({ main, busy }) => (
+          <Button
+            variant={main ? "default" : "outline"}
+            className="max-sm:h-11"
+            disabled={busy}
+            onClick={() => resets.hold(undefined)}
+          >
+            Ask for a new link
+          </Button>
+        )}
+      />
     );
   return <SetPassword key={link.id} {...props} link={link} />;
 }
@@ -74,7 +85,12 @@ function Ask() {
           Snowblocks.
         </>
       }
-    />
+    >
+      {/* A link opens in the browser, so the app has to be given it. */}
+      {desktopPlatform() && (
+        <PasteLink page="/reset" label="Link for a new password" hold={resets.hold} />
+      )}
+    </Page>
   );
 }
 
@@ -87,7 +103,7 @@ function Done({ client, instanceId, person, changed }: ResetProps) {
       title="Your new password is set"
       text={
         person
-          ? `You’re logged out everywhere else. This browser is still signed in as ${person}, which is another account.`
+          ? `You’re logged out everywhere else. This ${desktopPlatform() ? "app" : "browser"} is still signed in as ${person}, which is another account.`
           : "You’re logged out everywhere, so sign in with the new one."
       }
     >
@@ -97,7 +113,7 @@ function Done({ client, instanceId, person, changed }: ResetProps) {
           instanceId={instanceId}
           changed={(issued) => {
             void navigate({ to: "/", replace: true });
-            changed(issued ? `The browser didn’t keep you signed in. ${cookieHelp}` : undefined);
+            changed(issued ? notKept() : undefined);
           }}
         />
       )}
@@ -143,7 +159,7 @@ function SetPassword({
       });
       if (response.status === 204) {
         fields.reset();
-        whileShown(() => holdReset("done"));
+        whileShown(() => resets.hold("done"));
         // The session here is over if it was theirs, also if they went elsewhere meanwhile.
         return changed();
       }

@@ -13,7 +13,7 @@ A person signs in with a username or email address, sees where they are signed i
 ## How to get to it
 
 - Sign in: the web address, or any link into a workspace.
-- Sign in to [the command line](command-line.md) or [the desktop app](desktop-connection.md): each has a page.
+- Sign in to [the command line](command-line.md), which the browser allows, or in [the desktop app](desktop-connection.md) itself: each has a page.
 - Name, sessions, address, password, recent changes: **Settings**, then **You**. Without a workspace, **Account** on the first page.
 - Log out: **NAME, account menu** at the bottom of the rail, then **Log out**. Or **Log out this device** among the sessions.
 - In a terminal: `just snowblocks account --help`.

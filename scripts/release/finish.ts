@@ -1,4 +1,4 @@
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { filesIn } from "./archive.ts";
@@ -6,7 +6,8 @@ import { type SystemName, systemNames } from "./pins.ts";
 import { signForTests, testKey } from "./sign.ts";
 
 // The last step of a build: the list of versions, its signature and the script that installs. Each
-// system leaves SYSTEM.json beside its packages, so they may come from different computers.
+// system leaves target/release-files/made/SYSTEM.json, so they may come from different computers.
+// Put those files and the packages into one folder and run this there.
 //
 //   bun scripts/release/finish.ts FOLDER
 
@@ -32,12 +33,13 @@ export type Made = {
 };
 export type List = { format: 1; versions: Omit<Made, "key">[] };
 
-export function finish(folder: string) {
-  const parts = filesIn(folder).filter((name) =>
+/** Add what is missing beside the packages. What was made of them is in another folder, or here. */
+export function finish(folder: string, notes = folder) {
+  const parts = filesIn(notes).filter((name) =>
     systemNames.some((system) => name === `${system}.json`),
   );
   const made = parts.map(
-    (name) => JSON.parse(readFileSync(path.join(folder, name), "utf8")) as Made,
+    (name) => JSON.parse(readFileSync(path.join(notes, name), "utf8")) as Made,
   );
   const [first] = made;
   if (!first) throw new Error(`No system was built in ${folder}.`);
@@ -63,7 +65,6 @@ export function finish(folder: string) {
     .replace("@VERSION@", version)
     .replace("@PACKAGES@", packages.join("\n"));
   writeFileSync(path.join(folder, "install.sh"), script, { mode: 0o755 });
-  for (const name of parts) rmSync(path.join(folder, name));
 }
 
 if (import.meta.main) {

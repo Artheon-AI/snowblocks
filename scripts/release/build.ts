@@ -2,7 +2,6 @@ import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import {
   chmodSync,
   cpSync,
-  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -353,8 +352,11 @@ process.on("uncaughtException", (error) => {
 });
 const wanted = chosen();
 console.log(`Snowblocks ${version} at ${commit} for ${wanted.join(", ")}`);
-rmSync(output, { recursive: true, force: true });
-mkdirSync(output, { recursive: true });
+const notes = path.join(place, "made");
+for (const folder of [output, notes]) {
+  rmSync(folder, { recursive: true, force: true });
+  mkdirSync(folder, { recursive: true });
+}
 process.env["RUSTUP_TOOLCHAIN"] ??= /channel = "(.+)"/.exec(
   readFileSync("rust-toolchain.toml", "utf8"),
 )![1];
@@ -365,9 +367,8 @@ await run("docker", ["version"]).catch(() => {
 await run("cargo", ["fetch", "--locked"]);
 const web = buildWeb();
 for (const made of await Promise.all(wanted.map((system) => build(system, web))))
-  writeFileSync(path.join(output, `${made.files[0]!.system}.json`), JSON.stringify(made));
-if (!existsSync(output)) throw new Error("Another build took the folder away.");
-finish(output);
+  writeFileSync(path.join(notes, `${made.files[0]!.system}.json`), JSON.stringify(made));
+finish(output, notes);
 for (const name of filesIn(output))
   console.log(
     `  ${(readFileSync(path.join(output, name)).length / 1e6).toFixed(1).padStart(6)} MB  ${name}`,

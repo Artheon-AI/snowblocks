@@ -29,6 +29,7 @@ use crate::platform::{Database, Live};
 /// these no longer compiles once the operation takes something else.
 pub mod api {
     pub use crate::accounts::{ChangeAdministrator, ChangeName, Claim, Readiness, SignIn};
+    pub use crate::agents::{AnswerAgent, AnsweredAgent};
     pub use crate::blocks::{
         AddBlock, ArrangeBlocks, Arrangement, Block, BlockChange, Effect, Folder, Glyph, Layout,
         LayoutEntry, Paint, Point, WorkspaceName,

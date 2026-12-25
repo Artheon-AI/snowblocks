@@ -240,6 +240,13 @@ export async function checkSeed(a: Postgres, b: Postgres) {
     administrators,
   );
 
+  // Nora works with an agent already. Adam has none, so Get started still offers it to him.
+  type Agents = { agents: { name: string; goes_to: string | null }[] };
+  const agents = async (person: string) =>
+    (await done<Agents>(["agent", "list", "--as", person])).agents.map(({ name }) => name);
+  for (const person of names)
+    assert.deepEqual(await agents(person), person === "nora" ? ["Claude Code"] : [], person);
+
   // Adam signs in with both of his names, as in a browser.
   const { instance_id } = await readiness(url);
   for (const username of ["adam", "adam@artheon.ai"])

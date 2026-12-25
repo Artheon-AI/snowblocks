@@ -59,7 +59,7 @@ import { checkTeamCommands } from "./team-commands.mts";
 import { desktopStation, phoneStation } from "./station.mts";
 import { browserTeam, checkTeam, fits } from "./team.mts";
 import { browserTerminals, checkTerminals } from "./terminals.mts";
-import { checkLateDatabase } from "./waiting.mts";
+import { checkCommandsWithoutDatabase, checkLateDatabase } from "./waiting.mts";
 import {
   binary,
   claim,
@@ -1869,6 +1869,7 @@ const onDemand: Record<string, Journey> = {
   "address-commands": (a) => checkAddressCommands(a),
   "account-commands": (a) => checkAccountCommands(a),
   levels: (a) => checkLevels(a),
+  "waiting-commands": (a) => checkCommandsWithoutDatabase(a),
   seed: (a, b) => checkSeed(a, b),
   // Measured on a computer that does nothing else.
   "pace-browser": async (a, _, open) => checkPace(a, await open()),

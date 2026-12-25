@@ -650,11 +650,12 @@ export async function converging(database: Postgres, browser: Browser) {
           await page.getByRole("combobox").waitFor();
           const all = page.locator('[role="option"][id^="result-block-"]');
           const shown = Object.keys((await now()).blocks);
-          const ids = (
-            await all.evaluateAll((found) => found.map((o) => o.id.replace("result-block-", "")))
-          ).filter((id) => !shown.includes(id));
-          const id = ids.length ? mine.pick(ids.toSorted()) : undefined;
-          if (!id) return;
+          const found: string[] = await all.evaluateAll((some) =>
+            some.map((o) => o.id.replace("result-block-", "")),
+          );
+          const ids = found.filter((id) => !shown.includes(id));
+          if (!ids.length) return page.keyboard.press("Escape");
+          const id = mine.pick<string>(ids.toSorted());
           await page.locator(`[id="result-block-${id}"]`).click();
           const back = button("Put back on my rail");
           // It may only be in a folder that is closed.

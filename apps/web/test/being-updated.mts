@@ -6,9 +6,10 @@ import path from "node:path";
 
 import type { Browser, Page } from "playwright";
 
-import { fillOwn } from "./blocks.mts";
+import { add, added, crm, fillOwn } from "./blocks.mts";
 import { visitors } from "./invitations.mts";
 import { crowd } from "./passwords-browser.mts";
+import { signIn } from "./team.mts";
 import { startReleases, updates } from "./updates.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
@@ -32,8 +33,9 @@ export async function browserUpdating(database: Postgres, browser: Browser) {
   const place = await visitors(database, browser, "updating-browser", service.hosting);
   const { settings, come } = await crowd(place);
   const webPort = Number(new URL(place.origin).port);
-  const [alex, phone, cam, bea] = await Promise.all([
-    ...[come("alex", 1200, 900), come("alex", 320, 640), come("cam", 1200, 900)],
+  const [alex, phone, cam, desk, bea] = await Promise.all([
+    ...[come("alex", 1200, 900), come("alex", 320, 640)],
+    ...[come("cam", 1200, 900), come("cam", 1200, 900)],
     place.open(430, 800),
   ] as const);
   const asked: string[] = [];
@@ -58,13 +60,19 @@ export async function browserUpdating(database: Postgres, browser: Browser) {
   await alex.says("0.2.0 is available");
   await show(alex.page, "available");
 
-  // While others are typing, they update it.
+  // While others are typing and arranging their apps, they update it.
+  const { running, instance_id } = place;
+  const north = await (await signIn(running.url, instance_id, "alex")).enter("North");
+  await added(await add(north, { ...crm, name: "Orchard" }));
+  const orchard = desk.button(/^Orchard, opens/);
+  await orchard.waitFor();
   await cam.button("Add to your rail").first().tap();
   await fillOwn(cam.page, "Meanwhile", "meanwhile.example");
   await bea.page.getByLabel("Username").fill("bea");
   const gone = {
     ...{ alex: await reloads(alex.page), phone: await reloads(phone.page) },
-    ...{ cam: await reloads(cam.page), bea: await reloads(bea.page) },
+    ...{ cam: await reloads(cam.page), desk: await reloads(desk.page) },
+    ...{ bea: await reloads(bea.page) },
   };
   assert.equal(await cam.page.getByText("0.2.0").count(), 0);
   await alex.button("Update").tap();
@@ -73,14 +81,18 @@ export async function browserUpdating(database: Postgres, browser: Browser) {
   await question.getByRole("button", { name: "Update" }).tap();
   await service.noticed();
   const away = "Snowblocks is being updated";
-  const add = cam.button("Add 1 app");
+  const save = cam.button("Add 1 app");
   const next = await service.update(place.running, {
     webPort,
     async meanwhile() {
       await Promise.all([cam, alex, phone].map((one) => one.says(away)));
       await alex.says("Updating to 0.2.0. Snowblocks is away for about a minute.");
-      await add.press("Enter");
+      await save.press("Enter");
       await cam.page.getByRole("dialog").getByRole("alert").first().waitFor();
+      await orchard.press("Shift+F10");
+      await desk.page.getByRole("menuitem", { name: "Remove from my rail" }).press("Enter");
+      await desk.page.getByRole("region", { name: "Changes to your rail" }).waitFor();
+      await show(desk.page, "rail-while-away");
       await show(cam.page, "form-while-away");
       await show(alex.page, "settings-while-away");
       await show(phone.page, "phone-while-away");
@@ -103,9 +115,17 @@ export async function browserUpdating(database: Postgres, browser: Browser) {
   await gone.phone();
   await phone.titled("North");
   assert.equal(await phone.page.getByText(notice).count(), 0);
+  // The page asks again by itself for the change that got no answer, and only then goes.
+  await gone.desk();
+  await desk.titled("North");
+  await desk
+    .button(/^Add to your rail/)
+    .first()
+    .waitFor();
+  assert.equal(await orchard.count(), 0);
   await cam.says("Snowblocks is back");
   assert.equal(await bea.page.getByLabel("Username").inputValue(), "bea");
-  await cam.button("Try again").or(add).press("Enter");
+  await cam.button("Try again").or(save).press("Enter");
   await gone.cam();
   await cam.titled("North");
   await cam

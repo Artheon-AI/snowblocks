@@ -26,7 +26,6 @@ import {
   useDevice,
   useInbox,
   usePlace,
-  useWorkspace,
   type InboxView,
 } from "../nav";
 import { PageHeader } from "../shared/content";
@@ -412,7 +411,6 @@ function ItemList({ list, selectedId, select, filter, setFilter }: LayoutProps) 
           <EmptyTitle>
             {filter === "unread" ? "Nothing unread" : "Nothing from this source"}
           </EmptyTitle>
-          <EmptyDescription>Everything else is still in the Inbox.</EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
           <Button variant="outline" size="sm" onClick={() => setFilter("all")}>
@@ -538,13 +536,14 @@ function SplitLayout({ filters, ...props }: LayoutProps & { filters: ReactNode }
                 <CircleCheck />
               </EmptyMedia>
               <EmptyTitle>Nothing needs you</EmptyTitle>
-              <EmptyDescription>Pick an item on the left to read it.</EmptyDescription>
             </EmptyHeader>
-            <EmptyContent className="flex-row justify-center gap-1.5 text-xs text-muted-foreground">
-              <Kbd>J</Kbd>
-              <Kbd>K</Kbd>
-              move through the list
-            </EmptyContent>
+            {ids.length > 0 && (
+              <EmptyContent className="flex-row justify-center gap-1.5 text-xs text-muted-foreground">
+                <Kbd>J</Kbd>
+                <Kbd>K</Kbd>
+                move through the list
+              </EmptyContent>
+            )}
           </Empty>
         )}
       </section>
@@ -633,19 +632,14 @@ function PhoneLayout({
 // ---------------------------------------------------------------- empty inbox
 
 function EmptyInbox({ hasBlocks }: { hasBlocks: boolean }) {
-  const { workspace } = useWorkspace();
   return (
     <Empty className="flex-1">
-      <EmptyHeader className="max-w-md">
+      <EmptyHeader>
         <EmptyMedia variant="icon">
           <Inbox />
         </EmptyMedia>
         <EmptyTitle>Nothing in the Inbox yet</EmptyTitle>
-        <EmptyDescription>
-          This is where {workspace.name} asks for you. Approvals, questions and sign-in requests
-          from automations stay on top until you answer them. Replies, mentions and changes from
-          teammates are listed below by day, with one row per automation for all its updates.
-        </EmptyDescription>
+        <EmptyDescription>When something needs you, it shows up here.</EmptyDescription>
       </EmptyHeader>
       {!hasBlocks && (
         <EmptyContent>

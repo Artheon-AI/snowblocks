@@ -55,6 +55,14 @@ _Avoid_: Official block, built-in block
 A **block** that stands for a third-party app the team already uses. The app and its data stay with that service.
 _Avoid_: Third-party block
 
+**Workspace block**:
+A **block** that everyone in the **workspace** has, added by an Owner or Admin. **Native blocks** and **custom blocks** are always workspace blocks.
+_Avoid_: Shared block, team block
+
+**Personal block**:
+An **external block** that one member added for themselves. Only they see it, and it goes when their **membership** ends. An Owner or Admin can turn one of their own into a **workspace block**, and nothing turns it back.
+_Avoid_: Private block
+
 **Custom block**:
 A **block** that someone other than Snowblocks builds for Snowblocks, for their own **workspace** or for others.
 
@@ -65,7 +73,7 @@ A **custom block** that its author has published as a **plugin** for other peopl
 A collection of **blocks** a member groups together in their **personal layout**. A folder changes where that member finds a block and has no effect on access.
 
 **Personal layout**:
-One member's arrangement of the **blocks** installed in a **workspace**. The order and **folders** follow that member across **clients** and leave other members' layouts unchanged.
+One member's arrangement of the **blocks** they have in a **workspace**. The order and **folders** follow that member across **clients** and leave other members' layouts unchanged. A member can take a **workspace block** off their own rail and put it back. It stays in the workspace, and search and links still open it.
 
 **Plugin**:
 An installable package that can add one or more **blocks** or extend what an existing **block** can do.

@@ -388,9 +388,17 @@ A menu is a popover with 7px corners and 4px padding. Its rows match list rows. 
 
 Settings is one window with a header as high as a page's. Under it a row of underlined tabs picks You, Workspace or the instance, and a list on the left picks the page. A page is a stack of headings, each over a card of rows. A row shows a name, its value and a control, and no line that explains it. On a phone the window fills the screen and the list becomes a row that scrolls sideways.
 
-**Windows for choosing.** Blocks and apps are chosen from a grid of tiles, each a logo with its name and one short line. The window is as wide as its columns, so a smaller logo makes a smaller window, and the columns are picked so that the last row is full. Its measures are the `--shelf-*` tokens, set for each size of logo and for both looks. A mark stands on the upper right corner of the logo. A square orange tick is a choice that nothing has happened to yet, and the window's button counts those. A round mark is a fact: a grey check for what is here already and a green one for what was just added. An empty box or a plus shows under the pointer only. The arrow keys move between tiles. On a phone the window is a sheet from below.
+**Windows for choosing.** Blocks and apps are chosen from a grid of tiles, each a logo with its name and at most one short line. The window is six tiles wide whatever it shows, and on a phone it is a sheet from below with four apps or three blocks in a row. Custom blocks need a few words more, so they stand two in a row with the text beside the logo. Its measures are the `--shelf-*` tokens in section 6b of `theme.css`, a set for each look: logos are 40px in Default and 32px in Compact.
 
-Search keeps the window's height, so it never jumps. A window with tabs keeps its top edge in place, so the tabs stay under the pointer.
+A mark stands on the upper right corner of the logo. A square orange tick is a choice that nothing has happened to yet, and the window's button counts those. A round mark is a fact: a grey check is what is here already, and a plus is what a press adds. A tile with a grey check does nothing, except for an app, whose check turns into a plus under the pointer because it can be added once more. In a long list the empty box and the plus show under the pointer only. The arrow keys move between tiles.
+
+What was just added is a line above the window's foot, with Undo. It stays until the next one, and a tile never takes anything back.
+
+A search leaves the window at least as high as it was, so it does not jump. The window keeps its top edge in place while its height changes, so the tabs stay under the pointer.
+
+**One window at a time.** A form that a list needs takes the place of the list in the same window. A Back arrow before its title returns to the list as it was left, with the focus on what opened the form. Escape and the close button close the window from either. A window opened from Settings, or over a record in the centre, takes its place until it is closed. Menus, popovers and tooltips may float over a window.
+
+**Pictures of an app.** The app's logo is the first choice under Icon, then the first letter, then the glyphs. Colour belongs to the letter and the glyphs, so it is not offered with the logo.
 
 A form or a question is a small window with its actions at the lower right. A question names what will happen in its title and repeats the verb on its button.
 

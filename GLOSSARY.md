@@ -52,7 +52,7 @@ A **block** that Snowblocks builds and maintains, such as **Leads** or **CRM**.
 _Avoid_: Official block, built-in block
 
 **External block**:
-A **block** that stands for a third-party app the team already uses. The app and its data stay with that service.
+A **block** that opens a web app the team already uses. The app and its data stay with that service. One app can have several, such as two accounts, each under its own name.
 _Avoid_: Third-party block
 
 **Workspace block**:

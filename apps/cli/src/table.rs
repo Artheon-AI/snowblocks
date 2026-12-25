@@ -83,6 +83,10 @@ const WITHOUT: &[(&str, &str)] = &[
         "It says of one workspace what `workspace list` says of all.",
     ),
     (
+        "loadPicture",
+        "A terminal shows no picture. `account show` and `workspace list` say whether there is one.",
+    ),
+    (
         "previewInvitation",
         "It shows where a link leads before someone decides. `invite accept` says it afterwards.",
     ),

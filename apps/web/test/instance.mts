@@ -50,6 +50,7 @@ import { checkInterruptedPasswords, checkPasswords, checkRestoredPasswords } fro
 import { checkRename } from "./rename.mts";
 import { browserReopen, browserReopenRestored, browserStores } from "./reopen.mts";
 import { browserNames } from "./names.mts";
+import { checkPictures } from "./picture-commands.mts";
 import { browserWorkspaceName, checkWorkspaceName } from "./workspace-name.mts";
 import { browserFounder, browserTeammate } from "./start.mts";
 import { checkSeed } from "./seed.mts";
@@ -1871,6 +1872,7 @@ const onDemand: Record<string, Journey> = {
   "instance-commands": (a, b) => checkInstanceCommands(a, b),
   "address-commands": (a) => checkAddressCommands(a),
   "account-commands": (a) => checkAccountCommands(a),
+  "picture-commands": (a) => checkPictures(a),
   levels: (a) => checkLevels(a),
   seed: (a, b) => checkSeed(a, b),
   // Measured on a computer that does nothing else.
@@ -2028,7 +2030,7 @@ await takeTurn(
   only
     ? [
         ...["snowblocks", "block-commands", "login", "team-commands", "instance-commands"],
-        ...["account-commands", "address-commands", "levels", "seed"],
+        ...["account-commands", "picture-commands", "address-commands", "levels", "seed"],
       ].includes(only)
       ? "test-snowblocks"
       : "one instance journey"

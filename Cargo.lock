@@ -3499,6 +3499,7 @@ version = "0.1.0"
 dependencies = [
  "apple-native-keyring-store",
  "axum",
+ "base64 0.23.1",
  "clap",
  "dbus-secret-service-keyring-store",
  "getrandom 0.4.4",
@@ -3521,6 +3522,7 @@ dependencies = [
 name = "snowblocks-cli-dev"
 version = "0.1.0"
 dependencies = [
+ "base64 0.23.1",
  "clap",
  "serde",
  "serde_json",

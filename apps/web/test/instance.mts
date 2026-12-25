@@ -71,7 +71,6 @@ import {
   issueCode,
   launch,
   launchChromium,
-  launchWebKit,
   native,
   post,
   servers,
@@ -699,7 +698,7 @@ async function checkClientAuthorization(database: Postgres, other: string) {
       assert.equal(refused.headers.get("cache-control"), "no-store");
       assert(!refused.headers.has("set-cookie"));
     }
-  assert.equal((await approve({}, `__Host-snowblocks-${instance_id}=${token}`)).status, 401);
+  assert.equal((await approve({}, `snowblocks-${instance_id}=${token}`)).status, 401);
   assert.equal((await exchange(spare, { port: 49322 })).status, 403);
 
   // The native session reads the same account and is revoked on its own.
@@ -1548,6 +1547,7 @@ async function browserWorkspaces(database: Postgres, browser: Browser) {
   await running.stop();
 }
 
+/** At an address without a certificate, as on someone's own machine. */
 async function checkBrowserCookies(database: Postgres, browser: Browser) {
   const running = await launch(database);
   const instance_id = await identity(running.url);
@@ -1560,16 +1560,13 @@ async function checkBrowserCookies(database: Postgres, browser: Browser) {
     viewport: { width: 320, height: 540 },
   });
   page.setDefaultTimeout(5000);
-  const chromiumTest = browser.browserType() === chromium;
-  if (chromiumTest) {
-    await page.addInitScript(() =>
-      Object.defineProperty(document, "cookie", {
-        get: () => "",
-        set: () => {},
-        configurable: true,
-      }),
-    );
-  }
+  await page.addInitScript(() =>
+    Object.defineProperty(document, "cookie", {
+      get: () => "",
+      set: () => {},
+      configurable: true,
+    }),
+  );
   await page.goto(origin);
   async function submitClaim() {
     await page.getByLabel("Setup code").fill(code);
@@ -1582,49 +1579,51 @@ async function checkBrowserCookies(database: Postgres, browser: Browser) {
   const guidance = page.getByText(/Allow cookies/);
   await guidance.waitFor();
   assert.equal(await identity(running.url), instance_id);
-  if (chromiumTest) {
-    await page.evaluate(() => Reflect.deleteProperty(document, "cookie"));
-    // The browser may accept a probe but drop Set-Cookie on the actual response.
-    await page.route("**/api/claim", async (route) => {
-      const response = await claim(running.url, route.request().postDataJSON());
-      assert.equal(response.status, 204);
-      await route.fulfill({ status: 204 });
-    });
-    await submitClaim();
-    await page.getByText(/Your account is ready/).waitFor();
-    await guidance.waitFor();
-  } else {
-    sessionCookie(await claim(running.url, { ...credentials, code }));
-  }
+  await page.evaluate(() => Reflect.deleteProperty(document, "cookie"));
+  // The browser may accept a probe but drop Set-Cookie on the actual response.
+  await page.route("**/api/claim", async (route) => {
+    const response = await claim(running.url, route.request().postDataJSON());
+    assert.equal(response.status, 204);
+    await route.fulfill({ status: 204 });
+  });
+  await submitClaim();
+  await page.getByText(/Your account is ready/).waitFor();
+  await guidance.waitFor();
   await page.close();
   for (const hostname of ["localhost", "127.0.0.1"]) {
     const login = await browser.newPage();
     login.setDefaultTimeout(6000);
     await login.goto(await webOrigin(hostname, running.url));
-    async function signInWithoutCookie() {
+    async function signIn() {
       const button = login.getByRole("button", { name: "Sign in" });
       await login.getByLabel("Username").fill(credentials.username);
       await login.getByLabel("Password").fill(credentials.password);
       await button.click();
     }
-    if (chromiumTest) {
-      await login.route(
-        "**/api/sign-in",
-        async (route) => route.fulfill({ status: 409, json: { error: "access_changed" } }),
-        { times: 1 },
-      );
-      await signInWithoutCookie();
-      await login.getByText(/Something changed meanwhile/).waitFor();
-      await login.route("**/api/sign-in", async (route) => {
-        const response = await post(running.url, "sign-in", route.request().postDataJSON());
-        assert.equal(response.status, 204);
-        await route.fulfill({ status: 204 });
-      });
-    }
-    await signInWithoutCookie();
+    await login.route(
+      "**/api/sign-in",
+      async (route) => route.fulfill({ status: 409, json: { error: "access_changed" } }),
+      { times: 1 },
+    );
+    await signIn();
+    await login.getByText(/Something changed meanwhile/).waitFor();
+    await login.route("**/api/sign-in", async (route) => {
+      const response = await post(running.url, "sign-in", route.request().postDataJSON());
+      assert.equal(response.status, 204);
+      await route.fulfill({ status: 204 });
+    });
+    await signIn();
     await login.getByText(/Allow cookies/).waitFor();
     assert(!(await login.innerText("main")).includes(credentials.username));
     assert.equal(await login.getByText("This device").count(), 0);
+    await login.unroute("**/api/sign-in");
+    await signIn();
+    // The browser kept the cookie, also for a page that comes later.
+    for (const again of [false, true]) {
+      if (again) await login.reload();
+      await login.getByText("Signed in as").waitFor();
+      assert.equal(await login.getByLabel("Password").count(), 0);
+    }
     await login.close();
   }
   await running.stop();
@@ -1974,11 +1973,7 @@ async function runJourney(name: string) {
     assert.throws(() => local.reset(), /persistent/);
     a.start();
     await journey(a, b, async () => {
-      return (browser ??= await (name in webkitJourneys && mode === "webkit"
-        ? launchWebKit()
-        : mode === "webkit"
-          ? webkit.launch()
-          : launchChromium()));
+      return (browser ??= await (mode === "webkit" ? webkit.launch() : launchChromium()));
     });
   } finally {
     await Promise.all([...servers].map(stop));

@@ -12,6 +12,8 @@ We compared the Rust libraries and eleven self-hosted products, and read NIST SP
 
 **We keep our own accounts and sessions in PostgreSQL.** Passwords are hashed with the `argon2` crate at its defaults, which are OWASP's minimum. A session is 128 random bits, kept only as a SHA-256 digest, and ending it deletes its row. The desktop app and the [command line](0006-command-line.md) each have a session of their own. The command line gets it through the browser. In the desktop app people create an account, sign in, join and set a new password [without a browser](0002-instance-connections.md). Its native part sends the password and keeps it nowhere. The app can send no other request with a password, so someone who is signed in changes their address and password in the browser.
 
+**A browser keeps its session in a cookie that no page can read.** At an HTTPS address its name begins with `__Host-`, so that no other name of the same domain can set it. Safari keeps no such cookie on a page without a certificate. At `http://127.0.0.1` and `localhost` it is therefore an ordinary one. Another program of the same machine could always answer there, so nothing is lost by it, and at every other address an ordinary one does not count.
+
 **Only a session of a browser lets another one in**, such as that of a terminal or an agent. A session that the desktop app asked for says so from the start, with a proof that only the app knows. The same proof replaces a session whose answer got lost, so none is left that nobody has. The command line needs no password to sign in. It asks for one only where the browser does too, such as for a new password, and never takes it as an argument.
 
 | Alternative | Why not |

@@ -140,7 +140,7 @@ async fn issue(instance: &Instance, path: &str, id: &str, body: &Value) -> Respo
         instance.loses.fetch_sub(1, Ordering::Relaxed);
         return StatusCode::BAD_GATEWAY.into_response();
     }
-    let cookie = format!("__Host-snowblocks-{id}={token}; Path=/; HttpOnly; Secure");
+    let cookie = format!("snowblocks-{id}={token}; Path=/; HttpOnly");
     let status = StatusCode::from_u16(*status).expect("status");
     (status, [("set-cookie", cookie)], "").into_response()
 }

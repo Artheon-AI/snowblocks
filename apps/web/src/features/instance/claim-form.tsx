@@ -4,7 +4,7 @@ import { useState, type SubmitEvent } from "react";
 import { heldUp } from "@/components/field";
 import { Button } from "@/components/ui/button";
 import { accountFields, AccountFields, fields } from "@/features/account/account-fields";
-import { acceptsSecureCookies, cookieHelp } from "@/lib/session-cookie";
+import { acceptsCookies, cookieHelp } from "@/lib/session-cookie";
 
 type Failure = components["schemas"]["ClaimError"]["error"];
 
@@ -29,7 +29,7 @@ export function ClaimForm({
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
-    if (!acceptsSecureCookies()) {
+    if (!acceptsCookies()) {
       setFailure("cookies");
       return;
     }

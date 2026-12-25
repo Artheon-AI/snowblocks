@@ -453,8 +453,11 @@ pub(crate) fn as_server(system: &dyn System, plan: &Plan) -> Command {
 pub async fn link(system: &dyn System, plan: &Plan) -> Result<Option<String>, Problem> {
     let answer = readiness(&plan.own_address()).await;
     let answer = answer.ok_or_else(|| does_not_answer(Who::Server, "Snowblocks"))?;
-    if answer.status != "setup_required" {
-        return Ok(None);
+    match answer.has_account() {
+        Some(false) => {}
+        Some(true) => return Ok(None),
+        None if answer.status == "needs_attention" => return Err(needs_attention()),
+        None => return Err(does_not_answer(Who::Server, "Snowblocks")),
     }
     let mut asks = as_server(system, plan);
     asks.arg("--setup-link");

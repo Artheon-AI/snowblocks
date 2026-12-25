@@ -96,6 +96,7 @@ export const rules: Rule[] = [
     paths: [`${web}/shell/**`],
     run: [...new Set(["converge-browser", "apart-browser", "stores-browser", ...features.flatMap(({ run }) => run)])],
   },
+  { name: "How the desktop app is built", paths: ["apps/desktop/{build.rs,Cargo.toml,tauri.conf.json,icons/**}"], run: ["desktop-check", "test-desktop", "test-machine-desktop", "test-release"] },
   { name: "Desktop app", paths: ["apps/desktop/**", "scripts/desktop*.sh"], run: ["desktop-check", "test-desktop", "test-machine-desktop"] },
   { name: "snowblocks, the command line", paths: ["apps/cli/**", "apps/cli-dev/**", "apps/web/test/{snowblocks,shell,seed,levels,agent-tools,*-commands}.mts"], run: ["test-snowblocks", "test-launcher", "test-release"] },
   { name: "Actions of the command line and the server", paths: ["crates/actions/**"], run: ["test-snowblocks", "test-launcher", "test-database", "test-release"] },

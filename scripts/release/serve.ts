@@ -6,7 +6,7 @@ import path from "node:path";
 import { pack } from "./archive.ts";
 import { sha256 } from "./download.ts";
 import { type List, output } from "./finish.ts";
-import { broken, newer } from "./newer.ts";
+import { broken, newer } from "./next.ts";
 import { signForTests } from "./sign.ts";
 
 // Stands in for the place of our releases, with the same paths, and for that place after somebody
@@ -84,13 +84,13 @@ function places(folder: string, work: string): Record<string, Change> {
 
 /**
  * Serve them until it is closed. The port is a free one. `update` has the version after this one,
- * `update-changed` that one after somebody changed it, and so on.
+ * `update-changed` that one after somebody changed it, and so on. `own` has other files as this one.
  */
-export async function serve(work: string, bind: string) {
+export async function serve(work: string, bind: string, own = output) {
   type Known = { folder: string; change: Change };
   const known: Record<string, Known> = {};
   const all = [
-    ["", output],
+    ["", own],
     ["update", newer.output],
     ["update-broken", broken.output],
   ] as const;

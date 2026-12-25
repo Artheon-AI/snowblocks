@@ -28,10 +28,11 @@ type Metadata = {
 };
 
 /** The text that a crate has only where it is developed. */
-const elsewhere = (name: string) =>
-  /^(objc2|block2|dispatch2)(-|$)/.test(name)
-    ? path.join(import.meta.dirname, "licenses/objc2.txt")
-    : undefined;
+function elsewhere(name: string) {
+  const known: Record<string, string> = { "alloc-stdlib": "alloc-stdlib", selectors: "mpl-2.0" };
+  const text = /^(objc2|block2|dispatch2)(-|$)/.test(name) ? "objc2" : known[name];
+  return text && path.join(import.meta.dirname, `licenses/${text}.txt`);
+}
 
 /** The crates that are compiled into a program of ours for a system. */
 function cratesIn(manifest: string, features: string[], target: string) {

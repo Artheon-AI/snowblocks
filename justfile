@@ -219,8 +219,31 @@ release-files-newer:
 
 # Say whether the files that were built may be published, and if not, why.
 [no-exit-message]
-check-publishable:
-    @bun scripts/release/publishable.ts
+check-publishable *options:
+    @bun scripts/release/publishable.ts {{options}}
+
+# Look through the notes for the next release. With a base, such as origin/main, ask for the one about your change.
+[no-exit-message]
+check-notes *base:
+    @bun scripts/release/notes.ts check {{base}}
+
+# Give the source the next version, such as 0.2.0, and join the notes that wait into its own. Changes files only.
+[no-exit-message]
+prepare-release version:
+    @bun scripts/release/notes.ts prepare {{version}}
+
+# Say whether PostgreSQL 17 or Caddy has a newer version than our packages.
+[no-exit-message]
+check-newer:
+    @bun scripts/release/newer.ts
+
+# Publish a small release to stand-ins: what may not go out, the order, and going on after an interruption.
+test-publish:
+    bun scripts/release/test-publish.ts
+
+# Install, update and remove the files that were built with the Homebrew of this Mac, from a tap that is only here. On demand.
+test-homebrew:
+    exec bun scripts/release/homebrew.ts
 
 # Install and run the released packages on clean Linux servers in containers, and on a Mac in a folder of its own. Takes names of machines (needs Docker).
 test-release *machines: release-files-newer

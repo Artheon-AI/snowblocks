@@ -7,18 +7,20 @@ on:
       - reopened
       - ready_for_review
       - synchronize
+  # The release runs the same checks on the commit of its tag.
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-pr-${{ github.event.pull_request.number }}
+  group: ci-pr-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
   verify-linux:
     name: Verify (Linux)
-    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -54,9 +56,16 @@ jobs:
       - name: Run portable verification suite (no desktop SDK)
         run: just verify
 
+      # The commit that is checked merges the change, and its first parent is where the change goes.
+      - name: Ask for a sentence about what is new for users
+        if: github.event_name == 'pull_request'
+        run: |
+          git fetch --quiet --depth=2 origin "$GITHUB_SHA"
+          just check-notes "$GITHUB_SHA^1"
+
   journeys-linux:
     name: Database, CLI and key journeys (Linux)
-    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -127,6 +136,7 @@ jobs:
 
   release-linux:
     name: Released package on clean machines (${{ matrix.runner }})
+    # A release tries the files that it publishes, in a job of its own.
     if: github.event_name == 'pull_request' && !github.event.pull_request.draft
     strategy:
       fail-fast: false

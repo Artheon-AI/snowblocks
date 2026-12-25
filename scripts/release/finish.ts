@@ -2,6 +2,7 @@ import { copyFileSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { filesIn } from "./archive.ts";
+import { notesFor } from "./notes.ts";
 import { type SystemName, systemNames } from "./pins.ts";
 import { signForTests, testKey } from "./sign.ts";
 
@@ -10,12 +11,17 @@ import { signForTests, testKey } from "./sign.ts";
 // come from different computers. Put those files and the packages into one folder and run this there.
 //
 //   bun scripts/release/finish.ts FOLDER
+//
+// Without a folder it takes out/ and made/ in target/release-files, as they come from several builds.
 
 export const output = path.resolve(import.meta.dirname, "../../target/release-files/out");
 
+/** Where each system says what was built for it. */
+export const made = path.join(path.dirname(output), "made");
+
 /** A file as crates/release/src/list.rs reads it. */
 export type Entry = {
-  part: "cli" | "server";
+  part: "cli" | "server" | "app";
   system: SystemName;
   name: string;
   size: number;
@@ -31,25 +37,29 @@ export type Made = {
   key: string;
   files: Entry[];
 };
-export type List = { format: 1; versions: Omit<Made, "key">[] };
+/** What is new comes with the list, so that a program can show it before it gets the version. */
+export type List = { format: 1; versions: (Omit<Made, "key"> & { notes: string[] })[] };
 
 /** Add what is missing beside the packages. What was made of them is in another folder, or here. */
 export function finish(folder: string, notes = folder) {
   const parts = filesIn(notes).filter((name) =>
     systemNames.some((system) => name === `${system}.json`),
   );
-  const made = parts.map(
+  const built = parts.map(
     (name) => JSON.parse(readFileSync(path.join(notes, name), "utf8")) as Made,
   );
-  const [first] = made;
+  const [first] = built;
   if (!first) throw new Error(`No system was built in ${folder}.`);
   const { version, commit, date, key } = first;
-  for (const other of made)
+  for (const other of built)
     if (other.version !== version || other.commit !== commit || other.key !== key)
       throw new Error("The packages were not all built from the same commit and for the same key.");
-  const files = made.flatMap((one) => one.files);
+  const files = built.flatMap((one) => one.files);
 
-  const list: List = { format: 1, versions: [{ version, commit, date, files }] };
+  const list: List = {
+    format: 1,
+    versions: [{ version, commit, date, notes: notesFor(version), files }],
+  };
   const text = `${JSON.stringify(list, null, 2)}\n`;
   writeFileSync(path.join(folder, "versions.json"), text);
   if (key === testKey)
@@ -70,6 +80,6 @@ export function finish(folder: string, notes = folder) {
 
 if (import.meta.main) {
   const [folder] = process.argv.slice(2);
-  if (!folder) throw new Error("Name the folder with the packages.");
-  finish(path.resolve(folder));
+  if (folder) finish(path.resolve(folder));
+  else finish(output, made);
 }

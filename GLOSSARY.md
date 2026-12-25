@@ -60,7 +60,7 @@ A third-party app that Snowblocks knows by name, with its logo and its address. 
 _Avoid_: Template, integration, catalog app
 
 **Workspace block**:
-A **block** that everyone in the **workspace** has, added by the Owner or an Admin.
+A **block** that everyone in the **workspace** has, added by the Owner or an Admin, or a **personal block** that one of them shared with everyone. It never becomes personal again.
 _Avoid_: Shared block, team block
 
 **Personal block**:

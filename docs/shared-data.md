@@ -28,7 +28,7 @@ Decide for each kind of record:
 
 | Question | Workspace blocks | Personal blocks | Name of the workspace | Personal rail |
 | --- | --- | --- | --- | --- |
-| Who may change it? | The Owner and Admins | The member it belongs to | The Owner and Admins | The member it belongs to |
+| Who may change it? | The Owner and Admins | The member it belongs to. Only as Owner or Admin may they give it to everyone | The Owner and Admins | The member it belongs to |
 | Who is told? | Everyone in the workspace | That member | Everyone in the workspace, also while they have another one open | That member |
 | What if two people change it? | Different fields merge. The same field is refused with both values | The same, between two devices of that member | The second name is refused with both values | Only one person can. Each act is applied to the newest rail |
 | What if it was removed meanwhile? | The typed text stays, to copy | The same | It cannot be | The act has nothing left to do |
@@ -46,9 +46,17 @@ A personal block is the example, and [ADR 9](adr/0009-personal-blocks.md) says w
 - **Nobody learns that it exists.** Whoever asks for the ID of someone else's gets the answer for an ID that was never used. Compare with that answer in the test, not with a code you expect.
 - **An operator with access to the database can read it**, in `blocks` and in every backup. Nothing in the app hides it from them.
 
+The Owner and Admins can give everyone a personal block of theirs. That is one ordinary change, `Change::Block`, which has the whole block as it is then. It has the same ID, and to the others it is new. So it gets a new place at the end of the list, and `advance` puts it there too. Three things keep its past to its former owner:
+
+- Its rows from before stay as they are. The feed still tells them to that member only, and nothing of what they were is in the history.
+- Whoever was away hears of the earlier changes with the block as it is now, already as everyone's. A client skips those, because the change that gave it to everyone follows.
+- A block that no layout names stands at the end, also for the person who shares it. So their client saves its place first, and shares only then. That is a change of its own, and it does no harm if the second one never happens.
+
+Nothing in the API makes it personal again. The history is told to everyone from there on.
+
 A change is told as the block is now, so an older state of it is never told. An edit from an older version is refused, and the page reads the block again, merges what does not conflict and sends it once more.
 
-[personal.mts](../apps/web/test/personal.mts) searches every answer, every table and every index entry for the name and the address. `converge.mts` does the same for blocks that people add at random.
+[personal.mts](../apps/web/test/personal.mts) searches every answer, every table and every index entry for the name and the address, also for those that a shared block had before. `converge.mts` does the same for blocks that people add at random.
 
 ### Write through a turn
 

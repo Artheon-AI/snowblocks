@@ -6,6 +6,7 @@ A workspace has blocks that lead to the apps a team uses. Everyone sees those of
 
 - **Add, edit, remove**, for the Owner and Admins.
 - **Personal blocks**, which any member adds, edits and removes for themselves. Nobody else is told, whatever their role.
+- **Share with everyone:** the Owner and Admins give the workspace a personal block of theirs, for good. What happened to it before stays theirs.
 - **Ready-made apps:** a block made from one has its logo, or a letter or symbol instead. Adding one by name works only in the command line so far.
 - **Open:** a block's page shows the address, and its link opens the app.
 - **Live changes:** open pages of others follow without a reload.
@@ -18,6 +19,7 @@ A workspace has blocks that lead to the apps a team uses. Everyone sees those of
 - Open: the block in the rail, or search with **Search** or Cmd+K or Ctrl+K. In a folder, open the folder first.
 - Add: **Add a block** at the end of the rail, in search, or **Add an app** in **Get started**. The Owner and Admins choose **Everyone** or **Just me** beside **Add for**. Editors and Viewers add only for themselves.
 - Edit and remove: **Edit** and **Remove from workspace** on the block's page. The menu of a tile has **Remove from workspace…** too. It asks first. A personal block has a small person on its tile, **Edit** and **Remove…** in the menu, and **Personal** beside its name on its page.
+- Share: **Share with everyone…** in the menu of a personal block, or **Share with everyone** on its page, for the Owner and Admins. It asks first. It is missing while everyone has the same app at the same address.
 - Arrange: drag in the rail. Or open the menu of a block or folder with a right click or Shift+F10, then **Move to**. The same menu has **Folder settings** on a folder and **Reset your rail…**.
 - Take off: **Remove from my rail** in the menu of a tile. Put back: **Undo** in the notice, **Put back on my rail** on the block's page, or a reset, which puts all of them back.
 
@@ -72,6 +74,24 @@ just snowblocks block remove "My notes" -w Tidewell --as felix
 
 Felix's list has the workspace's Gmail and his own, which has `"personal": true`. His watch tells of My notes and Adam's of nothing. For Adam there is no block My notes. The command line looks names and IDs up in the list of the person who asks, so what the server answers about an ID is compared in `apps/web/test/personal.mts`. Mia can do all of this as a Viewer. Without `--personal` she is refused.
 
+Adam, an Admin, tries an app by himself and then gives it to everyone:
+
+```sh
+AT=$(just snowblocks block list -w Tidewell --as mia | jq .position)
+just snowblocks block add Attio --name "Trying it" --personal -w Tidewell --as adam
+just snowblocks block edit "Trying it" --name "Team CRM" -w Tidewell --as adam
+just snowblocks block arrange "Team CRM" --after Slack -w Tidewell --as adam
+just snowblocks block share "Team CRM" -w Tidewell --as adam
+just snowblocks block share "Team CRM" --confirm "Team CRM" -w Tidewell --as adam
+just snowblocks block watch --after $AT --seconds 2 -w Tidewell --as mia
+just snowblocks block list -w Tidewell --as adam
+just snowblocks block share "Team CRM" --confirm "Team CRM" -w Tidewell --as adam
+just snowblocks block share "My Gmail" --confirm "My Gmail" -w Tidewell --as felix
+just snowblocks block remove "Team CRM" -w Tidewell --as nora
+```
+
+The first `share` stops with `not_confirmed` and says what happens. Mia is told of Team CRM once, at the end of her rail, and of no Trying it. Adam still has it behind Slack, now without `"personal": true`. Sharing it again stops with `not_personal`. Felix is refused with `forbidden` and keeps his Gmail.
+
 ```sh
 just snowblocks block arrange Handbook Drive --folder Reading -w Tidewell --as mia
 just snowblocks block arrange Slack Reading --first -w Tidewell --as mia
@@ -121,6 +141,7 @@ As Mia, open the menu of **Calendar**, then **Move to** and **Create a folder**.
 - `block watch` goes on until you stop it, so give it `--changes` or `--seconds`. Without `--after` it hears only what happens after it started. Take the position before the change.
 - With `--after`, a block can be `saved` instead of `added` or `edited`, because nobody can tell whether it was there.
 - A personal block is removed, never taken off the rail, so `--off` refuses it.
+- A block that was shared cannot be made personal again. Remove it and add a personal one.
 - An operator with access to the database can read personal blocks. No member can.
 - Many seeded apps are real sites. The page of a block proves the address, so there is no need to open them.
 - On a narrow screen the rail is behind **Open navigation**.

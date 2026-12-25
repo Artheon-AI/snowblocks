@@ -120,6 +120,8 @@ The Owner and Admins can add a block to a workspace: a name, a colour, an icon o
 
 Every member can also add blocks only for themselves, whatever their role. Nobody else in the workspace is told of a personal block, also not the Owner, and only its member can edit or remove it. It is not secret from whoever runs the instance: [an operator with access to the database can read it](docs/adr/0009-personal-blocks.md).
 
+The Owner and Admins can later **share** a personal block of theirs with everyone. It then belongs to the workspace for good. It stays where it is on their own rail and joins the end of every other one. Nobody learns what it was called before.
+
 Adding is safe to repeat. If the reply is lost, **Try again** repeats the same operation and finds the block already saved. [003_blocks.sql](apps/server/migrations/003_blocks.sql) records how changes are ordered.
 
 ### Transfer, leave or delete a workspace

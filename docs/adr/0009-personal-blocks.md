@@ -16,6 +16,8 @@ The [history of a workspace](0003-synchronize-working-data.md) tells every clien
 
 **Someone else who names its ID gets the answer for an ID that does not exist.** The Owner and Admins learn that there is no such block. An Editor or a Viewer learns that they may not change it, as with every block that is not their own.
 
+**The Owner and Admins can give everyone a block of theirs, and nobody can take that back.** From that change on the history tells of it like of any other. It says nothing of what the block was before, because it never had that. The way back would leave a personal block in the part of the history that everyone is told.
+
 | Alternative | Why not |
 | --- | --- |
 | Keep the whole block in the history and filter it when it is read | It stays there after the block and its member are gone, and one forgotten filter tells everyone |
@@ -29,4 +31,5 @@ The [history of a workspace](0003-synchronize-working-data.md) tells every clien
 - A change to one takes a position in the workspace. So another member can tell that something happened that is not for them, as with a rail, and nothing about what or whose it was.
 - There are no earlier states of a personal block. An edit from an older version is always refused as a conflict. The app then compares the fields itself, and merges them or shows both values.
 - A repeated operation answers with the block as it is now. An operation ID that is used again for something else is noticed only while the block is still as that operation left it.
+- A block keeps its ID when it is shared. An operator can tell from the history whose it was and how often it had changed. No member can.
 - After the block was removed, its ID stays in the history, with that of the membership.

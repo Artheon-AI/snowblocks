@@ -8,10 +8,12 @@ use crate::plan::{Connect, Plan};
 use crate::system::{System, Who};
 
 /// Their names in the folder of the settings.
-pub(crate) const OURS: [&str; 3] = [CADDY, RULES, MAP];
+pub(crate) const OURS: [&str; 4] = [CADDY, RULES, MAP, ROUTE];
 pub(crate) const CADDY: &str = "Caddyfile";
 pub(crate) const RULES: &str = "postgres-access.conf";
 pub(crate) const MAP: &str = "postgres-accounts.conf";
+/// The route that we made in Tailscale.
+pub(crate) const ROUTE: &str = "tailscale.json";
 
 const HEAD: &str = "# Written by snowblocks setup, which replaces what you change here.\n";
 
@@ -44,6 +46,11 @@ pub(crate) fn caddyfile(plan: &Plan) -> Option<String> {
     Some(format!(
         "{HEAD}{{
 	admin off
+	log {{
+		format json {{
+			time_format iso8601
+		}}
+	}}
 	default_sni {address}
 	on_demand_tls {{
 		ask http://127.0.0.1:{port}/api/address/certificate

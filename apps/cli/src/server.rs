@@ -491,6 +491,9 @@ impl Server<'_> {
             "changed": "password",
             "sessions": "ended",
             "address": self.plan.address(),
+            "next": "Every place where they were signed in has to sign in again, also this \
+                     terminal if it was theirs.",
+            "next_command": self.call.here.elsewhere(&format!("login {}", self.plan.address())),
         })))
     }
 
@@ -698,7 +701,8 @@ fn remove(
     if let Some(command) = crate::update::removes_it() {
         answer["next"] = format!(
             "The command snowblocks is still here, because it also works with a Snowblocks \
-             elsewhere. To remove it too, run {command}"
+             elsewhere. To remove it too, first end your sign-ins elsewhere with snowblocks \
+             logout, then run {command}"
         )
         .into();
     }

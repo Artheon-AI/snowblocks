@@ -151,7 +151,12 @@ impl<'a> App<'a> {
 
     /// The command is about this workspace, as an answer shows it and why it was chosen.
     pub(crate) fn settle(&self, chosen: Value) {
-        *lock(&self.workspace) = Some(chosen);
+        let mut settled = lock(&self.workspace);
+        // Later it is looked up by its ID, which is no reason why it was chosen.
+        let is_known = |known: &mut Value| known["workspace_id"] == chosen["workspace_id"];
+        if !settled.as_mut().is_some_and(is_known) {
+            *settled = Some(chosen);
+        }
     }
 
     /// Someone confirmed that this goes. The command that repeats it says so too, and asks again

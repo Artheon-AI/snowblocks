@@ -225,7 +225,9 @@ fn shown(answer: &Value, here: &Here) -> Text {
             (Some("nobody"), _) => {
                 said.line("It was not installed from a release, so it does not look for one.")
             }
-            (_, true) => said.line("No newer version is known."),
+            (_, true) => said
+                .line("No newer version is known.")
+                .next(&here.command("version check")),
             _ => said.next(&here.command("version check")),
         };
     }

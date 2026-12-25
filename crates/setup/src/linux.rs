@@ -444,6 +444,10 @@ impl System for Linux {
                 .map_err(|error| Problem::failed("Removing the service", error))?;
             let _ = tool("systemctl").args(["reset-failed", name]).output();
         }
+        // When systemd last started the daily look, which it keeps after the timer is gone.
+        let stamp = format!("/var/lib/systemd/timers/stamp-{}", UPDATES[1]);
+        gone(fs::remove_file(stamp))
+            .map_err(|error| Problem::failed("Removing the service", error))?;
         systemctl(&["daemon-reload"])
     }
 

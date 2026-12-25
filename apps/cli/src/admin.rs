@@ -100,9 +100,10 @@ async fn link(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let mut answer = json!({
         "account": shown(&person), "link": link, "link_id": made["link_id"],
         "replaced": person["link_until"].is_string(),
+        "next": "Send it only to them. It works once, for 24 hours.",
     });
     if let Some(next) = link::only_here(&link) {
-        answer["next"] = next.into();
+        answer["next"] = format!("It works once, for 24 hours. {next}").into();
     }
     Ok(answer)
 }

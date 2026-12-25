@@ -35,7 +35,8 @@ pub const LIST: Action = Action {
     name: "list",
     about: "Lists every account of the instance.",
     more: "It says who administers the instance, and until when a link for a new password works \
-           that someone was given.",
+           that someone was given. An administrator makes these links and other administrators in \
+           the app, under Settings, Snowblocks instance.",
     arguments: &[],
     in_workspace: false,
     operations: &["listAccounts"],

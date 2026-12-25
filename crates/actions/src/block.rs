@@ -87,7 +87,7 @@ pub const APPS: Action = Action {
         "words",
         "WORDS",
         Kind::Texts,
-        "Only those with these words in their names, job or description",
+        "Only those with all of these words in their name, job or description",
     )],
     in_workspace: false,
     // The list is part of this program.
@@ -393,7 +393,8 @@ fn ready_made(work: &Work<'_>, wanted: &str) -> Result<&'static App, Problem> {
             Ok(_) => Problem::new("unknown_name", "Nothing has this name.", "Check the name."),
         }
     };
-    problem.next += &work.said(" Any other app needs its {address} too.");
+    problem.next +=
+        &work.said(" Any other app needs a name and its {address}. Apps are added one at a time.");
     Err(problem)
 }
 

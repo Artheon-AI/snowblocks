@@ -69,6 +69,8 @@ export async function checkAgentTools(database: Postgres) {
     apps.map(({ name }) => name),
     ["Confluence", "Jira"],
   );
+  const both = await alex.refused("block_add", { app: "slack and gmail", workspace });
+  assert.match(both.next, /needs a name and its address\. Apps are added one at a time\./);
   const without = await alex.refused("block_add", { app: "Jira", workspace });
   assert.equal(without.error, "part_missing");
   assert.match(without.next, /Give it with part, such as acme/);

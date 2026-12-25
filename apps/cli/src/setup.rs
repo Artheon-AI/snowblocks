@@ -308,9 +308,10 @@ pub(crate) fn stopped() -> Problem {
 /// Nobody can be asked here.
 fn no_answer(here: &Here, suggested: How) -> Problem {
     let example = match suggested {
-        How::Direct => "setup --connect direct --yes",
-        How::Tailscale => "setup --connect tailscale --yes",
-        How::Local => "setup --connect local --yes",
+        // Without --yes, so that it says what will happen before anybody can reach this machine.
+        How::Direct => "setup --connect direct",
+        How::Tailscale => "setup --connect tailscale",
+        How::Local => "setup --connect local",
     };
     let example = here.elsewhere(example);
     Problem::new(
@@ -547,8 +548,9 @@ pub(crate) fn give_link(answer: &mut Value, link: &str) {
     };
     answer["next"] = format!(
         "{first}Give the link to the person who looks after this Snowblocks. They open it in a \
-         browser and create the first account. Then they sign this terminal in, if they want \
-         to use it.{place}"
+         browser and create the first account.{place} After that, snowblocks login {} signs this \
+         terminal in.",
+        answer["address"].as_str().unwrap_or_default(),
     )
     .into();
 }

@@ -4,6 +4,7 @@
 //! own in `run`.
 use clap::error::{ContextKind, ContextValue, ErrorKind};
 use clap::{Arg, ArgAction, ArgMatches, Command};
+use serde_json::Value;
 
 use crate::app::{App, Call};
 use crate::operations::Operation;
@@ -101,7 +102,10 @@ pub async fn run(
     let app = App::connect(program, operations, typed, call)
         .map_err(|problem| status::no_instance(program, problem, call))?;
     let outcome = act(&app, typed, call).await;
-    let place = app.place();
+    let mut place = app.place();
+    if let Ok(Outcome::Done(answer)) = &outcome {
+        now_called(place.get_mut("workspace"), &answer["workspace"]);
+    }
     if matches!(outcome, Ok(Outcome::Done(_))) && typed.subcommand_name() == Some(api::NAME) {
         output::note_place(&place);
         return outcome;
@@ -109,6 +113,16 @@ pub async fn run(
     outcome
         .map(|outcome| outcome.at(place.clone()))
         .map_err(|problem| problem.with(PLACE, place))
+}
+
+/// Whoever renamed a workspace goes on with its new name.
+fn now_called(workspace: Option<&mut Value>, answered: &Value) {
+    if let Some(workspace) = workspace
+        && workspace["workspace_id"] == answered["workspace_id"]
+        && answered["name"].is_string()
+    {
+        workspace["name"] = answered["name"].clone();
+    }
 }
 
 /// Run a command at the instance that was chosen for it.
@@ -212,6 +226,15 @@ fn beside(command: &Command, words: &[String], error: &clap::Error) -> Vec<Strin
         return Vec::new();
     }
     let typed = given(error, ContextKind::InvalidSubcommand);
+    // What other programs call it.
+    let other = match typed {
+        Some("install") if words.first().is_some_and(|first| first == "install") => setup::NAME,
+        Some("connect") if words.first().is_some_and(|first| first == "connect") => "agent, login",
+        _ => "",
+    };
+    if !other.is_empty() {
+        return other.split(", ").map(ToOwned::to_owned).collect();
+    }
     let before = words.iter().take_while(|word| Some(word.as_str()) != typed);
     let groups = before.filter_map(|word| command.find_subcommand(word));
     let listed = |group: &&Command| group.get_name() != api::NAME;
@@ -225,6 +248,20 @@ fn beside(command: &Command, words: &[String], error: &clap::Error) -> Vec<Strin
         groups.filter(|group| typed.is_some_and(|typed| group.find_subcommand(typed).is_some()));
     has.map(|group| format!("{} {}", group.get_name(), typed.unwrap_or_default()))
         .collect()
+}
+
+/// What the help of a group says about what people look for in it and find elsewhere.
+fn elsewhere(command: &Command, words: &[String], error: &clap::Error) -> String {
+    let typed = given(error, ContextKind::InvalidSubcommand);
+    let before = words.iter().take_while(|word| Some(word.as_str()) != typed);
+    let group = before
+        .filter_map(|word| command.find_subcommand(word))
+        .last();
+    let help = group
+        .and_then(Command::get_after_help)
+        .map(ToString::to_string);
+    let help = help.as_deref().and_then(|help| help.split_once("\n\n"));
+    help.map_or_else(String::new, |(about, _)| format!("{about} "))
 }
 
 /// What this one command takes, for whoever gave it something else. None if it is a group.
@@ -268,6 +305,7 @@ pub(crate) fn mistyped(
     error: &clap::Error,
 ) -> Problem {
     let beside = beside(command, words, error);
+    let elsewhere = elsewhere(command, words, error);
     let given = |kind| given(error, kind);
     let stray = given(ContextKind::InvalidArg).is_some_and(|arg| !arg.starts_with('-'));
     let message = match error.kind() {
@@ -303,7 +341,10 @@ pub(crate) fn mistyped(
         }
         // The one that looks most like it can do something else, such as remove for rename.
         _ if beside.len() == 1 => Some(format!("Did you mean {}? ", beside[0])),
-        _ if !beside.is_empty() => Some(format!("Choose one of these: {}. ", beside.join(", "))),
+        _ if !beside.is_empty() => Some(format!(
+            "Choose one of these: {}. {elsewhere}",
+            beside.join(", ")
+        )),
         _ => suggested
             .map(|one| format!("Did you mean {one}? "))
             .or_else(|| takes(name, command, named?, error)),
@@ -336,6 +377,11 @@ mod tests {
         // People type the end of a name, or look for it in the wrong group.
         let logs = next(&["logs"]);
         assert!(logs.starts_with("Did you mean server logs? "), "{logs}");
+        // It also says where to find what is not in the group, and what other programs call it.
+        let connect = next(&["agent", "connect"]);
+        assert!(connect.contains("To connect one, "), "{connect}");
+        let install = next(&["install"]);
+        assert!(install.starts_with("Did you mean setup? "), "{install}");
         let add = next(&["add", "nora"]);
         assert!(
             add.starts_with("Choose one of these: block add, admin add. "),

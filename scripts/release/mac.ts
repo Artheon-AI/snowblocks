@@ -273,7 +273,7 @@ export async function runsOnThisMac(place: Place) {
   const { port } = taken;
   const local = `--connect local --port ${String(port)}`;
   // On a computer that somebody carries around, or that has no Tailscale, nobody else should come.
-  await refuses(place, "", "missing_option", /snowblocks setup --connect local --yes/);
+  await refuses(place, "", "missing_option", /snowblocks setup --connect local$/);
   await refuses(place, `${local} --yes`, "port_in_use", /Port \d+ .*--port/);
   await taken.close();
   await refuses(place, local, "not_confirmed", /add --yes/);

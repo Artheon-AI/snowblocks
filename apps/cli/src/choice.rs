@@ -260,7 +260,8 @@ pub(crate) fn workspace(
             return Problem::new(
                 NO_WORKSPACE,
                 "You belong to no workspace yet.",
-                "Ask someone to invite you, or create one if you administer the instance.",
+                "Ask someone to invite you, or create one with snowblocks workspace create NAME if \
+                 you administer the instance.",
             );
         }
         Problem::new(

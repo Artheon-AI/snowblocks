@@ -139,9 +139,12 @@ fn removes(own: &Path) -> Option<String> {
     if !folder.ends_with(".local/share/snowblocks") || !own.starts_with(folder.join("versions")) {
         return None;
     }
-    let link = folder.ancestors().nth(2)?.join("bin/snowblocks");
-    let [link, folder] = [link.as_path(), folder].map(|one| quoted(&one.display().to_string()));
-    Some(format!("rm -r {link} {folder}"))
+    let home = folder.ancestors().nth(3)?;
+    let link = home.join(".local/bin/snowblocks");
+    // What someone signed in to. Without any there may be none.
+    let settings = home.join(".config/snowblocks");
+    let all = [link.as_path(), folder, &settings].map(|one| quoted(&one.display().to_string()));
+    Some(format!("rm -rf {}", all.join(" ")))
 }
 
 /// Tell whoever needs a newer version how this copy gets it. `then` is what to do afterwards.
@@ -448,7 +451,10 @@ mod tests {
         let removes = |own: &str| removes(Path::new(own));
         assert_eq!(
             removes("/home/nora/.local/share/snowblocks/versions/1.2.0/snowblocks").as_deref(),
-            Some("rm -r /home/nora/.local/bin/snowblocks /home/nora/.local/share/snowblocks")
+            Some(
+                "rm -rf /home/nora/.local/bin/snowblocks /home/nora/.local/share/snowblocks \
+                 /home/nora/.config/snowblocks"
+            )
         );
         assert_eq!(
             removes("/opt/homebrew/Cellar/snowblocks/1.2.0/bin/snowblocks").as_deref(),

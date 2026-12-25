@@ -15,7 +15,7 @@ pub(super) fn command(name: &str) -> Command {
     one(
         name,
         "update",
-        "Brings Snowblocks to the newest version, or gets the old one back.",
+        "Brings Snowblocks to the newest version. If that fails, the old one comes back.",
         "It first downloads and checks the new version, while everybody goes on working. Then \
          nobody can use Snowblocks for a moment, mostly less than a minute, while it copies the \
          database and starts the new version. PostgreSQL and the web server come with it. One \

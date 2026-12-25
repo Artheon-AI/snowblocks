@@ -429,7 +429,10 @@ async function removes(
   if (how === "read") {
     const gone = await server(place, "uninstall --yes");
     assert.deepEqual([gone.data, gone.left], ["kept", []], gone.said);
-    assert.match(gone.next!, /To remove it too, run (rm -r|brew uninstall) /);
+    assert.match(
+      gone.next!,
+      /To remove it too, [^]*snowblocks logout, then run (rm -rf|brew uninstall) /,
+    );
   } else {
     const declined = await terminal("uninstall", [["[Y/n]", "n"]]);
     assert.match(shown(declined.output), /Nothing was changed/);

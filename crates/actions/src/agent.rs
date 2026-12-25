@@ -24,7 +24,8 @@ pub const LIST: Action = Action {
     name: "list",
     about: "Lists the agents that work for you here, such as Claude Code or Codex.",
     more: "Nobody else sees them, and you never see those of someone else. An agent that asks for \
-           this finds itself as the current one.",
+           this finds itself as the current one. You connect one with the address of the instance \
+           and /mcp at its end. Settings, Agents in the app has the command.",
     arguments: &[],
     in_workspace: false,
     operations: &["listAgents"],

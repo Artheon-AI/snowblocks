@@ -38,8 +38,8 @@ pub const GROUP: Group = Group {
 pub const SHOW: Action = Action {
     name: "show",
     about: "Shows the version, a newer one, and how the last update went.",
-    more: "In the app, Snowblocks instance in the settings says how an administrator gets a newer \
-           one.",
+    more: "An administrator gets a newer one in the app, under Settings, Snowblocks instance. In \
+           JSON, newest is null if none is known.",
     arguments: &[],
     in_workspace: false,
     operations: &["getVersion"],
@@ -52,7 +52,8 @@ pub const SHOW: Action = Action {
 pub const CHECK: Action = Action {
     name: "check",
     about: "Looks for a newer version now.",
-    more: "The server asks GitHub, where the releases are. It says nothing about itself, and \
+    more: "In JSON, newest is null if there is none. {version show} says how to get one. The \
+           server asks GitHub, where the releases are. It says nothing about itself, and \
            GitHub sees its address.",
     arguments: &[],
     in_workspace: false,

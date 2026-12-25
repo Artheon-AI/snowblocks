@@ -24,8 +24,8 @@ pub const GROUP: Group = Group {
     refusals: &[
         Refusal {
             reason: "access_changed",
-            message: "This invitation was used or renewed meanwhile, so nothing was changed.",
-            next: "Look at the invitations again with {invite list}, then decide.",
+            message: "This invitation was already used or renewed, so nothing was changed.",
+            next: "{invite list} says which. Whoever joined with it stays until {member remove}.",
         },
         Refusal {
             reason: "invitation_limit",

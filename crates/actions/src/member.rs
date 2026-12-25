@@ -44,7 +44,8 @@ pub const LIST: Action = Action {
 pub const ROLE: Action = Action {
     name: "role",
     about: "Gives a member another role.",
-    more: "It counts at once. An Admin manages blocks, invitations, Editors and Viewers.",
+    more: "It counts at once. An Admin manages blocks, invitations, Editors and Viewers here, and \
+           is no administrator of the instance. {workspace transfer} makes someone the Owner.",
     arguments: &[MEMBER, role("Their new role")],
     in_workspace: true,
     operations: &["changeMemberRole"],

@@ -26,6 +26,7 @@ pub const LIST: Action = Action {
     more: "Nobody else sees them, and you never see those of someone else. An agent that asks for \
            this finds itself as the current one.",
     arguments: &[],
+    in_workspace: false,
     operations: &["listAgents"],
     effect: Effect::Reads,
     who: "Everyone sees only their own agents.",
@@ -43,6 +44,7 @@ pub const DISCONNECT: Action = Action {
         "Its name, or its ID or the first 8 characters of that",
     )
     .needed(Need::Required)],
+    in_workspace: false,
     operations: &["disconnectAgent"],
     effect: Effect::Removes,
     who: "Everyone disconnects only their own agents.",

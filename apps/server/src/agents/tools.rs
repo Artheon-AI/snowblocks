@@ -71,9 +71,11 @@ fn schema(action: &Action) -> Arc<JsonObject> {
     let mut properties: JsonObject = arguments
         .map(|argument| (argument.name.to_owned(), property(argument)))
         .collect();
-    let workspace = "The workspace, by name or ID. Only needed if the person has several";
-    let workspace = json!({ "type": "string", "description": workspace });
-    properties.insert(WORKSPACE.to_owned(), workspace);
+    if action.in_workspace {
+        let about = "The workspace, by name or ID. Only needed if the person has several";
+        let workspace = json!({ "type": "string", "description": about });
+        properties.insert(WORKSPACE.to_owned(), workspace);
+    }
     let needed = |argument: &&Argument| argument.need == Need::Required;
     let needed = action.arguments.iter().filter(needed);
     let needed: Vec<_> = needed.map(|argument| argument.name).collect();
@@ -144,6 +146,34 @@ mod tests {
             assert!(action(tool).is_none(), "{tool}");
         }
         assert!(action("block_list").is_some());
+    }
+
+    /// An agent fills in what it can. Where nothing is about a workspace, naming one would only
+    /// make it think that it is.
+    #[test]
+    fn only_what_is_about_a_workspace_takes_one() {
+        let tools = serde_json::to_value(tools()).unwrap();
+        let tools = tools.as_array().unwrap().iter();
+        let without = tools.filter(|tool| tool["inputSchema"]["properties"]["workspace"].is_null());
+        let without: Vec<_> = without.map(|tool| tool["name"].as_str().unwrap()).collect();
+        assert_eq!(
+            without,
+            [
+                "workspace_list",
+                "workspace_create",
+                "block_apps",
+                "invite_accept",
+                "account_show",
+                "account_name",
+                "account_sessions",
+                "account_end",
+                "agent_list",
+                "agent_disconnect",
+                "admin_list",
+                "address_show",
+                "address_remove",
+            ]
+        );
     }
 
     #[test]

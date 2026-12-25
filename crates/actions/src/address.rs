@@ -41,6 +41,7 @@ pub const SHOW: Action = Action {
     about: "Shows the address of the server and the domain.",
     more: "",
     arguments: &[],
+    in_workspace: false,
     operations: &["getAddress"],
     effect: Effect::Reads,
     who: "Only someone who is signed in can see this.",
@@ -56,6 +57,7 @@ pub const USE: Action = Action {
     arguments: &[
         Argument::text("domain", "DOMAIN", "Such as crm.example.com").needed(Need::Required),
     ],
+    in_workspace: false,
     operations: &["checkDomain", "setDomain"],
     effect: Effect::Changes,
     who: WHO,
@@ -71,6 +73,7 @@ pub const REMOVE: Action = Action {
     about: "Stops using the domain. The address of the server still works.",
     more: "",
     arguments: &[],
+    in_workspace: false,
     operations: &["removeDomain"],
     effect: Effect::Removes,
     who: WHO,

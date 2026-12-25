@@ -23,7 +23,7 @@ pub const GROUPS: &[&Group] = &[
     &address::GROUP,
 ];
 
-/// The workspace that an action is about, which every action takes.
+/// The workspace that an action is about, for those that are about one.
 pub const WORKSPACE: &str = "workspace";
 
 /// The actions on one kind of thing.
@@ -44,6 +44,8 @@ pub struct Action {
     /// What else someone has to know before. Can be empty.
     pub more: &'static str,
     pub arguments: &'static [Argument],
+    /// Whether it is about one workspace. It then takes `WORKSPACE` beside its arguments.
+    pub in_workspace: bool,
     /// What it does in the API. What it only looks up on the way is not in it.
     pub operations: &'static [&'static str],
     pub effect: Effect,
@@ -226,15 +228,19 @@ impl Action {
         let call = |name: &str| voice.argument(name);
         let wrong = |message: String| {
             let takes = self.arguments.iter().map(|argument| argument.name);
-            let takes: Vec<_> = takes.chain([WORKSPACE]).map(call).collect();
-            let next = format!("It takes {}.", takes.join(", "));
+            let takes = takes.chain(self.in_workspace.then_some(WORKSPACE));
+            let takes: Vec<_> = takes.map(call).collect();
+            let next = match &takes[..] {
+                [] => "Call it again without any arguments.".to_owned(),
+                takes => format!("It takes {}.", takes.join(", ")),
+            };
             Err(Problem::new("usage", message, next))
         };
         for (name, value) in given {
             let known = self.arguments.iter().find(|known| known.name == name);
             let kind = match known {
                 Some(argument) => argument.kind,
-                None if name == WORKSPACE => Kind::Text,
+                None if self.in_workspace && name == WORKSPACE => Kind::Text,
                 None => return wrong(format!("There is no argument {name}.")),
             };
             if let Some(expected) = kind.lacks(value) {
@@ -396,6 +402,11 @@ mod tests {
             assert_eq!(problem(name, given.clone()), None, "{given}");
         }
         for (name, given, message) in [
+            (
+                "account show",
+                json!({ "workspace": "North" }),
+                "There is no argument workspace.",
+            ),
             ("block add", json!({}), "app is missing."),
             ("block add", json!({ "app": 7 }), "app has to be text."),
             (

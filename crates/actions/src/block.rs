@@ -71,6 +71,7 @@ pub const LIST: Action = Action {
     more: "Those that you took off your rail are listed apart, in JSON under off_rail. Personal \
            ones are only yours, and no other member is told of them.",
     arguments: &[],
+    in_workspace: true,
     operations: &["listBlocks"],
     effect: Effect::Reads,
     who: MEMBERS,
@@ -88,6 +89,7 @@ pub const APPS: Action = Action {
         Kind::Texts,
         "Only those with these words in their names, job or description",
     )],
+    in_workspace: false,
     // The list is part of this program.
     operations: &[],
     effect: Effect::Reads,
@@ -127,6 +129,7 @@ pub const ADD: Action = Action {
         COLOUR,
         ICON,
     ],
+    in_workspace: true,
     operations: &["addBlock"],
     effect: Effect::Changes,
     who: ADDERS,
@@ -145,6 +148,7 @@ pub const EDIT: Action = Action {
         COLOUR,
         ICON,
     ],
+    in_workspace: true,
     operations: &["editBlock"],
     effect: Effect::Changes,
     who: MANAGERS,
@@ -159,6 +163,7 @@ pub const SHARE: Action = Action {
            others get it at the end of their rail. It stays where it is on yours. Nobody is told \
            what it was called before.",
     arguments: &[BLOCK],
+    in_workspace: true,
     operations: &["shareBlock"],
     effect: Effect::CannotBeUndone,
     who: SHARERS,
@@ -171,6 +176,7 @@ pub const REMOVE: Action = Action {
     about: "Removes a block for everyone who has it.",
     more: "The app that it leads to stays as it is.",
     arguments: &[BLOCK],
+    in_workspace: true,
     operations: &["removeBlock"],
     effect: Effect::Removes,
     who: MANAGERS,
@@ -218,6 +224,7 @@ pub const ARRANGE: Action = Action {
         )
         .not_with(&["first", "last", "before", "after", "folder", "off", "back"]),
     ],
+    in_workspace: true,
     operations: &["arrangeBlocks"],
     effect: Effect::Changes,
     who: "Only members of a workspace have a rail in it.",
@@ -238,6 +245,7 @@ pub const WATCH: Action = Action {
             "Start with what changed after this position, not from now",
         ),
     ],
+    in_workspace: true,
     operations: &["followBlocks"],
     effect: Effect::Reads,
     who: MEMBERS,

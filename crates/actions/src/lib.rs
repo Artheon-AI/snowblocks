@@ -48,8 +48,8 @@ pub use crate::operations::{Operation, Values, operations};
 pub use crate::outcome::{Outcome, Problem};
 pub use crate::work::Work;
 
-/// Run an action with these arguments, each under its name. Every action also takes `workspace`,
-/// the name or ID of the one that it is about.
+/// Run an action with these arguments, each under its name. One that is about a workspace also
+/// takes `workspace`, its name or ID.
 pub async fn run(client: &dyn Client, action: &Action, given: &Values) -> Outcome {
     if let Err(problem) = action.check(given, client.voice()) {
         return problem.into();

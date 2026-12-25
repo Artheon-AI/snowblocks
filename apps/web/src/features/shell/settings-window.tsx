@@ -2,7 +2,8 @@ import { Dialog } from "@base-ui/react/dialog";
 import { Building2, Plus, Server, Settings, UserRound } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 
-import { PersonPicture, type Person } from "@/components/person";
+import { PersonPicture, type Pictured } from "@/components/person";
+import { WorkspacePicture } from "@/components/picture";
 import { Segmented } from "@/components/segmented";
 import { Button } from "@/components/ui/button";
 import { Close, Window } from "@/components/window";
@@ -34,7 +35,7 @@ export function SettingsWindow({
 }: {
   page: SettingsPage;
   setPage: (page: SettingsPage) => void;
-  person: Person;
+  person: Pictured;
   /** What the workspace is called and who this person is in it. */
   details: ReactNode;
   sessions: ReactNode;
@@ -82,12 +83,10 @@ export function SettingsWindow({
                 className="size-4 text-[9px] font-semibold max-sm:hidden"
               />
             ) : (
-              <span
-                aria-hidden
-                className="grid size-4 place-items-center rounded-sm bg-(--p-slate) text-[9px] font-semibold text-white max-sm:hidden"
-              >
-                {Array.from(current.name)[0]}
-              </span>
+              <WorkspacePicture
+                workspace={current}
+                className="size-4 rounded-sm text-[9px] font-semibold max-sm:hidden"
+              />
             )}
             {name}
           </button>

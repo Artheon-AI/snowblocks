@@ -4,7 +4,7 @@ import { Keyboard, LogOut, Moon, Sun } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 
 import { MenuItem, MenuRule, menuSurface } from "@/components/menu";
-import { PersonName, PersonPicture, type Person } from "@/components/person";
+import { PersonName, PersonPicture, type Pictured } from "@/components/person";
 import { PhoneAddress } from "@/features/address/address-menu";
 import type { useAddresses } from "@/features/address/queries";
 import { tile } from "@/features/rail/rail-blocks";
@@ -31,7 +31,7 @@ export function AccountMenu({
   addresses,
   shown,
 }: {
-  person: Person;
+  person: Pictured;
   switcher: Switcher;
   theme: ReturnType<typeof useTheme>;
   pick: Navigation["go"];

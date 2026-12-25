@@ -164,10 +164,11 @@ fn tauri_manifest_and_capabilities_stay_minimal_and_reuse_shared_web_build() {
     let static_csp = tauri_conf["app"]["security"]["csp"]
         .as_str()
         .expect("static CSP must be a string");
-    // The webview reaches the host's commands and nothing on any network.
+    // The webview reaches the host's commands and nothing on any network. A picture of a person or
+    // a workspace comes through them, so the page has it as data.
     assert_eq!(
         static_csp,
-        "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self' ipc: http://ipc.localhost; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'"
+        "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' ipc: http://ipc.localhost; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'"
     );
 
     let capability_raw = fs::read_to_string(manifest_dir.join("capabilities/default.json"))

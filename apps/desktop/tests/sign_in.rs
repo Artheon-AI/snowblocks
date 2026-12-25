@@ -838,7 +838,9 @@ async fn every_operation_is_either_forwarded_or_kept_from_the_page() {
     let (mut forwarded, mut kept) = (Vec::new(), Vec::new());
     for (path, operations) in described["paths"].as_object().expect("paths") {
         for method in operations.as_object().expect("operations").keys() {
-            let at = path.replace("{workspace_id}", ID);
+            let at = path
+                .replace("{workspace_id}", ID)
+                .replace("{picture_id}", ID);
             let method = method.to_uppercase();
             let reply = desk
                 .host
@@ -859,6 +861,8 @@ async fn every_operation_is_either_forwarded_or_kept_from_the_page() {
         [
             "/api/account",
             "/api/account/name",
+            "/api/account/photo",
+            "/api/account/photo/remove",
             "/api/address",
             // The native side takes the session out of the answer to these.
             "/api/claim",
@@ -869,6 +873,8 @@ async fn every_operation_is_either_forwarded_or_kept_from_the_page() {
             // These give out no session.
             "/api/password/link",
             "/api/password/reset",
+            // Only an image that the instance made, and only for those who may see it.
+            "/api/pictures/{picture_id}",
             "/api/readiness",
             "/api/sessions",
             "/api/sessions/revoke",
@@ -892,6 +898,8 @@ async fn every_operation_is_either_forwarded_or_kept_from_the_page() {
             "/api/workspaces/{workspace_id}/members/remove",
             "/api/workspaces/{workspace_id}/members/role",
             "/api/workspaces/{workspace_id}/open",
+            "/api/workspaces/{workspace_id}/picture",
+            "/api/workspaces/{workspace_id}/picture/remove",
             "/api/workspaces/{workspace_id}/rename",
             "/api/workspaces/{workspace_id}/transfer",
         ]

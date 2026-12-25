@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT a.username AS \"username!\", a.name AS \"called!\",\n            a.instance_admin AS \"instance_admin!\", w.id::text AS \"id?\",\n            m.id::text AS \"membership?\", w.name AS \"name?\", m.role AS \"role?: Role\"\n        FROM active_session($1,$2,$3) actor\n        JOIN accounts a ON a.id = actor.account_id\n        LEFT JOIN memberships m ON m.account_id = a.id\n        LEFT JOIN workspaces w ON w.id = m.workspace_id\n        ORDER BY w.created_at, w.id",
+  "query": "SELECT a.username AS \"username!\", a.name AS \"called!\",\n            a.instance_admin AS \"instance_admin!\", w.id::text AS \"id?\",\n            m.id::text AS \"membership?\", w.name AS \"name?\", m.role AS \"role?: Role\",\n            mine.id::text AS \"photo?\", p.id::text AS \"picture?\"\n        FROM active_session($1,$2,$3) actor\n        JOIN accounts a ON a.id = actor.account_id\n        LEFT JOIN memberships m ON m.account_id = a.id\n        LEFT JOIN workspaces w ON w.id = m.workspace_id\n        LEFT JOIN pictures mine ON mine.account_id = a.id\n        LEFT JOIN pictures p ON p.workspace_id = w.id\n        ORDER BY w.created_at, w.id",
   "describe": {
     "columns": [
       {
@@ -69,6 +69,18 @@
             "name": "role"
           }
         }
+      },
+      {
+        "ordinal": 7,
+        "name": "photo?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "picture?",
+        "type_info": "Text",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -85,8 +97,10 @@
       null,
       null,
       false,
-      false
+      false,
+      null,
+      null
     ]
   },
-  "hash": "40075e229b94481ad0e30548c7bfec9bf165e3ae3df0d98279f917146bdd7579"
+  "hash": "c015ee90a8a4a9de49269f43669b871d99a17f3058f56463fd99ee223be1e4b7"
 }

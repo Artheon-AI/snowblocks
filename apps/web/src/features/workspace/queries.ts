@@ -2,6 +2,7 @@ import type { components, SnowblocksApiClient } from "@snowblocks/api-client";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 
+import { forgetPictures } from "@/components/picture";
 import { forgetPlaces, savedPlaces } from "@/features/tabs/storage";
 import { privateRequest } from "@/lib/api";
 import { latestIn } from "@/lib/query-cache";
@@ -55,6 +56,7 @@ export function useAccess({
   function refresh() {
     device.current = {};
     void forget(isOwn);
+    forgetPictures(cache);
     signedOut();
   }
   const queryKey = [...accesses, actor, workspaceId];
@@ -99,14 +101,13 @@ export function useAccess({
       });
       if (response.status === 401 && !signal.aborted) refresh();
       if (!data) throw new Error("Cannot verify memberships");
-      const { person, can_create, workspaces } = data;
-      if (workspaceId === undefined) return { person, can_create, workspaces };
+      const { workspaces, ...own } = data;
+      if (workspaceId === undefined) return { ...own, workspaces };
       const found = workspaces.find((w) => w.workspace_id === workspaceId);
       const denied = (others: Workspace[]): Access => {
         forgetWorkspace();
         return {
-          person,
-          can_create,
+          ...own,
           workspaces: others,
           denied: opened.current ? "ended" : "unavailable",
         };
@@ -147,7 +148,7 @@ export function useAccess({
       }
       device.current.keeper = keeper;
       opened.current = membership_id;
-      return { person, can_create, workspaces, current };
+      return { ...own, workspaces, current };
     },
   });
   const memberships = access.data?.workspaces;
@@ -182,8 +183,7 @@ export function useAccess({
       queryKey,
       (known) =>
         known && {
-          person: known.person,
-          can_create: known.can_create,
+          ...known,
           workspaces: known.workspaces.filter((w) => w.workspace_id !== workspaceId),
           denied: "ended",
         },

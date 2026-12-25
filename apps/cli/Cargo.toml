@@ -13,6 +13,7 @@ name = "snowblocks"
 path = "src/main.rs"
 
 [dependencies]
+base64.workspace = true
 clap.workspace = true
 keyring-core.workspace = true
 native-tls.workspace = true

@@ -28,7 +28,8 @@ pub(crate) use self::http::{device, issued};
 pub(crate) use credentials::{valid_email, valid_password, valid_username};
 pub(crate) use hashing::KNOWN;
 pub(crate) use limits::{
-    NAMES_FOR_AN_INVITATION, REGISTRATIONS_OF_AGENTS, REQUESTS_OF_AGENTS, guessed, reserve,
+    NAMES_FOR_AN_INVITATION, PICTURES_OF_A_PERSON, REGISTRATIONS_OF_AGENTS, REQUESTS_OF_AGENTS,
+    guessed, reserve,
 };
 pub(crate) use sessions::{app, begin};
 pub(crate) use terminals::shown_name;

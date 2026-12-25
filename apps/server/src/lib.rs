@@ -8,6 +8,7 @@ mod config;
 mod database_tests;
 mod health;
 mod origin;
+mod pictures;
 mod platform;
 mod router;
 mod web;
@@ -33,6 +34,7 @@ pub mod api {
         AddBlock, ArrangeBlocks, Arrangement, Block, BlockChange, Effect, Folder, Glyph, Layout,
         LayoutEntry, Paint, Point, WorkspaceName,
     };
+    pub use crate::pictures::{SetPhoto, SetWorkspacePicture};
     pub use crate::platform::{AccountContext, Role, WorkspaceContext};
     pub use crate::workspaces::{
         AcceptInvitation, CreateInvitation, CreateWorkspace, EndWorkspace, JoinWithInvitation,

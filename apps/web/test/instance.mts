@@ -51,6 +51,7 @@ import { checkInterruptedPasswords, checkPasswords, checkRestoredPasswords } fro
 import { checkRename } from "./rename.mts";
 import { browserReopen, browserReopenRestored, browserStores } from "./reopen.mts";
 import { browserNames } from "./names.mts";
+import { checkPictures } from "./picture-commands.mts";
 import { browserWorkspaceName, checkWorkspaceName } from "./workspace-name.mts";
 import { browserFounder, browserTeammate } from "./start.mts";
 import { checkSeed } from "./seed.mts";
@@ -282,6 +283,7 @@ async function claimThroughApi(database: Postgres, other: string) {
   assert.equal(empty.status, 200);
   assert.deepEqual(await empty.json(), {
     person: unnamed("winter"),
+    photo: null,
     can_create: true,
     workspaces: [],
   });
@@ -802,6 +804,7 @@ async function setupBusinesses(database: Postgres) {
   assert.equal((await create()).status, 503);
   assert.deepEqual(await (await post(running.url, "workspaces", actor, cookie)).json(), {
     person: unnamed("alex"),
+    photo: null,
     can_create: true,
     workspaces: [],
   });
@@ -822,6 +825,7 @@ async function setupBusinesses(database: Postgres) {
     workspace_id: north.workspace_id,
     membership_id: owned("North"),
     name: "North",
+    picture: null,
     role: "owner",
   });
   assert.deepEqual(await retry.json(), north);
@@ -834,6 +838,7 @@ async function setupBusinesses(database: Postgres) {
     workspace_id: south.workspace_id,
     membership_id: owned("South"),
     name: "South",
+    picture: null,
     role: "owner",
   });
   await running.stop();
@@ -846,6 +851,7 @@ async function setupBusinesses(database: Postgres) {
   );
   assert.deepEqual(await (await post(server.url, "workspaces", actor, cookie)).json(), {
     person: unnamed("alex"),
+    photo: null,
     can_create: true,
     workspaces: [north, south],
   });
@@ -856,6 +862,7 @@ async function setupBusinesses(database: Postgres) {
   const signedBackIn = sessionCookie(await post(server.url, "sign-in", login));
   assert.deepEqual(await (await post(server.url, "workspaces", actor, signedBackIn)).json(), {
     person: unnamed("alex"),
+    photo: null,
     can_create: true,
     workspaces: [north, south],
   });
@@ -918,6 +925,7 @@ async function checkMemberships(
     const list = () => post(url, "workspaces", actor, cookie);
     assert.deepEqual(await (await list()).json(), {
       person: unnamed(username),
+      photo: null,
       can_create: username === "operator",
       workspaces: expected,
     });
@@ -944,6 +952,7 @@ async function checkMemberships(
       );
       assert.deepEqual(await (await post(url, "workspaces", actor, renewed)).json(), {
         person: unnamed(username),
+        photo: null,
         can_create: true,
         workspaces: [],
       });
@@ -972,7 +981,7 @@ async function checkMemberships(
       );
       assert.equal((await open(cookie, actor, place)).status, 403);
       assert.deepEqual(await (await list()).json(), {
-        ...{ person: unnamed("cam"), can_create: false, workspaces: [] },
+        ...{ person: unnamed("cam"), photo: null, can_create: false, workspaces: [] },
       });
     }
   }
@@ -1889,6 +1898,7 @@ const onDemand: Record<string, Journey> = {
   "instance-commands": (a, b) => checkInstanceCommands(a, b),
   "address-commands": (a) => checkAddressCommands(a),
   "account-commands": (a) => checkAccountCommands(a),
+  "picture-commands": (a) => checkPictures(a),
   levels: (a) => checkLevels(a),
   "waiting-commands": (a) => checkCommandsWithoutDatabase(a),
   seed: (a, b) => checkSeed(a, b),
@@ -2048,7 +2058,7 @@ await takeTurn(
   only
     ? [
         ...["snowblocks", "block-commands", "login", "team-commands", "instance-commands"],
-        ...["account-commands", "address-commands", "levels", "seed"],
+        ...["account-commands", "picture-commands", "address-commands", "levels", "seed"],
       ].includes(only)
       ? "test-snowblocks"
       : "one instance journey"

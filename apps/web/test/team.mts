@@ -133,6 +133,7 @@ async function members(place: Awaited<ReturnType<Person["enter"]>>) {
       "membership_id",
       "name",
       "password_reset",
+      "photo",
       "role",
       "username",
     ]);

@@ -1,9 +1,12 @@
 import type { components } from "@snowblocks/api-client";
 
+import { Picture } from "@/components/picture";
 import { cn } from "@/lib/utils";
 
 /** Somebody as an answer of the instance names them. */
 export type Person = components["schemas"]["Person"];
+/** The same with the ID of their photo, where it says that too. */
+export type Pictured = Person & { photo?: string | null };
 
 /**
  * Two people can have the same name, and someone can call themself like another person. So a name
@@ -39,17 +42,15 @@ export function PersonName({ person, className }: { person: Person; className?: 
 const letters = new Intl.Segmenter();
 
 /** Stands for somebody where there is little room. Their name is always beside it or in a label. */
-export function PersonPicture({ person, className }: { person: Person; className?: string }) {
+export function PersonPicture({ person, className }: { person: Pictured; className?: string }) {
   const [first] = letters.segment(person.name);
   return (
-    <span
-      aria-hidden
-      className={cn(
-        "grid size-7 shrink-0 place-items-center overflow-hidden rounded-full bg-(--wash-press) text-xs font-medium uppercase",
-        className,
-      )}
+    <Picture
+      id={person.photo}
+      className={cn("size-7 rounded-full text-xs font-medium uppercase", className)}
+      plain="bg-(--wash-press)"
     >
       {first?.segment}
-    </span>
+    </Picture>
   );
 }

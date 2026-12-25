@@ -42,6 +42,7 @@ mod login;
 mod logout;
 mod member;
 mod output;
+mod picture;
 mod program;
 mod session;
 mod status;

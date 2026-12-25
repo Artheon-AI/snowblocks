@@ -24,6 +24,14 @@ What a person types to sign in, and what tells their **user account** from every
 What a person is called, as they chose it themselves. It starts as the **username**, others can have the same one, and it signs nobody in. The username stands beside it wherever the two differ.
 _Avoid_: Display name, full name
 
+**Photo**:
+A small square image that a person chose for themselves. It stands beside their **name**. Without one there is the first letter of the name.
+_Avoid_: Avatar, profile picture
+
+**Picture** of a workspace:
+A small square image that the Owner or an Admin chose for a **workspace**, such as its logo.
+_Avoid_: Icon, avatar
+
 **Instance administrator**:
 A person who manages an **instance** and its **user accounts**. An instance can have several, all with the same powers, and always keeps one. Access to a **workspace** still requires **membership**.
 

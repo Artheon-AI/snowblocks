@@ -73,6 +73,13 @@ pub(crate) const ADDRESSES_OF_A_PERSON: Limit = Limit {
     per_day: Some(20),
     line: None,
 };
+/// Pictures that someone sends, their own or one of a workspace. Reading one takes long.
+pub(crate) const PICTURES_OF_A_PERSON: Limit = Limit {
+    kind: "picture",
+    per_minute: 6,
+    per_day: None,
+    line: None,
+};
 /// Sign-ins that terminals ask for, from all of them together, because nothing tells one
 /// from another. Whoever uses these up keeps new terminals out for that minute and nobody else.
 ///

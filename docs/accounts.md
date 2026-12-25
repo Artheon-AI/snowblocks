@@ -28,6 +28,8 @@ Nobody confirms an address and nothing is sent to it, so it proves nothing about
 
 Everyone also has a **name**, which starts as the username. The people of their workspaces see it, and whoever looks after the accounts. It signs nobody in. They change it under **Settings → You** without a password, or with `snowblocks account name NAME`, and everyone who sees it has the new one at once. The username never changes.
 
+They can also set a **photo** there, or with `snowblocks account photo FILE`. The Owner and Admins of their workspaces see it beside the name. The Owner and Admins set the **picture** of a workspace under **Settings → Workspace**, or with `snowblocks workspace picture FILE`, and every member sees it. A PNG, JPEG or WebP image of up to 5 MB and 25 million pixels works. Snowblocks cuts a square from the middle, keeps only a small copy of that in its database, and drops everything else in the file, such as where a photo was taken.
+
 Two people can choose the same name, and someone can choose the name of somebody else. So a name never stands alone where it matters who it is: the username is always beside it. Look at the username before you give somebody a role, make them a link or hand over a workspace. Commands take the username and not the name.
 
 ## Sign in from a terminal

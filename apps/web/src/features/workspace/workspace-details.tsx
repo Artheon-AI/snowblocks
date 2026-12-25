@@ -1,17 +1,23 @@
 import { Dialog } from "@base-ui/react/dialog";
-import type { components } from "@snowblocks/api-client";
+import type { components, SnowblocksApiClient } from "@snowblocks/api-client";
+import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 
 import { Field } from "@/components/field";
 import { Scrim } from "@/components/window";
 import { FormWindow } from "@/components/form-window";
+import { WorkspacePicture } from "@/components/picture";
+import { PictureButtons, type PictureChange } from "@/components/picture-buttons";
 import { RowButton } from "@/components/row-button";
 import { progressNames } from "@/features/blocks/catalog";
 import { Conflict, EditButtons, EditNotes, useEditForm } from "@/features/blocks/edit-form";
 import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
+import { ask, privateRequest } from "@/lib/api";
 import { managesTeam } from "@/lib/roles";
+import { useWhileShown } from "@/lib/while-shown";
 import { inForm } from "@/sync/edits";
 import { WORKSPACE, type Editable } from "@/sync/types";
+import { accessChanged } from "./queries";
 
 type Workspace = components["schemas"]["Workspace"];
 
@@ -44,14 +50,44 @@ export type Renaming = ReturnType<typeof useRenaming>;
 
 /** The workspace in Settings. The Owner and Admins can change its name. */
 export function WorkspaceDetails({
+  client,
+  actor,
+  signedOut,
   list,
   workspace,
   renaming,
 }: {
+  client: SnowblocksApiClient;
+  actor: components["schemas"]["AccountContext"];
+  signedOut: () => void;
   list: WorkspaceBlocks;
   workspace: Workspace;
   renaming: Renaming;
 }) {
+  const cache = useQueryClient();
+  const whileShown = useWhileShown();
+  const { workspace_id, membership_id } = workspace;
+  const save = ({ from, image }: PictureChange) => {
+    const params = { path: { workspace_id } };
+    const context = { actor, workspace_id, membership_id };
+    return ask(
+      () =>
+        image === null
+          ? client.POST("/api/workspaces/{workspace_id}/picture/remove", {
+              ...privateRequest,
+              signal: AbortSignal.timeout(15000),
+              params,
+              body: { workspace: context, from },
+            })
+          : client.POST("/api/workspaces/{workspace_id}/picture", {
+              ...privateRequest,
+              signal: AbortSignal.timeout(65000),
+              params,
+              body: { workspace: context, from, image },
+            }),
+      () => whileShown(signedOut),
+    );
+  };
   const now = list.name?.shown;
   const heading = useRef<HTMLHeadingElement>(null);
   const section = useRef<HTMLElement>(null);
@@ -90,6 +126,25 @@ export function WorkspaceDetails({
           <dt>Your role</dt>
           <dd className="font-medium capitalize">{workspace.role}</dd>
         </div>
+        {managesTeam(workspace.role) && (
+          <div className="flex min-h-[calc(var(--item-h)+4px)] flex-wrap items-center justify-between gap-x-4 gap-y-2 py-(--space-2-5)">
+            <dt>Picture</dt>
+            <dd className="flex min-w-0 items-center gap-3 max-sm:w-full">
+              <WorkspacePicture
+                workspace={workspace}
+                className="size-9 rounded-lg text-sm font-semibold"
+              />
+              <PictureButtons
+                small
+                what="picture"
+                picture={workspace.picture ?? null}
+                save={save}
+                look={() => accessChanged(cache)}
+                forbidden="Only the Owner and Admins can change the picture."
+              />
+            </dd>
+          </div>
+        )}
       </dl>
       <Dialog.Root
         open={renaming.open && !!now}

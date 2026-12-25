@@ -860,6 +860,8 @@ async fn every_operation_is_either_forwarded_or_kept_from_the_page() {
             "/api/account",
             "/api/account/name",
             "/api/address",
+            "/api/agents",
+            "/api/agents/disconnect",
             // The native side takes the session out of the answer to these.
             "/api/claim",
             "/api/health",

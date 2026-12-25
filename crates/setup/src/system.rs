@@ -1,4 +1,5 @@
 //! What the steps need from a system.
+use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::{fs, io};
@@ -271,6 +272,23 @@ pub(crate) fn gone(removed: io::Result<()>) -> io::Result<bool> {
     }
 }
 
+/// Give a folder and all in it to this user and group, unless they have it. `chown` is
+/// the program of the system for that.
+pub(crate) fn give(mut chown: Command, folder: &Path, (user, group): (u32, u32)) -> io::Result<()> {
+    let found = fs::metadata(folder)?;
+    if (found.uid(), found.gid()) == (user, group) {
+        return Ok(());
+    }
+    // The two dashes come first, because a Mac takes them for a file after the owner.
+    chown.args(["-R", "-h", "--", &format!("{user}:{group}")]);
+    // It does not go into a link, and somebody may have moved the data and left one here.
+    let output = chown.arg(folder.canonicalize()?).output()?;
+    if output.status.success() {
+        return Ok(());
+    }
+    Err(io::Error::other(String::from_utf8_lossy(&output.stderr)))
+}
+
 /// The numbers of a version, such as 2.36.
 pub(crate) fn parts(version: &str) -> Vec<u32> {
     let numbers = version.split('.').map(|part| part.parse().unwrap_or(0));
@@ -280,6 +298,28 @@ pub(crate) fn parts(version: &str) -> Vec<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A person moved the data to a larger disk and left a link at its place.
+    #[test]
+    fn what_a_link_leads_to_changes_hands_too() {
+        use std::os::unix::fs::{MetadataExt, symlink};
+        let place = std::env::temp_dir().join(format!("snowblocks-give-{}", std::process::id()));
+        let moved = place.join("moved");
+        fs::create_dir_all(&moved).unwrap();
+        fs::write(moved.join("data"), "").unwrap();
+        let link = place.join("link");
+        symlink(&moved, &link).unwrap();
+        let before = fs::metadata(&moved).unwrap();
+        // The only other owner that somebody who is no administrator can give something to.
+        let groups = rustix::process::getgroups().unwrap();
+        let mut groups = groups.into_iter().map(rustix::fs::Gid::as_raw);
+        if let Some(other) = groups.find(|group| *group != before.gid()) {
+            give(Command::new("chown"), &link, (before.uid(), other)).unwrap();
+            let gid = |path: &Path| fs::metadata(path).unwrap().gid();
+            assert_eq!([gid(&moved), gid(&moved.join("data"))], [other, other]);
+        }
+        fs::remove_dir_all(&place).unwrap();
+    }
 
     #[test]
     fn versions_are_numbers() {

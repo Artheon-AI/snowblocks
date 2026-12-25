@@ -1,6 +1,6 @@
 //! Linux with systemd: three units, each with a user of its own.
 use std::fmt::Write as _;
-use std::os::unix::fs::{MetadataExt, symlink};
+use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::time::{Duration, SystemTime};
@@ -12,7 +12,7 @@ use crate::Problem;
 use crate::files::write;
 use crate::look::amount;
 use crate::steps::{finish, log};
-use crate::system::{Kind, Layout, Service, State, System, Who, gone, parts};
+use crate::system::{Kind, Layout, Service, State, System, Who, give, gone, parts};
 
 /// It runs in half of this. The smallest servers that providers sell have 512 MB, of which the
 /// kernel keeps a part for itself.
@@ -384,17 +384,8 @@ impl System for Linux {
     fn hand_over(&self, folder: &Path, who: Who) -> io::Result<()> {
         use std::os::unix::fs::PermissionsExt;
         let missing = || io::Error::other(format!("there is no account {}", name(who)));
-        let (user, group) = user(name(who)).ok_or_else(missing)?;
-        let found = fs::metadata(folder)?;
-        if (found.uid(), found.gid()) != (user, group) {
-            let output = tool("chown")
-                .args(["-R", "-h", &format!("{user}:{group}"), "--"])
-                .arg(folder)
-                .output()?;
-            if !output.status.success() {
-                return Err(io::Error::other(String::from_utf8_lossy(&output.stderr)));
-            }
-        }
+        let owner = user(name(who)).ok_or_else(missing)?;
+        give(tool("chown"), folder, owner)?;
         fs::set_permissions(folder, fs::Permissions::from_mode(0o700))
     }
 

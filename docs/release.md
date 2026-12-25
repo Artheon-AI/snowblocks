@@ -99,7 +99,7 @@ rm tap-key tap-key.pub
 - **Releases → Enable release immutability**, so that nobody can exchange a file of a release.
 - In the ruleset for `main`, make both checks **Released package on clean machines** required, beside the two that are.
 
-**6. After the first release**, look at the package `snowblocks` of the organization on GitHub. It has to be public, or `docker compose` cannot get it. Try it with `docker pull ghcr.io/artheon-ai/snowblocks:latest` on a machine that is not signed in. Then remove the sentences that say there is no release yet: `git grep -n "no release"`.
+**6. After the first release**, look at the package `snowblocks` of the organization on GitHub. It has to be public, or `docker compose` cannot get it. Try it with `docker pull ghcr.io/artheon-ai/snowblocks:latest` on a machine that is not signed in. Then remove the sentences that say there is no release yet: `git grep -nE "no release (yet|to download)|downloaded yet" README.md docs`.
 
 ## Try it on your machine
 

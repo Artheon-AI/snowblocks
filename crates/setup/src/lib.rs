@@ -5,6 +5,8 @@
 //! - `steps` installs. Every step can be repeated: it does what is missing and leaves the rest. So
 //!   a setup that was stopped goes on when it runs again, and a finished one is repaired.
 //! - `care` looks after what they installed: how it is, start and stop, and removing it.
+//! - `update` brings the newest version, or gets the old one back. `progress` says how far it is, and
+//!   `copies` are what it goes back to.
 //! - `system` is what the steps need from a system. `linux` does it with systemd, and `mac` with
 //!   `launchd` and `mac_accounts`. The steps never ask which system it is.
 //! - `plan` is what a person decided, which is saved beside the settings.
@@ -13,6 +15,7 @@
 //!
 //! It says nothing to anybody itself. A [`Problem`] and a [`Step`] are for whoever does.
 mod care;
+mod copies;
 mod files;
 mod launchd;
 mod linux;
@@ -20,10 +23,12 @@ mod look;
 mod mac;
 mod mac_accounts;
 mod plan;
+mod progress;
 mod reach;
 mod steps;
 mod system;
 mod tailscale;
+mod update;
 
 use std::fmt;
 
@@ -31,15 +36,18 @@ pub use care::{
     Administrator, Left, Part, Status, Trouble, WayOut, administrators, has_data, let_start,
     recover, set_up, start, starts_by_itself, status, stop, uninstall,
 };
+pub use copies::KEPT_FOR;
 pub use linux::Linux;
 pub use look::{Found, How, check_ports, look, suggested};
 pub use mac::Mac;
 pub use plan::{Connect, DEFAULT_PORT, Plan};
+pub use progress::{Reason, Stage, Update};
 pub use reach::{ADDRESS_SERVICE, ask_for_address, is_public, own_address};
 pub use snowblocks_release::Version;
 pub use steps::{Done, LINK_WORKS_FOR, Step, install, link};
-pub use system::{Kind, Layout, Service, State, System, Who};
+pub use system::{Kind, Layout, Service, State, System, Updater, Who};
 pub use tailscale::{HTTPS, address as tailscale_address};
+pub use update::{SWITCH, UPDATER, WORK, last_update, switch, update, work};
 
 /// Why it does not go on.
 #[derive(Debug, PartialEq, Eq)]

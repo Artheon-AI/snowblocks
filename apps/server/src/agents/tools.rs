@@ -137,6 +137,7 @@ mod tests {
             "admin_unlink",
             "admin_add",
             "admin_remove",
+            "address_use",
         ] {
             let name = tool.replacen('_', " ", 1);
             assert!(snowblocks_actions::action::find(&name).is_some(), "{name}");
@@ -190,6 +191,8 @@ mod tests {
                 ("account_sessions", true, None, false),
                 ("account_end", false, Some(true), false),
                 ("admin_list", true, None, false),
+                ("address_show", true, None, false),
+                ("address_remove", false, Some(true), false),
             ]
         );
         for tool in tools {

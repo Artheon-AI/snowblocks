@@ -425,3 +425,20 @@ async fn administrators_see_the_same_inside_as_over_http() {
         .await;
     assert_eq!(made["workspace"]["name"], "East");
 }
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn addresses_are_the_same_inside_as_over_http() {
+    let sides = Sides::start().await;
+    let (owner, administrator) = (sides.owner(), sides.administrator().await);
+    let show = ["address", "show"];
+    let known = sides.step(&owner, &show, json!({}), &NOBODY, "").await;
+    assert_eq!(known["domain"], Value::Null);
+    // Only an instance at an IP address has a domain, so there is none to remove. The suite of the
+    // command line has one that is.
+    let remove = ["address", "remove"];
+    let none = sides
+        .step(&administrator, &remove, json!({}), &NOBODY, "")
+        .await;
+    assert_eq!(none["was"], Value::Null);
+}

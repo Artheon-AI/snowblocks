@@ -69,8 +69,9 @@ impl Plan {
             _ => Err(Problem::new(
                 "unknown_settings",
                 format!("The settings in {} cannot be read.", file.display()),
-                "They are from another version, or somebody changed them. Correct the file. If you \
-                 move it away, setup asks again and keeps all data.",
+                "They are from another version, or somebody changed them. Correct the file. \
+                 {\"format\": 1, \"connect\": \"local\", \"port\": 3001} is a whole one. Then run setup \
+                 again to change how people connect.",
             )),
         }
     }

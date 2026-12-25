@@ -553,8 +553,22 @@ export async function hasNoWebServer(place: Place) {
 export async function removesHalves(place: Place) {
   const { machine } = place;
   await ruled(machine, "systemctl stop snowblocks; rm /etc/systemd/system/snowblocks.service");
+  // An uninstall before this one was stopped while the database was still ending, which takes it
+  // some seconds here. It has to be done with its files before somebody else gets them.
+  await ruled(
+    machine,
+    `writes=$(grep -l '^postgres: checkpointer' /proc/[0-9]*/cmdline | cut -d/ -f3)
+    kill -STOP $writes; systemctl stop --no-block snowblocks-database
+    systemd-run --quiet --on-active=4 sh -c "kill -CONT $writes"`,
+  );
   const gone = await server(place, "uninstall --yes");
   assert.deepEqual([gone.data, gone.left], ["kept", []], gone.said);
+  const last = await ruled(
+    machine,
+    "journalctl --no-pager --unit snowblocks-database -n 12 -o cat",
+  );
+  assert.match(last, /database system is shut down/);
+  assert.doesNotMatch(last, /PANIC|abnormal/);
   const left = `getent passwd | grep '^snow'; getent group | grep snow
     systemctl list-unit-files --no-legend | grep snow; systemctl show -P LoadState snowblocks
     ls -d /opt/snowblocks /etc/snowblocks 2>/dev/null; :`;

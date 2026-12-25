@@ -430,6 +430,13 @@ export async function finishesHalves(place: Place) {
     assert((await works(place, "--yes")).link, name);
     await whole();
   }
+  // Snowblocks did not get into the group of its database.
+  await ruled(
+    machine,
+    "systemctl stop snowblocks; gpasswd --delete snowblocks snowblocks-database",
+  );
+  await works(place, "--yes");
+  await whole();
   // Only the group, and then a group whose number went to somebody else.
   await ruled(machine, "userdel snowblocks-web; groupadd --system snowblocks-web");
   await works(place, "--yes");
@@ -452,6 +459,17 @@ export async function finishesHalves(place: Place) {
     assert.equal(await ruled(machine, mask), "0077", "The old service still runs");
     assert.equal(await ruled(machine, "systemctl show -P NeedDaemonReload snowblocks"), "no");
   }
+
+  // A service that systemd cannot start says why, and not only where to look.
+  const drop = "/etc/systemd/system/snowblocks.service.d";
+  const refused = `mkdir ${drop}; printf '[Service]\\nGroup=nobody-here\\n' >${drop}/group.conf`;
+  await whileThere(machine, refused, `rm -r ${drop}; systemctl daemon-reload`, async () => {
+    const answer = await answers(place, "--yes");
+    assert.deepEqual([answer.status, answer.error], [1, "setup_failed"], answer.said);
+    assert.match(answer.message, /Starting snowblocks\.service .*status=216\/GROUP/);
+    assert.match(answer.next, /^snowblocks server logs says more/);
+  });
+  await works(place, "--yes");
 
   await ruled(machine, `${groupless.join("; ")}; sed -i '/^snowblocks:/d' /etc/shadow`);
   await removesHalves(place);

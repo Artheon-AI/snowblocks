@@ -11,7 +11,7 @@ use snowblocks_release::Needs;
 use crate::Problem;
 use crate::files::write;
 use crate::look::amount;
-use crate::steps::finish;
+use crate::steps::{finish, log};
 use crate::system::{Layout, Service, State, System, Who};
 
 /// It runs in half of this. The smallest servers that providers sell have 512 MB, of which the
@@ -88,6 +88,52 @@ fn entry(kind: &str, key: &str) -> Option<Vec<String>> {
     let line = String::from_utf8(output.stdout).ok()?;
     let fields: Vec<_> = line.trim().split(':').map(ToOwned::to_owned).collect();
     (fields.len() > 2).then_some(fields)
+}
+
+/// What the log says about why a service ended just now, if it says anything.
+fn why(who: Who) -> Option<String> {
+    let mut asks = tool("journalctl");
+    asks.args([
+        "--no-pager",
+        "--quiet",
+        "--output",
+        "cat",
+        "--lines",
+        "20",
+        "--unit",
+    ]);
+    let said = asks.arg(unit(who)).output().ok()?.stdout;
+    reason(&String::from_utf8_lossy(&said))
+}
+
+/// The last thing in a log that is more than that a service ended.
+fn reason(log: &str) -> Option<String> {
+    let says_nothing = |line: &str| {
+        ["Start", "Stop", "Failed to start "]
+            .iter()
+            .any(|start| line.starts_with(start))
+            || [
+                "Failed with result",
+                "Scheduled restart job",
+                "Deactivated successfully",
+            ]
+            .iter()
+            .any(|words| line.contains(words))
+    };
+    let mut lines = log
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !says_nothing(line));
+    let last = lines.next_back()?;
+    // Systemd says how it ended, and right before that the program itself may have said why.
+    let before = lines.next_back().filter(|_| last.contains("status=1/"));
+    Some(before.map_or_else(|| last.to_owned(), |before| format!("{before} {last}")))
+}
+
+fn does_not_start(who: Who, why: &str) -> Problem {
+    let mut problem = Problem::failed(&format!("Starting {}", unit(who)), why);
+    problem.next = format!("{} says more. {}", log(who), problem.next);
+    problem
 }
 
 /// The numbers of a user and its group. There may be no group with that number.
@@ -381,10 +427,9 @@ impl System for Linux {
         gone(fs::remove_file(wanted(who))).map_err(failed)?;
         let was_there = gone(fs::remove_file(&file)).map_err(failed)?;
         // Systemd can still know one that is gone, if whoever removed it was stopped.
-        if !was_there && value(&shown(who, "LoadState"), "LoadState") == "not-found" {
-            return Ok(());
+        if was_there || value(&shown(who, "LoadState"), "LoadState") != "not-found" {
+            systemctl(&["daemon-reload"])?;
         }
-        systemctl(&["daemon-reload"])?;
         // Otherwise one that failed is listed until the next start.
         forget_failures(who);
         Ok(())
@@ -405,11 +450,14 @@ impl System for Linux {
     fn start(&self, who: Who, anew: bool) -> Result<(), Problem> {
         // Whoever starts it has mostly just corrected why it failed. `state` counts from here.
         forget_failures(who);
-        systemctl(&[if anew { "restart" } else { "start" }, &unit(who)])
+        let started = systemctl(&[if anew { "restart" } else { "start" }, &unit(who)]);
+        // What systemctl says is only where to look.
+        started.map_err(|problem| why(who).map_or(problem, |why| does_not_start(who, &why)))
     }
 
     fn stop(&self, who: Who) -> Result<(), Problem> {
-        if [State::Stopped, State::Missing].contains(&self.state(who)) {
+        // One that is ending counts as running, because it still writes its files. Systemd waits.
+        if ["inactive", "failed"].contains(&value(&shown(who, "ActiveState"), "ActiveState")) {
             return Ok(());
         }
         systemctl(&["stop", &unit(who)])
@@ -674,6 +722,34 @@ mod tests {
         // Its file is gone, and it still runs.
         assert_eq!(shown("not-found", "active", "running", 0, 1), State::Runs);
         assert_eq!(state("", 1000), State::Missing);
+    }
+
+    #[test]
+    fn a_log_says_why_a_service_ended() {
+        let refused = "\
+Starting snowblocks.service - Snowblocks...
+snowblocks.service: Main process exited, code=exited, status=216/GROUP
+snowblocks.service: Failed with result 'exit-code'.
+Failed to start snowblocks.service - Snowblocks.
+";
+        assert_eq!(
+            reason(refused).as_deref(),
+            Some("snowblocks.service: Main process exited, code=exited, status=216/GROUP")
+        );
+        let ended = "\
+Error: adapting config using caddyfile: unrecognized directive: nonsense
+snowblocks-web.service: Main process exited, code=exited, status=1/FAILURE
+snowblocks-web.service: Failed with result 'exit-code'.
+Failed to start snowblocks-web.service - Snowblocks, its Caddy.
+snowblocks-web.service: Scheduled restart job, restart counter is at 1.
+Stopped snowblocks-web.service - Snowblocks, its Caddy.
+";
+        let said = reason(ended).unwrap();
+        assert!(said.starts_with("Error: adapting config"), "{said}");
+        assert_eq!(
+            reason("Starting snowblocks.service - Snowblocks...\n"),
+            None
+        );
     }
 
     #[test]

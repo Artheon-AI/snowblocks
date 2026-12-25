@@ -1,4 +1,5 @@
-//! Sets up a server and looks after it: Snowblocks, a PostgreSQL of its own and, if others open it directly, Caddy.
+//! Sets up a server and looks after it: Snowblocks, a PostgreSQL of its own and, if others open it
+//! directly, Caddy.
 //!
 //! - `look` finds out whether this can work here, and changes nothing.
 //! - `steps` installs. Every step can be repeated: it does what is missing and leaves the rest. So

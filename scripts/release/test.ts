@@ -270,13 +270,25 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
     process.exit(1);
   });
 
+/** What the machine knew, because it is gone once the checks are over. */
+const services = `systemctl status --no-pager --full --lines 0 'snowblocks*'
+  getent passwd | grep snowblocks; getent group | grep snowblocks
+  journalctl --no-pager --output short-precise --lines 80 --unit 'snowblocks*'`;
 type Check = (place: Place) => Promise<void>;
 async function on(name: string, what: string, checks: Check[]) {
   const started = performance.now();
   const machine = await open(name, systems[0]);
   opened.push(machine);
   const from = (place: string) => `http://${machine.host}:${String(files.port)}/${place}`;
-  for (const check of checks) await check({ machine, from });
+  try {
+    for (const check of checks) await check({ machine, from });
+  } catch (error) {
+    if (name !== "mac") {
+      const { output: said } = await machine.root(services);
+      console.error(`${name}, ${what}: its services when it failed\n${said}`);
+    }
+    throw error;
+  }
   opened.splice(opened.indexOf(machine), 1);
   machine.close();
   const seconds = Math.round((performance.now() - started) / 1000);

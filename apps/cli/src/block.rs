@@ -875,7 +875,7 @@ mod tests {
 
   Shop  https://one.example/
 
-  Next: snowblocks block add NAME ADDRESS -w 'North Sea'
+  Next: snowblocks block add NAME -w 'North Sea'
 
 "
         );

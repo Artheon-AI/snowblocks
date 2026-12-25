@@ -669,7 +669,8 @@ fn remove(
         if !typed.get_flag("yes") {
             let mut intends = Text::default().line(&format!(
                 "This stops Snowblocks and removes its programs, services and settings from this \
-                 machine. Its data stays in {folder}, where snowblocks setup finds it again."
+                 machine. Its data stays in {folder}, where snowblocks setup finds it again. To \
+                 delete it too, use --delete-data."
             ));
             if matches!(administrator, Administrator::WithPassword) {
                 intends = intends.and("Your password is needed once.");
@@ -701,8 +702,8 @@ fn remove(
     if let Some(command) = crate::update::removes_it() {
         answer["next"] = format!(
             "The command snowblocks is still here, because it also works with a Snowblocks \
-             elsewhere. To remove it too, first end your sign-ins elsewhere with snowblocks \
-             logout, then run {command}"
+             elsewhere. If you are signed in at another one, end that first with snowblocks \
+             logout ADDRESS. To remove the command too, run {command}"
         )
         .into();
     }

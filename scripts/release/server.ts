@@ -431,7 +431,7 @@ async function removes(
     assert.deepEqual([gone.data, gone.left], ["kept", []], gone.said);
     assert.match(
       gone.next!,
-      /To remove it too, [^]*snowblocks logout, then run (rm -rf|brew uninstall) /,
+      /snowblocks logout ADDRESS\. To remove the command too, run (rm -rf|brew uninstall) /,
     );
   } else {
     const declined = await terminal("uninstall", [["[Y/n]", "n"]]);

@@ -326,6 +326,7 @@ async fn apps(work: &mut Work<'_>) -> Result<Value, Outcome> {
     if work.text("workspace").is_some() {
         place?;
     }
+    let several = work.texts("words").len() > 1;
     let words = work.texts("words").join(" ");
     let catalog = Catalog::today();
     let found = catalog.search(&words);
@@ -333,7 +334,17 @@ async fn apps(work: &mut Work<'_>) -> Result<Value, Outcome> {
         .into_iter()
         .map(|app| described(catalog, app))
         .collect();
-    Ok(json!({ "searched": words, "apps": apps }))
+    let mut answer = json!({ "searched": words, "apps": apps });
+    if apps.is_empty() {
+        let one = if several {
+            "One app has to fit all of these words, so try one of them. "
+        } else {
+            ""
+        };
+        let next = "Any other app can be added too, with a name and its {address}.";
+        answer["next"] = format!("{one}{}", work.said(next)).into();
+    }
+    Ok(answer)
 }
 
 fn described(catalog: &Catalog, app: &App) -> Value {
@@ -440,7 +451,11 @@ fn own_address(work: &Work<'_>, app: &App, ask: &Ask) -> Result<String, Outcome>
 
 async fn add(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let wanted = work.text("app").unwrap_or_default();
-    let own = own(work)?;
+    let own = own(work).map_err(|mut problem| {
+        // Someone may have named two apps.
+        problem.next += " Apps are added one app at a time.";
+        problem
+    })?;
     let personal = work.flag("personal");
     let app = own
         .is_none()
@@ -776,7 +791,7 @@ fn own(work: &Work<'_>) -> Result<Option<String>, Problem> {
         return Ok(Some(whole));
     }
     let next = "Give it as a browser shows it, such as crm.example.com. For a name in your own \
-                network, write http:// or https:// before it. Apps are added one app at a time.";
+                network, write http:// or https:// before it.";
     let message = format!("{} is no address, so nothing was changed.", typed.trim());
     Err(Problem::new("no_address_of_app", message, next))
 }

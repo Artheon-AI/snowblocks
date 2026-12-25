@@ -69,6 +69,9 @@ export async function checkAgentTools(database: Postgres) {
     apps.map(({ name }) => name),
     ["Confluence", "Jira"],
   );
+  type None = { apps: []; next: string };
+  const none = await alex.use<None>("block_apps", { words: ["jira", "slack"] });
+  assert.match(none.next, /try one of them\. Any other app can be added/);
   const both = await alex.refused("block_add", { app: "slack and gmail", workspace });
   assert.match(both.next, /needs a name and its address\. Apps are added one at a time\./);
   const without = await alex.refused("block_add", { app: "Jira", workspace });

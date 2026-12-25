@@ -241,6 +241,7 @@ fn beside(command: &Command, words: &[String], error: &clap::Error) -> Vec<Strin
     if let Some(group) = groups.last() {
         let commands = Some(group).filter(listed).into_iter();
         let commands = commands.flat_map(Command::get_subcommands);
+        let commands = commands.filter(|one| !one.is_hide_set());
         return commands.map(|one| one.get_name().to_owned()).collect();
     }
     let groups = command.get_subcommands().filter(listed);
@@ -262,6 +263,23 @@ fn elsewhere(command: &Command, words: &[String], error: &clap::Error) -> String
         .map(ToString::to_string);
     let help = help.as_deref().and_then(|help| help.split_once("\n\n"));
     help.map_or_else(String::new, |(about, _)| format!("{about} "))
+}
+
+/// The command that someone typed, as far as there is one. Its help is the one they need.
+fn whole(command: &Command, words: &[String]) -> Option<String> {
+    let mut one = command;
+    let mut names = Vec::new();
+    for word in words.iter().filter(|word| !word.starts_with('-')) {
+        if !one.has_subcommands() || one.get_name() == api::NAME {
+            break;
+        }
+        let Some(found) = one.find_subcommand(word) else {
+            break;
+        };
+        names.push(found.get_name());
+        one = found;
+    }
+    (!names.is_empty()).then(|| names.join(" "))
 }
 
 /// What this one command takes, for whoever gave it something else. None if it is a group.
@@ -349,7 +367,7 @@ pub(crate) fn mistyped(
             .map(|one| format!("Did you mean {one}? "))
             .or_else(|| takes(name, command, named?, error)),
     };
-    let help = match named {
+    let help = match whole(command, words).as_deref().or(named) {
         Some(command) => format!("{name} {command} --help shows what it takes."),
         None => format!("{name} --help lists the commands."),
     };
@@ -374,6 +392,17 @@ mod tests {
         assert!(!rename.contains("Did you mean"), "{rename}");
         let blok = next(&["blok", "list"]);
         assert!(blok.starts_with("Did you mean block?"), "{blok}");
+        // Also the commands of this machine, without one that is only for the service.
+        let forgot = next(&["server", "reset-password", "nora"]);
+        assert!(
+            forgot.contains("recover") && !forgot.contains("updater"),
+            "{forgot}"
+        );
+        let both = next(&["server", "uninstall", "--delete-data", "--yes"]);
+        assert!(
+            both.contains("snowblocks server uninstall --help"),
+            "{both}"
+        );
         // People type the end of a name, or look for it in the wrong group.
         let logs = next(&["logs"]);
         assert!(logs.starts_with("Did you mean server logs? "), "{logs}");

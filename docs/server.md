@@ -166,7 +166,7 @@ This also deletes the database, its copies and the certificates, with every acco
 
 Whatever is not from Snowblocks stays, also a file that you put into one of its folders. The command names such files. If it is interrupted, run it again.
 
-The command `snowblocks` stays, because it also works with a Snowblocks elsewhere. To remove it too, run the command that the answer ends with. It deletes `~/.local/bin/snowblocks`, `~/.local/share/snowblocks` and `~/.config/snowblocks`, or uses Homebrew if that installed it. Run `snowblocks logout` before that, which ends your sign-ins.
+The command `snowblocks` stays, because it also works with a Snowblocks elsewhere. To remove it too, run the command that the answer ends with. It deletes `~/.local/bin/snowblocks`, `~/.local/share/snowblocks` and `~/.config/snowblocks`, or uses Homebrew if that installed it. If you are signed in at another Snowblocks, end that first with `snowblocks logout ADDRESS`.
 
 ## Through Tailscale
 

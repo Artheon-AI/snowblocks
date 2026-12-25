@@ -181,6 +181,23 @@ export async function checkBlocks(database: Postgres) {
       { error: "forbidden" },
     );
 
+  // A page that stayed open while the instance was updated cannot read what is there now. Every
+  // other client compares the levels by itself.
+  const { workspace_id } = north.context;
+  const tooOld = { error: "client_too_old" };
+  for (const [path, body] of [
+    [`workspaces/${workspace_id}/blocks`, { workspace: north.context, seen: [] }],
+    [
+      `workspaces/${workspace_id}/blocks/changes`,
+      { workspace: north.context, seen: [], after: 0, wait: true },
+    ],
+  ] as const)
+    for (const from of [{}, { "snowblocks-level": "1" }, { "snowblocks-level": "new" }]) {
+      await expect(await post(url, path, body, alex.cookie, url, from), 409, tooOld);
+      // Who has no access hears that first, so an old page still ends with it.
+      await expect(await post(url, path, body, "", url, from), 401);
+    }
+
   // One operation means one thing. Another input or author cannot borrow it.
   const reused = { error: "operation_reused" };
   for (const input of [

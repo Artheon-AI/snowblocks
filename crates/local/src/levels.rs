@@ -2,7 +2,8 @@
 //!
 //! The server says two whole numbers in its answer about its health. The command line and the
 //! desktop app read them with the rules here before they send anything else. A browser gets its
-//! client from the server, so that one always fits.
+//! page from the server. It can stay open while the server is updated, so it says its own level
+//! with every private request, and the server decides.
 use serde_json::Value;
 
 /// What this server offers, and what a client of the same code knows.
@@ -19,7 +20,8 @@ pub const API_LEVEL: u32 = 2;
 /// The oldest client that this server accepts.
 ///
 /// Raise it when an older client would do something wrong here: an operation or a field that it
-/// needs is gone or means something else, or the client is not safe to use any more. Everyone with
+/// needs is gone or means something else, or the client is not safe to use any more. A page that is
+/// open in a browser then asks to be loaded again. Everyone with
 /// an older one then has to update before they can go on, so keep the old way working for a while
 /// if you can. It protects honest people with an old client and stops no attacker. The checks of
 /// the server do that.
@@ -260,6 +262,13 @@ mod tests {
         );
         let new = NEWER.meet(&health(5, 1)).unwrap();
         assert_eq!(new.lacks(rename, Some(&colour)), None);
+    }
+
+    #[test]
+    fn a_page_says_the_level_of_its_server() {
+        let page = include_str!("../../../packages/api-client/src/index.ts");
+        let said = format!("export const API_LEVEL = {API_LEVEL};");
+        assert!(page.contains(&said), "The page has to say {said}");
     }
 
     #[test]

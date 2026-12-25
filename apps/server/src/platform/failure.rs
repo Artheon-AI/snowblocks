@@ -27,6 +27,8 @@ pub(crate) enum Failure {
     NameChanged,
     LayoutChanged,
     HistoryUnavailable,
+    /// The page was loaded before the server was updated, and has to be loaded again.
+    ClientTooOld,
     Restored,
     InvalidUsername,
     InvalidEmail,
@@ -104,6 +106,7 @@ impl IntoResponse for Failure {
             | Self::NameChanged
             | Self::LayoutChanged
             | Self::HistoryUnavailable
+            | Self::ClientTooOld
             | Self::Restored
             | Self::UsernameTaken
             | Self::EmailTaken

@@ -1,4 +1,4 @@
-import type { components } from "@snowblocks/api-client";
+import { LEVEL, type components } from "@snowblocks/api-client";
 
 import { knownRefusal } from "./refusal";
 
@@ -10,6 +10,7 @@ export const privateRequest = {
   cache: "no-store",
   redirect: "error",
   mode: "same-origin",
+  headers: LEVEL,
 } as const;
 type Answer = { error?: { error: Problem }; response: Response };
 

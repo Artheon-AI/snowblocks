@@ -2268,6 +2268,16 @@
               }
             }
           },
+          "409": {
+            "description": "The page is from an earlier version of the server. Load it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
           "503": {
             "content": {
               "application/json": {
@@ -2285,7 +2295,7 @@
         "tags": [
           "blocks"
         ],
-        "summary": "Adds a block for everyone in a workspace.",
+        "summary": "Adds a block for everyone in a workspace, or only for the person who asks.",
         "operationId": "addBlock",
         "parameters": [
           {
@@ -2444,7 +2454,7 @@
             }
           },
           "409": {
-            "description": "The changes after this position cannot all be told, because they are too many or `seen` is not in this history. Read the blocks again.",
+            "description": "The changes after this position cannot all be told, because they are too many or `seen` is not in this history. Read the blocks again. Or the page is from an earlier version of the server.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2470,7 +2480,7 @@
         "tags": [
           "blocks"
         ],
-        "summary": "Changes the name, address or look of a block for everyone in a workspace.",
+        "summary": "Changes the name, address or look of a block, for everyone who has it.",
         "operationId": "editBlock",
         "parameters": [
           {
@@ -2578,7 +2588,7 @@
         "tags": [
           "blocks"
         ],
-        "summary": "Removes a block for everyone in a workspace.",
+        "summary": "Removes a block, for everyone who has it.",
         "operationId": "removeBlock",
         "parameters": [
           {
@@ -3185,7 +3195,7 @@
         "tags": [
           "blocks"
         ],
-        "summary": "Saves the person's own order and folders of blocks.",
+        "summary": "Saves the person's own rail: the order and folders of the blocks, and which are off it.",
         "operationId": "arrangeBlocks",
         "parameters": [
           {
@@ -5185,6 +5195,20 @@
                 "type": "string",
                 "enum": [
                   "history_unavailable"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "client_too_old"
                 ]
               }
             }

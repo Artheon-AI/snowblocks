@@ -1,6 +1,6 @@
 import type { components, SnowblocksApiClient } from "@snowblocks/api-client";
 import { notifyManager, skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffectEvent, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
+import { useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 
 import { peopleChanged } from "@/features/team/queries";
 import { privateRequest } from "@/lib/api";
@@ -43,7 +43,14 @@ export function useBlocks({
   const signedOut = () => whileShown(access.signedOut);
   const recheck = () => whileShown(access.recheck);
   const denied = () => whileShown(access.denied);
-  const reached = () => whileShown(access.reached);
+  /** The instance was updated, and tells this page nothing more until it is loaded again. */
+  const [outdated, setOutdated] = useState(false);
+  const tooOld = () => whileShown(() => setOutdated(true));
+  const reached = () =>
+    whileShown(() => {
+      setOutdated(false);
+      access.reached();
+    });
   const { workspace_id, membership_id, role } = workspace;
   const context = { actor, workspace_id, membership_id };
   const cache = useQueryClient();
@@ -88,6 +95,7 @@ export function useBlocks({
       if (response.status === 401) signedOut();
       // Every role may read the list. Only the instance gives a reason.
       if (error?.error === "forbidden") denied();
+      if (error?.error === "client_too_old") tooOld();
       if (!data) throw new Struggling();
       reached();
       const { people: here, ...read } = data;
@@ -128,6 +136,7 @@ export function useBlocks({
       if (leaving.aborted) throw leaving.reason;
       if (response.status === 401) signedOut();
       if (error?.error === "forbidden") denied();
+      if (error?.error === "client_too_old") tooOld();
       // It is about a history that this page has left since.
       if (queue.history() !== before) return "again";
       if (error?.error === "history_unavailable") return "refused";
@@ -314,6 +323,7 @@ export function useBlocks({
     /** Whether someone removed it, which is certain and for good. */
     removed: (id: string) => work.confirmed[id] === null,
     failed,
+    outdated,
     checking: list.isFetching,
     /** Try again now. */
     refresh: retryNow,

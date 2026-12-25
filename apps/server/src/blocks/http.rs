@@ -10,7 +10,7 @@ use super::changes::{self, BlockChanges, Blocks, FollowBlocks, ReadBlocks};
 use super::external::{self, AddBlock, EditBlock, RemoveBlock, ShareBlock};
 use super::layouts::{self, ArrangeBlocks};
 use super::records::BlockChange;
-use crate::platform::{Database, Failure, WorkspaceContext, request, session_token};
+use crate::platform::{Database, Failure, WorkspaceContext, readable, request, session_token};
 
 /// The blocks of a workspace, what changed since, and how each member arranged them.
 pub(crate) fn routes() -> OpenApiRouter<Database> {
@@ -40,6 +40,7 @@ pub(crate) fn routes() -> OpenApiRouter<Database> {
         (status = 400, body = Failure),
         (status = 401, body = Failure),
         (status = 403, body = Failure),
+        (status = 409, description = "The page is from an earlier version of the server. Load it again.", body = Failure),
         (status = 503, body = Failure)
     )
 )]
@@ -54,7 +55,9 @@ async fn list_blocks(
         let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
         let mut input: ReadBlocks = input;
         input.workspace = input.workspace.at(&workspace_id)?;
-        changes::list(&database, input, token).await.map(Json)
+        let blocks = changes::list(&database, input, token).await?;
+        readable(&headers)?;
+        Ok::<_, Failure>(Json(blocks))
     }
     .await;
     ([(header::CACHE_CONTROL, "no-store")], result)
@@ -73,7 +76,7 @@ async fn list_blocks(
         (status = 400, body = Failure),
         (status = 401, body = Failure),
         (status = 403, body = Failure),
-        (status = 409, description = "The changes after this position cannot all be told, because they are too many or `seen` is not in this history. Read the blocks again.", body = Failure),
+        (status = 409, description = "The changes after this position cannot all be told, because they are too many or `seen` is not in this history. Read the blocks again. Or the page is from an earlier version of the server.", body = Failure),
         (status = 503, body = Failure)
     )
 )]
@@ -96,6 +99,7 @@ async fn follow_blocks(
             let turn = database.live.turn().await;
             let news = changes::changes(&database, &input, token).await?;
             drop(turn);
+            readable(&headers)?;
             let (role, people) = shown.get_or_insert_with(|| {
                 let people = input.people.take().unwrap_or_else(|| news.people.clone());
                 (input.role.unwrap_or(news.role), people)
@@ -112,7 +116,7 @@ async fn follow_blocks(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
-/// Adds a block for everyone in a workspace.
+/// Adds a block for everyone in a workspace, or only for the person who asks.
 #[utoipa::path(
     post,
     path = "/api/workspaces/{workspace_id}/blocks/add",
@@ -147,7 +151,7 @@ async fn add_block(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
-/// Changes the name, address or look of a block for everyone in a workspace.
+/// Changes the name, address or look of a block, for everyone who has it.
 #[utoipa::path(
     post,
     path = "/api/workspaces/{workspace_id}/blocks/edit",
@@ -183,7 +187,7 @@ async fn edit_block(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
-/// Removes a block for everyone in a workspace.
+/// Removes a block, for everyone who has it.
 #[utoipa::path(
     post,
     path = "/api/workspaces/{workspace_id}/blocks/remove",
@@ -253,7 +257,7 @@ async fn share_block(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
-/// Saves the person's own order and folders of blocks.
+/// Saves the person's own rail: the order and folders of the blocks, and which are off it.
 #[utoipa::path(
     post,
     path = "/api/workspaces/{workspace_id}/layout",

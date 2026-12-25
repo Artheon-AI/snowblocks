@@ -296,13 +296,14 @@ The commands for people are in [one table](apps/cli/src/table.rs), written by ha
 
 ### When the app or the command line does not fit the server
 
-The server, the desktop app and the command line can be updated at different times. So a server says in `GET /api/health` its `api_level` and the `oldest_client_level` that it accepts. A server that says neither counts as level 0. The app and the command line compare that with their own level before they send anything about a person, also while they are connected. A browser gets its page from the server, so it always fits.
+The server, the desktop app and the command line can be updated at different times. So a server says in `GET /api/health` its `api_level` and the `oldest_client_level` that it accepts. A server that says neither counts as level 0. The app and the command line compare that with their own level before they send anything about a person, also while they are connected. A browser gets its page from the server. A page that stays open while the server is updated says its own level with every private request.
 
 | Situation | What happens |
 | --- | --- |
 | Both fit | It works, and nothing is said. |
 | The server does not know one thing yet | Only that says that it needs a newer server. |
 | The app or the command line is too old | It stops and says to update it on this machine. |
+| A page in a browser is too old | The server tells it nothing more about the workspace. The page asks for a reload, and what is on it stays until then. A page from before pages said a level only shows that it is out of date. |
 | The server is too old | It stops and says that an administrator has to update it. |
 
 The numbers and rules are in `crates/local/src/levels.rs`, one set for all of them. Its comments say when to raise which number. After the first release, a new operation or field that a client sends goes into the list `ADDED` there, with the level it came with.

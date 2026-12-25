@@ -5,6 +5,7 @@ import { connect } from "node:net";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
+import { LEVEL } from "@snowblocks/api-client";
 import type { Browser, Locator, Request } from "playwright";
 
 import { edit, remove, watchRail } from "./block-edits.mts";
@@ -86,6 +87,7 @@ export function tap(url: string, person: Person, place: Place, after: number) {
     [
       `POST /api/workspaces/${workspace_id}/blocks/changes HTTP/1.1`,
       ...[`Host: ${host}`, `Origin: ${url}`, `Cookie: ${person.cookie}`, "Connection: close"],
+      ...Object.entries(LEVEL).map(([name, level]) => `${name}: ${level}`),
       ...["Content-Type: application/json", `Content-Length: ${String(body.length)}`, "", body],
     ].join("\r\n"),
   );
@@ -640,6 +642,37 @@ export async function browserLive(database: Postgres, browser: Browser) {
       await setVisible(page, true);
       await promptly(cam.heading("Pocketed"), "Catching up");
       await shows(block, "Awake", () => cam.heading("Awake"));
+      return cam;
+    },
+
+    // The instance was updated, and this page is still from before. It has to load again, and
+    // until then it shows nothing that it could misread and keeps what someone types.
+    "from an earlier version": async () => {
+      const block = await create("Early");
+      const cam = await start(block, "dev");
+      const { page, button } = cam;
+      await button("Edit").press("Enter");
+      const field = page.getByLabel("Name", { exact: true });
+      await field.fill("Typed before");
+      const feeds = (url: URL) => /\/blocks(\/changes)?$/.test(url.pathname);
+      await page.route(feeds, (route) =>
+        route.continue({ headers: { ...route.request().headers(), "snowblocks-level": "1" } }),
+      );
+      const refused = page.waitForResponse((r) => isFeed(r) && r.status() === 409);
+      // The question that waits already is still answered.
+      await rename(block.block_id, "Early bird");
+      await refused;
+      await rename(block.block_id, "Of a newer version");
+      await delay(500);
+      assert.equal(await field.inputValue(), "Typed before");
+      await page.keyboard.press("Escape");
+      const notice = page.getByRole("alert").filter({ hasText: "Snowblocks was updated." });
+      await notice.waitFor();
+      await cam.heading("Early bird");
+      await page.unroute(feeds);
+      await button("Reload").press("Enter");
+      await cam.heading("Of a newer version");
+      assert.equal(await notice.count(), 0);
       return cam;
     },
 

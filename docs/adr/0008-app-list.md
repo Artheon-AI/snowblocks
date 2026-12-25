@@ -28,6 +28,8 @@ A client shows the first letter for an app or a symbol that it does not know. So
 
 Clients from before this list fail on a block with a logo, and servers from before it take no app. So this change raised the API level, and neither works with the other side from before.
 
+A page in a browser can stay open while its server is updated. Those from before this list would go blank at the first logo. So a page says its level from now on, and the server refuses the blocks and their changes to one that is too old or says none. A page from before keeps what it shows and says that it may be out of date. Any later one asks for a reload.
+
 ## Consequences
 
 - An app that is missing takes a new version, or a block with its own name and address.

@@ -574,7 +574,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Adds a block for everyone in a workspace. */
+        /** Adds a block for everyone in a workspace, or only for the person who asks. */
         post: operations["addBlock"];
         delete?: never;
         options?: never;
@@ -608,7 +608,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Changes the name, address or look of a block for everyone in a workspace. */
+        /** Changes the name, address or look of a block, for everyone who has it. */
         post: operations["editBlock"];
         delete?: never;
         options?: never;
@@ -625,7 +625,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Removes a block for everyone in a workspace. */
+        /** Removes a block, for everyone who has it. */
         post: operations["removeBlock"];
         delete?: never;
         options?: never;
@@ -744,7 +744,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Saves the person's own order and folders of blocks. */
+        /** Saves the person's own rail: the order and folders of the blocks, and which are off it. */
         post: operations["arrangeBlocks"];
         delete?: never;
         options?: never;
@@ -1308,6 +1308,9 @@ export interface components {
         } | {
             /** @enum {string} */
             error: "history_unavailable";
+        } | {
+            /** @enum {string} */
+            error: "client_too_old";
         } | {
             /** @enum {string} */
             error: "restored";
@@ -3773,6 +3776,15 @@ export interface operations {
                     "application/json": components["schemas"]["Failure"];
                 };
             };
+            /** @description The page is from an earlier version of the server. Load it again. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -3908,7 +3920,7 @@ export interface operations {
                     "application/json": components["schemas"]["Failure"];
                 };
             };
-            /** @description The changes after this position cannot all be told, because they are too many or `seen` is not in this history. Read the blocks again. */
+            /** @description The changes after this position cannot all be told, because they are too many or `seen` is not in this history. Read the blocks again. Or the page is from an earlier version of the server. */
             409: {
                 headers: {
                     [name: string]: unknown;

@@ -281,7 +281,7 @@ export default function Station({
     home: () => pick("home"),
   });
   const missing = nav.unavailable || (starting && !manages);
-  const stale = unchecked || (list.failed && !!list.blocks);
+  const stale = unchecked || list.outdated || (list.failed && !!list.blocks);
   return (
     // Windows lie over everything in here, whatever layer it has.
     <main className="isolate flex h-dvh flex-col bg-frame" onClickCapture={focusClicked}>
@@ -331,6 +331,7 @@ export default function Station({
             <LogOutNotice {...{ logOut, inMenu }} />
             {stale && (
               <StaleNotice
+                outdated={list.outdated}
                 retry={() => {
                   list.refresh();
                   recheck();

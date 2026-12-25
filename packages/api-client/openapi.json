@@ -1515,7 +1515,7 @@
             }
           },
           "503": {
-            "description": "Setup is unavailable.",
+            "description": "Not ready. `starting` waits for the database and goes on by itself. `needs_attention` needs someone, and the log of the server says why.",
             "content": {
               "application/json": {
                 "schema": {

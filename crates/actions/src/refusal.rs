@@ -49,6 +49,11 @@ pub const EVERYWHERE: &[Refusal] = &[
 /// For whoever has a session that the instance does not take any more.
 pub const ENDED: &str = "This sign-in does not work any more.";
 
+/// The server waits for its database, and goes on by itself once it is there.
+pub const STARTING: &str = "starting";
+/// Its database cannot be used, and no waiting changes that.
+pub const NEEDS_ATTENTION: &str = "needs_attention";
+
 /// One operation that was sent, and what is known about whoever sent it.
 pub struct Asked<'a> {
     pub operation: &'a Operation,
@@ -74,6 +79,12 @@ impl Asked<'_> {
                 (Some(false), _) if body.is_empty() => Outcome::Done(Value::Null),
                 _ => self.lost("Something other than Snowblocks answered."),
             };
+        }
+        if status == 503
+            && self.operation.id == "getReadiness"
+            && let Some(problem) = json.as_ref().and_then(not_ready)
+        {
+            return Outcome::NotRun(problem);
         }
         let reason = json.as_ref().and_then(|answer| answer["error"].as_str());
         match reason {
@@ -154,5 +165,25 @@ impl Asked<'_> {
             }
         };
         (said(message, self.voice), said(next, self.voice))
+    }
+}
+
+/// Why the instance cannot do anything now, as it says itself. Commands ask this before they send
+/// anything.
+fn not_ready(readiness: &Value) -> Option<Problem> {
+    match readiness["status"].as_str()? {
+        STARTING => Some(Problem::new(
+            STARTING,
+            "Snowblocks is starting. It waits for its database, so nothing was done.",
+            "Try again in a moment. It goes on by itself once PostgreSQL answers. If it stays like \
+             this, check on the server that PostgreSQL runs.",
+        )),
+        NEEDS_ATTENTION => Some(Problem::new(
+            NEEDS_ATTENTION,
+            "Snowblocks needs attention. It cannot use its database, so nothing was done.",
+            "Waiting does not help. The log of the server says why and what to do. Ask the person \
+             who runs the instance.",
+        )),
+        _ => None,
     }
 }

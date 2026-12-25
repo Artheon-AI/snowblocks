@@ -67,6 +67,7 @@ pub use crate::table::{command_for, covers};
 pub use snowblocks_actions::meaning::{is_secret, new_id, once};
 pub use snowblocks_actions::operations::{self, Field, Operation, Values, operations};
 pub use snowblocks_actions::outcome::{Outcome, Problem};
+pub use snowblocks_actions::refusal::{NEEDS_ATTENTION, STARTING};
 use snowblocks_actions::{lookup, meaning, outcome};
 
 /// The description of the API that is committed. `just check-api` compares it with the server.

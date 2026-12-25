@@ -2,6 +2,7 @@
 //! anyone else comes.
 use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
@@ -9,12 +10,12 @@ use sqlx::migrate::Migrator;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions, PgSslMode};
 use sqlx::{ConnectOptions, Connection, PgPool};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
-use tokio::time::timeout;
+use tokio::time::{sleep, timeout};
 
 use super::failure::Failure;
 use super::live::Live;
 use super::migrate::{
-    MIGRATOR, Problem, TIMED_OUT, UNREACHABLE, check, inspect, installation, migrate,
+    INTERRUPTED, MIGRATOR, Problem, TIMED_OUT, UNREACHABLE, check, inspect, installation, migrate,
 };
 
 /// How many operations go on at once, each with a connection of its own.
@@ -36,6 +37,9 @@ const LINES: usize = 64;
 const ANSWER: Duration = Duration::from_secs(15);
 /// How long the migrations may take together. Later ones can go through a large table.
 const MIGRATING: Duration = Duration::from_secs(600);
+/// How long the server waits before it tries the database again. PostgreSQL is often only a
+/// moment later, as after a restart of the machine.
+const PAUSE: Duration = Duration::from_millis(500);
 
 /// Where the database is, and what it should look like.
 #[derive(Clone)]
@@ -61,8 +65,13 @@ pub(crate) struct Database {
     pub(crate) live: Arc<Live>,
 }
 
+/// Whether the last connection led to a database that cannot be used, such as another
+/// installation. One that is only away changes nothing here.
+type Refused = Arc<AtomicBool>;
+
 struct Pool {
     id: String,
+    refused: Refused,
     checked: PgPool,
     lines: [Arc<Semaphore>; LINES],
 }
@@ -70,11 +79,35 @@ struct Pool {
 impl Pool {
     async fn open(place: &Place) -> Result<Self, Problem> {
         let id = initialize(place).await?;
+        let refused = Refused::default();
         Ok(Self {
-            checked: checked_pool(place, &id, CONNECTIONS),
+            checked: checked_pool(place, &id, &refused, CONNECTIONS),
+            refused,
             lines: std::array::from_fn(|_| Arc::new(Semaphore::new(WRITERS))),
             id,
         })
+    }
+
+    /// The same, for as long as it takes. Nothing only for a reason that no waiting ends.
+    async fn wait_for(place: &Place) -> Option<Self> {
+        let mut said = None;
+        loop {
+            match Self::open(place).await {
+                Ok(pool) => return Some(pool),
+                Err(problem) if problem.passes() => {
+                    if said.as_ref() != Some(&problem) {
+                        let Problem(reason) = problem;
+                        tracing::warn!(reason, "Waiting for the PostgreSQL database.");
+                        said = Some(problem);
+                    }
+                    sleep(PAUSE).await;
+                }
+                Err(problem) => {
+                    report(problem);
+                    return None;
+                }
+            }
+        }
     }
 }
 
@@ -91,6 +124,10 @@ impl Database {
         F: Future<Output = ()> + Send,
     {
         let Some(socket) = socket else {
+            report(Problem(
+                "SNOWBLOCKS_DATABASE_SOCKET is not set. Set it to the folder of the socket of \
+                 PostgreSQL, then restart Snowblocks",
+            ));
             return Self {
                 pool: Arc::new(OnceLock::from(None)),
                 ..Self::default()
@@ -100,9 +137,11 @@ impl Database {
         let state = database.clone();
         tokio::spawn(async move {
             let place = Place::from(&*socket);
-            let pool = Pool::open(&place).await.map_err(report).ok();
+            let pool = Pool::wait_for(&place).await;
             // A listener keeps its connection for good, so it has one that nobody else counts on.
-            let announcements = pool.as_ref().map(|pool| checked_pool(&place, &pool.id, 1));
+            let announcements = pool
+                .as_ref()
+                .map(|pool| checked_pool(&place, &pool.id, &pool.refused, 1));
             if let Some(pool) = &pool {
                 first(pool.checked.clone()).await;
             }
@@ -114,8 +153,18 @@ impl Database {
         database
     }
 
+    #[cfg(test)]
     pub(crate) fn starting(&self) -> bool {
         self.pool.get().is_none()
+    }
+
+    /// Whether a database that does not answer now is only waited for. Otherwise someone has to
+    /// do something about it.
+    pub(crate) fn waits(&self) -> bool {
+        self.pool.get().is_none_or(|pool| {
+            pool.as_ref()
+                .is_some_and(|pool| !pool.refused.load(Ordering::Relaxed))
+        })
     }
 
     /// The ID of this installation, once the database is ready.
@@ -196,7 +245,7 @@ async fn initialize(place: &Place) -> Result<String, Problem> {
         installation(&mut db).await
     })
     .await
-    .map_err(|_| TIMED_OUT)??;
+    .map_err(|_| INTERRUPTED)??;
     // Nothing depends on how it closes.
     let _ = db.close().await;
     Ok(id)
@@ -218,13 +267,14 @@ fn connection(place: &Place) -> PgConnectOptions {
 }
 
 /// Connections that SQLx makes when they are needed, each checked like the first.
-fn checked_pool(place: &Place, id: &str, connections: u8) -> PgPool {
+fn checked_pool(place: &Place, id: &str, refused: &Refused, connections: u8) -> PgPool {
     let options = connection(place).options([
         ("statement_timeout", "4s"),
         // A write that froze between two statements lets the next one through.
         ("idle_in_transaction_session_timeout", "2s"),
     ]);
     let id: Arc<str> = id.into();
+    let refused = refused.clone();
     let ours = place.migrations;
     PgPoolOptions::new()
         .max_connections(connections.into())
@@ -232,11 +282,14 @@ fn checked_pool(place: &Place, id: &str, connections: u8) -> PgPool {
         .idle_timeout(None)
         .max_lifetime(None)
         .after_connect(move |db, _| {
-            let id = id.clone();
+            let (id, refused) = (id.clone(), refused.clone());
             Box::pin(async move {
-                check(db, ours, &id)
-                    .await
-                    .map_err(|problem| sqlx::Error::Configuration(problem.into()))
+                let checked = check(db, ours, &id).await;
+                match &checked {
+                    Err(problem) if problem.passes() => {}
+                    checked => refused.store(checked.is_err(), Ordering::Relaxed),
+                }
+                checked.map_err(|problem| sqlx::Error::Configuration(problem.into()))
             })
         })
         .connect_lazy_with(options)

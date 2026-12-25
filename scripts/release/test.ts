@@ -257,7 +257,7 @@ function notForPublishing() {
 await takeTurn("test-release");
 const scratch = mkdtempSync(path.join(tmpdir(), "snowblocks-release-"));
 const { bind } = reachable();
-const files = await serve(output, scratch, bind);
+const files = await serve(scratch, bind);
 const opened: Machine[] = [];
 const cleanUp = () => {
   for (const machine of opened.splice(0)) machine.close();

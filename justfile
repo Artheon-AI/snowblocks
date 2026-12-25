@@ -217,7 +217,8 @@ check-publishable:
     @bun scripts/release/publishable.ts
 
 # Install and run the released packages on clean Linux servers in containers, and on a Mac in a folder of its own. Takes names of machines (needs Docker).
-test-release *machines: release-files-here
+test-release *machines:
+    bun scripts/release/build.ts --native --newer
     exec bun scripts/release/test.ts {{machines}}
 
 # Prove that checkouts share the PostgreSQL servers of this computer, with stand-ins for the suites.

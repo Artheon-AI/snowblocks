@@ -274,7 +274,7 @@ async function startsWithTheMachine(place: Place, setup: () => Promise<unknown>)
 
 const secret = () => randomBytes(16).toString("hex");
 /** Another administrator, and somebody who is none, each with a session. */
-async function hasATeam({ machine }: Place, ines: Account) {
+export async function hasATeam({ machine }: Place, ines: Account) {
   const session = await signIn(machine, ines);
   const send = async (path: string, body: object, cookie = session.cookie) => {
     const answer = await visit(machine, path, { body, cookie });
@@ -306,7 +306,10 @@ async function hasATeam({ machine }: Place, ines: Account) {
   const cookies = { noor: await join("noor"), tom: await join("tom") };
   const noor = (await visit(machine, "/api/readiness", { cookie: cookies.noor })).json();
   await send("/api/accounts/administrators", { actor, password, account_id: noor["account_id"] });
-  return { ines: session.cookie, ...cookies };
+  return {
+    cookies: { ines: session.cookie, ...cookies },
+    workspace: { actor, workspace_id, membership_id },
+  };
 }
 const signedIn = async (machine: Machine, cookie: string) =>
   (await visit(machine, "/api/readiness", { cookie })).json()["status"] !== "session_ended";
@@ -318,7 +321,7 @@ const accounts = (name: string) => `runuser -u snowblocks-database -- \\
 /** One of several administrators gets in again, and nobody else notices. */
 async function recovers(place: Place, ines: Account, how: "typed" | "read") {
   const { machine } = place;
-  const cookies = await hasATeam(place, ines);
+  const { cookies } = await hasATeam(place, ines);
   const others = await ruled(machine, accounts("ines"));
   for (const name of ["noor", "tom"]) assert(others.includes(`'${name}'`), others);
 

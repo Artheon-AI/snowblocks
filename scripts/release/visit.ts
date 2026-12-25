@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 
+import { LEVEL } from "../../packages/api-client/src/index.ts";
 import { address } from "./internet.ts";
 import type { Machine, Said } from "./machine.ts";
 
@@ -39,6 +40,8 @@ export async function visit(
   const way = wayTo(machine);
   const file = `${way.work}/body`;
   const headers = ["content-type: application/json", `origin: ${way.origin}`, `cookie: ${cookie}`];
+  // As a page that came from this version.
+  headers.push(...Object.entries(LEVEL).map(([name, value]) => `${name}: ${value}`));
   const all = headers.map((one) => `--header '${one}'`).join(" ");
   const { status, output } = await way.run(
     `cat >${file} <<'END'

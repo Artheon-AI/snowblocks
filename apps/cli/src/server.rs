@@ -178,7 +178,7 @@ pub(crate) async fn run(
 ) -> Result<Outcome, Problem> {
     let verb = name.split_once(' ').map_or("", |(_, verb)| verb);
     // One that goes on prints each thing as it comes.
-    call.lines = verb == "logs" && typed.get_flag("follow");
+    call.lines = verb.starts_with(UPDATER) || verb == "logs" && typed.get_flag("follow");
     if verb == "recover" {
         // Before anything else, because the words of a command are read by others.
         check_password_argument(typed, call)?;

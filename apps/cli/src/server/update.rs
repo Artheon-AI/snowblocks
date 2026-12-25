@@ -48,7 +48,7 @@ pub(super) async fn serve(
     }
     if what == SWITCH {
         return Ok(match switch(system, plan).await {
-            Ok(()) => Outcome::Done(json!({ "switched": true })),
+            Ok(()) => Outcome::Done(json!({ "done": true })),
             Err(problem) => Outcome::Wrong(problem.into()),
         });
     }
@@ -63,11 +63,11 @@ pub(super) async fn serve(
         }
     };
     match work(system, plan, &mut said).await {
-        Ok(()) => Ok(Outcome::Done(Value::Null)),
+        Ok(()) => Ok(Outcome::Done(json!({ "done": true }))),
         // It would say the same each time that it starts again.
         Err(problem) if problem.error == "unknown_update" => {
             output::note_text(&Text::failed(&problem.message));
-            Ok(Outcome::Done(Value::Null))
+            Ok(Outcome::Done(json!({ "done": true })))
         }
         Err(problem) => Err(problem.into()),
     }

@@ -21,7 +21,7 @@ use crate::system::{Layout, System, Who};
 /// the time.
 const COPY: &str = "postgres.before-";
 const UNFINISHED: &str = "postgres.copying";
-/// What the new version made of the database, until the one from before is well again.
+/// What the new version made of the database, until the one from before is in its place.
 const FAILED: &str = "postgres.failed";
 
 /// So many stay, for so long.
@@ -167,8 +167,11 @@ pub(crate) fn put_back(layout: &Layout, name: &str) -> Result<(), Problem> {
     put().map_err(|error| Problem::failed("Putting the database back", error))
 }
 
-/// Remove what is no copy, once the version from before is well again.
+/// Remove what is no copy. Not if it could be all that is left, because somebody removed the rest.
 pub(crate) fn tidy_failed(layout: &Layout) -> io::Result<()> {
+    if layout.database().symlink_metadata().is_err() {
+        return Ok(());
+    }
     leftovers(layout).try_for_each(|path| remove(&path))
 }
 

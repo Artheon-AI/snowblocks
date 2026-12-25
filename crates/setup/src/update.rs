@@ -43,6 +43,8 @@ const ROOM_FOR_CHANGES: u64 = 500_000_000;
 const SWITCHING: Duration = Duration::from_mins(25);
 /// Whoever asks again and again gets an answer not more often than this.
 const LEAST: Duration = Duration::from_secs(4);
+/// How long another command may take to say where the releases are.
+const DECIDING: Duration = Duration::from_secs(10);
 /// How long the service may take to notice that somebody asked.
 const NOTICING: Duration = Duration::from_secs(60);
 /// It is written once more so often, if the disk does not take it.
@@ -106,8 +108,15 @@ pub async fn update(system: &dyn System, said: &mut dyn FnMut(&Update)) -> Resul
     let layout = system.layout();
     let before = last_update(system)?;
     let goes_on = before.as_ref().is_some_and(Update::is_unfinished);
-    // Not while it works, because on a Mac this would end it.
-    if let Ok(_alone) = lock(system) {
+    let mut began = lock(system);
+    let end = Instant::now() + DECIDING;
+    // Whoever has it can be about to say where the releases are. Before that nobody should ask.
+    while began.is_err() && !goes_on && Instant::now() < end && last_update(system)? == before {
+        sleep(PAUSE).await;
+        began = lock(system);
+    }
+    // Not while the service works, because on a Mac this would end it.
+    if let Ok(_alone) = began {
         // Whoever began an update also finishes it.
         if !goes_on {
             keep(layout)?;
@@ -397,7 +406,15 @@ impl Work<'_> {
                 update.problem = Some(interrupted);
                 self.save_surely(&mut update, Stage::Failed).await
             }
-            Stage::Opening | Stage::Tidying => self.go_forward(update).await,
+            Stage::Opening | Stage::Tidying => {
+                // They run, unless the machine was off and does not start them. If one does not
+                // start, that is for `server status` to say, because nothing goes back any more.
+                let web = matches!(self.plan.connect, Connect::Direct { .. });
+                for who in Who::ALL.into_iter().filter(|who| web || *who != Who::Web) {
+                    let _ = self.system.start(who, false);
+                }
+                self.go_forward(update).await
+            }
             _ => {
                 let reason = update.cause.take().unwrap_or(interrupted);
                 self.go_back(update, reason).await
@@ -423,8 +440,6 @@ impl Work<'_> {
             });
             return self.save_surely(&mut update, Stage::Stuck).await;
         }
-        // It makes room, so it comes before what has to be written.
-        let _ = copies::tidy_failed(self.layout());
         self.remove_new(&update);
         update.closed = false;
         update.opened_at = Some(now());
@@ -440,6 +455,8 @@ impl Work<'_> {
     async fn bring_back(&self, update: &Update) -> Result<(), Problem> {
         let layout = self.layout();
         put_back(self.system, update)?;
+        // Without the room that these take, the old version may not start either.
+        copies::tidy_failed(layout).map_err(|e| Problem::failed("Making room", e))?;
         lead(
             &layout.current(),
             &version_folder(layout, Some(&update.from)),

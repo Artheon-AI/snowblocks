@@ -114,13 +114,15 @@ A link uses the domain of the instance, or else its address. If that is a loopba
 
 The secret is in the part of the link that a browser does not send, so it reaches no proxy, log or link preview by being opened. The instance stores only a digest of it. [invitations.rs](apps/server/src/workspaces/invitations.rs) records what happens when several things happen to one invitation at once.
 
-### Add a block
+### Add your apps
 
-The Owner and Admins can add a block to a workspace: a name, a colour, an icon or first letter, and the HTTP or HTTPS address of an app the team already uses. Everyone in the workspace sees the block and its full address. Choosing a block shows where it leads. Only its **Open** button goes there, in a new tab or, from the desktop app, in your browser. A block grants no access to the app it opens.
+The plus at the end of the rail lists the apps that Snowblocks knows. Tick those you use, and one button adds all of them. An app that is not in the list needs a name and an HTTP or HTTPS address, and gets an icon or first letter and a colour.
 
-Every member can also add blocks only for themselves, whatever their role. Nobody else in the workspace is told of a personal block, also not the Owner, and only its member can edit or remove it. It is not secret from whoever runs the instance: [an operator with access to the database can read it](docs/adr/0009-personal-blocks.md).
+The Owner and Admins can add blocks for the whole workspace. Everyone in the workspace sees the block and its full address. Choosing a block shows where it leads. Only its **Open** button goes there, in a new tab or, from the desktop app, in your browser. A block grants no access to the app it opens.
 
-Adding is safe to repeat. If the reply is lost, **Try again** repeats the same operation and finds the block already saved. [003_blocks.sql](apps/server/migrations/003_blocks.sql) records how changes are ordered.
+Every member can add blocks only for themselves, whatever their role. Nobody else in the workspace is told of a personal block, also not the Owner, and only its member can edit or remove it. It is not secret from whoever runs the instance: [an operator with access to the database can read it](docs/adr/0009-personal-blocks.md).
+
+Adding is safe to repeat. If a reply is lost, the window stays open and **Try again** repeats the same operation, which finds the block already saved. [003_blocks.sql](apps/server/migrations/003_blocks.sql) records how changes are ordered.
 
 ### Transfer, leave or delete a workspace
 

@@ -173,7 +173,7 @@ export async function browserReopen(database: Postgres, browser: Browser) {
     const { layout } = await read(place);
     const body = {
       ...{ workspace: place.context, operation_id: crypto.randomUUID(), version: layout.version },
-      layout: { entries, changed: {} },
+      layout: { entries, off: [], changed: {} },
     };
     await expect(await place.send("layout", body), 200);
   }

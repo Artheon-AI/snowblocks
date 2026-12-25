@@ -32,7 +32,7 @@ export const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-
 export const crm = { name: "CRM", destination: "https://crm.example/", paint: "blue", glyph: null };
 
 /** The layout of someone who never arranged anything. */
-export const unarranged = { version: 0, entries: [], changed: {} };
+export const unarranged = { version: 0, entries: [], off: [], changed: {} };
 
 /** Read a list, and prove that it holds exactly the changes its position says. */
 export function reader(database: Postgres) {

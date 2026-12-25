@@ -21,7 +21,7 @@ export type List = {
   membership_id: string;
   workspace: { name: string; version: number };
   blocks: Block[];
-  layout: { version: number; entries: object[]; changed: object };
+  layout: { version: number; entries: object[]; off: string[]; changed: object };
 };
 export type Found = { key: [string, string, string]; raw: Raw; list: List | undefined };
 
@@ -80,7 +80,7 @@ export async function deviceOf(context: BrowserContext, origin: string) {
           for (const [what, fields] of [
             [raw, "format membership_id permit sum text used_at"],
             [list, "blocks layout mark membership_id position role workspace"],
-            [list.layout, "changed entries version"],
+            [list.layout, "changed entries off version"],
           ] as const)
             assert.equal(Object.keys(what).toSorted().join(" "), fields);
           return { ...one, list };

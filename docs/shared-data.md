@@ -33,6 +33,8 @@ Decide for each kind of record:
 | What if two people change it? | Different fields merge. The same field is refused with both values | The second name is refused with both values | Only one person can. Each act is applied to the newest rail |
 | What if it was removed meanwhile? | The typed text stays, to copy | It cannot be | The act has nothing left to do |
 
+A rail is saved whole, in two parts: `entries` with the order and the folders, and `off` with the blocks its owner took off. A block in neither part is new and shown at the end, so a block somebody adds reaches every rail. A client must send both parts, and one that does not know `off` is refused instead of emptying it. If two devices change the place of the same block, what was saved first stays and the other device is told. Taking a block off is a change of its place.
+
 A page never drops what someone typed without telling them, and never overwrites a value they have not seen.
 
 ### Write through a turn

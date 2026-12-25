@@ -332,7 +332,7 @@ export async function browserRestore(database: Postgres, browser: Browser) {
   await delay(100);
   await three.tile("Back").press("Enter");
   await three.heading("Back");
-  await three.button("Remove").press("Enter");
+  await three.button("Remove from workspace").press("Enter");
   const question = three.page.getByRole("alertdialog");
   await question.getByRole("button", { name: "Remove" }).press("Enter");
   await three.tile("Back").waitFor({ state: "detached" });

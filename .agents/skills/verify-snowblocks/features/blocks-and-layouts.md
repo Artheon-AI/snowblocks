@@ -9,13 +9,15 @@ A workspace has blocks that lead to the apps a team uses. Everyone sees the same
 - **Live changes:** open pages of others follow without a reload.
 - **Conflicts:** a second change to the same field is never saved over the first.
 - **Personal layout:** order and folders, the same on all devices of one member.
+- **Off the rail:** any member takes a block off their own rail and puts it back. Nobody else notices.
 
 ## How to get to it
 
 - Open: the block in the rail, or search with **Search** or Cmd+K or Ctrl+K. In a folder, open the folder first.
 - Add: **Add a block** at the end of the rail, in search, or **Add an app** in **Get started**.
-- Edit and remove: **Edit** and **Remove** on the block's page.
+- Edit and remove: **Edit** and **Remove from workspace** on the block's page. The menu of a tile has **Remove from workspace…** too. It asks first.
 - Arrange: drag in the rail. Or open the menu of a block or folder with a right click or Shift+F10, then **Move to**. The same menu has **Folder settings** on a folder and **Reset your rail…**.
+- Take off: **Remove from my rail** in the menu of a tile. Put back: **Undo** in the notice, **Put back on my rail** on the block's page, or a reset, which puts all of them back.
 
 ## Driving it
 
@@ -49,6 +51,20 @@ just snowblocks block arrange --reset -w Tidewell --as mia
 
 Mia's rail starts with Slack and the folder Reading, and the other blocks follow. Felix's is as before. Any member may do this, also a Viewer. The reset puts her back to the order in which the blocks were added.
 
+Felix has Stripe and Xero off his rail, and nobody else has:
+
+```sh
+just snowblocks block list -w Tidewell --as felix | jq '.off_rail[].name'
+just snowblocks block arrange Linear --off -w Tidewell --as felix
+just snowblocks block edit Linear --name Tasks -w Tidewell --as nora
+just snowblocks block list -w Tidewell --as felix | jq '.off_rail[].name'
+just snowblocks block arrange Tasks Stripe --back -w Tidewell --as felix
+just snowblocks block arrange Xero --first -w Tidewell --as felix
+just snowblocks block edit Tasks --name Linear -w Tidewell --as nora
+```
+
+The second list has Tasks beside Stripe and Xero. Then Tasks and Stripe stand at the end of his rail, and Xero at the start. `off_rail` is empty for everyone else throughout.
+
 In browsers, sign in as `mia` and as `adam` in separate sessions. As Mia open **HubSpot, opens app.hubspot.com outside Snowblocks**. Her page has **Open HubSpot** and no **Edit**. As Adam open **Sales, folder of 2 blocks**, then HubSpot, then **Edit**, type another **Name** and leave the form open. Then:
 
 ```sh
@@ -70,7 +86,7 @@ As Mia, open the menu of **Calendar**, then **Move to** and **Create a folder**.
 ## Gotchas
 
 - `block list` is in the order of the person who asks, with their folders. `api listBlocks` has everyone's list in the order of adding, and the person's own order in `layout`.
-- A block that is missing in a layout is shown at the end, so leaving one out does not hide it.
+- A block that is missing in a layout is shown at the end, so leaving one out does not hide it. `block arrange BLOCK --off` does.
 - What a change relies on is read right before each command. A conflict appears only with an old `--version` under `api`.
 - `block watch` goes on until you stop it, so give it `--changes` or `--seconds`. Without `--after` it hears only what happens after it started. Take the position before the change.
 - With `--after`, a block can be `saved` instead of `added` or `edited`, because nobody can tell whether it was there.

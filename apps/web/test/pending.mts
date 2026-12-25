@@ -600,7 +600,7 @@ export async function browserPending(database: Postgres, browser: Browser) {
       await dev.name.fill("Stricter");
       await dev.sendOff();
       const sent = await net.edit(false);
-      await dev.button("Remove").press("Enter");
+      await dev.button("Remove from workspace").press("Enter");
       const question = page.getByRole("alertdialog");
       // It names what is saved, not what Dev hopes for.
       await question.getByRole("heading", { name: "Remove Strict from North?" }).waitFor();
@@ -870,7 +870,7 @@ export async function browserPending(database: Postgres, browser: Browser) {
       const lost = await net.edit();
       await lost.lose();
       await dev.notice.waitFor();
-      await dev.button("Remove").press("Enter");
+      await dev.button("Remove from workspace").press("Enter");
       const question = page.getByRole("alertdialog");
       await question.getByRole("heading", { name: "Remove Certain from North?" }).waitFor();
       await question.getByText(/Could not confirm your last changes to it/).waitFor();

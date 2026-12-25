@@ -368,7 +368,7 @@ export function expectedRail({
   layout,
 }: {
   blocks: Block[];
-  layout: Pick<Layout, "entries">;
+  layout: Pick<Layout, "entries" | "off">;
 }) {
   type Entry =
     | { block: string }
@@ -389,6 +389,7 @@ export function expectedRail({
       const inside = all.filter(take);
       if (inside.length) rail.push({ id, name, inside });
     }
+  layout.off.forEach(take);
   rail.push(...left.map((id) => ({ id, name: nameOf(id) })));
   return rail;
 }
@@ -634,6 +635,34 @@ export async function converging(database: Postgres, browser: Browser) {
           if (id) await choose(id, "Move to", mine.pick(["Move to the top", "Move to the bottom"]));
           count(tally, "blocks moved");
         },
+        "take off": async () => {
+          const id = await anyBlock();
+          if (!id) return;
+          await choose(id, "Remove from my rail");
+          count(tally, "blocks taken off");
+          if (mine.upTo(2)) return;
+          await button("Undo").press("Enter");
+          count(tally, "blocks put back");
+        },
+        "put back": async () => {
+          // Like someone who finds it with search, because the rail does not have it.
+          await page.keyboard.press("Control+k");
+          await page.getByRole("combobox").waitFor();
+          const all = page.locator('[role="option"][id^="result-block-"]');
+          const shown = Object.keys((await now()).blocks);
+          const ids = (
+            await all.evaluateAll((found) => found.map((o) => o.id.replace("result-block-", "")))
+          ).filter((id) => !shown.includes(id));
+          const id = ids.length ? mine.pick(ids.toSorted()) : undefined;
+          if (!id) return;
+          await page.locator(`[id="result-block-${id}"]`).click();
+          const back = button("Put back on my rail");
+          // It may only be in a folder that is closed.
+          await delay(100);
+          if (!(await back.isVisible())) return;
+          await back.press("Enter");
+          count(tally, "blocks put back");
+        },
         group: async () => {
           const id = await anyBlock();
           if (!id) return;
@@ -654,7 +683,7 @@ export async function converging(database: Postgres, browser: Browser) {
       const dropped = new Map<string, number>();
       async function remove(id: string) {
         dropped.set(id, Date.now());
-        await button("Remove").press("Enter");
+        await button("Remove from workspace").press("Enter");
         const asks = page.getByRole("alertdialog");
         await asks.getByRole("button", { name: "Remove" }).press("Enter");
         count(tally, "blocks removed");
@@ -687,9 +716,11 @@ export async function converging(database: Postgres, browser: Browser) {
               ? ["rename", "rename twice", "add", "rename the workspace"]
               : [
                   ...["rename", "rename", "rename twice", "rename the workspace"],
-                  ...["add", "remove", "move", "move", "group"],
+                  ...["add", "remove", "move", "move", "group", "take off", "put back"],
                 ];
-          const what = manages() ? mine.pick(usual) : mine.pick(["move", "move", "group"]);
+          const what = manages()
+            ? mine.pick(usual)
+            : mine.pick(["move", "move", "group", "take off", "put back"]);
           try {
             await acts[what]!();
           } catch (error) {
@@ -1250,6 +1281,10 @@ export async function browserConverge(databases: Postgres[], browser: Browser, p
   await Promise.all(databases.map((database, i) => next(database, i === 0 && proves && !chosen)));
   assert(!failed.length, `Failed: ${String(failed.length)}`);
   if (!chosen)
-    for (const what of [...events, ...faults, "workspace names saved"])
+    for (const what of [
+      ...events,
+      ...faults,
+      ...["workspace names saved", "blocks taken off", "blocks put back"],
+    ])
       assert(total[what], `There was never ${what}`);
 }

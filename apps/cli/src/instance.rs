@@ -4,9 +4,9 @@ use std::time::Duration;
 use reqwest::header::{CONTENT_TYPE, COOKIE, SET_COOKIE};
 use reqwest::{Certificate, Client, Method, Url, redirect};
 use serde_json::Value;
-use snowblocks_actions::action;
 use snowblocks_actions::operations::{Operation, Request};
 use snowblocks_actions::refusal::Asked;
+use snowblocks_actions::{Effect, action};
 use snowblocks_local::{AddressError, InstanceAddress};
 
 use crate::client::Spoken;
@@ -221,7 +221,8 @@ fn read(asked: &Asked<'_>, status: u16, body: &str) -> Outcome {
              instance use chooses it for every command.",
         ));
     }
-    if asked.operation.path == "/api/health" && [502, 504].contains(&status) {
+    // What only reads changed nothing, whoever answered in place of the instance.
+    if [502, 504].contains(&status) && only_reads(asked.operation) {
         return Outcome::NotRun(Problem::new(
             AWAY,
             "Snowblocks does not answer behind its address, so nothing was done.",
@@ -230,6 +231,11 @@ fn read(asked: &Asked<'_>, status: u16, body: &str) -> Outcome {
         ));
     }
     asked.answered(status, body)
+}
+
+fn only_reads(operation: &Operation) -> bool {
+    let action = action::about(&operation.id).map(|(_, action)| action.effect);
+    operation.reads() || action == Some(Effect::Reads)
 }
 
 /// The session of a client opens the account, so it is never shown.
@@ -264,6 +270,26 @@ mod tests {
         };
         assert!(matches!(answered("getHealth"), Outcome::NotRun(_)));
         assert!(matches!(answered("renameWorkspace"), Outcome::Unknown(_)));
+    }
+
+    /// A proxy says it while the server restarts. A command that only asks can wait for it then.
+    #[test]
+    fn a_question_that_a_proxy_answered_changed_nothing() {
+        let operations = crate::operations(&crate::document().unwrap());
+        let answered = |id: &str| {
+            let operation = operations.iter().find(|one| one.id == id).unwrap();
+            let voice = Spoken::about(crate::Program::words(&crate::Released), id);
+            read(&asked(&voice, operation, true), 502, "")
+        };
+        for id in ["getHealth", "getVersion", "listBlocks"] {
+            let Outcome::NotRun(problem) = answered(id) else {
+                panic!("{id} could have done something");
+            };
+            assert_eq!(problem.error, AWAY);
+        }
+        for id in ["startUpdate", "renameWorkspace"] {
+            assert!(matches!(answered(id), Outcome::Unknown(_)), "{id}");
+        }
     }
 
     #[test]

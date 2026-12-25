@@ -21,7 +21,10 @@ export async function checkVersionCommands(database: Postgres) {
   const proxy = await stand(async (request, response) => {
     const real = await fetch(url + request.url!, {
       method: request.method!,
-      headers: { "content-type": "application/json" },
+      headers: {
+        "content-type": "application/json",
+        ...(request.headers.authorization && { authorization: request.headers.authorization }),
+      },
       ...(request.method !== "GET" && { body: Buffer.concat(await request.toArray()) }),
     }).catch(() => undefined);
     response.writeHead(real?.status ?? 502, { "content-type": "application/json" });
@@ -42,17 +45,23 @@ export async function checkVersionCommands(database: Postgres) {
     assert.equal(code, expected, output);
     return JSON.parse(output) as Problem & { reason?: string; version?: string };
   }
-  for (const who of ["alex", "dev"]) {
+  /** Alex works through the proxy too, from a terminal of its own. */
+  const people = [
+    ["alex", "alex", url],
+    ["dev", "dev", url],
+    ["alex", "behind", proxy.url],
+  ] as const;
+  for (const [who, terminal, address] of people) {
     const login = { instance_id: team.instance_id, username: who, password: workspacePassword };
     const cookie = sessionCookie(await post(url, "sign-in", login));
     const { answer: link } = await done<{ link: string; next_command: string }>(
-      ["login", url],
-      who,
+      ["login", address],
+      terminal,
     );
     const request = link.link.slice(-32);
     const answer = { actor: await currentActor(url, cookie), request, allow: true };
     await expect(await post(url, "terminal-sign-in/answer", answer, cookie), 204);
-    await done(link.next_command.split(" ").slice(1), who);
+    await done(link.next_command.split(" ").slice(1), terminal);
   }
 
   // Dev administers a workspace, not the instance.
@@ -140,6 +149,15 @@ export async function checkVersionCommands(database: Postgres) {
   const why = JSON.parse(failed.output) as Problem & { reason: string; version: string };
   assert.partialDeepStrictEqual(why, { error: "returned", reason: "no_space", version: "0.1.0" });
   assert.match(why.message, /0\.1\.0 runs again\. Nothing was lost\. The disk is full\./);
+
+  // Through a proxy, which answers for the server while it is away. That says nothing about the
+  // update, which goes on.
+  const third = run(["version", "update", "--yes"], { ...as("behind"), url: proxy.url });
+  await service.noticed();
+  running = await service.update(running, { meanwhile: () => delay(1500) });
+  const behindAProxy = await third;
+  assert.equal(behindAProxy.code, 0, behindAProxy.output);
+  assert.partialDeepStrictEqual(JSON.parse(behindAProxy.output), { updated: true });
   await running.stop();
   await proxy.close();
   await releases.close();

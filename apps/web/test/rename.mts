@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { stripVTControlCharacters } from "node:util";
 
-import { createClientWith, type SnowblocksApiClient } from "@snowblocks/api-client";
+import { createClientWith, LEVEL, type SnowblocksApiClient } from "@snowblocks/api-client";
 import type { Browser } from "playwright";
 
 import { crm, visit } from "./blocks.mts";
@@ -147,7 +147,7 @@ export async function rename(
   const session =
     (url: string, cookie: string): Send =>
     (request) => {
-      const headers = new Headers(request.headers);
+      const headers = new Headers({ ...Object.fromEntries(request.headers), ...LEVEL });
       headers.set("cookie", cookie);
       headers.set("origin", url);
       return fetch(new Request(request, { headers }));

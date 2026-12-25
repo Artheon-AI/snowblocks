@@ -25,6 +25,7 @@ use crate::output::{self, Here};
 use crate::program::Program;
 use crate::select::select;
 use crate::text::Text;
+use crate::update;
 
 pub(crate) const NAME: &str = "setup";
 
@@ -121,7 +122,14 @@ pub(crate) async fn run(
     let system = &*system;
     let running = Version::parse(env!("CARGO_PKG_VERSION"));
     let running = running.map_err(|error| Problem::new("no_version", error.to_string(), ""))?;
-    let found = look(system, &running).await?;
+    let found = look(system, &running).await.map_err(|problem| {
+        let is_older = problem.error == "newer_version";
+        let problem = Problem::from(problem);
+        if is_older {
+            return update::needed(problem, "run setup again");
+        }
+        problem
+    })?;
     // Each version knows how to set up itself, and setup never updates.
     if found.version.is_some() {
         hand_over(system, &running)?;

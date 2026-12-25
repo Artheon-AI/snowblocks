@@ -18,6 +18,7 @@ import { appName, signApp } from "./app.ts";
 import { pack } from "./archive.ts";
 import { sha256 } from "./download.ts";
 import { type List, output } from "./finish.ts";
+import { systemNames } from "./pins.ts";
 import { serve } from "./serve.ts";
 import { say } from "./machine.ts";
 import { writeTap } from "./tap.ts";
@@ -69,6 +70,10 @@ const everything = () =>
 
 const list = JSON.parse(readFileSync(path.join(output, "versions.json"), "utf8")) as List;
 const { version, files } = list.versions[0]!;
+// Only a release has all systems. A Mac never gets the files of the others.
+for (const system of systemNames)
+  if (!files.some((file) => file.part === "cli" && file.system === system))
+    files.push({ ...files.find((file) => file.part === "cli")!, system });
 
 /** An earlier release, so that there is something to update: a stand-in, and the app with its number. */
 function older() {

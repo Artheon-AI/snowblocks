@@ -3529,6 +3529,7 @@ dependencies = [
  "sha2 0.11.3",
  "signal-hook",
  "snowblocks-local",
+ "snowblocks-release",
  "snowblocks-setup",
  "strsim",
  "tokio",

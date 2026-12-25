@@ -4,20 +4,20 @@ use serde_json::Value;
 use snowblocks_local::levels::{Lack, Misfit};
 
 use crate::outcome::Problem;
+use crate::update;
 
 const CLIENT: &str = "client_too_old";
 const SERVER: &str = "server_too_old";
 
 pub(crate) fn misfit(origin: &str, misfit: Misfit) -> Problem {
     match misfit {
-        Misfit::ClientTooOld => Problem::new(
-            CLIENT,
-            format!(
+        Misfit::ClientTooOld => {
+            let message = format!(
                 "This program is too old for Snowblocks at {origin}, so it stopped and changed \
                  nothing."
-            ),
-            "Update the snowblocks program on this machine, then run it again.",
-        ),
+            );
+            update::needed(Problem::new(CLIENT, message, ""), "run it again")
+        }
         Misfit::ServerTooOld => Problem::new(
             SERVER,
             format!(

@@ -139,8 +139,7 @@ main() {
     say
   fi
 
-  # A server runs on Linux.
-  if [ "${system%%-*}" != linux ] || ! "$link" setup --help >/dev/null 2>&1; then
+  if ! "$link" setup --help >/dev/null 2>&1; then
     say "  Next, see what it can do:"
     say "    $command --help"
     say

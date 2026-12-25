@@ -7,8 +7,8 @@ import type { Answer, Machine, User } from "./machine.ts";
 import { installed, type Place, ruled } from "./on-machine.ts";
 import { type Account, password, shown, signIn, until, visit } from "./visit.ts";
 
-// Looking after a server that setup made, and removing it. Like setup, this runs only in the
-// containers of this suite, never on the computer that runs it.
+// Looking after a server that setup made, and removing it. Like setup, what needs an administrator
+// runs only in the containers of this suite, never on the computer that runs it.
 
 type Service = { name: string; state: string; starts_with_machine: boolean };
 type Answered = {
@@ -21,6 +21,7 @@ type Answered = {
   link?: string;
   lines?: string[];
   left?: string[];
+  left_route?: string | null;
   data?: string;
   username?: string;
   choices?: { name: string }[];
@@ -28,10 +29,10 @@ type Answered = {
   starts_with_machine?: boolean | null;
   has_account?: boolean;
 };
-const command = (words: string) => `${installed} server ${words}`;
+export const command = (words: string) => `${installed} server ${words}`;
 
 /** What a script reads. It names the exit code that it expects. */
-async function server(
+export async function server(
   { machine }: Place,
   words: string,
   { code = 0, user = "script" as User, input = "" } = {},
@@ -45,7 +46,7 @@ async function server(
   return { said, ...(JSON.parse(json) as Answered) };
 }
 /** It says why, and changes nothing. */
-async function refuses(
+export async function refuses(
   place: Place,
   words: string,
   error: string,

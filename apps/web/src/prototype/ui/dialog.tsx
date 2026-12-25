@@ -75,11 +75,7 @@ function DialogContent({
 
 function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
-    <div
-      data-slot="dialog-header"
-      className={cn("flex flex-col gap-(--space-2)", className)}
-      {...props}
-    />
+    <div data-slot="dialog-header" className={cn("flex flex-col gap-1", className)} {...props} />
   );
 }
 
@@ -94,10 +90,7 @@ function DialogFooter({
   return (
     <div
       data-slot="dialog-footer"
-      className={cn(
-        "-mx-(--space-4) -mb-(--space-4) flex flex-col-reverse gap-(--space-2) rounded-b-2xl border-t border-hair bg-(--wash) p-(--space-4) sm:flex-row sm:justify-end",
-        className,
-      )}
+      className={cn("flex justify-end gap-2 max-sm:*:flex-1", className)}
       {...props}
     >
       {children}
@@ -112,7 +105,7 @@ function DialogTitle({ className, ...props }: DialogPrimitive.Title.Props) {
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn("text-base leading-tight font-semibold tracking-tight", className)}
+      className={cn("type-title text-base wrap-anywhere", className)}
       {...props}
     />
   );
@@ -123,7 +116,7 @@ function DialogDescription({ className, ...props }: DialogPrimitive.Description.
     <DialogPrimitive.Description
       data-slot="dialog-description"
       className={cn(
-        "text-sm text-muted-foreground *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",
+        "text-sm text-pretty wrap-anywhere text-muted-foreground *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",
         className,
       )}
       {...props}

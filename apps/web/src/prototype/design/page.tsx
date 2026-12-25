@@ -564,7 +564,7 @@ const TYPE = [
     spec: "38px, weight 450, tracking -0.03em",
     use: "The greeting on Home. One per screen at most.",
     className: "type-display text-[length:var(--fs-display)] leading-[1.1]",
-    sample: "Welcome back, Mara",
+    sample: "Welcome back, mara",
   },
   {
     role: "Record title",
@@ -618,9 +618,9 @@ const TYPE = [
   {
     role: "Micro",
     spec: "10 to 11px, weight 600",
-    use: "A count, a key cap, initials inside a mark.",
+    use: "A count, a key cap, the letter inside a mark.",
     className: "text-[11px] font-semibold",
-    sample: "MV   12   ⌘K",
+    sample: "M   12   ⌘K",
   },
   {
     role: "Mono",
@@ -694,7 +694,7 @@ const SIZES = [
   ["Page list, until it is resized", "--list-w"],
   ["Sheet inset from the window edge", "--inset"],
   ["Row in a list", "--row-h"],
-  ["Menu entry, above and below", "--menu-y"],
+  ["Menu entry", "--menu-h"],
   ["Table cell, above and below", "--cell-y"],
   ["Table head", "--th-h"],
   ["Line of facts", "--line-h"],

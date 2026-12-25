@@ -545,22 +545,27 @@ html.proto-doc [data-look="default"] {
   /* Rows: a page, a menu entry, a table cell's padding, a table's head, a line of facts, a list
      item, the space between the two lines of a cell. */
   --row-h: 28px;
-  --menu-y: 4px;
+  --menu-h: 36px;
   --cell-y: 5px;
   --th-h: 32px;
   --line-h: 40px;
   --item-h: 48px;
   --stack-y: 2px;
   /* Bars inside a page, the search field at the top of a window, and a result under it. */
-  --strip-h: 40px;
+  --strip-h: 36px;
   --find-h: 48px;
   --result-h: 36px;
   /* Buttons and fields: large, normal, small. Extra small is 24 in both. */
   --ctl-lg: 36px;
   --ctl: 32px;
   --ctl-sm: 28px;
-  /* The workspace list. */
+  /* The list of workspaces: a workspace with its letter, and the ways to more below it. */
   --pick-w: 20rem;
+  --pick-row: 48px;
+  --pick-y: 6px;
+  --pick-mark: 32px;
+  --pick-letter: 1em;
+  --pick-way: 44px;
   /* Blank space between things, and inside panels, windows and pages. Named after Tailwind's
      step, which is the size in Default. Compact gives back about a quarter of the small steps
      and a third of the large. */
@@ -586,11 +591,10 @@ html.proto-doc [data-look="default"] {
   --rail-r: var(--r-tile);
   --rail-gap: 8px;
   --rail-avatar: 28px;
-  --rail-avatar-letter: 0.6875rem;
+  --rail-avatar-letter: var(--text-xs);
   --rail-presence: 10px;
   --rail-rule: 28px;
-  --rail-rule-m: 0px;
-  --rail-list-top: 8px;
+  --rail-list-top: 12px;
   --rail-scrollbar: thin;
   /* The mark on the left edge: under the pointer, and on the open place. In Compact it has no
      room beside an open block's ring, so the ring says it alone. */
@@ -606,11 +610,12 @@ html.proto-doc [data-look="default"] {
   --rail-focus-ink: var(--ring);
   --rail-count-y: -4px;
   --rail-count-z: auto;
-  --rail-badge: 14px;
+  --rail-badge: 16px;
   --rail-badge-glyph: 12px;
   --rail-badge-out: -4px;
   --rail-mini-p: 6px;
   --rail-mini-gap: 3px;
+  --rail-mini-letter: 8px;
   --rail-mini-glyph: block;
   --rail-tray: 4px;
   --rail-line: 3px;
@@ -626,19 +631,24 @@ html.proto-doc [data-look="compact"] {
   --head-h: 36px;
   --list-w: 216px;
   --row-h: 24px;
-  --menu-y: 3px;
+  --menu-h: 28px;
   --cell-y: 3px;
   --th-h: 28px;
   --line-h: 32px;
   --item-h: 40px;
   --stack-y: 0px;
-  --strip-h: 36px;
+  --strip-h: 32px;
   --find-h: 40px;
   --result-h: 28px;
   --ctl-lg: 32px;
   --ctl: 28px;
   --ctl-sm: 24px;
   --pick-w: 15rem;
+  --pick-row: 40px;
+  --pick-y: 3px;
+  --pick-mark: 24px;
+  --pick-letter: 0.75rem;
+  --pick-way: 32px;
   --space-1-5: 4px;
   --space-2: 6px;
   --space-2-5: 6px;
@@ -662,8 +672,7 @@ html.proto-doc [data-look="compact"] {
   --rail-avatar-letter: 0.625rem;
   --rail-presence: 9px;
   --rail-rule: 24px;
-  --rail-rule-m: 2px;
-  --rail-list-top: 6px;
+  --rail-list-top: 9px;
   --rail-scrollbar: none;
   --rail-mark-x: 2px;
   --rail-mark-hover: 12px;
@@ -683,6 +692,17 @@ html.proto-doc [data-look="compact"] {
   --rail-mini-glyph: none;
   --rail-line: 2px;
   --rail-line-in: 5px;
+}
+/* On a phone everything a finger presses is 44px, as in the live app. app.tsx sets data-device.
+ * The rows of records and the strips inside a block keep the height that fits their content. */
+html.proto-doc[data-device="phone"] {
+  --ctl-lg: 44px;
+  --ctl: 44px;
+  --ctl-sm: 44px;
+  --menu-h: 44px;
+  --row-h: 44px;
+  --strip-h: 44px;
+  --rail-tile: 44px;
 }
 html.proto-doc .rail-count {
   box-shadow: 0 0 0 2px var(--frame);

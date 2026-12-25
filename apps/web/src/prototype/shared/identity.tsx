@@ -3,7 +3,7 @@ import { ArrowUpRight, Bot, Workflow } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
-import { PEOPLE, type Block, type Workspace } from "../data";
+import type { Block, Workspace } from "../data";
 
 /** The palette, in hue order. A block, folder or workspace is painted in one of these. */
 const PALETTE: [name: string, hue: number][] = [
@@ -52,20 +52,22 @@ export function BlockIcon({
   className?: string;
 }) {
   const Icon = block.icon;
-  const external = block.kind === "external" || !Icon;
+  const letter = Array.from(block.name)[0]?.toUpperCase();
 
   if (variant === "plain") {
-    if (!external) return <Icon className={cn("size-4 shrink-0", className)} aria-hidden />;
+    // An external block keeps its colour in a row, where its icon alone would look native.
+    if (Icon && block.kind !== "external")
+      return <Icon className={cn("size-4 shrink-0", className)} aria-hidden />;
     return (
       <span
         aria-hidden
         className={cn(
-          "tile grid size-4 shrink-0 place-items-center rounded-(--r-xs) text-[9px] leading-none font-semibold",
+          "tile grid size-4 shrink-0 place-items-center rounded-(--r-xs) text-[9px] leading-none font-semibold [&_svg]:size-2.5!",
           className,
         )}
         {...paletteProps(block.hue)}
       >
-        {block.name.charAt(0)}
+        {Icon ? <Icon /> : letter}
       </span>
     );
   }
@@ -82,7 +84,7 @@ export function BlockIcon({
       className={cn("tile grid shrink-0 place-items-center font-semibold", box, className)}
       {...paletteProps(block.hue)}
     >
-      {external ? block.name.charAt(0) : <Icon />}
+      {Icon ? <Icon /> : letter}
     </span>
   );
 }
@@ -107,22 +109,23 @@ export function WorkspaceAvatar({
   className?: string;
 }) {
   const box = {
-    xs: "size-4 rounded-[5px] text-[8px]",
-    sm: "size-5 rounded-md text-[9px]",
-    md: "size-6 rounded-md text-[10px]",
-    lg: "size-9 rounded-xl text-sm",
+    xs: "size-4 rounded-sm text-[9px]",
+    sm: "size-5 rounded-md text-xs",
+    // The size it has in the list of workspaces.
+    md: "size-(--pick-mark) rounded-lg text-(length:--pick-letter)",
+    lg: "size-9 rounded-lg text-sm",
   }[size];
   return (
     <span
       aria-hidden
       className={cn(
-        "swatch grid shrink-0 place-items-center font-semibold tracking-tight",
+        "swatch grid shrink-0 place-items-center font-semibold uppercase",
         box,
         className,
       )}
       {...paletteProps(workspace.hue)}
     >
-      {workspace.short}
+      {Array.from(workspace.name)[0]}
     </span>
   );
 }
@@ -138,26 +141,18 @@ export function ActorAvatar({
   className?: string;
 }) {
   const box =
-    size === "sm" ? "size-5 text-[9px] [&_svg]:size-3" : "size-7 text-[11px] [&_svg]:size-3.5";
+    size === "sm" ? "size-5 text-[10px] [&_svg]:size-3" : "size-7 text-xs [&_svg]:size-3.5";
   if (who.type === "person") {
-    const person = PEOPLE.find((entry) => entry.name === who.name);
-    const initials =
-      person?.initials ??
-      who.name
-        .split(" ")
-        .map((part) => part.charAt(0))
-        .slice(0, 2)
-        .join("");
     return (
       <span
         aria-hidden
         className={cn(
-          "grid shrink-0 place-items-center rounded-full bg-wash-press font-medium text-foreground",
+          "grid shrink-0 place-items-center rounded-full bg-wash-press font-medium text-foreground uppercase",
           box,
           className,
         )}
       >
-        {initials}
+        {Array.from(who.name)[0]}
       </span>
     );
   }

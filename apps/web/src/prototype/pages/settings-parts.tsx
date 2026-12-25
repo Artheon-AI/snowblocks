@@ -1,35 +1,17 @@
-// PROTOTYPE ONLY. Small pieces shared by the settings pages, the setup flows and the dialogs:
-// titled sections, groups of rows, a select and a segmented control with their own state, and
-// the Snowblocks MCP settings with a copy button.
+// PROTOTYPE ONLY. Small pieces shared by the settings pages and the dialogs: titled sections,
+// groups of rows, a select and a segmented control with their own state, and the Snowblocks MCP
+// settings with a copy button.
 //
-// A settings page is `Section`s: one card per topic with stacked fields and, where a person edits
-// fields, its own Save in the footer. A section holds `Rows` of `SettingRow`, a `List` of
-// `ListRow`, or `Facts`.
+// A settings page is `Section`s: a heading, and under it one card of rows with a hairline between
+// them. A row says what it is on the left and holds its control on the right. In a narrow window
+// the controls move under the text and take the full width.
 import { Check, Copy } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { toast } from "sonner";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
 import type { Instance } from "../data";
 import { Button } from "../ui/button";
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "../ui/card";
-import {
-  Field,
-  FieldContent,
-  FieldDescription,
-  FieldGroup,
-  FieldLabel,
-  FieldTitle,
-} from "../ui/field";
 import {
   Select,
   SelectContent,
@@ -38,86 +20,98 @@ import {
   SelectTrigger,
   SelectValue,
 } from "../ui/select";
-import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
 
 // ---------------------------------------------------------------- layout
 
-/** A titled group of settings, drawn as a card. */
+/** The surface settings lie on. */
+export function SettingsCard({ children, className }: { children: ReactNode; className?: string }) {
+  return <div className={cn("surface-card rounded-xl px-(--space-4)", className)}>{children}</div>;
+}
+
+/** One topic: its heading, an action beside that, and a card. */
 export function Section({
   title,
-  description,
+  text,
   action,
-  save = false,
-  tone = "default",
   children,
-  className,
+  bare = false,
 }: {
-  title?: ReactNode;
-  description?: ReactNode;
+  title: ReactNode;
+  /** One line under the heading, for what a name alone cannot say. */
+  text?: ReactNode;
   action?: ReactNode;
-  /** The section holds fields a person edits: it gets a footer with a Save button. */
-  save?: boolean;
-  /** "danger" for things that cannot be undone. */
-  tone?: "default" | "danger";
   children: ReactNode;
-  className?: string;
+  /** The children bring cards of their own. */
+  bare?: boolean;
 }) {
-  const hasHead = title !== undefined || action !== undefined;
+  const id = useId();
   return (
-    <Card className={cn(tone === "danger" && "ring-destructive/30", className)}>
-      {hasHead && (
-        <CardHeader>
-          {title !== undefined && (
-            <CardTitle role="heading" aria-level={3}>
-              {title}
-            </CardTitle>
-          )}
-          {description !== undefined && (
-            <CardDescription className="text-pretty">{description}</CardDescription>
-          )}
-          {action !== undefined && (
-            <CardAction className="flex items-center gap-2">{action}</CardAction>
-          )}
-        </CardHeader>
-      )}
-      <CardContent className="@container/settings flex flex-col gap-(--space-4)">
-        {children}
-      </CardContent>
-      {save && (
-        <CardFooter className="justify-end">
-          <Button size="sm" className="shrink-0" onClick={() => toast("Saved")}>
-            Save
-          </Button>
-        </CardFooter>
-      )}
-    </Card>
+    <section aria-labelledby={id} className="flex flex-col gap-(--space-3)">
+      <div
+        className={cn(
+          "flex items-center justify-between gap-3",
+          action !== undefined && "min-h-(--ctl)",
+        )}
+      >
+        <div className="flex flex-col gap-1">
+          <h2 id={id} className="type-title text-lg">
+            {title}
+          </h2>
+          {text !== undefined && <p className="text-pretty text-text-2">{text}</p>}
+        </div>
+        {action}
+      </div>
+      {bare ? children : <SettingsCard>{children}</SettingsCard>}
+    </section>
   );
 }
 
-/** The card already frames a group of rows, so only the hairlines between them are drawn. */
-const GROUP = "divide-y *:first:pt-0 *:last:pb-0";
-
-/** Rows that each show something: a person, a block, a state. */
-export function List({ children, className }: { children: ReactNode; className?: string }) {
-  return <ul className={cn("flex flex-col", GROUP, className)}>{children}</ul>;
+/** Rows with a hairline between them. */
+export function List({
+  children,
+  label,
+  className,
+}: {
+  children: ReactNode;
+  label?: string;
+  className?: string;
+}) {
+  return (
+    <ul aria-label={label} className={cn("divide-y divide-hair", className)}>
+      {children}
+    </ul>
+  );
 }
 
-/** Rows that each hold one setting. */
-export function Rows({ children, className }: { children: ReactNode; className?: string }) {
-  return <FieldGroup className={cn("gap-5", className)}>{children}</FieldGroup>;
+/** What a card says when it has no rows. */
+export function Nothing({ children }: { children: ReactNode }) {
+  return <p className="py-(--space-4) text-pretty text-text-2">{children}</p>;
+}
+
+/** What just happened to something in the card. */
+export function Notice({ children }: { children: ReactNode }) {
+  return (
+    <div role="status">
+      {children && (
+        <p className="border-t border-hair py-(--space-3) text-pretty wrap-anywhere text-text-2">
+          {children}
+        </p>
+      )}
+    </div>
+  );
 }
 
 /** Things that are true and cannot be changed here, as label and value. */
 export function Facts({ rows }: { rows: [label: string, value: ReactNode][] }) {
   return (
-    <dl className={cn("flex flex-col", GROUP)}>
+    <dl className="divide-y divide-hair">
       {rows.map(([label, value]) => (
         <div
           key={label}
-          className="flex min-h-(--line-h) flex-wrap items-center justify-between gap-x-6 gap-y-1 py-(--space-2)"
+          className="flex min-h-(--item-h) items-center justify-between gap-4 py-(--space-2-5)"
         >
-          <dt className="shrink-0 text-muted-foreground">{label}</dt>
-          <dd className="min-w-0 text-right">{value}</dd>
+          <dt>{label}</dt>
+          <dd className="min-w-0 text-right font-medium wrap-anywhere">{value}</dd>
         </div>
       ))}
     </dl>
@@ -127,53 +121,50 @@ export function Facts({ rows }: { rows: [label: string, value: ReactNode][] }) {
 export function ListRow({
   media,
   title,
+  note,
   description,
   children,
   inline = false,
-  className,
+  roomy = false,
 }: {
   media?: ReactNode;
   title: ReactNode;
+  /** A small second line, such as a date or a state. */
+  note?: ReactNode;
+  /** A second line that says something, in the size of the text. */
   description?: ReactNode;
-  /** Controls at the end of the row. In a narrow column they move under the text. */
+  /** Controls at the end of the row. In a narrow window they move under the text. */
   children?: ReactNode;
-  /** Keep what is at the end on the same line even in a narrow column (a word, a time). */
+  /** Keep what is at the end on the same line even then (a word, a switch, an icon). */
   inline?: boolean;
-  className?: string;
+  /** A row that says a sentence, with a little more room around it. */
+  roomy?: boolean;
 }) {
-  const hasMedia = media !== undefined;
-  const hasEnd = children !== undefined;
   return (
     <li
       className={cn(
-        "grid min-h-(--item-h) items-center gap-x-3 gap-y-(--space-2) py-(--space-2-5)",
-        hasMedia ? "grid-cols-[auto_minmax(0,1fr)]" : "grid-cols-[minmax(0,1fr)]",
-        hasEnd &&
-          inline &&
-          (hasMedia ? "grid-cols-[auto_minmax(0,1fr)_auto]" : "grid-cols-[minmax(0,1fr)_auto]"),
-        hasEnd &&
-          !inline &&
-          (hasMedia
-            ? "@md/settings:grid-cols-[auto_minmax(0,1fr)_auto]"
-            : "@md/settings:grid-cols-[minmax(0,1fr)_auto]"),
-        className,
+        "flex min-h-(--item-h) items-center gap-x-3 gap-y-(--space-2)",
+        roomy ? "py-(--space-3)" : "py-(--space-2-5)",
+        !inline && "flex-wrap",
       )}
     >
-      {hasMedia && <div className="flex">{media}</div>}
-      <div className="flex min-w-0 flex-col gap-0.5">
-        <div className="flex min-w-0 items-center gap-2 font-medium">{title}</div>
+      {media !== undefined && <div className="flex shrink-0">{media}</div>}
+      <div className={cn("min-w-0 flex-1", !inline && (media === undefined ? "basis-52" : ""))}>
+        <div className="flex min-w-0 items-baseline gap-2 font-medium wrap-anywhere">{title}</div>
+        {note !== undefined && (
+          <div className="text-xs text-pretty wrap-anywhere text-text-2">{note}</div>
+        )}
         {description !== undefined && (
-          <div className="text-sm leading-snug text-pretty text-muted-foreground">
-            {description}
-          </div>
+          <div className="text-pretty wrap-anywhere text-text-2">{description}</div>
         )}
       </div>
-      {hasEnd && (
+      {children !== undefined && (
         <div
           className={cn(
-            "flex flex-wrap items-center gap-2",
-            inline ? "justify-self-end" : "@md/settings:justify-self-end",
-            !inline && hasMedia && "col-start-2 @md/settings:col-start-3",
+            "flex items-center gap-2",
+            inline
+              ? "shrink-0"
+              : cn("max-sm:w-full max-sm:*:flex-1", media !== undefined && "max-sm:pl-10"),
           )}
         >
           {children}
@@ -183,58 +174,45 @@ export function ListRow({
   );
 }
 
-/**
- * One setting: what it is, then its control under the text, as in a form. A row that is `inline`
- * (a switch, a button, a state) keeps its control at the end of the line.
- */
+/** One setting: its name, and its control at the end of the line. */
 export function SettingRow({
   id,
   label,
   description,
   children,
-  inline = false,
   wide = false,
-  className,
+  roomy = false,
 }: {
   /** Id of the control, so the label points at it. Omit for groups such as a segmented control. */
   id?: string;
   label: ReactNode;
+  /** Only for what a person has to know before they change it. */
   description?: ReactNode;
   children: ReactNode;
-  inline?: boolean;
-  /** The control is a text field and wants room. Only for rows that are not `inline`. */
+  /** The control is a text field and wants room. */
   wide?: boolean;
-  className?: string;
+  /** One of the few choices that change how all of it looks. */
+  roomy?: boolean;
 }) {
-  const text = (
-    <FieldContent>
-      {id ? <FieldLabel htmlFor={id}>{label}</FieldLabel> : <FieldTitle>{label}</FieldTitle>}
-      {description !== undefined && <FieldDescription>{description}</FieldDescription>}
-    </FieldContent>
-  );
-
-  if (inline) {
-    return (
-      <Field
-        orientation="horizontal"
-        className={cn(
-          "gap-x-6 gap-y-(--space-2-5)",
-          // A label alone sits level with its control. With a description it aligns to the top.
-          description === undefined && "items-center!",
-          className,
-        )}
-      >
-        {text}
-        <div className="flex flex-wrap items-center gap-2">{children}</div>
-      </Field>
-    );
-  }
-
   return (
-    <Field className={cn("gap-2", className)}>
-      {text}
-      <div className={cn("flex flex-wrap items-center gap-2", wide && "max-w-md")}>{children}</div>
-    </Field>
+    <li
+      className={cn(
+        "flex min-h-(--item-h) flex-wrap items-center justify-between gap-x-6 gap-y-(--space-2)",
+        roomy ? "py-(--space-4)" : "py-(--space-2-5)",
+      )}
+    >
+      <div className="min-w-0">
+        {id ? <label htmlFor={id}>{label}</label> : <p>{label}</p>}
+        {description !== undefined && (
+          <p className="text-xs text-pretty text-text-2">{description}</p>
+        )}
+      </div>
+      <div
+        className={cn("flex min-w-0 items-center gap-2", wide && "w-full sm:max-w-64 sm:flex-1")}
+      >
+        {children}
+      </div>
+    </li>
   );
 }
 
@@ -348,28 +326,34 @@ export function Segmented({
   label: string;
   className?: string;
 }) {
+  const name = useId();
   const [inner, setInner] = useState(defaultValue ?? options[0]?.value ?? "");
   const current = value ?? inner;
   return (
-    <ToggleGroup
+    <div
+      role="radiogroup"
       aria-label={label}
-      variant="outline"
-      spacing={0}
-      value={[current]}
-      onValueChange={(next) => {
-        const picked = next[0];
-        if (typeof picked !== "string") return;
-        setInner(picked);
-        onChange?.(picked);
-      }}
-      {...(className ? { className } : {})}
+      className={cn("flex w-fit rounded-lg bg-(--wash) p-0.5", className)}
     >
       {options.map((option) => (
-        <ToggleGroupItem key={option.value} value={option.value} className="px-3">
+        <label
+          key={option.value}
+          className="flex h-(--ctl-sm) cursor-pointer items-center rounded-md px-3 whitespace-nowrap has-checked:bg-panel has-checked:font-medium has-checked:shadow-(--sh-card) has-focus-visible:outline-2"
+        >
+          <input
+            type="radio"
+            className="sr-only"
+            name={name}
+            checked={current === option.value}
+            onChange={() => {
+              setInner(option.value);
+              onChange?.(option.value);
+            }}
+          />
           {option.label}
-        </ToggleGroupItem>
+        </label>
       ))}
-    </ToggleGroup>
+    </div>
   );
 }
 
@@ -463,9 +447,11 @@ export function CodeBlock({
 
 // ---------------------------------------------------------------- Snowblocks MCP
 
-export function mcpUrl(instance: Instance): string {
-  return instance.kind === "local" ? "http://localhost:4680/mcp" : `https://${instance.host}/mcp`;
-}
+/** Where an instance answers. */
+export const originOf = (instance: Instance): string =>
+  instance.kind === "local" ? "http://localhost:4680" : `https://${instance.host}`;
+
+export const mcpUrl = (instance: Instance): string => `${originOf(instance)}/mcp`;
 
 export function mcpSettings(instance: Instance): string {
   return JSON.stringify(

@@ -41,14 +41,17 @@ function SheetContent({
   children,
   side = "right",
   showCloseButton = true,
+  blur = false,
   ...props
 }: SheetPrimitive.Popup.Props & {
   side?: "top" | "right" | "bottom" | "left";
   showCloseButton?: boolean;
+  /** Blur the page behind it as well as dim it. */
+  blur?: boolean;
 }) {
   return (
     <SheetPortal>
-      <SheetOverlay />
+      <SheetOverlay className={blur ? "backdrop-blur-xs" : undefined} />
       <SheetPrimitive.Popup
         data-slot="sheet-content"
         data-side={side}

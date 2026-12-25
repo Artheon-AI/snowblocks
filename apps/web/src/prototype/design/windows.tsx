@@ -39,14 +39,7 @@ import {
 } from "../blocks/kit";
 import { INBOX } from "../data";
 import { InboxRow, SectionTitle } from "../pages/inbox";
-import {
-  List,
-  ListRow,
-  Rows,
-  Section as Card,
-  Segmented,
-  SettingRow,
-} from "../pages/settings-parts";
+import { List, ListRow, Section as Card, Segmented, SettingRow } from "../pages/settings-parts";
 import { PageHeader } from "../shared/content";
 import { BigField, Foot, Key, Right } from "../shared/palette";
 import { COUNT, HEADER, Line } from "../shells/rail-list";
@@ -350,8 +343,8 @@ export function SearchExample() {
           </CommandGroup>
         </CommandList>
         <Foot>
-          <Key keys="↑↓">Select</Key>
-          <Key keys="↵">Open</Key>
+          <Key keys={["↑", "↓"]}>Select</Key>
+          <Key keys={["↵"]}>Open</Key>
         </Foot>
       </Command>
     </Stage>
@@ -391,8 +384,8 @@ export function SettingsExample() {
   return (
     <div className="grid grid-cols-2 items-start gap-(--space-4)">
       <Card title="Appearance">
-        <Rows>
-          <SettingRow label="Start page" description="What you see when you open Snowblocks.">
+        <>
+          <SettingRow label="Start page">
             <Segmented
               label="Start page"
               options={[
@@ -401,17 +394,12 @@ export function SettingsExample() {
               ]}
             />
           </SettingRow>
-          <SettingRow
-            inline
-            id="design-motion"
-            label="Reduce motion"
-            description="Skip transitions when panels open."
-          >
+          <SettingRow id="design-motion" label="Reduce motion">
             <Switch id="design-motion" />
           </SettingRow>
-        </Rows>
+        </>
       </Card>
-      <Card title="Health" description="Checked a minute ago.">
+      <Card title="Health" text="Checked a minute ago.">
         <List>
           <ListRow inline title="Database" description="Answers in 4 ms.">
             <Status tone="success">Healthy</Status>

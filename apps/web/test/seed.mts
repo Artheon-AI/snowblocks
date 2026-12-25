@@ -215,10 +215,10 @@ export async function checkSeed(a: Postgres, b: Postgres) {
     "Two people have blocks of their own, and only they see them",
   );
   const { people: listed } = await done<{
-    people: { name: string; workspaces: { name: string; role: string }[] }[];
+    people: { username: string; name: string; workspaces: { name: string; role: string }[] }[];
   }>(["dev", "people"]);
   assert.deepEqual(
-    listed.flatMap(({ name, workspaces }) => workspaces.map((w) => [name, w.name, w.role])),
+    listed.flatMap(({ username, workspaces }) => workspaces.map((w) => [username, w.name, w.role])),
     expected,
   );
 

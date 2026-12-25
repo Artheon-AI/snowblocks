@@ -11,8 +11,9 @@ import type { Postgres } from "../../../scripts/postgres.ts";
 
 type Workspace = { workspace_id: string; name: string; role: string };
 type Workspaces = { can_create: boolean; workspaces: Workspace[] };
-type Members = { members: { username: string; role: string }[] };
-type Invitation = { invitation_id: string; role: string; state: string; accepted_by?: string };
+type Members = { members: (Person & { membership_id: string; role: string })[] };
+type Person = { username: string; name: string };
+type Invitation = { invitation_id: string; role: string; state: string; accepted_by?: Person };
 type Invited = { workspace: Workspace; invitation: Invitation; link: string };
 type Joined = { workspace: Workspace; joined: boolean };
 
@@ -88,7 +89,9 @@ export async function checkTeamCommands(database: Postgres) {
   const { invitations } = await done<{ invitations: Invitation[] }>(
     as("operator", "invite", "list", "-w", "Annex"),
   );
-  assert.partialDeepStrictEqual(invitations, [{ state: "accepted", accepted_by: "cam" }]);
+  assert.partialDeepStrictEqual(invitations, [
+    { state: "accepted", accepted_by: { username: "cam" } },
+  ]);
 
   // A renewed or revoked link does not work any more. The start of its ID is enough to name it.
   const first = await invite("operator", "admin");
@@ -317,6 +320,32 @@ export async function checkTeamCommands(database: Postgres) {
   const link = await inTerminal(north("alex", "invite", "create", "editor"));
   assert.match(link.text, /✓ Invited an Editor to North[^]*\n {2}http\S+\/join#\S+\n/);
   secrets.push(/\.([0-9a-f]{32})\n/.exec(link.text)![1]!);
+
+  // Two people with the same name. A name says who the username is, and never stands for one.
+  for (const username of ["cam", "dev"]) await done(as(username, "account", "name", "Sam Reed"));
+  const { members } = await done<Members>(north("alex", "member", "list"));
+  assert.partialDeepStrictEqual(
+    members.map(({ username, name }) => [username, name]),
+    [
+      ["alex", "alex"],
+      ["dev", "Sam Reed"],
+      ["cam", "Sam Reed"],
+    ],
+  );
+  const either = await fails(2, "unknown_name", north("alex", "member", "remove", "Sam Reed"));
+  assert.deepEqual(
+    either.choices!.map(({ name, about }) => [name, about]),
+    [
+      ["dev", "Sam Reed, admin"],
+      ["cam", "Sam Reed, viewer"],
+    ],
+  );
+  const both = await inTerminal(north("alex", "member", "list"));
+  assert.match(both.text, /dev +Sam Reed, Admin\n +cam +Sam Reed, Viewer\n/);
+  const asks = await fails(2, "not_confirmed", north("alex", "member", "remove", "cam"));
+  assert.match(asks.next, /Sam Reed \(cam\) loses access to North/);
+  const promoted = await inTerminal(north("alex", "member", "role", "CAM", "editor"));
+  assert.match(promoted.text, /✓ Sam Reed \(cam\) is an Editor in North now/);
 
   // Others still have the workspace that someone left.
   const leaves = ["api", "leaveWorkspace", "-w", "South", "--confirm", "South"];

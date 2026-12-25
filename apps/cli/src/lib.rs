@@ -13,6 +13,7 @@
 //! - `login`, `logout`, `status` and `instances` are about where this terminal is signed in, and
 //!   `browser` opens it. `store` keeps the sessions and what someone chose for later commands, the
 //!   sessions in the `keychain` of the system if there is one.
+//! - `person` is how a command says who somebody is.
 //! - `api` is the group that runs any operation by its name.
 //! - `program` is what the two programs do differently: which instance, whose session and where
 //!   it is kept.
@@ -41,6 +42,7 @@ mod member;
 mod operations;
 mod outcome;
 mod output;
+mod person;
 mod program;
 mod rail;
 mod refusal;

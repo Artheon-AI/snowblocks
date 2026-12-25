@@ -185,8 +185,8 @@ export async function checkLogin(database: Postgres) {
   });
   const { url } = running;
   // Everyone who signs in from a terminal here, each in one case.
-  database.sql(`INSERT INTO accounts (username, email, password_hash)
-    SELECT person, person || '@example.com', a.password_hash
+  database.sql(`INSERT INTO accounts (username, name, email, password_hash)
+    SELECT person, person, person || '@example.com', a.password_hash
     FROM accounts a CROSS JOIN unnest(ARRAY['erin','finn','gwen','hana','ivan','jane','kate']) person
     WHERE a.username = 'alex'`);
   const users = path.join(database.socket, "users");
@@ -371,7 +371,8 @@ export async function checkLogin(database: Postgres) {
         const signedIn = await asked.wait().ended;
         assert.equal(signedIn.code, 0, signedIn.output);
         assert.deepEqual(JSON.parse(signedIn.output), {
-          ...{ address: url, instance_id, username: "cam", kept_in: "file", file: at.file },
+          ...{ address: url, instance_id, username: "cam", name: "cam" },
+          ...{ kept_in: "file", file: at.file },
           where: { instance: { address: url, because: "option" } },
         });
         assert.deepEqual(at.kept().waiting, []);
@@ -384,8 +385,8 @@ export async function checkLogin(database: Postgres) {
         assert.equal(code, 0, output);
         const where = { instance: { address: url, because: "only" } };
         assert.partialDeepStrictEqual(JSON.parse(output), {
-          ...{ address: url, instance_id, username: "cam", session: session.device },
-          ...{ kept_in: "file", file: at.file, where },
+          ...{ address: url, instance_id, username: "cam", name: "cam" },
+          ...{ session: session.device, kept_in: "file", file: at.file, where },
           instances: [{ address: url, instance_id, username: "cam", default: false }],
           // Cam has two, and nobody chose one yet.
           ...{ workspace: null, no_workspace: { error: "unclear_workspace" } },

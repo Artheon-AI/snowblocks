@@ -8,6 +8,7 @@ use crate::logout;
 use crate::lookup::{one, short};
 use crate::outcome::{Outcome, Problem};
 use crate::output::{self, Here};
+use crate::person::{self, called};
 use crate::table::{Entry, Group, Refusal};
 use crate::text::{Row, Text, counted, time};
 use crate::work::Work;
@@ -26,7 +27,7 @@ pub(crate) const GROUP: Group = Group {
     commands: &[
         Entry {
             name: "show",
-            about: "Shows your email address and the recent changes to your account.",
+            about: "Shows your name, your email address and the recent changes to your account.",
             help: "",
             operations: &["getAccount"],
             who: WHO,
@@ -34,6 +35,22 @@ pub(crate) const GROUP: Group = Group {
             options: Vec::new,
             run: |work| Box::pin(show(work)),
             text: shown,
+        },
+        Entry {
+            name: "name",
+            about: "Changes your name, which everyone in your workspaces sees.",
+            help: "It has 1 to 100 characters. You still sign in with your username, and that \
+                   stays as it is.\n\n\
+                   Example:\n  NAME account name \"Nora Berg\"",
+            operations: &["changeName"],
+            who: WHO,
+            look: Some("account show"),
+            options: || {
+                let name = Arg::new("name").value_name("NAME").required(true);
+                vec![name.help("Your new name")]
+            },
+            run: |work| Box::pin(change_name(work)),
+            text: name_changed,
         },
         Entry {
             name: "email",
@@ -95,6 +112,17 @@ pub(crate) const GROUP: Group = Group {
     refusals: &[
         WRONG_PASSWORD,
         Refusal {
+            reason: "invalid_name",
+            message: "This cannot be your name, so nothing was changed.",
+            next: "Use 1 to 100 characters that people can see, on one line and without \
+                   characters that turn text around.",
+        },
+        Refusal {
+            reason: "name_changed",
+            message: "Your name was changed meanwhile, so nothing was changed.",
+            next: "Look at your account again, then decide.",
+        },
+        Refusal {
             reason: "invalid_password",
             message: "The new password is too easy to guess, or not of the right length.",
             next: "Use 15 to 256 characters, and nothing like a common password, your username or \
@@ -131,9 +159,19 @@ async fn own(work: &mut Work<'_>) -> Result<Value, Outcome> {
 }
 
 async fn show(work: &mut Work<'_>) -> Result<Value, Outcome> {
-    let mut account = own(work).await?;
-    account["username"] = work.caller().name.as_str().into();
-    Ok(account)
+    own(work).await
+}
+
+async fn change_name(work: &mut Work<'_>) -> Result<Value, Outcome> {
+    let account = own(work).await?;
+    let values = json!({ "from": account["name"], "name": work.text("name") });
+    work.call("changeName", values).await?;
+    // As the instance keeps it, which leaves out the spaces around it.
+    let saved = own(work).await.ok();
+    let name = saved.map_or_else(|| work.text("name").into(), |saved| saved["name"].clone());
+    Ok(json!({
+        "username": account["username"], "name": name, "was": { "name": account["name"] },
+    }))
 }
 
 async fn change_email(work: &mut Work<'_>) -> Result<Value, Outcome> {
@@ -273,8 +311,10 @@ fn shown(answer: &Value, here: &Here) -> Text {
     let events: Vec<_> = events
         .map(|event| Row::new(&time(text(&event["at"])), &happened(event)))
         .collect();
-    let account = Text::title(text(&answer["username"]), "")
-        .rows(&[Row::new("Email address", text(&answer["email"]))]);
+    let account = Text::title(text(&answer["username"]), "").rows(&[
+        Row::new("Name", text(&answer["name"])),
+        Row::new("Email address", text(&answer["email"])),
+    ]);
     if events.is_empty() {
         return account.next(&here.command("account sessions"));
     }
@@ -286,7 +326,13 @@ fn shown(answer: &Value, here: &Here) -> Text {
 
 /// As the app says it.
 fn happened(event: &Value) -> String {
-    let by = |nobody: &'static str| event["by"].as_str().unwrap_or(nobody);
+    let by = |nobody: &str| {
+        if event["by"].is_null() {
+            nobody.to_owned()
+        } else {
+            called(&event["by"])
+        }
+    };
     let what = match text(&event["what"]) {
         "password_changed" => "You changed your password".to_owned(),
         "password_reset" => format!(
@@ -308,6 +354,18 @@ fn happened(event: &Value) -> String {
         Some(times) if times > 1 => format!("{what}, {times} times that day"),
         _ => what,
     }
+}
+
+fn name_changed(answer: &Value, here: &Here) -> Text {
+    let name = text(&answer["name"]);
+    let done = Text::done(&format!("Your name is {name} now"));
+    let done = if person::name(answer).is_some() {
+        let username = text(&answer["username"]);
+        done.line(&format!("You still sign in as {username}."))
+    } else {
+        done
+    };
+    done.next(&here.command("account show"))
 }
 
 fn email_changed(answer: &Value, here: &Here) -> Text {
@@ -417,12 +475,13 @@ mod tests {
 
     #[test]
     fn an_account_says_what_happened_to_it() {
-        let event = |what, by: Option<&str>, times| json!({ "what": what, "by": by, "times": times, "at": "2030-01-31T09:30:00.000Z" });
+        let event = |what, by, times| json!({ "what": what, "by": by, "times": times, "at": "2030-01-31T09:30:00.000Z" });
+        let adam = json!({ "username": "adam", "name": "Adam West" });
         let mut answer = json!({
-            "username": "nora", "email": "nora@example.com",
+            "username": "nora", "name": "Nora Berg", "email": "nora@example.com",
             "events": [
-                event("password_reset", Some("adam"), 1),
-                event("link_made", Some("adam"), 2),
+                event("password_reset", &adam, 1),
+                event("link_made", &adam, 2),
             ],
         });
         assert_eq!(
@@ -430,10 +489,12 @@ mod tests {
             "
   nora
 
+  Name           Nora Berg
   Email address  nora@example.com
 
-  2030-01-31 09:30 UTC  A new password was set with a link from adam
-  2030-01-31 09:30 UTC  adam made a link for a new password, 2 times that day
+  2030-01-31 09:30 UTC  A new password was set with a link from Adam West (adam)
+  2030-01-31 09:30 UTC  Adam West (adam) made a link for a new password, 2 times
+                        that day
 
   If one of these was not you, change your password.
 

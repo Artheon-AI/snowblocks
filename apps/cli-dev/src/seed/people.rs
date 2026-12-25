@@ -4,8 +4,8 @@ use clap::Command;
 use serde_json::{Value, json};
 use snowblocks_cli::{Outcome, once};
 use snowblocks_server::api::{
-    AcceptInvitation, Claim, CreateInvitation, CreateWorkspace, EndWorkspace, JoinWithInvitation,
-    Joined, Role, TransferOwnership,
+    AcceptInvitation, ChangeName, Claim, CreateInvitation, CreateWorkspace, EndWorkspace,
+    JoinWithInvitation, Joined, Role, TransferOwnership,
 };
 
 use super::Seed;
@@ -17,17 +17,20 @@ pub(crate) const NAME: &str = "people";
 pub(crate) const PASSWORD: &str = "snowblocks-local-dev";
 
 pub(crate) struct Person {
+    /// What they sign in with, and what the seed knows them by.
     pub(crate) name: &'static str,
+    /// What the others see. Oscar never chose one.
+    called: &'static str,
     email: &'static str,
 }
 
 /// The first one sets up the instance and is its administrator.
 const PEOPLE: [Person; 5] = [
-    person("adam", "adam@artheon.ai"),
-    person("nora", "nora@tidewell.example"),
-    person("felix", "felix@tidewell.example"),
-    person("mia", "mia@tidewell.example"),
-    person("oscar", "oscar@oatfield.example"),
+    person("adam", "Adam", "adam@artheon.ai"),
+    person("nora", "Nora Berg", "nora@tidewell.example"),
+    person("felix", "Félix Moreau", "felix@tidewell.example"),
+    person("mia", "Mia Lindqvist", "mia@tidewell.example"),
+    person("oscar", "oscar", "oscar@oatfield.example"),
 ];
 const ADAM: &str = PEOPLE[0].name;
 
@@ -50,8 +53,12 @@ const TEAMS: [(&str, &[(&str, Role)]); 2] = [
     (OATFIELD, &[("oscar", Role::Owner), ("nora", Role::Viewer)]),
 ];
 
-const fn person(name: &'static str, email: &'static str) -> Person {
-    Person { name, email }
+const fn person(name: &'static str, called: &'static str, email: &'static str) -> Person {
+    Person {
+        name,
+        called,
+        email,
+    }
 }
 
 /// The instance ignores the letter case of names.
@@ -79,7 +86,8 @@ pub(crate) fn list() -> Value {
                 .map(move |(_, role)| json!({ "name": workspace, "role": role }))
         });
         json!({
-            "name": person.name,
+            "username": person.name,
+            "name": person.called,
             "email": person.email,
             "instance_administrator": person.name == ADAM,
             "workspaces": places.collect::<Vec<_>>(),
@@ -118,7 +126,23 @@ pub(super) async fn fill(seed: &mut Seed<'_>) -> Result<(), Outcome> {
             }
         }
     }
+    for person in &PEOPLE {
+        call(seed, person).await?;
+    }
     Ok(())
+}
+
+/// Everyone starts with their username as their name, and chooses another one like anyone does.
+async fn call(seed: &Seed<'_>, person: &Person) -> Result<(), Outcome> {
+    if person.called == person.name {
+        return Ok(());
+    }
+    let change = ChangeName {
+        actor: seed.actor(person.name).await?,
+        from: person.name.to_owned(),
+        name: person.called.to_owned(),
+    };
+    seed.call("changeName", Some(person.name), &change).await
 }
 
 /// Only the administrator of the instance can make a workspace, whoever it is for.

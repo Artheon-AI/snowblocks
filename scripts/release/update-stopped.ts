@@ -28,7 +28,7 @@ import { comeBy, until, wayTo } from "./visit.ts";
 // An update that is stopped in the middle: at each step on purpose, and at any moment.
 
 /** The database is on a small disk of its own for a while. */
-async function needsSpace(used: Used) {
+export async function needsSpace(used: Used) {
   const { place, rule } = used;
   const small = (size: string) => rule(`mount -o remount,size=${size} /var/lib/snowblocks`);
   await server(place, "stop");
@@ -210,6 +210,27 @@ export async function finishesHalves(used: Used) {
     }
   }
 }
+/** Of a database that is large enough to end it in the middle of the copy. */
+export async function isEndedWhileItCopies(used: Used) {
+  const { rule, data } = used;
+  const large = `${data}/postgres/large`;
+  await rule(`head -c 600000000 /dev/zero >${large}; chown snowblocks-database ${large}`);
+  const before = await everything(used);
+  for (const seconds of [0.05, 0.15, 0.25]) {
+    const { began } = await read(used);
+    await rule(`touch ${used.settings}/requests/x
+      until grep -q copying ${used.settings}/update.json; do :; done
+      sleep ${String(seconds)}; ${ends(used)}
+      ${until(`{ ${isOver(used)} && ! grep -q '"began": ${String(began)}' ${used.settings}/update.json; }`)}`);
+    const { stage, problem } = await read(used);
+    assert.deepEqual([stage, problem?.error], ["returned", "interrupted"]);
+    await isWhole(used, versions.old, 0);
+    assert.equal(await rule(`stat -c %s ${large}`), "600000000", "A part of the copy came back");
+    assert.deepEqual(await everything(used), before);
+  }
+  await rule(`rm ${large}`);
+}
+
 /** Something that every machine has, to ask the server without the way of people. */
 const gets = ({ rule }: Used) =>
   rule(`printf '#!/bin/sh\nif command -v curl >/dev/null; then exec curl -fsS "$1"; fi
@@ -370,6 +391,7 @@ const alone = async (place: Place) => {
 export async function finishesAnUpdate(place: Place) {
   const used = await alone(place);
   await needsSpace(used);
+  await isEndedWhileItCopies(used);
   await finishesHalves(used);
   await bringBack(used, "old");
   await used.rule(`${starting}; ${answersAgain}`);

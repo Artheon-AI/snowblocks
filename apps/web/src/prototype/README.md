@@ -1,15 +1,33 @@
 # Snowblocks shell prototype
 
-Run `just prototype` and open [the prototype](http://127.0.0.1:5173/prototype). It draws one shell over a synthetic workspace. The shell is decided: its layout has no options left to switch. The design system is decided too. It is called Station, and it has no options left either. Open [the design page](http://127.0.0.1:5173/design) to see every token and part, and read [DESIGN.md](../../../../DESIGN.md) for the rules.
+Run `just prototype` and open [the prototype](http://127.0.0.1:5173/prototype). It draws one shell over a synthetic workspace: the live app, plus the features we plan next. The shell is decided: its layout has no options left to switch. The design system is decided too. It is called Station, and it has no options left either. Open [the design page](http://127.0.0.1:5173/design) to see every token and part, and read [DESIGN.md](../../../../DESIGN.md) for the rules.
 
-The shell borrows its layout from Discord. Blocks stand in a rail where Discord puts servers, and a block's pages fill the list where Discord puts channels. Home and Inbox are fixed at the top of that rail, your account at its foot, and the blocks scroll between them. Get started joins Home and Inbox above Home until the workspace is ready. They are pages of their own, with no page list. The title bar holds Back, Forward and search, then the tabs, with Help at the right. That is the bar of Discord's desktop app, which the web app we mapped does not have.
+The shell borrows its layout from Discord. Blocks stand in a rail where Discord puts servers, and a block's pages fill the list where Discord puts channels. Home and Inbox are fixed at the top of that rail, your account at its foot, and the blocks scroll between them. Get started joins Home and Inbox above Home until the workspace is ready. They are pages of their own, with no page list. The title bar holds Back, Forward and search, then the tabs, with the address and Help at the right. That is the bar of Discord's desktop app, which the web app we mapped does not have.
+
+## The live app and what comes next
+
+What exists on `main` looks, reads and behaves the same here. When the live app changes, change the prototype too. The live app wins, unless a decision here is newer and the app has not caught up. Vocabulary follows the glossary, and the roles are Owner, Admin, Editor and Viewer.
+
+These parts are only here:
+
+- Native blocks with their pages and records, the Inbox, automations, plugins and app connections.
+- The catalogue of blocks. The live app adds a block by its web address, and the catalogue links to that form.
+- In Get started, the steps for a first block, your agent and your data.
+- In Settings, every page except Account, General and Overview, and on those three the avatar and the rules for joining.
+- Records, filters and commands that create a record, in search.
+
+These decisions are newer than the live app:
+
+- The first screen asks where Snowblocks should run, and a server is claimed with its setup link.
+- Snowblocks on this machine can move to a server.
+- The desktop app creates accounts, signs in, joins and sets passwords in its own window.
 
 ## Design system
 
 Station takes its look from a polar research station: matte steel, off-white and matte black, coloured equipment, one signal colour. It is minimal, with no pattern or texture, and it comes in light and dark. Press `0` to flip the theme and `\` to open the panel.
 
 - **Surfaces.** The rail and the title bar sit on the window. The sheet is one surface set into it, and it holds a block's page list and the page. Hover, selected and pressed are washes of a single ink over whatever is underneath, so they hold on every surface in both themes.
-- **Look.** Default and Compact are a person's choice for the device, under Settings, Preferences. Compact takes back blank space and keeps type, icons and colour. A phone always gets Default. Each look is one list of tokens in section 6b of `theme.css`. DESIGN.md has the rule for a new screen.
+- **Look.** Default and Compact are a person's choice for the device, under Settings, Account. Compact takes back blank space and keeps type, icons and colour. A phone always gets Default. Each look is one list of tokens in section 6b of `theme.css`. DESIGN.md has the rule for a new screen.
 - **Type.** IBM Plex Sans, with IBM Plex Mono for figures and keys.
 - **Shape.** Crisp corners, compact rows, ruled tables. The main button is ink.
 - **Palette.** Nine colours: red, orange, amber, green, teal, blue, violet, pink and slate. Each has three strengths of the same hue. As paint it fills a block tile under a white glyph. As a mark it is a dot, a meter or a line. As ink it is small text. Marks and ink are held to a lightness that reads on every surface.
@@ -28,28 +46,32 @@ Station takes its look from a polar research station: matte steel, off-white and
 - The page list is always there. Drag its edge to resize it between a minimum and a maximum.
 - Tabs stand in the title bar and line up with nothing under them, as in Discord's and Wavebox's desktop apps. The open tab is a chip of the sheet's surface. A tab at rest is an icon and a name, and every tab is the same width until there are too many to fit.
 - The title bar is the same in the browser and the desktop app. In the desktop app the window's own buttons come first in it, and the rail starts under the bar in both.
-- Your account sits at the foot of the rail in every view: a settings cog above your avatar. The avatar opens the account menu, which has no settings entry because the cog opens them. Nothing sits under a block's page list. The workspace switcher is Home's header.
-- Home is one view in the middle of the page: "Welcome back" and your first name, a search box, and six small cards for what you opened last. The greeting is the same on every visit. Home has no blocks, numbers or activity of its own. The rail beside it lists the blocks.
+- Your account sits at the foot of the rail in every view: a settings cog above your avatar. The avatar opens the account menu, which has no settings entry because the cog opens them. Nothing sits under a block's page list. The workspace switcher is Home's header, and the account menu holds it too.
+- Home is one view in the middle of the page: "Welcome back" and your username, a search box, and six small cards for what you opened last. The greeting is the same on every visit. Home has no blocks, numbers or activity of its own. The rail beside it lists the blocks.
 - Search is one window with a preview beside the results. It opens in the same place from `⌘K`, the title bar and Home's box. It finds places and records, and it holds the commands that create a record. It does not hand a question to your agent.
-- The address is a globe beside Help in the title bar, in every view. Its menu copies your own domain and the server's IP address. Administrators also reach the address settings from it. A phone has no title bar, so its account menu copies the address.
+- The address is a globe beside Help in the title bar, in every view. Its menu copies your own domain and the server's IP address. Administrators also reach the address settings from it. A phone has no title bar, so its account menu holds the address.
 - The first screen asks where Snowblocks should run: on a server, which it recommends, on this machine, or somewhere it already runs.
 - A server is open to others from the start. It starts at its IP address. Your own domain is set in one place, Settings, and the third step of Get started leads there. The IP address keeps working.
-- Snowblocks on this machine opens only there, and nothing offers to change that. Move to a server, on the Address page, takes the setup link of the new server and brings the data and accounts along.
+- Snowblocks on this machine opens only there, and nothing offers to change that. Move to a server, under Address in the instance's settings, takes the setup link of the new server and brings the data and accounts along.
 - `snowblocks login` prints a link and a code. The link opens a page that shows the same code, says what the terminal will be able to do and asks. Opening it allows nothing.
 - You create an account, sign in, join and set a new password inside the desktop app. Only an outside sign-in such as Google opens the browser, and then returns.
 - Snowblocks sends no email. An administrator makes a password link or an invitation link and hands it over.
 - Settings show a name, a value and a control, as the real app does. A line of explanation stays only for a consequence nobody could guess.
 - Get started is its own tile at the top of the rail, above Home, until the workspace is ready.
+- Get started asks before it goes away, and Help brings it back. Only the Owner and Admins see it.
+- Help is a place with a list of its own pages: Getting around, Keyboard shortcuts and What's new.
+- The Owner and Admins add, edit and remove blocks for everyone. Editors and Viewers use them, and arrange their own rail.
+- A change that was refused, or whose outcome nobody knows, is told in the corner and stays until it is dealt with. When the connection is lost, a line under the page header says that the page may be out of date.
 - Settings open in a window. A switch at the top moves between You, Workspace and Snowblocks instance, and each page is a stack of cards. The server is the backend as a whole. An instance is one deployment of it on some machine.
 - A click on an external block selects it. A preference under Settings opens it straight away instead.
 - Inbox is a list with a reading pane, with no tray in the title bar. Its filters are All, Unread and one Source menu. On a phone the list fills the screen, and an open item gets one header with Back and a stepper.
-- On a phone, the page fills the screen and one drawer holds the navigation. In a block the drawer is the rail, with your account at its foot, and the block's pages. On Home and Inbox it is the rail alone, and the page stays in view beside it, blurred.
+- On a phone, the page fills the screen and one drawer holds the navigation. In a block the drawer is the rail, with your account at its foot, and the block's pages. On Home and Inbox it is the rail alone. The page stays in view beside it, blurred. Open tabs are behind a button in the header.
 
 ## Ways in
 
-[Open the app for the first time](http://127.0.0.1:5173/prototype?o=entry/where&host=app&domain=ip), [sign in](http://127.0.0.1:5173/prototype?o=entry/signin&host=app), [join with an invitation](http://127.0.0.1:5173/prototype?o=entry/join&host=app) and [set a new password](http://127.0.0.1:5173/prototype?o=entry/reset&host=app). Add `login=code` or `login=google` for what an administrator can turn on. `just prototype-desktop` shows the prototype in the real desktop window.
+[Open the app for the first time](http://127.0.0.1:5173/prototype?o=entry/where&host=app&domain=ip), [sign in](http://127.0.0.1:5173/prototype?o=entry/signin&host=app), [join with an invitation](http://127.0.0.1:5173/prototype?o=entry/join&host=app) and [set a new password](http://127.0.0.1:5173/prototype?o=entry/reset&host=app). Every other step and dead end has an address of the same form, such as [a spent invitation](http://127.0.0.1:5173/prototype?o=entry/join-used), [connections](http://127.0.0.1:5173/prototype?o=entry/connections&host=app), [no workspaces yet](http://127.0.0.1:5173/prototype?o=entry/no-workspaces) and [an app that is too old](http://127.0.0.1:5173/prototype?o=entry/app-too-old&host=app). `prototype-smoke.ts` lists them all. Add `login=code` or `login=google` for what an administrator can turn on. `just prototype-desktop` shows the prototype in the real desktop window.
 
-See also [the address of Snowblocks on this machine](http://127.0.0.1:5173/prototype?set=instance/address&domain=local), [move to a server](http://127.0.0.1:5173/prototype?o=move-server&domain=local) and [allow the command line](http://127.0.0.1:5173/prototype?o=entry/command-line).
+See also [the address of Snowblocks on this machine](http://127.0.0.1:5173/prototype?set=instance/overview&domain=local), [move to a server](http://127.0.0.1:5173/prototype?o=move-server&domain=local) and [allow the command line](http://127.0.0.1:5173/prototype?o=entry/command-line).
 
 ## Look at other states
 
@@ -57,7 +79,9 @@ Press `\` or choose States in the bar to open the panel. It lists what to look a
 
 - Workspace: [six months in](http://127.0.0.1:5173/prototype?at=home), [native blocks only](http://127.0.0.1:5173/prototype?scenario=native), [external tools only](http://127.0.0.1:5173/prototype?scenario=external), [one block](http://127.0.0.1:5173/prototype?scenario=one), [first visit](http://127.0.0.1:5173/prototype?scenario=first&domain=ip).
 - Look: [Default](http://127.0.0.1:5173/prototype?at=b/crm/companies) and [Compact](http://127.0.0.1:5173/prototype?at=b/crm/companies&look=compact). It is the same choice as in Settings, and both show what the other set.
-- Address: [your own domain](http://127.0.0.1:5173/prototype?at=home), [the IP address](http://127.0.0.1:5173/prototype?at=home&domain=ip), [this machine](http://127.0.0.1:5173/prototype?at=home&domain=local) and [what a member sees](http://127.0.0.1:5173/prototype?at=home&role=member).
+- Address: [your own domain](http://127.0.0.1:5173/prototype?at=home), [the IP address](http://127.0.0.1:5173/prototype?at=home&domain=ip), [this machine](http://127.0.0.1:5173/prototype?at=home&domain=local) and [what a Viewer sees](http://127.0.0.1:5173/prototype?at=home&domain=ip&role=viewer).
+- Role: [Owner](http://127.0.0.1:5173/prototype?set=workspace/general), [Admin](http://127.0.0.1:5173/prototype?set=workspace/general&role=admin), [Editor](http://127.0.0.1:5173/prototype?set=workspace/general&role=editor), [Viewer](http://127.0.0.1:5173/prototype?set=workspace/general&role=viewer) and [the new Owner after a transfer](http://127.0.0.1:5173/prototype?at=home&role=handed).
+- Notices: [a change was refused](http://127.0.0.1:5173/prototype?notice=refused), [nobody knows if it was saved](http://127.0.0.1:5173/prototype?notice=unknown), [the rail was not saved](http://127.0.0.1:5173/prototype?notice=rail), [the server was restored from a backup](http://127.0.0.1:5173/prototype?notice=restored) and [the server is older than the app](http://127.0.0.1:5173/prototype?notice=old).
 - [A lost connection](http://127.0.0.1:5173/prototype?conn=lost).
 - [The desktop app's window](http://127.0.0.1:5173/prototype?host=app), with the window's buttons at the start of the title bar.
 - Device and theme sit in the bar at the bottom: [phone](http://127.0.0.1:5173/prototype?at=home&device=phone), [tablet](http://127.0.0.1:5173/prototype?at=home&device=tablet), [dark](http://127.0.0.1:5173/prototype?at=home&theme=dark).
@@ -70,7 +94,7 @@ Press `\` or choose States in the bar to open the panel. It lists what to look a
 - Click Home's search box or press `⌘K`. Type `hal` to see the preview, or `new deal` to reach the commands.
 - Press `⌘K` for search, `G H` for Home, `G I` for Inbox and `⌘,` for Settings. Press `⌥↑` and `⌥↓` to step through a block's pages, and `⌘⌥↑` and `⌘⌥↓` to step through blocks.
 - Open a CRM record. Change how this record opens from its peek, or set a default for the current view from the view controls.
-- Choose [First visit](http://127.0.0.1:5173/prototype?scenario=first&domain=ip), name the workspace and press Enter. You land on Get started. Add a block, skip the rest, then reopen Get started from workspace settings or the Help menu.
+- Choose [First visit](http://127.0.0.1:5173/prototype?scenario=first&domain=ip), name the workspace and press Enter. You land on Get started. Add a block, skip the rest, then open Get started again from Help.
 - Choose [Phone](http://127.0.0.1:5173/prototype?at=home&device=phone) and open the drawer from the top left. On Home it is the rail alone. Tap a block and its pages join it. Open the [Inbox on a phone](http://127.0.0.1:5173/prototype?at=inbox&device=phone), filter by source and open an item.
 - Copy the URL to share a layout and location. Add `bare=1` to hide the prototype bar. Rail order, folders, preferences and checklist progress reset on reload.
 
@@ -92,6 +116,6 @@ The browser renders the app in its own frame so device sizes affect dialogs and 
 
 ## Change the shell
 
-The shell lives in `shells/`: `rail.tsx` lays out the frame and the phone's drawer, `rail-tiles.tsx` draws the rail, `rail-drag.tsx` moves its tiles, `rail-list.tsx` the page list, `rail-chrome.tsx` the title bar and the account, and `rail-model.ts` holds rail order, folders and page headings. Home lives in `pages/home-views.tsx`, the Inbox in `pages/inbox.tsx` and search in `shared/palette.tsx`. The shell renders `Content` from `shared/content.tsx` once. Use the actions in `nav.ts` for navigation. Keep sample data synthetic and use the local shadcn components and the theme's tokens. Write no colour, radius or shadow by hand in a component, and never ask which look is on: read a token.
+The shell lives in `shells/`: `rail.tsx` lays out the frame and the phone's drawer, `rail-tiles.tsx` draws the rail, `rail-drag.tsx` moves its tiles, `rail-list.tsx` the page list, `rail-chrome.tsx` the title bar and the account, and `rail-model.ts` holds rail order, folders and page headings. Home lives in `pages/home.tsx`, the Inbox in `pages/inbox.tsx`, search in `shared/palette.tsx` and notices in `shared/notices.tsx`. The screens before the shell are `pages/entry*.tsx`, the settings pages `pages/settings*.tsx`, and the windows that add, edit and remove a block `pages/block-forms.tsx`. Forms and questions share the windows in `shared/form-window.tsx`. The shell renders `Content` from `shared/content.tsx` once. Use the actions in `nav.ts` for navigation. Keep sample data synthetic and use the local shadcn components and the theme's tokens. Write no colour, radius or shadow by hand in a component, and never ask which look is on: read a token.
 
 `tweaks.ts` holds the states above and mirrors each one to the URL. Nothing in it is an open question about the shell or the design: theme and look are choices the product keeps.

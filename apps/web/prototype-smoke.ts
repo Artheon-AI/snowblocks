@@ -55,18 +55,27 @@ for (const at of [
   "b/outreach",
 ])
   cases.push(`at=${at}&device=phone`);
-cases.push("set=you/preferences&device=phone");
 cases.push("scenario=first&device=phone");
 // The search window, open: over a block, over a record in the dark, and on a phone.
 cases.push("at=b/crm/companies&o=palette");
 cases.push("at=b/crm/companies&peek=company:halden&o=palette&theme=dark");
 cases.push("at=home&o=palette&device=phone");
 for (const set of [
+  "you/account",
   "you/profile",
   "you/preferences",
+  "you/notifications",
+  "you/agents",
+  "workspace/general",
   "workspace/blocks",
+  "workspace/connections",
+  "workspace/plugins",
+  "workspace/automations",
   "instance/overview",
-  "instance/address",
+  "instance/access",
+  "instance/workspaces",
+  "instance/health",
+  "instance/updates",
 ]) {
   cases.push(`set=${set}`);
   cases.push(`set=${set}&look=compact`);
@@ -74,27 +83,79 @@ for (const set of [
   cases.push(`set=${set}&device=phone`);
 }
 cases.push("scenario=first");
-for (const overlay of ["catalogue", "invite", "new-workspace", "palette", "sign-in:glasswing"])
+for (const page of ["help", "help/shortcuts", "help/new"]) {
+  cases.push(`at=${page}`);
+  cases.push(`at=${page}&device=phone&theme=dark`);
+}
+for (const overlay of [
+  "catalogue",
+  "add-block",
+  "edit-block:linear",
+  "remove-block:linear",
+  "invite",
+  "end-setup",
+  "new-workspace",
+  "palette",
+  "sign-in:glasswing",
+]) {
   cases.push(`o=${overlay}`);
+  cases.push(`o=${overlay}&device=phone&theme=dark`);
+}
 for (const step of [
   "where",
   "server",
   "connect",
   "create",
+  "setup",
   "signin",
+  "ended",
   "code",
+  "google",
   "join",
+  "join-signin",
+  "join-as",
+  "join-member",
+  "join-unknown",
+  "join-used",
+  "join-revoked",
+  "join-replaced",
+  "join-expired",
+  "join-elsewhere",
+  "paste-link",
   "forgot",
   "reset",
+  "reset-done",
+  "reset-used",
+  "reset-expired",
+  "connections",
+  "new-address",
+  "known",
+  "replaced",
+  "different",
+  "app-too-old",
+  "server-too-old",
+  "connection-lost",
+  "no-workspaces",
+  "cannot-create",
+  "access-ended",
   "command-line",
+  "command-line-allowed",
+  "command-line-refused",
+  "command-line-used",
+  "command-line-expired",
+  "command-line-unknown",
 ]) {
   cases.push(`o=entry/${step}&host=app&login=google`);
   cases.push(`o=entry/${step}&device=phone&theme=dark`);
 }
 for (const domain of ["ip", "local"]) {
-  cases.push(`set=instance/address&domain=${domain}`);
-  cases.push(`set=instance/address&domain=${domain}&device=phone&theme=dark`);
+  cases.push(`set=instance/overview&domain=${domain}`);
+  cases.push(`set=instance/overview&domain=${domain}&device=phone&theme=dark`);
 }
+// Each role meets the pages that change with what it may do.
+for (const role of ["admin", "editor", "viewer"])
+  for (const set of ["you/account", "workspace/general", "workspace/blocks"])
+    cases.push(`set=${set}&role=${role}`);
 cases.push("o=move-server&domain=local", "o=move-server&domain=local&device=phone&theme=dark");
 for (const ws of ["advisory", "sandbox"]) cases.push(`ws=${ws}`);
 
@@ -178,7 +239,7 @@ const expectGone =
     await page.locator(selector).first().waitFor({ state: "hidden", timeout: 4000 });
   };
 const railOrder = (page: Page) =>
-  page.$$eval('nav[aria-label="Blocks"] [data-block]', (tiles) =>
+  page.$$eval('nav[aria-label="Workspace navigation"] [data-block]', (tiles) =>
     tiles.map((tile) => tile.getAttribute("data-block") ?? ""),
   );
 /** Drags one rail tile onto another: near its top edge to reorder, its middle to make a folder. */
@@ -257,17 +318,16 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
       click("input"),
       type("Atlas Works"),
       press("Enter"),
-      click("text=Use your own domain"),
-      click("button:has-text('Set it up in settings')"),
+      click("[data-step=domain] button"),
       click("input[placeholder^='snowblocks']"),
       type("work.atlas.example"),
       press("Enter"),
-      expectText("Looking for the record"),
+      expectText("Add this record at your domain provider"),
+      click("button:has-text('Use this domain')"),
       async (page) =>
-        page.locator("button:has-text('Use this domain'):enabled").click({ timeout: 9000 }),
-      expectText("Your domain"),
+        page.locator("[aria-label='More for work.atlas.example']").waitFor({ timeout: 9000 }),
       press("Escape"),
-      expectText("1 of 6 steps"),
+      expectVisible("[aria-label='Use your own domain, done']"),
     ],
   },
   {
@@ -280,13 +340,13 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
       click("input"),
       type("Atlas Works"),
       press("Enter"),
-      expectText("0 of 5 steps"),
+      expectVisible("[aria-label='Add your first block, to do']"),
+      expectGone("[data-step=domain]"),
       click("button[aria-label^='Address']"),
       expectText("Only this machine can open it."),
       press("Escape"),
       press("Meta+,"),
-      click("[role=dialog] >> text=Snowblocks instance"),
-      click('[role=dialog] >> text="Address"'),
+      click('nav[aria-label="Settings scope"] button:has-text("Snowblocks instance")'),
       click("button:text-is('Move')"),
       click("button[type=submit]:has-text('Move')"),
       async (page) =>
@@ -310,7 +370,7 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
     query: "at=home&host=app&login=code",
     steps: [
       click("button[aria-label$='account menu']"),
-      click("text=Sign out of"),
+      click("[role=menuitem]:has-text('Log out')"),
       click("button:has-text('Sign in')"),
       type("123456"),
       expectText("Welcome back"),
@@ -341,14 +401,14 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
     ],
   },
   {
-    name: "a member copies the address and has no way to its settings",
-    query: "at=home&role=member",
+    name: "a Viewer copies the address and has no way to its settings",
+    query: "at=home&role=viewer",
     steps: [
       click("button[aria-label^='Address']"),
-      expectText("Your server's IP address"),
+      expectText("Your server’s IP address"),
       async (page) => {
         if ((await page.locator("text=Address settings").count()) > 0)
-          throw new Error("A member sees the address settings");
+          throw new Error("A Viewer sees the address settings");
       },
     ],
   },
@@ -356,9 +416,12 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
     name: "an administrator makes a password link, and it sets a new password",
     query: "at=home",
     steps: [
-      async (page) => page.goto(`http://127.0.0.1:${port}/prototype?set=instance/accounts&bare=1`),
-      click("button:has-text('Make password link')"),
-      expectText("Password link works until tomorrow"),
+      async (page) => page.goto(`http://127.0.0.1:${port}/prototype?set=instance/overview&bare=1`),
+      click("button[aria-label^='Make link for']"),
+      click("[role=alertdialog] input[type=password]"),
+      type("a synthetic password"),
+      click("[role=alertdialog] button:has-text('Make link')"),
+      expectText("Send it only to them"),
       async (page) => page.goto(`http://127.0.0.1:${port}/prototype?o=entry/forgot&bare=1`),
       click("button:has-text('I have a link')"),
       click("button:has-text('Set password')"),
@@ -366,30 +429,75 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
     ],
   },
   {
-    name: "name the workspace, add CRM, skip, reopen and finish onboarding",
+    name: "name the workspace, add a block, end setup, then find Get started again in Help",
     query: "scenario=first",
     steps: [
       click("input"),
       type("Atlas Works"),
       press("Enter"),
-      expectText("Get Atlas Works ready"),
+      expectText("Atlas Works is ready for your team"),
       async (page) => {
         const first = await page
-          .locator('nav[aria-label="Blocks"] [data-rail]')
+          .locator('nav[aria-label="Workspace navigation"] [data-rail]')
           .first()
           .getAttribute("data-rail");
         if (first !== "start") throw new Error(`The rail starts with ${String(first)}`);
       },
-      click("main button:has-text('CRM')"),
-      click("button:has-text('Skip onboarding')"),
-      click("button:has-text('Open settings')"),
-      click("button:has-text('Show Get started again')"),
-      expectText("1 of 6 steps"),
-      ...Array.from({ length: 5 }, () => click("button:has-text('Skip this step')")),
-      click("button:has-text('Finish')"),
-      click("button:has-text('Got it')"),
+      click("[data-step=block] button"),
+      click("[data-step=block] button:has-text('CRM')"),
+      expectVisible("[aria-label='Add your first block, done']"),
+      click("button:has-text('Skip setup')"),
+      click("[role=alertdialog] button:has-text('Skip setup')"),
       expectUrl("at=home"),
+      expectGone('[data-rail="start"]'),
+      click('[aria-label="Help"]'),
+      click('nav[aria-label="Help pages"] button:has-text("Get started")'),
+      expectVisible('[data-rail="start"]'),
     ],
+  },
+  {
+    name: "add an app by its web address, change it, then remove it",
+    query: "at=home",
+    steps: [
+      click('[aria-label="Add a block"]'),
+      click("button:has-text('Add an app by its web address')"),
+      type("Ledger"),
+      press("Tab"),
+      type("ledger"),
+      press("Enter"),
+      expectText("Use a web address that starts with http"),
+      press("Meta+a"),
+      type("https://ledger.example.com"),
+      press("Enter"),
+      expectVisible("main button:has-text('Open')"),
+      click("main [aria-label^='Edit']"),
+      press("Meta+a"),
+      type("Books"),
+      click("[role=dialog] button:has-text('Save')"),
+      expectVisible('[data-block][aria-label^="Books"]'),
+      click("main [aria-label^='Remove']"),
+      click("[role=alertdialog] button:has-text('Remove')"),
+      expectUrl("at=home"),
+      expectGone('[data-block][aria-label^="Books"]'),
+    ],
+  },
+  {
+    name: "an Editor uses an external block and has no way to change it",
+    query: "at=b/linear&role=editor",
+    steps: [
+      expectVisible("main button:has-text('Open')"),
+      async (page) => {
+        for (const gone of ["main [aria-label^='Edit']", "main [aria-label^='Remove']"])
+          if ((await page.locator(gone).count()) > 0) throw new Error(`An Editor sees ${gone}`);
+        if ((await page.locator('nav [aria-label="Add a block"]').count()) > 0)
+          throw new Error("An Editor can add a block");
+      },
+    ],
+  },
+  {
+    name: "an outcome nobody knows stays on screen until it is checked",
+    query: "at=home&notice=unknown",
+    steps: [expectVisible("[role=alert], [role=status]")],
   },
   {
     name: "switch one peek, then change the default for Companies alone",
@@ -471,7 +579,7 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
   {
     name: "open settings with the keyboard",
     query: "at=home",
-    steps: [press("Meta+,"), expectText("Profile"), expectVisible("[role=dialog]")],
+    steps: [press("Meta+,"), expectText("Theme on this device"), expectVisible("[role=dialog]")],
   },
   {
     name: "drag a block above another, then onto one to make a folder",
@@ -500,7 +608,7 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
         // Where every tile stands. The pressed tile gives a little under the pointer, so it is
         // counted for its turn in the order and not for its edge.
         const places = () =>
-          page.$$eval('nav[aria-label="Blocks"] [data-block]', (tiles) =>
+          page.$$eval('nav[aria-label="Workspace navigation"] [data-block]', (tiles) =>
             tiles
               .map((each) => {
                 const id = each.getAttribute("data-block") ?? "";
@@ -584,25 +692,25 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
     name: "The account sits at the foot of the rail in every view, and its menu has no settings",
     query: "at=home",
     steps: [
-      expectVisible('nav[aria-label="Blocks"] [aria-label$="account menu"]'),
-      expectVisible('nav[aria-label="Blocks"] [aria-label="Your settings"]'),
+      expectVisible('nav[aria-label="Workspace navigation"] [aria-label$="account menu"]'),
+      expectVisible('nav[aria-label="Workspace navigation"] [aria-label="Settings"]'),
       click('[data-rail="inbox"]'),
       expectUrl("at=inbox"),
-      expectVisible('nav[aria-label="Blocks"] [aria-label="Your settings"]'),
+      expectVisible('nav[aria-label="Workspace navigation"] [aria-label="Settings"]'),
       async (page) => {
         if ((await page.locator('nav[aria-label$=" pages"]').count()) > 0)
           throw new Error("Inbox drew a page list");
       },
       click('[data-block="crm"]'),
-      expectVisible('nav[aria-label="Blocks"] [aria-label="Your settings"]'),
-      expectVisible('nav[aria-label="Blocks"] [aria-label$="account menu"]'),
+      expectVisible('nav[aria-label="Workspace navigation"] [aria-label="Settings"]'),
+      expectVisible('nav[aria-label="Workspace navigation"] [aria-label$="account menu"]'),
       async (page) => {
-        if ((await page.locator('[aria-label="Your settings"]').count()) !== 1)
+        if ((await page.locator('[aria-label="Settings"]').count()) !== 1)
           throw new Error("A block's view drew the settings cog somewhere besides the rail");
       },
-      click('nav[aria-label="Blocks"] [aria-label$="account menu"]'),
+      click('nav[aria-label="Workspace navigation"] [aria-label$="account menu"]'),
       expectVisible('[role="menu"] >> text=Switch workspace'),
-      expectGone('[role="menu"] >> text=Your settings'),
+      expectGone('[role="menu"] >> text=Settings'),
       press("Escape"),
       click('[data-rail="home"]'),
       expectUrl("at=home"),
@@ -612,7 +720,7 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
     name: "Home is a greeting, search and six recents, and nothing else",
     query: "at=home",
     steps: [
-      expectText("Welcome back, Mara"),
+      expectText("Welcome back, mara"),
       async (page) => {
         const cards = await page.locator("section ul > li:visible").count();
         if (cards !== 6) throw new Error(`Home shows ${String(cards)} recent cards`);
@@ -741,7 +849,7 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
     name: "switch workspace from Home's header",
     query: "at=home",
     steps: [
-      click('[aria-label$="switch workspace"]'),
+      click('[aria-label$="Switch workspace"]'),
       click('[role=menu] :text("Tidewater Advisory")'),
       expectUrl("ws=advisory"),
     ],
@@ -762,7 +870,7 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
       type("hal"),
       expectVisible('aside :text("Warehouse automation, Rotterdam")'),
       click('button[aria-pressed]:has-text("Pages")'),
-      expectText("Nothing matches"),
+      expectText("No matches"),
     ],
   },
   {
@@ -782,9 +890,9 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
     steps: [
       press("Meta+,"),
       click('nav[aria-label="Settings scope"] button:has-text("Snowblocks instance")'),
-      expectVisible('nav[aria-label="Snowblocks instance settings"]'),
+      expectVisible('nav[aria-label="Snowblocks instance pages"]'),
       click('nav[aria-label="Settings scope"] button:has-text("Workspace")'),
-      expectVisible('nav[aria-label="Workspace settings"]'),
+      expectVisible('nav[aria-label="Workspace pages"]'),
     ],
   },
   {
@@ -793,7 +901,7 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
     phone: true,
     steps: [
       click('[aria-label="Open navigation"]'),
-      expectVisible('[role=dialog] nav[aria-label="Blocks"]'),
+      expectVisible('[role=dialog] nav[aria-label="Workspace navigation"]'),
       async (page) => {
         if ((await page.locator('[role=dialog] nav[aria-label$=" pages"]').count()) > 0)
           throw new Error("Home's drawer drew a list");
@@ -854,8 +962,8 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
       click("[role=dialog] input"),
       press("Meta+a"),
       type("Pipeline"),
-      click('[role=radio][aria-label="Colour 200"]'),
-      click('[role=dialog] button:has-text("Done")'),
+      click('[role=dialog] label[title="Teal"]'),
+      click('[role=dialog] button:has-text("Save")'),
       expectVisible('[aria-label="Pipeline, close folder"]'),
     ],
   },
@@ -887,17 +995,16 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
     query: "at=b/crm/companies",
     steps: [
       press("Meta+,"),
-      click("[role=dialog] button:has-text('Preferences')"),
       async (page) => {
         if ((await lookOf(page)) !== "default") throw new Error("It did not start in Default");
       },
-      click('[role=dialog] button:has-text("Compact")'),
+      click('[role=dialog] :text-is("Compact")'),
       expectUrl("look=compact"),
       async (page) => {
         if ((await lookOf(page)) !== "compact" || (await token(page, "--rail-w")) !== 52)
           throw new Error("Compact was chosen and not drawn");
       },
-      click('[role=dialog] button:has-text("Default")'),
+      click('[role=dialog] :text-is("Default")'),
       async (page) => {
         if ((await lookOf(page)) !== "default") throw new Error("Default did not come back");
         if (page.url().includes("look=")) throw new Error("The URL kept the look");
@@ -932,7 +1039,7 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
       click('[aria-label="Open navigation"]'),
       async (page) => {
         const tile = await page.locator('[role=dialog] [data-block="crm"]').boundingBox();
-        if (tile?.height !== 40) throw new Error(`The tile is ${String(tile?.height)} high`);
+        if (tile?.height !== 44) throw new Error(`The tile is ${String(tile?.height)} high`);
       },
     ],
   },

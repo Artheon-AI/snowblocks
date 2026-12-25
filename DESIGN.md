@@ -261,7 +261,7 @@ Plex is an engineer's typeface: plain, slightly squared and very legible small. 
 - **Body** (weight 400, 13px, line height 1.42): nearly everything. Keep running text under 70 characters a line.
 - **Label** (weight 500, 13px): names in rows, buttons and the selected item.
 - **Small** (weight 400, 12px, line height 1.4): counts, times, table headers and hints.
-- **Micro** (weight 600, 10 to 11px): a count, a key cap and initials inside a mark. Initials in a smaller mark scale down with it.
+- **Micro** (weight 600, 10 to 11px): a count, a key cap and the letter inside a mark. The letter in a smaller mark scales down with it.
 - **Mono** (IBM Plex Mono, 12px): keys, code and identifiers.
 
 ### Named Rules
@@ -274,11 +274,11 @@ Plex is an engineer's typeface: plain, slightly squared and very legible small. 
 
 ## Layout
 
-The window has four fixed parts. The title bar holds Back, Forward and search, then the tabs, with help at the right. The rail holds Home and Inbox at its top, the account at its foot, and one tile per block that scrolls between them. The sheet fills the rest, set in a little from the window's right and bottom edges. Inside the sheet, a block's page list sits on the left and can be resized, and the page takes the remainder, each under its header.
+The window has four fixed parts. The title bar holds Back, Forward and search, then the tabs, with the address and help at the right. The rail holds Home and Inbox at its top, the account at its foot, and one tile per block that scrolls between them. The sheet fills the rest, set in a little from the window's right and bottom edges. Inside the sheet, a block's page list sits on the left and can be resized, and the page takes the remainder, each under its header.
 
 Home in the rail, the block's name over its pages and the page header stand on one line. The tabs line up with nothing under them. Every tab is 176px wide, and they share the width when there are too many. The bar is the same in the browser and in the desktop app, where the window's own buttons come first in it.
 
-Pages respond to their own width through container queries, not to the window. On a phone the page fills the screen and one drawer holds the rail and the page list.
+Pages respond to their own width through container queries, not to the window. On a phone, under 640px, the page fills the screen and one drawer holds the rail and the page list, with the page blurred behind it. What a finger has to hit there is 44px high.
 
 ### Default and Compact
 
@@ -306,7 +306,7 @@ A person picks one of two looks in Settings, for the device and for every worksp
 
 **What does not.** Type, icons, corners, colour and motion. Marks such as badges, avatars, counts, checkboxes and switches. The space inside a row or a button, where a plain step such as `gap-2` is right. A place that is meant to be calm, such as Home, and a width that text or content needs.
 
-**The floor.** Text to read is at least 12px, and a count or a key cap at least 10px. Only initials inside a small mark are smaller. No button, row or tab under 24px. A phone, and a window too narrow for the rail, always get Default, because a finger needs the room.
+**The floor.** Text to read is at least 12px, and a count or a key cap at least 10px. Only the letter inside a small mark is smaller. No button, row or tab under 24px. A phone, and a window too narrow for the rail, always get Default, because a finger needs the room.
 
 A new token is only for a height that no line above covers. Give it both values and look at the screen in both.
 
@@ -369,9 +369,21 @@ A list row has 5px corners and holds an icon, a name and an optional count on th
 
 A status is a 6px dot in a mark colour followed by plain words. A meter is a 4px bar with its number beside it. A badge is a 20px label with 3px corners for a kind, such as "Native", and not for a state.
 
+### Avatars
+
+A person or a workspace is its first letter on a mark: round and grey for a person, a slate square for a workspace. There are never two letters.
+
 ### Menus and windows
 
 A menu is a popover with 7px corners and 4px padding. Its rows match list rows. Windows such as search, settings and dialogs have 8px corners and sit over a scrim.
+
+Settings is one window with a header as high as a page's. Under it a row of underlined tabs picks You, Workspace or the instance, and a list on the left picks the page. A page is a stack of headings, each over a card of rows. A row shows a name, its value and a control, and no line that explains it. On a phone the window fills the screen and the list becomes a row that scrolls sideways.
+
+A form or a question is a small window with its actions at the lower right. A question names what will happen in its title and repeats the verb on its button.
+
+### Notices
+
+A notice stands in the lower right corner and says what happened to a change: refused, or not known. It stays until the person deals with it. What is true of the whole page, such as a lost connection, is one line under the page header instead.
 
 ### Loading, empty and failed
 

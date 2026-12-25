@@ -12,7 +12,7 @@ use semver::Version;
 use sha2::{Digest, Sha256};
 
 use crate::list::{File, Part, Release};
-use crate::{ADDRESS, KEY, Refusal, list};
+use crate::{ADDRESS, KEY, Refusal, list, system};
 
 /// More than any list will need, so that a wrong answer cannot fill the memory.
 const LONGEST_LIST: usize = 4 * 1024 * 1024;
@@ -70,6 +70,15 @@ impl Releases {
         list::newest(&self.key, &list_text, &signature, running)
     }
 
+    /// The newest version, unless it is the one that runs.
+    ///
+    /// # Errors
+    /// The same as `newest`.
+    pub async fn newer(&self, running: &Version) -> Result<Option<Release>, Refusal> {
+        let newest = self.newest(running).await?;
+        Ok(Some(newest).filter(|newest| newest.version > *running))
+    }
+
     /// Get a part of a version for this system and unpack it to a folder in `versions` that is
     /// named like the version. That folder is there only once everything in it is.
     ///
@@ -80,6 +89,38 @@ impl Releases {
         release: &Release,
         part: Part,
         versions: &Path,
+    ) -> Result<PathBuf, Refusal> {
+        self.unpack_if(release, part, versions, |_| Ok(())).await
+    }
+
+    /// The same for something that takes the place of what runs without anybody watching. So it is
+    /// also saved on the disk, in case the power goes, and `program` in it says its version.
+    ///
+    /// # Errors
+    /// Also refuses what needs a newer system or does not start.
+    pub async fn take(
+        &self,
+        release: &Release,
+        part: Part,
+        versions: &Path,
+        program: &str,
+    ) -> Result<PathBuf, Refusal> {
+        system::check(release, &release.file(part)?.needs)?;
+        let works = |new: &Path| {
+            system::save(new)?;
+            system::try_out(&new.join(program), &release.version)
+        };
+        let folder = self.unpack_if(release, part, versions, works).await?;
+        system::save(versions)?;
+        Ok(folder)
+    }
+
+    async fn unpack_if(
+        &self,
+        release: &Release,
+        part: Part,
+        versions: &Path,
+        works: impl FnOnce(&Path) -> Result<(), Refusal>,
     ) -> Result<PathBuf, Refusal> {
         let file = release.file(part)?;
         fs::create_dir_all(versions)?;
@@ -103,6 +144,7 @@ impl Releases {
             let mut content = self.download(&address, file, &archive).await?;
             content.rewind()?;
             tar::Archive::new(GzDecoder::new(content)).unpack(&new)?;
+            works(&new)?;
             if folder.exists() {
                 fs::rename(&folder, &old)?;
             }

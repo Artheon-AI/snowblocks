@@ -61,6 +61,6 @@ Different versions work together on purpose. Only a client or a server that is t
 ## Consequences
 
 - A feature needs a command, or a reason for having none, before `just verify` passes.
-- After the first release, a change that a client can tell raises the level. Before it, only a change that breaks things does, and may raise both numbers at once. How long old versions are supported afterwards is not decided.
+- After the first release, a change that a client can tell raises the level. Before it, only a change that breaks things does, and may raise both numbers at once. [ADR 12](0012-installing-and-updating.md#when-an-older-app-or-command-line-is-stopped) says when an older client is stopped.
 - The command line and the desktop app share no sessions. Someone who uses both signs in twice.
 - Creating an account, joining as a new person and setting a password with a link stay in the browser and the app.

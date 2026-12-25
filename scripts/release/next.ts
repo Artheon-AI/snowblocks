@@ -59,6 +59,16 @@ export function makeNewer(version: string) {
   };
   changed("Cargo.toml", /(\nversion = "|\nsnowblocks-[^\n]*version = ")[^"]+"/g);
   changed("Cargo.lock", /(name = "snowblocks[\w-]*"\nversion = ")[^"]+"/g);
+  // Its server and its clients know something that those of this checkout do not.
+  for (const name of ["crates/local/src/levels.rs", "packages/api-client/src/index.ts"]) {
+    const before = files.get(name)!.toString();
+    const after = before.replace(
+      /(API_LEVEL(?:: u32)? = )(\d+);/,
+      (_, start: string, level: string) => `${start}${String(Number(level) + 1)};`,
+    );
+    if (after === before) throw new Error(`${name} does not say the level.`);
+    files.set(name, Buffer.from(after));
+  }
   files.set(migration, Buffer.from(change));
   mkdirSync(newer.source, { recursive: true });
   for (const name of filesIn(newer.source))

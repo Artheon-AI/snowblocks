@@ -10,7 +10,7 @@ const WHO: &str = "Only an instance administrator can see or change the version.
 
 pub const GROUP: Group = Group {
     name: "version",
-    about: "Shows which version the instance runs, and updates it.",
+    about: "Shows which version the instance runs, and updates the instance.",
     actions: &[SHOW, CHECK, DAILY, UPDATE],
     refusals: &[
         Refusal {

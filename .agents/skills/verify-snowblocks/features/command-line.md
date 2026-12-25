@@ -7,6 +7,7 @@ A person, or an agent for them, does in a terminal what the app can do. The comm
 - **Sign in** with a link and a code that someone allows in a browser on any device, and sign out.
 - **Several instances**, with a default and a refusal to guess.
 - **Text and JSON:** a person reads text, and a program gets JSON.
+- **Updates:** the program replaces itself with one command, and tells a person once a day that there is a newer one.
 - **Versions:** when the command line or the server is too old, it sends nothing about the person and says who has to update what.
 
 ## How to get to it
@@ -23,6 +24,7 @@ A person, or an agent for them, does in a terminal what the app can do. The comm
 | `status` | None. It is about what a terminal keeps. `account_show` says as whom an agent acts. |
 | `open` | None. It opens a browser on the machine of the person. The answers of the tools have links into the app. |
 | `instance use` | None. It is a setting of the command line. An agent is connected to one instance. |
+| `update` | None. It replaces the program on this machine, where no server reaches. |
 
 ## Driving it
 
@@ -84,6 +86,16 @@ Put `{"instance": "http://127.0.0.1:9"}` into `.snowblocks.json` in an empty fol
 
 `just test-snowblocks` tries every step of [the order](../../../../docs/accounts.md#work-at-several-instances), and lets another instance take over an address.
 
+### Updates
+
+```sh
+just snowblocks update
+```
+
+A program that was built here is from neither the script nor Homebrew, so it ends with `unknown_copy`, and `next_command` gets one with the script. `just test-updates` tries the rest in a few seconds, with the program that people get and small releases that are only here: it replaces a copy from the script, keeps the old one after every kind of wrong or broken download, leaves a copy from Homebrew to Homebrew, and finds out who hears of a newer version.
+
+To see it yourself, run `just release-files-newer` once, which takes some minutes. Put `target/debug/snowblocks` where the script would, under a `HOME` of your own, and set `SNOWBLOCKS_RELEASES` to a place that serves `target/release-files/newer/out` as `scripts/release/serve.ts` does.
+
 ### Versions
 
 A small server stands in for one of another version. Note its process ID. End it by that and delete `.data/port`.
@@ -95,7 +107,7 @@ sleep 1
 just snowblocks login --on "http://127.0.0.1:$(cat .data/port)"
 ```
 
-It ends with `client_too_old` and says to update the command line on this machine. With `LEVELS='"api_level":0,"oldest_client_level":0'` it ends with `server_too_old` and says that an administrator has to update it. The desktop app follows the same rules, which `just test-desktop` tries.
+It ends with `client_too_old` and says to update the command line on this machine, with the command for the way in which it was installed. With `LEVELS='"api_level":0,"oldest_client_level":0'` it ends with `server_too_old` and says that an administrator has to update it. The desktop app follows the same rules, which `just test-desktop` tries.
 
 ## Gotchas
 

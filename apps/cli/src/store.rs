@@ -3,6 +3,7 @@
 //!
 //! All of it is in one file that only this user can read. The session itself is in the keychain
 //! of the system if there is one, and the file then only names its entry there.
+use std::collections::BTreeMap;
 use std::fs::{self, File, TryLockError};
 use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
@@ -342,7 +343,7 @@ impl Store {
     ) -> Result<(SignIn, New), Problem> {
         // A name of its own, so that nothing else ever has to change this entry. Only the program
         // that made one may do that without a question of the system.
-        let name = format!("{} {}", request.address, &once()?[..8]);
+        let name = entry(&request.address, &once()?);
         let in_keychain = self
             .keychain
             .as_ref()
@@ -413,6 +414,54 @@ impl Store {
             )
         });
         (!gone).then_some(name)
+    }
+
+    /// Where the settings are.
+    pub(crate) fn folder(&self) -> &Path {
+        &self.folder
+    }
+
+    /// What is in the keychain, by the name of its entry, as far as the system gives it.
+    pub(crate) fn for_the_next(&self) -> BTreeMap<String, String> {
+        let kept = self.read().unwrap_or_default().sign_ins;
+        let session = |one: SignIn| match (one.place, &self.keychain) {
+            (Place::Keychain(name), Some(keychain)) => {
+                let token = keychain.read(&name).ok()?;
+                Some((name, token))
+            }
+            _ => None,
+        };
+        kept.into_iter().filter_map(session).collect()
+    }
+
+    /// Save these sessions as entries of this program, in place of those of the one before. An
+    /// entry that is not among them stays as it is.
+    pub(crate) fn take_over(&self, sessions: &BTreeMap<String, String>) -> Result<(), Problem> {
+        let Some(keychain) = &self.keychain else {
+            return Ok(());
+        };
+        let (mut old, mut new) = (Vec::new(), Vec::new());
+        let saved = self.change("Make it writable.", |kept| {
+            for one in &mut kept.sign_ins {
+                let Place::Keychain(name) = &one.place else {
+                    continue;
+                };
+                let (Some(token), Ok(id)) = (sessions.get(name), once()) else {
+                    continue;
+                };
+                let own = entry(&one.address, &id);
+                if keychain.save(&own, token).is_ok() {
+                    old.push(name.clone());
+                    new.push(own.clone());
+                    one.place = Place::Keychain(own);
+                }
+            }
+        });
+        // Whichever the file does not name.
+        for name in if saved.is_ok() { old } else { new } {
+            let _ = keychain.remove(&name);
+        }
+        saved
     }
 
     fn file(&self) -> PathBuf {
@@ -493,6 +542,11 @@ impl ChosenWorkspace {
     fn is_of(&self, address: &str, username: &str) -> bool {
         self.address == address && self.username.eq_ignore_ascii_case(username)
     }
+}
+
+/// The name of a new entry in the keychain.
+fn entry(address: &str, id: &str) -> String {
+    format!("{address} {}", &id[..8])
 }
 
 /// A file that only this user can read, from its first moment on.

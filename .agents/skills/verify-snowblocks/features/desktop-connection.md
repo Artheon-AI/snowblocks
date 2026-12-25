@@ -8,7 +8,8 @@ A person gets into Snowblocks inside the app, without a browser, and one app can
 - **Create the first account, sign in, join and set a new password** in the app.
 - **A session of its own** for the app, which can be ended from anywhere and lets nobody else in.
 - **Connections:** several instances side by side, a new address, forgetting one.
-- **Levels:** when the app or the server is too old, the app sends nothing about the person and says who has to update what.
+- **Levels:** when the app or the server is too old, the app sends nothing about the person and says who has to update what. If it is the app, the page gets the newest version and has **Restart the app**.
+- **Updates:** the app gets a newer version while it runs and uses it at its next start, still signed in.
 - **Approval in the browser:** the native part can still get a session that way, for sign-in on another website later. No screen uses it today.
 
 ## How to get to it
@@ -66,12 +67,17 @@ echo "$PAGE?instance=$INSTANCE&challenge=$CHALLENGE&state=$(openssl rand -hex 16
 Only the app shows its own windows, the system keychain, opening links in the system browser, relaunching, and several connections.
 
 - `just test-desktop` (macOS) drives the real host and the app's interface through the first account, joining, signing in, a new password, relaunch, revocation, several instances and a server that is updated while the app is connected, with data of its own. It opens no window. Run it for a change to any of these. Once everything is built, `node apps/web/test/desktop.mts --entering` runs only the part about getting in, which also looks for the passwords in every log, file and address.
+- `just test-app-update` (macOS) installs the app that was built into a folder of its own and lets it become the next version, with a profile and keychain entries of its own. It starts the app hidden and behind everything. It also refuses what is changed, unsigned or older. The first time it builds for some minutes.
+- `just test-homebrew` (macOS, on demand) does the same with a copy from Homebrew, and checks that Homebrew neither undoes nor repeats it.
 - `just desktop-check` builds the app and tests which operations it allows. A new operation that the app needs fails there until it is allowed.
 - `just desktop-trial` opens the real app on synthetic data in a profile of its own. It takes over part of the screen, so run it only when someone asked for a look at the real app.
 
 Say in your report which of these you ran, and that the windows were not looked at if they were not.
 
 ## Gotchas
+
+- The app looks for a newer version five seconds after it starts. In a checkout and in a test profile it asks nobody, unless `SNOWBLOCKS_RELEASES` names a place. The page for an app that is too old then leads to the download.
+- To see that page in a browser, `apps/web/test/app-update.test.tsx` has a stand-in for each of its answers.
 
 - A code is good for one minute, for one challenge and port.
 - Without a listener the browser shows an error page after **Allow**, although the approval worked. With this one it says 404, which is right too.

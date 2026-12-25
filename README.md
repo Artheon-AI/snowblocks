@@ -374,11 +374,18 @@ The server, the desktop app and the command line can be updated at different tim
 | --- | --- |
 | Both fit | It works, and nothing is said. |
 | The server does not know one thing yet | Only that says that it needs a newer server. |
-| The app or the command line is too old | It stops and says to update it on this machine. |
+| The app or the command line is too old | It stops. The app gets its newest version and offers to restart, and the command line names the command that updates it. |
 | A page in a browser is too old | The server tells it nothing more about the workspace. The page asks for a reload, and what is on it stays until then. A page from before pages said a level only shows that it is out of date. |
 | The server is too old | It stops and says that an administrator has to update it. |
 
 The numbers and rules are in `crates/local/src/levels.rs`, one set for all of them. Its comments say when to raise which number. After the first release, a new operation or field that a client sends goes into the list `ADDED` there, with the level it came with.
+
+### How the app and the command line get newer versions
+
+- **The desktop app** looks for a newer version after it starts and then once a day. It downloads it in the background and uses it at the next start. You stay signed in. A copy from Homebrew does the same.
+- **The command line** changes when you run `snowblocks update`. If Homebrew installed it, it names `brew upgrade snowblocks` instead. In a terminal it says at most once a day that there is a newer version. It never does so in JSON, in a pipe or for an agent.
+
+Both ask GitHub, where the releases are, and say nothing about you or your version. GitHub sees your address. They take only what has our signature, and an update that fails leaves the old version working. `SNOWBLOCKS_UPDATES=off` stops the looking. [ADR 12](docs/adr/0012-installing-and-updating.md#the-app-and-the-command-line-update-themselves) says why it works like this.
 
 ### Readiness and migration recovery
 
@@ -543,6 +550,8 @@ just test-converge     # only the random edits, SNOWBLOCKS_SEEDS=100-200 for oth
 just test-instance-webkit   # coming back and recovery, requires Playwright WebKit
 just test-release      # the released packages on clean machines, requires Docker
 just test-homebrew     # the command line and the desktop app with the Homebrew of this Mac, on demand
+just test-updates      # the command line replaces itself, and who hears of a newer version
+just test-app-update   # the desktop app that was built replaces itself at its next start (macOS)
 just test-publish      # publish a small release to stand-ins, also with every step interrupted
 just check-notes       # the sentences for users in the notes of the next release
 just test-remote       # phone journey through an HTTPS proxy, requires Chromium

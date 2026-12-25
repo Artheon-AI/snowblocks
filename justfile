@@ -242,7 +242,15 @@ check-newer:
 test-publish:
     bun scripts/release/test-publish.ts
 
-# Install, update and remove the files that were built with the Homebrew of this Mac, from a tap that is only here. On demand.
+# Let the command line that was built here replace itself from small releases, refuse wrong ones and tell only people of a new one.
+test-updates: build-rust
+    bun scripts/release/test-updates.ts
+
+# Let the desktop app that was built replace itself with the next version at its next start, and refuse wrong ones (macOS).
+test-app-update: release-files-newer
+    exec bun scripts/release/test-app-update.ts
+
+# Install, update and remove the files that were built with the Homebrew of this Mac, from a tap that is only here. On demand, after `just release-files-newer`.
 test-homebrew:
     exec bun scripts/release/homebrew.ts
 

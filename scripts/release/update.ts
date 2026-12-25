@@ -25,6 +25,11 @@ import {
   starts,
   isIdle,
 } from "./updating.ts";
+import {
+  meetsAnOlderServer,
+  meetsANewerServer,
+  staysSignedInOnThisMac,
+} from "./update-programs.ts";
 import { comeBy, shown, until, visit } from "./visit.ts";
 import { isEndedAgainAndAgain } from "./update-stopped.ts";
 
@@ -235,8 +240,10 @@ export async function updatesAServer(place: Place) {
   const used = await uses(place, await createsTheAccount(machine, link!));
   await refusesWhatIsWrong(used);
   await ignoresWhatIsAsked(used);
+  await meetsAnOlderServer(used);
   await returnsToTheOldVersion(used);
   await updates(used);
+  await meetsANewerServer(used);
   await forgetsOldCopies(used);
   // The copy belongs to the data, so it goes and stays with it.
   await server(place, "uninstall --yes");
@@ -264,6 +271,7 @@ export async function updatesOnThisMac(place: Place) {
   assert.match(service, /state = not running/);
   await returnsToTheOldVersion(used);
   await isEndedAgainAndAgain(used);
+  await staysSignedInOnThisMac(used);
   await forgetsOldCopies(used);
   await server(place, `uninstall --delete-data --confirm 127.0.0.1:${String(port)}`);
   const left = `ls "$HOME/Library/Application Support" "$HOME/Library/LaunchAgents"

@@ -19,6 +19,7 @@ An administrator of the instance hears once of each newer version, and updates f
 - The notice at the bottom right after a newer version was found.
 - `just snowblocks version show --as felix` and the others, as an administrator.
 - On the machine of a server also `snowblocks server update`. See [Look after a server](look-after-a-server.md).
+- The desktop app and the command line get their own newer versions, which is on the pages [Connecting the desktop app](desktop-connection.md) and [Command line](command-line.md).
 
 ## Commands and tools
 

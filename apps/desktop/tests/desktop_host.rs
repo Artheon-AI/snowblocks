@@ -200,6 +200,8 @@ fn tauri_manifest_and_capabilities_stay_minimal_and_reuse_shared_web_build() {
             "allow-start-machine-at-login",
             "allow-remove-machine",
             "allow-link-to-machine",
+            "allow-get-update",
+            "allow-restart-to-update",
             "core:window:allow-start-dragging",
             "core:window:allow-internal-toggle-maximize"
         ])

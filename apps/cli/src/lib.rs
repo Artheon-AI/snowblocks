@@ -21,6 +21,7 @@
 //!   question with a few answers.
 //! - `server` looks after that server, with the same crate. `administrator` runs both of them with
 //!   sudo when they change the system.
+//! - `update` replaces this program with a newer version, and says that there is one.
 //! - `api` is the group that runs any operation by its name.
 //! - `program` is what the two programs do differently: which instance, whose session and where
 //!   it is kept.
@@ -58,6 +59,7 @@ mod status;
 mod store;
 mod terminal;
 mod text;
+mod update;
 mod version;
 mod watch;
 mod work;
@@ -75,6 +77,7 @@ pub use crate::program::{Caller, Pending, Program, Released, Words};
 pub use crate::session::{OTHER_INSTANCE, Session, signed_in};
 pub use crate::store::{KeptIn, Store};
 pub use crate::terminal::{command_for, covers};
+pub use crate::update::tell_of_newer;
 pub use snowblocks_actions::meaning::{is_secret, new_id, once};
 pub use snowblocks_actions::operations::{self, Field, Operation, Values, operations};
 pub use snowblocks_actions::outcome::{Outcome, Problem};

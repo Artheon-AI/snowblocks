@@ -74,6 +74,8 @@ cask "snowblocks-app" do
   desc "Workspace for small teams and the apps they use"
   homepage "${home}"
 
+  # The app gets its updates itself. Without this, Homebrew would replace a newer one.
+  auto_updates true
   depends_on arch: :arm64
   depends_on macos: :sequoia
 
@@ -85,6 +87,8 @@ cask "snowblocks-app" do
   zap trash: [
     "~/Library/Application Support/ai.artheon.snowblocks/.window-state.json",
     "~/Library/Application Support/ai.artheon.snowblocks/connections.json",
+    "~/Library/Application Support/ai.artheon.snowblocks/connections.lock",
+    "~/Library/Application Support/ai.artheon.snowblocks/updates",
     "~/Library/Caches/ai.artheon.snowblocks",
     "~/Library/HTTPStorages/ai.artheon.snowblocks",
     "~/Library/WebKit/ai.artheon.snowblocks",
@@ -94,6 +98,7 @@ cask "snowblocks-app" do
     Apple has not checked this app yet, so macOS stops it the first time.
     To allow it once: open Snowblocks, choose Done, then open System Settings,
     Privacy & Security, and choose Open Anyway beside Snowblocks.
+    After that it updates itself.
   EOS
 end
 `,

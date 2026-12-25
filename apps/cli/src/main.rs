@@ -3,6 +3,7 @@ use std::process::ExitCode;
 
 use snowblocks_cli::{
     Call, Outcome, Problem, Program, Released, command, document, operations, read, run,
+    tell_of_newer,
 };
 
 #[tokio::main(flavor = "current_thread")]
@@ -13,7 +14,15 @@ async fn main() -> ExitCode {
     let mut call = Call::default();
     match start(&mut call).await {
         Ok(None) => ExitCode::SUCCESS,
-        Ok(Some(outcome)) => finish(outcome, &call),
+        Ok(Some(outcome)) => {
+            let done = matches!(outcome, Outcome::Done(_));
+            let code = finish(outcome, &call);
+            // After the answer, so that nobody waits for it.
+            if done {
+                tell_of_newer(&call).await;
+            }
+            code
+        }
         Err(problem) => finish(Outcome::NotRun(problem), &call),
     }
 }

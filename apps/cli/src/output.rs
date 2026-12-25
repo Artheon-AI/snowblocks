@@ -11,7 +11,7 @@ use crate::app::{Call, quoted};
 use crate::outcome::PLACE;
 use crate::program::Caller;
 use crate::text::{Row, Text, clean, escaped};
-use crate::{browser, choice, instances, login, logout, server, setup, status};
+use crate::{browser, choice, instances, login, logout, server, setup, status, update};
 
 /// How to run another command in the same place as this one, also in another shell or folder.
 #[derive(Clone, Default)]
@@ -139,6 +139,7 @@ pub fn print(output: &Value, code: u8, call: &Call) -> ExitCode {
         Some(logout::NAME) => Some(logout::signed_out),
         Some(setup::NAME) => Some(setup::is_set_up),
         Some(status::NAME) => Some(status::shown),
+        Some(update::NAME) => Some(update::text),
         Some(name) => server::text(name).or_else(|| entry.map(|entry| entry.text)),
         None => None,
     };

@@ -25,6 +25,8 @@
     "allow-start-machine-at-login",
     "allow-remove-machine",
     "allow-link-to-machine",
+    "allow-get-update",
+    "allow-restart-to-update",
     "core:window:allow-start-dragging",
     "core:window:allow-internal-toggle-maximize"
   ]

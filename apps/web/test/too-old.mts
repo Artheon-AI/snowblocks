@@ -65,6 +65,8 @@ export async function checkTooOld<Run extends Host>(database: Postgres, tools: T
     await page.keyboard.press("Escape");
     await heading(appTooOld);
     await page.getByText(/^1 change may not be saved/).waitFor();
+    // This host is in no app that it could replace.
+    await page.getByRole("link", { name: "Download the app" }).waitFor();
     heardLittle(since);
     assert.deepEqual(await names(), ["CRM"]);
 

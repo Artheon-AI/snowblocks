@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 
 import { StatusPanel } from "@/components/status-panel";
 import { Button } from "@/components/ui/button";
+import { UpdateApp } from "@/components/update-app";
 import { OtherConnections } from "@/features/connections/connections";
 import type { Connection, Desktop } from "@/lib/desktop";
 import { describeTrouble } from "@/lib/machine";
@@ -74,7 +75,9 @@ export function Away({ desktop, connection }: { desktop: Desktop; connection: Co
               {describeTrouble(trouble)}
             </p>
           )}
+          {trouble?.error === "newer_version" && <UpdateApp />}
           <Button
+            variant={trouble?.error === "newer_version" ? "outline" : "default"}
             className="max-sm:h-11"
             // Only what is stopped starts as it is. For everything else setup puts it right.
             onClick={() => void run(stopped ? start : repair)}

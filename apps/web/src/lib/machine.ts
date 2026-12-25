@@ -69,7 +69,7 @@ const nexts: Record<string, string> = {
   no_download: "Make room, then try again.",
   too_little_space: "Make room, then try again.",
   system_too_old: "Update macOS, then try again.",
-  newer_version: "Get the new version of this app, then try again.",
+  newer_version: "Update the app, then try again.",
   other_installation:
     "This app didn’t make it, so it stays as it is. Move it away, then try again.",
   port_in_use: "Quit that program, then try again.",

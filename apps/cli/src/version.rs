@@ -35,7 +35,9 @@ pub(crate) const GROUP: Group = Group {
         Entry::of(
             &shared::UPDATE,
             "In a terminal it asks first. Elsewhere, add --yes. It goes on if you end this \
-             command, and version show says how it went.",
+             command, and version show says how it went.\n\n\
+             It updates the instance. The program on this machine stays as it is, and NAME update \
+             is for that.",
             &[],
             updated,
         )

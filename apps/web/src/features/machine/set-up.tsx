@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { StatusPanel } from "@/components/status-panel";
 import { Button } from "@/components/ui/button";
+import { UpdateApp } from "@/components/update-app";
 import { continueHere } from "@/lib/focus";
 import {
   describeTrouble,
@@ -95,6 +96,7 @@ export function SetUp({
             {describeTrouble(trouble)}
           </p>
         )}
+        {trouble?.error === "newer_version" && <UpdateApp />}
         <div className="flex gap-2">
           {back && (
             <Button variant="ghost" className="max-sm:h-11" onClick={back}>
@@ -102,6 +104,7 @@ export function SetUp({
             </Button>
           )}
           <Button
+            variant={trouble?.error === "newer_version" ? "outline" : "default"}
             className="flex-1 max-sm:h-11"
             onClick={() => {
               setTrouble(undefined);

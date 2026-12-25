@@ -8,6 +8,7 @@ use std::fmt::Write as _;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
 use serde_json::Value;
+use snowblocks_local::levels::API_LEVEL;
 use snowblocks_server::{
     BindError, CODE, DEFAULT_HOST, DEFAULT_PORT, ServerConfig, bind, openapi_json,
 };
@@ -290,7 +291,7 @@ async fn missing_database_keeps_health_available_but_blocks_setup() {
     let health = send_http_get(addr, "/api/health", None).await;
     let health: Value = serde_json::from_str(split_http_response(&health).1).expect("JSON body");
     assert_eq!(health["status"], "ok");
-    assert_eq!(health["api_level"], 2, "Also without a database");
+    assert_eq!(health["api_level"], API_LEVEL, "Also without a database");
     server.abort();
 }
 
@@ -391,7 +392,8 @@ async fn answers_only_at_loopback_and_the_configured_host() {
             // Strangers do not learn which version runs, and so which faults it has.
             assert_eq!(raw.contains(CODE), known && !public, "{host}: {raw}");
             // Their clients still have to know whether they fit.
-            assert_eq!(raw.contains(r#""api_level":2"#), known, "{host}: {raw}");
+            let level = format!(r#""api_level":{API_LEVEL}"#);
+            assert_eq!(raw.contains(&level), known, "{host}: {raw}");
         }
         let doubled = [("Host", own.as_str()), ("Host", "south.example.com")];
         let raw = send(addr, "GET", "/api/health", &doubled).await;

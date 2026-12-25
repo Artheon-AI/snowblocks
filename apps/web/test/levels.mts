@@ -3,6 +3,7 @@
 // needs a newer server.
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
+import { API_LEVEL as level } from "@snowblocks/api-client";
 
 import { ours, released, shell, type Problem } from "./shell.mts";
 import {
@@ -20,7 +21,6 @@ import type { Postgres } from "../../../scripts/postgres.ts";
 type Levels = { api_level?: number; oldest_client_level?: number };
 type Seen = { path: string; proof: boolean };
 
-const level = 2;
 const today: Levels = { api_level: level, oldest_client_level: 1 };
 /** A server that takes no client of today any more. */
 const demanding: Levels = { api_level: 9, oldest_client_level: level + 1 };

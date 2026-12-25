@@ -214,6 +214,14 @@ impl Server {
         std::fs::write(self.folder.join("update.json"), text.to_string()).unwrap();
     }
 
+    /// As if the last look had found this version.
+    async fn knows(&self, version: &str) {
+        sqlx::query!("UPDATE installation SET newest_version = $1", version)
+            .execute(self.db.pool().unwrap())
+            .await
+            .unwrap();
+    }
+
     /// As if the last look was this long ago.
     async fn looked(&self, hours: f64) {
         sqlx::query!(
@@ -421,6 +429,16 @@ async fn a_dismissed_notice_does_not_come_back() {
     // One that nobody was shown says nothing about the one that they are shown.
     dismiss(&ines, "available 9.9.9").await;
     assert_eq!(notice(&ines).await, "available 0.2.0");
+    server.knows("9.9.9").await;
+    assert_eq!(notice(&ines).await, "available 9.9.9");
+    // One that runs by now, or an older one, is no news.
+    server.knows("0.1.0").await;
+    let state = server.read(&ines).await;
+    assert_eq!(
+        (&state["newest"], &state["notice"]),
+        (&Value::Null, &Value::Null)
+    );
+    server.knows("0.2.0").await;
     dismiss(&ines, "available 0.2.0").await;
     dismiss(&ines, "available 0.2.0").await;
     assert_eq!(notice(&ines).await, Value::Null);

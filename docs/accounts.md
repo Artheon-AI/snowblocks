@@ -160,7 +160,7 @@ Send a link only to the person it is for, in a way you already use with them. Ca
 | --- | --- |
 | Someone changes their password | Every other session of theirs, in browsers, desktop apps and terminals, the access of every agent of theirs, and every link to set a new one. A terminal or an agent that was allowed and did not collect its access yet gets none. The browser, app or terminal they used stays signed in |
 | A new password is set with a link | Every session of theirs, and the access of every agent |
-| `just recover-admin` | Every session of that administrator, and the access of every agent |
+| `snowblocks server recover`, or `just recover-admin` in a checkout | Every session of that administrator, and the access of every agent |
 | Someone logs out a browser | That session, and a terminal's request that it allowed, if the terminal did not collect its session yet |
 | A terminal's session is collected a second time | That session |
 | An agent collects its access a second time, or renews it twice with the same secret | The access of that agent |
@@ -185,7 +185,7 @@ The Owner and Admins of a workspace cannot do anything to an account. They can r
 
 **One account.** Its owner changes the password under **Settings → You**, or with `snowblocks account password`. If they cannot sign in, make them a link. Either signs out whoever else is there. Then they look at **Recent changes**. Check in each workspace whether invitations are open that nobody knows, and revoke them.
 
-**An administrator's account.** Another administrator removes them as administrator first, which also ends the links they made, and then makes them a link. If there is no other one, use `just recover-admin`. Then look under **Accounts** for administrators and links that nobody of you made, remove them, and look at what was done with the account:
+**An administrator's account.** Another administrator removes them as administrator first, which also ends the links they made, and then makes them a link. If there is no other one, use `snowblocks server recover` on the machine, or `just recover-admin` in a checkout. Then look under **Accounts** for administrators and links that nobody of you made, remove them, and look at what was done with the account:
 
 ```sql
 SELECT e.at, a.username, e.what, b.username AS by
@@ -199,7 +199,7 @@ ORDER BY e.at DESC LIMIT 100;
 
 1. Close the way they got in.
 2. Stop Snowblocks and run the statements of step 3 in [Go back to a copy](restore.md). They sign out everyone and end every open link.
-3. Replace the password of every instance administrator with `just recover-admin`. Do it before you start Snowblocks, because a password that was guessed works again from then on. It needs only the database.
+3. Replace the password of every instance administrator with `snowblocks server recover`, or `just recover-admin` in a checkout. Do it before you start Snowblocks, because a password that was guessed works again from then on. It needs only the database.
 4. Start Snowblocks and ask everyone to change their password.
 5. Invite again whoever has not joined yet. The invitations that were open have ended.
 

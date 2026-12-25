@@ -7,7 +7,7 @@ use std::fs;
 use std::net::Ipv4Addr;
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
-use std::process::{Command as Process, Stdio};
+use std::process::Command as Process;
 
 use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
 use serde_json::{Value, json};
@@ -16,6 +16,7 @@ use snowblocks_setup::{
     Version, ask_for_address, check_ports, install, is_public, look,
 };
 
+use crate::administrator::Administrator;
 use crate::app::{Call, quoted};
 use crate::ask::{agrees, someone_answers};
 use crate::outcome::{Outcome, Problem};
@@ -110,27 +111,15 @@ pub(crate) async fn run(
     check_ports(system, &plan, before)?;
 
     let administrator = Administrator::find();
-    if matches!(administrator, Administrator::Nobody)
-        || matches!(administrator, Administrator::WithPassword) && !asks
-    {
-        let next = "Run it as root, or with sudo as somebody who may use it.";
-        let message = "Setup installs services, which only an administrator of this machine can.";
-        // By its place, because sudo looks for programs elsewhere.
-        let own = std::env::current_exe().unwrap_or_else(|_| "snowblocks".into());
-        let options: Vec<_> = options(&plan).iter().map(|word| quoted(word)).collect();
-        let own = quoted(&own.display().to_string());
-        let command = format!("sudo {own} {NAME} {}", options.join(" "));
-        return Err(
-            Problem::new("needs_administrator", message, next).with("next_command", command.into())
-        );
-    }
+    let mut words = options(&plan);
+    words.insert(0, NAME.to_owned());
+    let why = "Setup installs services, which only an administrator of this machine can.";
+    administrator.check(asks, why, &words)?;
     if !typed.get_flag("yes") {
         let intends = intends(&found, &plan, &administrator);
         agree(&intends, asks, &call.here, &plan)?;
     }
-    if !matches!(administrator, Administrator::Already) {
-        return Err(administrator.run(&plan, call.json));
-    }
+    administrator.take_over(&words, call.json)?;
     let said = Said { quiet: call.json };
     said.starts(&found, &plan);
     let mut step = |step| said.done(&step, &plan);
@@ -144,14 +133,14 @@ pub(crate) async fn run(
 }
 
 /// Whether this is the program of the installation, which would hand over to itself forever.
-fn is_installed(system: &dyn System) -> bool {
+pub(crate) fn is_installed(system: &dyn System) -> bool {
     let whole = |path: std::io::Result<PathBuf>| path.and_then(fs::canonicalize).ok();
     let own = whole(Ok(system.layout().program("bin/snowblocks")));
     own.is_some() && own == whole(std::env::current_exe())
 }
 
 /// Only comes back if that program does not start.
-fn use_installed(system: &dyn System, installed: &Version) -> Problem {
+pub(crate) fn use_installed(system: &dyn System, installed: &Version) -> Problem {
     let own = system.layout().program("bin/snowblocks");
     let error = Process::new(&own).args(std::env::args_os().skip(1)).exec();
     Problem::new(
@@ -159,7 +148,7 @@ fn use_installed(system: &dyn System, installed: &Version) -> Problem {
         format!(
             "Snowblocks {installed} is set up here, and its own program does not start: {error}."
         ),
-        format!("Run setup with it: {}", own.display()),
+        format!("Run this with it: {}", own.display()),
     )
 }
 
@@ -235,7 +224,7 @@ async fn connect(
     Ok(Connect::Direct { address })
 }
 
-fn stopped() -> Problem {
+pub(crate) fn stopped() -> Problem {
     Problem::new(
         "not_confirmed",
         "Nothing was changed.",
@@ -352,64 +341,6 @@ fn options(plan: &Plan) -> Vec<String> {
     words
 }
 
-/// How this program gets to change the system.
-enum Administrator {
-    Already,
-    WithoutPassword,
-    WithPassword,
-    /// There is no sudo.
-    Nobody,
-}
-
-impl Administrator {
-    fn find() -> Self {
-        if rustix::process::geteuid().is_root() {
-            return Self::Already;
-        }
-        let mut asks = Process::new("sudo");
-        asks.args(["-n", "true"]);
-        asks.stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null());
-        match asks.status() {
-            Ok(status) if status.success() => Self::WithoutPassword,
-            Ok(_) => Self::WithPassword,
-            Err(_) => Self::Nobody,
-        }
-    }
-
-    /// Become this program as an administrator. Only comes back if that does not work.
-    fn run(&self, plan: &Plan, json: bool) -> Problem {
-        let failed = |error: std::io::Error| {
-            Problem::new(
-                "needs_administrator",
-                format!("Setup could not become an administrator: {error}."),
-                "Run it as root.",
-            )
-        };
-        let own = match std::env::current_exe() {
-            Ok(own) => own,
-            Err(error) => return failed(error),
-        };
-        let mut sudo = Process::new("sudo");
-        if matches!(self, Self::WithoutPassword) {
-            sudo.arg("-n");
-        }
-        sudo.arg("env");
-        // sudo forgets them.
-        for name in ["SNOWBLOCKS_RELEASES", "NO_COLOR"] {
-            if let Ok(value) = std::env::var(name) {
-                sudo.arg(format!("{name}={value}"));
-            }
-        }
-        sudo.arg(own).arg(NAME).args(options(plan));
-        if json {
-            sudo.arg("--json");
-        }
-        failed(sudo.exec())
-    }
-}
-
 /// Says each step to whoever watches. A program only gets the answer at the end.
 struct Said {
     quiet: bool,
@@ -471,11 +402,7 @@ impl Said {
 fn answer(plan: &Plan, done: &Done) -> Value {
     let mut answer = json!({
         "address": plan.address(),
-        "connect": match plan.connect {
-            Connect::Direct { .. } => "direct",
-            Connect::Local => "local",
-            Connect::Proxy { .. } => "proxy",
-        },
+        "connect": connects(plan),
         "version": done.version.to_string(),
         "reachable": done.reachable,
         "port": plan.port,
@@ -485,15 +412,27 @@ fn answer(plan: &Plan, done: &Done) -> Value {
         answer["guide"] = GUIDE.into();
     }
     if let Some(link) = &done.link {
-        answer["link"] = link.as_str().into();
-        answer["link_minutes"] = (LINK_WORKS_FOR.as_secs() / 60).into();
+        give_link(&mut answer, link);
     }
     answer
 }
 
+pub(crate) const fn connects(plan: &Plan) -> &'static str {
+    match plan.connect {
+        Connect::Direct { .. } => "direct",
+        Connect::Local => "local",
+        Connect::Proxy { .. } => "proxy",
+    }
+}
+
+pub(crate) fn give_link(answer: &mut Value, link: &str) {
+    answer["link"] = link.into();
+    answer["link_minutes"] = (LINK_WORKS_FOR.as_secs() / 60).into();
+}
+
 pub(crate) fn is_set_up(answer: &Value, here: &Here) -> Text {
     let said = |field: &str| answer[field].as_str().unwrap_or_default();
-    let (address, port) = (said("address"), &answer["port"]);
+    let address = said("address");
     let mut text = Text::default();
     if said("connect") == "proxy" {
         text = text
@@ -515,19 +454,24 @@ pub(crate) fn is_set_up(answer: &Value, here: &Here) -> Text {
             ))
             .next(&here.elsewhere(&format!("login {address}")));
     };
-    text = text
+    open_link(text, link, answer)
+}
+
+/// What to do with a link for the first account.
+pub(crate) fn open_link(text: Text, link: &str, answer: &Value) -> Text {
+    let text = text
         .line("Open this link to create the first account:")
         .address(link)
         .line(&format!(
             "It works once, for {} minutes.",
             answer["link_minutes"]
         ));
-    if said("connect") == "local" {
-        text = text
-            .line("It opens only on this machine. If you came through SSH, run this on your own first, with the name of this one in place of SERVER:")
-            .address(&format!("ssh -L {port}:127.0.0.1:{port} SERVER"));
+    if answer["connect"] != "local" {
+        return text;
     }
-    text
+    let port = &answer["port"];
+    text.line("It opens only on this machine. If you came through SSH, run this on your own first, with the name of this one in place of SERVER:")
+        .address(&format!("ssh -L {port}:127.0.0.1:{port} SERVER"))
 }
 
 #[cfg(test)]

@@ -3,6 +3,7 @@ pub mod catalog;
 pub mod levels;
 mod public;
 
+use std::io::IsTerminal;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::num::NonZeroU16;
 
@@ -37,6 +38,8 @@ pub enum ConfigError {
         "SNOWBLOCKS_PUBLIC_ORIGIN must be one HTTPS origin with a public IPv4 address or a lowercase host name, such as https://203.0.113.24 or https://snowblocks.example.com, without a path, credentials or the default port"
     )]
     InvalidPublicOrigin,
+    #[error("SNOWBLOCKS_RUNS_IN can only be compose, and only the image of Snowblocks sets it")]
+    InvalidRunsIn,
     #[error("SNOWBLOCKS_DESKTOP_PROFILE must be 1 to 32 lowercase letters or digits")]
     InvalidProfile,
     #[error("RUST_LOG must be a tracing filter such as info,snowblocks_server=debug")]
@@ -97,6 +100,11 @@ pub fn init_tracing(default: &str) -> Result<(), ConfigError> {
         }
         _ => return Err(ConfigError::InvalidLogFilter),
     };
-    tracing_subscriber::fmt().with_env_filter(filter).init();
+    let mut log = tracing_subscriber::fmt().with_env_filter(filter);
+    // A service writes to the log of the system, which shows colours as rubbish.
+    if !std::io::stdout().is_terminal() {
+        log = log.with_ansi(false);
+    }
+    log.init();
     Ok(())
 }

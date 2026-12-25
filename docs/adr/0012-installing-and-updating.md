@@ -8,7 +8,7 @@ Until now a server was a checkout with a compiler, a PostgreSQL that somebody in
 
 ## Decision
 
-**`snowblocks setup` installs Snowblocks, a PostgreSQL and a Caddy as services of the system, from one package that we build, sign and test together.** It asks how people will connect, and nothing else. A [container](https://docs.docker.com/compose/) stays possible for whoever wants one, but it is not what we recommend first.
+**`snowblocks setup` installs Snowblocks, a PostgreSQL and a Caddy as services of the system, from one package that we build, sign and test together.** It asks how people will connect, and nothing else. [Docker Compose](../compose.md) is the second way, for whoever runs their other services like that. It is not what we recommend first.
 
 | Alternative | Why not |
 | --- | --- |
@@ -40,6 +40,15 @@ An update is a command of its own. It gets the next version beside the one that 
 ### The link for the first account
 
 The one who set it up gets a link instead of a page that is open to whoever finds it first. It has a secret behind the `#`, which a browser sends to nobody. The server knows only a digest of it. It ends after 30 minutes, when there is a newer one, or with the first account. Opening it does not use it up, because chats and mail programs open links to show a preview.
+
+### Docker Compose has the same borders, drawn by Docker
+
+One file starts Snowblocks from our image, with the official images of PostgreSQL and Caddy. So whoever uses Docker gets their security fixes without waiting for a release of ours.
+
+- **The database has no network**, only a socket in a volume that it shares with Snowblocks. PostgreSQL cannot ask the system who connects here, because it does not know the users of another container. So whoever has the volume gets in as Snowblocks, and nobody but PostgreSQL's own account becomes superuser.
+- **Our image has no shell and no package manager**, runs as a user without rights and cannot change itself. It has the server and the web app, and neither the command line nor PostgreSQL.
+- **The server knows that it runs like this**, from a setting that is part of the image. It then listens at every address of its container, because Docker cannot lead anyone to the loopback there. The Compose file decides who comes: only the machine itself, until somebody puts a proxy in front. It also cannot replace its own programs, so it never offers to.
+- **The tag `latest`** is what the file names, so that updating is two commands and no change of a file. Nothing pulls it by itself.
 
 ### The systems are apart from the steps
 

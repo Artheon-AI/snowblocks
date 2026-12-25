@@ -266,6 +266,29 @@ pub(crate) async fn claim(db: &Database, input: Claim, device: &str) -> Result<S
     }
 }
 
+/// Someone who can be let in again from the host.
+#[derive(Serialize)]
+pub struct Recoverable {
+    pub username: String,
+    /// They may know only this one of their two names.
+    pub email: String,
+}
+
+/// Every administrator, for whoever has the operator's private database socket.
+///
+/// # Errors
+/// Fails if the database is unavailable.
+pub async fn administrators(config: &ServerConfig) -> Result<Vec<Recoverable>> {
+    let db = database(config).await?;
+    let all = sqlx::query_as!(
+        Recoverable,
+        "SELECT username, email FROM accounts WHERE instance_admin ORDER BY lower(username)",
+    )
+    .fetch_all(db.pool().ok().context("The database is unavailable")?)
+    .await;
+    all.ok().context("Could not read the administrators")
+}
+
 /// Reset one existing administrator, by username or email address, via the operator's private
 /// database socket.
 ///

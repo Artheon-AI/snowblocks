@@ -4,11 +4,20 @@ import { readPasted } from "../../apps/web/src/lib/invitation.ts";
 import { address, connect } from "./internet.ts";
 import { type Answer, type Machine, type User, tooOld } from "./machine.ts";
 import { done, installed, line, type Place, ruled } from "./on-machine.ts";
+import {
+  givesAnotherLink,
+  hasNeighbours,
+  hasNoServer,
+  hasNoWebServer,
+  look,
+  looksAfter,
+  removesHalves,
+} from "./server.ts";
+import { type Account, origin, password, shown, signIn, until, visit } from "./visit.ts";
 
 // Setting up a server, as its owner does it in a terminal and as a script does it. Setup runs only
 // in the containers of this suite, never on the computer that runs it.
 
-const origin = `https://${address}`;
 const setup = (from: Place["from"], options: string) =>
   `SNOWBLOCKS_RELEASES=${from("good")} ${installed} setup ${options}`;
 
@@ -103,9 +112,20 @@ export async function refusesFirst(place: Place) {
     "umount /proc/meminfo; rm /run/meminfo",
     () => refuses(place, local, "too_little_memory", /this machine has 256 MB/),
   );
-  await whileThere(machine, "mkdir /opt/snowblocks", "rmdir /opt/snowblocks", () =>
-    refuses(place, local, "other_installation", /\/opt\/snowblocks/),
-  );
+  for (const [theirs, away, what] of [
+    ["mkdir /opt/snowblocks", "rmdir /opt/snowblocks", /\/opt\/snowblocks/],
+    ["useradd snowblocks-web", "userdel snowblocks-web", /the account snowblocks-web/],
+    ["useradd --system -g daemon snowblocks", "userdel snowblocks", /the account snowblocks\./],
+    [
+      "groupadd snowblocks-database",
+      "groupdel snowblocks-database",
+      /the group snowblocks-database/,
+    ],
+    ["groupadd --system snowblocks", "groupdel snowblocks", /the group snowblocks\./],
+  ] as const)
+    await whileThere(machine, theirs, away, () =>
+      refuses(place, local, "other_installation", what),
+    );
 }
 
 /** Anybody can try, so it says why, and nothing stays. */
@@ -115,41 +135,11 @@ export async function refusesOldSystem(place: Place) {
   await refuses(place, "--connect local --yes", "system_too_old", /2\.36 .* 2\.35/);
 }
 
-/** Somebody elsewhere on the internet, with whatever this machine has. */
-async function visit(
-  machine: Machine,
-  path: string,
-  { body, cookie = "" }: { body?: object; cookie?: string } = {},
-) {
-  const headers = ["content-type: application/json", `origin: ${origin}`, `cookie: ${cookie}`];
-  const all = headers.map((one) => `--header '${one}'`).join(" ");
-  const output = await ruled(
-    machine,
-    `cat >/run/body <<'END'
-${body ? JSON.stringify(body) : ""}
-END
-    visit="ip netns exec internet"
-    if command -v curl >/dev/null; then
-      $visit curl -sSi --max-time 20 ${all} ${body ? "--data-binary @/run/body" : ""} ${origin}${path}
-    else
-      $visit wget -qSO- --timeout=20 --tries=1 --content-on-error ${all} \\
-        ${body ? "--post-file /run/body" : ""} ${origin}${path} 2>&1 || [ $? = 8 ]
-    fi; rm /run/body`,
-  );
-  return {
-    status: Number(/HTTP\/[\d.]+ (\d+)/.exec(output)?.[1]),
-    cookie: /^\s*set-cookie: ([^;]+)/im.exec(output)?.[1] ?? "",
-    text: output,
-    json: () => JSON.parse(output.split("\n").at(-1)!) as Record<string, unknown>,
-  };
-}
-const instanceStatus = async (machine: Machine) =>
+export const instanceStatus = async (machine: Machine) =>
   (await visit(machine, "/api/readiness")).json()["status"];
 
-const password = "quiet harbour lantern 9";
 /** The link leads to the first account, once, and opening it is not using it. */
-async function createsTheAccount(place: Place, link: string) {
-  const { machine } = place;
+export async function createsTheAccount(machine: Machine, link: string) {
   const { page, link: secret } = readPasted(link) ?? {};
   assert(page === "/setup" && secret?.address === origin, link);
   for (let opened = 0; opened < 2; opened++) {
@@ -166,24 +156,11 @@ async function createsTheAccount(place: Place, link: string) {
   const created = await claim(account);
   assert.equal(created.status, 204, created.text);
   assert.equal(await instanceStatus(machine), "claimed");
-  // Setup is closed: for the link, and for whoever is administrator and asks for another.
+  // Setup is closed for the link.
   const again = await claim({ ...account, username: "noor", email: "noor@fern.example" });
   assert(again.status >= 400 && again.status < 500, again.text);
-  const { link: another, address: at } = await works(place, "--yes");
-  assert.deepEqual([another, at], [undefined, origin]);
-  return secret.instance;
+  return { instance_id: secret.instance, username: "ines", password };
 }
-async function signsIn(machine: Machine, instance_id: string) {
-  const body = { instance_id, username: "ines", password };
-  const signedIn = await visit(machine, "/api/sign-in", { body });
-  assert(signedIn.status >= 200 && signedIn.status < 300, signedIn.text);
-  assert(signedIn.cookie, "It gave no session");
-}
-
-/** Until this is true. */
-const until = (condition: string) =>
-  `tries=0; until ${condition}; do tries=$((tries + 1)); [ $tries -lt 150 ] || exit 1; sleep 0.2; done`;
-
 /** Another user of the same machine, and somebody on the internet, get only what is for all. */
 async function keepsOthersOut(machine: Machine) {
   const bin = "/opt/snowblocks/current/postgres/bin";
@@ -214,7 +191,10 @@ async function keepsOthersOut(machine: Machine) {
   assert.equal((await as("snowblocks", dump("snowblocks"))).status, 0);
   // Only on the machine itself, and PostgreSQL not even there.
   const ports = await ruled(machine, "ss -Hltnp | grep -v internet");
-  const ours = ports.split("\n").filter((one) => /snowblocks-|caddy|postgres/.test(one));
+  const neighbour = await ruled(machine, "systemctl show -P MainPID postgresql");
+  const ours = ports
+    .split("\n")
+    .filter((one) => /snowblocks-|caddy|postgres/.test(one) && !one.includes(`pid=${neighbour},`));
   assert(
     ours.some((one) => /127\.0\.0\.1:3001/.test(one)),
     ports,
@@ -224,7 +204,7 @@ async function keepsOthersOut(machine: Machine) {
 }
 
 /** What breaks is mended by the same command, and nothing else changes. */
-async function repairs(place: Place, instance: string) {
+async function repairs(place: Place, ines: Account) {
   const { machine } = place;
   const inode = "stat -c %i /var/lib/snowblocks/postgres";
   const before = await ruled(machine, inode);
@@ -241,7 +221,7 @@ async function repairs(place: Place, instance: string) {
   );
   await works(place, "--yes");
   assert.equal(await ruled(machine, inode), before, "It made another database");
-  await signsIn(machine, instance);
+  await signIn(machine, ines);
   // Each version sets up itself, so a program of another one lets the installed one do it.
   const current = "/opt/snowblocks/current";
   await whileThere(
@@ -273,16 +253,6 @@ async function outlivesItsDatabase(machine: Machine) {
       `[ "$(/usr/local/lib/internet/get http://127.0.0.1:3001/api/readiness | grep -c claimed)" = 1 ]`,
     ),
   );
-}
-
-/** The dialog, word by word, without its colours and with its lines as people see them. */
-function shown(output: string) {
-  const lines = output.split("\n").map((one) => {
-    // What was replaced is gone.
-    const last = one.split("\r\u001b[K").at(-1)!;
-    return Bun.stripANSI(last).replaceAll("\r", "").trimEnd();
-  });
-  return lines.join("\n");
 }
 
 const dialog = `
@@ -336,42 +306,58 @@ async function talks({ machine, from }: Place) {
     .replace(link, "LINK")
     .replace(/(\[Y\/n\])\n[^✓]*\n(?= {2}✓ Downloaded)/, "$1\nPASSWORD\n");
   assert.equal(text.trimEnd(), dialog.trimEnd(), said);
-  // For what follows, a script does it.
-  await done(machine, line(from, "good"), "script");
+  // For what follows, a script does it, and somebody without rights looks.
+  for (const user of ["script", "person"] as const) await done(machine, line(from, "good"), user);
   return link;
 }
 
 /** From a clean server to somebody who signs in again after it was off. */
-export async function setsUp(place: Place, how: "talks" | "asks nobody") {
+export async function setsUp(
+  place: Place,
+  how: "talks" | "asks nobody",
+  /** Where the package of the server is. */
+  server: string,
+) {
   const { machine, from } = place;
   // One knows its address, as at most providers, and the other is behind one, as at Amazon.
   await connect(machine, { knows: how === "asks nobody" });
+  await hasNeighbours(place, server);
+  const before = await look(machine);
   let link: string | undefined;
   if (how === "talks") link = await talks(place);
   else {
     for (const user of ["script", "person", "owner"] as const)
       await done(machine, line(from, "good"), user);
+    await hasNoServer(place);
     await refusesFirst(place);
     const answer = await works(place, "--connect direct --yes");
     assert.deepEqual([answer.address, answer.reachable, answer.link_minutes], [origin, true, 30]);
     ({ link } = answer);
   }
-  const instance = await createsTheAccount(place, link!);
+  link = await givesAnotherLink(place, link!);
+  const ines = await createsTheAccount(machine, link);
+  // Also for whoever is administrator of the machine and asks for another.
+  const { link: another, address: at } = await works(place, "--yes");
+  assert.deepEqual([another, at], [undefined, origin]);
   await keepsOthersOut(machine);
-  await repairs(place, instance);
+  await repairs(place, ines);
   await outlivesItsDatabase(machine);
   await machine.restart();
   await ruled(
     machine,
     until("/usr/local/lib/internet/get http://127.0.0.1:3001/api/readiness | grep -q claimed"),
   );
-  await signsIn(machine, instance);
+  await signIn(machine, ines);
+  await looksAfter(place, ines, {
+    ...{ before, link, how: how === "talks" ? "typed" : "read" },
+    setup: () => works(place, "--connect direct --yes"),
+  });
 }
 
 /** Killed at any moment, it goes on from there. There is never a second database. */
 export async function survivesInterruptions(place: Place) {
   const { machine, from } = place;
-  await done(machine, line(from, "good"), "script");
+  for (const user of ["script", "person"] as const) await done(machine, line(from, "good"), user);
   const data = "/var/lib/snowblocks/postgres";
   const state = `cat ${data}/PG_VERSION 2>/dev/null; stat -c %i ${data} 2>/dev/null;
     cat /opt/snowblocks/current/release.json 2>/dev/null | grep -c version; :`;
@@ -401,6 +387,10 @@ export async function survivesInterruptions(place: Place) {
   const { link: next } = await works(place, "--yes");
   assert.equal(readPasted(next!)?.link?.instance, readPasted(link)?.link?.instance);
   assert.notEqual(next, link);
+  // Also what was made just before it was stopped starts with the machine.
+  const units = "snowblocks snowblocks-database";
+  assert.equal(await ruled(machine, `systemctl is-enabled ${units}`), "enabled\nenabled");
+  await hasNoWebServer(place);
 }
 
 /** The same server behind a proxy that somebody has already. */
@@ -414,4 +404,73 @@ export async function takesAProxy(place: Place) {
     /Your proxy has to lead https:\/\/crm\.example\.test [^]*\n {2}http:\/\/127\.0\.0\.1:3001\n[^]*X-Forwarded-For[^]*\n {2}https:\/\/crm\.example\.test\/setup#/,
   );
   assert.match(await ruled(machine, "cat /etc/snowblocks/setup.json"), /crm\.example\.test/);
+}
+
+/**
+ * What a power cut leaves: one half of something is there and the other is not. Here it is made on
+ * purpose, because `survivesInterruptions` meets such a moment only now and then. The next setup
+ * makes the other half, and removing the server copes with it too.
+ */
+export async function finishesHalves(place: Place) {
+  const { machine } = place;
+  const accounts = ["snowblocks", "snowblocks-database", "snowblocks-web"];
+  const groupless = accounts.map((name) => `sed -i '/^${name}:/d' /etc/group /etc/gshadow`);
+  const whole = async () => {
+    for (const name of accounts) {
+      assert.equal(await ruled(machine, `id -gn ${name}`), name);
+      assert.match(await ruled(machine, `id -Gn snowblocks`), /snowblocks-database/);
+    }
+    const running = "systemctl is-active snowblocks snowblocks-database";
+    assert.equal(await ruled(machine, running), "active\nactive");
+  };
+  // The account came first, and its group did not come any more.
+  for (const [at, name] of accounts.entries()) {
+    await ruled(machine, `systemctl stop snowblocks snowblocks-database; ${groupless[at]!}`);
+    // It has a link only from a server that reaches its database.
+    assert((await works(place, "--yes")).link, name);
+    await whole();
+  }
+  // Snowblocks did not get into the group of its database.
+  await ruled(
+    machine,
+    "systemctl stop snowblocks; gpasswd --delete snowblocks snowblocks-database",
+  );
+  await works(place, "--yes");
+  await whole();
+  // Only the group, and then a group whose number went to somebody else.
+  await ruled(machine, "userdel snowblocks-web; groupadd --system snowblocks-web");
+  await works(place, "--yes");
+  await whole();
+  const number = await ruled(machine, "id -g snowblocks-web");
+  await ruled(machine, `${groupless[2]!}; groupadd --gid ${number} neighbour`);
+  await works(place, "--yes");
+  await whole();
+  assert.equal(await ruled(machine, "getent group neighbour"), `neighbour:x:${number}:`);
+
+  // The new unit was written, and the service still runs as the old one says.
+  const unit = "/etc/systemd/system/snowblocks.service";
+  const old = `cp ${unit} /root/unit; sed -i s/UMask=0077/UMask=0027/ ${unit}
+    systemctl daemon-reload; systemctl restart snowblocks; sleep 1; mv /root/unit ${unit}; touch ${unit}`;
+  const mask = "grep Umask /proc/$(systemctl show -P MainPID snowblocks)/status | cut -f2";
+  for (const then of ["", "systemctl daemon-reload"]) {
+    await ruled(machine, `${old}; ${then}`);
+    assert.equal(await ruled(machine, mask), "0027");
+    await works(place, "--yes");
+    assert.equal(await ruled(machine, mask), "0077", "The old service still runs");
+    assert.equal(await ruled(machine, "systemctl show -P NeedDaemonReload snowblocks"), "no");
+  }
+
+  // A service that systemd cannot start says why, and not only where to look.
+  const drop = "/etc/systemd/system/snowblocks.service.d";
+  const refused = `mkdir ${drop}; printf '[Service]\\nGroup=nobody-here\\n' >${drop}/group.conf`;
+  await whileThere(machine, refused, `rm -r ${drop}; systemctl daemon-reload`, async () => {
+    const answer = await answers(place, "--yes");
+    assert.deepEqual([answer.status, answer.error], [1, "setup_failed"], answer.said);
+    assert.match(answer.message, /Starting snowblocks\.service .*status=216\/GROUP/);
+    assert.match(answer.next, /^snowblocks server logs says more/);
+  });
+  await works(place, "--yes");
+
+  await ruled(machine, `${groupless.join("; ")}; sed -i '/^snowblocks:/d' /etc/shadow`);
+  await removesHalves(place);
 }

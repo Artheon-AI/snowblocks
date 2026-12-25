@@ -6,12 +6,19 @@ import path from "node:path";
 
 import { takeTurn } from "../queue.ts";
 import { type List, output } from "./finish.ts";
-import { type Machine, machines, open, reachable, say, tooOld } from "./machine.ts";
+import { type Machine, machines, open, reachable, say, tooOld, withDocker } from "./machine.ts";
+import { runsWithCompose } from "./compose.ts";
 import { done, installed, line, type Place } from "./on-machine.ts";
 import { type SystemName, systemNames } from "./pins.ts";
 import { problems } from "./publishable.ts";
 import { serve } from "./serve.ts";
-import { refusesOldSystem, setsUp, survivesInterruptions, takesAProxy } from "./setup.ts";
+import {
+  finishesHalves,
+  refusesOldSystem,
+  setsUp,
+  survivesInterruptions,
+  takesAProxy,
+} from "./setup.ts";
 import { testKey } from "./sign.ts";
 
 // The released package on a clean machine: what people do with a release, with its real files and
@@ -134,14 +141,17 @@ async function continuesWithSetup({ machine, from }: Place) {
   assert.equal(await done(machine, "ls -A .local/share/snowblocks/versions"), version);
 }
 
+const serverPackage = ({ machine, from }: Place) =>
+  `${from("good")}/download/v${version}/${fileFor(machine.system, "server").name}`;
 /** Everything in the package of the server runs, with nothing else on the machine. */
-async function serverRuns({ machine, from }: Place) {
-  const { name, unpacked } = fileFor(machine.system, "server");
+async function serverRuns(place: Place) {
+  const { machine } = place;
+  const { unpacked } = fileFor(machine.system, "server");
   const said = await done(
     machine,
     `set -e; cd ${machine.work}; mkdir server
     if command -v curl >/dev/null; then get="curl -fsSLo"; else get="wget -qO"; fi
-    $get server.tar.gz ${from("good")}/download/v${version}/${name}
+    $get server.tar.gz ${serverPackage(place)}
     tar -xzf server.tar.gz -C server; cd server
     ls LICENSE licenses/README.txt licenses/rust.txt licenses/web.md licenses/caddy.txt licenses/postgres/postgresql.txt
     cat release.json; caddy/caddy version
@@ -261,13 +271,25 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
     process.exit(1);
   });
 
+/** What the machine knew, because it is gone once the checks are over. */
+const services = `systemctl status --no-pager --full --lines 0 'snowblocks*'
+  getent passwd | grep snowblocks; getent group | grep snowblocks
+  journalctl --no-pager --output short-precise --lines 80 --unit 'snowblocks*'`;
 type Check = (place: Place) => Promise<void>;
 async function on(name: string, what: string, checks: Check[]) {
   const started = performance.now();
   const machine = await open(name, systems[0]);
   opened.push(machine);
   const from = (place: string) => `http://${machine.host}:${String(files.port)}/${place}`;
-  for (const check of checks) await check({ machine, from });
+  try {
+    for (const check of checks) await check({ machine, from });
+  } catch (error) {
+    if (name !== "mac") {
+      const { output: said } = await machine.root(services);
+      console.error(`${name}, ${what}: its services when it failed\n${said}`);
+    }
+    throw error;
+  }
   opened.splice(opened.indexOf(machine), 1);
   machine.close();
   const seconds = Math.round((performance.now() - started) / 1000);
@@ -275,13 +297,17 @@ async function on(name: string, what: string, checks: Check[]) {
 }
 /** Each on a clean machine of its own, side by side. */
 function onMachine(name: string) {
+  if (name === withDocker) return [on(name, "Compose", [runsWithCompose])];
   const files = on(name, "files", [nothingForThisSystem, installs, continuesWithSetup, serverRuns]);
   if (name === "mac") return [files];
   // The two systems that have nothing but wget are also those where somebody types.
   const how = ["debian-13", "ubuntu-26.04"].includes(name) ? "talks" : "asks nobody";
-  const all = [files, on(name, `setup ${how}`, [(place) => setsUp(place, how)])];
+  const all = [
+    files,
+    on(name, `setup ${how}`, [(place) => setsUp(place, how, serverPackage(place))]),
+  ];
   if (name === "debian-12")
-    all.push(on(name, "setup interrupted", [survivesInterruptions, takesAProxy]));
+    all.push(on(name, "setup interrupted", [survivesInterruptions, takesAProxy, finishesHalves]));
   if (name === "ubuntu-24.04") all.push(on(tooOld, "setup", [refusesOldSystem]));
   return all;
 }
@@ -300,7 +326,7 @@ try {
       ? wrong[0]!
       : new AggregateError(wrong, wrong.map(String).join("\n\n"));
   console.log(
-    `Release checks passed on ${chosen.join(", ")}. The script, its refusals, the packages, their licenses and setting up a server verified.`,
+    `Release checks passed on ${chosen.join(", ")}. The script, its refusals, the packages, their licenses, setting up a server and Docker Compose verified.`,
   );
 } finally {
   cleanUp();

@@ -161,6 +161,11 @@ impl Text {
         self.paragraph([plain(INDENT, clean(address))])
     }
 
+    /// Lines of somebody else, such as a log. They start at the edge and are never broken.
+    pub(crate) fn lines<'a>(self, lines: impl Iterator<Item = &'a str>) -> Self {
+        self.paragraph(lines.map(|line| plain(0, clean(line))))
+    }
+
     /// A command to run, broken as a shell reads it if it is long.
     pub(crate) fn command(self, command: &str) -> Self {
         self.last(broken("", command))

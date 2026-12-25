@@ -24,7 +24,6 @@ import type { Browser, BrowserContext, Page } from "playwright";
 import type { Host } from "./connections.mts";
 import { debugDir, webOrigin } from "./support.mts";
 import { claim } from "../../../scripts/postgres.ts";
-import { output } from "../../../scripts/release/finish.ts";
 import { endLeftOvers, endServices, logIn, ownName } from "../../../scripts/release/launchd.ts";
 import { serve } from "../../../scripts/release/serve.ts";
 
@@ -50,7 +49,7 @@ export function removeMachines() {
 
 /** Where the releases are, which can be away or break off in the middle of a file. */
 async function releases(work: string) {
-  const files = await serve(output, work, "127.0.0.1");
+  const files = await serve(work, "127.0.0.1");
   let how: "away" | "cut" | "slow" | "good" = "away";
   const server = createHttpServer((request, response) => {
     if (how === "away") return request.socket.destroy();

@@ -6,6 +6,7 @@ mod blocks;
 mod config;
 #[cfg(test)]
 mod database_tests;
+mod door;
 mod health;
 mod origin;
 mod pictures;
@@ -29,7 +30,9 @@ use crate::platform::{Database, Live};
 /// Requests and answers of the API, for a client in this repository. Whoever builds a request from
 /// these no longer compiles once the operation takes something else.
 pub mod api {
-    pub use crate::accounts::{ChangeAdministrator, ChangeName, Claim, Readiness, SignIn};
+    pub use crate::accounts::{
+        ChangeAdministrator, ChangeName, Claim, Readiness, SignIn, Underneath,
+    };
     pub use crate::agents::{AnswerAgent, AnsweredAgent};
     pub use crate::blocks::{
         AddBlock, ArrangeBlocks, Arrangement, Block, BlockChange, Effect, Folder, Glyph, Layout,
@@ -44,7 +47,7 @@ pub mod api {
 }
 
 pub use crate::accounts::{
-    Readiness, administrators, installed, issue_setup_code, recover_admin, setup_link,
+    Readiness, Underneath, administrators, installed, issue_setup_code, recover_admin, setup_link,
 };
 pub use crate::agents::tool_for;
 pub use crate::config::{DEFAULT_WEB_PORT, ServerConfig};

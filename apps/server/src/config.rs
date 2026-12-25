@@ -26,6 +26,8 @@ pub struct ServerConfig {
     pub(crate) web_origin: String,
     pub(crate) public_origin: Option<PublicOrigin>,
     pub(crate) web_dir: Option<std::path::PathBuf>,
+    /// Where an update says how far it is. There can be none yet.
+    pub(crate) update: Option<std::path::PathBuf>,
 }
 
 impl ServerConfig {
@@ -97,6 +99,7 @@ impl ServerConfig {
                 .map(|raw| PublicOrigin::parse(&raw))
                 .transpose()?,
             web_dir: get("SNOWBLOCKS_WEB_DIR").map(Into::into),
+            update: get("SNOWBLOCKS_UPDATE").map(Into::into),
         })
     }
 

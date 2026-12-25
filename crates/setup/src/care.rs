@@ -10,12 +10,16 @@ use serde::Deserialize;
 use snowblocks_release::Version;
 use tokio::time::{Instant, sleep};
 
+use crate::copies::{tidy_failed, with_data};
+use crate::files::{inside, remove};
 use crate::plan::{Connect, Plan};
+use crate::progress::Update;
 use crate::reach::{has_certificate, readiness, readiness_at};
 use crate::steps::{
     PAUSE, STARTING, as_server, finish, log, needs_attention, not_reachable, only_one,
 };
 use crate::system::{State, System, Who};
+use crate::update::{check_finished, last_update, put_back};
 use crate::{Problem, tailscale};
 
 /// For something that is mostly there at once, such as the end of a service that cannot start.
@@ -40,6 +44,8 @@ pub enum WayOut {
     Wait,
     /// Tailscale has to run and be signed in. The problem says how.
     Tailscale,
+    /// Finish the update, or go back.
+    Update,
 }
 
 #[derive(Debug)]
@@ -93,10 +99,10 @@ pub async fn status(system: &dyn System, plan: &Plan) -> Status {
     let answer = readiness(&plan.own_address()).await;
     let answer = answer.map(|answer| answer.status);
     let has_account = match answer.as_deref() {
-        None | Some("starting" | "needs_attention") => None,
+        None | Some("starting" | "needs_attention" | "updating") => None,
         Some(status) => Some(status != "setup_required"),
     };
-    let mut trouble = trouble(system, &parts, answer.as_deref());
+    let mut trouble = updating(system).or_else(|| trouble(system, &parts, answer.as_deref()));
     let mut reachable = trouble.is_none();
     if reachable {
         match &plan.connect {
@@ -133,6 +139,35 @@ pub async fn status(system: &dyn System, plan: &Plan) -> Status {
         reachable,
         trouble,
     }
+}
+
+/// Nothing else that is wrong matters before an update is over.
+fn updating(system: &dyn System) -> Option<Trouble> {
+    let update = match last_update(system) {
+        Ok(update) => update.filter(Update::is_unfinished)?,
+        Err(problem) => {
+            let way_out = WayOut::Wait;
+            return Some(Trouble { problem, way_out });
+        }
+    };
+    if !update.closed {
+        return None;
+    }
+    if let (true, Some(reason)) = (update.is_over(), update.problem) {
+        return Some(Trouble {
+            problem: Problem::new("not_returned", reason.message, reason.next),
+            way_out: WayOut::Update,
+        });
+    }
+    let to = update.to.map_or_else(String::new, |to| format!(" to {to}"));
+    let problem = Problem::new(
+        "updating",
+        format!("Snowblocks is being updated{to}, and nobody can use it until that is done."),
+        "It is mostly less than a minute. If it stays like this for longer than some minutes, \
+         snowblocks server update finishes it or goes back.",
+    );
+    let way_out = WayOut::Wait;
+    Some(Trouble { problem, way_out })
 }
 
 /// As the subject of a sentence.
@@ -246,7 +281,9 @@ const CORRECT: &str =
     "Correct what it names, then run this again. snowblocks setup repairs what it made.";
 
 fn alone(system: &dyn System) -> Result<fs::File, Problem> {
-    only_one(&system.layout().setting("lock"))
+    let alone = only_one(&system.layout().setting("lock"))?;
+    check_finished(system.layout())?;
+    Ok(alone)
 }
 
 /// Start what does not run, or all of it anew, and wait until it answers or is known not to.
@@ -351,6 +388,7 @@ impl Administrator {
 /// Says why the server program could not tell.
 pub fn administrators(system: &dyn System, plan: &Plan) -> Result<Vec<Administrator>, Problem> {
     let ask = || {
+        check_finished(system.layout())?;
         let what = "Looking for the administrators";
         let said = finish(
             what,
@@ -423,8 +461,14 @@ pub fn uninstall(system: &dyn System, data: bool) -> Result<Left, Problem> {
     let layout = system.layout();
     let is_set_up = layout.record().exists();
     // Without a server there is no place for the lock, and nothing to protect with it.
-    let _alone = is_set_up.then(|| alone(system)).transpose()?;
+    let lock = layout.setting("lock");
+    let _alone = is_set_up.then(|| only_one(&lock)).transpose()?;
     let work = || {
+        system.end_updates()?;
+        // Data that stays has to be the one that people saw last.
+        if !data && let Some(update) = last_update(system)?.filter(Update::is_unfinished) {
+            put_back(system, &update)?;
+        }
         // First what others reach. Tailscale may be off, and that keeps nobody from removing this.
         let route = tailscale::leave(system)
             .err()
@@ -435,13 +479,14 @@ pub fn uninstall(system: &dyn System, data: bool) -> Result<Left, Problem> {
         }
         let removing = |what: &'static str| move |error| Problem::failed(what, error);
         let failed = removing("Removing the data");
+        tidy_failed(layout).map_err(&failed)?;
         for (name, path) in inside(&layout.data).map_err(&failed)? {
             if name.starts_with("postgres.new-") {
                 remove(&path).map_err(&failed)?;
             }
         }
         if data {
-            for folder in [layout.database(), layout.web()] {
+            for folder in with_data(layout) {
                 // Somebody may have moved it to another disk and left a link here.
                 if let Ok(real) = folder.canonicalize() {
                     remove(&real).map_err(&failed)?;
@@ -450,10 +495,13 @@ pub fn uninstall(system: &dyn System, data: bool) -> Result<Left, Problem> {
             }
         }
         system.forget()?;
+        for folder in layout.requests() {
+            remove(&folder).map_err(&failed)?;
+        }
 
         let failed = removing("Removing the programs");
-        for link in [layout.current(), layout.programs.join(".current")] {
-            remove(&link).map_err(&failed)?;
+        for link in ["current", ".current", "updater", ".updater"] {
+            remove(&layout.programs.join(link)).map_err(&failed)?;
         }
         for (name, path) in inside(&layout.versions()).map_err(&failed)? {
             if is_a_version(&name) {
@@ -476,14 +524,13 @@ pub fn uninstall(system: &dyn System, data: bool) -> Result<Left, Problem> {
         if let Some(whole) = &layout.whole {
             others.extend(rest(whole).map_err(&failed)?);
         }
-        let ours = [
+        let mut ours = with_data(layout);
+        ours.extend([
             layout.versions(),
-            layout.database(),
-            layout.web(),
             layout.programs.clone(),
             layout.data.clone(),
             layout.settings.clone(),
-        ];
+        ]);
         others.retain(|path| !ours.contains(path));
         others.sort();
         Ok(Left {
@@ -499,42 +546,13 @@ pub fn uninstall(system: &dyn System, data: bool) -> Result<Left, Problem> {
 }
 
 /// What `snowblocks-release` makes in the folder of the versions, also when it was stopped.
-fn is_a_version(name: &str) -> bool {
+pub(crate) fn is_a_version(name: &str) -> bool {
     let name = name.strip_prefix('.').map_or(name, |hidden| {
         let ends = [".download", ".new", ".old"];
         let mut ends = ends.iter().filter_map(|end| hidden.strip_suffix(end));
         ends.next().unwrap_or_default()
     });
     Version::parse(name).is_ok()
-}
-
-/// The names in a folder, or none if there is no such folder.
-fn inside(folder: &Path) -> io::Result<Vec<(String, PathBuf)>> {
-    let found = match fs::read_dir(folder) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
-        found => found?,
-    };
-    let named = found.map(|entry| {
-        let entry = entry?;
-        Ok((
-            entry.file_name().to_string_lossy().into_owned(),
-            entry.path(),
-        ))
-    });
-    named.collect()
-}
-
-/// Remove a file, a folder with all in it, or a link but not what it leads to. There may be none.
-fn remove(path: &Path) -> io::Result<()> {
-    let removed = match path.symlink_metadata() {
-        Ok(found) if found.is_dir() => fs::remove_dir_all(path),
-        Ok(_) => fs::remove_file(path),
-        Err(error) => Err(error),
-    };
-    match removed {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
-        removed => removed,
-    }
 }
 
 /// Remove this folder of ours if nothing is in it any more. Otherwise say what is.

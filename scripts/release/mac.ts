@@ -25,7 +25,8 @@ import { type Account, comeBy, shown, signIn, until } from "./visit.ts";
 const top = '"$HOME/Library/Application Support/$SNOWBLOCKS_OWN_SERVER"';
 const agents = '"$HOME/Library/LaunchAgents"';
 
-async function listens() {
+/** A port that nobody uses. */
+export async function listens() {
   const listener = createServer().listen(0, "127.0.0.1");
   await once(listener, "listening");
   const { port } = listener.address() as AddressInfo;
@@ -208,7 +209,7 @@ async function startsByItself(place: Place, again: () => Promise<unknown>) {
     (await server(place, `autostart${words}`)).starts_with_machine;
   assert.equal(await starts(""), true);
   await machine.restart();
-  await done(machine, until('[ "$(launchctl list | grep -c "$SNOWBLOCKS_OWN_SERVER")" = 3 ]'));
+  await done(machine, until('[ "$(launchctl list | grep -c "$SNOWBLOCKS_OWN_SERVER")" = 4 ]'));
   await server(place, "start");
   await well(place);
   assert.equal(await starts(" off"), false);
@@ -292,7 +293,7 @@ export async function runsOnThisMac(place: Place) {
   const ports = await done(machine, `lsof -nP -iTCP:${String(port)} -sTCP:LISTEN -Fn | grep ^n`);
   assert.equal(ports, `n127.0.0.1:${String(port)}`);
   const modes = `stat -f %Lp ${top}/data/postgres ${top}/data/web ${top}/run ${top}/logs/*.log`;
-  assert.equal(await done(machine, modes), "700\n700\n750\n600\n600");
+  assert.equal(await done(machine, modes), "700\n700\n750\n600\n600\n600");
 
   const again = () => works(place, "--yes");
   await repairs(place, again);

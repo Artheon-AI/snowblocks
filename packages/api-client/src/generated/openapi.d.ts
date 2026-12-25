@@ -1967,6 +1967,10 @@ export interface components {
         } | {
             /** @enum {string} */
             status: "needs_attention";
+        } | {
+            database: components["schemas"]["Underneath"];
+            /** @enum {string} */
+            status: "updating";
         };
         RemoveBlock: {
             block_id: string;
@@ -2140,6 +2144,11 @@ export interface components {
             operation_id: string;
             workspace: components["schemas"]["WorkspaceContext"];
         };
+        /**
+         * @description How it is behind the door that an update keeps closed.
+         * @enum {string}
+         */
+        Underneath: "ready" | "starting" | "needs_attention";
         Workspace: {
             /** @description The account's current stay in this workspace. Rejoining issues another. */
             membership_id: string;
@@ -4172,7 +4181,7 @@ export interface operations {
                     "application/json": components["schemas"]["Readiness"];
                 };
             };
-            /** @description Not ready. `starting` waits for the database and goes on by itself. `needs_attention` needs someone, and the log of the server says why. */
+            /** @description Not ready. `starting` waits for the database and goes on by itself. `updating` ends by itself too, with this version or another. `needs_attention` needs someone, and the log of the server says why. */
             503: {
                 headers: {
                     [name: string]: unknown;

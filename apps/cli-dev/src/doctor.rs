@@ -116,7 +116,7 @@ pub(crate) async fn look(app: &App<'_>, checkout: &Checkout) -> Found {
         | Readiness::SessionEnded { instance_id }
         | Readiness::SignedIn { instance_id, .. }
         | Readiness::ResumeSetup { instance_id, .. } => (instance_id, false),
-        Readiness::Starting => {
+        Readiness::Starting | Readiness::Updating { .. } => {
             return Found::Unusable(without_database(
                 STARTING,
                 "The server is starting. It waits for its database.",

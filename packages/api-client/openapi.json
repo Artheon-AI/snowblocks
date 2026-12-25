@@ -2294,7 +2294,7 @@
             }
           },
           "503": {
-            "description": "Not ready. `starting` waits for the database and goes on by itself. `needs_attention` needs someone, and the log of the server says why.",
+            "description": "Not ready. `starting` waits for the database and goes on by itself. `updating` ends by itself too, with this version or another. `needs_attention` needs someone, and the log of the server says why.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7749,6 +7749,25 @@
                 ]
               }
             }
+          },
+          {
+            "type": "object",
+            "description": "A new version takes over, or the one from before comes back. Nobody can use it meanwhile.",
+            "required": [
+              "database",
+              "status"
+            ],
+            "properties": {
+              "database": {
+                "$ref": "#/components/schemas/Underneath"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "updating"
+                ]
+              }
+            }
           }
         ]
       },
@@ -8258,6 +8277,15 @@
           }
         },
         "additionalProperties": false
+      },
+      "Underneath": {
+        "type": "string",
+        "description": "How it is behind the door that an update keeps closed.",
+        "enum": [
+          "ready",
+          "starting",
+          "needs_attention"
+        ]
       },
       "Workspace": {
         "type": "object",

@@ -19,7 +19,7 @@ import { ApproveClient, type ClientRequest } from "@/features/instance/approve-c
 import { ApproveTerminal } from "@/features/instance/approve-terminal";
 import { ClaimForm } from "@/features/instance/claim-form";
 import { describeFailure } from "@/features/instance/failure-copy";
-import { useInstanceStatus } from "@/features/instance/queries";
+import { comesByItself, useInstanceStatus } from "@/features/instance/queries";
 import { JoinPage } from "@/features/join/join-page";
 import { useOwnLink } from "@/features/machine/own-link";
 import { Unavailable } from "@/features/workspace/unavailable";
@@ -107,8 +107,8 @@ export function InstanceGate({
   const local = onlyThisComputer(apiBaseUrl);
   const cache = useQueryClient();
   const { query, reset, changed, accept, begun } = useInstanceStatus(apiBaseUrl, apiClient);
-  // An instance that is starting is asked again and again, and says so meanwhile.
-  const checking = query.isPending || (query.isFetching && query.data?.status !== "starting");
+  // An instance that is starting or updated is asked again and again, and says so meanwhile.
+  const checking = query.isPending || (query.isFetching && !comesByItself(query.data));
   const ready = checking || query.isError ? null : query.data;
   // Who the instance says is here now. Nobody else's unfinished work stays.
   const known = !!ready && "instance_id" in ready;
@@ -384,6 +384,8 @@ export function InstanceGate({
           <TooOld desktop={desktop} side={old} />
         ) : state?.status === "starting" ? (
           <p>Starting instance</p>
+        ) : state?.status === "updating" ? (
+          <p>Updating instance</p>
         ) : invalidDestination ? (
           <Unavailable />
         ) : state?.status === "replacement" ? (

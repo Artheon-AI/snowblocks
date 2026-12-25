@@ -206,6 +206,7 @@ try {
     "web-build",
     "build-database-tests",
     "release-files-here",
+    "release-files-newer",
   ];
   writeFileSync(
     path.join(temp, "justfile"),

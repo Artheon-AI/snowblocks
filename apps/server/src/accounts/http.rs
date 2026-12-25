@@ -1,7 +1,7 @@
 //! Setup, sign-in, sessions, the desktop app, terminals and passwords over HTTP.
-use axum::Json;
 use axum::extract::State;
 use axum::response::{IntoResponse, Response};
+use axum::{Extension, Json};
 use http::{HeaderMap, StatusCode, header};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -16,11 +16,12 @@ use super::passwords::{
     OpenReset, ResetPassword, ResetPreview,
 };
 use super::sessions::{self, Revoke, Session, SignIn};
-use super::setup::{self, Claim, ClaimError, Readiness};
+use super::setup::{self, Claim, ClaimError, Readiness, Underneath};
 use super::terminals::{
     self, AnswerTerminal, CollectTerminal, CollectedTerminal, OpenTerminal, StartTerminal,
     StartedTerminal, TerminalPreview,
 };
+use crate::door::Door;
 use crate::origin::Site;
 use crate::platform::{
     AccountContext, Database, Failure, json_request, request, session_name, session_token,
@@ -151,29 +152,39 @@ pub(crate) fn device(headers: &HeaderMap) -> String {
     tag = "system",
     responses(
         (status = 200, description = "Installation and current setup session.", body = Readiness),
-        (status = 503, description = "Not ready. `starting` waits for the database and goes on by itself. `needs_attention` needs someone, and the log of the server says why.", body = Readiness)
+        (status = 503, description = "Not ready. `starting` waits for the database and goes on by itself. `updating` ends by itself too, with this version or another. `needs_attention` needs someone, and the log of the server says why.", body = Readiness)
     )
 )]
-async fn get_readiness(State(database): State<Database>, headers: HeaderMap) -> impl IntoResponse {
+async fn get_readiness(
+    State(database): State<Database>,
+    Extension(door): Extension<Door>,
+    headers: HeaderMap,
+) -> impl IntoResponse {
     let token = database.id().and_then(|id| session_token(id, &headers));
     let asked = setup::readiness(&database, token);
     let result = tokio::time::timeout(std::time::Duration::from_secs(2), asked)
         .await
         .ok()
         .and_then(Result::ok);
-    let status = if result.is_some() {
-        StatusCode::OK
-    } else {
-        StatusCode::SERVICE_UNAVAILABLE
+    let (status, readiness) = match result {
+        // The one who updates needs to know how it is, and nobody else can do anything yet.
+        found if door.is_closed() => {
+            let database = match found {
+                Some(_) => Underneath::Ready,
+                None if database.waits() => Underneath::Starting,
+                None => Underneath::NeedsAttention,
+            };
+            let updating = Readiness::Updating { database };
+            (StatusCode::SERVICE_UNAVAILABLE, updating)
+        }
+        Some(found) => (StatusCode::OK, found),
+        None if database.waits() => (StatusCode::SERVICE_UNAVAILABLE, Readiness::Starting),
+        None => (StatusCode::SERVICE_UNAVAILABLE, Readiness::NeedsAttention),
     };
     (
         status,
         [(header::CACHE_CONTROL, "no-store")],
-        Json(result.unwrap_or(if database.waits() {
-            Readiness::Starting
-        } else {
-            Readiness::NeedsAttention
-        })),
+        Json(readiness),
     )
 }
 

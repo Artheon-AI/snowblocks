@@ -2,10 +2,10 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use axum::Router;
 use axum::extract::{DefaultBodyLimit, MatchedPath, Request};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
+use axum::{Extension, Router};
 use http::{Method, header};
 use snowblocks_actions::{Operation, operations};
 use tower::ServiceBuilder;
@@ -16,6 +16,7 @@ use utoipa_axum::router::OpenApiRouter;
 
 use crate::accounts::{self, ClaimError};
 use crate::config::ServerConfig;
+use crate::door::{self, Door};
 use crate::origin::{self, Origins};
 use crate::platform::{Database, Failure};
 use crate::{address, agents, blocks, health, pictures, web, workspaces};
@@ -105,10 +106,13 @@ pub(crate) fn inside(
         .allow_methods([Method::GET, Method::OPTIONS])
         .allow_headers([header::ACCEPT, header::CONTENT_TYPE]);
 
+    let door = Door::new(config.update.clone());
     let middleware = ServiceBuilder::new()
         .layer(middleware::from_fn(trace_request))
         .layer(middleware::from_fn_with_state(origins, origin::known_host))
-        .layer(cors);
+        .layer(cors)
+        .layer(Extension(door.clone()))
+        .layer(middleware::from_fn_with_state(door, door::keep_out));
 
     let (router, document) = api().split_for_parts();
     let programs = agents::protocol_routes().route_layer(middleware::from_fn(not_another_page));
@@ -127,9 +131,12 @@ pub(crate) fn inside(
 /// Builds the Axum router with structured request tracing and explicit origin policy.
 pub(crate) fn router(config: &ServerConfig, origins: Origins, instance: Database) -> Router {
     let (inside, operations) = inside(config, origins.clone(), instance.clone());
+    let door = Door::new(config.update.clone());
     // An agent works inside, on the same routes with the same guards as everyone else.
     agents::mcp(instance.clone(), inside.clone(), operations)
         .route_layer(middleware::from_fn(not_another_page))
+        // It looks up who an agent is before it takes a step inside.
+        .route_layer(middleware::from_fn_with_state(door, door::keep_out))
         .layer(middleware::from_fn_with_state(origins, origin::known_host))
         .layer(middleware::from_fn(trace_request))
         .merge(inside)

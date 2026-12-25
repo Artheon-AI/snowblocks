@@ -144,14 +144,17 @@ describe("Snowblocks local instance status screen", () => {
     },
   );
 
-  it("keeps checking a starting instance until setup is available", async () => {
+  it.each([
+    ["Starting instance", { status: "starting" }],
+    ["Updating instance", { status: "updating", database: "ready" }],
+  ])("keeps checking until setup is available: %s", async (said, status) => {
     const targetUrl = "http://127.0.0.1:4142";
     let starting = true;
     const apiClient = createSnowblocksClient(targetUrl, {
       fetch: async (input) => {
         if (new Request(input).url.endsWith("/api/health")) return jsonResponse({ status: "ok" });
         return starting
-          ? jsonResponse({ status: "starting" }, 503)
+          ? jsonResponse(status, 503)
           : jsonResponse({
               status: "setup_required",
               instance_id: "156c4f4a-53d7-4601-8702-c82cee7818ba",
@@ -159,7 +162,7 @@ describe("Snowblocks local instance status screen", () => {
       },
     });
     render(<SnowblocksApp apiBaseUrl={targetUrl} apiClient={apiClient} initialPath="/" />);
-    expect(await screen.findByText("Starting instance")).toBeTruthy();
+    expect(await screen.findByText(said)).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
     starting = false;
     expect(await screen.findByText("Set up Snowblocks", {}, { timeout: 3000 })).toBeTruthy();

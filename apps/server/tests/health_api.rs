@@ -542,3 +542,53 @@ async fn serves_a_built_client_beside_the_api() {
     };
     assert!(error.to_string().contains("just web-build"), "{error}");
 }
+
+/// What an update writes while it works, see `progress.rs` of `snowblocks-setup`.
+#[tokio::test]
+async fn an_update_keeps_everybody_out() {
+    let file = std::env::temp_dir().join(format!("snowblocks-update-{}", std::process::id()));
+    let place = file.to_str().expect("a path");
+    let config = config_from(&[("SNOWBLOCKS_UPDATE", place)]).expect("config");
+    let bound = bind(&config.with_ephemeral_port()).await.expect("bind");
+    let addr = bound.local_addr();
+    let server = tokio::spawn(bound.serve(std::future::pending()));
+    let ask = async |path: &str| send_http_get(addr, path, None).await;
+    // Nothing here has a database, so what differs is who says no and how it is called.
+    let open = async || {
+        let raw = ask("/api/readiness").await;
+        assert!(raw.ends_with(r#"{"status":"needs_attention"}"#), "{raw}");
+        let raw = ask("/api/claim").await;
+        assert!(raw.starts_with("HTTP/1.1 405 "), "{raw}");
+    };
+    open().await;
+    std::fs::write(&file, r#"{"stage":"updated","closed":false}"#).expect("write");
+    open().await;
+    // Whatever cannot be read may be an update that stopped halfway.
+    for text in [r#"{"stage":"copying","closed":true}"#, "{}", ""] {
+        std::fs::write(&file, text).expect("write");
+        let raw = ask("/api/readiness").await;
+        assert!(raw.starts_with("HTTP/1.1 503 "), "{raw}");
+        let expected = r#"{"status":"updating","database":"needs_attention"}"#;
+        assert!(raw.ends_with(expected), "{raw}");
+        // What an agent saves would be lost as well, and a renewed access most of all: the old one
+        // is used up, and the version that comes back does not know the new one.
+        for path in [
+            "/api/claim",
+            "/api/address/domain",
+            "/api/nothing",
+            "/mcp",
+            "/oauth/authorize",
+            "/oauth/register",
+            "/oauth/token",
+        ] {
+            let raw = ask(path).await;
+            assert!(raw.starts_with("HTTP/1.1 503 "), "{path}: {raw}");
+            assert!(raw.ends_with(r#"{"error":"unavailable"}"#), "{path}: {raw}");
+        }
+        let raw = ask("/api/health").await;
+        assert!(raw.starts_with("HTTP/1.1 200 "), "{raw}");
+    }
+    std::fs::remove_file(&file).expect("remove");
+    open().await;
+    server.abort();
+}

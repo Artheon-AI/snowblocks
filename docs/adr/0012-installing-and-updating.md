@@ -35,7 +35,26 @@ The program runs as whoever typed it, looks, asks and says what it will do. Only
 
 What belongs to a version, such as its services and settings, is in the program of that version. If another version is installed, `setup` hands over to the program of that one. An older program that finds a newer release says so and installs nothing. Whoever repairs a server at night does not want a new version with it.
 
-An update is a command of its own. It gets the next version beside the one that runs, lets the new program write the services and settings, and changes the link `current` as its last step. The version before stays there, so that there is a way back.
+An update is a command of its own, `snowblocks server update`. The next part says how it works.
+
+### An update either ends well or never happened
+
+Everything that can be done while people work is done first: looking for space, downloading, checking the signature. Then Snowblocks stops, the database is copied, the new version starts and changes the database, and everybody else gets `503` until it has answered. **The moment when it opens is the border.** Before it nobody could write, so the copy is all there is, and going back loses nothing. After it an update only goes forward, because going back would throw away what people wrote.
+
+One file, `update.json`, says at which step it is and whether anybody may come in. Each step is saved there before it happens, and the step `opening` before the door opens. Whoever finds the file after a power cut therefore knows which way to go. A file that nobody can read counts as closed. A copy gets its name only when all of it is on the disk, so a half one is never taken for a whole one, and the database that did not work is put aside, not deleted, until the old one is in its place.
+
+- **A service of its own does the work, not the server.** The server is reached by strangers, so it never gets the right to replace programs. It can only leave something in a folder, `requests`. That something is there is the whole request. Nobody reads what it is or says, and which version comes and from where is decided by the service. The command asks in the same way, so an update goes on when a terminal is closed.
+- **The old version looks after the update until the new one is open.** The link `updater` names the version whose program the service runs, and is changed last. A new version that does not even start can so be undone by one that is known to work.
+- **Each version writes its own services.** The old program calls the new one for it with `server updater switch --json`. Those words, `server updater work`, their exit codes, the fields of `update.json` and the link `updater` are spoken between two versions. They can grow, but what is there has to keep its meaning.
+- **PostgreSQL and Caddy come along**, because they are in the same package. Another major version of PostgreSQL cannot read the database as it is. An update to one is refused before anything stops, until we have built the way for it.
+- **The last two copies stay for 14 days** for somebody who finds out later that a version is not for them. We do not call them a backup: they are on the same disk and get older each day.
+
+| Alternative | Why not |
+| --- | --- |
+| Update by itself at night | Nobody is there when it goes wrong, and a small team does not expect the change |
+| Undo the changes of the database with a second set of changes | Each would have to be written and tried, and could not bring back what a change removed |
+| A snapshot of the disk | Only some systems have it, and it would also take back what others keep on that disk |
+| Let the old and the new version run side by side | Both would need to understand the database of the other. For a pause of some seconds that is too much |
 
 ### The link for the first account
 
@@ -70,6 +89,7 @@ A machine at home has no public address, and we do not want to ask its owner to 
 
 ## Consequences
 
+- Each copy takes as much space as the database had. With two older ones, the disk holds it four times while an update goes on.
 - We have to release whenever PostgreSQL or Caddy closes a hole, because nobody else updates them on these machines.
 - We name the oldest systems: Debian 12 and Ubuntu 24.04. An older one is refused.
 - The program that runs as administrator lies in the home folder of whoever installed it. Somebody who can change it there can already do whatever that person can, also their `sudo`.

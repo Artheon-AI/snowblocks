@@ -80,8 +80,7 @@ const overviewOf = (connection: Connection, { client, cache }: Session) => ({
       throw error;
     });
     if ("state" in ready) return ready;
-    if (ready.status === "starting" || ready.status === "needs_attention")
-      return { state: "attention" };
+    if (!("instance_id" in ready)) return { state: "attention" };
     const { instance_id } = ready;
     if (connection.instance && connection.instance !== instance_id) return { state: "replaced" };
     if (ready.status === "setup_required") return { state: "setup" };

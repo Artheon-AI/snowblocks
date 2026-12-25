@@ -258,11 +258,15 @@ export async function getReadiness({
     if (response.status === 503 && error?.status === "needs_attention") {
       return { status: "needs_attention" };
     }
+    if (response.status === 503 && error?.status === "updating") {
+      return { status: "updating", database: error.database };
+    }
     if (
       response.status === 200 &&
       data &&
       data.status !== "needs_attention" &&
       data.status !== "starting" &&
+      data.status !== "updating" &&
       typeof data.instance_id === "string" &&
       uuid.test(data.instance_id)
     ) {

@@ -114,7 +114,7 @@ export async function refusesFirst(place: Place) {
       refuses(place, options, "port_in_use", new RegExp(`Port ${String(port)} .*${wayOut}`)),
     );
   await whileThere(machine, "mount -t tmpfs -o size=60m tmpfs /opt", "umount /opt", () =>
-    refuses(place, local, "too_little_space", /needs \d+ MB of free space, and \/opt has 6\d MB/),
+    refuses(place, local, "too_little_space", /needs \d+ MB of space, and \/opt has 6\d MB left/),
   );
   await whileThere(
     machine,

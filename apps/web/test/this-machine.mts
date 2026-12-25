@@ -4,7 +4,15 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer as createHttpServer } from "node:http";
 import { connect, createServer, type AddressInfo } from "node:net";
 import { networkInterfaces } from "node:os";
@@ -108,6 +116,20 @@ function home() {
   };
 }
 
+/** Fill the disk of the person's folder, which is a small one of its own, and say how to empty it. */
+function fullDisk(top: string, folder: string) {
+  const image = path.join(top, "disk");
+  const hdiutil = (...args: string[]) => execFileSync("hdiutil", args, { stdio: "pipe" });
+  hdiutil("create", "-size", "2g", "-type", "SPARSE", "-fs", "HFS+", image);
+  mkdirSync(folder, { recursive: true });
+  const file = `${image}.sparseimage`;
+  hdiutil("attach", "-nobrowse", "-noverify", "-mountpoint", folder, file);
+  made.push(() => void hdiutil("detach", "-force", realpathSync(folder)));
+  const filler = path.join(folder, "filler");
+  execFileSync("mkfile", ["-n", "1900m", filler]);
+  return () => rmSync(filler);
+}
+
 /** Whether something answers there. */
 async function answers(host: string, port: number) {
   const socket = connect({ host, port, timeout: 2000 });
@@ -129,7 +151,9 @@ export async function checkThisMachine({ browser, openApp, start, vault }: Tools
   const from = await releases(work);
   const env = { ...place.env, SNOWBLOCKS_RELEASES: from.url };
   const before = place.files();
-  let host = start(env);
+  const full = path.join(place.top, "full");
+  const makeRoom = fullDisk(place.top, full);
+  let host = start({ ...env, SNOWBLOCKS_DESKTOP_HOME: full });
   const context = await browser.newContext({
     viewport: { width: 1200, height: 768 },
     reducedMotion: "reduce",
@@ -161,7 +185,20 @@ export async function checkThisMachine({ browser, openApp, start, vault }: Tools
     await button("Snowblocks instance").click();
   }
   try {
+    // On a full disk it says how much it needs, and goes on once there is room.
+    from.are("good");
+    await titled("Where should Snowblocks run?");
+    await button(/^On this machine/).click();
+    await says(/^Snowblocks needs [\d.]+ GB of space, and .+\/full has \d+ MB left\. Make room/);
+    assert(!existsSync(path.join(full, "Library")), "It left something");
+    makeRoom();
+    from.are("cut");
+    await button("Try again").click();
+    await says(/^Snowblocks could not be downloaded\./);
+
     // Without a network it says so, and the same again when the download breaks off.
+    from.are("away");
+    await relaunch();
     await titled("Where should Snowblocks run?");
     await button(/^On this machine/).click();
     await titled("Setting up this machine didn’t work");

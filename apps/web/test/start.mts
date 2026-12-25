@@ -3,6 +3,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import type { Browser } from "playwright";
 
+import { connected } from "./agent-program.mts";
 import { add, crm, fillOwn } from "./blocks.mts";
 import { inviter, receive, visitors } from "./invitations.mts";
 import { holder } from "./ownership.mts";
@@ -13,7 +14,7 @@ import type { Postgres } from "../../../scripts/postgres.ts";
 type Visitor = Awaited<ReturnType<ReturnType<typeof receive>["open"]>>;
 type Member = { membership_id: string; username: string; role: "admin" | "editor" | "viewer" };
 
-/** What Get started says about one of its two actions. */
+/** What Get started says about one of its actions. */
 function step({ page }: Visitor, title: string) {
   const row = page
     .getByRole("listitem")
@@ -59,7 +60,7 @@ async function endSetup({ page, button }: Visitor, action: "Skip setup" | "Finis
   await question.getByRole("button", { name: action }).tap();
 }
 
-/** From an empty instance to an app and an invitation, with every way to be interrupted. */
+/** From an empty instance to an app, an agent and an invitation, with every way to be interrupted. */
 export async function browserFounder(database: Postgres, browser: Browser) {
   const port = await freePort();
   const running = await launch(database, 0, undefined, port);
@@ -86,7 +87,9 @@ export async function browserFounder(database: Postgres, browser: Browser) {
   await alex.titled("Get started");
   const app = step(alex, "Add the apps you use");
   const invite = step(alex, "Invite a teammate");
+  const agent = step(alex, "Connect your agent");
   await app.is("to do");
+  await agent.is("to do");
   await invite.is("to do");
   await tile(alex).waitFor();
   // Going back leads Home, and Home offers the same without a word about earlier visits.
@@ -173,13 +176,20 @@ export async function browserFounder(database: Postgres, browser: Browser) {
   await form.getByRole("button", { name: "Done" }).tap();
   await invite.is("done");
   await invite.says("Your invitation is waiting. Nobody has joined yet.");
-  await alex.says("That’s it.");
   await phoneInvite.is("done");
+  assert.equal(await alex.page.getByText("That’s it.").count(), 0);
+  // What their agent does is up to them. It only has to be allowed.
+  const founder = await signIn(running.url, instance_id, "alex");
+  const helper = await connected(running.url, founder, "Claude Code");
+  await agent.is("done");
+  await step(phone, "Connect your agent").is("done");
+  await alex.says("That’s it.");
+  await helper.close();
   assert.equal(count("invitations"), 1);
   assert.equal(count("blocks"), 4);
 
   // What is undone elsewhere is not called done here.
-  const north = await (await signIn(running.url, instance_id, "alex")).enter("North");
+  const north = await founder.enter("North");
   const manager = inviter(north);
   await expect(await manager.revoke((await manager.all()).invitations[0]!), 204);
   await invite.is("to do");

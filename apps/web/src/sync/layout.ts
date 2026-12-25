@@ -243,6 +243,20 @@ export function putBack(entries: Entry[], id: string): Act {
   return { back: id, to: { folder, after: before(beside, at, id), outside } };
 }
 
+/**
+ * Bring several blocks back behind everything on the rail, in this order. One that is added
+ * meanwhile comes after all of them.
+ */
+export const broughtBack = (entries: Entry[], ids: string[]): Act[] =>
+  ids.map((back, at) => ({
+    back,
+    to: {
+      folder: undefined,
+      after: [...ids.slice(0, at).toReversed(), ...entries.map(idOf).toReversed()],
+      outside: [],
+    },
+  }));
+
 export type Drop = { target: string; zone: "before" | "after" | "into" };
 /** What a release does. Onto a block makes a folder of the two, onto a folder adds to it. */
 export function dropped(entries: Entry[], id: string, { target, zone }: Drop): Act {

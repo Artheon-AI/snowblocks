@@ -495,7 +495,7 @@ async fn an_administrator_asks_for_an_update_and_hears_how_it_ended() {
         assert_eq!(server.requests(), 1);
         assert_eq!(server.read(&ines).await["updating"], true);
     }
-    let began = now() + 1;
+    let began = now();
     for stage in ["looking", "downloading", "tidying"] {
         server.updated(stage, began, &Value::Null);
         assert_eq!(server.read(&ines).await["updating"], true, "{stage}");
@@ -518,6 +518,24 @@ async fn an_administrator_asks_for_an_update_and_hears_how_it_ended() {
     }
 }
 
+/// One that fails at once is over in the second in which it began, and so is asking again.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn asking_again_at_once_is_not_answered_with_how_the_last_one_ended() {
+    let server = Server::start("http://127.0.0.1:9").await;
+    let ines = server.administrator().await;
+    let why = json!({ "error": "no_space", "message": "The disk is full.", "next": "Make room." });
+    assert_eq!(server.does(&ines, "/update", json!({})).await, 204);
+    server.updated("failed", now(), &why);
+    assert_eq!(server.read(&ines).await["last"]["ended"], "failed");
+    assert_eq!(server.does(&ines, "/update", json!({})).await, 204);
+    let state = server.read(&ines).await;
+    assert_eq!(
+        (&state["updating"], &state["last"]),
+        (&json!(true), &Value::Null)
+    );
+}
+
 /// The service does not run any more. Without this the page would wait for ever.
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]
@@ -528,9 +546,12 @@ async fn it_says_when_nothing_answers_a_request() {
     assert_eq!(server.does(&ines, "/update", json!({})).await, 204);
     let request = std::fs::read_dir(server.folder.join("requests")).unwrap();
     let request = request.map(|found| found.unwrap().path()).next().unwrap();
-    let request = std::fs::File::options().write(true).open(request).unwrap();
-    let asked = SystemTime::now() - Duration::from_mins(3);
-    request.set_modified(asked).unwrap();
+    // The last update was over before somebody asked, and that is three minutes ago.
+    for (file, minutes) in [(server.folder.join("update.json"), 4), (request, 3)] {
+        let file = std::fs::File::options().write(true).open(file).unwrap();
+        let then = SystemTime::now() - Duration::from_mins(minutes);
+        file.set_modified(then).unwrap();
+    }
     let state = server.read(&ines).await;
     assert_eq!(state["updating"], false);
     assert_eq!(state["last"]["ended"], "failed");

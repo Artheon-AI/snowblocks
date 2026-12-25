@@ -63,7 +63,7 @@ export function updates(database: Postgres, releases: string, to: string) {
         behind?: () => Promise<unknown>;
       } = {},
     ) {
-      began.began = Math.ceil(Date.now() / 1000);
+      began.began = Math.floor(Date.now() / 1000);
       say("stopping", true);
       await running.stop();
       await meanwhile?.();

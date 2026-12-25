@@ -103,8 +103,7 @@ impl Updater {
 
     /// When somebody asked for an update that the service did not take away yet.
     fn asked_at(&self) -> Option<SystemTime> {
-        let request = self.requests.as_ref()?.join(REQUEST);
-        fs::symlink_metadata(request).ok()?.modified().ok()
+        saved_at(&self.requests.as_ref()?.join(REQUEST))
     }
 
     /// Whether an update is wanted or goes on, and how the last one ended.
@@ -119,11 +118,14 @@ impl Updater {
         {
             return (true, None);
         }
-        // The service takes a request away a moment after it wrote how the update ended.
-        let waiting = asked_at.filter(|at| {
-            let began = progress.as_ref().map_or(0, |progress| progress.began);
-            seconds(*at) > began
-        });
+        // The service takes a request away a moment after it wrote how the update ended. One from
+        // after that is for another update. The seconds in the file are too coarse to tell them
+        // apart, because an update can fail at once.
+        let ended_at = progress
+            .as_ref()
+            .and(self.progress.as_deref())
+            .and_then(saved_at);
+        let waiting = asked_at.filter(|asked| ended_at.is_none_or(|ended| *asked > ended));
         if let Some(asked) = waiting {
             if asked.elapsed().unwrap_or_default() < NOTICING {
                 return (true, None);
@@ -162,6 +164,10 @@ fn seconds(time: SystemTime) -> u64 {
     time.duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_secs()
+}
+
+fn saved_at(file: &Path) -> Option<SystemTime> {
+    fs::symlink_metadata(file).ok()?.modified().ok()
 }
 
 /// None if there was no update. The door is closed if somebody changed the file, see `door.rs`.

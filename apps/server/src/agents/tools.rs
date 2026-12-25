@@ -1,5 +1,5 @@
-//! What an agent can call: every action of `crates/actions` is a tool, such as `block_add`. A new
-//! action there is a tool here with nothing else to write.
+//! What an agent can call: every action of `crates/actions` is a tool, such as `block_add`, except
+//! those that say there why no agent has them. A new action is a tool with nothing else to write.
 use std::sync::Arc;
 
 use rmcp::model::{JsonObject, MetaObject, Tool, ToolAnnotations};
@@ -30,6 +30,7 @@ pub(super) fn action(tool: &str) -> Option<&'static Action> {
 fn all() -> impl Iterator<Item = (String, &'static Action)> {
     GROUPS.iter().flat_map(|group| {
         let actions = group.actions.iter();
+        let actions = actions.filter(|action| action.without_tool().is_none());
         actions.map(|action| {
             (
                 Tools.action(&format!("{} {}", group.name, action.name)),
@@ -86,7 +87,7 @@ fn schema(action: &Action) -> Arc<JsonObject> {
 
 fn property(argument: &Argument) -> Value {
     let mut property = match argument.kind {
-        Kind::Text => json!({ "type": "string" }),
+        Kind::Text | Kind::Secret => json!({ "type": "string" }),
         Kind::Texts => json!({ "type": "array", "items": { "type": "string" } }),
         Kind::Choice(all) => json!({ "type": "string", "enum": all }),
         Kind::Flag => json!({ "type": "boolean" }),
@@ -124,6 +125,28 @@ mod tests {
     }
 
     #[test]
+    fn what_only_a_terminal_has_is_no_tool() {
+        for tool in [
+            "block_watch",
+            "workspace_use",
+            "workspace_picture",
+            "account_photo",
+            "account_email",
+            "account_password",
+            "admin_link",
+            "admin_unlink",
+            "admin_add",
+            "admin_remove",
+            "address_use",
+        ] {
+            let name = tool.replacen('_', " ", 1);
+            assert!(snowblocks_actions::action::find(&name).is_some(), "{name}");
+            assert!(action(tool).is_none(), "{tool}");
+        }
+        assert!(action("block_list").is_some());
+    }
+
+    #[test]
     fn a_tool_says_what_it_does_and_which_ones_need_a_person() {
         let tools = serde_json::to_value(tools()).unwrap();
         let tools = tools.as_array().unwrap();
@@ -142,6 +165,12 @@ mod tests {
         assert_eq!(
             hints,
             [
+                ("workspace_list", true, None, false),
+                ("workspace_create", false, Some(false), false),
+                ("workspace_rename", false, Some(false), false),
+                ("workspace_transfer", false, Some(true), true),
+                ("workspace_leave", false, Some(true), true),
+                ("workspace_delete", false, Some(true), true),
                 ("block_list", true, None, false),
                 ("block_apps", true, None, false),
                 ("block_add", false, Some(false), false),
@@ -149,8 +178,23 @@ mod tests {
                 ("block_share", false, Some(true), true),
                 ("block_remove", false, Some(true), false),
                 ("block_arrange", false, Some(false), false),
+                ("member_list", true, None, false),
+                ("member_role", false, Some(false), false),
+                ("member_remove", false, Some(true), true),
+                ("invite_create", false, Some(false), false),
+                ("invite_list", true, None, false),
+                ("invite_renew", false, Some(false), false),
+                ("invite_revoke", false, Some(true), false),
+                ("invite_accept", false, Some(false), false),
+                ("account_show", true, None, false),
+                ("account_name", false, Some(false), false),
+                ("account_sessions", true, None, false),
+                ("account_end", false, Some(true), false),
                 ("agent_list", true, None, false),
                 ("agent_disconnect", false, Some(true), false),
+                ("admin_list", true, None, false),
+                ("address_show", true, None, false),
+                ("address_remove", false, Some(true), false),
             ]
         );
         for tool in tools {
@@ -159,7 +203,8 @@ mod tests {
             assert!(!about.contains("--") && !about.contains('{'), "{about}");
             assert_eq!(tool["inputSchema"]["additionalProperties"], false);
         }
-        let add = &tools[2]["inputSchema"];
+        let add = tools.iter().find(|tool| tool["name"] == "block_add");
+        let add = &add.unwrap()["inputSchema"];
         assert_eq!(add["required"], json!(["app"]));
         assert_eq!(add["properties"]["personal"]["type"], "boolean");
         assert_eq!(add["properties"]["workspace"]["type"], "string");

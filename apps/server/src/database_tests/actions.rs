@@ -20,6 +20,8 @@ use crate::origin::Origins;
 use crate::platform::{Database, secret};
 use crate::router::{openapi_document, router};
 
+mod groups;
+
 /// One server, as both ways reach it.
 struct Server {
     router: Router,

@@ -1,6 +1,6 @@
 //! Every command, and what someone typed.
 //!
-//! The commands for people are in `table`. What needs no instance or no person has a place of its
+//! The commands for people are in `terminal`. What needs no instance or no person has a place of its
 //! own in `run`.
 use clap::error::{ContextKind, ContextValue, ErrorKind};
 use clap::{Arg, ArgAction, ArgMatches, Command};
@@ -9,7 +9,7 @@ use crate::app::{App, Call};
 use crate::operations::Operation;
 use crate::outcome::{Outcome, PLACE, Problem};
 use crate::program::{Program, Words};
-use crate::{api, browser, instances, login, logout, output, setup, status, table};
+use crate::{api, browser, instances, login, logout, output, setup, status, terminal};
 
 /// The part of help with the options that every command takes.
 pub const EVERYWHERE: &str = "Options for every command";
@@ -61,7 +61,7 @@ pub fn command(words: &'static Words, operations: &[Operation]) -> Command {
             instances::command(words.name),
             setup::command(),
         ])
-        .subcommands(table::commands(words))
+        .subcommands(terminal::commands(words))
         .subcommand(api::command(words.name, operations))
 }
 
@@ -113,8 +113,8 @@ async fn act(app: &App<'_>, typed: &ArgMatches, call: &mut Call) -> Result<Outco
         return Ok(browser::run(app));
     }
     let (name, typed) = chosen(typed);
-    if let Some(entry) = table::find(&name) {
-        return table::run(app, entry, typed, call).await;
+    if let Some(entry) = terminal::find(&name) {
+        return terminal::run(app, entry, typed, call).await;
     }
     Err(Problem::new(
         "usage",
@@ -152,7 +152,7 @@ pub fn read(
                 .iter()
                 .find(|word| operations.iter().any(|operation| operation.id == **word))
                 .map(|id| format!("{} {id}", api::NAME));
-            let of_table = || table::named(words.iter().map(String::as_str));
+            let of_action = || terminal::named(words.iter().map(String::as_str));
             let own = [
                 login::NAME,
                 logout::NAME,
@@ -166,7 +166,7 @@ pub fn read(
                     .find(|name| words.iter().any(|word| word == name))
             };
             call.command = of_api
-                .or_else(of_table)
+                .or_else(of_action)
                 .or_else(|| of_its_own().map(ToOwned::to_owned));
             let beside = beside(&command, &words, &error);
             Err(mistyped(name, call.command.as_deref(), &beside, &error))

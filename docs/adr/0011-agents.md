@@ -1,6 +1,6 @@
 # 11. An agent works as its person, and a browser lets it in
 
-Date: 2026-12-25. Status: accepted. An agent can work with blocks and with the list of agents. The other groups of actions follow.
+Date: 2026-12-25. Status: accepted.
 
 ## Context
 
@@ -21,7 +21,7 @@ These programs share one way to connect: the Model Context Protocol (MCP) over H
 
 ### Two things it can never do
 
-An agent cannot change the password of anyone, and it cannot sign anyone in: no terminal, no desktop app, no other agent, no link for a new password. So whoever takes an agent over cannot make themselves another way in as that person. Everything else that the person can do, it can do too. The page that asks says so, and it has no choice of less, because a smaller access that we do not check everywhere would promise too much.
+An agent cannot change the password of anyone, and it cannot sign anyone in: no terminal, no desktop app, no other agent, no link for a new password. So whoever takes an agent over cannot make themselves another way in as that person. Everything else that the person can do, it may do too, even where it has no tool for it yet. The page that asks says so, and it has no choice of less, because a smaller access that we do not check everywhere would promise too much.
 
 This holds twice. What an agent sends from outside counts only at `/mcp`, and the routes for passwords and sign-ins refuse it once more from inside.
 
@@ -62,12 +62,12 @@ What nobody can take back is marked, so that the program of the agent asks its p
 
 We use `rmcp`, the official library, without sessions of its own: every request stands for itself, so a restart ends nothing. It takes the versions of the protocol that today's programs send. The check of the host name is ours, because the one of the library knows only `localhost` and has to be told every other name before it starts. Ours knows the domain that was added a moment ago.
 
-The tools are made from the shared table and named after it, such as `block_add`. Their descriptions are part of every conversation of the agent, so a test keeps them small.
+The tools are made from the shared table and named after it, such as `block_add`. Their descriptions are part of every conversation of the agent, so a test keeps them small. An action that is no tool [says why in the table](0010-one-table-of-actions.md#decision).
 
 ## Consequences
 
 - Someone can be talked into allowing an agent that is not theirs. The page makes that harder and does not prevent it. The [command line](0006-command-line.md) has the same weakness.
-- An agent of an administrator can make someone else an administrator only with the password of its person, as in a terminal.
+- An agent of an administrator cannot make someone else an administrator. That takes the password of its person, and no tool asks for one.
 - A chat that runs in the cloud, such as one in a browser, has to reach the instance. That needs a server with a public address. An agent on the same machine needs nothing. The app says so where someone looks for such an address. The instance judges by the address that its operator set: a private one, or a name that only a network knows such as one of Tailscale, is out of reach for the cloud. If someone opens that name to the internet, it does not notice.
 - Registering and asking need no sign-in, so they have limits for the whole instance. Someone who uses them up keeps new agents out for that long. Those that are allowed go on.
 - Our own server for OAuth is code that we have to keep right. It has no other use, takes one kind of request and one kind of proof, and each protection has a test that fails without it.

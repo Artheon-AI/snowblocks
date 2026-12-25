@@ -186,4 +186,22 @@ pub trait Client: Sync {
     fn missing(&self, _question: &Question) -> Option<String> {
         None
     }
+
+    /// A secret that an action needs. `what` is what people call it, and `given` is what was given
+    /// for this argument. A terminal reads it unseen, and nobody should see it in a command.
+    ///
+    /// # Errors
+    /// Says that there is none.
+    fn secret(&self, name: &str, what: &str, given: Option<&str>) -> Result<String, Problem> {
+        given.map(str::to_owned).ok_or_else(|| {
+            let next = format!("Give it in {}.", self.voice().argument(name));
+            Problem::new("usage", format!("The {what} is missing."), next)
+        })
+    }
+
+    /// What to do with a link to another instance than this one. Whoever wrote the link chose
+    /// `address`, so an agent is not told it as advice.
+    fn elsewhere(&self, _address: Option<&str>) -> String {
+        "It cannot be used from here. The person can open the link in a browser.".to_owned()
+    }
 }

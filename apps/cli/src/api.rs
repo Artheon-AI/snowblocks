@@ -10,12 +10,13 @@ use crate::app::{App, Call, quoted};
 use crate::choice::{Because, Choice};
 use crate::client::Person;
 use crate::lookup::Lookup;
-use crate::member::ROLES;
 use crate::operations::{Field, Kind, Operation, Values, plain};
 use crate::outcome::{Outcome, Problem};
 use crate::output::Here;
 use crate::program::Caller;
-use crate::{ask, meaning, table};
+use crate::{ask, meaning, terminal};
+use snowblocks_actions::member::ROLES;
+use snowblocks_actions::{Effect, action};
 
 pub(crate) const NAME: &str = "api";
 
@@ -45,6 +46,12 @@ pub(crate) fn command(program: &str, operations: &[Operation]) -> Command {
         }))
 }
 
+/// Whoever does this has to confirm the name of what they lose or give away.
+fn cannot_be_undone(operation: &str) -> bool {
+    let about = action::about(operation);
+    about.is_some_and(|(_, action)| action.effect == Effect::CannotBeUndone)
+}
+
 pub(crate) async fn run(
     app: &App<'_>,
     typed: &ArgMatches,
@@ -55,7 +62,7 @@ pub(crate) async fn run(
     call.given = values(app.words().name, operation, typed, input)?;
     call.sent.clone_from(&call.given);
     let caller = app.caller().await?;
-    if table::cannot_be_undone(&operation.id)
+    if cannot_be_undone(&operation.id)
         && let Some(lost) = lost(app, operation, caller.as_ref(), &mut call.sent).await?
     {
         let typed = typed.get_one::<String>("confirm");
@@ -133,7 +140,7 @@ async fn lost(
 
 /// `lost` is the name of the workspace or person that it takes away.
 fn not_confirmed(here: &Here, operation: &str, lost: &str) -> Problem {
-    let command = here.exactly(&table::command_for(operation).unwrap_or_default());
+    let command = here.exactly(&terminal::command_for(operation).unwrap_or_default());
     Problem::new(
         "not_confirmed",
         "Nothing was changed, because this cannot be taken back and nobody confirmed it by name.",

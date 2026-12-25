@@ -1,36 +1,30 @@
-//! The group `agent` in a terminal: its options, and how a person reads its answers. What each
-//! command does is in `crates/actions`.
+//! The group `agent` in a terminal.
 use serde_json::Value;
 use snowblocks_actions::agent as shared;
 use snowblocks_actions::agent::about;
 use snowblocks_actions::lookup::short;
 
 use crate::ask::text;
-use crate::client::options;
 use crate::output::Here;
-use crate::table::{Entry, Group};
+use crate::terminal::{Entry, Group};
 use crate::text::{Row, Text};
 
 pub(crate) const GROUP: Group = Group {
-    name: shared::GROUP.name,
-    about: shared::GROUP.about,
+    of: &shared::GROUP,
     commands: &[
         Entry::of(
             &shared::LIST,
             "Settings in the app has the command that connects one, under You and Agents.",
-            Vec::new,
-            |work| (shared::LIST.run)(work.shared()),
+            &[],
             listed,
         ),
         Entry::of(
             &shared::DISCONNECT,
             "Example:\n  NAME agent disconnect Codex",
-            || options(&shared::DISCONNECT, &["agent"]),
-            |work| (shared::DISCONNECT.run)(work.shared()),
+            &["agent"],
             disconnected,
         ),
     ],
-    refusals: shared::GROUP.refusals,
 };
 
 fn listed(answer: &Value, here: &Here) -> Text {

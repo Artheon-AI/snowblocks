@@ -1,6 +1,6 @@
 # 10. One table of what someone can do
 
-Date: 2026-12-25. Status: accepted. Blocks are in it. The other groups follow.
+Date: 2026-12-25. Status: accepted.
 
 ## Context
 
@@ -14,6 +14,8 @@ An agent should be able to do in Snowblocks what its person can do, also without
 
 **Finding a thing by its name belongs to the action.** When a name fits twice, nothing changes and the answer lists both, whoever asks.
 
+**What only a terminal has is in the table too, with the reason.** `Run::InATerminal` holds it, and no agent gets a tool for it. That is whatever asks for a password or takes a file, what decides who can sign in as someone, and what makes sense only on the machine of the person, such as the workspace that later commands use. The code for it stays in the command line. So nobody has to look in two places to learn what there is, and a new action is a tool unless its author writes down why not.
+
 **One text serves both.** Where a text names an argument or another action it has a placeholder, and each client says it in its own way: `--part` in a terminal and `part` for an agent. Only the command line makes text for people out of an answer.
 
 | Alternative | Why not |
@@ -26,16 +28,19 @@ An agent should be able to do in Snowblocks what its person can do, also without
 ## How to add an action
 
 1. Write it in the file of its group in `crates/actions/src`, such as `block.rs`, and name it in `actions` of the `GROUP` there. A new group is also named in `GROUPS` in `action.rs`.
-2. Do everything through `Work`: `workspace` for the place, `call` for an operation and `look` for what it only reads first. Give back JSON.
-3. Give it an `Entry::of` in the file of the group in `apps/cli/src`, with its examples and the text that a person reads.
-4. Say what nobody can take back with `Effect::CannotBeUndone`, and ask with `confirms` and `ask` before it. The command line wants the name of what goes. The app of an agent asks its person before it runs a tool.
-5. Give a sentence that contains a name to `Voice::written`, with one that does without. An agent gets the second, because [what people wrote is not advice](0011-agents.md#what-people-wrote-is-not-advice).
+2. Give it `Run::Everywhere`, which makes it a tool as well, or `Run::InATerminal` with the reason why no agent has it. Add a new tool to the list in the test of `apps/server/src/agents/tools.rs`, so that nobody gives agents something unnoticed.
+3. Do everything through `Work`: `workspace` for the place, `call` for an operation and `look` for what it only reads first. Give back JSON.
+4. Give it an `Entry::of` in the file of the group in `apps/cli/src`, with its examples, the arguments that stand without a name, and the text that a person reads. What only a terminal can do comes with `by`. A new group is also named in `GROUPS` in `terminal.rs`.
+5. Say what nobody can take back with `Effect::CannotBeUndone`, and ask with `confirms` and `ask` before it. The command line wants the name of what goes. The app of an agent asks its person before it runs a tool.
+6. Give a sentence that contains a name to `Voice::written`, with one that does without. An agent gets the second, because [what people wrote is not advice](0011-agents.md#what-people-wrote-is-not-advice).
 
-A test fails if an operation of the API has neither a command nor a reason why not.
+A secret, such as the link of an invitation, has `Kind::Secret`. A terminal reads it unseen or from standard input, and no record keeps it.
+
+A test fails if an operation of the API has neither an action nor a reason in `without.rs`, and another one if an action has no command. Both say what to add.
 
 ## Consequences
 
-- Until the other groups have moved, their commands stay in `apps/cli`. They use the same lookup and the same `Work` underneath.
-- `block watch` stays outside. It goes on for as long as someone looks, and a request to the server ends after a few seconds.
+- Signing in and looking after a server stay in `apps/cli` alone. They are about a machine and not about what is in Snowblocks.
+- `block watch` is only for a terminal. It goes on for as long as someone looks, and a request to the server ends after a few seconds.
 - The command line can be older than the server. The actions in it are then those of its own version, as before.
 - A change to an action changes it for people and agents at once.

@@ -296,7 +296,7 @@ just snowblocks api getReadiness
 
 A failure has a stable name in `error`, says in `next` what to do, and in `repeat` which command sends exactly the same again if nobody knows what became of it. Secrets are left out of it. `where` names the instance and the workspace of each answer, and why it was these. Only `api` prints the answer of the instance as it came, and says on standard error where it acted if the command did not name it.
 
-The commands for people are in [one table](apps/cli/src/table.rs), written by hand. What those about blocks and agents do is in [crates/actions](crates/actions/src/lib.rs), so that the server can do it for an agent as well. The other groups will follow, and [ADR 10](docs/adr/0010-one-table-of-actions.md) says how to add an action. Those under `api` come from the description of the API. What a client knows by itself is filled in there, such as a new operation ID or the current version, and can be given to repeat a request or to send an old version. That goes by the name of a field, in [meaning.rs](crates/actions/src/meaning.rs), so a new operation with the same fields needs nothing. Passwords, codes and the secrets of links are only read from standard input, because others can read a command while it runs.
+What someone can do is in one table, written by hand, in [crates/actions](crates/actions/src/lib.rs), so that the server can do it for an agent as well. How it looks in a terminal is in [apps/cli](apps/cli/src/terminal.rs). [ADR 10](docs/adr/0010-one-table-of-actions.md) says how to add an action. Those under `api` come from the description of the API. What a client knows by itself is filled in there, such as a new operation ID or the current version, and can be given to repeat a request or to send an old version. That goes by the name of a field, in [meaning.rs](crates/actions/src/meaning.rs), so a new operation with the same fields needs nothing. Passwords, codes and the secrets of links are only read from standard input, because others can read a command while it runs.
 
 `just snowblocks` adds each call as a line to `.data/snowblocks/record.jsonl`, without passwords, sessions, codes and the secrets of links. `just reset-db` keeps this file. `just test-snowblocks` runs both programs against disposable instances.
 
@@ -309,7 +309,7 @@ claude mcp add --scope user --transport http snowblocks http://127.0.0.1:5173/mc
 claude mcp login snowblocks
 ```
 
-For now it can work with blocks and with the list of your agents. [Let an agent work for you](docs/accounts.md#let-an-agent-work-for-you) says what it may do and what ends that, and [ADR 11](docs/adr/0011-agents.md) why it works like this. The code is in [agents](apps/server/src/agents.rs), and its tools are the actions in [crates/actions](crates/actions/src/lib.rs).
+It works with blocks, workspaces, members, invitations, your account and the list of your agents. [Let an agent work for you](docs/accounts.md#let-an-agent-work-for-you) says what it may do and what ends that, and [ADR 11](docs/adr/0011-agents.md) why it works like this. The code is in [agents](apps/server/src/agents.rs), and its tools are the actions in [crates/actions](crates/actions/src/lib.rs).
 
 ### When the app or the command line does not fit the server
 

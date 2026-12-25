@@ -25,6 +25,7 @@ struct Seat {
     actor: Value,
     /// What they are called. Null once their session ended.
     name: Value,
+    username: Value,
 }
 
 /// A workspace as someone sees it: their entry in the list of their workspaces.
@@ -213,6 +214,14 @@ impl<'a> Lookup<'a> {
         Ok(self.me().await?.name)
     }
 
+    /// The name that the person signs in with.
+    ///
+    /// # Errors
+    /// Says that nothing was sent, and why.
+    pub async fn username(&mut self) -> Result<Value, Problem> {
+        Ok(self.me().await?.username)
+    }
+
     /// The account of the person.
     ///
     /// # Errors
@@ -242,7 +251,13 @@ impl<'a> Lookup<'a> {
         let account = readiness["account_id"].as_str().unwrap_or(ENDED);
         let actor = json!({ "instance_id": readiness["instance_id"], "account_id": account });
         let name = readiness["name"].take();
-        Ok(Seat { who, actor, name })
+        let username = readiness["username"].take();
+        Ok(Seat {
+            who,
+            actor,
+            name,
+            username,
+        })
     }
 
     /// Everyone else who signed in here and still has a session.

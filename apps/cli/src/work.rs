@@ -4,9 +4,10 @@
 //! Most of it is what the shared actions work with too, and is passed on to them.
 use clap::ArgMatches;
 use serde_json::{Value, json};
-use snowblocks_actions as actions;
+use snowblocks_actions::{self as actions, Action};
 
 use crate::app::{App, Call};
+use crate::ask::Wanted;
 use crate::choice::{self, Choice};
 use crate::client::Person;
 use crate::logout;
@@ -15,16 +16,16 @@ use crate::outcome::{Outcome, Problem};
 use crate::output::{self, Here};
 use crate::program::Caller;
 use crate::store::ChosenWorkspace;
-use crate::table::Entry;
 use crate::text::Text;
 
-pub(crate) use snowblocks_actions::work::{Place, with_article};
+pub(crate) use snowblocks_actions::work::Place;
 
 pub(crate) struct Work<'a> {
     pub(crate) app: &'a App<'a>,
     pub(crate) typed: &'a ArgMatches,
     pub(crate) person: &'a Person<'a>,
     caller: &'a Caller,
+    action: &'static Action,
     shared: actions::Work<'a>,
     call: &'a mut Call,
 }
@@ -32,6 +33,7 @@ pub(crate) struct Work<'a> {
 impl<'a> Work<'a> {
     /// `given` is what was typed, as the shared actions take it.
     pub(crate) fn new(
+        action: &'static Action,
         person: &'a Person<'a>,
         caller: &'a Caller,
         typed: &'a ArgMatches,
@@ -43,6 +45,7 @@ impl<'a> Work<'a> {
             typed,
             person,
             caller,
+            action,
             shared: actions::Work::new(person, given),
             call,
         }
@@ -51,6 +54,11 @@ impl<'a> Work<'a> {
     /// What was typed for an option or in this place.
     pub(crate) fn text(&self, name: &str) -> Option<&'a str> {
         self.typed.get_one::<String>(name).map(String::as_str)
+    }
+
+    /// A secret for the option `password`, which is typed unseen or comes from standard input.
+    pub(crate) fn password(&self, wanted: &Wanted<'_>) -> Result<String, Problem> {
+        self.person.read_secret(wanted, self.text("password"))
     }
 
     /// How to run another command in the same place.
@@ -68,9 +76,14 @@ impl<'a> Work<'a> {
         self.caller
     }
 
-    /// What a shared action works with.
+    /// What the shared actions work with, for a command that does a part of one.
     pub(crate) const fn shared(&mut self) -> &mut actions::Work<'a> {
         &mut self.shared
+    }
+
+    /// Do what the shared action of this command does.
+    pub(crate) async fn act(&mut self) -> Result<Value, Outcome> {
+        self.action.with(&mut self.shared).await
     }
 
     /// Who acts, as the API takes it.
@@ -120,12 +133,6 @@ impl<'a> Work<'a> {
         self.shared.look(id, values).await
     }
 
-    /// Stop someone who may not do it, instead of asking them to confirm what the instance will
-    /// refuse. `who` says who may.
-    pub(crate) fn only(&self, roles: &[&str], place: &Place, who: &str) -> Result<(), Outcome> {
-        self.shared.only(roles, place, who)
-    }
-
     /// The answer to `listBlocks` in the workspace of this command.
     pub(crate) async fn blocks(&mut self, place: &Place) -> Result<Value, Outcome> {
         self.shared.blocks(place).await
@@ -154,7 +161,7 @@ impl<'a> Work<'a> {
     }
 
     /// Say what only this command knows about a failure, and leave what is known about the call.
-    pub(crate) fn end(self, entry: &Entry, answer: Result<Value, Outcome>) -> Outcome {
+    pub(crate) fn end(self, answer: Result<Value, Outcome>) -> Outcome {
         self.call.here = self.here();
         if !self.shared.sent().is_empty() {
             self.call.sent.clone_from(self.shared.sent());
@@ -167,15 +174,8 @@ impl<'a> Work<'a> {
         let open = |problem: &Problem| problem.error == logout::MAY_BE_OPEN;
         let look = match &outcome {
             Outcome::Unknown(problem) if open(problem) => None,
-            _ => entry.look,
+            _ => self.action.look,
         };
-        self.shared.explained(entry.who, look, outcome)
+        self.shared.explained(self.action.who, look, outcome)
     }
-}
-
-/// A role as the app writes it in a list.
-pub(crate) fn role_name(role: &str) -> &str {
-    with_article(role)
-        .split_once(' ')
-        .map_or(role, |(_, name)| name)
 }

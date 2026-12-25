@@ -14,21 +14,19 @@ use serde_json::Value;
 use signal_hook::consts::{SIGCONT, SIGINT, SIGQUIT, SIGTERM};
 use signal_hook::iterator::Signals;
 use signal_hook::low_level::emulate_default_handler;
+use snowblocks_actions::Risk;
 
 use crate::app::{lock, quoted};
 use crate::client::Person;
 use crate::outcome::{Outcome, Problem};
 use crate::output;
 use crate::text::{Text, clean};
-use crate::work::Work;
 
 /// The value of an option that is read from standard input.
 pub(crate) const INPUT: &str = "-";
 
-/// A secret that a command needs. It is never an argument.
+/// A secret that a command needs. It is never typed as an argument, which takes only a dash.
 pub(crate) struct Wanted<'a> {
-    /// The option that takes a dash for it.
-    pub(crate) option: &'a str,
     /// What people call it, such as `invitation link`.
     pub(crate) what: &'a str,
     /// What a program does to give it.
@@ -48,16 +46,6 @@ pub(crate) enum Given {
     Typed(Unseen),
 }
 
-/// Something that nobody can take back.
-pub(crate) struct Risk<'a> {
-    /// What happens, and to whom.
-    pub(crate) happens: String,
-    /// What to type, which is the name of what they lose.
-    pub(crate) name: &'a str,
-    /// Without `--confirm`, such as `workspace delete`.
-    pub(crate) command: String,
-}
-
 impl Person<'_> {
     /// Whether `--confirm` has this name.
     pub(crate) fn has_confirmed(&self, name: &str) -> bool {
@@ -74,9 +62,14 @@ impl Person<'_> {
             happens,
             name,
             command,
+            what,
         } = risk;
         let here = self.here();
-        let command = here.exactly(&format!("{command} --confirm {}", quoted(name)));
+        let what = match *what {
+            "" => String::new(),
+            what => format!(" {}", quoted(what)),
+        };
+        let command = here.exactly(&format!("{command}{what} --confirm {}", quoted(name)));
         let stop = |message: &str, next: &str| {
             let message = format!("Nothing was changed, because {message}.");
             let problem = Problem::new("not_confirmed", message, next);
@@ -124,20 +117,14 @@ impl Person<'_> {
     }
 }
 
-impl Work<'_> {
-    /// Whether `--confirm` has this name.
-    pub(crate) fn confirms(&self, name: &str) -> bool {
-        self.person.has_confirmed(name)
-    }
-
-    /// Say what happens and ask for the name. Fails unless someone types it.
-    pub(crate) fn ask(&self, risk: &Risk<'_>) -> Result<(), Outcome> {
-        self.person.ask_for_name(risk)
-    }
-
+impl Person<'_> {
     /// A secret, which is typed unseen or comes from standard input.
-    pub(crate) fn secret(&self, wanted: &Wanted<'_>) -> Result<String, Problem> {
-        match self.given(wanted)? {
+    pub(crate) fn read_secret(
+        &self,
+        wanted: &Wanted<'_>,
+        typed: Option<&str>,
+    ) -> Result<String, Problem> {
+        match self.read_input(wanted, typed)? {
             Given::Input(text) if text.trim().is_empty() => Err(nothing(wanted.what)),
             Given::Input(text) => Ok(text),
             Given::Typed(unseen) => unseen.ask(wanted.what, ""),
@@ -145,15 +132,17 @@ impl Work<'_> {
     }
 
     /// Where a secret comes from, for a command that needs more than one.
-    pub(crate) fn given(&self, wanted: &Wanted<'_>) -> Result<Given, Problem> {
-        let Wanted {
-            option, what, how, ..
-        } = wanted;
+    pub(crate) fn read_input(
+        &self,
+        wanted: &Wanted<'_>,
+        typed: Option<&str>,
+    ) -> Result<Given, Problem> {
+        let Wanted { what, how, .. } = wanted;
         let failed = |error, message: String, next: &str| {
             let example = self.here().command(&wanted.example);
             Err(Problem::new(error, message, next).with("next_command", example.into()))
         };
-        match self.text(option) {
+        match typed {
             Some(INPUT) if !io::stdin().is_terminal() => {
                 return input().map(Given::Input).map_err(|message| {
                     Problem::new("no_input", message, "Write it to standard input as text.")
@@ -168,7 +157,7 @@ impl Work<'_> {
                 );
             }
         }
-        if !self.person.someone_answers() {
+        if !self.someone_answers() {
             return failed(
                 "no_input",
                 format!("The {what} is missing, and nobody can be asked for it here."),
@@ -342,23 +331,6 @@ pub(crate) fn same(typed: &str, name: &str) -> bool {
     !plain(typed).is_empty() && plain(typed) == plain(name)
 }
 
-/// A few names as a sentence has them.
-pub(crate) fn names<T: ToString>(all: &[T]) -> String {
-    const FEW: usize = 5;
-    let (shown, more) = all.split_at(all.len().min(FEW));
-    let mut shown: Vec<_> = shown.iter().map(ToString::to_string).collect();
-    match more.len() {
-        0 => {}
-        1 => shown.push("one more".to_owned()),
-        more => shown.push(format!("{more} more")),
-    }
-    match shown.split_last() {
-        Some((last, [])) => last.clone(),
-        Some((last, before)) => format!("{} and {last}", before.join(", ")),
-        None => "nobody".to_owned(),
-    }
-}
-
 /// The text of a field, or nothing.
 pub(crate) fn text(value: &Value) -> &str {
     value.as_str().unwrap_or_default()
@@ -388,15 +360,5 @@ mod tests {
         // Someone types what they see of it.
         assert!(same("Sea", "\u{202e}Sea"));
         assert!(!same("", "\u{202e}"));
-    }
-
-    #[test]
-    fn a_sentence_names_a_few_people() {
-        assert_eq!(names::<&str>(&[]), "nobody");
-        assert_eq!(names(&["cam"]), "cam");
-        assert_eq!(names(&["bea", "cam", "dev"]), "bea, cam and dev");
-        let many = ["a", "b", "c", "d", "e", "f", "g"];
-        assert_eq!(names(&many[..6]), "a, b, c, d, e and one more");
-        assert_eq!(names(&many), "a, b, c, d, e and 2 more");
     }
 }

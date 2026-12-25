@@ -69,7 +69,7 @@ When a correction repeats, add its rule here with a check. Drop a rule once its 
 | A ready-made app that shipped never loses its ID or its logo. | `just check-catalog` |
 | Nothing is killed by name or pattern, which also ends the user's own programs. | `just check-kills` for files, a hook in `.claude/settings.json` for the shell of one agent program, otherwise review |
 | A failure keeps its log, and passing alone does not explain it. | `just test-all` for the log, review for the cause |
-| Every operation of the API has a command for people or a written reason. | The table in `apps/cli/src/table.rs`, checked by `just verify` |
+| Every operation of the API has an action or a written reason, every action a command, and one that is no tool for agents says why. | The table in `crates/actions`, checked by `just verify` |
 | The desktop app allows exactly the operations it needs. | `apps/desktop/tests/sign_in.rs` |
 | Commits and pull requests carry no generated trailers. | `.claude/settings.json` for one agent program, otherwise review |
 | Tests fail for the right reason, not because the computer is busy. | Review, with [CODING_STANDARDS.md](CODING_STANDARDS.md) |

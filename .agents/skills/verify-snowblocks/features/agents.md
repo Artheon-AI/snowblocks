@@ -6,7 +6,7 @@ A person lets a program such as Claude Code or Codex work as them, and it does w
 
 - **Connecting:** the program registers itself, opens a page in the browser, and gets an access for an hour that it renews.
 - **The page** names the program as its own claim, the instance, the account and where the access goes. **Allow** and **Don’t allow**.
-- **Tools** at `/mcp`, made from the actions in `crates/actions`: those about blocks and agents.
+- **Tools** at `/mcp`, made from the actions in `crates/actions`. Those that ask for a password, take a file or belong to one machine are no tools, and say why there.
 - **Seeing and disconnecting:** each person has a list of their own agents, in Settings and as `agent list` and `agent disconnect`. Nobody has one of someone else.
 - **Connect your agent** in **Get started**, done once an agent of that person is connected.
 - **Agents in the cloud:** the page says when they cannot reach the instance, under **Other**.

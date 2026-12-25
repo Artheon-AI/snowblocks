@@ -1,12 +1,11 @@
 //! The group `block`: the blocks everyone in a workspace shares, those that a member has only for
 //! themselves, and one's own rail of them.
 //!
-//! `followBlocks` is not here, because it goes on for as long as someone watches. The command
-//! line does that by itself.
+//! `block watch` goes on for as long as someone looks, so only the command line has it.
 use serde_json::{Map, Value, json};
 use snowblocks_local::catalog::{App, Ask, Catalog};
 
-use crate::action::{Action, Argument, Effect, Group, Kind, Need, Refusal};
+use crate::action::{Action, Argument, Effect, Group, Kind, Need, Refusal, Run};
 use crate::client::{Question, Risk};
 use crate::lookup::{choices, one};
 use crate::meaning;
@@ -25,7 +24,7 @@ const SHARERS: &str = "Only the Owner and Admins of a workspace can share a bloc
 pub const GROUP: Group = Group {
     name: "block",
     about: "Lists, adds, changes, arranges and watches the blocks of a workspace.",
-    actions: &[LIST, APPS, ADD, EDIT, SHARE, REMOVE, ARRANGE],
+    actions: &[LIST, APPS, ADD, EDIT, SHARE, REMOVE, ARRANGE, WATCH],
     refusals: &[
         Refusal {
             reason: "invalid_destination",
@@ -76,7 +75,7 @@ pub const LIST: Action = Action {
     effect: Effect::Reads,
     who: MEMBERS,
     look: None,
-    run: |work| Box::pin(list(work)),
+    run: Run::Everywhere(|work| Box::pin(list(work))),
 };
 
 pub const APPS: Action = Action {
@@ -94,7 +93,7 @@ pub const APPS: Action = Action {
     effect: Effect::Reads,
     who: MEMBERS,
     look: None,
-    run: |work| Box::pin(apps(work)),
+    run: Run::Everywhere(|work| Box::pin(apps(work))),
 };
 
 pub const ADD: Action = Action {
@@ -132,7 +131,7 @@ pub const ADD: Action = Action {
     effect: Effect::Changes,
     who: ADDERS,
     look: Some("block list"),
-    run: |work| Box::pin(add(work)),
+    run: Run::Everywhere(|work| Box::pin(add(work))),
 };
 
 pub const EDIT: Action = Action {
@@ -150,7 +149,7 @@ pub const EDIT: Action = Action {
     effect: Effect::Changes,
     who: MANAGERS,
     look: Some("block list"),
-    run: |work| Box::pin(edit(work)),
+    run: Run::Everywhere(|work| Box::pin(edit(work))),
 };
 
 pub const SHARE: Action = Action {
@@ -164,7 +163,7 @@ pub const SHARE: Action = Action {
     effect: Effect::CannotBeUndone,
     who: SHARERS,
     look: Some("block list"),
-    run: |work| Box::pin(share(work)),
+    run: Run::Everywhere(|work| Box::pin(share(work))),
 };
 
 pub const REMOVE: Action = Action {
@@ -176,7 +175,7 @@ pub const REMOVE: Action = Action {
     effect: Effect::Removes,
     who: MANAGERS,
     look: Some("block list"),
-    run: |work| Box::pin(remove(work)),
+    run: Run::Everywhere(|work| Box::pin(remove(work))),
 };
 
 pub const ARRANGE: Action = Action {
@@ -223,7 +222,29 @@ pub const ARRANGE: Action = Action {
     effect: Effect::Changes,
     who: "Only members of a workspace have a rail in it.",
     look: Some("block list"),
-    run: |work| Box::pin(arrange(work)),
+    run: Run::Everywhere(|work| Box::pin(arrange(work))),
+};
+
+pub const WATCH: Action = Action {
+    name: "watch",
+    about: "Shows each change in the workspace as it happens.",
+    more: "",
+    arguments: &[
+        Argument::text("seconds", "NUMBER", "End after this time"),
+        Argument::text("changes", "NUMBER", "End after this many changes"),
+        Argument::text(
+            "after",
+            "POSITION",
+            "Start with what changed after this position, not from now",
+        ),
+    ],
+    operations: &["followBlocks"],
+    effect: Effect::Reads,
+    who: MEMBERS,
+    look: None,
+    run: Run::InATerminal(
+        "It goes on for as long as someone looks, and a tool has to answer within seconds.",
+    ),
 };
 
 const BLOCK: Argument = Argument::text("block", "BLOCK", "Its name or ID").needed(Need::Required);

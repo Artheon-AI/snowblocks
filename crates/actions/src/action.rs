@@ -5,15 +5,23 @@
 //! puts in what the client calls them.
 use serde_json::Value;
 
-use crate::agent;
-use crate::block;
 use crate::client::{Pending, Voice};
 use crate::operations::Values;
 use crate::outcome::{Outcome, Problem};
 use crate::work::Work;
+use crate::{account, address, admin, agent, block, invite, member, workspace};
 
 /// In the order in which they are listed.
-pub const GROUPS: &[&Group] = &[&block::GROUP, &agent::GROUP];
+pub const GROUPS: &[&Group] = &[
+    &workspace::GROUP,
+    &block::GROUP,
+    &member::GROUP,
+    &invite::GROUP,
+    &account::GROUP,
+    &agent::GROUP,
+    &admin::GROUP,
+    &address::GROUP,
+];
 
 /// The workspace that an action is about, which every action takes.
 pub const WORKSPACE: &str = "workspace";
@@ -43,8 +51,18 @@ pub struct Action {
     pub who: &'static str,
     /// The action that shows whether it was done, after a lost answer. None if it only reads.
     pub look: Option<&'static str>,
-    /// Gives JSON. Whoever shows it to a person makes a text of that.
-    pub run: for<'a, 'b> fn(&'a mut Work<'b>) -> Pending<'a, Result<Value, Outcome>>,
+    pub run: Run,
+}
+
+/// Who does an action, and how.
+#[derive(Clone, Copy)]
+pub enum Run {
+    /// A person in a terminal and an agent both have it, and both run this. It gives JSON, and
+    /// whoever shows that to a person makes a text of it.
+    Everywhere(for<'a, 'b> fn(&'a mut Work<'b>) -> Pending<'a, Result<Value, Outcome>>),
+    /// Only the command line has it, and has the code for it too, so no server can run it for an
+    /// agent. Says why.
+    InATerminal(&'static str),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -79,6 +97,9 @@ pub enum Kind {
     Choice(&'static [&'static str]),
     /// Yes, or not given at all.
     Flag,
+    /// A text that opens something for whoever has it. A terminal reads it unseen, and its name is
+    /// one of `meaning::is_secret`, so that no record has it.
+    Secret,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -175,6 +196,28 @@ fn named(text: &str) -> Option<(&str, &str, &str)> {
 }
 
 impl Action {
+    /// Why no agent has this as a tool. None if it has.
+    pub const fn without_tool(&self) -> Option<&'static str> {
+        match self.run {
+            Run::Everywhere(_) => None,
+            Run::InATerminal(why) => Some(why),
+        }
+    }
+
+    /// Do it, for a client that has checked what was given.
+    ///
+    /// # Errors
+    /// Gives whatever became of it, if it was not done.
+    pub async fn with(&self, work: &mut Work<'_>) -> Result<Value, Outcome> {
+        match self.run {
+            Run::Everywhere(run) => run(work).await,
+            Run::InATerminal(why) => {
+                let message = "Only a person in a terminal can do this, so nothing was done.";
+                Err(Problem::new("only_in_a_terminal", message, why).into())
+            }
+        }
+    }
+
     /// Whether these arguments fit, for a client that did not check them itself.
     ///
     /// # Errors
@@ -231,7 +274,7 @@ impl Kind {
     /// What the value should be instead, if it is something else. Null is nothing at all.
     fn lacks(self, value: &Value) -> Option<String> {
         let (fits, expected) = match self {
-            Self::Text => (value.is_string(), "text".to_owned()),
+            Self::Text | Self::Secret => (value.is_string(), "text".to_owned()),
             Self::Texts => (
                 value
                     .as_array()
@@ -254,6 +297,7 @@ mod tests {
 
     use super::*;
     use crate::client::Advice;
+    use crate::meaning::is_secret;
 
     struct Plain;
 
@@ -300,6 +344,27 @@ mod tests {
         }
         let text = "Look with {block list} or give {part}.";
         assert_eq!(said(text, &Plain), "Look with block_list or give part.");
+    }
+
+    /// Whoever adds one that no agent has says so for others to read.
+    #[test]
+    fn what_no_agent_has_says_why() {
+        let all = GROUPS.iter().flat_map(|group| group.actions);
+        let reasons: Vec<_> = all.filter_map(Action::without_tool).collect();
+        assert_ne!(reasons.len(), 0);
+        for why in reasons {
+            let sentence = why.len() > 20 && why.ends_with('.') && !why.contains('{');
+            assert!(sentence, "This is no reason that someone can read: {why}");
+        }
+    }
+
+    #[test]
+    fn no_record_has_a_secret() {
+        let all = GROUPS.iter().flat_map(|group| group.actions);
+        for argument in all.flat_map(|action| action.arguments) {
+            let secret = argument.kind == Kind::Secret;
+            assert_eq!(is_secret(argument.name), secret, "{}", argument.name);
+        }
     }
 
     #[test]

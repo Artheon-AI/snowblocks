@@ -1,34 +1,29 @@
 //! The group `block` in a terminal: its options, and how a person reads its answers. What each
-//! command does is in `crates/actions`, except `watch`, which goes on for as long as someone looks.
+//! command does is in `crates/actions`, except `watch`, which only a terminal has.
 use clap::Arg;
 use serde_json::Value;
 use snowblocks_actions::block as shared;
 use snowblocks_actions::block::NO_ICON;
-use snowblocks_actions::work::MEMBERS;
 
 use crate::ask::text;
-use crate::client::options;
 use crate::output::Here;
-use crate::table::{Entry, Group};
+use crate::terminal::{Entry, Group};
 use crate::text::{Row, Text, counted};
 use crate::watch;
 
 pub(crate) const GROUP: Group = Group {
-    name: shared::GROUP.name,
-    about: shared::GROUP.about,
+    of: &shared::GROUP,
     commands: &[
         Entry::of(
             &shared::LIST,
             "In JSON, position is where NAME block watch --after can go on from.",
-            Vec::new,
-            |work| (shared::LIST.run)(work.shared()),
+            &[],
             listed,
         ),
         Entry::of(
             &shared::APPS,
             "Examples:\n  NAME block apps\n  NAME block apps CRM",
-            || options(&shared::APPS, &["words"]),
-            |work| (shared::APPS.run)(work.shared()),
+            &["words"],
             offered,
         ),
         Entry::of(
@@ -39,59 +34,47 @@ pub(crate) const GROUP: Group = Group {
              NAME block add Salesforce --part acme\n  \
              NAME block add Timesheets time.example.com --icon tasks\n  \
              NAME block add Gmail --name \"My Gmail\" --personal",
-            || either_spelling(options(&shared::ADD, &["app", "address"])),
-            |work| (shared::ADD.run)(work.shared()),
+            &["app", "address"],
             added,
-        ),
+        )
+        .with(either_spelling),
         Entry::of(
             &shared::EDIT,
             "Example:\n  NAME block edit HubSpot --name \"Sales CRM\" --colour teal",
-            || either_spelling(options(&shared::EDIT, &["block"])),
-            |work| (shared::EDIT.run)(work.shared()),
+            &["block"],
             edited,
-        ),
+        )
+        .with(either_spelling),
         Entry::of(
             &shared::SHARE,
             "In a terminal it asks for the name of the block. Elsewhere, give the name with \
              --confirm:\n  \
              NAME block share \"Team mail\" --confirm \"Team mail\"",
-            || options(&shared::SHARE, &["block"]),
-            |work| (shared::SHARE.run)(work.shared()),
+            &["block"],
             shared_with_all,
         ),
-        Entry::of(
-            &shared::REMOVE,
-            "",
-            || options(&shared::REMOVE, &["block"]),
-            |work| (shared::REMOVE.run)(work.shared()),
-            removed,
-        ),
+        Entry::of(&shared::REMOVE, "", &["block"], removed),
         Entry::of(
             &shared::ARRANGE,
             "Examples:\n  \
              NAME block arrange Slack Gmail --first\n  \
              NAME block arrange HubSpot Apollo --folder Sales\n  \
              NAME block arrange Stripe --off",
-            || options(&shared::ARRANGE, &["things"]),
-            |work| (shared::ARRANGE.run)(work.shared()),
+            &["things"],
             arranged,
         ),
-        Entry {
-            name: "watch",
-            about: "Shows each change in the workspace as it happens.",
-            help: "It goes on until you stop it, also while the instance restarts. A script or an \
-                   agent sets an end with --seconds or --changes.\n\n\
-                   In JSON each change is one line. The last line says what ended it, and the \
-                   position to go on from with --after.",
-            operations: watch::OPERATIONS,
-            who: MEMBERS,
-            look: None,
-            options: watch::options,
-            run: |work| Box::pin(watch::run(work)),
-            text: watch::ended,
-        },
+        Entry::of(
+            &shared::WATCH,
+            "It goes on until you stop it, also while the instance restarts. A script or an \
+             agent sets an end with --seconds or --changes.\n\n\
+             In JSON each change is one line. The last line says what ended it, and the \
+             position to go on from with --after.",
+            &[],
+            watch::ended,
+        )
+        .with(watch::options)
+        .by(|work| Box::pin(watch::run(work))),
     ],
-    refusals: shared::GROUP.refusals,
 };
 
 /// People write a colour in two ways, and help shows one.

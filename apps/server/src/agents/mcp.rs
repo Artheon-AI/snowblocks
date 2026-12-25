@@ -152,7 +152,8 @@ impl Agent {
                 if let Some(block) = answer.get("block").and_then(|it| it["block_id"].as_str()) {
                     link = link + "?page=block-" + block;
                 }
-                answer.insert("link".to_owned(), Value::String(link));
+                // An invitation has a link of its own, which nobody can see again.
+                answer.entry("link").or_insert(Value::String(link));
             }
         }
         if done {

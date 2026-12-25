@@ -4,20 +4,19 @@ use std::sync::OnceLock;
 use clap::builder::PossibleValuesParser;
 use clap::{Arg, ArgAction, ArgMatches};
 use serde_json::{Map, Value};
-use snowblocks_actions as actions;
 use snowblocks_actions::{
-    Action, Advice, Argument, Chosen, Client, Kind, Need, Pending, Question, Voice, Who,
+    Action, Advice, Argument, Chosen, Client, Kind, Need, Pending, Question, Risk, Voice, Who,
 };
 
-use crate::app::{App, quoted};
-use crate::ask::Risk;
+use crate::app::App;
+use crate::ask::{INPUT, Wanted};
 use crate::choice::{self, Choice};
 use crate::note;
 use crate::operations::{Operation, Values, option};
 use crate::outcome::{Outcome, Problem};
 use crate::output::Here;
 use crate::program::{Caller, Words};
-use crate::table::{self, Entry};
+use crate::terminal::{self, Entry, command_for};
 use crate::text::Text;
 
 /// What this command line calls the arguments and the other commands.
@@ -35,7 +34,7 @@ impl Spoken {
     pub(crate) fn about(words: &'static Words, operation: &str) -> Self {
         Self {
             words,
-            entry: table::about(operation).map(|(_, entry)| entry),
+            entry: command_for(operation).and_then(|command| terminal::find(&command)),
             whole: false,
         }
     }
@@ -43,7 +42,7 @@ impl Spoken {
 
 impl Voice for Spoken {
     fn argument(&self, name: &str) -> String {
-        let options = self.entry.map(|entry| (entry.options)());
+        let options = self.entry.map(Entry::options);
         let mut options = options.into_iter().flatten();
         let found = options.find(|option| option.get_id() == name);
         let place = found.filter(Arg::is_positional);
@@ -214,16 +213,29 @@ impl Client for Person<'_> {
         self.has_confirmed(name)
     }
 
-    fn ask(&self, risk: &actions::Risk<'_>) -> Result<(), Outcome> {
-        let what = match risk.what {
-            "" => String::new(),
-            what => format!(" {}", quoted(what)),
+    fn ask(&self, risk: &Risk<'_>) -> Result<(), Outcome> {
+        self.ask_for_name(risk)
+    }
+
+    fn secret(&self, _name: &str, what: &str, given: Option<&str>) -> Result<String, Problem> {
+        let operations = self
+            .spoken
+            .entry
+            .map_or(&[][..], |one| one.action.operations);
+        let command = operations.first().and_then(|id| command_for(id));
+        let wanted = Wanted {
+            what,
+            how: Wanted::HOW,
+            example: format!("{} -", command.unwrap_or_default()),
         };
-        self.ask_for_name(&Risk {
-            happens: risk.happens.clone(),
-            name: risk.name,
-            command: format!("{}{what}", risk.command),
-        })
+        self.read_secret(&wanted, given)
+    }
+
+    fn elsewhere(&self, address: Option<&str>) -> String {
+        address.map_or_else(
+            || "Run it with the address of that instance in --on.".to_owned(),
+            |address| format!("The link leads to {address}. Name that instance with --on."),
+        )
     }
 
     fn missing(&self, question: &Question) -> Option<String> {
@@ -248,12 +260,16 @@ pub(crate) fn options(action: &Action, places: &[&str]) -> Vec<Arg> {
             Kind::Choice(choices) => arg
                 .value_name(value)
                 .value_parser(PossibleValuesParser::new(choices)),
+            Kind::Secret => arg
+                .value_name(INPUT)
+                .help(format!("Read the {name} from standard input")),
             Kind::Texts if argument.need == Need::Optional => arg.value_name(value).num_args(0..),
             Kind::Texts => arg.value_name(value).num_args(1..),
         };
         let arg = match argument.need {
             Need::Optional => arg,
-            Need::Required => arg.required(true),
+            // A terminal asks for a secret that is not there.
+            Need::Required => arg.required(argument.kind != Kind::Secret),
             Need::Without(other) => arg.required_unless_present(other),
         };
         if places.contains(&name) {
@@ -267,9 +283,9 @@ pub(crate) fn options(action: &Action, places: &[&str]) -> Vec<Arg> {
 
 /// What was typed, as the shared actions take it. `given` has a flag as text and one of several
 /// values alone.
-pub(crate) fn values(entry: &Entry, given: &Values) -> Values {
+pub(crate) fn values(options: &[Arg], given: &Values) -> Values {
     let mut values = given.clone();
-    for option in (entry.options)() {
+    for option in options {
         let Some(value) = values.get_mut(option.get_id().as_str()) else {
             continue;
         };

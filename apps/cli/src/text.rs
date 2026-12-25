@@ -4,7 +4,6 @@
 //! cannot change the terminal, and no command has to think of it.
 use std::fmt::Write;
 
-pub(crate) use snowblocks_actions::time;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 const WIDTH: usize = 80;

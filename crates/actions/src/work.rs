@@ -9,6 +9,7 @@ use crate::meaning::fill;
 use crate::operations::Values;
 use crate::outcome::{Outcome, Problem};
 use crate::text;
+use crate::words::with_article;
 
 /// What someone is told who is no member of a workspace.
 pub const MEMBERS: &str = "Only members of a workspace can see its blocks.";
@@ -79,6 +80,14 @@ impl<'a> Work<'a> {
     /// Fails if that cannot be found out.
     pub async fn actor(&mut self) -> Result<Value, Outcome> {
         Ok(self.lookup.actor(None).await?)
+    }
+
+    /// The name that whoever acts signs in with.
+    ///
+    /// # Errors
+    /// Fails if that cannot be found out.
+    pub async fn username(&mut self) -> Result<Value, Outcome> {
+        Ok(self.lookup.username().await?)
     }
 
     /// The workspace that was named, or else the one that the client chooses.
@@ -156,6 +165,14 @@ impl<'a> Work<'a> {
         }
     }
 
+    /// The same about a workspace, for an operation that takes nothing else.
+    ///
+    /// # Errors
+    /// Gives the refusal, or says that nothing was sent yet.
+    pub async fn find(&mut self, id: &str, place: &Place) -> Result<Value, Outcome> {
+        self.look(id, place.context.clone()).await
+    }
+
     /// Stop someone who may not do it, instead of asking them to confirm what the instance will
     /// refuse. `who` says who may.
     ///
@@ -185,6 +202,20 @@ impl<'a> Work<'a> {
     /// Something that is no secret and that the action lacks. None if nobody can be asked.
     pub fn missing(&self, question: &Question) -> Option<String> {
         self.client.missing(question)
+    }
+
+    /// A secret that was given for this argument, or that a terminal asks for. `what` is what people
+    /// call it.
+    ///
+    /// # Errors
+    /// Says that there is none.
+    pub fn secret(&self, name: &str, what: &str) -> Result<String, Outcome> {
+        Ok(self.client.secret(name, what, self.text(name))?)
+    }
+
+    /// What to do with a link to another instance, which says that it is at this address.
+    pub(crate) fn elsewhere(&self, address: Option<&str>) -> String {
+        self.client.elsewhere(address)
     }
 
     /// Who the person is in this workspace, before what they can do about it.
@@ -241,17 +272,6 @@ impl<'a> Work<'a> {
             }
             other => other,
         }
-    }
-}
-
-/// A role as the app writes it in a sentence.
-pub fn with_article(role: &str) -> &str {
-    match role {
-        "owner" => "the Owner",
-        "admin" => "an Admin",
-        "editor" => "an Editor",
-        "viewer" => "a Viewer",
-        other => other,
     }
 }
 

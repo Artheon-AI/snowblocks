@@ -1,144 +1,66 @@
-//! The group `admin`: who administers the instance, and how they help someone who is locked out.
-//!
-//! A link is `https://…/reset#INSTANCE.SECRET`, as in `link.rs`.
-use clap::Arg;
+//! The group `admin` in a terminal, with what only a terminal does: whatever decides who can sign in
+//! as someone, most of which asks for a password.
 use serde_json::{Value, json};
+use snowblocks_actions::admin::{self as shared, accounts, named};
+use snowblocks_actions::link::{self, unseen};
 
-use crate::account::{WRONG_PASSWORD, password};
 use crate::app::quoted;
 use crate::ask::{Wanted, text};
-use crate::link::{self, for_whom, unseen};
-use crate::lookup::one;
+use crate::link::for_whom;
 use crate::meaning::once;
 use crate::outcome::{Outcome, Problem};
 use crate::output::Here;
 use crate::person::{about, called};
-use crate::table::{Entry, Group, Refusal};
-use crate::text::{Row, Text, counted, time};
+use crate::terminal::{Entry, Group};
+use crate::text::{Row, Text, counted};
+use crate::words::time;
 use crate::work::Work;
 
-const WHO: &str = "Only an instance administrator can do this.";
-
 pub(crate) const GROUP: Group = Group {
-    name: "admin",
-    about: "Lists all accounts, helps someone who is locked out, and says who administers the instance.",
+    of: &shared::GROUP,
     commands: &[
-        Entry {
-            name: "list",
-            about: "Lists every account of the instance.",
-            help: "",
-            operations: &["listAccounts"],
-            who: "Only an instance administrator can see all accounts.",
-            look: None,
-            options: Vec::new,
-            run: |work| Box::pin(list(work)),
-            text: listed,
-        },
-        Entry {
-            name: "link",
-            about: "Makes a link with which someone sets a new password.",
-            help: "It works once, for 24 hours, and is shown only now. An earlier link stops \
-                   working.\n\n\
-                   In a terminal it asks for your own password. Elsewhere, write the password to \
-                   standard input and add a dash:\n  \
-                   NAME admin link mia - < FILE",
-            operations: &["makeResetLink"],
-            who: WHO,
-            look: Some("admin list"),
-            options: || vec![who(), password()],
-            run: |work| Box::pin(link(work)),
-            text: linked,
-        },
-        Entry {
-            name: "unlink",
-            about: "Stops the link that someone was given for a new password.",
-            help: "Their password stays as it is.\n\nExample:\n  NAME admin unlink mia",
-            operations: &["cancelResetLink"],
-            who: WHO,
-            look: Some("admin list"),
-            options: || vec![who()],
-            run: |work| Box::pin(unlink(work)),
-            text: unlinked,
-        },
-        Entry {
-            name: "add",
-            about: "Makes someone an instance administrator, with the same powers as you.",
-            help: "They can then also remove you. Workspaces that they are not in stay closed to \
-                   them.\n\n\
-                   In a terminal it asks for your own password. Elsewhere, write the password to \
-                   standard input and add a dash:\n  \
-                   NAME admin add mia - < FILE",
-            operations: &["makeAdministrator"],
-            who: WHO,
-            look: Some("admin list"),
-            options: || vec![who(), password()],
-            run: |work| Box::pin(change(work, true)),
-            text: changed,
-        },
-        Entry {
-            name: "remove",
-            about: "Ends that someone is an instance administrator, also you yourself.",
-            help: "Their account and workspaces stay. Links that they made for a new password stop \
-                   working. The last administrator cannot be removed.\n\n\
-                   In a terminal it asks for your own password. Elsewhere, write the password to \
-                   standard input and add a dash:\n  \
-                   NAME admin remove mia - < FILE",
-            operations: &["removeAdministrator"],
-            who: WHO,
-            look: Some("admin list"),
-            options: || vec![who(), password()],
-            run: |work| Box::pin(change(work, false)),
-            text: changed,
-        },
-    ],
-    refusals: &[
-        WRONG_PASSWORD,
-        Refusal {
-            reason: "last_administrator",
-            message: "This is the only instance administrator, and one has to stay.",
-            next: "Make someone else an administrator first.",
-        },
-        Refusal {
-            reason: "access_changed",
-            message: "Your password or this link changed meanwhile, so nothing was changed.",
-            next: "Look at the accounts again, then decide.",
-        },
+        Entry::of(&shared::LIST, "", &[], listed),
+        Entry::of(
+            &shared::LINK,
+            "In a terminal it asks for your own password. Elsewhere, write the password to \
+             standard input and add a dash:\n  \
+             NAME admin link mia - < FILE",
+            &["person", "password"],
+            linked,
+        )
+        .by(|work| Box::pin(link(work))),
+        Entry::of(
+            &shared::UNLINK,
+            "Example:\n  NAME admin unlink mia",
+            &["person"],
+            unlinked,
+        )
+        .by(|work| Box::pin(unlink(work))),
+        Entry::of(
+            &shared::ADD,
+            "In a terminal it asks for your own password. Elsewhere, write the password to \
+             standard input and add a dash:\n  \
+             NAME admin add mia - < FILE",
+            &["person", "password"],
+            changed,
+        )
+        .by(|work| Box::pin(change(work, true))),
+        Entry::of(
+            &shared::REMOVE,
+            "In a terminal it asks for your own password. Elsewhere, write the password to \
+             standard input and add a dash:\n  \
+             NAME admin remove mia - < FILE",
+            &["person", "password"],
+            changed,
+        )
+        .by(|work| Box::pin(change(work, false))),
     ],
 };
-
-fn who() -> Arg {
-    let arg = Arg::new("person").value_name("PERSON").required(true);
-    arg.help("Their username or ID")
-}
-
-/// The answer to `listAccounts`, or its refusal. Before anyone types a password.
-async fn accounts(work: &mut Work<'_>) -> Result<Value, Outcome> {
-    let actor = work.actor().await?;
-    work.look("listAccounts", actor).await
-}
-
-async fn list(work: &mut Work<'_>) -> Result<Value, Outcome> {
-    let me = work.actor().await?["account_id"].take();
-    let mut accounts = accounts(work).await?["accounts"].take();
-    for account in accounts.as_array_mut().into_iter().flatten() {
-        account["current"] = (account["account_id"] == me).into();
-    }
-    Ok(json!({ "accounts": accounts }))
-}
-
-/// The one person with this name.
-fn find(accounts: &Value, work: &Work<'_>) -> Result<Value, Problem> {
-    let known = accounts["accounts"].as_array();
-    let known = known.map_or(&[][..], Vec::as_slice);
-    let wanted = work.text("person").unwrap_or_default();
-    one("person", wanted, known, "account_id", "username")
-}
 
 /// The administrator's own password, for what they do about this person.
 fn own_password(work: &mut Work<'_>, command: &str, person: &Value) -> Result<String, Outcome> {
     let name = quoted(text(&person["username"]));
-    Ok(work.secret(&Wanted {
-        option: "password",
+    Ok(work.password(&Wanted {
         what: "password of your own account",
         how: Wanted::HOW,
         example: format!("admin {command} {name} -"),
@@ -153,8 +75,8 @@ fn shown(person: &Value) -> Value {
 }
 
 async fn link(work: &mut Work<'_>) -> Result<Value, Outcome> {
-    let accounts = accounts(work).await?;
-    let person = find(&accounts, work)?;
+    let accounts = accounts(work.shared()).await?;
+    let person = named(&accounts, work.shared())?;
     if person["account_id"] == work.actor().await?["account_id"] {
         let problem = Problem::new(
             "forbidden",
@@ -181,16 +103,16 @@ async fn link(work: &mut Work<'_>) -> Result<Value, Outcome> {
 }
 
 async fn unlink(work: &mut Work<'_>) -> Result<Value, Outcome> {
-    let accounts = accounts(work).await?;
-    let person = find(&accounts, work)?;
+    let accounts = accounts(work.shared()).await?;
+    let person = named(&accounts, work.shared())?;
     let values = json!({ "account_id": person["account_id"] });
     work.call("cancelResetLink", values).await?;
     Ok(json!({ "account": shown(&person), "stopped": person["link_until"].is_string() }))
 }
 
 async fn change(work: &mut Work<'_>, administrator: bool) -> Result<Value, Outcome> {
-    let accounts = accounts(work).await?;
-    let person = find(&accounts, work)?;
+    let accounts = accounts(work.shared()).await?;
+    let person = named(&accounts, work.shared())?;
     let changes = person["instance_admin"] != administrator;
     if changes {
         let (command, operation) = if administrator {

@@ -3,11 +3,12 @@
 //! Connecting one is not here, because the program begins it and a browser allows it.
 use serde_json::{Value, json};
 
-use crate::action::{Action, Argument, Effect, Group, Need};
+use crate::action::{Action, Argument, Effect, Group, Need, Run};
 use crate::lookup::one;
 use crate::outcome::{Outcome, Problem};
+use crate::text;
+use crate::words::time;
 use crate::work::Work;
-use crate::{text, time};
 
 /// So much of an ID is enough to name one.
 const SHORT: usize = 8;
@@ -29,7 +30,7 @@ pub const LIST: Action = Action {
     effect: Effect::Reads,
     who: "Everyone sees only their own agents.",
     look: None,
-    run: |work| Box::pin(list(work)),
+    run: Run::Everywhere(|work| Box::pin(list(work))),
 };
 
 pub const DISCONNECT: Action = Action {
@@ -46,7 +47,7 @@ pub const DISCONNECT: Action = Action {
     effect: Effect::Removes,
     who: "Everyone disconnects only their own agents.",
     look: Some("agent list"),
-    run: |work| Box::pin(disconnect(work)),
+    run: Run::Everywhere(|work| Box::pin(disconnect(work))),
 };
 
 async fn list(work: &mut Work<'_>) -> Result<Value, Outcome> {

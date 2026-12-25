@@ -548,6 +548,7 @@ fn state(said: &str, now: u64) -> State {
         }
         ("active" | "reloading", _) => State::Runs,
         ("failed", _) | ("activating", "auto-restart" | "auto-restart-queued") => State::Fails,
+        ("activating", _) if number("NRestarts") > 0 => State::Fails,
         ("activating", _) => State::Starts,
         _ if value("LoadState") != "loaded" => State::Missing,
         _ => State::Stopped,
@@ -720,6 +721,8 @@ mod tests {
         assert_eq!(shown("loaded", "active", "running", 4, 999), State::Fails);
         let between = shown("loaded", "activating", "auto-restart", 4, 0);
         assert_eq!(between, State::Fails);
+        // Systemd takes a moment to start it once more.
+        assert_eq!(shown("loaded", "activating", "start", 4, 0), State::Fails);
         assert_eq!(shown("loaded", "failed", "failed", 0, 0), State::Fails);
         assert_eq!(shown("loaded", "activating", "start", 0, 0), State::Starts);
         assert_eq!(shown("loaded", "inactive", "dead", 0, 0), State::Stopped);

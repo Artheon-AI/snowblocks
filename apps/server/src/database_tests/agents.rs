@@ -1007,6 +1007,18 @@ async fn only_the_person_sees_and_disconnects_their_agents() {
     for access in [&second, &theirs] {
         assert!(works(&door, HERE, &access.token).await);
     }
+
+    // One that can never renew its access again is not called connected.
+    for (days, shown) in [(89, 1), (91, 0)] {
+        sqlx::query!(
+            "UPDATE agents SET used_at = clock_timestamp() - make_interval(days => $1)",
+            days,
+        )
+        .execute(door.db.pool().unwrap())
+        .await
+        .unwrap();
+        assert_eq!(list(&owner).await.len(), shown, "{days} days");
+    }
 }
 
 /// Strangers can register and ask as often as they like, and leave nothing behind.

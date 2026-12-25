@@ -141,6 +141,7 @@ export function WorkspaceDetails({
                 save={save}
                 look={() => accessChanged(cache)}
                 forbidden="Only the Owner and Admins can change the picture."
+                leave={() => heading.current?.focus()}
               />
             </dd>
           </div>

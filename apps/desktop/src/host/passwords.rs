@@ -28,15 +28,16 @@ impl Proofs {
     }
 }
 
-/// The session in this answer, under the one name that this installation gives it.
+/// The session in this answer, under the one name that this installation gives it. On this machine
+/// it has no prefix.
 fn issued(response: &Response, instance: &str) -> Option<Arc<str>> {
-    let name = format!("__Host-snowblocks-{instance}");
+    let name = format!("snowblocks-{instance}");
     let cookies = response.headers().get_all(header::SET_COOKIE).iter();
     let mut own = cookies.filter_map(|cookie| {
         let (pair, _) = cookie.to_str().ok()?.split_once(';')?;
         let (key, token) = pair.split_once('=')?;
         let usable = !token.is_empty() && token.bytes().all(|b| b.is_ascii_alphanumeric());
-        (key == name && usable).then(|| token.into())
+        (key.strip_prefix("__Host-").unwrap_or(key) == name && usable).then(|| token.into())
     });
     own.next()
 }

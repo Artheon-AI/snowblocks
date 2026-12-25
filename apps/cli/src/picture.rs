@@ -31,7 +31,8 @@ pub(crate) const TOO_LARGE: Refusal = Refusal {
 };
 pub(crate) const TOO_MANY_PIXELS: Refusal = Refusal {
     reason: "picture_too_many_pixels",
-    message: "This image has more than 25 million pixels, so nothing was changed.",
+    message: "This image has more than 25 million pixels, or a side longer than 16,384, so nothing \
+              was changed.",
     next: "Use a smaller one, such as 1000 by 1000 pixels.",
 };
 

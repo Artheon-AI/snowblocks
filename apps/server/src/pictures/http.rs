@@ -46,7 +46,7 @@ const WORKSPACE_PICTURE: &str = "/api/workspaces/{workspace_id}/picture";
         (status = 401, body = Failure),
         (status = 409, description = "The photo to replace is not in place any more.", body = Failure),
         (status = 413, description = "The file has more than 5 MB.", body = Failure),
-        (status = 422, description = "It is no still PNG, JPEG or WebP image, or a damaged one, or it has more than 25 million pixels.", body = Failure),
+        (status = 422, description = "It is no still PNG, JPEG or WebP image, or a damaged one, or it has more than 25 million pixels or a side longer than 16,384.", body = Failure),
         (status = 429, description = "Too many in the last minute, or many people send one right now.", body = Failure),
         (status = 503, body = Failure)
     )
@@ -115,7 +115,7 @@ async fn remove_photo(
         (status = 403, description = "Only for the Owner and Admins.", body = Failure),
         (status = 409, description = "The picture to replace is not in place any more.", body = Failure),
         (status = 413, description = "The file has more than 5 MB.", body = Failure),
-        (status = 422, description = "It is no still PNG, JPEG or WebP image, or a damaged one, or it has more than 25 million pixels.", body = Failure),
+        (status = 422, description = "It is no still PNG, JPEG or WebP image, or a damaged one, or it has more than 25 million pixels or a side longer than 16,384.", body = Failure),
         (status = 429, description = "Too many in the last minute, or many people send one right now.", body = Failure),
         (status = 503, body = Failure)
     )

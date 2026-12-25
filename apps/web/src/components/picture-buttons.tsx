@@ -1,7 +1,9 @@
 import { useRef, useState } from "react";
 
 import { heldUp } from "@/components/field";
+import { RowButton } from "@/components/row-button";
 import { Button } from "@/components/ui/button";
+import { useHandOn } from "@/lib/focus";
 import type { Problem } from "@/lib/api";
 
 const kinds = ["image/png", "image/jpeg", "image/webp"];
@@ -11,7 +13,8 @@ const mostBytes = 5 * 1024 * 1024;
 const refusals: Partial<Record<Problem, string>> = {
   ...heldUp,
   picture_too_large: "This file has more than 5 MB. Choose a smaller one.",
-  picture_too_many_pixels: "This image has more than 25 million pixels. Choose a smaller one.",
+  picture_too_many_pixels:
+    "This image has more than 25 million pixels, or a side longer than 16,384. Choose a smaller one.",
   invalid_picture:
     "This file isn’t a still PNG, JPEG or WebP image, or it’s damaged. Choose another.",
 };
@@ -39,6 +42,7 @@ export function PictureButtons({
   look,
   forbidden,
   small,
+  leave,
 }: {
   what: "photo" | "picture";
   /** The one in place. */
@@ -50,7 +54,11 @@ export function PictureButtons({
   forbidden?: string;
   /** As the other buttons around it are. */
   small?: boolean;
+  /** Who gets the keyboard when all of this goes away. */
+  leave: () => void;
 }) {
+  const all = useRef<HTMLDivElement>(null);
+  useHandOn(all, leave);
   const input = useRef<HTMLInputElement>(null);
   const choose = useRef<HTMLButtonElement>(null);
   const [pending, setPending] = useState<"saving" | "removing">();
@@ -77,8 +85,6 @@ export function PictureButtons({
     // What is there now is on screen before the buttons work again.
     if (refused !== "unknown") await look();
     setPending(undefined);
-    // Removing it took its own button away.
-    if (!refused && change.image === null) choose.current?.focus();
   }
   async function chosen(file: File) {
     const from = picture;
@@ -98,20 +104,20 @@ export function PictureButtons({
   }
   const size = "max-sm:h-11 max-sm:flex-1";
   return (
-    <div className="flex min-w-0 flex-col items-end max-sm:w-full">
+    <div ref={all} className="flex min-w-0 flex-col items-end max-sm:w-full">
       <div className="flex gap-2 max-sm:w-full">
         {picture && (
-          <Button
+          <RowButton
             variant="ghost"
             size={small ? "sm" : "default"}
             className={size}
             aria-label={`Remove the ${what}`}
             disabled={!!pending}
-            focusableWhenDisabled
+            leave={() => choose.current?.focus()}
             onClick={() => void send({ from: picture, image: null })}
           >
             {pending === "removing" ? "Removing…" : "Remove"}
-          </Button>
+          </RowButton>
         )}
         <Button
           ref={choose}
@@ -151,7 +157,11 @@ export function PictureButtons({
                 type="button"
                 className="cursor-pointer font-medium underline underline-offset-2"
                 disabled={!!pending}
-                onClick={() => void send(unconfirmed)}
+                onClick={() => {
+                  // This one goes away.
+                  choose.current?.focus();
+                  void send(unconfirmed);
+                }}
               >
                 Try again
               </button>

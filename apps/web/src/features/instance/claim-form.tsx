@@ -4,7 +4,7 @@ import { useState, type SubmitEvent } from "react";
 import { heldUp } from "@/components/field";
 import { Button } from "@/components/ui/button";
 import { accountFields, AccountFields, fields } from "@/features/account/account-fields";
-import { acceptsSecureCookies, cookieHelp } from "@/lib/session-cookie";
+import { acceptsCookies, cookieHelp } from "@/lib/session-cookie";
 
 type Failure = components["schemas"]["ClaimError"]["error"];
 
@@ -22,14 +22,14 @@ export function ClaimForm({
 }) {
   const [failure, setFailure] = useState<Failure | "cookies" | "rate_limited">();
   const [pending, setPending] = useState(false);
-  /** The link does not work, so they need another code. */
-  const [spent, setSpent] = useState(false);
-  const linked = !spent && code;
+  /** The code of a link that does not work, so they need another one. */
+  const [spent, setSpent] = useState<string>();
+  const linked = code !== spent && code;
 
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
-    if (!acceptsSecureCookies()) {
+    if (!acceptsCookies()) {
       setFailure("cookies");
       return;
     }
@@ -61,7 +61,7 @@ export function ClaimForm({
         return;
       }
       if (linked && error?.error === "invalid_code") {
-        setSpent(true);
+        setSpent(linked);
         setFailure(error.error);
         return;
       }

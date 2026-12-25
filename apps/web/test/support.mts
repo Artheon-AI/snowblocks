@@ -9,10 +9,9 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { LEVEL } from "@snowblocks/api-client";
-import { chromium, webkit, type Browser, type Page, type Route } from "playwright";
+import { chromium, type Browser, type Page, type Route } from "playwright";
 import { preview, type PreviewServer } from "vite";
 
-import { certificate } from "../../../scripts/https-proxy.ts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
 const metadata = JSON.parse(
@@ -191,11 +190,11 @@ export function post(
 export function sessionCookie(response: Response) {
   assert.equal(response.status, 204);
   const cookie = response.headers.get("set-cookie");
-  assert(
-    cookie &&
-      cookie.includes("HttpOnly") &&
-      cookie.includes("Secure") &&
-      cookie.includes("SameSite=Strict"),
+  assert(cookie);
+  // WebKit keeps neither the prefix nor `Secure` at an address without a certificate.
+  assert.match(
+    cookie,
+    /^snowblocks-[0-9a-f-]{36}=[^;]+; Path=\/; HttpOnly; SameSite=Strict; Max-Age=\d+$/,
   );
   return cookie.split(";")[0]!;
 }
@@ -252,12 +251,6 @@ export async function stopPreviews() {
   await Promise.all(previews.splice(0).map((server) => server.close()));
 }
 
-/**
- * WebKit keeps the session cookie only over HTTPS. `launchWebKit` turns this on, and the
- * instance still sees its own web client on loopback.
- */
-let secure = false;
-
 export async function webOrigin(hostname: string, api: string, port = 0) {
   port ||= await freePort();
   const server = await preview({
@@ -271,20 +264,12 @@ export async function webOrigin(hostname: string, api: string, port = 0) {
         "/api": {
           target: api,
           changeOrigin: false,
-          configure(proxy) {
-            if (secure)
-              proxy.on("proxyReq", (request) => {
-                const origin = request.getHeader("origin");
-                if (origin) request.setHeader("origin", String(origin).replace("https:", "http:"));
-              });
-          },
         },
       },
-      ...(secure && { https: certificate([hostname]) }),
     },
   });
   previews.push(server);
-  return `http${secure ? "s" : ""}://${hostname}:${port}`;
+  return `http://${hostname}:${port}`;
 }
 
 /**
@@ -300,15 +285,6 @@ export async function launchChromium(): Promise<Browser> {
     await context.route("**/never-requested", (route) => route.abort());
     return context;
   };
-  return browser;
-}
-
-/** WebKit on pages with a certificate that nothing else trusts. */
-export async function launchWebKit(): Promise<Browser> {
-  secure = true;
-  const browser = await webkit.launch();
-  const open = browser.newContext.bind(browser);
-  browser.newContext = (options) => open({ ...options, ignoreHTTPSErrors: true });
   return browser;
 }
 

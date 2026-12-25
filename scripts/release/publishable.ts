@@ -1,0 +1,65 @@
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+
+import { contentOf } from "./archive.ts";
+import { sha256 } from "./download.ts";
+import { type List, output } from "./finish.ts";
+import { systemNames } from "./pins.ts";
+import { isSignedBy, testKey } from "./sign.ts";
+
+// Says whether the files that were built may be published. Everybody can sign with the key for
+// tests, so a program that trusts it would take a changed server from anybody.
+//
+//   SNOWBLOCKS_RELEASE_KEY=… just check-publishable
+
+/** Why these files may not be published. Nothing, if they may. */
+export function problems(folder: string, key: string | undefined) {
+  const found: string[] = [];
+  const text = (name: string) =>
+    existsSync(path.join(folder, name)) ? readFileSync(path.join(folder, name), "utf8") : "";
+  const list = JSON.parse(text("versions.json") || '{"versions":[]}') as List;
+  const [release] = list.versions;
+  if (!release) return ["Nothing was built. Run just release-files."];
+
+  if (!key) found.push("SNOWBLOCKS_RELEASE_KEY does not name the public release key.");
+  if (key === testKey) found.push("The release key is the key for tests.");
+  const signature = text("versions.json.minisig");
+  if (!signature) found.push("versions.json is not signed.");
+  else if (!key || !isSignedBy(key, Buffer.from(text("versions.json")), signature))
+    found.push("versions.json is not signed with the release key.");
+  if (!/^[0-9a-f]{40}$/.test(release.commit))
+    found.push("The files were built with changes that are in no commit.");
+
+  const script = text("install.sh");
+  if (!script.includes(`version="${release.version}"`))
+    found.push("install.sh is for another version.");
+  for (const system of systemNames)
+    for (const part of ["cli", "server"] as const) {
+      const file = release.files.find((one) => one.system === system && one.part === part);
+      if (!file || !existsSync(path.join(folder, file.name))) {
+        found.push(`There is no ${part} for ${system}.`);
+        continue;
+      }
+      const archive = readFileSync(path.join(folder, file.name));
+      if (archive.length !== file.size || sha256(archive) !== file.sha256)
+        found.push(`${file.name} is not the file in versions.json.`);
+      if (part === "cli" && !script.includes(`${file.sha256} ${system} ${file.name}`))
+        found.push(`install.sh has not the checksum of ${file.name}.`);
+      const content = contentOf(archive);
+      if (content.includes(testKey)) found.push(`${file.name} trusts the key for tests.`);
+      if (part === "server" && !(key && content.includes(`"key": "${key}"`)))
+        found.push(`${file.name} was not built for the release key.`);
+    }
+  return found;
+}
+
+if (import.meta.main) {
+  const found = problems(output, process.env["SNOWBLOCKS_RELEASE_KEY"]);
+  if (found.length) {
+    console.error(
+      `These files may not be published:\n${found.map((one) => `- ${one}`).join("\n")}`,
+    );
+    process.exit(1);
+  }
+  console.log("These files may be published.");
+}

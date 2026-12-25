@@ -24,13 +24,13 @@ A person lets a program such as Claude Code or Codex work as them, and it does w
 
 ### The list
 
-Nora comes with an agent called Claude Code. Its access was thrown away, so it never does anything. Adam has none, and **Get started** offers it to him.
+Nora comes with an agent called **Claude Code (snowblocks)**, as the real one calls itself. Its access was thrown away, so it never does anything. Adam has none, and **Get started** offers it to him.
 
 ```sh
 just snowblocks agent list --as nora
 just snowblocks agent list --as adam
-just snowblocks agent disconnect "Claude Code" --as adam
-just snowblocks agent disconnect "Claude Code" --as nora
+just snowblocks agent disconnect "Claude Code (snowblocks)" --as adam
+just snowblocks agent disconnect "Claude Code (snowblocks)" --as nora
 ```
 
 The first shows one agent and the second none. The third is `unknown_name`, although Adam administers the instance. The last disconnects it, and an open **Agents** page of Nora says **No agent is connected.** without a reload. Only `just fresh` brings it back.
@@ -90,5 +90,8 @@ To let its model work, a program needs the sign-in of its owner, which is not in
 ## Gotchas
 
 - Behind `just dev` the browser client passes `/mcp`, `/oauth` and `/.well-known` on to the server. Use its address, as `$WEB` does, because the server refuses others.
+- `claude mcp login` needs a real terminal. In a pipe it stops before it opens anything.
+- On macOS, Claude Code keeps an entry `Claude Code-credentials-…` in the keychain for each folder, also after `mcp logout`. The end of its name is the start of the SHA-256 of the path. Delete the one of your trial.
+- Behind HTTPS with a certificate that is its own authority, Codex says only that the server may need a login. Give the trial an authority and a certificate made by it.
 - A wrong request leads to `/agent/invalid`, which never says what was wrong. The log of the server does not either.
 - A sentence in an answer for an agent never holds a name that someone typed. If one does, that is a bug.

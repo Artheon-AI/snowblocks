@@ -132,7 +132,7 @@ The same page lists the agents that are connected, with the day you allowed each
 
 ```sh
 snowblocks agent list
-snowblocks agent disconnect "Claude Code"
+snowblocks agent disconnect "Claude Code (snowblocks)"
 ```
 
 If two have the same name, name one by the start of its ID, which `agent list` shows then. Nobody else sees your agents, and no administrator can disconnect them. An administrator who has to stop one makes [a link for a new password](#someone-forgot-their-password), and using it ends every agent of that account.

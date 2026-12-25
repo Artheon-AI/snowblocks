@@ -9,7 +9,8 @@ use url::{Url, form_urlencoded};
 
 use super::Seed;
 
-const AGENTS: [(&str, &str); 1] = [("nora", "Claude Code")];
+/// As the program calls itself, with the name of its entry.
+const AGENTS: [(&str, &str); 1] = [("nora", "Claude Code (snowblocks)")];
 
 /// Nothing listens there, and nobody goes there.
 const BACK: &str = "http://127.0.0.1:45999/callback";

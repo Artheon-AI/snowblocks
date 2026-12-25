@@ -126,8 +126,22 @@ mod tests {
 
     #[test]
     fn what_only_a_terminal_has_is_no_tool() {
-        assert!(snowblocks_actions::action::find("block watch").is_some());
-        assert!(action("block_watch").is_none());
+        for tool in [
+            "block_watch",
+            "workspace_use",
+            "workspace_picture",
+            "account_photo",
+            "account_email",
+            "account_password",
+            "admin_link",
+            "admin_unlink",
+            "admin_add",
+            "admin_remove",
+        ] {
+            let name = tool.replacen('_', " ", 1);
+            assert!(snowblocks_actions::action::find(&name).is_some(), "{name}");
+            assert!(action(tool).is_none(), "{tool}");
+        }
         assert!(action("block_list").is_some());
     }
 
@@ -175,6 +189,7 @@ mod tests {
                 ("account_name", false, Some(false), false),
                 ("account_sessions", true, None, false),
                 ("account_end", false, Some(true), false),
+                ("admin_list", true, None, false),
             ]
         );
         for tool in tools {

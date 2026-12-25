@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use snowblocks_actions::action;
 
 use super::{Server, alike, joins};
-use crate::database_tests::{Business, Database, connect};
+use crate::database_tests::{Business, Database, Guest, connect};
 use crate::platform::secret;
 
 /// The same person in both businesses, and their sessions.
@@ -39,6 +39,21 @@ impl Sides {
 
     fn admin(&self) -> Both {
         both(&self.here.admin.token, &self.there.admin.token)
+    }
+
+    /// Someone in no workspace who administers the instance, and is a different person on each side.
+    async fn administrator(&self) -> Both {
+        let both = [Guest::arrive(&self.db).await, Guest::arrive(&self.db).await];
+        for one in &both {
+            sqlx::query!(
+                "UPDATE accounts SET instance_admin = true WHERE id = $1",
+                one.account
+            )
+            .execute(self.db.pool().unwrap())
+            .await
+            .unwrap();
+        }
+        self::both(&both[0].token, &both[1].token)
     }
 
     /// Someone new with this role, and what they are called on each side.
@@ -365,4 +380,48 @@ async fn accounts_are_the_same_inside_as_over_http() {
         .inside(&viewer.agent, "account show", &json!({}))
         .await;
     assert_eq!(gone["error"], "unauthorized");
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn administrators_see_the_same_inside_as_over_http() {
+    let sides = Sides::start().await;
+    let administrator = sides.administrator().await;
+    let list = ["admin", "list"];
+    sides
+        .step(&sides.owner(), &list, json!({}), &NOBODY, "forbidden")
+        .await;
+
+    // Both see the whole instance, and each finds themselves in it. Other tests change accounts of
+    // their own meanwhile.
+    let everyone = [
+        sides.server.typed(&administrator.typist, &list).await,
+        sides
+            .server
+            .inside(&administrator.agent, "admin list", &json!({}))
+            .await,
+    ];
+    let ours = [&sides.here.owner, &sides.there.admin].map(|one| one.account.to_string());
+    let [typed, inside] = everyone.map(|mut answer| {
+        let Value::Array(all) = answer["accounts"].take() else {
+            panic!("{answer}");
+        };
+        let me: Vec<_> = all.iter().filter(|one| one["current"] == true).collect();
+        assert_eq!(me.len(), 1);
+        assert_eq!(me[0]["instance_admin"], true);
+        let me = me[0]["account_id"].clone();
+        let ours = |one: &Value| ours.iter().any(|id| one["account_id"] == id.as_str());
+        (me, all.into_iter().filter(ours).collect::<Vec<_>>())
+    });
+    assert_ne!(typed.0, inside.0);
+    assert_eq!(typed.1.len(), 2);
+    assert_eq!(typed.1, inside.1);
+
+    // Whoever administers the instance can create a workspace.
+    let create = ["workspace", "create", "East"];
+    let given = json!({ "name": "East" });
+    let made = sides
+        .step(&administrator, &create, given, &NOBODY, "")
+        .await;
+    assert_eq!(made["workspace"]["name"], "East");
 }

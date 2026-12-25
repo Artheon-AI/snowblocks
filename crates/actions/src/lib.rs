@@ -19,6 +19,7 @@
 //! `docs/adr/0010-one-table-of-actions.md` says why.
 pub mod account;
 pub mod action;
+pub mod admin;
 pub mod block;
 pub mod client;
 pub mod invite;

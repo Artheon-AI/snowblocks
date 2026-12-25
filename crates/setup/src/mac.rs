@@ -463,12 +463,11 @@ fn is_taken(port: u16) -> bool {
     addresses.into_iter().any(taken)
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "macos"))]
 mod tests {
     use super::*;
 
     #[test]
-    #[cfg(target_os = "macos")]
     fn it_names_who_holds_a_port() {
         for address in ["127.0.0.1:0", "0.0.0.0:0", "[::]:0", "[::1]:0"] {
             let listener = std::net::TcpListener::bind(address).unwrap();
@@ -482,7 +481,6 @@ mod tests {
 
     /// The part of a large log that is kept, and that the program goes on in the same file.
     #[test]
-    #[cfg(target_os = "macos")]
     fn a_large_log_is_made_small() {
         use std::io::Write as _;
         let folder = std::env::temp_dir().join(format!("snowblocks-logs-{}", std::process::id()));

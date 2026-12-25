@@ -161,7 +161,9 @@ async function container(name: string, system: SystemName): Promise<Machine> {
     root: (script) => say("docker", as("root", "sh", "-c", script)),
     terminal: (script, answers = []) => {
       const [first = "", ...rest] = as("person", "sh", "-c", script);
-      return talk(["docker", first, "--interactive", "--tty", ...rest], answers);
+      // Without the advertisement that Docker adds in a terminal.
+      const env = { ...process.env, DOCKER_CLI_HINTS: "false" };
+      return talk(["docker", first, "--interactive", "--tty", ...rest], answers, env);
     },
     restart: async () => {
       docker("restart", id);

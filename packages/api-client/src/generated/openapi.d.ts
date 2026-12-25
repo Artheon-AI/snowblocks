@@ -1073,6 +1073,7 @@ export interface components {
              *     there. Only an instance at an IP address has one.
              */
             domain?: string | null;
+            reach: components["schemas"]["Reach"];
         };
         Agent: {
             created_at: string;
@@ -1807,6 +1808,12 @@ export interface components {
             instance_id: string;
             secret: string;
         };
+        /**
+         * @description From where the instance can be reached, as far as its own address tells. A domain that someone
+         *     added leads to the same machine, so it changes nothing about this.
+         * @enum {string}
+         */
+        Reach: "machine" | "network" | "internet";
         ReadBlocks: {
             /** @description Every point that what the client has relies on. None for a client with nothing. */
             seen: components["schemas"]["Point"][];

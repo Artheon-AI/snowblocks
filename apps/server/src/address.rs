@@ -3,6 +3,8 @@
 //! The server connects to nothing to check a domain. It draws a secret and says it only at that
 //! domain, and the administrator's browser or terminal fetches it there. So whoever brings it
 //! back came through the record, the proxy and the certificate that everyone else will use.
+use std::net::Ipv4Addr;
+
 use axum::extract::State;
 use axum::response::IntoResponse;
 use axum::{Extension, Json};
@@ -40,6 +42,54 @@ pub(crate) struct Addresses {
     /// The domain that an instance administrator set, such as `crm.example.com`. New links lead
     /// there. Only an instance at an IP address has one.
     domain: Option<String>,
+    reach: Reach,
+}
+
+/// From where the instance can be reached, as far as its own address tells. A domain that someone
+/// added leads to the same machine, so it changes nothing about this.
+#[derive(Serialize, ToSchema, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Reach {
+    /// Only from the machine that runs it.
+    Machine,
+    /// Only from its own network, such as an office or a tailnet.
+    Network,
+    /// From everywhere, also for a chat that runs in the cloud.
+    Internet,
+}
+
+/// What stands at the end of a name that no public server for names knows.
+const PRIVATE: [&str; 6] = [
+    // Tailscale. Funnel opens such a name to everyone, and nothing here can tell.
+    ".ts.net",
+    ".local",
+    ".internal",
+    ".home.arpa",
+    ".lan",
+    ".home",
+];
+
+impl Reach {
+    fn of(origins: &Origins) -> Self {
+        let Some(address) = origins.public() else {
+            return Self::Machine;
+        };
+        let authority = address.trim_start_matches("https://");
+        let host = authority.split(':').next().unwrap_or_default();
+        let private = match host.parse::<Ipv4Addr>() {
+            // The last part is 100.64.0.0/10, which networks such as Tailscale use inside.
+            Ok(ip) => {
+                let [first, second, ..] = ip.octets();
+                ip.is_private() || ip.is_link_local() || first == 100 && second & 0xc0 == 64
+            }
+            Err(_) => !host.contains('.') || PRIVATE.iter().any(|end| host.ends_with(end)),
+        };
+        if private {
+            Self::Network
+        } else {
+            Self::Internet
+        }
+    }
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -195,6 +245,7 @@ async fn get_address(
         Ok::<_, Failure>(Json(Addresses {
             address: origins.public().map(ToOwned::to_owned),
             domain: origins.domain().map(|domain| domain.authority().to_owned()),
+            reach: Reach::of(&origins),
         }))
     }
     .await;
@@ -352,5 +403,54 @@ async fn allow_certificate(
         StatusCode::NO_CONTENT
     } else {
         StatusCode::NOT_FOUND
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_address_says_from_where_it_can_be_reached() {
+        let reach = |public: Option<&str>| {
+            let public = public.map(|host| PublicOrigin::parse(&format!("https://{host}")));
+            Reach::of(&Origins::new(public.map(Result::unwrap), None))
+        };
+        assert_eq!(reach(None), Reach::Machine);
+        for inside in [
+            "aspen.tail1a2b.ts.net",
+            "aspen.tail1a2b.ts.net:8443",
+            "100.64.0.1",
+            "100.127.255.254",
+            "192.168.1.20",
+            "10.0.0.5",
+            "172.31.0.9",
+            "169.254.3.4",
+            "aspen",
+            "aspen.local",
+            "crm.corp.internal",
+        ] {
+            assert_eq!(reach(Some(inside)), Reach::Network, "{inside}");
+        }
+        for outside in [
+            "203.0.113.24",
+            "100.63.0.1",
+            "100.128.0.1",
+            "172.32.0.1",
+            "crm.example.com",
+            "ts.net.example.com",
+            "local.example.com:8443",
+        ] {
+            assert_eq!(reach(Some(outside)), Reach::Internet, "{outside}");
+        }
+    }
+
+    #[test]
+    fn a_domain_does_not_open_a_private_network() {
+        let public = PublicOrigin::parse("https://192.168.1.20").unwrap();
+        let origins = Origins::new(Some(public), None);
+        origins.set_domain(PublicOrigin::of_domain("crm.example.com"));
+        assert!(origins.domain().is_some());
+        assert_eq!(Reach::of(&origins), Reach::Network);
     }
 }

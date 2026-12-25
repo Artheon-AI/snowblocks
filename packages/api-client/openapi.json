@@ -4625,6 +4625,9 @@
       },
       "Addresses": {
         "type": "object",
+        "required": [
+          "reach"
+        ],
         "properties": {
           "address": {
             "type": [
@@ -4639,6 +4642,9 @@
               "null"
             ],
             "description": "The domain that an instance administrator set, such as `crm.example.com`. New links lead\nthere. Only an instance at an IP address has one."
+          },
+          "reach": {
+            "$ref": "#/components/schemas/Reach"
           }
         }
       },
@@ -7038,6 +7044,15 @@
           }
         },
         "additionalProperties": false
+      },
+      "Reach": {
+        "type": "string",
+        "description": "From where the instance can be reached, as far as its own address tells. A domain that someone\nadded leads to the same machine, so it changes nothing about this.",
+        "enum": [
+          "machine",
+          "network",
+          "internet"
+        ]
       },
       "ReadBlocks": {
         "type": "object",
